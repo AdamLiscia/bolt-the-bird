@@ -939,6 +939,53 @@ fn a_reflexive_or_delayed_trigger_comes_with_the_ability_that_names_it() {
     }
 }
 
+/// Casts Synth Infiltrator ("... as a copy of any creature on the battlefield, except it's a Synth
+/// artifact creature in addition to its other types") as a copy of `of`.
+fn synth_copy(g: &mut Game, of: ObjId) -> ObjId {
+    let c = hand(g, 0, "Synth Infiltrator");
+    cast_with(g, c, |g| {
+        let l = g.legal_actions();
+        let want = [Action::Pick(of), Action::Yes];
+        want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    assert!(g.types_of(c).artifact, "a copy with an exception");
+    c
+}
+
+#[test]
+fn a_copy_with_exceptions_lends_all_its_abilities() {
+    for n in [2, 4] {
+        // Saffi's ability names a trigger of its card.
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let saffi = put(&mut g, far(n), "Saffi Eriksdotter");
+        assert!(usable(&g, m).is_empty());
+        let copy = synth_copy(&mut g, saffi);
+        assert_eq!(g.def_of(copy).name, "Saffi Eriksdotter");
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 1);
+        act(&mut g, Action::Activate(m, k[0]));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(
+            (g.obj(m).zone, g.obj(copy).zone),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        let kill = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, kill, pick(vec![obj(bears)]));
+        assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1, "returned");
+        // Circle of Dreams Druid: "{T}: Add {G} for each creature you control."
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        let druid = put(&mut g, far(n), "Circle of Dreams Druid");
+        synth_copy(&mut g, druid);
+        g.players[0].pool.clear();
+        use_it(&mut g, m, "TapAs", vec![]);
+        assert_eq!(pool(&g), (2, 0));
+        assert!(g.obj(m).tapped);
+    }
+}
+
 // ---- Borrowers of each other ----
 
 #[test]

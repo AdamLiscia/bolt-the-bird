@@ -1242,7 +1242,7 @@ impl Game {
         let number = |home: W4cHome, n: usize| {
             let is = |s: &Slot| {
                 matches!(&*s.gives, W4cP2Gives::From { home: h, .. }
-                    if (h.def, h.back, h.n as usize) == (home.def, home.back, n))
+                    if (h.face, h.n as usize) == (home.face, n))
             };
             let live = triggers.iter().position(|s| s.live && is(s));
             live.or_else(|| triggers.iter().position(is)).map(|k| first_t + k)

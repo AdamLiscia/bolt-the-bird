@@ -184,11 +184,19 @@ pub enum W4cBorrowFrom {
     LibraryTop(W4cBorrowCard),
 }
 
+/// One face of a card, or of a copy with exceptions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct W4cFace {
+    pub def: u32,
+    /// Its copiable values, if they're not its card's: `W3cObj::form` (a copy "except ..."), else 0.
+    pub form: u32,
+    pub back: bool,
+}
+
 /// The card and ability a borrowed ability is printed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct W4cHome {
-    pub def: u32,
-    pub back: bool,
+    pub face: W4cFace,
     pub n: u16,
 }
 
@@ -322,7 +330,7 @@ pub enum W4cBorrowEffect {
     /// "Each opponent who doesn't control a legendary creature or planeswalker loses the game."
     OpponentsWithoutLegendaryLose,
     /// A borrowed mana ability, kind 3 above.
-    TapAs { def: u32, back: bool, mana: W4cTapFor },
+    TapAs { face: W4cFace, mana: W4cTapFor },
     /// Kind 2: each of these that isn't empty.
     Add([ManaSource; 2]),
     /// Opal Palace: one mana of a color in your commander's color identity.
@@ -402,7 +410,7 @@ type Lent = Arc<Vec<Arc<W4cP2Gives>>>;
 #[derive(Clone, Debug)]
 struct Form {
     id: ObjId,
-    of: (u32, bool),
+    of: W4cFace,
     /// The definition it was made from.
     from: Arc<CardDef>,
     def: Arc<CardDef>,
@@ -427,7 +435,7 @@ pub struct W4cBorrowState {
     /// Some card has [`W4cBorrowExt::any_color_for`].
     any_color_seen: bool,
     /// What each card face lends.
-    lent: BTreeMap<(u32, bool, Terms), Lent>,
+    lent: BTreeMap<(W4cFace, Terms), Lent>,
     forms: Vec<Form>,
     probe: FormProbe,
     /// Named counters on exiled cards: (card, its zone-change count, counter).
@@ -623,20 +631,14 @@ fn on_shared_terms(mut a: Activated, terms: Terms, shared: Option<W4cShared>) ->
 /// Everything face `d` of card `home` lends. `skip`: activated abilities it doesn't have now.
 fn lends(
     d: &CardDef,
-    home: Option<(u32, bool)>,
+    home: Option<W4cFace>,
     terms: Terms,
     skip: &dyn Fn(usize) -> bool,
     mana: bool,
 ) -> Vec<Arc<W4cP2Gives>> {
     let mut v = Vec::new();
     let mut named: Vec<usize> = Vec::new();
-    let at = |n: usize| {
-        home.map(|(def, back)| W4cHome {
-            def,
-            back,
-            n: n as u16,
-        })
-    };
+    let at = |n: usize| home.map(|face| W4cHome { face, n: n as u16 });
     for (n, a) in d.activated.iter().enumerate() {
         if skip(n) || !works_there(d, n) {
             continue;
@@ -682,11 +684,11 @@ pub(super) fn while_animated(t: &Trigger) -> bool {
 /// The triggers that abilities of `d` name, unless they're in `have`.
 fn named_triggers(
     d: &CardDef,
-    home: Option<(u32, bool)>,
+    home: Option<W4cFace>,
     named: Vec<usize>,
     have: &[Arc<W4cP2Gives>],
 ) -> Vec<Arc<W4cP2Gives>> {
-    let Some((def, back)) = home else {
+    let Some(face) = home else {
         return Vec::new();
     };
     let mut ns = with_named_triggers(d, named);
@@ -701,11 +703,7 @@ fn named_triggers(
         .filter_map(|n| {
             Some(Arc::new(W4cP2Gives::From {
                 t: Box::new(d.triggers.get(n)?.clone()),
-                home: W4cHome {
-                    def,
-                    back,
-                    n: n as u16,
-                },
+                home: W4cHome { face, n: n as u16 },
                 live: false,
             }))
         })
@@ -723,7 +721,7 @@ fn mana_ability(cost: ManaCost, tap: bool, e: W4cBorrowEffect) -> Activated {
 }
 
 /// The mana abilities of `d` that are fields of its definition.
-fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<Arc<W4cP2Gives>>) {
+fn lend_mana(d: &CardDef, home: Option<W4cFace>, terms: Terms, v: &mut Vec<Arc<W4cP2Gives>>) {
     if let Some((cost, outs)) = d.paid_mana {
         let e = if d.gr_pd.commander_identity_mana {
             W4cBorrowEffect::AddCommanderIdentity
@@ -843,12 +841,12 @@ fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<A
         }
         return;
     }
-    let Some((def, back)) = home else { return };
+    let Some(face) = home else { return };
     // "X mana of any one color" is one ability; "{T}: Add {U}. This deals 1 damage to you." isn't
     // the same one as "{T}: Add {W}.".
     let colors = (rest.mana_ext.pain_colors == [false; 5]).then(|| W4cShared::at(v.len()));
     let mut tap = |mana: W4cTapFor, shared: Option<W4cShared>| {
-        let e = W4cBorrowEffect::TapAs { def, back, mana };
+        let e = W4cBorrowEffect::TapAs { face, mana };
         // The tap, and everything else it costs, is in `Game::tap_for_mana`.
         let a = mana_ability(ManaCost::default(), false, e);
         v.push(on_shared_terms(a, terms, shared));
@@ -1217,24 +1215,29 @@ impl Game {
 
     // ---- What an object lends ----
 
-    /// The card and face `s` is, if it's one of `Game::defs` (not a copy with exceptions).
-    fn w4cb_face(&self, s: ObjId) -> Option<(u32, bool)> {
+    /// The card and face `s` is; none if it's face down (it has no abilities).
+    fn w4cb_face(&self, s: ObjId) -> Option<W4cFace> {
         let o = self.obj(s);
-        let back = o.transformed && self.defs[o.def].back.is_some();
-        (!o.face_down && o.w3cc.form == 0).then_some((o.def as u32, back))
+        let mut face = W4cFace {
+            def: o.def as u32,
+            form: o.w3cc.form,
+            back: false,
+        };
+        face.back = o.transformed && self.w4cb_front(face).back.is_some();
+        (!o.face_down).then_some(face)
     }
 
     /// Works out what `s`'s card lends on these terms, once.
     fn w4cb_remember(&mut self, s: ObjId, terms: Terms) {
-        let Some((def, back)) = self.w4cb_face(s) else {
+        let Some(face) = self.w4cb_face(s) else {
             return;
         };
-        if self.w4cb.lent.contains_key(&(def, back, terms)) {
+        if self.w4cb.lent.contains_key(&(face, terms)) {
             return;
         }
         let d = self.w4cp2_base(s);
-        let v = lends(d, Some((def, back)), terms, &|_| false, true);
-        self.w4cb.lent.insert((def, back, terms), Arc::new(v));
+        let v = lends(d, Some(face), terms, &|_| false, true);
+        self.w4cb.lent.insert((face, terms), Arc::new(v));
     }
 
     /// What `s` has besides its own abilities, `lent` so far.
@@ -1317,7 +1320,7 @@ impl Game {
             let chapters = &d.subsystems;
             let by_chapter = !chapters.chapter_activated.is_empty() || chapters.chapter_mana.is_some();
             let face = self.w4cb_face(s);
-            match face.and_then(|(def, back)| self.w4cb.lent.get(&(def, back, terms))) {
+            match face.and_then(|face| self.w4cb.lent.get(&(face, terms))) {
                 Some(known) if own_mana && !by_chapter => v.extend(known.iter().cloned()),
                 _ => {
                     // Urza's Saga has what its chapters gave it; as a card, nothing.
@@ -1485,11 +1488,9 @@ impl Game {
                 let Some(numbers) = trigger_numbers(a) else {
                     continue;
                 };
-                let home = face.filter(|_| !numbers.is_empty()).map(|(def, back)| W4cHome {
-                    def,
-                    back,
-                    n: n as u16,
-                });
+                let home = face
+                    .filter(|_| !numbers.is_empty())
+                    .map(|face| W4cHome { face, n: n as u16 });
                 if home.is_none() && !numbers.is_empty() {
                     continue;
                 }
@@ -1534,7 +1535,7 @@ impl Game {
             return (d, n);
         }
         match d.activated.get(n).map(|a| a.w4c_borrow.home) {
-            Some(Some(h)) => (self.w4cb_face_def(h.def, h.back), h.n as usize),
+            Some(Some(h)) => (self.w4cb_face_def(h.face), h.n as usize),
             Some(None) => {
                 static NOTHING: OnceLock<CardDef> = OnceLock::new();
                 (NOTHING.get_or_init(CardDef::default), n)
@@ -1546,7 +1547,7 @@ impl Game {
     /// The definition to look in for what's kept beside `a`, an ability of `id`.
     pub(super) fn w4cb_home_of(&self, id: ObjId, a: &Activated) -> &CardDef {
         match a.w4c_borrow.home {
-            Some(h) => self.w4cb_face_def(h.def, h.back),
+            Some(h) => self.w4cb_face_def(h.face),
             None => self.def_of(id),
         }
     }
@@ -1559,9 +1560,16 @@ impl Game {
                 .any(|s| self.has_subtype(id, s))
     }
 
-    fn w4cb_face_def(&self, def: u32, back: bool) -> &CardDef {
-        let d = &self.defs[def as usize];
-        d.back.as_deref().filter(|_| back).unwrap_or(d)
+    fn w4cb_front(&self, face: W4cFace) -> &CardDef {
+        match face.form {
+            0 => &self.defs[face.def as usize],
+            form => self.w3cc_form_def(form), // a copy with exceptions (game/w3c_c.rs)
+        }
+    }
+
+    fn w4cb_face_def(&self, face: W4cFace) -> &CardDef {
+        let d = self.w4cb_front(face);
+        d.back.as_deref().filter(|_| face.back).unwrap_or(d)
     }
 
     /// Whether any player may activate one of `x`'s borrowed abilities (Squallmonger's).
@@ -1569,7 +1577,7 @@ impl Game {
         self.w4cb.on
             && self.def_of(x).activated.iter().any(|a| {
                 let home = a.w4c_borrow.home;
-                home.is_some_and(|h| self.w4cb_face_def(h.def, h.back).lp_pb.g13_any_player_activates)
+                home.is_some_and(|h| self.w4cb_face_def(h.face).lp_pb.g13_any_player_activates)
             })
     }
 
@@ -1595,8 +1603,8 @@ impl Game {
             }
         }
         match a.ability.effects.first() {
-            Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { def, back, mana })) => {
-                self.w4cb_makes(p, id, (*def, *back), *mana)
+            Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { face, mana })) => {
+                self.w4cb_makes(p, id, *face, *mana)
             }
             Some(Effect::LaneW4cBorrow(W4cBorrowEffect::Restricted { lands, .. })) => {
                 self.permanents(p).filter(|&x| self.types_of(x).land).count() >= *lands as usize
@@ -1705,7 +1713,7 @@ impl Game {
         (f.id == id).then_some(&*f.def)
     }
 
-    fn w4cb_form(&self, id: ObjId, of: (u32, bool)) -> Option<usize> {
+    fn w4cb_form(&self, id: ObjId, of: W4cFace) -> Option<usize> {
         self.w4cb.forms.iter().position(|f| (f.id, f.of) == (id, of))
     }
 
@@ -1724,12 +1732,12 @@ impl Game {
                 let W4cP2Gives::Activated(a) = &*s.gives else {
                     continue;
                 };
-                let Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { def, back, .. })) =
+                let Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { face, .. })) =
                     a.ability.effects.first()
                 else {
                     continue;
                 };
-                let of = (*def, *back);
+                let of = *face;
                 if forms.iter().any(|f| (f.id, f.of) == (id, of)) {
                     continue;
                 }
@@ -1740,7 +1748,7 @@ impl Game {
                         id,
                         of,
                         from: c.def.clone(),
-                        def: Arc::new(with_mana_of(&c.def, self.w4cb_face_def(*def, *back))),
+                        def: Arc::new(with_mana_of(&c.def, self.w4cb_face_def(of))),
                     },
                 });
             }
@@ -1749,7 +1757,7 @@ impl Game {
     }
 
     /// Whether `id`, tapped as the card `of`, would make that mana now.
-    fn w4cb_makes(&self, p: PlayerId, id: ObjId, of: (u32, bool), mana: W4cTapFor) -> bool {
+    fn w4cb_makes(&self, p: PlayerId, id: ObjId, of: W4cFace, mana: W4cTapFor) -> bool {
         let Some(k) = self.w4cb_form(id, of) else {
             return false;
         };
@@ -1872,8 +1880,8 @@ impl Game {
                     }
                 }
             }
-            W4cBorrowEffect::TapAs { def, back, mana } => {
-                if let Some(k) = self.w4cb_form(item.source, (def, back)) {
+            W4cBorrowEffect::TapAs { face, mana } => {
+                if let Some(k) = self.w4cb_form(item.source, face) {
                     let before = self.w4cb.probe.0.swap(k + 1, Ordering::Relaxed);
                     self.tap_for_mana_now(p, item.source, mana.code());
                     self.w4cb.probe.0.store(before, Ordering::Relaxed);
