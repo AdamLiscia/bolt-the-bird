@@ -4,10 +4,9 @@
 
 use super::*;
 use bolt_core::game::w3c_g::W3cGEffect;
-use bolt_core::game::w3c_h::W3cHEffect;
 use bolt_core::{
-    W4cP4Count, W4cP4Effect, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4Look, W4cP4Match, W4cP4Rest, W4cP4Take,
-    W4cP4To, W4cP4Who, W4cToplibEffect as Op,
+    W3cHEffect, W4cP4Count, W4cP4Effect, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4Look, W4cP4Match, W4cP4Rest,
+    W4cP4Take, W4cP4To, W4cP4Who, W4cToplibEffect as Op,
 };
 
 const fn top(e: Op) -> Effect {
