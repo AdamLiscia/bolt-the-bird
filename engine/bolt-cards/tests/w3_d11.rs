@@ -696,3 +696,142 @@ fn crystalline_sliver_shrouds_every_sliver() {
     assert!(offered.contains(&bears));
     assert!(!offered.contains(&c) && !offered.contains(&theirs));
 }
+
+#[test]
+fn riverwise_augur_draws_three_and_puts_two_back() {
+    let mut g = game2();
+    let a = hand(&mut g, 0, "Riverwise Augur");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let (h, l) = (hand_len(&g, 0), g.players[0].library.len());
+    cast_with(&mut g, a, |g| {
+        let legal = g.legal_actions();
+        *legal
+            .iter()
+            .find(|x| **x == Action::Pick(bolt) || **x == Action::Discard(bolt))
+            .unwrap_or(&legal[0])
+    });
+    assert_eq!(hand_len(&g, 0), h - 1 + 3 - 2);
+    assert_eq!(g.players[0].library.len(), l - 1);
+    assert_eq!(g.obj(bolt).zone, Zone::Library);
+    assert!(g.players[0].library.iter().rev().take(2).any(|&c| c == bolt));
+}
+
+#[test]
+fn hunted_troll_gives_faeries_and_regenerates() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Hunted Troll");
+    let mut offered = vec![];
+    cast_with(&mut g, t, |g| {
+        offered.extend(g.legal_actions());
+        first(g)
+    });
+    assert!(
+        !offered.contains(&Action::Target(Target::Player(0))),
+        "an opponent"
+    );
+    assert!(tokens(&g, 0, "Faerie").is_empty());
+    let faeries = tokens(&g, 1, "Faerie");
+    assert_eq!(faeries.len(), 4);
+    for f in faeries {
+        assert_eq!((g.power(f), g.toughness(f)), (1, 1));
+        assert!(g.keywords(f).has(Keywords::FLYING));
+        assert_eq!(g.colors_of(f), [false, true, false, false, false]);
+    }
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![Target::Object(t)]));
+    assert_eq!(g.obj(t).zone, Zone::Battlefield, "regenerated");
+    assert!(g.obj(t).tapped);
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![Target::Object(t)]));
+    assert_eq!(g.obj(t).zone, Zone::Graveyard, "the shield is used up");
+}
+
+#[test]
+fn nissa_draws_each_landfall_and_reveals_on_the_first() {
+    let mut g = game2();
+    put(&mut g, 0, "Nissa, Leyline Tamer");
+    let deep = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let plains = g.add_card(0, cid("Plains"), Zone::Library);
+    let drawn = g.add_card(0, cid("Plains"), Zone::Library);
+    let land = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(g.obj(drawn).zone, Zone::Hand);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(plains).zone, Zone::Library);
+    assert_eq!(g.players[0].library[0], plains, "on the bottom");
+    assert_eq!(g.obj(deep).zone, Zone::Library, "only one creature");
+    let creatures = g.creatures(0).count();
+    let growth = hand(&mut g, 0, "Rampant Growth");
+    let h = hand_len(&g, 0);
+    cast_with(&mut g, growth, first);
+    assert_eq!(hand_len(&g, 0), h - 1 + 1, "drew again");
+    assert_eq!(g.creatures(0).count(), creatures, "the second time: no reveal");
+}
+
+#[test]
+fn endless_obedience_takes_a_creature_from_any_graveyard() {
+    let mut g = game_with(2, 0);
+    let mut bodies: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let angel = graveyard(&mut g, 1, "Serra Angel");
+    let ring = graveyard(&mut g, 1, "Sol Ring");
+    let own = graveyard(&mut g, 0, "Llanowar Elves");
+    let e = hand(&mut g, 0, "Endless Obedience");
+    bodies.push(put(&mut g, 0, "Zulaport Cutthroat"));
+    assert!(!g.legal_actions().contains(&Action::Cast(e)), "five creatures");
+    bodies.push(put(&mut g, 0, "Zulaport Cutthroat"));
+    act(&mut g, Action::Cast(e));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&angel) && offered.contains(&own) && !offered.contains(&ring));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(
+        (g.obj(angel).zone, g.obj(angel).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert!(bodies.iter().all(|&b| g.obj(b).tapped), "convoked");
+}
+
+#[test]
+fn back_in_town_returns_x_outlaws() {
+    let mut g = game2();
+    let rogue = graveyard(&mut g, 0, "Zulaport Cutthroat");
+    let pirate = graveyard(&mut g, 0, "Spectral Sailor");
+    let third = graveyard(&mut g, 0, "Infestation Sage");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Zulaport Cutthroat");
+    let b = hand(&mut g, 0, "Back in Town");
+    act(&mut g, Action::CastX(b, 2));
+    let offered = object_targets(&g);
+    assert!([rogue, pirate, third].iter().all(|x| offered.contains(x)));
+    assert!(!offered.contains(&bears) && !offered.contains(&theirs));
+    run(&mut g, each_once(vec![rogue, pirate]));
+    assert_eq!(g.obj(rogue).zone, Zone::Battlefield);
+    assert_eq!(g.obj(pirate).zone, Zone::Battlefield);
+    assert_eq!(g.obj(third).zone, Zone::Graveyard, "X is 2");
+}
+
+#[test]
+fn strength_bobblehead_counts_your_bobbleheads() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Strength Bobblehead");
+    put(&mut g, 0, "Strength Bobblehead");
+    put(&mut g, 1, "Strength Bobblehead");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.def_of(s).mana.as_ref().expect("mana").colors, [true; 5]);
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).counters, 2);
+    assert!(g.obj(s).tapped);
+    g.objects[s.0 as usize].tapped = false;
+    g.start_turn(4, 1);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(s, 0)),
+        "only as a sorcery"
+    );
+}

@@ -215,6 +215,62 @@ pub fn script(name: &str) -> Option<Script> {
         "Crystalline Sliver" => s(&["All Slivers have shroud."], |d, _| {
             static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::SHROUD);
         }),
+        // As Brainstorm.
+        "Riverwise Augur" => s(
+            &["When this creature enters, draw three cards, then put two cards from your hand on top of your library in any order."],
+            |d, _| on(d, When::Enters, vec![], vec![Effect::DrawThenPutBack { draw: 3, back: 2 }]),
+        ),
+        "Hunted Troll" => s(
+            &[
+                "When this creature enters, target opponent creates four 1/1 blue Faerie creature tokens with flying.",
+                "{G}: Regenerate this creature.",
+            ],
+            |d, t| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let faeries = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("faerie_1_1_blue_flying"), n: 4 };
+                on(d, When::Enters, vec![opponent], vec![faeries]);
+                activated(d, "{G}", false, vec![], vec![Effect::RegenerateSelf]);
+            },
+        ),
+        "Nissa, Leyline Tamer" => s(
+            &["Landfall — Whenever a land you control enters, draw a card. Then if this is the first time this ability has resolved this turn, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield and the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let effects = vec![
+                    draw(1),
+                    Effect::StopUnlessNthResolutionThisTurn(1),
+                    Effect::RevealUntilCreatureOntoBattlefield,
+                ];
+                on(d, When::LandYouControlEnters, vec![], effects);
+            },
+        ),
+        "Endless Obedience" => s(
+            &["Convoke", "Put target creature card from a graveyard onto the battlefield under your control."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                spell(d, vec![graveyard_cards(true, Controller::Any)], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        // As Entreat the Dead, outlaws only.
+        "Back in Town" => s(&["Return X target outlaw creature cards from your graveyard to the battlefield."], |d, _| {
+            let outlaw = Filter {
+                subtypes_any: &["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"],
+                ..graveyard_cards(true, Controller::You)
+            };
+            d.spell = Some(x_targets(outlaw, (0..20).map(Effect::Reanimate).collect()));
+        }),
+        "Strength Bobblehead" => s(
+            &[
+                "{T}: Add one mana of any color.",
+                "{3}, {T}: Put X +1/+1 counters on target creature, where X is the number of Bobbleheads you control. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                const COUNTERS: &Effect = &Effect::Counters { slot: 0, n: 0 };
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let per = LpPbEffect::PerSubtypeYouControl { sub: "Bobblehead", mult: 1, e: COUNTERS };
+                let n = activated(d, "{3}", true, vec![CREATURE], vec![Effect::LaneLpPb(per)]);
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -238,4 +294,10 @@ pub const W3_D11_SCRIPTED: &[&str] = &[
     "Mawloc",
     "Hideous Taskmaster",
     "Crystalline Sliver",
+    "Riverwise Augur",
+    "Hunted Troll",
+    "Nissa, Leyline Tamer",
+    "Endless Obedience",
+    "Back in Town",
+    "Strength Bobblehead",
 ];
