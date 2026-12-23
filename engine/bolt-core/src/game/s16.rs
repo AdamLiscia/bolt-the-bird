@@ -152,6 +152,9 @@ impl Game {
     ) -> Vec<ObjId> {
         match cost {
             ObjectsCost::Activate(n) => {
+                if self.w4ca.on && self.w4ca_asks(source, n) {
+                    return self.w4ca_cost_objects(p, source, n, chosen); // game/w4c_actcost.rs
+                }
                 if self.grpc.on && self.grpc7_is_craft(source, n) {
                     return self.grpc7_craft_materials(p, source, chosen); // craft (game/gr_pc7.rs)
                 }
@@ -252,6 +255,9 @@ impl Game {
         need: u8,
         a: Action,
     ) {
+        if self.w4ca.on && self.w4ca_answer(p, source, cost, &chosen, a) {
+            return; // game/w4c_actcost.rs
+        }
         if a == Action::Yes
             && (self.lppa_up_to_cost(source, cost) || (self.grpc.on && self.grpc7_craft_cost(source, cost)))
         {

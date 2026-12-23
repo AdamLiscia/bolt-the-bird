@@ -4159,6 +4159,8 @@ pub enum Effect {
     },
     /// Push 4 core, costs2 (game/w4c_costs2.rs).
     LaneW4cCosts2(crate::game::w4c_costs2::W4cCosts2Effect),
+    /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
+    LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4822,6 +4824,12 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 4, lane actcost: an instant card of any of these colors (WUBRG) with mana value at
+    /// most `mv` (Sunforger).
+    W4cActcostInstant {
+        colors: [bool; 5],
+        mv: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5111,6 +5119,9 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane actcost2: "as long as this has N or more counters on it", of any kinds together (Gavel of
+    /// the Righteous: four).
+    W4cActcost2CountersAtLeast(i32),
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),
@@ -9447,6 +9458,8 @@ pub struct W3cWhich {
     /// `Some(true)`: you control it; `Some(false)`: an opponent does.
     pub yours: Option<bool>,
     pub subtype: Option<&'static str>,
+    /// "If it has greater power than this" (lane actcost2): than the ability's source.
+    pub w4c_stronger: bool,
 }
 
 impl W3cWhich {
@@ -9459,6 +9472,7 @@ impl W3cWhich {
         legendary: false,
         yours: None,
         subtype: None,
+        w4c_stronger: false,
     };
     /// "Another nontoken creature you control".
     pub const YOUR_OTHER_NONTOKEN_CREATURE: W3cWhich = W3cWhich {

@@ -601,6 +601,10 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Cards push 4, lane actcost: the unusual parts of its cost (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostCost,
+    /// Cards push 4, lane actcost2: X, {Q} and boast in it (game/w4c_actcost2.rs).
+    pub w4c_actcost2: crate::game::w4c_actcost::W4cActcost2Cost,
     /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
@@ -4377,6 +4381,10 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Cards push 4, lane actcost: its ward costs (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostExt,
+    /// Cards push 4, lane actcost2's static text (game/w4c_actcost2.rs).
+    pub w4c_actcost2: crate::game::w4c_actcost::W4cActcost2Ext,
     /// Push 3 core lane G's pieces (coins, dice, random picks), read in game/w3c_g.rs.
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
@@ -4959,6 +4967,11 @@ pub struct W3cHCost {
     pub energy_x: bool,
     /// "Costs {1} less to activate for each [kind] counter on this".
     pub less_per: Option<crate::effect::W3cHKinds>,
+    /// With `from_any_permanent`: only a +1/+1 counter or a charge counter (lane actcost2,
+    /// game/w4c_actcost2.rs).
+    pub w4c_plus_or_charge: bool,
+    /// With `from_any_permanent`: only from one of these (lane actcost2, game/w4c_actcost2.rs).
+    pub w4c_from: Option<crate::game::w4c_actcost::W4cActcost2From>,
 }
 
 impl W3cHCost {

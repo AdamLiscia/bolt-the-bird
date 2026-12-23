@@ -86,6 +86,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 on(d, When::YouCast, vec![], vec![Effect::LaneLpD(LpDEffect::AddRedUntilEndOfTurn)]);
                 // Boast: no card the engine knows has boast, so the second line changes nothing.
+                // (Since cards push 4 there are some: bolt-core game/w4c_actcost2.rs.)
+                d.lp_pb.w4c_actcost2.boast_twice = true;
                 d.modal_back = true;
                 let b = d.back.as_mut().expect("Harnfel, Horn of Bounty");
                 let n = activated(b, "", false, vec![], vec![Effect::ExileTopToPlayThisTurn(2)]);
