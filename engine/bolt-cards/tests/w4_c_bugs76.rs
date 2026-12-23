@@ -583,3 +583,144 @@ fn an_aura_that_became_a_creature_isnt_attached() {
         assert_eq!(tokens(&g, 0, "Cat").len(), 1, "{seats} seats");
     }
 }
+
+// ---- The rest of the changed places ----
+
+#[test]
+fn a_creature_equipment_isnt_attached_to_a_commander_or_a_hero() {
+    for seats in [2, 4] {
+        for commanders in [1, 2] {
+            let mut g = game_with(seats, 8);
+            let suit = put(&mut g, 0, "Unstable Molecule Suit");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            g.commanders[0] = Some(bears);
+            if commanders == 2 {
+                let lions = put(&mut g, 0, "Savannah Lions");
+                g.partners[0] = Some(lions);
+            }
+            act(&mut g, Action::Activate(suit, 0));
+            if commanders == 2 {
+                act(&mut g, Action::Pick(bears));
+            }
+            animate(&mut g, suit);
+            settle(&mut g);
+            assert_eq!(holder(&g, suit), None, "{commanders} commanders, {seats} seats");
+        }
+        for animated in [false, true] {
+            let mut g = game_with(seats, 8);
+            let rod = hand(&mut g, 0, "Black Mage's Rod");
+            act(&mut g, Action::Cast(rod));
+            advance(&mut g, |g| {
+                g.obj(rod).zone == Zone::Battlefield && g.items.iter().any(|i| i.source == rod)
+            });
+            if animated {
+                animate(&mut g, rod);
+            }
+            settle(&mut g);
+            let heroes = tokens(&g, 0, "Hero");
+            assert_eq!(heroes.len(), 1, "{seats} seats");
+            let want = (!animated).then_some(heroes[0]);
+            assert_eq!(holder(&g, rod), want, "{seats} seats");
+        }
+    }
+}
+
+#[test]
+fn an_equipment_that_became_a_creature_isnt_moved_by_the_others_either() {
+    for seats in [2, 4] {
+        for card in ["Iron Hills Stalwart", "Brass Squire", "Weapons Vendor"] {
+            for animated in [false, true] {
+                let mut g = game_with(seats, 8);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                let axe = put(&mut g, 0, "Bonesplitter");
+                match card {
+                    "Iron Hills Stalwart" => {
+                        let c = hand(&mut g, 0, card);
+                        act(&mut g, Action::Cast(c));
+                    }
+                    "Brass Squire" => {
+                        let c = put(&mut g, 0, card);
+                        act(&mut g, Action::Activate(c, 0));
+                    }
+                    _ => {
+                        put(&mut g, 0, card);
+                        advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+                        act(&mut g, Action::Yes);
+                    }
+                }
+                advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+                while matches!(g.pending, Pending::ChooseTarget(_)) {
+                    let a = pick(vec![obj(axe), obj(bears)])(&g);
+                    act(&mut g, a);
+                }
+                if animated {
+                    animate(&mut g, axe);
+                }
+                run(&mut g, yes_or_first);
+                let want = (!animated).then_some(bears);
+                assert_eq!(holder(&g, axe), want, "{card}, {seats} seats");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_entering_equipment_isnt_attached_to_a_creature_protected_from_it() {
+    // The Baron has protection from black. The Aid is white, which it has protection from too.
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 8);
+        let baron = put(&mut g, 0, "Blood Baron of Vizkopa");
+        put(&mut g, 0, "Hammer of Nazahn");
+        let shovel = hand(&mut g, 0, "Gisa's Favorite Shovel");
+        let mut offered = Vec::new();
+        cast_with(&mut g, shovel, |g| {
+            offered.extend(object_targets(g));
+            yes_or_first(g)
+        });
+        assert!(offered.contains(&baron), "{seats} seats: the Hammer is colorless");
+        assert_eq!(holder(&g, shovel), None, "{seats} seats");
+
+        let (mut g, _, bears, _) = lions_armed_and_bears_protected(seats);
+        put(&mut g, 0, "Sigarda's Aid");
+        let axe = hand(&mut g, 0, "Bonesplitter");
+        let mut offered = Vec::new();
+        cast_with(&mut g, axe, |g| {
+            offered.extend(object_targets(g));
+            match g.pending {
+                Pending::ChooseTarget(_) => pick(vec![obj(bears)])(g),
+                _ => yes_or_first(g),
+            }
+        });
+        assert!(offered.contains(&bears), "{seats} seats: the Aid is no artifact");
+        assert_eq!(holder(&g, axe), None, "{seats} seats");
+    }
+}
+
+#[test]
+fn an_equipment_returned_attached_stays_off_a_protected_creature() {
+    for seats in [2, 4] {
+        // Unfinished Business: the Baron has protection from the black Shovel.
+        let mut g = game_with(seats, 8);
+        let baron = graveyard(&mut g, 0, "Blood Baron of Vizkopa");
+        let shovel = graveyard(&mut g, 0, "Gisa's Favorite Shovel");
+        let axe = graveyard(&mut g, 0, "Bonesplitter");
+        let c = hand(&mut g, 0, "Unfinished Business");
+        cast_with(&mut g, c, pick(vec![obj(baron), obj(shovel), obj(axe)]));
+        assert_eq!(g.obj(baron).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(shovel).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(holder(&g, shovel), None, "{seats} seats");
+        assert_eq!(holder(&g, axe), Some(baron), "{seats} seats");
+
+        // Mantle of the Ancients on Karmic Guide, which has protection from black.
+        let mut g = game_with(seats, 8);
+        let guide = put(&mut g, 0, "Karmic Guide");
+        let shovel = graveyard(&mut g, 0, "Gisa's Favorite Shovel");
+        let axe = graveyard(&mut g, 0, "Bonesplitter");
+        let c = hand(&mut g, 0, "Mantle of the Ancients");
+        cast_with(&mut g, c, pick(vec![obj(guide), obj(shovel), obj(axe)]));
+        assert_eq!(holder(&g, c), Some(guide), "{seats} seats");
+        assert_eq!(g.obj(shovel).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(holder(&g, shovel), None, "{seats} seats");
+        assert_eq!(holder(&g, axe), Some(guide), "{seats} seats");
+    }
+}
