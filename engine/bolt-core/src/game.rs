@@ -9047,6 +9047,13 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
+        if self.w4lv.on && from == Zone::Hand {
+            // A commander is put into exile, and only then into the command zone (CR 903.9a).
+            let headed = if to == Zone::Command { lpx_uncommanded } else { to };
+            if headed == Zone::Exile {
+                self.w4clv_cards_exiled(self.obj(id).owner); // game/w4c_leaves2.rs
+            }
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -9126,9 +9133,6 @@ impl Game {
         }
         if self.w4lv.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w4clv_entered(id, from); // game/w4c_leaves2.rs
-        }
-        if self.w4lv.on && to == Zone::Exile && from == Zone::Hand {
-            self.w4clv_cards_exiled(self.obj(id).owner); // game/w4c_leaves2.rs
         }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
