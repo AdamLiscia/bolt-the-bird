@@ -101,6 +101,22 @@ pub struct LastHost {
     pub host: (ObjId, u32),
 }
 
+/// The combat damage a creature has been dealt so far in one combat damage step. It's all dealt at once
+/// (CR 510.2), so its excess is that of the sources together (CR 120.10), whatever their order here.
+#[derive(Clone, Copy, Debug)]
+pub struct StepHit {
+    /// The creature, with its zone-change count.
+    pub id: ObjId,
+    pub zcc: u32,
+    /// How much would have been lethal before the step.
+    pub left: i32,
+    pub total: i32,
+    /// A source with deathtouch dealt some of it: then 1 is lethal (CR 120.4a, 702.2c).
+    pub deathtouch: bool,
+    /// The excess already noted.
+    pub noted: i32,
+}
+
 /// This piece's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cDmgtrig2State {
@@ -111,6 +127,8 @@ pub struct W4cDmgtrig2State {
     pub excess_turn: u32,
     /// Excess damage dealt since an `ExcessThen` began: source, permanent, how much.
     pub dealt: Vec<(ObjId, ObjId, i32)>,
+    /// The creatures dealt combat damage in this combat damage step.
+    pub step: Vec<StepHit>,
     /// The battle an `ExcessThen` is about to damage, with its defense.
     pub battle: Option<(ObjId, i32)>,
     /// Creatures with skulk until the end of a turn (id, zcc, turn).
@@ -220,30 +238,48 @@ impl Game {
             return;
         }
         let types = self.types_of(id);
+        let (zcc, turn) = (self.obj(id).zcc, self.turn);
         // How much more it could have taken before this damage. Marked damage and -1/-1 counters
         // (wither) lower `left` alike.
-        let before = if types.creature {
+        let excess = if types.creature {
             let left = self.toughness(id) - self.obj(id).damage + amount;
-            if self.keywords(source).has(Keywords::DEATHTOUCH) {
-                left.min(1)
-            } else {
-                left
+            let deathtouch = self.keywords(source).has(Keywords::DEATHTOUCH);
+            let mut hit = StepHit {
+                id,
+                zcc,
+                left,
+                total: 0,
+                deathtouch: false,
+                noted: 0,
+            };
+            if self.in_combat_damage {
+                let step = &mut self.w4c_dmgtrig2.step;
+                if let Some(i) = step.iter().position(|h| (h.id, h.zcc) == (id, zcc)) {
+                    hit = step.swap_remove(i);
+                }
             }
+            hit.total += amount;
+            hit.deathtouch |= deathtouch;
+            let lethal = if hit.deathtouch { hit.left.min(1) } else { hit.left };
+            let more = (hit.total - lethal.max(0)).max(0) - hit.noted;
+            hit.noted += more;
+            if self.in_combat_damage {
+                self.w4c_dmgtrig2.step.push(hit);
+            }
+            more
         } else if types.planeswalker {
-            self.obj(id).loyalty + amount
+            amount - (self.obj(id).loyalty + amount).max(0)
         } else if types.battle {
             match self.w4c_dmgtrig2.battle.take() {
-                Some((b, defense)) if b == id => defense,
+                Some((b, defense)) if b == id => amount - defense.max(0),
                 _ => return,
             }
         } else {
             return;
         };
-        let excess = amount - before.max(0);
         if excess <= 0 {
             return;
         }
-        let (zcc, turn) = (self.obj(id).zcc, self.turn);
         let st = &mut self.w4c_dmgtrig2;
         if st.excess_turn != turn {
             st.excess_turn = turn;
@@ -317,6 +353,7 @@ impl Game {
 
     /// The combat damage of this step is dealt: `from` is the first of its events.
     pub(super) fn w4c_dmgtrig2_combat_damage(&mut self, from: usize) {
+        self.w4c_dmgtrig2.step.clear();
         // Who hit what, each pair once.
         let mut hits: Vec<(ObjId, Target, i32)> = Vec::new();
         for e in &self.events[from..] {

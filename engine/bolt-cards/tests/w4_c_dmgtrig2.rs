@@ -10,7 +10,9 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ManaSource, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -555,26 +557,28 @@ fn the_red_terror_grows_once_for_each_red_source() {
 
 #[test]
 fn strax_fights_a_creature_of_a_random_player() {
-    let mut g = multi(4);
-    let strax = put(&mut g, 0, "Strax, Sontaran Nurse");
-    let ring = put(&mut g, 0, "Sol Ring");
-    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
-    act(&mut g, Action::ActivateWith(strax, 0, ring));
-    let mut offered = Vec::new();
-    run(&mut g, |g| {
-        if let Pending::ChooseTarget(_) = g.pending {
-            offered = object_targets(g);
-        }
-        first(g)
-    });
-    assert!(!alive(&g, ring));
-    let dead: Vec<ObjId> = bears.iter().copied().filter(|&b| !alive(&g, b)).collect();
-    assert_eq!(dead.len(), 1);
-    assert!(
-        offered.is_empty() || offered == dead,
-        "that player's creatures, not Strax"
-    );
-    assert_eq!((g.obj(strax).damage, counters(&g, strax)), (2, 1));
+    let mut fought = [0; 4];
+    for seed in 0..40 {
+        let mut g = seeded(4, 5, seed);
+        let strax = put(&mut g, 0, "Strax, Sontaran Nurse");
+        let ring = put(&mut g, 0, "Sol Ring");
+        let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        act(&mut g, Action::ActivateWith(strax, 0, ring));
+        run(&mut g, |g| {
+            if let Pending::ChooseTarget(_) = g.pending {
+                let offered = object_targets(g);
+                assert_eq!(offered.len(), 1, "one player's creatures, not Strax");
+                assert!(bears.contains(&offered[0]));
+            }
+            first(g)
+        });
+        assert!(!alive(&g, ring));
+        let dead: Vec<usize> = (0..4).filter(|&p| !alive(&g, bears[p])).collect();
+        assert_eq!(dead.len(), 1);
+        fought[dead[0]] += 1;
+        assert_eq!((g.obj(strax).damage, counters(&g, strax)), (2, 1));
+    }
+    assert!(fought.iter().all(|&n| n > 0), "any player, you too: {fought:?}");
 }
 
 #[test]
@@ -839,17 +843,13 @@ fn windswift_slice_makes_elves_for_the_excess() {
 #[test]
 fn razor_rings_gains_the_excess() {
     let mut g = multi(4);
-    let (mine, home) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 2, "Grizzly Bears"));
-    declare(&mut g, 2, &[mine]);
+    let (mine, other) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Serra Angel"));
+    put(&mut g, 2, "Grizzly Bears"); // at home
+    declare(&mut g, 2, &[mine, other]);
     let rings = hand(&mut g, 0, "Razor Rings");
     priority_to(&mut g, 0);
     act(&mut g, Action::Cast(rings));
-    if let Pending::ChooseTarget(_) = g.pending {
-        assert!(
-            !object_targets(&g).contains(&home),
-            "neither attacking nor blocking"
-        );
-    }
+    assert_eq!(object_targets(&g), [mine, other], "attacking or blocking");
     let c = change(&mut g, |g| run(g, pick(vec![obj(mine)])));
     assert!(!alive(&g, mine));
     assert_eq!(c, [2, 0, 0, 0]);
@@ -872,14 +872,23 @@ fn archaics_agony_exiles_cards_for_the_excess() {
 #[test]
 fn the_last_agni_kai_adds_red_mana_that_lasts_the_turn() {
     let red = |g: &Game| g.players[0].pool.iter().filter(|m| m.colors[3]).count();
+    let green = |g: &Game| g.players[0].pool.iter().filter(|m| m.colors[4]).count();
     let mut g = multi(4);
     let (mine, theirs) = (put(&mut g, 0, "Fire Elemental"), put(&mut g, 2, "Grizzly Bears"));
     let kai = hand(&mut g, 0, "The Last Agni Kai");
     cast_with(&mut g, kai, pick(vec![obj(theirs), obj(mine)]));
     assert!(!alive(&g, theirs) && alive(&g, mine));
     assert_eq!(red(&g), 3);
+    g.players[0].pool.push(ManaSource {
+        colors: [false, false, false, false, true],
+        colorless: false,
+    });
     advance(&mut g, |g| g.step == Step::Main2);
-    assert_eq!(red(&g), 3, "kept through combat");
+    assert_eq!(
+        (red(&g), green(&g)),
+        (3, 0),
+        "only the red is kept through combat"
+    );
     turn_of(&mut g, 4, 1);
     assert_eq!(red(&g), 0);
 }
@@ -990,4 +999,73 @@ fn self_destruct_hits_another_target_and_itself() {
     });
     assert_eq!(c, [0, 0, -2, 0]);
     assert!(!alive(&g, bear));
+}
+
+#[test]
+fn the_red_terror_asks_who_controlled_a_source_that_left() {
+    let mut g = multi(4);
+    let terror = put(&mut g, 0, "The Red Terror");
+    // Seat 1's Fanatic, which you control: sacrificed, it's seat 1's card again.
+    let stolen = put(&mut g, 1, "Mogg Fanatic");
+    g.objects[stolen.0 as usize].controller = 0;
+    act(&mut g, Action::Activate(stolen, 0));
+    run(&mut g, pick(vec![SEAT2]));
+    assert_eq!((g.players[2].life, counters(&g, terror)), (39, 1));
+    // Yours, controlled by seat 1.
+    let lent = put(&mut g, 0, "Mogg Fanatic");
+    g.objects[lent.0 as usize].controller = 1;
+    priority_to(&mut g, 1);
+    act(&mut g, Action::Activate(lent, 0));
+    run(&mut g, pick(vec![SEAT3]));
+    assert_eq!((g.players[3].life, counters(&g, terror)), (39, 1));
+}
+
+#[test]
+fn puppet_master_counts_a_player_who_loses_to_the_damage() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Puppet Master, String Puller");
+    let (a, b) = (put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    goad(&mut g, a);
+    goad(&mut g, b);
+    g.players[2].life = 2;
+    turn_of(&mut g, 4, 1);
+    attack_each(&mut g, &[(a, 2), (b, 3)], first);
+    assert!(g.has_left(2));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+}
+
+/// The energy seat 0's Electromancer (2/2) earns by blocking a Colossal Dreadmaw (6/6) beside
+/// `other`, for both orders of the two on the battlefield and of the blocks.
+fn energy_beside(other: &str) -> Vec<u32> {
+    let mut got = Vec::new();
+    for case in 0..4 {
+        let mut g = multi(4);
+        let names = ["Overclocked Electromancer", other];
+        let (i, j) = (case % 2, 1 - case % 2);
+        let (x, y) = (put(&mut g, 0, names[i]), put(&mut g, 0, names[j]));
+        let maw = put(&mut g, 1, "Colossal Dreadmaw");
+        turn_of(&mut g, 4, 1);
+        let mut blocks = [(x, maw), (y, maw)];
+        if case > 1 {
+            blocks.reverse();
+        }
+        fight(&mut g, 0, &[maw], &blocks, first);
+        assert!(!alive(&g, maw));
+        got.push(g.players[0].energy);
+    }
+    got
+}
+
+#[test]
+fn excess_damage_dealt_at_once_doesnt_depend_on_the_order() {
+    // CR 120.10: "If those sources together dealt an amount of damage to a creature greater than lethal
+    // damage, excess damage equal to the difference was dealt to that creature."
+    assert_eq!(
+        energy_beside("Fire Elemental"),
+        [1; 4],
+        "2 and 5 damage, 6 toughness"
+    );
+    // CR 702.2c: any nonzero damage by a source with deathtouch is lethal, so 1 of the 2 + 1 is.
+    assert_eq!(energy_beside("Typhoid Rats"), [2; 4]);
+    assert_eq!(energy_beside("Serra Angel"), [0; 4], "2 and 4: just lethal");
 }
