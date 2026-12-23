@@ -855,9 +855,7 @@ impl Game {
                         None => kinds.push((c, m)),
                     }
                 }
-                for (c, m) in kinds {
-                    self.w3ch_put(k.player, b, c, m);
-                }
+                self.w4c_kwcounters2_put_kinds(k.player, b, &kinds); // game/w4c_kwcounters2.rs
             }
             W3cHOp::Cost { n, victim } => {
                 self.w3ch.cost_kind = k.chosen.first().map(|c| c.1);
@@ -1169,10 +1167,12 @@ impl Game {
                     Game::slot_object(item, legal, from),
                     Game::slot_object(item, legal, to),
                 ) {
+                    let before = self.triggered.len();
                     let mut n = 0;
                     for (k, m) in self.w3ch_counters(a) {
                         n += self.w3ch_move(p, a, b, k, m);
                     }
+                    self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
                     self.w3ch.removed = n;
                 }
             }
@@ -1203,9 +1203,8 @@ impl Game {
             }
             W3cHEffect::DoubleEachKind { on } => {
                 for x in self.w3ch_from(on, item, legal) {
-                    for (k, n) in self.w3ch_counters(x) {
-                        self.w3ch_put(p, x, k, n);
-                    }
+                    let kinds = self.w3ch_counters(x);
+                    self.w4c_kwcounters2_put_kinds(p, x, &kinds); // game/w4c_kwcounters2.rs
                 }
             }
             W3cHEffect::DoubleYourOwn => {

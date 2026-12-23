@@ -1271,3 +1271,19 @@ fn separate_events_still_trigger_separately() {
         assert_eq!((all(&g, mage), life(&g)[q], hands(&g)[0]), (10, 32, 4));
     }
 }
+
+/// "Double the number of each kind of counter on" it is one instruction (Vorel).
+#[test]
+fn vorel_doubles_every_kind_in_one_event() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let one = put(&mut g, 0, "All Will Be One");
+        let vorel = put(&mut g, 0, "Vorel of the Hull Clade");
+        let big = put(&mut g, 0, "Colossal Dreadmaw");
+        plus(&mut g, big, 2);
+        g.objects[big.0 as usize].stun = 1;
+        act(&mut g, Action::Activate(vorel, 0));
+        let most = most_waiting(&mut g, &[one], pick(vec![obj(big), Target::Player(q)]));
+        assert_eq!((most, all(&g, big), life(&g)[q]), (vec![1], 6, 37));
+    }
+}

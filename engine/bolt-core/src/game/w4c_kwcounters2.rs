@@ -9,11 +9,15 @@
 //!   (Quilled Greatwurm, Dawnhand Dissident);
 //! - The Ozolith and Twitching Doll.
 //!
+//! Counters of several kinds that one instruction puts on a permanent, or that it enters with, are one
+//! event for "whenever you put one or more counters" (CR 603.2c): `Game::w4c_kwcounters2_one_event`.
+//!
 //! No question is new. Where lane fill9's hooks are on (`W4cFill9State::on`), a kind a card's own text
 //! names keeps its name on the permanent it goes to. Tests: bolt-cards tests/w4_c_kwcounters2.rs.
 
 use super::w4c_fill9::W4cFill9Kind;
 use super::*;
+use crate::effect::{W3cHKinds, W3cHWhen};
 
 /// This lane's effects (`Effect::LaneW4cKwcounters2`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +27,11 @@ pub enum W4cKwcounters2Effect {
     PutThoseOnSource,
     /// "Move all counters from" the source "onto" the slot.
     MoveAllFromSource { slot: u8 },
+    /// "Put two +1/+1 counters and a flying counter on" the slot: that many of each kind, at once.
+    PutKinds {
+        slot: u8,
+        kinds: &'static [(W3cHKinds, u8)],
+    },
 }
 
 /// This lane's state on [`Game`].
@@ -128,6 +137,71 @@ impl Game {
         }
     }
 
+    /// `p` puts that many counters of each of these kinds on `x`, at once.
+    pub(super) fn w4c_kwcounters2_put_kinds(&mut self, p: PlayerId, x: ObjId, kinds: &[(u8, i32)]) {
+        let before = self.triggered.len();
+        for &(k, n) in kinds {
+            self.w3ch_put(p, x, k, n);
+        }
+        self.w4c_kwcounters2_one_event(before);
+    }
+
+    /// `p` puts all of these counters on `x`, each kind with its name, at once.
+    pub(super) fn w4c_kwcounters2_put_all(&mut self, p: PlayerId, x: ObjId, kinds: &[(W4cFill9Kind, i32)]) {
+        let before = self.triggered.len();
+        for (kind, n) in kinds {
+            self.w4c_fill9_put_n(p, x, kind, *n);
+        }
+        self.w4c_kwcounters2_one_event(before);
+    }
+
+    /// The counters put since `triggered` had `before` entries were put on one permanent at once: "an
+    /// ability triggers only once each time its trigger event occurs" (CR 603.2c), and "whenever one or
+    /// more counters are put" has one event then, however many kinds there are and however many parts of
+    /// the engine put them. Each such ability keeps its first trigger, with "that many" added up.
+    /// "Whenever a counter is put" (Fathom Mage) counts each one and isn't touched.
+    pub(super) fn w4c_kwcounters2_one_event(&mut self, before: usize) {
+        if self.triggered.len() < before + 2 {
+            return;
+        }
+        let new: Vec<StackItem> = self.triggered.drain(before..).collect();
+        for t in new {
+            let counts = self.w4c_kwcounters2_one_or_more(&t);
+            let first = counts.and_then(|_| {
+                self.triggered[before..]
+                    .iter()
+                    .position(|u| (u.source, u.kind, u.extra) == (t.source, t.kind, t.extra))
+            });
+            match first {
+                Some(i) if counts == Some(true) => self.triggered[before + i].amount += t.amount,
+                Some(_) => {}
+                None => self.triggered.push(t),
+            }
+        }
+    }
+
+    /// Whether `t` is a "whenever one or more counters are put" trigger; `Some(true)` if its amount is
+    /// how many.
+    fn w4c_kwcounters2_one_or_more(&self, t: &StackItem) -> Option<bool> {
+        let StackKind::Trigger(n) = t.kind else {
+            return None;
+        };
+        let def = self.def_of(t.source);
+        if def.lp_pa.counters_on_others_trigger == Some(n) {
+            return Some(false); // Generous Patron
+        }
+        match def.triggers.get(n)?.when {
+            When::YouPutCounters
+            | When::PlusCountersOnYourCreature
+            | When::W3cH(W3cHWhen::YouPutPlusCountersOnYourCreature) => Some(true),
+            When::PlusCountersPutOnThis
+            | When::CountersOnAnotherNonHydraYouControl
+            | When::LpPbCountersOnSubtype
+            | When::W4cCounters3(w4c_counters3::W4cCounters3When::YouPutPlusOnOtherColorless) => Some(false),
+            _ => None,
+        }
+    }
+
     /// Keeps the counters a creature left with for a trigger; its `StackItem::amount`.
     pub(super) fn w4c_kwcounters2_keep(&mut self, on: Vec<(W4cFill9Kind, i32)>) -> i32 {
         self.w4ckw2.left.push(on);
@@ -160,15 +234,22 @@ impl Game {
                     return;
                 }
                 let kept = self.w4ckw2.left.get(item.amount.max(0) as usize);
-                for (kind, n) in kept.cloned().unwrap_or_default() {
-                    self.w4c_fill9_put_n(p, src, &kind, n);
-                }
+                let kept = kept.cloned().unwrap_or_default();
+                self.w4c_kwcounters2_put_all(p, src, &kept);
             }
             W4cKwcounters2Effect::MoveAllFromSource { slot } => {
                 if let Some(to) = Game::slot_object(item, legal, slot) {
+                    let before = self.triggered.len();
                     for (kind, n) in self.w4c_fill9_counted(src) {
                         self.w4c_kwcounters2_move(p, src, to, &kind, n);
                     }
+                    self.w4c_kwcounters2_one_event(before);
+                }
+            }
+            W4cKwcounters2Effect::PutKinds { slot, kinds } => {
+                if let Some(to) = Game::slot_object(item, legal, slot) {
+                    let kinds = kinds.iter().filter_map(|&(k, n)| Some((k.code()?, i32::from(n))));
+                    self.w4c_kwcounters2_put_kinds(p, to, &kinds.collect::<Vec<_>>());
                 }
             }
         }

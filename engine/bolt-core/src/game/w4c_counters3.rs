@@ -681,9 +681,9 @@ impl Game {
             }
             W4cCounters3Effect::AnotherOfEachKind { slot } => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    for (k, _) in self.w3ch_counters(x) {
-                        self.w3ch_put(p, x, k, 1);
-                    }
+                    let kinds = self.w3ch_counters(x).into_iter().map(|(k, _)| (k, 1));
+                    let kinds: Vec<(u8, i32)> = kinds.collect();
+                    self.w4c_kwcounters2_put_kinds(p, x, &kinds); // game/w4c_kwcounters2.rs
                 } else {
                     for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                         self.w4c_counters3_another_for_player(p, q, src);
@@ -720,8 +720,10 @@ impl Game {
             W4cCounters3Effect::PutOnManifested { plus, keyword } => {
                 if let Some((x, zcc)) = self.w4cc3.manifested.take() {
                     if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+                        let before = self.triggered.len();
                         self.w3ch_put(p, x, 0, plus);
                         self.w4c_counters3_put_marks(p, x, &keyword_kinds(keyword));
+                        self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
                     }
                 }
             }
@@ -776,9 +778,8 @@ impl Game {
                 let Some(x) = Game::slot_object(item, legal, slot) else {
                     return;
                 };
-                for (k, n) in self.w3ch_last_counters(src) {
-                    self.w3ch_put(p, x, k, n);
-                }
+                let kinds = self.w3ch_last_counters(src);
+                self.w4c_kwcounters2_put_kinds(p, x, &kinds); // game/w4c_kwcounters2.rs
                 let worn = self.w4cc3.equipment.iter().find(|e| e.0 == src);
                 let worn: Vec<(ObjId, u32)> = worn.map_or(Vec::new(), |e| e.1.clone());
                 let from: Vec<ObjId> = worn
@@ -823,9 +824,7 @@ impl Game {
                 };
                 if let Some(x) = item.extra {
                     if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc as i32 == item.amount {
-                        for (k, n) in kinds {
-                            self.w3ch_put(p, x, k, n);
-                        }
+                        self.w4c_kwcounters2_put_kinds(p, x, &kinds); // game/w4c_kwcounters2.rs
                     }
                 }
             }
@@ -1112,8 +1111,10 @@ impl Game {
             return;
         }
         self.w4cc3.pick = None;
-        for (x, k) in chosen {
-            self.w3ch_put(player, x, k, 1);
+        for t in tokens {
+            let kinds = chosen.iter().filter(|e| e.0 == t).map(|e| (e.1, 1));
+            let kinds: Vec<(u8, i32)> = kinds.collect();
+            self.w4c_kwcounters2_put_kinds(player, t, &kinds); // game/w4c_kwcounters2.rs
         }
     }
 

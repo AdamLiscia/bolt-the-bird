@@ -447,10 +447,12 @@ impl Game {
             if let Some(&(x, _)) = left.first() {
                 return self.w4c_fill9_ask(player, x, W4cFill9Ask::PlusOrThatKind, pick);
             }
+            let before = self.triggered.len();
             self.w3ch_put(player, on, 0, plus);
             for k in kinds {
                 self.w4c_fill9_put(player, on, k);
             }
+            self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
         }
     }
 

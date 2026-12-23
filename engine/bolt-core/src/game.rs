@@ -7247,6 +7247,7 @@ impl Game {
     /// Proliferates `id`: another counter of each kind it has (`p` puts them), lore included, so a
     /// Saga's next chapter triggers (CR 701.27a, 714.2c).
     fn proliferate_one(&mut self, p: PlayerId, id: ObjId) {
+        let before = self.triggered.len();
         let mut n = 0;
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
@@ -7267,6 +7268,7 @@ impl Game {
             self.counters_placed(p, n);
             self.counter_put_on(id);
         }
+        self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
     }
 
     /// Whether `id` has a counter on it, of any kind (game/w4c_kwcounters2.rs).
@@ -9992,6 +9994,7 @@ impl Game {
                 self.fire_opponents_of(controller_now, When::CreatureOpponentControlsEnters, None);
                 self.fill_triggering(before, id); // "that creature" (Faerie Artisans, lane S16)
             }
+            let entering_with = self.triggered.len(); // its counters: one event (game/w4c_kwcounters2.rs)
             if let Some(l) = def.loyalty {
                 // Compleated: two fewer for each Phyrexian pip paid with life.
                 let zcc = self.obj(id).zcc;
@@ -10294,6 +10297,7 @@ impl Game {
                     self.plus_counters_on_your_creature(id, n);
                 }
             }
+            self.w4c_kwcounters2_one_event(entering_with);
             if def.types.land {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
@@ -32120,6 +32124,7 @@ impl Game {
             Effect::DoubleEachCounter(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Battlefield {
+                        let before = self.triggered.len();
                         let c = self.obj(id).counters;
                         let mut also = 0; // -1/-1 and loyalty counters
                         if c > 0 {
@@ -32147,6 +32152,7 @@ impl Game {
                         let marks = self.obj(id).marks(); // keyword counters and such
                         let added = added + self.w4c_kwcounters_mark(item.controller, id, &marks);
                         self.counters_placed(item.controller, added);
+                        self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
                     }
                 }
             }
@@ -33434,9 +33440,8 @@ impl Game {
                     return;
                 }
                 // Every kind, each with its name (CR 122.8).
-                for (kind, n) in self.obj(dead).last_kinds.clone() {
-                    self.w4c_fill9_put_n(item.controller, id, &kind, n);
-                }
+                let kinds = self.obj(dead).last_kinds.clone();
+                self.w4c_kwcounters2_put_all(item.controller, id, &kinds);
             }
             Effect::GrantCombatDamageTrigger { slot, trigger } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {

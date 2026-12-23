@@ -816,9 +816,7 @@ impl Game {
         if let Some(r) = self.resolving.as_mut() {
             r.item.controller = by;
         }
-        for &(k, n) in kinds {
-            self.w3ch_put(by, id, k, n);
-        }
+        self.w4c_kwcounters2_put_kinds(by, id, kinds); // game/w4c_kwcounters2.rs
         if let (Some(r), Some(p)) = (self.resolving.as_mut(), mine) {
             r.item.controller = p;
         }

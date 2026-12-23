@@ -120,8 +120,10 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouAttack, vec![], vec![pay]);
                 let attacker = Filter { attacking: true, ..CREATURE };
                 let gifts = vec![
-                    Effect::Counters { slot: 0, n: 2 },
-                    put_slot(Kinds::Keyword(Keywords::FLYING)),
+                    Effect::LaneW4cKwcounters2(bolt_core::W4cKwcounters2Effect::PutKinds {
+                        slot: 0,
+                        kinds: &[(Kinds::One(0), 2), (Kinds::Keyword(Keywords::FLYING), 1)],
+                    }),
                     Effect::LaneLpV(LpVEffect::SlotBecomesSubtypes(0, &["Angel"])),
                 ];
                 on(d, When::Never, vec![attacker], gifts); // trigger 2: "when you do"
