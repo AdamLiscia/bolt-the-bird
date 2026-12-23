@@ -4197,6 +4197,8 @@ pub enum Effect {
     LaneW4cAsl(crate::game::w4c_asl::W4cAslEffect),
     /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
     LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
+    /// Push 4 core, lane ready2 (game/w4c_ready2.rs).
+    LaneW4cReady2(crate::game::w4c_ready2::W4cReady2Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6681,6 +6683,9 @@ pub enum When {
     /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
     /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
     W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever a player casts a spell, if it isn't that player's turn" (Vision, Synthezoid Avenger;
+    /// game/w4c_ready2.rs): any player's.
+    W4cReady2PlayerCastsNotOnTheirTurn,
 }
 
 /// Push 4 core, lane ASL's trigger events.
