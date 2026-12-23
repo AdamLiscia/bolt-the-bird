@@ -322,6 +322,109 @@ fn a_blinked_promise_of_bunrei_makes_no_spirits() {
     }
 }
 
+#[test]
+fn a_blinked_claim_the_kingdom_gives_nothing() {
+    for seats in [2, 4] {
+        let who = other_seat(seats);
+        let mut g = multi(seats);
+        let claim = put(&mut g, 0, "Claim the Kingdom");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        g.objects[claim.0 as usize].kind_counters = 3;
+        let land = hand(&mut g, 0, "Forest");
+        let flicker = hand(&mut g, who, "Flicker of Fate");
+        act(&mut g, Action::PlayLand(land));
+        advance(&mut g, |g| {
+            g.obj(claim).kind_counters == 4 && !g.items.is_empty() && g.pending == Pending::Priority(who)
+        });
+        let mut h = g.clone();
+        settle(&mut h);
+        assert_eq!(h.obj(claim).zone, Zone::Graveyard, "{seats} seats");
+        assert!(h.keywords(elf).has(Keywords::INDESTRUCTIBLE));
+        cast_with(&mut g, flicker, pick(vec![obj(claim)]));
+        assert_eq!(g.obj(claim).zone, Zone::Battlefield, "{seats} seats");
+        assert!(
+            !g.keywords(elf).has(Keywords::INDESTRUCTIBLE),
+            "{seats} seats: it wasn't sacrificed"
+        );
+    }
+}
+
+#[test]
+fn a_blinked_death_to_our_enemies_deals_no_damage() {
+    for seats in [2, 4] {
+        let who = other_seat(seats);
+        let mut g = multi(seats);
+        let plan = put(&mut g, 0, "Death to Our Enemies");
+        g.objects[plan.0 as usize].kind_counters = 3;
+        let bauble = hand(&mut g, 0, "Mishra's Bauble");
+        let flicker = hand(&mut g, who, "Flicker of Fate");
+        let before = life(&g);
+        act(&mut g, Action::Cast(bauble));
+        advance(&mut g, |g| {
+            g.obj(plan).kind_counters == 4 && !g.items.is_empty() && g.pending == Pending::Priority(who)
+        });
+        let mut h = g.clone();
+        run(&mut h, pick(vec![Target::Player(who)]));
+        assert_eq!(h.obj(plan).zone, Zone::Graveyard, "{seats} seats");
+        assert!(life(&h)[who] < before[who], "{seats} seats");
+        act(&mut g, Action::Cast(flicker));
+        act(&mut g, Action::Target(obj(plan)));
+        run(&mut g, pick(vec![Target::Player(who)]));
+        assert_eq!(g.obj(plan).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(life(&g), before, "{seats} seats: it wasn't sacrificed");
+    }
+}
+
+#[test]
+fn a_blinked_sanctum_of_ugin_finds_nothing() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let sanctum = put(&mut g, 0, "Sanctum of Ugin");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        let skite = g.add_card(0, cid("Spellskite"), Zone::Library);
+        let dust = hand(&mut g, 0, "All Is Dust");
+        let flicker = hand(&mut g, 0, "Ghostly Flicker");
+        let find = |g: &Game| {
+            let l = g.legal_actions();
+            [Action::Yes, Action::Pick(skite)]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        };
+        act(&mut g, Action::Cast(dust));
+        assert_eq!(g.items.len(), 2, "the spell and Sanctum's ability");
+        let mut h = g.clone();
+        run(&mut h, find);
+        assert_eq!(h.obj(sanctum).zone, Zone::Graveyard, "{seats} seats");
+        assert_eq!(h.obj(skite).zone, Zone::Hand);
+        act(&mut g, Action::Cast(flicker));
+        act(&mut g, Action::Target(obj(sanctum)));
+        act(&mut g, Action::Target(obj(elf)));
+        run(&mut g, find);
+        assert_eq!(g.obj(sanctum).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(
+            g.obj(skite).zone,
+            Zone::Library,
+            "{seats} seats: it wasn't sacrificed"
+        );
+    }
+}
+
+#[test]
+fn a_hideouts_sacrifice_counts_once() {
+    for seats in [2, 4] {
+        let who = other_seat(seats);
+        let mut g = multi(seats);
+        put(&mut g, 0, "Mayhem Devil");
+        let land = hand(&mut g, 0, "Brokers Hideout");
+        let before = life(&g);
+        act(&mut g, Action::PlayLand(land));
+        run(&mut g, pick(vec![Target::Player(who)]));
+        assert_eq!(g.obj(land).zone, Zone::Graveyard);
+        assert_eq!(life(&g)[who], before[who] - 1, "{seats} seats: Mayhem Devil once");
+    }
+}
+
 // ---- "Exile this, then return it": a token doesn't come back (CR 111.8) ----
 
 #[test]
