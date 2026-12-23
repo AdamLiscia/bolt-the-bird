@@ -63,4 +63,26 @@ impl Game {
         }
         top
     }
+
+    /// `p` puts the card they revealed as a permanent explored, still on top of their library, into their
+    /// graveyard (CR 701.44a). That isn't milling it (CR 701.17a): no mill replacement or trigger sees it and
+    /// it wasn't "milled this turn", though it was put there from their library (`Object::milled_turn`).
+    pub(super) fn explored_to_graveyard(&mut self, p: PlayerId) {
+        let Some(&c) = self.players[p].library.last() else {
+            return;
+        };
+        self.lpn.not_milling = true;
+        self.move_to(c, Zone::Graveyard);
+        self.lpn.not_milling = false;
+        let mut explored = std::mem::take(&mut self.lpn.explored);
+        explored.retain(|e| self.obj(e.0).zcc == e.1);
+        explored.push((c, self.obj(c).zcc));
+        self.lpn.explored = explored;
+    }
+
+    /// Whether `c` was milled this turn.
+    pub(super) fn milled_this_turn(&self, c: ObjId) -> bool {
+        let o = self.obj(c);
+        o.milled_turn == self.turn && !self.lpn.explored.contains(&(c, o.zcc))
+    }
 }

@@ -1,0 +1,11 @@
+# Push 4 core, lane bugs78: live behaviour that changes on purpose.
+#
+# Exploring (CR 701.44a): the revealed nonland card goes to the graveyard if its owner says Yes, without being milled:
+# no mill trigger (Mirelurk Queen, Screeching Scorchbeast), no doubling (Bruvac), not "milled this turn" (Raul).
+# Path of Discovery milled it; with the others Yes did nothing and the card stayed on the library.
+Path of Discovery	BUGS78: an explored card isn't milled
+Francisco, Fowl Marauder	BUGS78: Yes to an explore puts the card into the graveyard
+Seasoned Dungeoneer	BUGS78: Yes to an explore puts the card into the graveyard
+Lieutenant Hikaru Sulu	BUGS78: Yes to an explore puts the card into the graveyard
+Captain Kathryn Janeway	BUGS78: Yes to an explore puts the card into the graveyard
+Restless Anchorage	BUGS78: its Map token: Yes to an explore puts the card into the graveyard

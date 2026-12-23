@@ -27,8 +27,10 @@ pub struct LpNState {
     /// Players who milled creature cards since triggers were last put on the stack.
     pub creatures_milled: Seats<bool>,
     /// Set while cards move from a library to a graveyard without being milled (Mind Grind's
-    /// reveal), so the mill triggers don't see them.
+    /// reveal, a card explored), so the mill triggers don't see them.
     pub not_milling: bool,
+    /// Cards put into a graveyard as a permanent explored, with their zone-change count there.
+    pub explored: Vec<(ObjId, u32)>,
     /// Once-each-turn uses: (permanent, its zcc, turn, which). `which` 0: Mirelurk Queen's trigger
     /// triggered; 1: Scorchbeast's tokens were created.
     pub once: Vec<(ObjId, u32, u32, u8)>,

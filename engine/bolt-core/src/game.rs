@@ -32240,18 +32240,20 @@ impl Game {
                     if let Some(&top) = self.players[p].library.last() {
                         if self.def_of(top).types.land {
                             self.move_to(top, Zone::Hand);
-                            self.resolving.as_mut().expect("resolving").remaining.clear();
                         } else {
                             self.add_counters(id, 1);
-                            // "put the card back or put it into your graveyard": Yes mills it.
+                            // Yes goes on to put the revealed card into the graveyard.
+                            let r = self.resolving.as_mut().expect("resolving");
+                            r.remaining
+                                .push_front(Effect::ExploredToGraveyard { player: p as u8 });
                             self.ask(p, Decision::May);
                         }
                     } else {
                         self.add_counters(id, 1);
-                        self.resolving.as_mut().expect("resolving").remaining.clear();
                     }
                 }
             }
+            Effect::ExploredToGraveyard { player } => self.explored_to_graveyard(player as PlayerId),
             Effect::QuestCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).quest += 1;

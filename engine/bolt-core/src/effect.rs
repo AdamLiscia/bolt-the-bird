@@ -1402,8 +1402,13 @@ pub enum Effect {
     /// The opponent may accept the offer: if they decline, the rest of the effects don't happen.
     OpponentMay,
     /// The creature in `slot` explores (CR 701.44): reveal the top card; a land goes to hand, else
-    /// a +1/+1 counter on the creature and its controller may put the card into the graveyard.
+    /// a +1/+1 counter on the creature and its controller may put the card into the graveyard. The last
+    /// effect of its ability: their No ends it.
     Explore(u8),
+    /// The end of `Explore`: this player puts the card they revealed into their graveyard.
+    ExploredToGraveyard {
+        player: u8,
+    },
     /// Return a land you control (your choice, not targeted) to its owner's hand (the karoo lands).
     ReturnLandYouControl,
     /// The creature in slot `from` deals damage equal to its power (last known if it left) to the

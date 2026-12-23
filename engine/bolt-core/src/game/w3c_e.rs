@@ -86,7 +86,7 @@ pub enum W3cECards {
     Cycling,
     /// A creature card put into the graveyard this turn from anywhere but the battlefield.
     CreatureNotFromBattlefieldThisTurn,
-    /// A card milled this turn (put into the graveyard from a library).
+    /// A card milled this turn (`Game::milled_this_turn`).
     MilledThisTurn,
 }
 
@@ -731,7 +731,7 @@ impl Game {
             W3cECards::CreatureNotFromBattlefieldThisTurn => {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
-            W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::MilledThisTurn => self.milled_this_turn(c),
         }
     }
 
