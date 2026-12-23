@@ -307,6 +307,24 @@ fn hurt(g: &mut Game, x: ObjId, counters: i32) {
     g.objects[x.0 as usize].counters = counters;
 }
 
+/// Passes priority until someone is asked something.
+fn until_asked(g: &mut Game) {
+    let mut guard = 0;
+    while matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 60, "nobody is asked anything");
+        act(g, Action::PassPriority);
+    }
+}
+
+fn picks(g: &Game) -> Vec<ObjId> {
+    let pick = |a| match a {
+        Action::Pick(x) => Some(x),
+        _ => None,
+    };
+    g.legal_actions().into_iter().filter_map(pick).collect()
+}
+
 // ---- the engine piece ----
 
 /// Two games in lockstep, one with the lane's hooks (and lanes p1's and dietrig's) switched on though no card of
@@ -488,6 +506,144 @@ fn shard_of_the_void_dragon_makes_each_opponent_sacrifice_and_eats_artifacts() {
     }
 }
 
+/// Seat 0 of four attacks with a Shard of the Void Dragon; each of `who` has a bear and a Mind Stone,
+/// and `more` sets up the rest. Stops at the first question. Returns the Shard and those permanents.
+fn shard_attacks<const K: usize>(
+    who: [usize; K],
+    more: impl FnOnce(&mut Game),
+) -> (Game, ObjId, [(ObjId, ObjId); K]) {
+    let mut g = multi(4);
+    let shard = put(&mut g, 0, "Shard of the Void Dragon");
+    let theirs = who.map(|p| (put(&mut g, p, "Grizzly Bears"), put(&mut g, p, "Mind Stone")));
+    more(&mut g);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(shard, 2));
+    act(&mut g, Action::FinishAttacks);
+    until_asked(&mut g);
+    (g, shard, theirs)
+}
+
+#[test]
+fn shard_of_the_void_dragon_takes_all_they_chose_at_once() {
+    let (mut g, shard, theirs) = shard_attacks([1, 2, 3], |_| {});
+    for (k, &(bear, stone)) in theirs.iter().enumerate() {
+        assert_eq!(g.pending, Pending::Decide(k + 1), "in turn order");
+        assert_eq!(picks(&g).len(), 2);
+        for &(b, s) in &theirs {
+            let here = (zone(&g, b), zone(&g, s));
+            assert_eq!(
+                here,
+                (Zone::Battlefield, Zone::Battlefield),
+                "nothing goes before all chose"
+            );
+        }
+        assert!(picks(&g).contains(&bear));
+        act(&mut g, Action::Pick(stone));
+    }
+    for (bear, stone) in theirs {
+        assert_eq!(
+            (zone(&g, bear), zone(&g, stone)),
+            (Zone::Battlefield, Zone::Graveyard)
+        );
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(shard).counters, 6);
+}
+
+// (With two players a concession ends the game, so these have four.)
+#[test]
+fn shard_of_the_void_dragon_goes_on_when_the_player_asked_concedes() {
+    for gone in 1..4 {
+        let (mut g, shard, theirs) = shard_attacks([1, 2, 3], |_| {});
+        for (k, &(_, stone)) in theirs.iter().enumerate() {
+            assert_eq!(g.pending, Pending::Decide(k + 1), "seat {gone} concedes");
+            if k + 1 == gone {
+                g.concede(gone);
+            } else {
+                act(&mut g, Action::Pick(stone));
+            }
+        }
+        for (k, (bear, stone)) in theirs.into_iter().enumerate() {
+            let want = if k + 1 == gone {
+                (Zone::Left, Zone::Left)
+            } else {
+                (Zone::Battlefield, Zone::Graveyard)
+            };
+            assert_eq!((zone(&g, bear), zone(&g, stone)), want, "seat {gone} concedes");
+        }
+        assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+        settle(&mut g);
+        assert_eq!(g.obj(shard).counters, 4);
+    }
+}
+
+#[test]
+fn shard_of_the_void_dragon_leaves_what_left_the_game_alone() {
+    // Seat 1 has chosen and concedes while seat 2 is asked.
+    let (mut g, shard, theirs) = shard_attacks([1, 2, 3], |_| {});
+    act(&mut g, Action::Pick(theirs[0].1));
+    g.concede(1);
+    for &(_, stone) in &theirs[1..] {
+        assert_eq!(picks(&g).len(), 2);
+        act(&mut g, Action::Pick(stone));
+    }
+    settle(&mut g);
+    assert_eq!((zone(&g, theirs[0].1), grave_len(&g, 1)), (Zone::Left, 0));
+    assert_eq!(g.obj(shard).counters, 4);
+
+    // Seat 1 has chosen a Mind Stone of seat 3's, who concedes while seat 2 is asked.
+    let mut borrowed = None;
+    let (mut g, shard, theirs) = shard_attacks([1, 2], |g| {
+        let x = put(g, 3, "Mind Stone");
+        g.objects[x.0 as usize].controller = 1;
+        borrowed = Some(x);
+    });
+    let x = borrowed.expect("set up");
+    act(&mut g, Action::Pick(x));
+    g.concede(3);
+    assert_eq!(g.pending, Pending::Decide(2));
+    act(&mut g, Action::Pick(theirs[1].1));
+    settle(&mut g);
+    assert_eq!((zone(&g, x), grave_len(&g, 3)), (Zone::Left, 0));
+    assert_eq!(
+        zone(&g, theirs[0].1),
+        Zone::Battlefield,
+        "seat 1 has made their choice"
+    );
+    assert_eq!(g.obj(shard).counters, 2);
+}
+
+#[test]
+fn shard_of_the_void_dragon_no_longer_offers_what_left_the_game() {
+    // Seat 2 may choose a permanent of seat 3's, who concedes: it isn't offered any more.
+    let lend = |g: &mut Game| {
+        let x = put(g, 3, "Mind Stone");
+        g.objects[x.0 as usize].controller = 2;
+    };
+    let (mut g, shard, theirs) = shard_attacks([1, 2], lend);
+    act(&mut g, Action::Pick(theirs[0].1));
+    assert_eq!(picks(&g).len(), 3);
+    g.concede(3);
+    assert_eq!(g.pending, Pending::Decide(2));
+    assert_eq!(picks(&g), [theirs[1].0, theirs[1].1]);
+    act(&mut g, Action::Pick(theirs[1].1));
+    settle(&mut g);
+    assert_eq!(g.obj(shard).counters, 4);
+
+    // Both of seat 2's are: nothing is left to choose, and the game goes on by itself.
+    let (mut g, shard, theirs) = shard_attacks([1], |g| {
+        lend(g);
+        lend(g);
+    });
+    act(&mut g, Action::Pick(theirs[0].1));
+    assert_eq!((g.pending, picks(&g).len()), (Pending::Decide(2), 2));
+    g.concede(3);
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    assert_eq!((zone(&g, theirs[0].1), grave_len(&g, 3)), (Zone::Graveyard, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(shard).counters, 2);
+}
+
 #[test]
 fn shard_of_the_void_dragon_counts_exiled_artifacts() {
     let mut g = game2();
@@ -582,6 +738,61 @@ fn hero_of_bretagard_counts_what_you_exile() {
         assert!(g.keywords(hero).has(Keywords::FLYING) && g.has_subtype(hero, "Angel"));
         assert!(!g.keywords(hero).has(Keywords::INDESTRUCTIBLE) && !g.has_subtype(hero, "God"));
     }
+}
+
+#[test]
+fn hero_of_bretagard_counts_several_cards_from_your_hand_together() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let hero = put(&mut g, 0, "Hero of Bretagard");
+        let rack = put(&mut g, 0, "Scroll Rack");
+        let mut left = vec![hand(&mut g, 0, "Lightning Bolt"), hand(&mut g, 0, "Giant Growth")];
+        hand(&mut g, 0, "Murder"); // stays
+        act(&mut g, Action::Activate(rack, 0));
+        let mut most = 0;
+        while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => match left.iter().position(|c| picks(&g).contains(c)) {
+                    Some(k) => Action::Pick(left.remove(k)),
+                    None => no_or_first(&g),
+                },
+            };
+            act(&mut g, a);
+            most = most.max(g.items.iter().filter(|i| i.source == hero).count());
+        }
+        assert!(left.is_empty());
+        assert_eq!((g.obj(hero).counters, most), (2, 1), "one trigger for two cards");
+    }
+}
+
+/// CR 903.9a: a commander is put into exile, and only then may it go to the command zone.
+#[test]
+fn hero_of_bretagard_counts_a_commander_exiled_from_your_hand() {
+    for (n, ask) in [(2, false), (4, false), (2, true), (4, true)] {
+        let mut g = multi(n);
+        g.commander_choice = ask; // whether its owner is asked, or it always goes there
+        let hero = put(&mut g, 0, "Hero of Bretagard");
+        let beacon = put(&mut g, 0, "Command Beacon");
+        let commander = g.command.iter().copied().find(|&c| g.obj(c).owner == 0);
+        let commander = commander.expect("the commander");
+        act(&mut g, Action::Activate(beacon, 0));
+        settle(&mut g);
+        assert_eq!(zone(&g, commander), Zone::Hand);
+        cast(&mut g, "Chrome Mox", vec![Action::Pick(commander), Action::Yes]);
+        assert_ne!(zone(&g, commander), Zone::Hand);
+        assert_eq!(g.obj(hero).counters, 1, "{n} seats, asked: {ask}");
+    }
+    // Discarded, it isn't exiled.
+    let mut g = game2();
+    let hero = put(&mut g, 0, "Hero of Bretagard");
+    let beacon = put(&mut g, 0, "Command Beacon");
+    let commander = g.command.iter().copied().find(|&c| g.obj(c).owner == 0);
+    act(&mut g, Action::Activate(beacon, 0));
+    settle(&mut g);
+    cast(&mut g, "Windfall", vec![]);
+    assert_eq!(zone(&g, commander.expect("the commander")), Zone::Command);
+    assert_eq!(g.obj(hero).counters, 0);
 }
 
 #[test]
@@ -699,6 +910,33 @@ fn interceptor_may_attack_a_planeswalker_and_needs_a_legendary_attacker() {
     let power = g.power(hound);
     advance(&mut g, |g| g.step == Step::Main2);
     assert_eq!(g.obj(jace).loyalty, 20 - power);
+}
+
+/// Windcrag Siege (Mardu) doubles the triggers of permanents; Interceptor is a card in a graveyard.
+#[test]
+fn interceptor_triggers_once_under_windcrag_siege() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let hound = graveyard(&mut g, 0, "Interceptor, Shadow's Hound");
+        let legend = put(&mut g, 0, "Yargle, Glutton of Urborg");
+        let beasts = put(&mut g, 0, "Dalkovan Packbeasts"); // mobilize 3
+        let siege = put(&mut g, 0, "Windcrag Siege");
+        g.objects[siege.0 as usize].chosen_mode = Some(0);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        for c in [legend, beasts] {
+            let a = if n > 2 {
+                Action::AttackPlayer(c, 2)
+            } else {
+                Action::Attack(c)
+            };
+            act(&mut g, a);
+        }
+        act(&mut g, Action::FinishAttacks);
+        let of = |x: ObjId| g.items.iter().filter(|i| i.source == x).count();
+        assert_eq!((of(hound), of(beasts)), (1, 2), "{n} seats");
+        run(&mut g, yes_or_first);
+        assert_eq!(zone(&g, hound), Zone::Battlefield);
+    }
 }
 
 #[test]
@@ -1137,6 +1375,40 @@ fn unsettled_mariner_counters_the_right_one_of_two_abilities_of_one_source() {
     }
 }
 
+/// The active player concedes while the Mariner asks about an entry above theirs.
+#[test]
+fn unsettled_mariner_finds_the_ability_after_a_player_left() {
+    let mut g = multi(4);
+    let mariner = put(&mut g, 0, "Unsettled Mariner");
+    hurt(&mut g, mariner, 3); // it survives the damage
+    turn_of(&mut g, 5, 2);
+    // Two triggers for each Blood Artist: seat 2's at the bottom, then seat 3's, then the Mariner's.
+    put(&mut g, 2, "Blood Artist");
+    put(&mut g, 3, "Blood Artist");
+    let sweep = hand(&mut g, 2, "Sweltering Suns");
+    act(&mut g, Action::Cast(sweep));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::LpPbAsk { .. })) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::ChooseTarget(2) => seat(1),
+            Pending::ChooseTarget(_) => seat(0),
+            _ => yes_or_first(&g), // the topmost one is paid for
+        };
+        act(&mut g, a);
+    }
+    assert_eq!((g.pending, g.items.len()), (Pending::Decide(3), 4));
+    g.concede(2);
+    assert_eq!((g.pending, g.items.len()), (Pending::Decide(3), 2));
+    act(&mut g, Action::No);
+    assert_eq!(g.items.len(), 1, "one of seat 3's is countered");
+    settle(&mut g);
+    let l = life(&g);
+    assert_eq!((l[0], l[1], l[3]), (39, 40, 41), "and the other one drains");
+}
+
 // ---- emblems ----
 
 /// Taps every land of seat `p`.
@@ -1342,6 +1614,50 @@ fn mr_house_rolls_a_die_more_for_each_treasure_mana() {
     }
 }
 
+/// What pays for a Signet's own {1} isn't spent on his ability (CR 605.3a).
+#[test]
+fn mr_house_doesnt_count_a_treasure_that_paid_for_a_signet() {
+    // (Treasures, one of them already in the pool, Swamps, Signets, dice)
+    let cases = [
+        (4, false, 0, 0, 5),
+        (0, false, 3, 1, 1),
+        (3, false, 0, 1, 3),
+        (3, true, 0, 1, 3),
+        // The Swamp pays for the Signet.
+        (2, false, 1, 1, 3),
+        (2, true, 1, 1, 3),
+        // One Treasure pays for a Signet, whose mana pays for the other.
+        (2, false, 0, 2, 2),
+    ];
+    for n in [2, 4] {
+        for (treasures, float, swamps, signets, dice) in cases {
+            let mut g = multi(n);
+            let house = put(&mut g, 0, "Mr. House, President and CEO");
+            tap_lands(&mut g, 0);
+            for s in named(&g, 0, "Swamp").into_iter().take(swamps) {
+                g.objects[s.0 as usize].tapped = false;
+            }
+            for _ in 0..signets {
+                put(&mut g, 0, "Dimir Signet");
+            }
+            let find = |d: &bolt_core::CardDef| d.token && d.name == "Treasure";
+            let def = g.defs.iter().position(find).expect("a Treasure");
+            let made: Vec<ObjId> = (0..treasures)
+                .map(|_| g.add_card(0, def, Zone::Battlefield))
+                .collect();
+            if float {
+                g.manual_mana[0] = true;
+                act(&mut g, Action::TapForMana(made[0], 3));
+                g.manual_mana[0] = false;
+            }
+            act(&mut g, Action::Activate(house, 0));
+            settle(&mut g);
+            let what = (n, treasures, float, swamps, signets);
+            assert_eq!(g.w3cg.last.len(), dice, "{what:?}");
+        }
+    }
+}
+
 #[test]
 fn mr_house_sees_other_dice_of_yours_only() {
     for n in [2, 4] {
@@ -1433,6 +1749,49 @@ fn karplusan_minotaur_flips_for_its_upkeep() {
         assert_eq!(zone(&g, minotaur), Zone::Graveyard);
         assert_eq!(g.w3cg.last.len(), 3);
     }
+}
+
+/// CR 800.4g: the opponent who was to choose the target left, so you choose another one.
+#[test]
+fn karplusan_minotaur_asks_another_opponent_when_one_leaves() {
+    // Seat 0's Minotaur lost a flip, and seat 3 is to choose the target.
+    let asked = |gone_before: Option<usize>| {
+        let mut g = multi(4);
+        put(&mut g, 0, "Karplusan Minotaur");
+        if let Some(q) = gone_before {
+            g.concede(q);
+        }
+        // Your next turn: the 7th, or the 6th without a player.
+        upkeep(&mut g, 7 - u32::from(gone_before.is_some()));
+        force(&mut g, &[LOSE]);
+        act(&mut g, Action::Yes);
+        until_asked(&mut g);
+        act(&mut g, Action::ChoosePlayer(3));
+        assert_eq!(g.pending, Pending::ChooseTarget(3));
+        g
+    };
+    let mut g = asked(None);
+    g.concede(3);
+    assert_eq!(g.pending, Pending::Decide(0));
+    assert_eq!(g.legal_actions(), [1, 2].map(Action::ChoosePlayer));
+    act(&mut g, Action::ChoosePlayer(2));
+    assert_eq!(g.pending, Pending::ChooseTarget(2));
+    act(&mut g, seat(0));
+    settle(&mut g);
+    assert_eq!(life(&g)[..3], [39, 40, 40]);
+    // Only one opponent is left: that one chooses.
+    let mut g = asked(Some(1));
+    g.concede(3);
+    assert_eq!(g.pending, Pending::ChooseTarget(2));
+    act(&mut g, seat(0));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 39);
+    // Its controller leaves: the ability is gone (CR 800.4a).
+    let mut g = asked(None);
+    g.concede(0);
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    settle(&mut g);
+    assert_eq!(life(&g)[1..], [40, 40, 40]);
 }
 
 #[test]
