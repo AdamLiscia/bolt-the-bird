@@ -1381,7 +1381,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["At the beginning of your upkeep, you lose 1 life and create a 1/1 blue and black Faerie creature token with flying."],
             |d, t| {
                 let effects =
-                    vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::CreateToken { who: Who::You, def: t.faerie, n: 1 }];
+                    vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::CreateToken { who: Who::You, def: t.faerie_ub, n: 1 }];
                 // The engine's 1/1 flying Faerie token (token colors aren't modeled).
                 on(d, When::Upkeep { your_turn_only: true }, vec![], effects);
             },

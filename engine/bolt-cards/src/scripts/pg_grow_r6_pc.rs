@@ -78,7 +78,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // is activated at priority, as Sunbaked Canyon.
                 let n = activated(d, "", true, vec![], vec![Effect::AddMana { color: Color::Black, n: 1 }, Effect::KindCounterSelf(1)]);
                 d.activated[n].life = 1;
-                let tokens = Effect::LaneLpJ(LpJEffect::CreateTokensPerKindCounter { def: t.insect });
+                let tokens = Effect::LaneLpJ(LpJEffect::CreateTokensPerKindCounter { def: t.grown("insect_1_1_black_flying") });
                 on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![tokens]);
             },
         ),
