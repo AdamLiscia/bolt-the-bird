@@ -3,7 +3,7 @@
 //! tests/w4_c_facex.rs.
 use super::*;
 use bolt_core::W4cFacexEffect as Fx;
-use bolt_core::{LpPaEffect, W3cEEffect, W3cEFrom, W3cEMana, W3cEPlay, W3cEUntil, W3cEWay};
+use bolt_core::{LpPaEffect, W3cEFrom, W3cEWay};
 
 fn lane(e: Fx) -> Effect {
     Effect::LaneW4cFacex(e)
@@ -30,10 +30,8 @@ pub(super) fn script(name: &str) -> Option<Script> {
             |d, _| {
                 on(d, When::Enters, vec![], vec![lane(Fx::ExileOpponentsTops)]);
                 // One ability per mode, with the same cost.
-                let play = W3cEPlay::play(W3cEUntil::EndOfTurn).mana(W3cEMana::Free).one();
-                let play = Effect::LaneW3cE(W3cEEffect::PlayExiledWithSource { play, yours: false });
                 let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
-                for effects in [vec![play], drain] {
+                for effects in [vec![lane(Fx::PlayOneExiledWith)], drain] {
                     let n = activated(d, "", true, vec![], effects);
                     d.activated[n].sacrifice_artifact = true;
                 }

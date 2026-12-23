@@ -413,6 +413,9 @@ impl Game {
         if self.chosen_player.is_some_and(gone) {
             self.chosen_player = None;
         }
+        if self.w4fx.on {
+            self.w4fx_players_left(who); // a secret choice they were making (game/w4c_facex.rs)
+        }
         // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
         self.triggered.retain(|t| !gone(t.controller));
     }

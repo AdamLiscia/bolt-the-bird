@@ -6351,6 +6351,10 @@ impl Game {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
+                if self.w4fx.on {
+                    let zcc = self.obj(y).zcc;
+                    self.w4fx_left_battlefield(y, zcc); // Intet: CR 702.26f (game/w4c_facex.rs)
+                }
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
@@ -12129,8 +12133,11 @@ impl Game {
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
-                || (self.grpd.on && self.grpd12_flash(p, c)) // Bard's Company (game/gr_pd12.rs)
-                || (self.w4fx.on && self.w4fx_flash(p, c)); // Progenitor's Icon, Vivien (game/w4c_facex.rs)
+                || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+
+            // Progenitor's Icon, Vivien (game/w4c_facex.rs): not as a bestowed Aura (CR 702.103d).
+            let unless_bestowed = !normal_timing && self.w4fx.on && self.w4fx_flash(p, c);
+            let normal_timing = normal_timing || unless_bestowed;
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -12207,6 +12214,9 @@ impl Game {
                 && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0);
             for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
                 if behold_flash && !mode.kicked {
+                    continue;
+                }
+                if unless_bestowed && mode.alt && def.mana_ext.bestow {
                     continue;
                 }
                 if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
@@ -12395,7 +12405,7 @@ impl Game {
             self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
         }
         if self.w4fx.on {
-            self.w4fx_filter(&mut v); // Ethereal Valkyrie (game/w4c_facex.rs)
+            self.w4fx_filter(&mut v); // Vivien's card (game/w4c_facex.rs)
         }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
@@ -13328,6 +13338,10 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        let half = mode.mode == Some(OMEN_MODE) || def.subsystems.left_cost.is_some();
+        if self.w4fx.on && half && self.w4fx_from_hand(c) {
+            cost.generic = cost.generic.saturating_sub(2); // Ethereal Valkyrie: the half's foretell cost
+        }
         if self.w4zc2.on {
             cost.generic += self.w4zc2_price(c); // Blue Mage's Cane (game/w4c_zonecast2.rs)
         }
@@ -20929,7 +20943,7 @@ impl Game {
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
         if self.w4fx.on {
-            self.w4fx_spell_cast(p, card); // Progenitor's Icon (game/w4c_facex.rs)
+            self.w4fx_spell_cast(p, card, cast_mode); // Progenitor's Icon (game/w4c_facex.rs)
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).

@@ -1276,7 +1276,11 @@ impl Game {
         let Some(p) = self.pending.player() else {
             return action;
         };
-        if !self.def_of(c).types.land || (tag.is_none() && !self.w3ce_permits(p, c)) {
+        // A modal double-faced card's land back too (CR 712.12): `PlayLand` plays that face.
+        let d = self.def_of(c);
+        let back = d.back.as_ref().filter(|_| tag.is_none() && d.modal_back);
+        let land = d.types.land || back.is_some_and(|b| b.types.land);
+        if !land || (tag.is_none() && !self.w3ce_permits(p, c)) {
             return action;
         }
         if let Some(t) = tag {
@@ -1628,6 +1632,10 @@ impl Game {
                 || self.w3ce_perm(c).is_some()
                 || o.plotted.is_some_and(|e| e.1 == o.zcc);
             if ours && o.cast_free && matches!(*a, Action::CastX(_, 1..) | Action::CastAlternative(_)) {
+                return false;
+            }
+            // Nor a card exiled, a creature sacrificed or energy paid instead (game/w4c_facex.rs).
+            if ours && o.cast_free && matches!(*a, Action::CastWith(_, x) if self.w4fx_paid_with(c, x)) {
                 return false;
             }
             match self.w3ce.using.as_ref().filter(|u| u.card == c) {

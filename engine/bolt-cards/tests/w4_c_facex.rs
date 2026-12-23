@@ -373,6 +373,7 @@ fn may_attack(g: &Game, c: ObjId) -> Vec<usize> {
 }
 
 /// A game with its whole event log, kept as the Python binding keeps it.
+#[derive(Clone)]
 struct Logged {
     g: Game,
     log: Vec<Event>,
@@ -554,6 +555,20 @@ fn playable(g: &Game, c: ObjId) -> bool {
     can(g, Action::Cast(c)) || can(g, Action::PlayLand(c))
 }
 
+/// Every way to cast `c` now.
+fn casts(g: &Game, c: ObjId) -> Vec<Action> {
+    let id = format!("({c:?}");
+    let ours = |a: &Action| {
+        let text = format!("{a:?}");
+        text.starts_with("Cast") && text.contains(&id)
+    };
+    g.legal_actions().into_iter().filter(ours).collect()
+}
+
+const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty";
+const BOGGART: &str = "Boggart Trawler // Boggart Bog";
+const KNIGHT: &str = "Rimrock Knight // Boulder Rush";
+
 // ---- Intet, the Dreamer ----
 
 /// "You may look at that card for as long as it remains exiled. You may play that card without paying
@@ -647,6 +662,46 @@ fn intet_stolen_leaves_the_card_with_the_first_player() {
     assert!(playable(&t.g, c));
 }
 
+/// "Effects with 'for as long as' durations that track that permanent end when that permanent phases out"
+/// (CR 702.26f): then, and after it phases in.
+#[test]
+fn intet_phasing_out_ends_the_play_but_not_the_look() {
+    let mut t = four();
+    let intet = put(&mut t.g, 0, "Intet, the Dreamer");
+    let c = top(&mut t.g, 0, "Rampaging Baloths");
+    t.strike(intet, 1, &[Action::Yes]);
+    assert!(playable(&t.g, c));
+    zap(&mut t.g, "Slip Out the Back", intet, first);
+    assert!(t.g.phased_out_now(intet));
+    assert!(!playable(&t.g, c));
+    t.only_seen_by(c, &[0]);
+    next_turn(&mut t.g);
+    assert!(!t.g.phased_out_now(intet));
+    assert!(!playable(&t.g, c));
+    t.only_seen_by(c, &[0]);
+}
+
+/// Cast without paying its mana cost, a spell can't be cast for another alternative cost as well (CR
+/// 118.9a): Solitude isn't evoked by exiling a white card.
+#[test]
+fn a_free_card_is_not_cast_by_exiling_another() {
+    let mut t = four();
+    let intet = put(&mut t.g, 0, "Intet, the Dreamer");
+    let c = top(&mut t.g, 0, "Solitude");
+    let mine = hand(&mut t.g, 0, "Solitude");
+    let white = hand(&mut t.g, 0, "Swords to Plowshares");
+    t.strike(intet, 1, &[Action::Yes]);
+    assert!(casts(&t.g, mine).contains(&Action::CastWith(mine, white)));
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+
+    let mut t = four();
+    let (b, c, _) = buggy(&mut t, "Solitude");
+    hand(&mut t.g, 0, "Swords to Plowshares");
+    crew(&mut t, b);
+    t.attack_until(b, 1, &[], |g| matches!(g.pending, Pending::FreeCast(_)));
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+}
+
 #[test]
 fn intet_unpaid_does_nothing() {
     let mut t = four();
@@ -717,21 +772,54 @@ fn lobelias_permission_ends_with_the_turn() {
     assert_eq!((zone(&t.g, c), o(&t.g, c).controller), (Zone::Battlefield, 0));
 }
 
-/// No other player may look "even if another player takes control of it". They can use the ability to
-/// play one, and see the cards only while they may play them.
+/// "No other player may look at the face-down cards you exiled with Lobelia, even if another player takes
+/// control of it." They may play one all the same, so it's chosen at random (CR 406.4): that card is the
+/// only one they come to see.
 #[test]
 fn lobelias_new_controller_may_play_but_not_look() {
     let mut t = four();
-    let (l, [c, ..]) = lobelia(&mut t);
+    let (l, cards) = lobelia(&mut t);
     steal(&mut t.g, l, 2);
     let ring = put(&mut t.g, 2, "Sol Ring");
     turn_of(&mut t.g, 5, 2);
-    t.only_seen_by(c, &[0]);
-    act(&mut t.g, Action::ActivateWith(l, 0, ring));
-    settle(&mut t.g);
-    assert!(playable(&t.g, c));
+    for c in cards {
+        t.only_seen_by(c, &[0]);
+    }
+    // Which one it is changes with the game's random numbers (each search's copy has its own).
+    let mut chosen = Vec::new();
+    for seed in 0..60 {
+        let mut h = t.g.clone();
+        h.determinize(2, seed);
+        act(&mut h, Action::ActivateWith(l, 0, ring));
+        settle(&mut h);
+        let may: Vec<ObjId> = cards
+            .into_iter()
+            .filter(|&c| o(&h, c).playable.is_some())
+            .collect();
+        assert_eq!(may.len(), 1);
+        if !chosen.contains(&may[0]) {
+            chosen.push(may[0]);
+        }
+    }
+    assert_eq!(chosen.len(), 3);
+
+    t.act(Action::ActivateWith(l, 0, ring));
+    t.run(&[]);
+    let open: Vec<ObjId> = cards.into_iter().filter(|&c| playable(&t.g, c)).collect();
+    assert_eq!(open.len(), 1);
+    for c in cards {
+        let lookers: &[usize] = if c == open[0] { &[0, 2] } else { &[0] };
+        t.only_seen_by(c, lookers);
+        assert_eq!(t.moves(c), [(Zone::Library, Zone::Exile, false)]);
+        if c != open[0] {
+            assert!(casts(&t.g, c).is_empty() && !can(&t.g, Action::PlayLand(c)));
+        }
+    }
     turn_of(&mut t.g, 6, 3);
-    t.only_seen_by(c, &[0]);
+    for c in cards {
+        t.only_seen_by(c, &[0]);
+        assert!(!playable(&t.g, c));
+    }
 }
 
 /// "You can't play cards exiled by the original Lobelia ... with the second ability of the new Lobelia."
@@ -779,12 +867,17 @@ fn buggy(t: &mut Logged, hide: &str) -> (ObjId, ObjId, [ObjId; 3]) {
     (b, c, rest)
 }
 
-/// Seat 0's Buggy, crewed by a new creature, attacks seat 1.
-fn ride(t: &mut Logged, b: ObjId, want: &[Action]) {
+/// Seat 0's Buggy is crewed by a new creature, and seat 0 has no mana.
+fn crew(t: &mut Logged, b: ObjId) {
     let bears = put(&mut t.g, 0, "Grizzly Bears");
     t.act(Action::ActivateWith(b, 0, bears));
     t.run(&[]);
     tap_lands(&mut t.g, 0);
+}
+
+/// Seat 0's Buggy, crewed by a new creature, attacks seat 1.
+fn ride(t: &mut Logged, b: ObjId, want: &[Action]) {
+    crew(t, b);
     t.strike(b, 1, want);
     assert_eq!(t.g.players[1].life, 35);
 }
@@ -817,13 +910,64 @@ fn the_buggy_stays_if_the_card_is_not_cast() {
     assert!(!playable(&t.g, c), "only as the ability resolves");
 }
 
-/// A land can't be cast.
+/// A land can't be cast: no window opens for it, and it stays hidden. The spell half of a
+/// land (Midgar's Reactor Raid) can.
 #[test]
 fn the_buggy_never_offers_a_hidden_land() {
     let mut t = four();
     let (b, c, _) = buggy(&mut t, "Forest");
-    ride(&mut t, b, &[]);
+    crew(&mut t, b);
+    let asked = std::cell::Cell::new(false);
+    t.attack_until(b, 1, &[], |g| {
+        asked.set(asked.get() || matches!(g.pending, Pending::FreeCast(_)));
+        g.step == Step::Main2 && g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+    assert!(!asked.get());
+    assert_eq!(t.g.players[1].life, 35);
     assert_eq!((zone(&t.g, c), zone(&t.g, b)), (Zone::Exile, Zone::Battlefield));
+    t.only_seen_by(c, &[0]);
+
+    let mut t = four();
+    put(&mut t.g, 1, "Grizzly Bears");
+    let (b, c, _) = buggy(&mut t, "Midgar, City of Mako // Reactor Raid");
+    crew(&mut t, b);
+    t.attack_until(b, 1, &[], |g| matches!(g.pending, Pending::FreeCast(_)));
+    assert_eq!(casts(&t.g, c), [Action::CastOmen(c)]);
+    assert!(!can(&t.g, Action::PlayLand(c)));
+}
+
+/// "If that ability performs any actions on 'the' card, it performs that action on each exiled card" (CR
+/// 607.3): with Panharmonicon two cards are hidden, and either or both may be cast.
+#[test]
+fn the_buggy_casts_each_card_it_hides() {
+    let mut t = four();
+    put(&mut t.g, 0, "Panharmonicon");
+    let mut hidden = Vec::new();
+    for name in ["Divination", "Rampaging Baloths"] {
+        hidden.push(top(&mut t.g, 0, name));
+        for other in ["Llanowar Elves", "Forest", "Murder"] {
+            top(&mut t.g, 0, other);
+        }
+    }
+    let (sorcery, beast) = (hidden[0], hidden[1]);
+    let b = hand(&mut t.g, 0, "Smuggler's Buggy");
+    t.cast(b, &[Action::Pick(beast), Action::Pick(sorcery)]);
+    t.g.objects[b.0 as usize].since_turn = 0;
+    for c in [sorcery, beast] {
+        t.only_seen_by(c, &[0]);
+    }
+    let mut one = t.clone();
+    ride(&mut one, b, &[Action::Cast(beast), Action::PassPriority]);
+    assert_eq!(
+        [beast, sorcery, b].map(|c| zone(&one.g, c)),
+        [Zone::Battlefield, Zone::Exile, Zone::Hand]
+    );
+    one.only_seen_by(sorcery, &[0]);
+    ride(&mut t, b, &[Action::Cast(beast), Action::Cast(sorcery)]);
+    assert_eq!(
+        [beast, sorcery, b].map(|c| zone(&t.g, c)),
+        [Zone::Battlefield, Zone::Graveyard, Zone::Hand]
+    );
 }
 
 /// "Any player who has controlled a permanent with a hideaway ability since a card was exiled with it may
@@ -905,6 +1049,44 @@ fn the_icon_waits_for_that_type_this_turn_only() {
     );
 }
 
+/// The Adventure half of a Knight card isn't a Knight spell: the next Knight still has flash.
+#[test]
+fn an_adventure_is_not_the_icons_next_spell() {
+    let mut g = multi(4);
+    let icon = icon(&mut g);
+    g.objects[icon.0 as usize].chosen_type = Some("Knight".into());
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let knights = [hand(&mut g, 0, KNIGHT), hand(&mut g, 0, KNIGHT)];
+    activate(&mut g, icon, 0, first);
+    act(&mut g, Action::CastOmen(knights[0]));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!(zone(&g, knights[0]), Zone::Exile);
+    drive(&mut g, Step::End, first);
+    assert!(can(&g, Action::Cast(knights[1])));
+}
+
+/// "Only its characteristics as modified by the bestow ability are evaluated to determine if it can be
+/// cast" (CR 702.103d): bestowed, Nighthowler is an Aura and no creature spell, so it has no flash.
+#[test]
+fn flash_for_a_creature_spell_is_not_for_bestow() {
+    for with_icon in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Nighthowler");
+        if with_icon {
+            let icon = icon(&mut g);
+            g.objects[icon.0 as usize].chosen_type = Some("Horror".into());
+            activate(&mut g, icon, 0, first);
+        } else {
+            vivien(&mut g);
+        }
+        assert!(can(&g, Action::Cast(c)) && can(&g, Action::CastAlternative(c)));
+        drive(&mut g, Step::End, first);
+        assert_eq!(casts(&g, c), [Action::Cast(c)], "icon: {with_icon}");
+    }
+}
+
 /// "If Progenitor's Icon is somehow on the battlefield without a chosen type, its last ability won't do
 /// anything."
 #[test]
@@ -958,6 +1140,63 @@ fn kheru_plays_lands_with_a_land_play() {
     assert!(!playable(&used, c));
     t.act(Action::PlayLand(c));
     assert_eq!((zone(&t.g, c), o(&t.g, c).controller), (Zone::Battlefield, 0));
+}
+
+/// A modal double-faced card's land back too: whoever plays a land controls it (CR 110.2a, 305.1).
+#[test]
+fn kheru_plays_the_land_on_the_back_under_your_control() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let c = hand(&mut t.g, 1, BOGGART);
+    t.strike(kheru, 1, &[]);
+    t.only_seen_by(c, &[0]);
+    t.act(Action::PlayLand(c));
+    t.run(&[]);
+    let land = o(&t.g, c);
+    assert_eq!(
+        (land.zone, land.controller, land.owner),
+        (Zone::Battlefield, 0, 1)
+    );
+    assert!(t.g.types_of(c).land && !t.g.types_of(c).creature);
+}
+
+/// The other half or face of a card is among what may be cast, for its own cost.
+#[test]
+fn kheru_offers_other_halves_and_faces() {
+    for (name, other) in [("Bonecrusher Giant // Stomp", None), (BIRGI, Some(1))] {
+        let mut t = four();
+        let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+        let c = hand(&mut t.g, 1, name);
+        t.strike(kheru, 1, &[]);
+        let other = other.map_or(Action::CastOmen(c), |n| Action::CastModal(c, n));
+        assert!(can(&t.g, Action::Cast(c)) && can(&t.g, other), "{name}");
+        tap_lands(&mut t.g, 0);
+        assert!(casts(&t.g, c).is_empty(), "{name}: it costs mana");
+    }
+}
+
+/// CR 800.4a: the player asked in secret leaves, and nothing waits for them any more.
+#[test]
+fn a_player_who_concedes_leaves_no_secret_choice_open() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    hand(&mut t.g, 1, "Rampaging Baloths");
+    hand(&mut t.g, 1, "Divination");
+    t.attack_until(kheru, 1, &[], |g| matches!(g.pending, Pending::Decide(_)));
+    assert!(t.asked_in_secret(1));
+    t.g.concede(1);
+    assert!(t.g.mpmd.vote.is_none());
+    turn_of(&mut t.g, 4, 2);
+
+    let mut t = four();
+    let v = vivien(&mut t.g);
+    t.act(Action::Loyalty(v, 1));
+    while !matches!(t.g.pending, Pending::Decide(_)) {
+        t.act(Action::PassPriority);
+    }
+    assert!(t.asked_in_secret(0));
+    t.g.concede(0);
+    assert!(t.g.mpmd.vote.is_none());
 }
 
 /// "If one has an alternative cost, you may cast it for that cost instead."
@@ -1084,6 +1323,41 @@ fn vivien_exiles_other_cards_you_may_only_look_at() {
     }
 }
 
+/// Only as a creature spell: not its Adventure.
+#[test]
+fn viviens_giant_does_not_go_on_an_adventure() {
+    let mut t = four();
+    let v = vivien(&mut t.g);
+    let (c, _) = vivien_exiles(&mut t, v, "Bonecrusher Giant // Stomp");
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+}
+
+/// Nobody else learns whether the card is a creature (CR 406.3): in an opponent's search it's castable
+/// if the card guessed is one, whatever it really is.
+#[test]
+fn a_search_does_not_learn_what_vivien_exiled() {
+    for name in ["Rampaging Baloths", "Shock", "Forest"] {
+        let mut t = four();
+        let v = vivien(&mut t.g);
+        for _ in 0..30 {
+            top(&mut t.g, 0, "Grizzly Bears");
+            top(&mut t.g, 0, "Divination");
+        }
+        let (c, _) = vivien_exiles(&mut t, v, name);
+        for viewer in 1..4 {
+            let (mut creatures, mut others) = (0, 0);
+            for seed in 0..60 {
+                let mut h = t.g.clone();
+                h.determinize(viewer, seed);
+                let creature = h.def_of(c).types.creature;
+                *(if creature { &mut creatures } else { &mut others }) += 1;
+                assert_eq!(playable(&h, c), creature, "{name} as {}", h.def_of(c).name);
+            }
+            assert!(creatures > 0 && others > 0, "{name}: {creatures}, {others}");
+        }
+    }
+}
+
 /// "+1: Until your next turn, up to one target creature gains reach and vigilance."
 #[test]
 fn viviens_plus_lasts_until_your_next_turn() {
@@ -1185,7 +1459,66 @@ fn the_valkyries_card_is_not_played_or_cast_another_way() {
     let mut t = four();
     let (_, c) = valkyrie(&mut t, "Mulldrifter");
     next_turn(&mut t.g);
-    assert!(can(&t.g, Action::Cast(c)) && !can(&t.g, Action::CastAlternative(c)));
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+    // Nor by exiling a white card (Solitude); an additional cost is still paid (Village Rites).
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, "Solitude");
+    let mine = hand(&mut t.g, 0, "Solitude");
+    let white = hand(&mut t.g, 0, "Swords to Plowshares");
+    turn_of(&mut t.g, 4, 1);
+    priority_to(&mut t.g, 0);
+    assert!(casts(&t.g, mine).contains(&Action::CastWith(mine, white)));
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+    let mut t = four();
+    let (v, c) = valkyrie(&mut t, "Village Rites");
+    turn_of(&mut t.g, 4, 1);
+    priority_to(&mut t.g, 0);
+    assert_eq!(casts(&t.g, c), [Action::CastWith(c, v)]);
+}
+
+/// "If you foretell a modal double-faced card, the foretell cost will be based on the mana cost of the
+/// face you cast from exile." "... whose front face is a nonland face but whose back face is a land face,
+/// you can't play that card as a land."
+#[test]
+fn a_foretold_double_faced_card_costs_its_face_less_two() {
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, BIRGI); // {2}{R} and {4}{R}
+    assert!(casts(&t.g, c).is_empty(), "a later turn");
+    next_turn(&mut t.g);
+    leave(&mut t.g, 0, &["Mountain"]);
+    assert_eq!(casts(&t.g, c), [Action::Cast(c)]);
+    leave(&mut t.g, 0, &["Mountain", "Plains", "Plains"]);
+    assert!(can(&t.g, Action::CastModal(c, 1)));
+    act(&mut t.g, Action::CastModal(c, 1));
+    settle(&mut t.g);
+    assert_eq!(zone(&t.g, c), Zone::Battlefield);
+    assert!(t.g.types_of(c).artifact && !t.g.types_of(c).creature);
+    assert_eq!(untapped(&t.g, 0), 0);
+
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, BOGGART);
+    next_turn(&mut t.g);
+    assert!(can(&t.g, Action::Cast(c)) && !can(&t.g, Action::PlayLand(c)));
+}
+
+/// A split card: {2} less for the half that's cast. Fire {1}{R}, Ice {1}{U}.
+#[test]
+fn a_foretold_split_card_costs_its_half_less_two() {
+    let mut t = four();
+    let (v, c) = valkyrie(&mut t, "Fire // Ice");
+    assert!(casts(&t.g, c).is_empty(), "a later turn");
+    turn_of(&mut t.g, 4, 1);
+    priority_to(&mut t.g, 0);
+    leave(&mut t.g, 0, &["Plains"]);
+    assert!(casts(&t.g, c).is_empty());
+    leave(&mut t.g, 0, &["Mountain"]);
+    assert!(!casts(&t.g, c).is_empty() && !can(&t.g, Action::CastOmen(c)));
+    leave(&mut t.g, 0, &["Island"]);
+    assert_eq!(casts(&t.g, c), [Action::CastOmen(c)]);
+    act(&mut t.g, Action::CastOmen(c));
+    act(&mut t.g, Action::Target(obj(v)));
+    settle(&mut t.g);
+    assert_eq!((zone(&t.g, c), untapped(&t.g, 0)), (Zone::Graveyard, 0));
 }
 
 /// "If the card you exile has foretell, it will have two foretell costs, the one printed on it and the
@@ -1257,6 +1590,63 @@ fn yunas_pilgrimage_puts_a_creature_and_a_land_onto_the_battlefield() {
         (Zone::Hand, Zone::Hand)
     );
     assert_eq!(neither.players[0].hand.len(), 3);
+}
+
+/// In an opponent's search the hand is another one: its creatures and lands are offered, and nothing else
+/// is put onto the battlefield.
+#[test]
+fn yunas_pilgrimage_follows_the_hand_a_search_deals() {
+    let mut g = multi(4);
+    for _ in 0..30 {
+        top(&mut g, 0, "Divination");
+        top(&mut g, 0, "Llanowar Elves");
+    }
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let creature = hand(&mut g, 0, "Rampaging Baloths");
+    let land = hand(&mut g, 0, "Forest");
+    let yuna = hand(&mut g, 0, "Yuna's Decision");
+    act(&mut g, Action::CastModal(yuna, 0));
+    let mut guard = 0;
+    while !can(&g, Action::Pick(creature)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ if can(&g, Action::Pick(bears)) => Action::Pick(bears),
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    let options = |g: &Game, fits: fn(&Game, ObjId) -> bool| {
+        let hand = g.players[0].hand.iter().copied();
+        let picks = hand.filter(|&c| fits(g, c)).map(Action::Pick);
+        picks.chain([Action::No]).collect::<Vec<_>>()
+    };
+    for seed in 0..40 {
+        let mut h = g.clone();
+        h.determinize(1, seed);
+        let creatures = options(&h, |g, c| g.def_of(c).types.creature);
+        assert_eq!(h.legal_actions(), creatures);
+    }
+    act(&mut g, Action::Pick(creature));
+    let mut changed = 0;
+    for seed in 0..40 {
+        let mut h = g.clone();
+        h.determinize(1, seed);
+        assert_eq!(h.legal_actions(), options(&h, |g, c| g.def_of(c).types.land));
+        let fits = h.def_of(creature).types.creature;
+        changed += usize::from(!fits);
+        run(&mut h, |_| Action::No);
+        let to = if fits { Zone::Battlefield } else { Zone::Hand };
+        assert_eq!(zone(&h, creature), to);
+    }
+    assert!(changed > 0);
+    act(&mut g, Action::Pick(land));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, creature), zone(&g, land)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
 }
 
 /// "Sacrifice a creature. If you do, ..."
