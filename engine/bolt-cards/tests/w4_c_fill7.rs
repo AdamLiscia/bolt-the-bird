@@ -508,7 +508,7 @@ fn shelinda_compares_what_left_as_it_last_was() {
         assert_eq!(plus(&g, c), 1, "{n} seats");
         let (g, _, c) = in_response(n, "Grizzly Bears", "Murder", true);
         assert_eq!(plus(&g, c), 0, "{n} seats");
-        // Both as they are while it resolves: a 5/5 Memnite isn't smaller.
+        // Both as they are while it resolves: a 4/4 Memnite isn't smaller.
         let (g, shelinda, c) = in_response(n, "Memnite", "Giant Growth", false);
         assert_eq!((plus(&g, c), plus(&g, shelinda)), (0, 1), "{n} seats");
     }
@@ -606,6 +606,63 @@ fn the_ringhart_crest_pays_for_its_type_and_for_legendary_creatures() {
         settle(&mut g);
         assert_eq!(g.obj(legend).zone, Zone::Battlefield);
         assert!(g.obj(crest).tapped, "{n} seats");
+    }
+}
+
+/// The untapped permanents of seat 0 are now just these.
+fn only_untapped(g: &mut Game, keep: &[ObjId]) {
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[x.0 as usize].tapped = !keep.contains(&x);
+    }
+}
+
+/// Cast as its back face, Kolvori is an artifact spell: the Crest's mana isn't for it.
+#[test]
+fn the_ringhart_crest_doesnt_pay_for_another_crest() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let crest = hand(&mut g, 0, KOLVORI);
+        act(&mut g, Action::CastModal(crest, 1));
+        settle(&mut g);
+        assert_eq!(g.def_of(crest).name, "The Ringhart Crest");
+        let second = hand(&mut g, 0, KOLVORI);
+        let as_crest = Action::CastModal(second, 1);
+        let (plains, forest) = (named(&g, 0, "Plains"), named(&g, 0, "Forest"));
+        only_untapped(&mut g, &[crest, plains[0]]);
+        assert!(
+            !g.legal_actions().contains(&as_crest),
+            "{{1}}{{G}} with the Crest's {{G}}, {n} seats"
+        );
+        // The creature on the front may be paid for with it.
+        only_untapped(&mut g, &[crest, plains[0], plains[1], forest[0]]);
+        assert!(g.legal_actions().contains(&Action::Cast(second)), "{n} seats");
+        // With lands alone the back is offered, and cast with the lands.
+        only_untapped(&mut g, &[crest, plains[0], forest[0]]);
+        assert!(g.legal_actions().contains(&as_crest), "{n} seats");
+        assert!(!g.legal_actions().contains(&Action::Cast(second)), "{n} seats");
+        act(&mut g, as_crest);
+        assert_eq!(g.obj(second).zone, Zone::Stack);
+        assert_eq!(g.def_of(second).name, "The Ringhart Crest");
+        assert!(!g.obj(crest).tapped && g.obj(plains[0]).tapped && g.obj(forest[0]).tapped);
+    }
+}
+
+/// The other way round: mana for artifact spells only pays for the back and not for the front.
+#[test]
+fn artifact_mana_pays_for_the_crest_and_not_for_kolvori() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let engineer = put(&mut g, 0, "Vedalken Engineer");
+        let card = hand(&mut g, 0, KOLVORI);
+        let as_crest = Action::CastModal(card, 1);
+        let plains = named(&g, 0, "Plains");
+        only_untapped(&mut g, &[engineer, plains[0], plains[1]]);
+        assert!(!g.legal_actions().contains(&Action::Cast(card)), "{n} seats");
+        only_untapped(&mut g, &[engineer]);
+        assert!(g.legal_actions().contains(&as_crest), "{n} seats");
+        act(&mut g, as_crest);
+        assert_eq!(g.obj(card).zone, Zone::Stack);
+        assert!(g.obj(engineer).tapped, "{n} seats");
     }
 }
 
