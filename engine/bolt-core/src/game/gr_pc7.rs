@@ -70,7 +70,7 @@ impl Game {
                 }
             }
             GrowPcEffect::TokensPerSpellManaValue { def } => {
-                let x = item.extra.map_or(0, |c| self.def_of(c).cost.mana_value());
+                let x = item.extra.map_or(0, |c| self.w4bugs3_spell_mv(c)); // CR 202.3e
                 for _ in 0..x {
                     self.create_token(p, def);
                 }

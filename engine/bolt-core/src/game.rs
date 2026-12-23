@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs3;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -460,6 +461,8 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// Its mana value as the spell it was last cast as, X included (`Game::w4bugs3_spell_mv`).
+    pub w4bugs3_spell_mv: u32,
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4468,6 +4471,7 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            w4bugs3_spell_mv: 0,
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -11142,8 +11146,7 @@ impl Game {
                         && f.spell_creature.is_none_or(|c| c == ty.creature)
                         && (!f.spell_artifact_or_creature || ty.artifact || ty.creature)
                         // A split spell has only its cast half's mana value (CR 709.3b).
-                        && f.max_mana_value
-                            .is_none_or(|m| self.stack_mana_cost(id).mana_value() <= m);
+                        && f.max_mana_value.is_none_or(|m| self.w4bugs3_spell_mv(id) <= m);
                 }
                 // Angel of Serenity (lane A): a battlefield creature is checked as one below.
                 let graveyard = f
@@ -11309,13 +11312,7 @@ impl Game {
                 return false;
             }
             if let Some(m) = f.spell_min_mana_value {
-                let cost = &self.def_of(id).cost;
-                let x = self
-                    .items
-                    .iter()
-                    .rfind(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
-                    .map_or(0, |i| i.x as u32);
-                if cost.mana_value() + x * (cost.x as u32) < m {
+                if self.w4bugs3_spell_mv(id) < m {
                     return false;
                 }
             }
@@ -11635,7 +11632,9 @@ impl Game {
         if f.spell_not_from_hand_unless_alt && !item.alt && self.obj(x).from_hand {
             return false;
         }
-        if f.mana_value_is_x && self.def_of(x).cost.mana_value() != item.x as u32 {
+        let on_stack = self.obj(x).zone == Zone::Stack; // a spell's own X counts (CR 202.3e)
+        let mv = |g: &Game| if on_stack { g.w4bugs3_spell_mv(x) } else { g.def_of(x).cost.mana_value() };
+        if f.mana_value_is_x && mv(self) != item.x as u32 {
             return false;
         }
         if f.artifact_or_creature_card && !(self.types_of(x).artifact || self.types_of(x).creature) {
@@ -20330,6 +20329,8 @@ impl Game {
         if self.def_of(card).x_is_snow_spent {
             item.x = self.snow_paid.min(u8::MAX as u32) as u8;
         }
+        let spell_mv = self.w4bugs3_item_mv(&item);
+        self.obj_mut(card).w4bugs3_spell_mv = spell_mv; // "that spell's mana value" (game/w4c_bugs3.rs)
         // Buyback—sacrifice N permanents of a subtype (Walk the Aeons): tapped ones first.
         if let (true, Some((sub, n))) = (item.kicked, self.def_of(card).buyback_sacrifice) {
             let mut victims: Vec<ObjId> = self
@@ -29367,7 +29368,7 @@ impl Game {
             }
             Effect::CounterThenColorlessAtYourNextMain(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    let mv = self.def_of(id).cost.mana_value();
+                    let mv = self.w4bugs3_spell_mv(id); // Mana Drain (CR 202.3e)
                     let (turn, step) = (self.turn, self.step);
                     self.next_main_colorless.push((item.controller, mv, turn, step));
                 }
@@ -31214,7 +31215,7 @@ impl Game {
             }
             Effect::SearchCreatureLesserManaValue => {
                 if let Some(spell) = item.extra {
-                    let mv = self.def_of(spell).cost.mana_value();
+                    let mv = self.w4bugs3_spell_mv(spell); // Vivien (CR 202.3e)
                     if mv > 0 {
                         let what = SearchFor::CreatureMvAtMost(mv - 1);
                         self.ask(
@@ -32572,13 +32573,8 @@ impl Game {
             }
             Effect::CreateTokenXxTriggeringSpellManaValue { def } => {
                 if let Some(spell) = item.extra {
-                    // X counts on the stack (CR 202.3e): the spell's entry if it's still there.
-                    let x = self
-                        .items
-                        .iter()
-                        .find(|i| i.source == spell && matches!(i.kind, StackKind::Spell))
-                        .map_or(0, |i| i.x as u32);
-                    let mv = (self.def_of(spell).cost.mana_value() + x) as i32;
+                    // X counts on the stack (CR 202.3e), and as it was cast if it's gone since.
+                    let mv = self.w4bugs3_spell_mv(spell) as i32;
                     self.create_token(item.controller, def);
                     for t in self.last_created.clone() {
                         self.obj_mut(t).copy_base_pt = Some((mv, mv));
@@ -35660,7 +35656,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let mv = self.def_of(spell).cost.mana_value();
+                let mv = self.w4bugs3_spell_mv(spell); // CR 702.85a, 202.3e
                 let p = item.controller;
                 let mut exiled = Vec::new();
                 let mut hit = None;
@@ -35690,13 +35686,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let x = self
-                    .items
-                    .iter()
-                    .rfind(|i| i.source == spell && i.kind == StackKind::Spell)
-                    .map_or(0, |i| i.x as u32);
-                let cost = self.stack_mana_cost(spell);
-                let mv = cost.mana_value() + cost.x as u32 * x;
+                let mv = self.w4bugs3_spell_mv(spell); // as it was cast, if it's gone since (CR 608.2h)
                 let p = item.controller;
                 let (mut hits, mut rest) = (Vec::new(), Vec::new());
                 for _ in 0..mv {

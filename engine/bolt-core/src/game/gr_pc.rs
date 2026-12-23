@@ -290,13 +290,7 @@ impl Game {
                 let Some(s) = item.extra else {
                     return;
                 };
-                let x = self
-                    .items
-                    .iter()
-                    .find(|i| i.source == s && i.kind == StackKind::Spell)
-                    .map_or(0, |i| i.x);
-                let cost = self.def_of(s).cost;
-                let mv = cost.mana_value() + cost.x as u32 * x as u32;
+                let mv = self.w4bugs3_spell_mv(s); // as it was cast, if it's gone since (CR 608.2h)
                 self.discover(p, mv);
             }
             GrowPcEffect::CounterThenSpentIfWizard(slot) => {

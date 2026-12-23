@@ -1,1 +1,24 @@
 # Push 4 core, lane bugs3 (core-w4-bugs3): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# 1: X, and the half cast, in that spell's mana value
+Maelstrom Nexus	bugs3 1: X, and the half cast, in that spell's mana value
+Yidris, Maelstrom Wielder	bugs3 1: X, and the half cast, in that spell's mana value
+Wild-Magic Sorcerer	bugs3 1: X, and the half cast, in that spell's mana value
+Imoti, Celebrant of Bounty	bugs3 1: X, and the half cast, in that spell's mana value
+Wildsear, Scouring Maw	bugs3 1: X, and the half cast, in that spell's mana value
+Zhulodok, Void Gorger	bugs3 1: X, and the half cast, in that spell's mana value
+Rain of Riches	bugs3 1: X, and the half cast, in that spell's mana value
+Vivien, Monsters' Advocate	bugs3 1: X, and the half cast, in that spell's mana value
+Metallurgic Summonings	bugs3 1: X, and the half cast, in that spell's mana value
+Endrek Sahr, Master Breeder	bugs3 1: X, and the half cast, in that spell's mana value
+Mana Drain	bugs3 1: X, and the half cast, in that spell's mana value
+Monstrous Vortex	bugs3 1: X, and the half cast, in that spell's mana value
+Sunbird's Invocation	bugs3 1: X, and the half cast, in that spell's mana value
+Runescale Stormbrood	bugs3 1: X, and the half cast, in that spell's mana value
+Kozilek, the Great Distortion	bugs3 1: X, and the half cast, in that spell's mana value
+Disdainful Stroke	bugs3 1: X, and the half cast, in that spell's mana value
+Mental Misstep	bugs3 1: X, and the half cast, in that spell's mana value
+Expansion // Explosion	bugs3 1: X, and the half cast, in that spell's mana value
+Spell Snare	bugs3 1: X, and the half cast, in that spell's mana value
+Minor Misstep	bugs3 1: X, and the half cast, in that spell's mana value
+Highly Illogical	bugs3 1: X, and the half cast, in that spell's mana value
+Hypnotic Sprite // Mesmeric Glare	bugs3 1: X, and the half cast, in that spell's mana value
