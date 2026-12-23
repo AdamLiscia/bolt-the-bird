@@ -20908,10 +20908,11 @@ impl Game {
         }
         self.push_item(item);
         if casts_this {
-            // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
+            // Storm counts the spells cast before this one, as it's cast (CR 702.40a): by every
+            // player, one who has left the game since included.
             let before = self.triggered.len();
             self.fire_source(card, When::YouCastThis);
-            let earlier = (self.spells_cast[0] + self.spells_cast[1]).saturating_sub(1) as i32;
+            let earlier = self.spells_cast.iter().sum::<u32>().saturating_sub(1) as i32;
             for t in &mut self.triggered[before..] {
                 t.amount = earlier;
             }
