@@ -199,6 +199,15 @@ impl Game {
         }
     }
 
+    /// The library cards `viewer` has already put in order while `Decision::ScryOrder` asks them for
+    /// the next one (Portent).
+    pub(super) fn w4csearch_ordered(&self, viewer: PlayerId) -> &[ObjId] {
+        match (&self.pending, &self.decision) {
+            (Pending::Decide(p), Some(Decision::ScryOrder { placed, .. })) if *p == viewer => placed,
+            _ => &[],
+        }
+    }
+
     pub(super) fn w4csearch_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cSearchEffect) {
         let p = item.controller;
         let src = item.source;
@@ -559,7 +568,8 @@ impl Game {
         }
         let removed = self.items.remove(i);
         self.events.push(Event::Fizzled { source: id });
-        if removed.flashback {
+        // The Great Work and others: cast from a graveyard for its mana cost, and exiled all the same.
+        if self.take_any_graveyard_cast(id) || removed.flashback {
             self.leave_stack(id, true); // exiled instead of going anywhere else (CR 702.34a)
         } else {
             self.put_on_top(id);

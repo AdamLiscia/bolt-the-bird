@@ -394,6 +394,32 @@ fn field_of_ruin_has_each_player_search_in_turn_order() {
 }
 
 #[test]
+fn field_of_ruin_goes_on_when_a_searching_player_concedes() {
+    let mut g = game_n(4);
+    let field = put(&mut g, 0, "Field of Ruin");
+    let theirs = put(&mut g, 3, "Wasteland");
+    let forests: Vec<ObjId> = (0..4).map(|p| top(&mut g, p, "Forest")).collect();
+    act(&mut g, Action::Activate(field, 0));
+    act(&mut g, Action::Target(obj(theirs)));
+    while !is_search(&g) {
+        act(&mut g, Action::PassPriority);
+    }
+    for p in 0..4 {
+        assert!(is_search(&g));
+        assert_eq!(asked(&g), p);
+        if p == 1 {
+            g.concede(1);
+        } else {
+            act(&mut g, Action::Pick(forests[p]));
+        }
+    }
+    assert!(g.decision.is_none());
+    for p in [0, 2, 3] {
+        assert_eq!(zone(&g, forests[p]), Zone::Battlefield, "seat {p}");
+    }
+}
+
+#[test]
 fn field_of_ruin_under_stranglehold_finds_only_for_its_controller() {
     let mut g = game_n(4);
     let field = put(&mut g, 0, "Field of Ruin");
@@ -840,6 +866,20 @@ fn memory_lapse_on_a_flashback_spell_exiles_it() {
     act(&mut g, Action::CastFlashback(think));
     lapse(&mut g, 1, think);
     assert_eq!(zone(&g, think), Zone::Exile, "CR 702.34a");
+}
+
+#[test]
+fn memory_lapse_on_a_spell_cast_through_the_great_work_exiles_it() {
+    let mut g = game2();
+    let think = graveyard(&mut g, 0, "Think Twice");
+    assert!(!g.legal_actions().contains(&Action::Cast(think)));
+    // The Great Work's chapter III resolved this turn: cast for its mana cost, not its flashback.
+    g.any_graveyard_spells_turn[0] = g.turn;
+    act(&mut g, Action::Cast(think));
+    assert_eq!(g.any_graveyard_casts.len(), 1);
+    lapse(&mut g, 1, think);
+    assert_eq!(zone(&g, think), Zone::Exile);
+    assert!(g.any_graveyard_casts.is_empty(), "used up");
 }
 
 #[test]
@@ -1294,6 +1334,58 @@ fn first_no_after_one_look() -> impl FnMut(&Game) -> Action {
             Action::No
         }
     }
+}
+
+// ---- What a guess keeps ----
+
+/// Whether `c` keeps its identity in every one of 20 guesses of what seat `p` can't see.
+fn kept_in_guesses(g: &Game, p: usize, c: ObjId) -> bool {
+    (0..20).all(|seed| {
+        let mut guess = g.clone();
+        guess.determinize(p, seed);
+        guess.obj(c).def == g.obj(c).def
+    })
+}
+
+#[test]
+fn a_found_card_waiting_in_the_library_keeps_its_identity_in_a_guess() {
+    for (card, names) in [
+        ("Goblin Recruiter", ["Goblin Lackey", "Mogg Fanatic"]),
+        ("Nissa's Pilgrimage", ["Forest", "Snow-Covered Forest"]),
+    ] {
+        let mut g = game_n(4);
+        let [a, b] = names.map(|name| top(&mut g, 0, name));
+        let unseen = top(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, card);
+        act(&mut g, Action::Cast(c));
+        while !is_search(&g) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Pick(a));
+        assert!(is_search(&g));
+        assert_eq!(picks(&g), [b], "{card}");
+        assert!(kept_in_guesses(&g, 0, a), "{card}");
+        assert!(!kept_in_guesses(&g, 0, unseen), "{card}");
+    }
+}
+
+#[test]
+fn cards_put_in_order_in_anothers_library_keep_their_identity_in_a_guess() {
+    let mut g = game_n(4);
+    let [a, b, c, d, _] = five(&mut g, 2);
+    let portent = hand(&mut g, 0, "Portent");
+    act(&mut g, Action::Cast(portent));
+    act(&mut g, Action::Target(Target::Player(2)));
+    while g.decision.is_none() {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(c));
+    assert!(matches!(g.decision, Some(Decision::ScryOrder { .. })));
+    for x in [a, b, c] {
+        assert!(kept_in_guesses(&g, 0, x), "the caster has seen it");
+        assert!(!kept_in_guesses(&g, 2, x), "its owner hasn't");
+    }
+    assert!(!kept_in_guesses(&g, 0, d), "the fourth card");
 }
 
 // ---- Existing cards ----
