@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs67: faults from the review of lane tokens (game/w4c_bugs67.rs).
+mod w4c_bugs67;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -465,6 +467,9 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// Those it had as it last left the battlefield, and the `zcc` it had there (CR 608.2h;
+    /// game/w4c_bugs67.rs).
+    pub last_kind_counters: (i32, u32),
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4598,6 +4603,7 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            last_kind_counters: (0, 0),
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -6917,13 +6923,22 @@ impl Game {
             }
             for (n, a) in self.def_of(aura).activated.iter().enumerate() {
                 if a.granted_to_attached
+                    && self.w4b67_sorcery_ok(p, a) // game/w4c_bugs67.rs
                     && (!a.tap_attached || self.can_tap(c))
                     && (!a.untap_attached || self.can_untap_for_cost(c))
                     && self.can_pay_for(
                         p,
                         &self.s13_ability_cost(p, c, a, a.mana, false),
-                        None,
+                        a.tap_attached.then_some(c), // it can't tap twice (CR 118.3)
                         PayFor::Ability(c),
+                    )
+                    // CR 601.2c, 602.2b: its targets are chosen as it's activated.
+                    && self.trigger_can_target(
+                        &StackItem {
+                            kind: StackKind::Activated(n),
+                            ..Game::casting(aura, p)
+                        },
+                        &a.ability,
                     )
                 {
                     v.push(Action::Activate(aura, n));
@@ -9035,6 +9050,7 @@ impl Game {
             o.skip_untap = false;
             o.time_counters = 0;
             o.quest = 0;
+            o.last_kind_counters = (std::mem::take(&mut o.kind_counters), o.zcc - 1); // CR 122.2, 400.7
             o.finality = false;
             o.eot_creature = None;
         }
@@ -10184,12 +10200,17 @@ impl Game {
                     .unwrap_or(0);
                 self.enter_add_counters(id, mv as i32);
             }
+            // Types as it is on the battlefield, changeling and Maskwood Nexus included (CR 614.12, 702.73a).
             // Giada: each other Angel you control enters with a counter per Angel already there.
             let controller = self.obj(id).controller;
             let bonus: i32 = self
                 .permanents(controller)
                 .filter(|&x| x != id)
-                .filter_map(|x| self.def_of(x).other_subtype_enter_bonus)
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .other_subtype_enter_bonus
+                        .filter(|_| !self.lost_abilities(x))
+                })
                 .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .map(|sub| {
                     self.permanents(controller)
@@ -10201,7 +10222,11 @@ impl Game {
             let flat = self
                 .permanents(controller)
                 .filter(|&x| x != id)
-                .filter_map(|x| self.def_of(x).subtype_enters_with_counter)
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .subtype_enters_with_counter
+                        .filter(|_| !self.lost_abilities(x))
+                })
                 .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .count() as i32;
             // Grumgully: "Each other non-Human creature you control enters with an additional +1/+1
@@ -10209,7 +10234,11 @@ impl Game {
             let non = if self.types_of(id).creature {
                 self.permanents(controller)
                     .filter(|&x| x != id)
-                    .filter_map(|x| self.def_of(x).other_non_subtype_enters_with_counter)
+                    .filter_map(|x| {
+                        self.def_of(x)
+                            .other_non_subtype_enters_with_counter
+                            .filter(|_| !self.lost_abilities(x))
+                    })
                     .filter(|&sub| !self.w4c_bugs9_card(id, sub))
                     .count() as i32
             } else {
@@ -15756,7 +15785,7 @@ impl Game {
                             },
                             true,
                         ), None),
-                        uses_self.then_some(id),
+                        self.w4b67_taps_attached(id, a).or(uses_self.then_some(id)),
                         PayFor::Ability(id),
                     )
                     || (!a.sacrifice_mv_x
@@ -16502,7 +16531,9 @@ impl Game {
     ) -> (ManaCost, Option<ObjId>, ObjId, i32) {
         let uses_self = a.tap || a.sacrifice_self;
         // A sacrificed token (a Treasure) can't also pay the mana.
-        let exclude = if uses_self {
+        let exclude = if let Some(c) = self.w4b67_taps_attached(id, a) {
+            Some(c) // tapped for the cost, so not for the mana (game/w4c_bugs67.rs)
+        } else if uses_self {
             Some(id)
         } else {
             victim.filter(|_| {
@@ -21214,6 +21245,9 @@ impl Game {
             mode: cast_mode,
         };
         for id in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue; // CR 113.10
+            }
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
@@ -21255,6 +21289,9 @@ impl Game {
             }
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
+                if self.lost_abilities(id) {
+                    continue; // CR 113.10
+                }
                 let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if w == When::YouCastNoncreature {
@@ -32907,7 +32944,7 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    let x = self.obj(src).kind_counters.clamp(0, 255) as u8;
+                    let x = self.w4b67_kind_counters(src, Some(item)).clamp(0, 255) as u8;
                     let player = item.controller;
                     self.ask(q, Decision::LetDrawOrMill { player, x });
                 }
@@ -32996,11 +33033,7 @@ impl Game {
                 }
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
-                let n = if self.obj(src).zone == Zone::Battlefield {
-                    self.obj(src).kind_counters
-                } else {
-                    0
-                };
+                let n = self.w4b67_kind_counters(src, Some(item));
                 if let Some(c) = item.extra.filter(|&c| self.obj(c).zone == Zone::Stack) {
                     if n > 0 {
                         let zcc = self.obj(c).zcc + 1;
@@ -39441,7 +39474,7 @@ impl Game {
                     self.draw_half_library_lose_half_life(q);
                 }
             }
-            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(src),
+            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(item),
             Effect::SearchCreatureBySacrificedMvPlusCounter { plus } => {
                 if let Some(v) = item.extra {
                     let mv = self.def_of(v).cost.mana_value() + plus as u32;
@@ -39467,13 +39500,13 @@ impl Game {
                 self.exile_defending_hand_draw_that_many(src, item.controller)
             }
             Effect::YouLoseLifePerKindCounter => {
-                let n = self.obj(src).kind_counters.max(0);
+                let n = self.w4b67_kind_counters(src, Some(item)).max(0);
                 if n > 0 {
                     self.lose_life(item.controller, n);
                 }
             }
             Effect::YouDrawPerKindCounter => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4b67_kind_counters(src, Some(item)).max(0) {
                     self.draw(item.controller);
                 }
             }
@@ -39630,7 +39663,7 @@ impl Game {
             Effect::DiscardThenMayCastFreeIfKindCounters(n) => {
                 let p = item.controller;
                 if !self.players[p].hand.is_empty() {
-                    let free = self.obj(src).kind_counters >= n as i32;
+                    let free = self.w4b67_kind_counters(src, Some(item)) >= n as i32;
                     self.ask(p, Decision::DiscardMayCastFree { free });
                 }
             }
@@ -39908,7 +39941,7 @@ impl Game {
             Some(Condition::ControlNoSubtype(sub)) => {
                 !self.permanents(controller).any(|x| self.has_subtype(x, sub))
             }
-            Some(Condition::SourceKindCountersAtLeast(n)) => self.obj(source).kind_counters >= *n,
+            Some(Condition::SourceKindCountersAtLeast(n)) => self.w4b67_kind_counters(source, None) >= *n,
             Some(Condition::InstantsSorceriesCastThisTurnAtLeast(n)) => {
                 self.instants_sorceries_cast[controller] >= *n as u32
             }

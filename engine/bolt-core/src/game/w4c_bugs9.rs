@@ -179,7 +179,12 @@ impl Game {
                         self.def_of(x).your_creatures_every_creature_type && !self.lost_abilities(x)
                     }))
         };
-        d.subtypes.iter().any(|s| s == sub) || (w4c_changeling_creature_type(sub) && every())
+        // A spell also has the subtypes effects gave it (from bugs67's version of this question).
+        let given = || match what {
+            W4cBugs9As::Spell { mode, .. } => mode != Some(OMEN_MODE) && self.has_base_subtype(c, sub),
+            _ => false,
+        };
+        d.subtypes.iter().any(|s| s == sub) || (w4c_changeling_creature_type(sub) && every()) || given()
     }
 
     /// `id` just became a creature by an effect that doesn't end: an Elemental and nothing else
