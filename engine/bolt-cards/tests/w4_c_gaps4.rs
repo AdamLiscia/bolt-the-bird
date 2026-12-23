@@ -369,6 +369,12 @@ fn every_lane_gaps4_card_is_supported() {
 }
 
 // ---------------------------------------------------------------- Eye of Doom
+//
+// Known limit: proliferate (CR 701.34a) doesn't see doom counters, nor does anything else that counts
+// or moves counters. They are kept in the lane's state, as Oblivion Stone's fate counters are. Lane
+// bugs2's `Object::kind_counters` (4c6be501) don't fit: that's one number for the kind of counter the
+// permanent's own card uses (a doom counter on a storage land would become a storage counter), and
+// merging that lane conflicts in five files. Doom needs a kind of its own in `Game::counter_kinds_on`.
 
 #[test]
 fn eye_of_doom_dooms_what_each_player_chooses_and_destroys_it_all() {
@@ -827,6 +833,39 @@ fn exterminator_magmarch_copies_for_another_opponent() {
     assert_eq!(gone, [false, true, false, true]);
     assert_eq!(zone(&g, second), Zone::Battlefield);
     assert_eq!(zone(&g, ring), Zone::Battlefield);
+}
+
+/// The spell is countered with the trigger on the stack: it's copied all the same. CR 608.2h: "If the
+/// effect requires information from a specific object, including the source of the ability itself, the
+/// effect uses the current information of that object if it's in the public zone it was expected to be
+/// in; if it's no longer in that zone, or if the effect has moved it from a public zone to a hidden
+/// zone, the effect uses the object's last known information." CR 707.10: "A copy of a spell or
+/// ability copies both the characteristics of the spell or ability and all decisions made for it,
+/// including modes, targets, the value of X, and additional or alternative costs." The decisions are
+/// kept as the spell was cast; the only ones that can change on the stack are its targets, and the
+/// copy gets its own.
+#[test]
+fn exterminator_magmarch_copies_a_spell_that_was_countered() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Exterminator Magmarch");
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let m = hand(&mut g, 0, "Murder");
+    let counter = hand(&mut g, 0, "Counterspell");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(bears[1])));
+    assert_eq!(g.items.len(), 2, "the spell and the trigger");
+    act(&mut g, Action::Cast(counter));
+    let mut countered = false;
+    run(&mut g, |g| match question(g) {
+        Some(W4cGaps4Ask::CopyTarget) => {
+            countered = zone(g, m) == Zone::Graveyard;
+            Action::Pick(bears[2])
+        }
+        _ => Action::Target(Target::Object(m)),
+    });
+    assert!(countered, "Murder had left the stack before the trigger resolved");
+    let gone: Vec<bool> = bears.iter().map(|&b| zone(&g, b) == Zone::Graveyard).collect();
+    assert_eq!(gone, [false, false, true, false], "only the copy did something");
 }
 
 #[test]
