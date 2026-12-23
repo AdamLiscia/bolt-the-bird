@@ -2030,6 +2030,8 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Push 4 core lane want5 (game/w4c_want5.rs).
+    pub w4c_want5: crate::game::w4c_want5::W4cWant5Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -2099,6 +2101,9 @@ pub enum TriggerDoubler {
     /// pool-grow round 10 (Veyran, Voice of Duality): a trigger of a permanent you control caused by
     /// your casting or copying an instant or sorcery spell (game/lp_pa.rs).
     LpPaInstantSorceryCastOrCopy,
+    /// "As long as you have an enduring story, if a triggered ability of a Dwarf you control triggers" (Bifur,
+    /// Melodic Rider; push 4 core lane want5, game/w4c_want5.rs).
+    W4cWant5DwarfWithStory,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).

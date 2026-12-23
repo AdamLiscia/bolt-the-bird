@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane want5: storied, hone counters and the cards around them (game/w4c_want5.rs).
+pub mod w4c_want5;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -3574,6 +3576,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane want5's state (game/w4c_want5.rs).
+    pub w4cw5: w4c_want5::W4cWant5State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4127,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cw5: w4c_want5::W4cWant5State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cw5_note_def(def); // game/w4c_want5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5597,6 +5603,7 @@ impl Game {
                                     >= n as usize
                             }
                             Some(StaticCondition::W3cFCelebration) => self.w3cf_celebration(so.controller),
+                            Some(StaticCondition::W4cWant5Story) => self.has_enduring_story(so.controller),
                             Some(StaticCondition::W3cFArtifactEntered) => {
                                 self.w3cf.artifact_entered[so.controller] == self.turn
                             }
@@ -6650,6 +6657,7 @@ impl Game {
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4cw5.hone { self.w4cw5_hone_bonus(id) as i64 } else { 0 } // game/w4c_want5.rs
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -7936,6 +7944,9 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.amount = n;
         }
+        if self.w4cw5.on {
+            self.w4cw5_lost_life(p, n); // The Master of Lake-town (game/w4c_want5.rs)
+        }
         let (t, lost) = self.life_lost_turn[p];
         self.life_lost_turn[p] = (self.turn, if t == self.turn { lost + n } else { n });
     }
@@ -9052,6 +9063,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
         }
+        if self.w4cw5.food && to == Zone::Battlefield && from != to && !self.lpjn.not_created {
+            self.w4cw5_token_created(id); // Bilbo, Fellow Conspirator (game/w4c_want5.rs)
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -9066,6 +9080,10 @@ impl Game {
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
+        }
+        if self.w4cw5.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4cw5_check_stories(); // storied (game/w4c_want5.rs)
+            self.w4cw5_entered(id);
         }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
@@ -15366,6 +15384,7 @@ impl Game {
                 | Effect::AddManaAnyColorsX
                 // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
                 | Effect::AddRestrictedMana { .. }
+                | Effect::LaneW4cWant5(w4c_want5::W4cWant5Effect::AddRedRedForDwarves)
                 // Pool-grow r13: Mudflat Village (game/grow13.rs).
                 | Effect::LaneLpPb(crate::effect::LpPbEffect::G13(crate::effect::G13Effect::AddBlackForCreatures))
                 // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
@@ -28559,6 +28578,7 @@ impl Game {
             })
             .sum::<u32>()
             + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
+            + self.w4cw5_attack_tax(defender, at_planeswalker) // Dáin (game/w4c_want5.rs)
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
@@ -35656,6 +35676,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cWant5(e) => self.w4cw5_effect(item, legal, e), // game/w4c_want5.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40207,6 +40228,10 @@ impl Game {
                                 self.lpf_equipped(d)
                                     && (s == d || self.obj(s).attached_to.is_some_and(|(a, _)| a == d))
                             }
+                            // Bifur, Melodic Rider (game/w4c_want5.rs)
+                            TriggerDoubler::W4cWant5DwarfWithStory => {
+                                self.w4cw5_dwarf_triggers_again(&item, c)
+                            }
                             // Veyran (pool-grow round 10, game/lp_pa.rs)
                             TriggerDoubler::LpPaInstantSorceryCastOrCopy => {
                                 self.obj(s).zone == Zone::Battlefield
@@ -42748,6 +42773,9 @@ impl Game {
             }
             if self.end_reason.is_some() {
                 return; // a loop cap ended the game
+            }
+            if self.w4cw5.on {
+                self.w4cw5_check_stories(); // storied (game/w4c_want5.rs)
             }
             // Ascend (CR 702.131b): ten or more permanents and an ascend permanent.
             for p in self.seats() {

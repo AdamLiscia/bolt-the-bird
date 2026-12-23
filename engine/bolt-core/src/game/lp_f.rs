@@ -386,6 +386,9 @@ impl Game {
         if t == self.turn && n > 0 {
             return false;
         }
+        if self.w4cw5_free_equip(p) {
+            return true; // Kíli the Resourceful (game/w4c_want5.rs)
+        }
         self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
             let f = &self.def_of(x).lp_f;
             f.first_equip_free_each_turn || (f.first_equip_free_your_turn && self.active == p)

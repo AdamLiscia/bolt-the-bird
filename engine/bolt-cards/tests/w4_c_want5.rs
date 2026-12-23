@@ -339,12 +339,6 @@ fn far(n: usize) -> usize {
     }
 }
 
-fn untapped_lands(g: &Game, p: usize) -> usize {
-    g.permanents(p)
-        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
-        .count()
-}
-
 /// Taps every land of `p` but `keep` of the ones named `name`.
 fn keep_lands(g: &mut Game, p: usize, name: &str, keep: usize) {
     let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
