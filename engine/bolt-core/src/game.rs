@@ -29883,12 +29883,8 @@ impl Game {
                 }
             }
             Effect::SlotEnduresSourceCounters { slot, spirit } => {
-                let o = self.obj(src);
-                let kinds = Keywords::ALL
-                    .iter()
-                    .filter(|(k, _)| o.keyword_counters.has(*k))
-                    .count() as i32;
-                let n = (o.counters.max(0) + o.stun.max(0) + kinds).min(255) as u8;
+                // As it last existed on the battlefield, if it's gone (CR 608.2h).
+                let n = self.w3ca_source_counters(item, legal).clamp(0, 255) as u8;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.ask(

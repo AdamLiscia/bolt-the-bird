@@ -765,6 +765,14 @@ impl Game {
         }
     }
 
+    /// "The number of counters on this creature": `item`'s source now, or as it last existed on the
+    /// battlefield if it left, even if it's back as a new object (Warden of the Grove).
+    pub(super) fn w3ca_source_counters(&self, item: &StackItem, legal: &[bool]) -> i32 {
+        let there = self.obj(item.source).zone == Zone::Battlefield && self.still_same_source(item);
+        let at = Game::w3ca_at(item, legal);
+        self.w3ca_stat(item.source, there, W3cAStat::AnyCounters, &at)
+    }
+
     fn w3ca_permanents(&self, who: W3cAWho, what: &W3cAWhat, at: &At) -> Vec<ObjId> {
         self.w3ca_players(who, at)
             .into_iter()
