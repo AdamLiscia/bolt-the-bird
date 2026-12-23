@@ -104,6 +104,7 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_becomes2::{W4cBecomes2Effect, W4cBecomes2Ext, W4cBecomes2Static};
+pub use game::w4c_last4::{W4cLast4Effect, W4C_LAST4_CELL};
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{

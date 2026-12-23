@@ -359,3 +359,115 @@ fn stormtide_leviathan_makes_the_island_it_walks_on() {
     }
     assert_eq!(life(&g), vec![40, 40, 32, 40]);
 }
+
+// ---------------------------------------------------------------- Sephiroth, Fallen Hero
+
+/// Sephiroth attacks seat 2 and his trigger resolves: it targets `target`, with a counter or without.
+fn cells(g: &mut Game, sephiroth: ObjId, target: ObjId, yes: bool) {
+    let mut asked = 0;
+    attack(g, &[(sephiroth, 2)], |g| {
+        let l = g.legal_actions();
+        let aim = Action::Target(obj(target));
+        if l.contains(&aim) {
+            return aim;
+        }
+        assert_eq!(
+            (g.pending, l),
+            (Pending::Decide(0), vec![Action::Yes, Action::No])
+        );
+        asked += 1;
+        if yes {
+            Action::Yes
+        } else {
+            Action::No
+        }
+    });
+    assert_eq!(asked, 1, "you may");
+}
+
+#[test]
+fn sephiroths_cells_make_modified_creatures_seven_five() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Sephiroth, Fallen Hero");
+    let [bears, elves, plus] = ["Grizzly Bears", "Llanowar Elves", "Serra Angel"].map(|n| put(&mut g, 0, n));
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    for x in [plus, theirs] {
+        g.objects[x.0 as usize].counters = 1;
+    }
+    let mut no = g.clone();
+    cells(&mut g, s, bears, true);
+    // The new counter counts; +1/+1 counters add to the new base (CR 613.4c).
+    assert_eq!(pt(&g, bears), (7, 5));
+    assert_eq!(pt(&g, plus), (8, 6));
+    assert_eq!(pt(&g, elves), (1, 1), "not modified");
+    assert_eq!(pt(&g, theirs), (3, 3), "not yours");
+    // Modified afterwards: too late (CR 611.2c).
+    g.objects[elves.0 as usize].counters = 1;
+    assert_eq!(pt(&g, elves), (2, 2));
+    // The counter stays, the size doesn't.
+    turn_of(&mut g, 4, 1);
+    assert_eq!((pt(&g, bears), pt(&g, plus)), ((2, 2), (5, 5)));
+    turn_of(&mut g, 7, 0);
+    cells(&mut g, s, theirs, false);
+    assert_eq!(pt(&g, bears), (7, 5), "its cell counter still counts");
+    // Without the counter, the others are still 7/5.
+    cells(&mut no, s, bears, false);
+    assert_eq!((pt(&no, bears), pt(&no, plus)), ((2, 2), (8, 6)));
+}
+
+#[test]
+fn sephiroths_cells_on_another_players_creature() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Sephiroth, Fallen Hero");
+    let theirs = put(&mut g, 3, "Grizzly Bears");
+    cells(&mut g, s, theirs, true);
+    assert_eq!(pt(&g, theirs), (2, 2), "modified, but not yours");
+    let kinds: Vec<u8> = g.w3ch_counters(theirs).iter().map(|e| e.0).collect();
+    assert_eq!(kinds, vec![bolt_core::W4C_LAST4_CELL]);
+}
+
+/// What can be sacrificed for ability 0 of `id` now.
+fn offered(g: &Game, id: ObjId) -> Vec<ObjId> {
+    let l = g.legal_actions().into_iter();
+    l.filter_map(|a| match a {
+        Action::ActivateWith(i, 0, x) if i == id => Some(x),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn sephiroths_reunion_costs_a_modified_creature() {
+    let mut g = multi(4);
+    let s = graveyard(&mut g, 0, "Sephiroth, Fallen Hero");
+    put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    assert!(offered(&g, s).is_empty(), "none of yours is modified");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    g.objects[bears.0 as usize].counters = 1;
+    g.objects[angel.0 as usize].shield_counters = 1;
+    assert_eq!(offered(&g, s), vec![bears, angel]);
+    act(&mut g, Action::ActivateWith(s, 0, bears));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "a cost");
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Battlefield);
+    assert!(g.obj(s).tapped);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert!(offered(&g, s).is_empty(), "only from the graveyard");
+}
+
+#[test]
+fn a_creature_with_only_a_cell_counter_pays_for_the_reunion() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Sephiroth, Fallen Hero");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    cells(&mut g, s, elves, true);
+    turn_of(&mut g, 7, 0);
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, pick(vec![Target::Object(s)]));
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(offered(&g, s), vec![elves]);
+}

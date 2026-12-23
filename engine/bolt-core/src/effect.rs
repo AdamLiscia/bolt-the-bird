@@ -4199,6 +4199,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane becomes2: new types, colors and sizes (game/w4c_becomes2.rs).
     LaneW4cBecomes2(crate::game::w4c_becomes2::W4cBecomes2Effect),
+    /// Push 4 core, lane last4 (game/w4c_last4.rs).
+    LaneW4cLast4(crate::game::w4c_last4::W4cLast4Effect),
     /// Cards push 4, core lane counters2 (game/w4c_counters2.rs).
     LaneW4cCounters2(crate::game::w4c_counters2::W4cCounters2Effect),
 }

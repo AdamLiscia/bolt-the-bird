@@ -82,6 +82,8 @@ pub struct W4cActcostWhat {
     pub planeswalker: bool,
     /// All of the card types set, not any of them ("an artifact creature").
     pub all_types: bool,
+    /// Modified (CR 700.9): lane last4, Sephiroth, Fallen Hero.
+    pub modified: bool,
 }
 
 impl W4cActcostWhat {
@@ -103,6 +105,7 @@ impl W4cActcostWhat {
         nontoken: false,
         planeswalker: false,
         all_types: false,
+        modified: false,
     };
     pub const ARTIFACT: W4cActcostWhat = W4cActcostWhat {
         artifact: true,
@@ -404,6 +407,7 @@ impl Game {
             && (!w.token || self.is_token(x))
             && !(w.other && x == src)
             && (!w.legendary || t.legendary)
+            && (!w.modified || self.lph_is_modified(x))
             && !(w.nonland && t.land)
             && (!w.tapped || self.obj(x).tapped)
             && (!w.same_name || d.name == self.def_of(src).name)

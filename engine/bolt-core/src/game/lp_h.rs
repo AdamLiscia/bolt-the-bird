@@ -375,6 +375,7 @@ impl Game {
             || self.lpa_enlightened(id)
             || self.lppc_has_fate(id)
             || self.lppd_toughness_counters(id) != 0
+            || (self.w4cc2.on && !self.w4c_counters2_named_kinds(id).is_empty()) // game/w4c_counters2.rs
     }
 
     /// Polukranos, Engine of Ruin: "Whenever ... another nontoken Hydra you control dies" (the

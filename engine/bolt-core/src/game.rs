@@ -196,6 +196,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane becomes2: new types, colors and base power and toughness (game/w4c_becomes2.rs).
 pub mod w4c_becomes2;
+// Push 4 core, lane last4: a base size for your modified creatures (game/w4c_last4.rs).
+pub mod w4c_last4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -39826,6 +39828,7 @@ impl Game {
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
             Effect::LaneW4cBecomes2(e) => self.w4c_becomes2_effect(item, legal, e), // game/w4c_becomes2.rs
+            Effect::LaneW4cLast4(e) => self.w4c_last4_effect(item, e), // game/w4c_last4.rs
             Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
         }
     }
