@@ -92,6 +92,13 @@ fn on_up_to(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effe
 
 const BASIC_LANDCYCLING: &str = "Basic landcycling {2}";
 
+/// Recruit, as Patient Instructor's: the white Human Soldier.
+fn recruit(t: &Tokens) -> Effect {
+    Effect::GrowPd(bolt_core::GrowPdEffect::Recruit {
+        def: t.grown("human_soldier_1_1_white"),
+    })
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -844,6 +851,55 @@ pub fn script(name: &str) -> Option<Script> {
                 on_up_to(d, When::Enters, vec![other], vec![Effect::Bounce(0), Effect::Scry { n: 1 }]);
             },
         ),
+        // ---- Token sweep Y3 ----
+        // Its power as Adeline's.
+        "Esgaroth Garrison" => s(
+            &[
+                "Esgaroth Garrison's power is equal to the number of creatures you control.",
+                "When this creature enters, recruit.",
+            ],
+            |d, t| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.scale) = (1, Some(Scale::PerCreatureYouControl));
+                on(d, When::Enters, vec![], vec![recruit(t)]);
+            },
+        ),
+        "Ooze Spill" => s(&["Counter target spell. Create a Mutagen token."], |d, t| {
+            spell(d, vec![SPELL], vec![Effect::Counter(0), token(t.grown("mutagen"), 1)]);
+        }),
+        "Baxter Stockman" => s(
+            &[
+                "When Baxter Stockman enters, create a 1/1 colorless Robot artifact creature token.",
+                "At the beginning of combat on your turn, target artifact creature you control gets +3/+0 and gains first strike and vigilance until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.grown("robot_1_1_artifact"), 1)]);
+                let artifact_creature = Filter { artifact_cards: true, ..YOUR_CREATURE };
+                let both = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE);
+                on(d, When::BeginCombatYourTurn, vec![artifact_creature], vec![pump(0, 3, 0), grant(0, both)]);
+            },
+        ),
+        "Kwia Vigorbloom" => s(
+&["Flying, vigilance, lifelink, ward {2}", "Whenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn."],
+|d, t| {
+let three = Keywords::FLYING.with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+d.keywords = d.keywords.with(three);
+d.ward = ManaCost::parse("{2}");
+on(d, When::YouGainLife, vec![], vec![Effect::OnlyOnceEachTurn, token(t.grown("lotus"), 1)]);
+},
+),
+        "Ka-Zar of the Savage Land" => s(
+&["You may look at the top card of your library any time.", "You may play lands from the top of your library.", "When Ka-Zar enters, create Zabu, a legendary 2/2 green Cat creature token with \"Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu.\""],
+|d, t| {
+d.lands_from_top = true; // looking at the top card is information only
+on(d, When::Enters, vec![], vec![token(t.grown("zabu"), 1)]);
+},
+),
+        "Borough Backup" => s(&["Create two 3/2 white Hero creature tokens with vigilance.", BASIC_LANDCYCLING], |d, t| {
+spell(d, vec![], vec![token(t.grown("hero_3_2_white_vigilance"), 2)]);
+landcycling(d, SearchFor::BasicLand);
+}),
         _ => None,
     }
 }
@@ -923,4 +979,10 @@ pub const W3_S3_SCRIPTED: &[&str] = &[
     "Zog, Triceraton Castaway",
     "Tenderize",
     "Nobody",
+    "Esgaroth Garrison",
+    "Ooze Spill",
+    "Baxter Stockman",
+    "Kwia Vigorbloom",
+    "Ka-Zar of the Savage Land",
+    "Borough Backup",
 ];
