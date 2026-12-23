@@ -3,10 +3,14 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWho as W};
+use bolt_core::effect::{W3cCast, W3cKind, W3cWhen};
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
+};
+use bolt_core::game::w3c_g::{W3cGCard, W3cGEffect, W3cGNum, W3cGPool};
 use bolt_core::{
     LpHEffect, LpPaEffect, W3cEEffect, W3cEMana, W3cEN, W3cEPlay, W3cEUntil, W3cEWay, W3cEWho, W3cFEffect,
-    W3cHCount as Count, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds,
+    W3cHCount as Count, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHSet,
 };
 
 const PERMANENT: Filter = Filter {
@@ -22,6 +26,8 @@ const YOUR_GRAVEYARD_LAND: Filter = Filter {
     land_cards: true,
     ..graveyard_cards(false, Controller::You)
 };
+
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
 const fn h(e: Op) -> Effect {
     Effect::LaneW3cH(e)
@@ -148,6 +154,121 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{3}");
             },
         ),
+        "Ceaseless Conflict" => s(
+            &["Destroy all creatures. Then create a 3/2 red and white Spirit creature token for each nontoken creature you controlled that was destroyed this way."],
+            |d, t| {
+                let destroy = W3cAEffect::Destroy(On::Each(W::Everyone, What::CREATURE)).effect();
+                let yours = N::ThisWay(W::You, What { nontoken: true, ..What::CREATURE });
+                let spirits = Do::Tokens { who: W::You, def: t.grown("spirit_3_2_red_white") };
+                spell(d, vec![], vec![destroy, count(yours, spirits)]);
+            },
+        ),
+        // Replicate as Pyromatics', the return as Necrogen Communion's.
+        "Changing Loyalty" => s(
+            &[
+                "Replicate {2}",
+                "Enchant creature",
+                "When enchanted creature dies, return it to the battlefield under your control.",
+            ],
+            |d, _| {
+                d.mana_ext.multikicker = ManaCost::parse("{2}");
+                on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpellPerReplicate]);
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.lp_pa.ghostform_trigger = Some(d.triggers.len());
+                d.lp_pa.ghostform_dies_only = true;
+                on(d, When::Never, vec![], vec![Effect::LaneLpPa(LpPaEffect::ReturnExtraUnderYourControl)]);
+            },
+        ),
+        "Expansion Algorithm" => s(&["Proliferate X times."], |d, _| {
+            spell(d, vec![], vec![count(N::X, Do::Proliferate)]);
+        }),
+        "Kirol, History Buff" => s(&["Whenever one or more cards leave your graveyard, Kirol becomes prepared."], |d, _| {
+            on(d, When::CardsLeaveYourGraveyard, vec![], vec![Effect::LaneLpPa(LpPaEffect::BecomePrepared)]);
+            let pack = vec![
+                Effect::Mill { who: Who::You, n: 1 },
+                Effect::Counters { slot: 0, n: 2 },
+                Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE },
+            ];
+            d.prepare.card = true;
+            d.omen = Some(bolt_core::Omen {
+                name: "Pack a Punch".into(),
+                cost: ManaCost::parse("{1}{R}{W}").expect("cost"),
+                instant: false,
+                spell: Ability::new(vec![CREATURE], pack),
+            });
+        }),
+        // Charge counters are its own kind (`Object::kind_counters`).
+        "Mana Bloom" => s(
+            &[
+                "This enchantment enters with X charge counters on it.",
+                "Remove a charge counter from this enchantment: Add one mana of any color. Activate only once each turn.",
+                "At the beginning of your upkeep, if this enchantment has no charge counters on it, return it to its owner's hand.",
+            ],
+            |d, _| {
+                lane_h(d);
+                d.mana_ext.enters_with_x_kind_counters = true;
+                let n = activated(d, "", false, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].remove_kind_counters = 1;
+                d.activated[n].once_each_turn = true;
+                let none = Condition::W3cHLessThan(Count::OnSource(Kinds::OWN), 1);
+                let upkeep = When::Upkeep { your_turn_only: true };
+                conditional(d, upkeep, none, vec![], vec![Effect::BounceSelf]);
+            },
+        ),
+        "Mistveil Plains" => s(
+            &[
+                "This land enters tapped.",
+                "{W}, {T}: Put target card from your graveyard on the bottom of your library. Activate only if you control two or more white permanents.",
+            ],
+            |d, _| {
+                lane_h(d);
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                const WHITE: Filter = Filter { color: Some(0), controller: Controller::You, ..PERMANENT };
+                let any = graveyard_cards(false, Controller::You);
+                let n = activated(d, "{W}", true, vec![any], vec![Effect::ToLibrary(0, false)]);
+                let two = Condition::W3cHAtLeast(Count::Size(W3cHSet::Filter(&WHITE)), 2);
+                d.activated[n].lpa_only_if = Some(two);
+            },
+        ),
+        "Pest Rescuer" => s(
+            &[
+                "At the beginning of each upkeep, if you don't control a Pest creature token, create a 1/1 black and green Pest creature token with \"When this token dies, you gain 1 life.\"",
+                "If you would gain life, you gain that much life plus 1 instead.",
+            ],
+            |d, t| {
+                lane_h(d);
+                const PESTS: Filter = Filter { tokens_only: true, subtype: Some("Pest"), ..YOUR_CREATURE };
+                let none = Condition::W3cHLessThan(Count::Size(W3cHSet::Filter(&PESTS)), 1);
+                let pest = Effect::CreateToken { who: Who::You, def: t.pest, n: 1 };
+                conditional(d, When::Upkeep { your_turn_only: false }, none, vec![], vec![pest]);
+                d.lp_a.life_gain_plus_one = true;
+            },
+        ),
+        // The number of tokens is one X, set before they're all created together.
+        "Prismari Pianist" => s(
+            &["Whenever you cast an instant or sorcery spell, create a 1/1 blue and red Elemental creature token. If that spell's mana value is 5 or greater, create three of those tokens instead."],
+            |d, t| {
+                const THREE: &[Effect] = &[Effect::LaneW3cG(W3cGEffect::SetX(W3cGNum::N(3)))];
+                let one = Effect::LaneW3cG(W3cGEffect::SetX(W3cGNum::N(1)));
+                let instead = Effect::LaneW3cG(W3cGEffect::IfSpellMvAtLeast(5, THREE));
+                let tokens = Effect::CreateTokensX { def: t.grown("elemental_1_1_blue_red") };
+                let cast = When::W3cC(W3cWhen::YouCast(W3cCast::of(W3cKind::InstantOrSorcery)));
+                on(d, cast, vec![], vec![one, instead, tokens]);
+            },
+        ),
+        "Ribtruss Roaster" => s(
+            &[
+                "Devour 1",
+                "At the beginning of your end step, create a number of 1/1 black and green Pest creature tokens equal to the number of +1/+1 counters on this creature. They have \"When this token dies, you gain 1 life.\"",
+            ],
+            |d, t| {
+                d.mana_ext.devour = 1;
+                let pests = count(N::Source(Stat::PlusCounters), Do::Tokens { who: W::You, def: t.pest });
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![pests]);
+            },
+        ),
         // The trigger as The Gitrog Monster's; the player names the three creatures (this one can be
         // among them), as for Westvale Abbey's.
         "Turntimber Sower" => s(
@@ -175,18 +296,72 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastThis, vec![], vec![pay, count(N::CreaturesDied(W::You, true), scions)]);
             },
         ),
+        // "Choose two" as one mode for each pair, in printed order (CR 700.2). Every pair has two
+        // targets, so the land card chosen on resolution goes in slot 2.
+        "Witherbloom Command" => s(
+            &[
+                "Choose two \u{2014}",
+                "\u{2022} Target player mills three cards, then you return a land card from your graveyard to your hand.",
+                "\u{2022} Destroy target noncreature, nonland permanent with mana value 2 or less.",
+                "\u{2022} Target creature gets -3/-1 until end of turn.",
+                "\u{2022} Target opponent loses 2 life and you gain 2 life.",
+            ],
+            |d, _| {
+                let part = |m: usize, at: u8| -> (Filter, Vec<Effect>) {
+                    match m {
+                        0 => {
+                            let pool = W3cGPool::YourGraveyard(W3cGCard::Land);
+                            let land = Effect::LaneW3cG(W3cGEffect::Choose { pool, at: 2, optional: false });
+                            let mill = count(N::Fixed(3), Do::Mill(W::Slot(at)));
+                            (Filter::PLAYER, vec![mill, land, Effect::Bounce(2)])
+                        }
+                        1 => {
+                            let small = Filter {
+                                controller: Controller::Any,
+                                noncreature: true,
+                                max_mana_value: Some(2),
+                                ..OPP_NONLAND
+                            };
+                            (small, vec![Effect::Destroy(at)])
+                        }
+                        2 => (CREATURE, vec![Effect::Pump { slot: at, power: -3, toughness: -1 }]),
+                        _ => {
+                            let lose = Effect::LoseLife { who: Who::TargetPlayer(at), n: 2 };
+                            (OPPONENT, vec![lose, Effect::GainLife { who: Who::You, n: 2 }])
+                        }
+                    }
+                };
+                for a in 0..4 {
+                    for b in a + 1..4 {
+                        let ((one, mut effects), (two, more)) = (part(a, 0), part(b, 1));
+                        effects.extend(more);
+                        d.modes.push(Ability::new(vec![one, two], effects));
+                    }
+                }
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W4_PC2_SCRIPTED: &[&str] = &[
     "Alpha Deathclaw",
+    "Ceaseless Conflict",
+    "Changing Loyalty",
     "Connive // Concoct",
     "Dream-Thief's Bandana",
     "Drown in Dreams",
+    "Expansion Algorithm",
     "Jolted Awake",
+    "Kirol, History Buff",
+    "Mana Bloom",
+    "Mistveil Plains",
+    "Pest Rescuer",
+    "Prismari Pianist",
     "Radical Idea",
+    "Ribtruss Roaster",
     "T-45 Power Armor",
     "Turntimber Sower",
     "Vile Redeemer",
+    "Witherbloom Command",
 ];

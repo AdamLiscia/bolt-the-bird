@@ -203,15 +203,90 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w4_pc2_card_is_supported() {
     supported("Alpha Deathclaw");
+    supported("Ceaseless Conflict");
+    supported("Changing Loyalty");
     supported("Connive // Concoct");
     supported("Dream-Thief's Bandana");
     supported("Drown in Dreams");
+    supported("Expansion Algorithm");
     supported("Jolted Awake");
+    supported("Kirol, History Buff");
+    supported("Mana Bloom");
+    supported("Mistveil Plains");
+    supported("Pest Rescuer");
+    supported("Prismari Pianist");
     supported("Radical Idea");
+    supported("Ribtruss Roaster");
     supported("T-45 Power Armor");
     supported("Turntimber Sower");
     supported("Vile Redeemer");
+    supported("Witherbloom Command");
 
+    // Waiting for a lane already written (claims kept).
+    // Ingenious Prodigy: waits for lane restrict's skulk; the rest is ready.
+    // Primary Research: waits for lane cond's CardLeftYourGraveyard; the rest is ready.
+    //
+    // Parked, from Secrets of Strixhaven (claims released).
+    // Abstract Performance: [needs:choice] "An opponent chooses one of those piles": a face-down and a
+    //   face-up pile of exiled cards, then a free cast from the other pile.
+    // Ao, the Dawn Sky: [needs:choice] "any number of nonland permanent cards with total mana value 4
+    //   or less from among" the top seven; [needs:counters] counters on each creature or Vehicle you
+    //   control.
+    // Augusta, Order Returned: [needs:choice] "each player exiles a card from their graveyard", then a
+    //   reflexive trigger with the number of nonland ones.
+    // Conspiracy Theorist: [needs:keyword-trigger][needs:zone-cast] "Whenever you discard one or more
+    //   nonland cards, you may exile one of them from your graveyard. If you do, you may cast it this
+    //   turn."
+    // Dirgur Focusmage: [needs:keyword-trigger] "Whenever you cast an instant or sorcery spell with
+    //   mana value 5 or greater from your hand": W3cCast has no least mana value.
+    // Eiganjo Dynastorian: [needs:choice] Replenish: ReturnAllEnchantmentCardsFromGraveyard leaves
+    //   Auras behind instead of letting you choose what they enchant (CR 303.4f).
+    // Elusive Otter // Grove's Bounty: [needs:counters] "Distribute X +1/+1 counters among any number
+    //   of target creatures": Ability::divide is a printed number only.
+    // Excava, the Risen Past: [needs:other] a returned card with a finality counter that is "a 1/1
+    //   Spirit creature with flying in addition to its other types".
+    // Fateful Tempest: [needs:multiplayer] council's dilemma, past or present, with a number for each.
+    // Forum Filibuster: [needs:other] "When you do, return up to one target Aura or Equipment card from
+    //   your graveyard to the battlefield attached to that token."
+    // Galazeth Prismari: [needs:other] "Artifacts you control have" a mana ability whose mana is only
+    //   for instants and sorceries: LpPbGrant has no artifacts and no restriction.
+    // Hofri Ghostforge: [needs:copy] the token's "When this token leaves the battlefield, return the
+    //   exiled card to its owner's graveyard", linked to the card exiled as it was made.
+    // Inspired Skypainter // Maestro's Gift: [needs:keyword-trigger] "whenever one or more creature
+    //   tokens you control deal combat damage to a player".
+    // Intermediate Chirography: [needs:keyword-trigger] "Whenever you lose life for the first time each
+    //   turn"; [needs:count] "if a modified creature died under your control this turn".
+    // Killian, Ink Duelist: [needs:cost] "Spells you cast that target a creature cost {2} less":
+    //   W3cDSpells has no such spells.
+    // Kinetic Ooze: [needs:branch] an enters trigger's X (CR 107.3m): the item's X is 0 there, for
+    //   "mana value X or less" and "If X is 5 or more" alike.
+    // Leitmotif Composer: [needs:keyword-trigger] "an instant or sorcery spell with mana value 5 or
+    //   greater" (as Dirgur Focusmage); [needs:other] "Creatures named Leitmotif Composer can't be
+    //   blocked this turn."
+    // Lorehold Archivist: [needs:count] "if there are three or more artifact and/or creature cards in
+    //   your graveyard" as a trigger's condition.
+    // Ominous Harvest: [needs:copy] gravestorm, which lane copy2 has for Follow the Bodies.
+    // Pearl-Ear, Imperial Advisor: [needs:keyword-trigger] "Whenever you cast an Aura spell that
+    //   targets a modified permanent you control". The affinity is ready (lane D).
+    // Primo, the Unbounded: [needs:keyword-trigger] "Whenever one or more creatures you control with
+    //   base power 0 deal combat damage to a player", with the damage dealt.
+    // Quintorius, Loremaster: [needs:zone-cast] "Choose target card exiled with Quintorius", cast free
+    //   this turn, then to the bottom of the library instead of a graveyard.
+    // Scriv, the Obligator: [needs:token=contract_aura_white] the Aura token Contract, attached to a
+    //   target as it's created, with an attack trigger that branches on who is attacked.
+    // Tanazir Quandrix: [needs:other] others' "base power and toughness ... become equal to" the
+    //   source's until end of turn.
+    // The Goose Mother: [needs:count] an enters trigger's X (as Kinetic Ooze), half of it in Food
+    //   tokens; [needs:choice] "you may sacrifice a Food. If you do" (lane p1 has the sacrifice).
+    // Unbound Flourishing: [needs:copy] "double the value of X" of a permanent spell; copying an
+    //   activated ability with {X} in its cost.
+    // Vanguard of the Restless: [needs:keyword-trigger] "Whenever a Spirit you control enters" from the
+    //   graveyard. The pump is ready (lane A).
+    // Venerable Warsinger: [needs:count] a target limited by the trigger's amount: "mana value X or
+    //   less ... where X is the amount of damage".
+    // Zimone, All-Questioning: [needs:count] "you control a prime number of lands";
+    //   [needs:token=primo_indivisible_0_0_gu]
+    //
     // Parked. Some belong to engine lanes now (actcost2: Lazotep Quarry, Sunken Palace, Hostile
     // Desert; acttrig: Brotherhood Scribe, Watchful Radstag, Thoughtbound Phantasm; atktrig:
     // Acquired Mutation, Animal Friend; borrow: Rex, Cyber-Hound; castcost: Elder Deep-Fiend,
@@ -265,10 +340,10 @@ fn every_lane_w4_pc2_card_is_supported() {
     // Felix Five-Boots: [needs:keyword-trigger] combat damage causes a trigger: "that ability triggers an
     //   additional time".
     // Follow the Bodies: [needs:copy] "Gravestorm": the permanents put into graveyards this turn.
-    // Garruk, Apex Predator: [needs:token=beast_3_3_black_deathtouch], on branch core-w4-tokens; [needs:other] the emblem "Whenever a
-    //   creature attacks you, it gets +5/+5 and gains trample until end of turn".
-    // General's Enforcer: [needs:other] "Legendary Humans you control have
-    //   indestructible"; [needs:branch] "If it was a creature card".
+    // Garruk, Apex Predator: [needs:token=beast_3_3_black_deathtouch], on branch core-w4-tokens;
+    //   [needs:other] the emblem "Whenever a creature attacks you, it gets +5/+5 and gains trample until end of turn".
+    // General's Enforcer: [needs:other] "Legendary Humans you control have indestructible";
+    //   [needs:branch] "If it was a creature card".
     // Harold and Bob, First Numens: [needs:other] it returns as an Aura that isn't a creature, "with enchant
     //   Forest you control", granting a mana ability that also gives rad counters.
     // Heaven // Earth: [needs:other] "X damage to each creature with flying" and to nothing else (lane mass).
@@ -681,6 +756,9 @@ fn vile_redeemer_counts_your_nontoken_dead() {
     for pay in [true, false] {
         let mut g = game2();
         let redeemer = hand(&mut g, 0, "Vile Redeemer");
+        for _ in 0..4 {
+            put(&mut g, 0, "Swamp");
+        }
         for _ in 0..2 {
             put(&mut g, 0, "Sol Ring");
         }
@@ -702,4 +780,267 @@ fn vile_redeemer_counts_your_nontoken_dead() {
         let scions = tokens(&g, 0, "Eldrazi Scion").len();
         assert_eq!(scions, usize::from(pay), "only yours");
     }
+}
+
+#[test]
+fn ceaseless_conflict_makes_a_spirit_for_each_nontoken_creature_you_lost() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Ceaseless Conflict");
+    cast_with(&mut g, c, first);
+    for x in [bears, lions, theirs] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 2);
+    assert_eq!((g.power(spirits[0]), g.toughness(spirits[0])), (3, 2));
+    assert_eq!(g.colors_of(spirits[0]), [true, false, false, true, false]);
+    // The second time only tokens die.
+    for land in named(&g, 0, "Plains") {
+        g.objects[land.0 as usize].tapped = false;
+    }
+    let c = hand(&mut g, 0, "Ceaseless Conflict");
+    cast_with(&mut g, c, first);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+}
+
+#[test]
+fn changing_loyalty_takes_the_dead_and_its_replicate_copy_another() {
+    let mut g = game2();
+    for _ in 0..4 {
+        put(&mut g, 0, "Swamp");
+    }
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let c = hand(&mut g, 0, "Changing Loyalty");
+    act(&mut g, Action::CastX(c, 1)); // replicated once
+    act(&mut g, Action::Target(obj(bears)));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = object_targets(g);
+        Action::Target(obj(lions))
+    });
+    assert!(offered.contains(&lions), "the copy's new target");
+    assert_eq!(
+        named(&g, 0, "Changing Loyalty").len(),
+        2,
+        "the copy is a token Aura"
+    );
+    for x in [bears, lions] {
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, at(x));
+        assert_eq!((g.obj(x).zone, g.obj(x).controller), (Zone::Battlefield, 0));
+    }
+    assert!(named(&g, 0, "Changing Loyalty").is_empty());
+}
+
+#[test]
+fn expansion_algorithm_proliferates_x_times() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    for x in [mine, theirs] {
+        g.objects[x.0 as usize].counters = 1;
+    }
+    let c = hand(&mut g, 0, "Expansion Algorithm");
+    act(&mut g, Action::CastX(c, 3));
+    run(&mut g, |g| {
+        if can(g, Action::Pick(mine)) {
+            Action::Pick(mine)
+        } else {
+            Action::Yes // done choosing
+        }
+    });
+    assert_eq!((g.obj(mine).counters, g.obj(theirs).counters), (4, 1));
+}
+
+#[test]
+fn kirol_is_prepared_when_a_card_leaves_the_graveyard_and_not_by_his_own_copy() {
+    let mut g = game2();
+    let kirol = put(&mut g, 0, "Kirol, History Buff");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    assert!(!g.is_prepared(kirol));
+    let jolted = hand(&mut g, 0, "Jolted Awake");
+    cast_with(&mut g, jolted, at(ring));
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    assert!(g.is_prepared(kirol));
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::CastOmen(kirol));
+    run(&mut g, at(bears));
+    assert_eq!(g.players[0].library.len(), lib - 1);
+    assert_eq!(g.obj(bears).counters, 2);
+    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+    assert!(
+        !g.is_prepared(kirol),
+        "the copy ceasing to exist isn't a card leaving"
+    );
+}
+
+#[test]
+fn mana_bloom_makes_one_mana_a_turn_and_goes_home_empty() {
+    for x in [1, 2] {
+        let mut g = game2();
+        let bloom = hand(&mut g, 0, "Mana Bloom");
+        act(&mut g, Action::CastX(bloom, x));
+        settle(&mut g);
+        assert_eq!(g.obj(bloom).kind_counters, i32::from(x));
+        g.players[0].pool.clear();
+        act(&mut g, Action::Activate(bloom, 0));
+        settle(&mut g);
+        assert_eq!(g.players[0].pool.len(), 1);
+        assert_eq!(g.obj(bloom).kind_counters, i32::from(x) - 1);
+        assert!(!can(&g, Action::Activate(bloom, 0)), "only once each turn");
+        turn_of(&mut g, 5, 0);
+        let want = if x == 1 { Zone::Hand } else { Zone::Battlefield };
+        assert_eq!(g.obj(bloom).zone, want);
+        assert_eq!(can(&g, Action::Activate(bloom, 0)), x == 2);
+    }
+}
+
+#[test]
+fn mistveil_plains_buries_a_card_with_two_white_permanents() {
+    let mut g = game2();
+    let mistveil = put(&mut g, 0, "Mistveil Plains");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 0, "Savannah Lions");
+    put(&mut g, 1, "Serra Angel");
+    assert!(
+        !can(&g, Action::Activate(mistveil, 0)),
+        "only one of yours is white"
+    );
+    put(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Activate(mistveil, 0));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = object_targets(g);
+        Action::Target(obj(bears))
+    });
+    assert!(!offered.contains(&theirs));
+    assert_eq!(g.players[0].library.first(), Some(&bears), "on the bottom");
+    assert!(g.obj(mistveil).tapped);
+    let second = hand(&mut g, 0, "Mistveil Plains");
+    act(&mut g, Action::PlayLand(second));
+    settle(&mut g);
+    assert!(g.obj(second).tapped, "enters tapped");
+    // It's a Plains: its own {W} pays for Savannah Lions.
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Mistveil Plains");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    cast_with(&mut g, lions, first);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+}
+
+#[test]
+fn pest_rescuer_keeps_one_pest_token_and_adds_a_life() {
+    let mut g = game2();
+    put(&mut g, 0, "Pest Rescuer");
+    turn_of(&mut g, 4, 1);
+    let pests = tokens(&g, 0, "Pest");
+    assert_eq!(pests.len(), 1, "each upkeep");
+    assert_eq!(g.colors_of(pests[0]), [false, false, true, false, true]);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(tokens(&g, 0, "Pest").len(), 1, "you still have one");
+    let before = g.players[0].life;
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, at(pests[0]));
+    assert_eq!(g.players[0].life, before + 2, "1 life plus 1");
+    assert!(tokens(&g, 0, "Pest").is_empty());
+    turn_of(&mut g, 6, 1);
+    assert_eq!(tokens(&g, 0, "Pest").len(), 1);
+}
+
+#[test]
+fn prismari_pianist_counts_the_spells_mana_value_x_included() {
+    for (x, n) in [(2, 1), (3, 3)] {
+        let mut g = game2();
+        put(&mut g, 0, "Prismari Pianist");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, lions, first);
+        assert!(tokens(&g, 0, "Elemental").is_empty(), "a creature spell");
+        let c = hand(&mut g, 0, "Expansion Algorithm");
+        act(&mut g, Action::CastX(c, x));
+        settle(&mut g);
+        let made = tokens(&g, 0, "Elemental");
+        assert_eq!(made.len(), n, "X = {x}");
+        assert_eq!(g.colors_of(made[0]), [false, true, false, true, false]);
+        assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
+    }
+}
+
+#[test]
+fn ribtruss_roaster_makes_pests_for_what_it_devoured() {
+    let mut g = game2();
+    let food = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Savannah Lions")];
+    let kept = put(&mut g, 0, "Serra Angel");
+    let troll = hand(&mut g, 0, "Ribtruss Roaster");
+    cast_with(&mut g, troll, |g| {
+        food.iter()
+            .map(|&x| Action::Pick(x))
+            .find(|&a| can(g, a))
+            .unwrap_or_else(|| no_or_first(g))
+    });
+    for x in food {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(kept).zone, Zone::Battlefield);
+    assert_eq!(g.obj(troll).counters, 2);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(tokens(&g, 0, "Pest").len(), 2);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(tokens(&g, 0, "Pest").len(), 2, "your end step only");
+}
+
+#[test]
+fn witherbloom_command_does_two_things_at_four_seats() {
+    // The pairs in order: 1-2, 1-3, 1-4, 2-3, 2-4, 3-4.
+    let mut g = multi(4);
+    let plains = graveyard(&mut g, 0, "Plains");
+    let forest = graveyard(&mut g, 0, "Forest");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let before = life(&g);
+    let (lib, yard) = (g.players[2].library.len(), g.players[2].graveyard.len());
+    let c = hand(&mut g, 0, "Witherbloom Command");
+    act(&mut g, Action::CastModal(c, 2));
+    let mut players = [2, 3].into_iter();
+    let mut lands = Vec::new();
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            return Action::Target(Target::Player(players.next().expect("two targets")));
+        }
+        lands = g.legal_actions();
+        Action::Pick(forest)
+    });
+    assert!(lands.contains(&Action::Pick(plains)), "your choice of land card");
+    assert!(!lands.contains(&Action::Pick(ring)) && !lands.contains(&Action::No));
+    assert_eq!(
+        (g.obj(forest).zone, g.obj(plains).zone),
+        (Zone::Hand, Zone::Graveyard)
+    );
+    assert_eq!(
+        (g.players[2].library.len(), g.players[2].graveyard.len()),
+        (lib - 3, yard + 3)
+    );
+    assert_eq!(life(&g), [before[0] + 2, before[1], before[2], before[3] - 2]);
+    // The other two.
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let c = hand(&mut g, 0, "Witherbloom Command");
+    act(&mut g, Action::CastModal(c, 3));
+    assert_eq!(
+        object_targets(&g),
+        [ring],
+        "noncreature, nonland, mana value 2 or less"
+    );
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(angel)));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!((g.power(angel), g.toughness(angel)), (1, 3));
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
 }
