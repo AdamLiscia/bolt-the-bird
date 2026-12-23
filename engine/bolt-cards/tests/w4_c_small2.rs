@@ -468,6 +468,21 @@ fn endless_detour_lets_the_owner_choose_top_or_bottom() {
     }
 }
 
+/// CR 702.34a: a spell cast with flashback is exiled "instead of putting it anywhere else".
+#[test]
+fn endless_detour_exiles_a_spell_cast_with_flashback() {
+    let mut g = game2();
+    let spell = graveyard(&mut g, 0, "Think Twice");
+    act(&mut g, Action::CastFlashback(spell));
+    let d = hand(&mut g, 0, "Endless Detour");
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Target(obj(spell)));
+    let library = g.players[0].library.clone();
+    run(&mut g, yes_or_first);
+    assert_eq!(zone(&g, spell), Zone::Exile);
+    assert_eq!(g.players[0].library, library, "it isn't there, and it drew nothing");
+}
+
 #[test]
 fn survivors_med_kit_offers_each_mode_once() {
     for (n, q) in [(2, 1), (4, 2)] {

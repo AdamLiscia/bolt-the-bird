@@ -510,7 +510,7 @@ impl Game {
             .position(|i| i.kind == StackKind::Spell && i.source == id);
         if let Some(pos) = spell {
             let it = self.items.remove(pos);
-            if it.flashback || self.take_any_graveyard_cast(id) {
+            if it.flashback || self.w4s2_exiled_leaving_stack(id) {
                 self.move_to(id, Zone::Exile); // "instead of putting it anywhere else" (CR 702.34a)
                 return;
             }
