@@ -3,6 +3,9 @@
 //!
 //! CR 702.73a: "'Changeling' means 'This object is every creature type.' This ability works everywhere, even
 //! outside the game."
+//!
+//! And threshold. CR 111.7: "A token that's in a zone other than the battlefield ceases to exist. This is a
+//! state-based action". Until that check it's in the graveyard, but CR 111.6: "A token isn't a card".
 
 use super::*;
 
@@ -44,6 +47,12 @@ fn w4c_bugs85_creature_type(sub: &str) -> bool {
 }
 
 impl Game {
+    /// Threshold: "seven or more cards in your graveyard", `p`'s. Tokens still there don't count.
+    pub(super) fn w4c_bugs85_threshold(&self, p: PlayerId) -> bool {
+        let there = &self.players[p].graveyard;
+        there.len() >= 7 && there.iter().filter(|&&c| !self.is_token(c)).count() >= 7
+    }
+
     /// Whether card `c`, as a spell `p` casts with its own characteristics (not a half, not face down), has
     /// subtype `sub`: its own or one an effect gave it, changeling (CR 702.73a), or `p`'s Maskwood Nexus.
     /// `p` controls the spell as its cost is worked out (CR 601.2a, 601.2f), whoever owns the card.

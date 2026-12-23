@@ -10,3 +10,11 @@ Director Nick Fury	bugs85: changeling spells, and creature spells with Maskwood 
 # `w4c_bugs85_creature_type` call bugs67's `w4b67_creature_type` (or core-w4-changeling's one function, when that is in).
 # Keep `w4c_bugs85_spell_is` itself: bugs67's `w4b67_spell_is` asks for the Nexus of the card's owner while the card isn't on
 # the stack yet, this one for the caster's, so what is offered is what is paid for a card someone else owns.
+#
+# Threshold: a token still in the graveyard is no card (CR 111.6, 111.7). All five places that read it now ask
+# `w4c_bugs85_threshold`. A game changes only where it is read before the state-based check that removes the token: the
+# creatures with "as long as" (their size in the middle of a resolution) and Kirtar's Wrath (creature tokens it destroys).
+@text	\bThreshold\b	bugs85: a token still in the graveyard doesn't count
+#
+# Merge with core-w4-bugs61 (4341a6740 or later): no line in common. Kirtar's Wrath there reads threshold before it destroys;
+# the tests of both lanes hold with both. `w4c_bugs85_threshold` can then count bugs61's `w4c_bugs61_cards(p)`.

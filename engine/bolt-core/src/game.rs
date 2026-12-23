@@ -24,7 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
-// Push 4 core, lane bugs85: spells of a creature type for cost changes (game/w4c_bugs85.rs).
+// Push 4 core, lane bugs85: spells of a creature type for cost changes and threshold (game/w4c_bugs85.rs).
 mod w4c_bugs85;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
@@ -5511,9 +5511,7 @@ impl Game {
                         }
                         let condition_ok = match s.condition {
                             None => true,
-                            Some(StaticCondition::Threshold) => {
-                                self.players[so.controller].graveyard.len() >= 7
-                            }
+                            Some(StaticCondition::Threshold) => self.w4c_bugs85_threshold(so.controller),
                             Some(StaticCondition::Untapped) => !so.tapped,
                             Some(StaticCondition::CountersAtLeast(n)) => so.counters >= n,
                             Some(StaticCondition::LifeAtLeast(n)) => self.players[so.controller].life >= n,
@@ -15589,7 +15587,7 @@ impl Game {
                     || (a.not_your_turn_only && p == self.active)
                     || (self.w3cg.on && !self.w3cg_may_activate(p, id, n)) // Tomb Tyrant (game/w3c_g.rs)
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
-                    || (a.needs_threshold && self.players[p].graveyard.len() < 7)
+                    || (a.needs_threshold && !self.w4c_bugs85_threshold(p))
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)
                     || (a.opponent_min_graveyard > 0
                         && !self
@@ -39551,7 +39549,7 @@ impl Game {
                 let o = self.obj(source);
                 !self.def_of(source).subtypes.iter().any(|x| x == sub) && !o.last_subtypes.contains(sub)
             }
-            Some(Condition::Threshold) => self.players[controller].graveyard.len() >= 7,
+            Some(Condition::Threshold) => self.w4c_bugs85_threshold(controller),
             Some(Condition::ClassLevelAtLeast(n)) => self.class_level(source) >= *n,
             Some(Condition::ControlAnother(sub)) => self
                 .creatures(controller)

@@ -49,7 +49,7 @@ impl Game {
         let src = item.source;
         match e {
             LpHEffect::CleansingMeditation => {
-                let threshold = self.players[p].graveyard.len() >= 7;
+                let threshold = self.w4c_bugs85_threshold(p);
                 let doomed: Vec<(ObjId, u32)> = self
                     .battlefield
                     .iter()

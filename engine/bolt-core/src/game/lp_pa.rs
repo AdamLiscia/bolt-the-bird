@@ -817,11 +817,7 @@ impl Game {
                 self.lppa_search(item, legal, what, SearchTo::Hand, 1);
             }
             LpPaEffect::BasicTappedThresholdThree => {
-                let n = if self.players[p].graveyard.len() >= 7 {
-                    3
-                } else {
-                    1
-                };
+                let n = if self.w4c_bugs85_threshold(p) { 3 } else { 1 };
                 self.lppa_search(
                     item,
                     legal,
