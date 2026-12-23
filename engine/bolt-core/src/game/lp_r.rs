@@ -60,6 +60,9 @@ impl Game {
                 let one = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for id in ids {
                     let m = self.minus_counters_for(id, one); // Vizier of Remedies
+                    if self.w4cc2.on {
+                        self.w4c_counters2_minus(p, id, m); // Hapatra (game/w4c_counters2.rs)
+                    }
                     self.obj_mut(id).counters -= m;
                 }
                 if n > 0 {

@@ -16605,6 +16605,9 @@ impl Game {
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
                     let n = self.minus_counters_for(v, a.blight as i32); // Vizier, Melira
+                    if self.w4cc2.on {
+                        self.w4c_counters2_minus(p, v, n); // Hapatra (game/w4c_counters2.rs)
+                    }
                     self.obj_mut(v).counters -= n; // -1/-1 counters
                 }
             } else if a.lpq_remove_plus_counter_from_yours {
@@ -20550,6 +20553,9 @@ impl Game {
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
                 let n = self.minus_counters_for(x, n as i32); // Vizier of Remedies, Melira
+                if self.w4cc2.on {
+                    self.w4c_counters2_minus(p, x, n); // Hapatra (game/w4c_counters2.rs)
+                }
                 self.obj_mut(x).counters -= n;
             }
         }
@@ -26066,6 +26072,9 @@ impl Game {
             (Decision::PutCreatureAttacking, Action::No) => {}
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
                 let n = self.minus_counters_for(c, n as i32); // Vizier of Remedies, Melira
+                if self.w4cc2.on {
+                    self.w4c_counters2_minus(p, c, n); // Hapatra (game/w4c_counters2.rs)
+                }
                 self.obj_mut(c).counters -= n; // -1/-1 counters
             }
             (Decision::BlightCreature { .. }, Action::No) => {
@@ -37680,6 +37689,9 @@ impl Game {
                     let one = self.vorinclex_scale(item.controller, 1); // lane T: Vorinclex
                     for id in ids {
                         let m = self.minus_counters_for(id, one); // Vizier of Remedies
+                        if self.w4cc2.on {
+                            self.w4c_counters2_minus(item.controller, id, m); // Hapatra (game/w4c_counters2.rs)
+                        }
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {

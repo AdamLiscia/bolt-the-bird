@@ -380,6 +380,9 @@ impl Game {
                         .collect();
                     for c in all {
                         let n = self.minus_counters_for(c, x); // Vizier of Remedies, Melira
+                        if self.w4cc2.on {
+                            self.w4c_counters2_minus(item.controller, c, n); // Hapatra (game/w4c_counters2.rs)
+                        }
                         self.obj_mut(c).counters -= n;
                     }
                 }

@@ -451,6 +451,21 @@ impl Game {
         }
     }
 
+    /// `by` is about to put `n` -1/-1 counters on `id` in a way that reports nothing, or only a total
+    /// over several creatures: they can cancel +1/+1 counters, so the numbers alone don't show it.
+    pub(super) fn w4c_counters2_minus(&mut self, by: PlayerId, id: ObjId, n: i32) {
+        if n <= 0 {
+            return;
+        }
+        self.w4c_counters2_look(None, None, None); // what came before
+        let zcc = self.obj(id).zcc;
+        let seen = self.w4cc2.seen.iter_mut().find(|s| s.0 == id && s.1 == zcc);
+        if let Some((_, _, on)) = seen {
+            on.net -= n;
+            self.w4c_counters2_record(by, id, &[(1, n)]);
+        }
+    }
+
     fn w4c_counters2_record(&mut self, by: PlayerId, id: ObjId, kinds: &[(u8, i32)]) {
         if !self.types_of(id).creature {
             return;

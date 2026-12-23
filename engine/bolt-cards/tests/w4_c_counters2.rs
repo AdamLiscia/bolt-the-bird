@@ -1246,6 +1246,66 @@ fn only_your_minus_counters_feed_hapatra() {
     }
 }
 
+/// CR 701.68a: blighting puts -1/-1 counters on a creature, one with +1/+1 counters too: as an effect,
+/// as an ability's cost and as a spell's additional cost.
+#[test]
+fn hapatra_sees_blight_on_a_creature_with_plus_counters() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Hapatra, Vizier of Poisons");
+        put(&mut g, q, "Hapatra, Vizier of Poisons");
+        let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+        plus(&mut g, dreadmaw, 5);
+        cast(
+            &mut g,
+            "Dream Seizer",
+            answers(vec![Action::Yes, Action::Pick(dreadmaw)]),
+        );
+        assert_eq!(g.obj(dreadmaw).counters, 4);
+        assert_eq!(tokens(&g, 0, "Snake").len(), 1);
+        let slinger = put(&mut g, 0, "Sting-Slinger");
+        untap_basics(&mut g);
+        act(&mut g, Action::ActivateWith(slinger, 0, dreadmaw));
+        settle(&mut g);
+        assert_eq!(g.obj(dreadmaw).counters, 3);
+        assert_eq!(tokens(&g, 0, "Snake").len(), 2);
+        let foe = put(&mut g, q, "Serra Angel");
+        untap_basics(&mut g);
+        let embrace = hand(&mut g, 0, "Bogslither's Embrace");
+        act(&mut g, Action::CastWith(embrace, dreadmaw));
+        act(&mut g, Action::Target(obj(foe)));
+        settle(&mut g);
+        assert_eq!((g.obj(dreadmaw).counters, g.obj(foe).zone), (2, Zone::Exile));
+        assert_eq!(tokens(&g, 0, "Snake").len(), 3);
+        assert!(tokens(&g, q, "Snake").is_empty(), "seat 0 put them all");
+    }
+}
+
+/// "Each creature": every one of them had a -1/-1 counter put on it, whatever else it has.
+#[test]
+fn hapatra_sees_a_minus_counter_on_each_creature() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let hapatra = put(&mut g, 0, "Hapatra, Vizier of Poisons");
+        let (mine, theirs) = (put(&mut g, 0, "Serra Angel"), put(&mut g, q, "Serra Angel"));
+        let bare = put(&mut g, q, "Colossal Dreadmaw");
+        for c in [hapatra, mine, theirs] {
+            plus(&mut g, c, 3);
+        }
+        // Soul Snuffers itself, and the four.
+        cast(&mut g, "Soul Snuffers", first);
+        assert_eq!([mine, theirs, bare].map(|c| g.obj(c).counters), [2, 2, -1]);
+        assert_eq!(tokens(&g, 0, "Snake").len(), 5);
+        // Two on each: one Snake for each creature. The five Snakes die of it, and are counted.
+        let zenith = hand(&mut g, 0, "Black Sun's Zenith");
+        untap_basics(&mut g);
+        act(&mut g, Action::CastX(zenith, 2));
+        settle(&mut g);
+        assert_eq!([mine, theirs, bare].map(|c| g.obj(c).counters), [0, 0, -3]);
+        assert_eq!(tokens(&g, 0, "Snake").len(), 10);
+    }
+}
+
 #[test]
 fn sinister_gnarlbark_draws_and_blights_your_creature() {
     let mut g = game2();
