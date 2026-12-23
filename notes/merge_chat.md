@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:25. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:26. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -57,11 +57,17 @@ Updated 2026-12-23, 17:25. Only notes that still hold. **Most of these come from
 
 **u) count4 with bugs-blocked 3f63843d:** count4 has a placeholder for Observed Stasis. In `w4c_count4_leaves_combat` (w4c_count4.rs), remove `blocking`, `nobody` and the loop that swaps the blocker. Call `c.w4bugs_removed(id);`, then `c.blocks.retain(|b| b.0 != id && b.1 != id);`. The parameter `src` is then unused: remove it, also where the function is called.
 
+**v) lastpower with bugs27 and bugs46:** both sides change the `let fizzled = ...` line in game.rs. It needs every branch's condition: keep `&& !self.w4c_lastpower_resolves(&item)`. lastpower merges cleanly with bugs39 (trial merge). Eshki's own power once she has left needs bugs39 or bugs13.
+
+**w) dblcount with bugs16 (also in bugs39):** one conflict in game.rs, `DoubleCounters`. Either side works. dblcount's `DoubleCountersSelf` fix is only there.
+
+**x) copy2 before 422088cb used p1's trigger numbers** (1<<26). Take 422088cb or later, or copy3 and up, which had it right already.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
 - dmgmod, dmgtrig, dmgtrig2, trig3 (trig3 contains tokens3, dmgtrig2 contains tokens)
-- c2, copy2, copy3, copy4, copy5 (each contains the one before)
+- c2, copy2, copy3, copy4, copy5, copy6 (each contains the one before)
 - castx, then castx2
 - p5, then scope, then scope2. p5, then p5b
 - p11, then p11b
@@ -138,12 +144,12 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | a3366e10 | not compiled |
 | trig3 | 36a52b07 | not compiled |
-| copy2 | cf3b4712 | see its check message |
-| copy3 | 96d3d9cf | not compiled |
-| copy4 | 9cc95c5d | not compiled |
-| copy5 | 96955fac | not compiled |
-| count2 | da2bb453 | not compiled |
-| count3 | 1ebf8768 | not compiled |
+| copy2 | 422088cb | see its check message |
+| copy3 | 1675feac | not compiled |
+| copy4 | 487250a6 | not compiled |
+| copy5 | 930f67b6 | not compiled |
+| count2 | da2bb453 | compiles |
+| count3 | 1ebf8768 | compiles |
 | count4 | 366db82f | not compiled |
 | scope | ce517340 | not compiled |
 | scope2 | b2428f7f | not compiled |
@@ -179,13 +185,20 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | names | 497f79e9 | not compiled |
 | grist | d6ede949 | not compiled |
 | ready1 | 78391413 | not compiled |
-| ready2 | a5a7f200 | not compiled |
+| ready2 | 0ef9036d | not compiled |
 | ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | not compiled |
 | sunburst | 3c156fcb | not compiled |
 | picks | 1838e370 | compiles |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
-| last3 | 4ecd34bd | not compiled |
+| last3 | 6137d5df | not compiled |
 | last4 | dc6bc71a | not compiled |
 | costs3 | 06cc3357 | not compiled |
+| last2 | 71070dba | not compiled |
+| last6 | cbd0edf7 | not compiled |
+| copy6 | 536c79da | not compiled |
+| count5 | a1210be8 | not compiled |
+| ruxa | 9c13a398 | not compiled |
+| dblcount | da195c3f | not compiled |
+| lastpower | 13eb978d | not compiled |
