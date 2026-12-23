@@ -318,6 +318,8 @@ fn every_lane_w3_d14_card_is_supported() {
     // Kianne, Corrupted Memory: needs flash by odd or even power — for noncreature or creature spells
     // Cathedral Acolyte: needs ward for creatures with a counter — no such grant exists
     // Transforming Flourish: needs demonstrate — also a free cast by the destroyed permanent's controller
+    // Brago, King Eternal: needs a simultaneous blink of any number of targets — permanents leave and return one at a time, so "another enters" triggers among them are missed
+    // Captain America, Team Leader: needs his own counter when the entering Hero has left — the whole trigger does nothing
     for name in bolt_cards::scripts::W3_D14_SCRIPTED {
         supported(name);
     }
@@ -670,32 +672,6 @@ fn jamie_mccrimmon_grows_by_a_historic_spells_mana_value() {
 }
 
 #[test]
-fn captain_america_buffs_another_hero_and_himself() {
-    let mut g = game2();
-    let c = put(&mut g, 0, "Captain America, Team Leader");
-    let bears = hand(&mut g, 0, "Grizzly Bears");
-    cast_with(&mut g, bears, first);
-    assert_eq!(pt(&g, c), (3, 3));
-    let h = hand(&mut g, 0, "Mister Fantastic, Reed Richards");
-    cast_with(&mut g, h, first);
-    assert_eq!(pt(&g, h), (3, 5));
-    assert_eq!(pt(&g, c), (4, 4));
-    assert!(has(&g, h, Keywords::VIGILANCE) && has(&g, h, Keywords::HASTE));
-    assert!(!has(&g, bears, Keywords::HASTE));
-    advance(&mut g, |g| g.active == 1);
-    assert!(!has(&g, h, Keywords::HASTE));
-    assert_eq!(pt(&g, h), (3, 5));
-}
-
-#[test]
-fn captain_america_ignores_himself() {
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Captain America, Team Leader");
-    cast_with(&mut g, c, first);
-    assert_eq!(pt(&g, c), (3, 3));
-}
-
-#[test]
 fn fireflux_squad_trades_an_attacker_for_the_next_creature() {
     let mut g = game2();
     let f = put(&mut g, 0, "Fireflux Squad");
@@ -732,52 +708,6 @@ fn fireflux_squad_may_decline() {
     });
     assert_eq!(g.obj(bears).zone, Zone::Battlefield);
     assert_eq!(g.obj(big).zone, Zone::Library);
-}
-
-#[test]
-fn brago_blinks_any_number_of_your_nonland_permanents() {
-    let mut g = game2();
-    let b = put(&mut g, 0, "Brago, King Eternal");
-    let elf = put(&mut g, 0, "Elvish Visionary");
-    let ring = put(&mut g, 0, "Sol Ring");
-    let left = put(&mut g, 0, "Sol Ring");
-    let stolen = put(&mut g, 1, "Elvish Visionary");
-    g.objects[stolen.0 as usize].controller = 0;
-    let theirs = put(&mut g, 1, "Sol Ring");
-    let land = named(&g, 0, "Island")[0];
-    for x in [ring, left] {
-        g.objects[x.0 as usize].tapped = true;
-    }
-    let (n, m) = (hand_len(&g, 0), hand_len(&g, 1));
-    declare(&mut g, &[b]);
-    while !matches!(g.pending, Pending::ChooseTarget(_)) {
-        let a = match g.pending {
-            Pending::DeclareBlockers(_) => Action::FinishBlocks,
-            _ => Action::PassPriority,
-        };
-        act(&mut g, a);
-    }
-    assert_eq!(life(&g)[1], 38);
-    let l = object_targets(&g);
-    assert!(l.contains(&b) && l.contains(&left) && l.contains(&stolen));
-    assert!(!l.contains(&theirs) && !l.contains(&land));
-    let mut want = vec![elf, ring, stolen];
-    run(&mut g, |g| match want.pop() {
-        Some(x) => Action::Target(t(x)),
-        None => *g
-            .legal_actions()
-            .iter()
-            .find(|a| !matches!(a, Action::Target(Target::Object(_))))
-            .expect("may stop"),
-    });
-    assert!(!g.obj(ring).tapped, "a new object");
-    assert!(g.obj(left).tapped, "not chosen");
-    assert_eq!(g.obj(stolen).controller, 1, "under its owner's control");
-    assert_eq!(
-        (hand_len(&g, 0), hand_len(&g, 1)),
-        (n + 1, m + 1),
-        "each Visionary for its new controller"
-    );
 }
 
 #[test]
