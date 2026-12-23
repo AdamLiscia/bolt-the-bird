@@ -4,7 +4,6 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::effect::Scale;
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana as Mana, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
     W3cAWhat as What, W3cAWho as W,
@@ -68,7 +67,7 @@ fn a(e: W3cAEffect) -> Effect {
 fn per(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, n: N) {
     static_on(d, scope, false, Keywords::NONE);
     let s = d.statics.last_mut().expect("just added");
-    (s.power, s.toughness, s.scale) = (power, toughness, Some(Scale::W3cA(n)));
+    (s.power, s.toughness, s.scale) = (power, toughness, Some(n.scale()));
 }
 
 /// "you draw X cards and you lose X life": one X.
@@ -670,12 +669,6 @@ pub fn script(name: &str) -> Option<Script> {
             let weaker = On::EachBelow(W::You, What::CREATURE, Stat::Power, &N::Source(Stat::Power));
             let n = activated(d, "", false, vec![], vec![a(W3cAEffect::Grant(weaker, Keywords::INDESTRUCTIBLE))]);
             d.activated[n].sacrifice_self = true;
-        }),
-        "Improvised Arsenal" => s(&["Equipped creature gets +1/+0 for each artifact you control.", "{4}{R}: Create a token that's a copy of this Equipment.", "Equip {R}"], |d, _| {
-            per(d, Scope::Attached, 1, 0, N::Permanents(W::You, What::ARTIFACT));
-            let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
-            activated(d, "{4}{R}", false, vec![], vec![copy]);
-            equip(d, "{R}");
         }),
         "Deadly Tempest" => s(&["Destroy all creatures. Each player loses life equal to the number of creatures they controlled that were destroyed this way."], |d, _| {
             spell(d, vec![], vec![
@@ -1346,7 +1339,6 @@ pub const W3_C_A_SCRIPTED: &[&str] = &[
     "Goblin Razerunners",
     "Haldir, Lórien Lieutenant",
     "Lena, Selfless Champion",
-    "Improvised Arsenal",
     "Deadly Tempest",
     "The Swarmlord",
     "Noxious Gearhulk",

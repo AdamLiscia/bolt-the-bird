@@ -1543,7 +1543,7 @@ pub struct SubsystemExt {
     pub commanders_have_trigger: Option<usize>,
     /// Push 3 core, lane A's pieces (`*` power and toughness, counted enters-with counters), read
     /// in game/w3c_a.rs.
-    pub w3c_a: crate::game::w3c_a::W3cAExt,
+    pub w3c_a: Box<crate::game::w3c_a::W3cAExt>,
     /// Cards push 3, core lane V's pieces, read in game/w3c_v.rs.
     pub w3c_v: crate::game::w3c_v::W3cVExt,
 }

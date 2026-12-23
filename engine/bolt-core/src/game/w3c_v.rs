@@ -104,7 +104,7 @@ impl Game {
         // Lane A counts for the controller of a source: any permanent of `p`'s. With none, no lands.
         self.permanents(p)
             .next()
-            .map_or(0, |x| self.w3ca_scale(LAND_NAMES, x, x))
+            .map_or(0, |x| self.w3ca_scale(&LAND_NAMES, x, x))
     }
 
     /// "This ability costs {X} less to activate": the generic part only (CR 118.7a). Worked out after
