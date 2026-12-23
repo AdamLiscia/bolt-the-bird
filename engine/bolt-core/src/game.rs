@@ -8165,6 +8165,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
+        if self.w4cs.on {
+            self.w4cs_sacrificed(id, p); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -9205,6 +9208,9 @@ impl Game {
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
+        }
+        if self.w4cs.on && dies {
+            self.w4cs_died(id, last_controller); // Sauron, Lord of the Rings (game/w4c_small.rs)
         }
         if self.grpd.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.grpd12_left_battlefield(id); // Super Shredder, Zenos yae Galvus (game/gr_pd12.rs)
@@ -21969,6 +21975,9 @@ impl Game {
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
+        if self.w4cs.on && r.acts {
+            self.w4cs_chapter_resolved(&r.item); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;
@@ -42843,8 +42852,9 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
-            // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
-            // of it waiting or on the stack, is sacrificed.
+            let mut finished: Vec<ObjId> = Vec::new(); // the Sagas sacrificed below (game/w4c_small.rs)
+                                                       // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
+                                                       // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
                 if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
@@ -42856,6 +42866,9 @@ impl Game {
                     let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
                     if !pending_chapter && !resolving {
                         dies.push(id);
+                        if self.w4cs.on {
+                            finished.push(id);
+                        }
                     }
                 }
             }
@@ -43007,7 +43020,11 @@ impl Game {
                 return;
             }
             for id in dies {
+                let last_controller = self.obj(id).controller;
                 self.move_to(id, Zone::Graveyard);
+                if finished.contains(&id) {
+                    self.w4cs_sacrificed(id, last_controller); // Narci, Fable Singer (game/w4c_small.rs)
+                }
             }
         }
     }

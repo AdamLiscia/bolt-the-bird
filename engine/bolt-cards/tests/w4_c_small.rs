@@ -13,8 +13,8 @@ use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::W4cSmallAsk as Ask;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Event, Game, Keywords, LpPbWhy, ObjId, Pending, SecretChoice, Step,
-    Target, Zone,
+    Ability, Action, CardDef, CommanderOptions, Decision, Effect, Event, Game, Keywords, LpPbWhy, ManaCost,
+    ObjId, Pending, SecretChoice, Step, Target, Trigger, W4cSmallEffect, When, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -445,6 +445,24 @@ fn tree_of_redemption_gone_exchanges_nothing() {
     assert_eq!(life(&g), vec![40, 40]);
 }
 
+#[test]
+fn tree_of_redemption_does_not_exchange_when_you_cant_gain_the_life() {
+    let mut g = game_n(4);
+    let tree = put(&mut g, 0, "Tree of Redemption");
+    put(&mut g, 2, "Archfiend of Despair"); // "Your opponents can't gain life."
+    g.players[0].life = 5;
+    let mut h = g.clone();
+    act(&mut g, Action::Activate(tree, 0));
+    settle(&mut g);
+    assert_eq!((life(&g)[0], g.toughness(tree)), (5, 13)); // neither side
+
+    // Losing life is still possible.
+    h.players[0].life = 20;
+    act(&mut h, Action::Activate(tree, 0));
+    settle(&mut h);
+    assert_eq!((life(&h)[0], h.toughness(tree)), (13, 20));
+}
+
 // ---- explore ----
 
 #[test]
@@ -687,6 +705,27 @@ fn the_elder_dragon_war_starts_on_its_last_chapter() {
 }
 
 #[test]
+fn chapters_skipped_by_reading_ahead_never_trigger() {
+    for n in 1..=3 {
+        let mut g = game_n(4);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        hand(&mut g, 0, "Grizzly Bears");
+        let saga = read_ahead(&mut g, "The Elder Dragon War", n);
+        assert_eq!(o(&g, saga).lore, n); // all at once
+        assert_eq!(g.items.len() + g.triggered.len(), 1, "only chapter {n}");
+        let mut discards = 0;
+        run(&mut g, |g| {
+            discards += usize::from(matches!(g.decision, Some(Decision::DiscardUpToDraw { .. })));
+            no_or_first(g)
+        });
+        assert_eq!(g.obj(bear).zone == Zone::Graveyard, n == 1, "chapter I");
+        assert_eq!(life(&g)[1] == 38, n == 1, "chapter I");
+        assert_eq!(discards > 0, n == 2, "chapter II");
+        assert_eq!(tokens(&g, 0, "Dragon").len(), usize::from(n == 3), "chapter III");
+    }
+}
+
+#[test]
 fn the_elder_dragon_war_from_the_start_goes_on_as_usual() {
     let mut g = game_n(4);
     let bear = put(&mut g, 0, "Grizzly Bears");
@@ -766,6 +805,12 @@ fn revealed(events: &[Event]) -> Vec<SecretChoice> {
         .collect()
 }
 
+/// Oracle text: "At the beginning of your upkeep, secretly choose a number between 1 and 5 that hasn't
+/// been chosen. If you do, an opponent guesses which number you chose, then you reveal the number you
+/// chose. If they guessed wrong, they lose life equal to the number they guessed and you draw a card.
+/// If they guessed right, sacrifice this enchantment."
+///
+/// "That hasn't been chosen" limits only the choice, so a guess may name a number revealed before.
 #[test]
 fn the_toymakers_trap_wrong_guess_then_right_guess() {
     let (mut g, trap) = trap();
@@ -788,6 +833,14 @@ fn the_toymakers_trap_wrong_guess_then_right_guess() {
     act(&mut g, Action::Mode(1));
     act(&mut g, Action::ChoosePlayer(1));
     let before = hands(&g)[0];
+    // The 3 revealed before may be guessed: wrong.
+    assert_eq!(g.legal_actions(), (1..=5).map(Action::Mode).collect::<Vec<_>>());
+    let mut h = g.clone();
+    act(&mut h, Action::Mode(3));
+    assert_eq!(life(&h), vec![40, 37, 35, 40]);
+    assert_eq!(hands(&h)[0], before + 1);
+    assert_eq!(h.obj(trap).zone, Zone::Battlefield);
+
     act(&mut g, Action::Mode(1));
     assert_eq!(g.obj(trap).zone, Zone::Graveyard);
     assert_eq!(life(&g), vec![40, 40, 35, 40]);
@@ -980,4 +1033,248 @@ fn the_seventh_doctors_guesser_leaving_means_no_wrong_guess() {
     assert_eq!(g.legal_actions(), vec![Action::No]);
     act(&mut g, Action::No);
     assert_eq!(clues(&g), 1);
+}
+
+// ---- counted amass, commanders, sacrificed enchantments, lore counters ----
+
+fn army(g: &Game, p: usize) -> ObjId {
+    g.creatures(p)
+        .find(|&c| g.has_subtype(c, "Army"))
+        .expect("an Army")
+}
+
+/// Adds a made-up card to the game's definitions; its index.
+fn made_up(g: &mut Game, d: CardDef) -> usize {
+    let mut all = g.defs.to_vec();
+    all.push(d);
+    g.defs = std::sync::Arc::new(all);
+    g.defs.len() - 1
+}
+
+/// The Zombie Army token's index, standing in for a Goblin Army.
+fn army_def(g: &Game) -> usize {
+    let is_it = |d: &CardDef| d.token && d.name == "Zombie Army";
+    g.defs.iter().position(is_it).expect("the token")
+}
+
+fn small(e: W4cSmallEffect) -> Effect {
+    Effect::LaneW4cSmall(e)
+}
+
+#[test]
+fn the_mouth_of_sauron_counts_that_players_instants_and_sorceries() {
+    let mut g = game_n(4);
+    for name in ["Opt", "Divination", "Grizzly Bears"] {
+        graveyard(&mut g, 2, name);
+    }
+    graveyard(&mut g, 0, "Opt");
+    graveyard(&mut g, 1, "Opt");
+    on_top(&mut g, 2, &["Plains", "Plains", "Opt"]);
+    let mouth = hand(&mut g, 0, "The Mouth of Sauron");
+    cast_with(&mut g, mouth, pick(vec![Target::Player(2)]));
+    assert_eq!(g.players[2].graveyard.len(), 6);
+    let a = army(&g, 0);
+    assert_eq!(o(&g, a).counters, 3); // the milled Opt too
+    assert!(g.has_subtype(a, "Orc"));
+    assert_eq!(g.players[1].graveyard.len(), 1);
+}
+
+#[test]
+fn sauron_amasses_mills_and_returns_a_creature_as_he_is_cast() {
+    let mut g = game_n(4);
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    on_top(&mut g, 0, &["Plains"; 5]);
+    let sauron = hand(&mut g, 0, "Sauron, Lord of the Rings");
+    act(&mut g, Action::Cast(sauron));
+    assert_eq!(g.items.len(), 2, "the spell and its trigger");
+    settle(&mut g);
+    assert_eq!(o(&g, army(&g, 0)).counters, 5);
+    assert_eq!(g.players[0].graveyard.len(), 5);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(sauron).zone, Zone::Battlefield);
+}
+
+/// Four seats: seat 0 has Sauron, and a creature that is `owner`'s commander (if `commander`), under
+/// `controller`, is murdered or bounced; its owner answers `answer`. How often each seat was tempted,
+/// and where the creature went.
+fn commander_gone(
+    owner: usize,
+    controller: usize,
+    commander: bool,
+    spell: &str,
+    answer: Action,
+) -> (Vec<u8>, Zone) {
+    let mut g = game_n(4);
+    g.commander_choice = true;
+    put(&mut g, 0, "Sauron, Lord of the Rings");
+    let c = stolen(&mut g, owner, controller, "Grizzly Bears");
+    if commander {
+        g.commanders[owner] = Some(c);
+    }
+    zap(
+        &mut g,
+        spell,
+        c,
+        |g| if can(g, answer) { answer } else { first(g) },
+    );
+    ((0..4).map(|p| g.ring_level(p)).collect(), g.obj(c).zone)
+}
+
+#[test]
+fn the_ring_tempts_saurons_controller_when_an_opponents_commander_dies() {
+    let (none, once) = (vec![0; 4], vec![1, 0, 0, 0]);
+    let gone = |owner, controller, answer| commander_gone(owner, controller, true, "Murder", answer);
+    // An opponent's own, staying in the graveyard or going on to the command zone: it died first.
+    assert_eq!(gone(1, 1, Action::No), (once.clone(), Zone::Graveyard));
+    assert_eq!(gone(1, 1, Action::Yes), (once.clone(), Zone::Command));
+    // Yours, stolen by an opponent: they controlled it.
+    assert_eq!(gone(0, 2, Action::No), (once, Zone::Graveyard));
+    // Yours under you, and an opponent's that you stole.
+    assert_eq!(gone(0, 0, Action::No), (none.clone(), Zone::Graveyard));
+    assert_eq!(gone(1, 0, Action::No), (none.clone(), Zone::Graveyard));
+    // No commander; and a commander that didn't die.
+    let other = commander_gone(1, 1, false, "Murder", Action::No);
+    assert_eq!(other, (none.clone(), Zone::Graveyard));
+    assert_eq!(commander_gone(1, 1, true, "Unsummon", Action::No).0, none);
+}
+
+#[test]
+fn narci_sees_your_final_chapters_and_the_saga_sacrificed() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Narci, Fable Singer");
+    put(&mut g, 2, "Narci, Fable Singer"); // sees nothing of seat 0's
+    read_ahead(&mut g, "The Elder Dragon War", 3);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![44, 36, 36, 36]); // its mana value
+    assert_eq!(hands(&g), vec![1, 0, 0, 0]); // the finished Saga was sacrificed
+
+    // An earlier chapter: neither.
+    let mut g = game_n(4);
+    put(&mut g, 0, "Narci, Fable Singer");
+    read_ahead(&mut g, "The Elder Dragon War", 2);
+    run(&mut g, no_or_first);
+    assert_eq!(life(&g), vec![40; 4]);
+    assert_eq!(hands(&g), vec![0; 4]);
+}
+
+#[test]
+fn narci_does_not_draw_for_a_creature_sacrificed() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Narci, Fable Singer");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let spell = hand(&mut g, 0, "Doomsday Confluence");
+    act(&mut g, Action::CastX(spell, 1));
+    act(&mut g, Action::Mode(0));
+    run(&mut g, |g| {
+        if why(g) == Some(Ask::Sacrifice) {
+            Action::Pick(bear)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(hands(&g)[0], 0);
+}
+
+#[test]
+fn garnet_removes_a_lore_counter_from_each_saga_you_choose() {
+    for all in [false, true] {
+        let mut g = multi(4);
+        let garnet = put(&mut g, 0, "Garnet, Princess of Alexandria");
+        let mine = [
+            put(&mut g, 0, "Binding the Old Gods"),
+            put(&mut g, 0, "The Elder Dragon War"),
+        ];
+        let empty = put(&mut g, 0, "Binding the Old Gods");
+        let theirs = put(&mut g, 1, "Binding the Old Gods");
+        for s in [mine[0], mine[1], theirs] {
+            g.objects[s.0 as usize].lore = 2;
+        }
+        declare(&mut g, garnet, 2);
+        assert_eq!(to_ask(&mut g), Ask::RemoveLore);
+        let offered = [mine[0], mine[1]].map(Action::Pick);
+        assert_eq!(g.legal_actions(), [&offered[..], &[Action::No]].concat());
+        act(&mut g, offered[1]);
+        assert_eq!(g.legal_actions(), vec![offered[0], Action::No]); // each only once
+        act(&mut g, if all { offered[0] } else { Action::No });
+        assert_eq!(why(&g), None);
+        let lore = [mine[0], mine[1], empty, theirs].map(|s| o(&g, s).lore);
+        assert_eq!(lore, if all { [1, 1, 0, 2] } else { [2, 1, 0, 2] });
+        assert_eq!(o(&g, garnet).counters, if all { 2 } else { 1 });
+    }
+}
+
+/// Rhovanion Rampager's two abilities on a made-up creature (its Goblin Army token isn't here yet).
+#[test]
+fn a_made_up_rampager_grows_by_the_sacrificed_power_and_amasses_its_own() {
+    for sacrifice in [true, false] {
+        let mut g = multi(4);
+        let mut d = CardDef::creature("Test Rampager", "{2}{B}", 3, 2, Keywords::NONE);
+        let amass = W4cSmallEffect::AmassSourcePower {
+            subtype: "Goblin",
+            def: army_def(&g),
+        };
+        let grow = vec![
+            Effect::MaySacrificeAnother,
+            small(W4cSmallEffect::CountersForSacrificedPower),
+        ];
+        for (when, effects) in [(When::Attacks, grow), (When::Dies, vec![small(amass)])] {
+            d.triggers.push(Trigger {
+                when,
+                ability: Ability::new(vec![], effects),
+            });
+        }
+        let def = made_up(&mut g, d);
+        let rampager = g.add_card(0, def, Zone::Battlefield);
+        g.objects[rampager.0 as usize].since_turn = 0;
+        let big = put(&mut g, 0, "Colossal Dreadmaw");
+        attack(&mut g, &[(rampager, 2)], |g| {
+            if sacrifice {
+                Action::Pick(big)
+            } else {
+                Action::No
+            }
+        });
+        let n = if sacrifice { 6 } else { 0 };
+        assert_eq!(o(&g, rampager).counters, n);
+        assert_eq!(g.obj(big).zone == Zone::Graveyard, sacrifice);
+        zap(&mut g, "Murder", rampager, first);
+        let a = army(&g, 0);
+        assert_eq!(o(&g, a).counters, 3 + n); // its power as it last existed
+        assert!(g.has_subtype(a, "Goblin"));
+    }
+}
+
+/// Tidings of War on a made-up sorcery.
+#[test]
+fn a_made_up_tidings_amasses_more_only_when_cast_from_a_graveyard() {
+    let mut g = game_n(4);
+    let amass = W4cSmallEffect::AmassMoreFromGraveyard {
+        subtype: "Goblin",
+        n: 1,
+        graveyard: 3,
+        def: army_def(&g),
+    };
+    let ability = Ability::new(vec![], vec![small(amass)]);
+    let mut d = CardDef::spell("Test Tidings", "{R}", false, ability);
+    d.flashback = ManaCost::parse("{3}{R}");
+    let def = made_up(&mut g, d);
+    let spell = g.add_card(0, def, Zone::Hand);
+    cast_with(&mut g, spell, first);
+    let a = army(&g, 0);
+    assert_eq!(o(&g, a).counters, 1);
+    assert_eq!(g.obj(spell).zone, Zone::Graveyard);
+
+    // From the graveyard: 3, and 1 for a copy, which wasn't cast.
+    untap_basics(&mut g);
+    let copy = hand(&mut g, 0, "Reverberate");
+    act(&mut g, Action::CastFlashback(spell));
+    untap_basics(&mut g);
+    act(&mut g, Action::Cast(copy));
+    act(&mut g, Action::Target(obj(spell)));
+    settle(&mut g);
+    assert_eq!(o(&g, a).counters, 1 + 3 + 1);
+    assert_eq!(g.obj(spell).zone, Zone::Exile);
 }

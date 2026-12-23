@@ -10,10 +10,27 @@
 //!   each mode was chosen (the spell has no targets), so a copy has them too (CR 707.10).
 //! - Read ahead (CR 702.155): the Saga's controller chooses the chapter it starts on, before
 //!   anyone can act. Chapters below it don't trigger.
+//! - Amass by the instants and sorceries in a graveyard (The Mouth of Sauron), by the source's last
+//!   known power (Rhovanion Rampager), or more if the spell was cast from a graveyard (Tidings of War).
+//! - +1/+1 counters for the sacrificed creature's power (Rhovanion Rampager).
+//! - Removing a lore counter from each of any number of Sagas (Garnet, Princess of Alexandria).
+//! - Triggers ([`W4cSmallWhen`]): an opponent's commander dies (Sauron, Lord of the Rings); you
+//!   sacrifice an enchantment, a Saga's final chapter ability resolves (Narci, Fable Singer).
 //! - Guesses: a secret number (The Toymaker's Trap) or a card in hand (The Seventh Doctor). What was
 //!   chosen is only in [`W4cSmallState::guess`] and lane MD's `SecretVote`, which no observation,
 //!   decision, legal action of another player or event shows; `Game::determinize` replaces it for
 //!   everyone but the player who chose it.
+//!
+//! Caps (accepted by the rules review):
+//! - Read ahead's chapter is asked just before the next priority, not during the resolution that put
+//!   the Saga onto the battlefield.
+//! - A doubled "enters" (Yarok) doesn't double it: the chapter is chosen, and triggers, once.
+//! - The window for a guessed card offers only a plain free cast: X is 0, no alternative costs.
+//! - Permanents that leave one after another in one event: a trigger whose source left first is missed,
+//!   as with the engine's other "whenever a creature dies" triggers.
+//!
+//! If the guesser leaves the game mid-guess, a number is revealed and nothing else happens; a card
+//! wasn't guessed wrong, so it can't be cast (and The Seventh Doctor investigates).
 //!
 //! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cSmall`, answered with existing actions.
 //! Every hook is behind [`W4cSmallState::on`], which only the lane's own cards set.
@@ -55,6 +72,43 @@ pub enum W4cSmallEffect {
     /// greater than" `than`. "If they guessed wrong, you may cast it without paying its mana cost."
     /// `clue`: "If you don't cast a spell this way, investigate."
     GuessCardValue { than: W4cSmallThan, clue: Option<usize> },
+    /// "Amass [subtype] X, where X is the number of instant and sorcery cards in that player's
+    /// graveyard": the player in target slot `slot`.
+    AmassGraveyardSpells {
+        slot: u8,
+        subtype: &'static str,
+        def: usize,
+    },
+    /// "Amass [subtype] X, where X is this creature's power": as it last existed if it's gone.
+    AmassSourcePower { subtype: &'static str, def: usize },
+    /// "Amass [subtype] `n`. If this spell was cast from a graveyard, amass [subtype] `graveyard`
+    /// instead." A copy wasn't cast.
+    AmassMoreFromGraveyard {
+        subtype: &'static str,
+        n: u8,
+        graveyard: u8,
+        def: usize,
+    },
+    /// "Put a number of +1/+1 counters on this creature equal to the sacrificed creature's power",
+    /// after `Effect::MaySacrificeAnother`.
+    CountersForSacrificedPower,
+    /// "You may remove a lore counter from each of any number of Sagas you control. Put a +1/+1
+    /// counter on" the source "for each lore counter removed this way."
+    MayRemoveLoreForCounters,
+    /// "Each opponent loses X life and you gain X life", X the trigger's amount.
+    DrainAmount,
+}
+
+/// The lane's triggers ([`When::LaneW4cSmall`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cSmallWhen {
+    /// "Whenever a commander an opponent controls dies", whoever owns it.
+    OpponentsCommanderDies,
+    /// "Whenever you sacrifice an enchantment", a finished Saga (CR 714.4) too.
+    YouSacrificeEnchantment,
+    /// "Whenever the final chapter ability of a Saga you control resolves"; the trigger's amount is
+    /// that Saga's mana value.
+    YourFinalChapterResolves,
 }
 
 /// What a guessed card's mana value is compared with.
@@ -92,6 +146,8 @@ pub enum W4cSmallAsk {
     /// `Yes`: cast the card (offered only if they guessed wrong and it can be cast). `No`: don't.
     /// Asked whatever the guess was, so that nobody else learns whether it was right.
     CastGuessed,
+    /// `Pick` a Saga to remove a lore counter from, or `No`: no more.
+    RemoveLore,
 }
 
 /// The lane's state on [`Game`].
@@ -116,6 +172,8 @@ pub struct W4cSmallState {
     /// The card a guess lets its owner cast, while that window is open: (card, its zcc, player, the
     /// Clue token if they don't).
     window: Option<(ObjId, u32, PlayerId, Option<usize>)>,
+    /// The Sagas chosen so far to remove a lore counter from.
+    lore: Vec<ObjId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -197,6 +255,56 @@ impl Game {
             }
             W4cSmallEffect::SecretNumberGuess => self.w4cs_secret_number(item),
             W4cSmallEffect::GuessCardValue { than, clue } => self.w4cs_secret_card(item, than, clue),
+            W4cSmallEffect::AmassGraveyardSpells { slot, subtype, def } => {
+                let Some(&q) = self.players_for(item, legal, Who::TargetPlayer(slot)).first() else {
+                    return;
+                };
+                let cards = self.players[q].graveyard.iter();
+                let spells = cards.filter(|&&c| {
+                    let t = self.def_of(c).types;
+                    t.instant || t.sorcery
+                });
+                let n = spells.count().min(u8::MAX as usize) as u8;
+                self.run_effect(item, legal, Effect::Amass { subtype, n, def });
+            }
+            W4cSmallEffect::AmassSourcePower { subtype, def } => {
+                let power = if self.w4cs_source_here(item) {
+                    self.power(src)
+                } else {
+                    self.obj(src).last_power
+                };
+                let n = power.clamp(0, u8::MAX as i32) as u8;
+                self.run_effect(item, legal, Effect::Amass { subtype, n, def });
+            }
+            W4cSmallEffect::AmassMoreFromGraveyard {
+                subtype,
+                n,
+                graveyard,
+                def,
+            } => {
+                let more = item.kind == StackKind::Spell && self.obj(src).graveyard_origin;
+                let n = if more { graveyard } else { n };
+                self.run_effect(item, legal, Effect::Amass { subtype, n, def });
+            }
+            W4cSmallEffect::CountersForSacrificedPower => {
+                let n = self.lppb.sacrificed_power;
+                if n > 0 && self.w4cs_source_here(item) {
+                    self.add_counters(src, n);
+                }
+            }
+            W4cSmallEffect::MayRemoveLoreForCounters => {
+                self.w4cs.lore.clear();
+                self.w4cs_lore_next(p, src);
+            }
+            W4cSmallEffect::DrainAmount => {
+                let x = item.amount;
+                if x > 0 {
+                    for q in self.opponents(p) {
+                        self.lose_life(q, x);
+                    }
+                    self.gain_life(p, x);
+                }
+            }
         }
     }
 
@@ -222,6 +330,12 @@ impl Game {
             W4cSmallAsk::WhoGuesses => self.opponents(p).map(Action::ChoosePlayer).collect(),
             W4cSmallAsk::GuessNumber => NUMBERS.map(Action::Mode).collect(),
             W4cSmallAsk::SecretCard => self.players[p].hand.iter().copied().map(Action::Pick).collect(),
+            W4cSmallAsk::RemoveLore => self
+                .w4cs_lore_options(p)
+                .into_iter()
+                .map(Action::Pick)
+                .chain([Action::No])
+                .collect(),
             W4cSmallAsk::CastGuessed => {
                 let mut v = Vec::new();
                 if self.w4cs_may_cast_guessed() {
@@ -277,6 +391,11 @@ impl Game {
             (W4cSmallAsk::SecretCard, Action::Pick(c)) => self.w4cs_card_chosen(c),
             (W4cSmallAsk::GuessGreater, a) => self.w4cs_card_guessed(a == Action::Yes),
             (W4cSmallAsk::CastGuessed, a) => self.w4cs_cast_guessed(a == Action::Yes),
+            (W4cSmallAsk::RemoveLore, Action::Pick(c)) => {
+                self.w4cs.lore.push(c);
+                self.w4cs_lore_next(p, source);
+            }
+            (W4cSmallAsk::RemoveLore, _) => self.w4cs_remove_lore(source),
             _ => {}
         }
     }
@@ -286,6 +405,7 @@ impl Game {
     pub(super) fn w4cs_left(&mut self, q: PlayerId) {
         self.w4cs.modes = None; // theirs, so the spell left with them
         self.w4cs.exploring.clear();
+        self.w4cs.lore.clear();
         if let Some(g) = self.w4cs.guess.clone() {
             if g.player == q {
                 self.w4cs.guess = None;
@@ -524,6 +644,97 @@ impl Game {
                 kind: StackKind::Trigger(i),
                 ..Game::casting(id, p)
             });
+        }
+    }
+
+    // ---------------------------------------------------------------- lore counters
+
+    /// Whether the resolving `item`'s source is still the same object on the battlefield.
+    fn w4cs_source_here(&self, item: &StackItem) -> bool {
+        let o = self.obj(item.source);
+        o.zone == Zone::Battlefield && item.source_zcc.is_none_or(|z| z == o.zcc)
+    }
+
+    /// `p`'s Sagas with a lore counter, not chosen yet.
+    fn w4cs_lore_options(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| self.is_saga(x) && self.obj(x).lore > 0 && !self.w4cs.lore.contains(&x))
+            .collect()
+    }
+
+    fn w4cs_lore_next(&mut self, p: PlayerId, source: ObjId) {
+        if self.w4cs_lore_options(p).is_empty() {
+            self.w4cs_remove_lore(source);
+        } else {
+            self.w4cs_ask(p, source, W4cSmallAsk::RemoveLore);
+        }
+    }
+
+    /// One lore counter off each chosen Saga, then the source's +1/+1 counters, if it's still there.
+    fn w4cs_remove_lore(&mut self, source: ObjId) {
+        const LORE: u8 = 14; // the counter kind's number (`Game::w3ch_remove`)
+        let mut n = 0;
+        for saga in std::mem::take(&mut self.w4cs.lore) {
+            n += self.w3ch_remove(saga, LORE, 1);
+        }
+        let here = self
+            .resolving
+            .as_ref()
+            .is_some_and(|r| self.w4cs_source_here(&r.item));
+        if n > 0 && here {
+            self.add_counters(source, n);
+        }
+    }
+
+    // ---------------------------------------------------------------- triggers
+
+    /// `id` was put into a graveyard from the battlefield, last controlled by `p` (CR 700.4). A
+    /// commander dies first; its owner may then move it to the command zone (CR 903.9a).
+    pub(super) fn w4cs_died(&mut self, id: ObjId, p: PlayerId) {
+        if self.is_commander(id) {
+            let when = When::LaneW4cSmall(W4cSmallWhen::OpponentsCommanderDies);
+            self.fire_opponents_of(p, when, None);
+        }
+    }
+
+    /// `p` sacrificed `id` (it has moved).
+    pub(super) fn w4cs_sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        if self.types_of(id).enchantment {
+            let when = When::LaneW4cSmall(W4cSmallWhen::YouSacrificeEnchantment);
+            self.fire(p, when, None);
+        }
+    }
+
+    /// `item` resolved: if it was the final chapter ability of a Saga (CR 714.2d). The Saga may be
+    /// gone, or have come back transformed: then its front face is what the ability was from, and the
+    /// ability's controller controlled it.
+    pub(super) fn w4cs_chapter_resolved(&mut self, item: &StackItem) {
+        let StackKind::Trigger(i) = item.kind else {
+            return;
+        };
+        let front = &self.defs[self.obj(item.source).def];
+        let last = [self.def_of(item.source), front].into_iter().any(|d| {
+            let chapter = |t: &crate::effect::Trigger| match t.when {
+                When::Chapter(n) => Some(n),
+                _ => None,
+            };
+            let this = d.triggers.get(i).and_then(chapter);
+            this.is_some() && this == d.triggers.iter().filter_map(chapter).max()
+        });
+        if !last {
+            return;
+        }
+        let mana_value = front.cost.mana_value() as i32;
+        let p = if self.w4cs_source_here(item) {
+            self.obj(item.source).controller
+        } else {
+            item.controller
+        };
+        let before = self.triggered.len();
+        let when = When::LaneW4cSmall(W4cSmallWhen::YourFinalChapterResolves);
+        self.fire(p, when, None);
+        for t in &mut self.triggered[before..] {
+            t.amount = mana_value;
         }
     }
 

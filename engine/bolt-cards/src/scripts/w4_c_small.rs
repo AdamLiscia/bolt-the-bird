@@ -2,10 +2,16 @@
 //! assets/CMD_oracle_ext.json. Tests: tests/w4_c_small.rs.
 
 use super::*;
-use bolt_core::{W4cSmallEffect as Op, W4cSmallThan};
+use bolt_core::{W4cSmallEffect as Op, W4cSmallThan, W4cSmallWhen as Ev};
 
 const fn small(e: Op) -> Effect {
     Effect::LaneW4cSmall(e)
+}
+
+/// One of the lane's triggers.
+fn upon(d: &mut CardDef, when: Ev, effects: Vec<Effect>) {
+    lane(d);
+    on(d, When::LaneW4cSmall(when), vec![], effects);
 }
 
 /// The lane's hooks are needed.
@@ -55,6 +61,43 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![amass]);
                 static_on(d, Scope::W4cSmallYourSubtypeTokens("Zombie"), false, Keywords::FLYING);
             },
+        ),
+        "The Mouth of Sauron" => s(
+            &["When The Mouth of Sauron enters, target player mills three cards. Then amass Orcs X, where X is the number of instant and sorcery cards in that player's graveyard."],
+            |d, t| {
+                let mill = Effect::Mill { who: Who::TargetPlayer(0), n: 3 };
+                let amass = Op::AmassGraveyardSpells { slot: 0, subtype: "Orc", def: t.orc_army };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![mill, small(amass)]);
+            },
+        ),
+        "Sauron, Lord of the Rings" => s(
+            &[
+                "When you cast this spell, amass Orcs 5, mill five cards, then return a creature card from your graveyard to the battlefield.",
+                "Whenever a commander an opponent controls dies, the Ring tempts you.",
+            ],
+            |d, t| {
+                let amass = Effect::Amass { subtype: "Orc", n: 5, def: t.orc_army };
+                let mill = Effect::Mill { who: Who::You, n: 5 };
+                let back = Effect::LaneW3cF(bolt_core::W3cFEffect::ReturnACreatureCard);
+                on(d, When::CastThisSpell, vec![], vec![amass, mill, back]);
+                let tempts = Effect::Subsystem(bolt_core::SubsystemEffect::RingTempts);
+                upon(d, Ev::OpponentsCommanderDies, vec![tempts]);
+            },
+        ),
+        // ---- Sagas and their lore counters ----
+        "Narci, Fable Singer" => s(
+            &[
+                "Whenever you sacrifice an enchantment, draw a card.",
+                "Whenever the final chapter ability of a Saga you control resolves, each opponent loses X life and you gain X life, where X is that Saga's mana value.",
+            ],
+            |d, _| {
+                upon(d, Ev::YouSacrificeEnchantment, vec![draw(1)]);
+                upon(d, Ev::YourFinalChapterResolves, vec![small(Op::DrainAmount)]);
+            },
+        ),
+        "Garnet, Princess of Alexandria" => s(
+            &["Whenever Garnet attacks, you may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on Garnet for each lore counter removed this way."],
+            |d, _| on(d, When::Attacks, vec![], vec![small(Op::MayRemoveLoreForCounters)]),
         ),
         // ---- choose X modes ----
         // One spell ability, not `modes`: the modes are chosen as it's cast (game/w4c_small.rs).
@@ -145,6 +188,10 @@ pub const W4_C_SMALL_SCRIPTED: &[&str] = &[
     "Hakbal of the Surging Soul",
     "Commence the Endgame",
     "Eternal Skylord",
+    "The Mouth of Sauron",
+    "Sauron, Lord of the Rings",
+    "Narci, Fable Singer",
+    "Garnet, Princess of Alexandria",
     "Doomsday Confluence",
     "The Elder Dragon War",
     "Love Song of Night and Day",
