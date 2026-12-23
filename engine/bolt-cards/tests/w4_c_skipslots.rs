@@ -496,3 +496,78 @@ fn the_spot_not_put_into_the_library_returns_nothing() {
     run(&mut g, first);
     assert_eq!((zone(&g, c), zone(&g, angel)), (Zone::Hand, Zone::Exile));
 }
+
+// ---- Rise from the Wreck, Fang-Druid Summoner (lane ruxa's "no abilities") ----
+
+#[test]
+fn rise_from_the_wreck_each_word_by_itself() {
+    let mut g = game_n(4);
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    let mount = graveyard(&mut g, 0, "The Gitrog, Ravenous Ride");
+    let copter = graveyard(&mut g, 0, "Smuggler's Copter");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Rise from the Wreck");
+    act(&mut g, Action::Cast(c));
+    let mut offered = Vec::new();
+    for a in [None, Some(mount), None, Some(bears)] {
+        offered.push(object_targets(&g));
+        words_one(&mut g, a);
+    }
+    assert_eq!(
+        offered,
+        [vec![angel, mount, bears], vec![mount], vec![copter], vec![bears]]
+    );
+    resolve(&mut g);
+    assert_eq!([mount, bears].map(|x| zone(&g, x)), [Zone::Hand; 2]);
+    assert_eq!([angel, copter, theirs].map(|x| zone(&g, x)), [Zone::Graveyard; 3]);
+}
+
+/// Seat 0's Fang-Druid Summoner enters and its search is taken, the library searched too or not.
+/// (in the library: a Grizzly Bears and a Serra Angel; in the graveyard: Savannah Lions.)
+fn druid(library: Action) -> (Game, [ObjId; 3]) {
+    let mut g = game_n(4);
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    top(&mut g, 0, "Serra Angel");
+    let lions = graveyard(&mut g, 0, "Savannah Lions");
+    graveyard(&mut g, 0, "Serra Angel");
+    graveyard(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Fang-Druid Summoner");
+    act(&mut g, Action::Cast(c));
+    resolve(&mut g);
+    assert_eq!(g.pending, Pending::Decide(0), "you may");
+    act(&mut g, Action::Yes);
+    resolve(&mut g);
+    assert_eq!(g.legal_actions(), [Action::Yes, Action::No], "the library too?");
+    act(&mut g, library);
+    (g, [c, bears, lions])
+}
+
+#[test]
+fn fang_druid_summoner_searches_both() {
+    let (mut g, [_, bears, lions]) = druid(Action::Yes);
+    assert_eq!(
+        g.legal_actions(),
+        [Action::Pick(bears), Action::Pick(lions), Action::No]
+    );
+    let library = g.players[0].library.clone();
+    act(&mut g, Action::Pick(lions));
+    resolve(&mut g);
+    assert_eq!([bears, lions].map(|x| zone(&g, x)), [Zone::Library, Zone::Hand]);
+    assert_ne!(
+        g.players[0].library, library,
+        "shuffled, though the card came from the graveyard"
+    );
+    assert_eq!(g.players[0].library.len(), library.len());
+}
+
+#[test]
+fn fang_druid_summoner_only_the_graveyard() {
+    let (mut g, [_, bears, lions]) = druid(Action::No);
+    assert_eq!(g.legal_actions(), [Action::Pick(lions), Action::No]);
+    let library = g.players[0].library.clone();
+    act(&mut g, Action::Pick(lions));
+    resolve(&mut g);
+    assert_eq!([bears, lions].map(|x| zone(&g, x)), [Zone::Library, Zone::Hand]);
+    assert_eq!(g.players[0].library, library, "not searched, not shuffled");
+}

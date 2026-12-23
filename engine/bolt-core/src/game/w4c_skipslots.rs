@@ -16,6 +16,14 @@
 //!   graveyard for a [card], reveal it, and put it into your hand. If you search your library this way,
 //!   shuffle." The engine has no separate reveal event; a card found by any search is the same.
 //!
+//! Another lane's effect on several such targets can take them from [`Game::w4cs_targets`].
+//!
+//! Limits, all of them when an earlier word was skipped and a permanent is the only target: the
+//! "targets only [this]" checks (`Game::lpns_spell_cast`, `Game::w3cc_spell_cast`,
+//! `Game::w3cc_one_target`) and Grip of Chaos's "a single target" (`Game::lppc_put_on_stack`) count the
+//! skipped word's player as a target, so they don't trigger. Lane targets' own skippable card has the
+//! same.
+//!
 //! Nothing here runs without one of these effects.
 
 use super::w3c_e::W3cECards;
@@ -83,8 +91,8 @@ fn card_types(t: Types, kindred: bool) -> [bool; 9] {
 }
 
 impl Game {
-    /// The objects `item` still legally targets, each once.
-    fn w4cs_targets(&self, item: &StackItem, legal: &[bool], zones: &[Zone]) -> Vec<ObjId> {
+    /// The objects in `zones` that `item` still legally targets, each once.
+    pub(super) fn w4cs_targets(&self, item: &StackItem, legal: &[bool], zones: &[Zone]) -> Vec<ObjId> {
         let mut all = Vec::new();
         for slot in 0..item.targets.len().min(legal.len()) as u8 {
             if let Some(x) = Game::slot_object(item, legal, slot) {

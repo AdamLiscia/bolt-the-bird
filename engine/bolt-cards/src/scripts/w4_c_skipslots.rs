@@ -100,6 +100,31 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![fx(W4cSkipslotsEffect::BottomSourceReturnExiled)]);
             },
         ),
+        "Rise from the Wreck" => s(
+            &[
+                "Return up to one target creature card, up to one target Mount card, up to one target Vehicle card, and up to one target creature card with no abilities from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let words = [
+                    W3cECards::Creature,
+                    W3cECards::Subtype("Mount"),
+                    W3cECards::Subtype("Vehicle"),
+                    W3cECards::CreatureWithoutAbilities, // lane ruxa
+                ];
+                let effects = vec![fx(W4cSkipslotsEffect::ReturnTargetsToHand)];
+                d.spell = Some(each_up_to_one(&words.map(your_card), effects));
+            },
+        ),
+        "Fang-Druid Summoner" => s(
+            &[
+                "When this creature enters, you may search your library and/or graveyard for a creature card with no abilities, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+            ],
+            |d, _| {
+                let what = W3cECards::CreatureWithoutAbilities; // lane ruxa
+                let search = fx(W4cSkipslotsEffect::SearchLibraryOrGraveyardToHand(what));
+                may(d, When::Enters, vec![], vec![search]);
+            },
+        ),
         _ => None,
     }
 }
@@ -109,4 +134,6 @@ pub const W4_C_SKIPSLOTS_SCRIPTED: &[&str] = &[
     "Chaotic Transformation",
     "Don & Leo, Problem Solvers",
     "The Spot, Living Portal",
+    "Rise from the Wreck",
+    "Fang-Druid Summoner",
 ];
