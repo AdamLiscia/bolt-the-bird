@@ -181,7 +181,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
-        // The return as Sun Titan's, with Alesha's bound.
+        // The return as Sun Titan's, with Alesha's bound. Cap, as Mayhem Devil's: its own
+        // sacrifice doesn't set off its first ability.
         "Carmen, Cruel Skymarcher" => s(
             &[
                 "Whenever a player sacrifices a permanent, put a +1/+1 counter on Carmen and you gain 1 life.",
@@ -198,6 +199,21 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Attacks, ability: up_to(vec![card], vec![Effect::Reanimate(0)]) });
             },
         ),
+        // The madness as Markov Baron's.
+        "Call to the Netherworld" => s(
+            &["Return target black creature card from your graveyard to your hand.", "Madness {0}"],
+            |d, _| {
+                let card = Filter { color: Some(Color::Black as u8), ..graveyard_cards(true, Controller::You) };
+                spell(d, vec![card], vec![Effect::Bounce(0)]);
+                d.mana_ext.madness = Some(ManaCost::parse("{0}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
+        // Two triggers: no card is both a Spirit and Arcane, so no spell sets off both.
+        "Sire of the Storm" => s(&["Whenever you cast a Spirit or Arcane spell, you may draw a card."], |d, _| {
+            may(d, When::YouCastSubtype("Spirit"), vec![], vec![draw(1)]);
+            may(d, When::YouCastSubtype("Arcane"), vec![], vec![draw(1)]);
+        }),
         _ => None,
     }
 }
@@ -225,4 +241,6 @@ pub const W3_D5_SCRIPTED: &[&str] = &[
     "Dismantling Blow",
     "Bloodtithe Harvester",
     "Carmen, Cruel Skymarcher",
+    "Call to the Netherworld",
+    "Sire of the Storm",
 ];

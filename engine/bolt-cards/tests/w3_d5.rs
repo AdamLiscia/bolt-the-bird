@@ -199,6 +199,85 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_d5_card_is_supported() {
+    // Parked (each needs an engine change):
+    // Radiant Performer: needs copy for each other target — no effect copies a spell or ability once for each other thing it could target
+    // Graywater's Fixer: needs encore — no encore, granted or printed
+    // Archelos, Lagoon Mystic: needs tapped-state entering — no static making permanents enter tapped or untapped by its own tapped state
+    // Eventide's Shadow: needs remove any number of counters — no choice of counters across all permanents
+    // Firkraag, Cunning Instigator: needs had to attack — no "that creature had to attack" trigger, nor one for Dragons attacking an opponent
+    // Constricting Sliver: needs granted enters trigger — no granted "exile until this creature leaves" linked to the entering Sliver
+    // Galea, Kindler of Hope: needs cast from library top by subtype — no Aura and Equipment casting from the top with the granted attach trigger
+    // The Prydwen, Steel Flagship: needs token — 2/2 white Human Knight with "+2/+2 as long as an artifact entered under your control this turn"
+    // Millicent, Restless Revenant: needs nontoken Spirit triggers — no dies-or-deals-combat-damage trigger for nontoken Spirits, no affinity for Spirits
+    // Robobrain War Mind: needs power equal to hand size — only power and toughness together, not power alone
+    // Biomantic Mastery: needs draw per target's creatures — no draw for each creature a target player controls
+    // An Unearthly Child: needs reveal until — no reveal-until for a subtype or doctor's companion
+    // The Peregrine Dynamo: needs legendary ability source — no filter for abilities of legendary sources; also a source with several abilities on the stack only offers its topmost
+    // Deathleaper, Terror Weapon: needs entered this turn — no static scope for creatures that entered this turn
+    // Thraben Doomsayer: needs token — 1/1 white Human; also no static condition for having 5 or less life
+    // Celestial Judgment: needs one per power — no choice of one creature for each different power
+    // Mayael the Anima: needs look pick by power — no pick of a creature card with power 5 or greater
+    // Ishkanah, Grafwidow: needs token — 1/2 green Spider with reach
+    // Roadside Reliquary: needs separate conditional draws — no two independent "if you control" draws in one ability
+    // Legolas Greenleaf: needs legendary creature enters — no such trigger; the Hero's Blade idiom fizzles if that creature has left
+    // Loki, the Deceiver: needs attacking copy with an added type — no tapped and attacking copy that adds Illusion
+    // Ace's Baseball Bat: needs must be blocked by — no "must be blocked by a [subtype] if able"
+    // Strong Back: needs cost reduction by target — no equip and Aura reductions for targeting the enchanted creature
+    // Bounty of Skemfar: needs two-part reveal — no reveal taking one land to the battlefield and one Elf to hand
+    // Namor, Atlantean King: needs token — 1/1 blue Merfolk without hexproof; also no trigger for attacking a player with more life
+    // Avatar of Fury: needs cost reduction by opponent's lands — no "an opponent controls seven or more lands" reduction
+    // Captain America, Living Legend: needs becomes tapped — no first-time-each-turn tapped trigger
+    // Nucklavee: needs graveyard filter — no sorcery-only or instant-only filter for graveyard cards
+    // Tawnos, Urza's Apprentice: needs choice among a source's abilities — with several abilities of one source on the stack the engine takes the topmost, not the player's choice
+    // Skyway Robber: needs escapes with — no granted trigger casting from among the cards its escape exiled
+    // Kadena's Silencer: needs counter all abilities — no such effect for opponents' abilities, no megamorph
+    // Relic Seeker: needs renown — no renown or becomes-renowned trigger
+    // The Day of the Doctor: needs exile until legendary — no exile-until playable for as long as the Saga remains
+    // Change of Plans: needs connive by X targets — no X-target connive with optional phasing out
+    // Tempt with Mayhem: needs tempting offer — no copying offer to opponents
+    // Release to Memory: needs tokens per creature card exiled — no graveyard exile counting its creature cards
+    // Shaun, Father of Synths: needs attacking copy with added types — no tapped and attacking copy that adds Synth artifact creature
+    // Surtland Elementalist: needs free cast from hand — no instant-or-sorcery-only version of the free cast
+    // Biophagus: needs mana rider — no mana giving the creature spell it pays for a +1/+1 counter
+    // Copy Land: needs copy as it enters — no enchantment entering as a copy of a land
+    // Lavaclaw Reaches: needs self pump by X — no "this creature gets +X/+0" with the ability's X
+    // Sliver Gravemother: needs encore — no encore, granted or printed
+    // Willie Lumpkin, Postman: needs damaged player may draw — the may-draw and can't-attack-you effect exists only for each player, not the damaged one
+    // Gary Clone: needs squad — no squad cost or its copies
+    // Synth Eradicator: needs energy or play — no choice between getting energy and playing the exiled card
+    // Gatta and Luzzu: needs prevention shield — no prevent-damage-and-add-that-many-counters shield
+    // Prossh, Skyraider of Kher: needs mana spent — no token count from the mana spent in a cast trigger
+    // Printlifter Ooze: needs token — 0/0 green Ooze with trample; also no trigger for your creatures being turned face up
+    // Vulshok Factory: needs token — X/X colorless Golem artifact creature with haste
+    // H.E.R.B.I.E., Lovable Robot: needs noncreature spell cast this turn — no such trigger condition
+    // Retreat to Emeria: needs token — 1/1 white Kor Ally
+    // Love Song of Night and Day: needs read ahead — no choice of starting chapter
+    // Sporocyst: needs search for X — no search for up to X basic lands with the source's X
+    // The Spear of Bashenga: needs monarch conditions — no "if there is no monarch" and no equipped-creature-attacks-the-monarch trigger
+    // Archfiend of Spite: needs damage trigger with a choice — no "loses that much life unless they sacrifice that many permanents"
+    // Intermediate Chirography: needs first life loss each turn — no such trigger, no "a modified creature died" condition
+    // Living Lore: needs exile as it enters — no graveyard exile as it enters setting its power and toughness
+    // Archon of Coronation: needs damage without life loss — no static making damage not cause life loss
+    // Abyssal Persecutor: needs can't win or lose — no "you can't win and your opponents can't lose"
+    // Sevinne, the Chronoclasm: needs first spell from graveyard — no first-instant-or-sorcery-cast-from-your-graveyard trigger
+    // Hapatra, Vizier of Poisons: needs token — 1/1 green Snake with deathtouch
+    // Nimble Obstructionist: needs choice among a source's abilities — with several abilities of one source on the stack the engine takes the topmost, not the player's choice
+    // Tanazir Quandrix: needs base power and toughness — no setting others' base power and toughness to the source's
+    // Killian, Decisive Mentor: needs enchanted attackers — no trigger for creatures enchanted by your Auras attacking
+    // Strefan, Maurer Progenitor: needs players who lost life — no token count for each player who lost life this turn
+    // Willowdusk, Essence Seer: needs life gained or lost — no greater-of-the-two count
+    // Necromancer's Covenant: needs tokens per card exiled — no exile of a graveyard's creature cards counting them
+    // Level Up: needs granted attack trigger — no doubling of the enchanted creature's counters with a power 10 draw
+    // Vault 87: Forced Evolution: needs greatest power by subtype — no draw for the greatest power among Mutants
+    // Ring of Thune: needs colour condition — no "if equipped creature is white" for the counter
+    // Planeswalker's Mischief: needs random reveal — no random reveal castable for as long as it stays exiled
+    // Assault Formation: needs toughness as damage — none for only your creatures, no letting a target with defender attack
+    // Kotis, Sibsig Champion: needs graveyard casting — no exile-three-others cost, no entered-or-cast-from-a-graveyard trigger
+    // Ob Nixilis, the Ascended: needs destroy tapped creatures — no destroying opponents' tapped creatures with life for each
+    // Mana Bloom: needs no-counters condition — no "if it has no charge counters" for the upkeep return
+    // Awaken the Sky Tyrant: needs damage to you — the opponent-source trigger also fires for damage to your permanents
+    // Inspired Skypainter: needs one or more tokens — only a trigger for each token's combat damage, not one for them together
+    // Armed and Armored: needs animate Vehicles — no such effect, no attaching any number of Equipment to a chosen Dwarf
     for name in bolt_cards::scripts::W3_D5_SCRIPTED {
         supported(name);
     }
@@ -544,10 +623,15 @@ fn ghirapur_aether_grid_taps_two_artifacts_for_one_damage() {
         "one artifact of your own"
     );
     let b = put(&mut g, 0, "Phyrexian Walker");
+    let c = put(&mut g, 0, "Mind Stone");
     act(&mut g, Action::ActivateWith(grid, 0, a));
+    // The second artifact is the player's pick too.
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Pick(b)) && l.contains(&Action::Pick(c)) && !l.contains(&Action::Pick(a)));
+    act(&mut g, Action::Pick(c));
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(life(&g)[1], 39);
-    assert!(g.obj(a).tapped && g.obj(b).tapped);
+    assert!(g.obj(a).tapped && g.obj(c).tapped && !g.obj(b).tapped);
 }
 
 #[test]
@@ -709,4 +793,90 @@ fn carmen_grows_on_sacrifices_and_returns_a_cheap_permanent() {
     assert!(!offered.contains(&indrik) && !offered.contains(&shock) && !offered.contains(&theirs));
     assert_eq!(g.obj(anthem).zone, Zone::Battlefield);
     assert_eq!(life(&g)[1], 40 - 4, "2 + 1 + the Anthem");
+}
+
+// ---- Batch 2 ----
+
+#[test]
+fn call_to_the_netherworld_returns_a_black_creature_card() {
+    let mut g = game2();
+    let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Murder");
+    graveyard(&mut g, 1, "Hungry Ghoul");
+    let c = hand(&mut g, 0, "Call to the Netherworld");
+    cast_with(&mut g, c, |g| {
+        assert_eq!(
+            object_targets(g),
+            vec![ghoul],
+            "a black creature card in your graveyard"
+        );
+        first(g)
+    });
+    assert_eq!(g.obj(ghoul).zone, Zone::Hand);
+}
+
+#[test]
+fn call_to_the_netherworld_is_cast_for_nothing_when_discarded() {
+    for cast in [true, false] {
+        let mut g = game2();
+        let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
+        let c = hand(&mut g, 0, "Call to the Netherworld");
+        let looting = hand(&mut g, 0, "Faithless Looting");
+        act(&mut g, Action::Cast(looting));
+        // No mana left: the madness cost is {0}.
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let mut offered = false;
+        let mut guard = 0;
+        while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            guard += 1;
+            assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
+            let l = g.legal_actions();
+            let a = if l.contains(&Action::CastAlternative(c)) {
+                offered = true;
+                assert_eq!(g.obj(c).zone, Zone::Exile);
+                if cast {
+                    Action::CastAlternative(c)
+                } else {
+                    Action::PassPriority
+                }
+            } else if let Some(&a) = [Action::Discard(c), Action::Pick(c)]
+                .iter()
+                .find(|a| l.contains(a))
+            {
+                a
+            } else if matches!(g.pending, Pending::Priority(_)) {
+                Action::PassPriority
+            } else {
+                l[0]
+            };
+            act(&mut g, a);
+        }
+        assert!(offered, "discarded, it may be cast");
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!(g.obj(ghoul).zone, if cast { Zone::Hand } else { Zone::Graveyard });
+    }
+}
+
+#[test]
+fn sire_of_the_storm_may_draw_for_spirits_and_arcane() {
+    let mut g = game2();
+    put(&mut g, 0, "Sire of the Storm");
+    for (name, answer, change) in [
+        ("Spectral Sailor", true, 0),
+        ("Spectral Sailor", false, -1),
+        ("Quiet Purity", true, 0),
+        ("Divination", true, 1),
+    ] {
+        put(&mut g, 1, "Glorious Anthem");
+        let c = hand(&mut g, 0, name);
+        let before = hand_len(&g, 0);
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = false;
+        }
+        cast_with(&mut g, c, if answer { yes_or_first } else { no_or_first });
+        assert_eq!(hand_len(&g, 0) as i32 - before as i32, change, "{name} {answer}");
+    }
 }
