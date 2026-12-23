@@ -42803,6 +42803,7 @@ impl Game {
             dies.extend(self.legend_rule_losers());
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
+            let mut finished: Vec<(ObjId, PlayerId)> = Vec::new(); // game/w4c_bugs10.rs
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
                 if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
@@ -42813,6 +42814,7 @@ impl Game {
                         .any(|i| i.source == id && matches!(i.kind, StackKind::Trigger(_)));
                     let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
                     if !pending_chapter && !resolving {
+                        finished.push((id, self.obj(id).controller));
                         dies.push(id);
                     }
                 }
@@ -42966,6 +42968,9 @@ impl Game {
             }
             for id in dies {
                 self.move_to(id, Zone::Graveyard);
+            }
+            if !finished.is_empty() {
+                self.w4cb10_announce(finished);
             }
         }
     }
