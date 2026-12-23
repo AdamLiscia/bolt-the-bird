@@ -241,3 +241,8 @@ Seshiro the Anointed	BUGS: triggers for each Snake that hits
 
 # With three or more players: the ninja attacks the player the returned creature attacked.
 @text	\bNinjutsu \{	BUGS: with ninjutsu it attacks the right player at three or more seats
+
+# What stops being a creature during combat leaves it.
+Imprisoned in the Moon	BUGS: a creature that stops being one leaves combat
+Song of the Dryads	BUGS: a creature that stops being one leaves combat
+Zoetic Cavern	BUGS: a creature that stops being one leaves combat

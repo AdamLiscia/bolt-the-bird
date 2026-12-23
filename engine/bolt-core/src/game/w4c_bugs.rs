@@ -410,4 +410,27 @@ impl Game {
     pub(super) fn w4bugs_bestow_hides(&self, x: ObjId, sub: &str) -> bool {
         self.obj(x).bestowed && !NONCREATURE_SUBTYPES.contains(&sub)
     }
+
+    /// CR 506.4: an attacking or blocking permanent is removed from combat if it "stops being a
+    /// creature". What it blocked stays blocked (CR 509.1h).
+    pub(super) fn w4bugs_leave_combat(&mut self) {
+        let Some(c) = self.combat.as_ref() else {
+            return;
+        };
+        let gone: Vec<ObjId> = c
+            .attackers
+            .iter()
+            .copied()
+            .chain(c.blocks.iter().map(|b| b.0).filter(|&b| c.is_blocking(b)))
+            .filter(|&x| self.obj(x).zone == Zone::Battlefield && !self.types_of(x).creature)
+            .collect();
+        let Some(c) = self.combat.as_mut().filter(|_| !gone.is_empty()) else {
+            return;
+        };
+        for x in gone {
+            c.attackers.retain(|&a| a != x);
+            c.w4bugs_removed(x);
+            c.blocks.retain(|b| b.0 != x && b.1 != x);
+        }
+    }
 }
