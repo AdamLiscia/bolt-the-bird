@@ -442,7 +442,7 @@ impl Game {
         };
         d.modal_back
             && d.modes.is_empty()
-            && self.obj(c).zone == Zone::Hand
+            && (self.obj(c).zone == Zone::Hand || self.w4cf3_may_cast(p, c))
             && !self.obj(c).transformed
             && !b.types.land
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
@@ -455,10 +455,11 @@ impl Game {
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand
-    /// whose front has no modes.
+    /// (or one Havengul Lich lets be cast) whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
         let d = &self.defs[self.obj(c).def];
-        d.modal_back && d.modes.is_empty() && self.obj(c).zone == Zone::Hand && d.back.is_some()
+        let here = self.obj(c).zone == Zone::Hand || self.seats().any(|p| self.w4cf3_may_cast(p, c));
+        d.modal_back && d.modes.is_empty() && here && d.back.is_some()
     }
 
     /// The creatures `p` controls that the Aura `aura` could be moved onto (Breath of Fury).

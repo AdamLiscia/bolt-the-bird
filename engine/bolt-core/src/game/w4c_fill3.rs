@@ -10,9 +10,16 @@
 //! - "At the beginning of your next end step, sacrifice it unless you pay" is a delayed trigger for each
 //!   token (`Decision::PayUpkeep`).
 //!
+//! **Havengul Lich.** The card targeted may be cast from the graveyard it's in this turn, as one of lane
+//! E's ways ([`Game::w4cf3_castable`]), for its costs and with its timing, either half of an Adventure
+//! included. "When you cast it this turn" is a delayed trigger, pushed as it's cast, whatever
+//! permission it was cast with; what it gives is lane borrow's (game/w4c_borrow.rs).
+//!
 //! Nothing here runs until a card with one of these pieces is in the game ([`W4cFill3State::on`]).
 
 use super::w3c_e::W3cEFrom;
+use super::w4c_borrow::{W4cAnyColor, W4cBorrowEffect, W4cBorrowOf};
+use super::w4c_p2::{W4cP2To, W4cP2Until};
 use super::*;
 
 /// This lane's trigger conditions ([`When::W4cFill3`]).
@@ -30,6 +37,9 @@ pub enum W4cFill3Effect {
     AshlingsCopy,
     /// That delayed trigger; the token is its `extra`, the token's zone-change count its `amount`.
     SacrificeUnlessWubrg,
+    /// "You may cast target creature card in a graveyard this turn. When you cast it this turn, this
+    /// creature gains all activated abilities of that card until end of turn." The card is in slot 0.
+    MayCastThenGain,
     /// Evoke's "when this permanent enters, if its evoke cost was paid, its controller sacrifices it".
     SacrificeEvoked,
 }
@@ -64,6 +74,20 @@ pub struct W4cFill3State {
     /// Tokens to sacrifice or pay for at the beginning of a player's next end step: the token, its
     /// zone-change count, the player, the ability's source.
     tokens: Vec<(ObjId, u32, PlayerId, ObjId)>,
+    /// Graveyard cards that may be cast this turn (Havengul Lich).
+    castable: Vec<Castable>,
+}
+
+/// "You may cast target creature card in a graveyard this turn", and what happens when it's cast.
+#[derive(Clone, Debug)]
+struct Castable {
+    card: ObjId,
+    /// The card's zone-change count in the graveyard.
+    zcc: u32,
+    player: PlayerId,
+    turn: u32,
+    source: ObjId,
+    source_zcc: u32,
 }
 
 impl Game {
@@ -122,6 +146,47 @@ impl Game {
         if spell + 1 == zcc && !self.lost_abilities(id) {
             let evoke = vec![Effect::LaneW4cFill3(W4cFill3Effect::SacrificeEvoked)];
             self.w4cf3_push_trigger(id, self.obj(id).controller, Ability::new(vec![], evoke));
+        }
+    }
+
+    // ----- Havengul Lich -----
+
+    /// The graveyard cards `p` may cast this turn.
+    pub(super) fn w4cf3_castable(&self, p: PlayerId) -> Vec<ObjId> {
+        let mut v: Vec<ObjId> = Vec::new();
+        for e in &self.w4cf3.castable {
+            let there = self.obj(e.card).zone == Zone::Graveyard && self.obj(e.card).zcc == e.zcc;
+            if there && e.player == p && e.turn == self.turn && !v.contains(&e.card) {
+                v.push(e.card);
+            }
+        }
+        v
+    }
+
+    pub(super) fn w4cf3_may_cast(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w4cf3_castable(p).contains(&c)
+    }
+
+    /// `p` has just cast `card`: "when you cast it this turn", for each time the ability resolved.
+    pub(super) fn w4cf3_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        let (turn, spell) = (self.turn, self.obj(card).zcc);
+        let cast = |e: &Castable| (e.card, e.zcc + 1, e.player, e.turn) == (card, spell, p, turn);
+        let due: Vec<Castable> = self.w4cf3.castable.iter().filter(|e| cast(e)).cloned().collect();
+        self.w4cf3.castable.retain(|e| !cast(e));
+        for e in due {
+            if self.obj(e.source).zcc != e.source_zcc {
+                continue; // "this creature" has left the battlefield: it gains nothing (CR 400.7)
+            }
+            let gain = Effect::LaneW4cBorrow(W4cBorrowEffect::Gain {
+                to: W4cP2To::Source,
+                of: W4cBorrowOf::Extra,
+                any_color: W4cAnyColor::None,
+                until: W4cP2Until::EndOfTurn,
+            });
+            self.w4cf3_push_trigger(e.source, p, Ability::new(vec![], vec![gain]));
+            if let Some(t) = self.triggered.last_mut() {
+                t.extra = Some(card);
+            }
         }
     }
 
@@ -198,7 +263,7 @@ impl Game {
         }
     }
 
-    pub(super) fn w4cf3_effect(&mut self, item: &StackItem, e: W4cFill3Effect) {
+    pub(super) fn w4cf3_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cFill3Effect) {
         let p = item.controller;
         match e {
             W4cFill3Effect::AshlingsCopy => {
@@ -218,6 +283,25 @@ impl Game {
                     self.w4cf3.tokens.push((token, zcc, p, item.source));
                 }
                 self.last_created = made;
+            }
+            W4cFill3Effect::MayCastThenGain => {
+                let Some(card) = Game::slot_object(item, legal, 0) else {
+                    return;
+                };
+                if self.obj(card).zone != Zone::Graveyard {
+                    return;
+                }
+                let turn = self.turn;
+                self.w4cf3.castable.retain(|e| e.turn == turn);
+                (self.w4cf3.on, self.w3ce.on) = (true, true);
+                self.w4cf3.castable.push(Castable {
+                    card,
+                    zcc: self.obj(card).zcc,
+                    player: p,
+                    turn,
+                    source: item.source,
+                    source_zcc: item.source_zcc.unwrap_or(self.obj(item.source).zcc),
+                });
             }
             W4cFill3Effect::SacrificeUnlessWubrg => {
                 let Some(token) = item.extra else { return };

@@ -952,6 +952,19 @@ impl Game {
                 });
             }
         }
+        // Havengul Lich: a card in anyone's graveyard (game/w4c_fill3.rs).
+        for only in self.w4cf3_castable(p) {
+            v.push(WayRef {
+                way: W3cEWay {
+                    from: W3cEFrom::AnyGraveyard,
+                    ..W3cEWay::NONE
+                },
+                src: None,
+                n: 0,
+                only: Some(only),
+                single: false,
+            });
+        }
         v.truncate((u8::MAX - W3CE_WAY) as usize);
         v
     }
@@ -1475,6 +1488,8 @@ impl Game {
     pub(super) fn w3ce_filter(&self, p: PlayerId, v: &mut Vec<Action>) {
         v.retain(|a| {
             let c = match *a {
+                // Havengul Lich: cast, so not played as the land on its back (game/w4c_fill3.rs).
+                Action::PlayLand(c) => return !(self.w4cf3.on && self.w4cf3_may_cast(p, c)),
                 Action::CastFromGraveyard(c) | Action::CastOmen(c) | Action::CastFlashback(c) => c,
                 _ => match cast_card(a) {
                     Some(c) => c,

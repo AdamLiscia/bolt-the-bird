@@ -1,8 +1,12 @@
-//! Cards push 4, core lane fill3 (bolt-core/src/game/w4c_fill3.rs): Ashling, the Limitless.
+//! Cards push 4, core lane fill3 (bolt-core/src/game/w4c_fill3.rs): Ashling, the Limitless,
+//! Conspicuous Snoop, Havengul Lich.
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_fill3.rs.
 
 use super::*;
-use bolt_core::{W3cECards, W3cEFrom, W3cEWay, W4cFill3Effect as E, W4cFill3When as On};
+use bolt_core::{
+    W3cECards, W3cEFrom, W3cEWay, W4cBorrow, W4cBorrowCard, W4cBorrowFrom, W4cFill3Effect as E,
+    W4cFill3When as On,
+};
 
 /// "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them."
 fn ashlings_evoke() -> W3cEWay {
@@ -33,8 +37,28 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        "Conspicuous Snoop" => s(
+            &[
+                "Play with the top card of your library revealed.",
+                "You may cast Goblin spells from the top of your library.",
+                "As long as the top card of your library is a Goblin card, this creature has all activated abilities of that card.",
+            ],
+            |d, _| {
+                d.top_spells_subtype = Some("Goblin");
+                let top = W4cBorrow::this(W4cBorrowFrom::LibraryTop(W4cBorrowCard::Subtype("Goblin")));
+                d.mana_ext.w4c_borrow.borrows.push(top);
+            },
+        ),
+        "Havengul Lich" => s(
+            &["{1}: You may cast target creature card in a graveyard this turn. When you cast it this turn, this creature gains all activated abilities of that card until end of turn."],
+            |d, _| {
+                d.mana_ext.w4c_borrow.effects = true;
+                let card = graveyard_cards(true, Controller::Any);
+                activated(d, "{1}", false, vec![card], vec![Effect::LaneW4cFill3(E::MayCastThenGain)]);
+            },
+        ),
         _ => None,
     }
 }
 
-pub const W4_C_FILL3_SCRIPTED: &[&str] = &["Ashling, the Limitless"];
+pub const W4_C_FILL3_SCRIPTED: &[&str] = &["Ashling, the Limitless", "Conspicuous Snoop", "Havengul Lich"];

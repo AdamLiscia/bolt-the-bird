@@ -676,6 +676,218 @@ fn each_doubled_token_is_paid_for() {
     }
 }
 
+// ---------------------------------------------------------------- Conspicuous Snoop
+
+/// Activates ability `n` of seat 0's `x`, all of it aimed at seat `q`, and resolves everything.
+fn shoot(g: &mut Game, x: ObjId, n: usize, q: usize) {
+    act(g, Action::Activate(x, n));
+    run(g, pick(vec![Target::Player(q)]));
+}
+
+#[test]
+fn conspicuous_snoop_casts_goblin_spells_from_the_top_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let buried = library(&mut g, 0, "Mogg Fanatic");
+        let top = library(&mut g, 0, "Mogg Fanatic");
+        assert!(!can(&g, Action::Cast(top)));
+        put(&mut g, 0, "Conspicuous Snoop");
+        assert!(can(&g, Action::Cast(top)));
+        assert!(!can(&g, Action::Cast(buried)));
+        cast_with(&mut g, top, first);
+        assert_eq!(zone(&g, top), Zone::Battlefield);
+        assert!(can(&g, Action::Cast(buried))); // it's the top card now
+        let changeling = library(&mut g, 0, "Mirror Entity");
+        assert!(can(&g, Action::Cast(changeling))); // every creature type
+        let other = library(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(other)));
+        assert!(!can(&g, Action::Cast(changeling)));
+    }
+}
+
+#[test]
+fn conspicuous_snoop_has_the_top_goblins_activated_abilities() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let snoop = put(&mut g, 0, "Conspicuous Snoop");
+        library(&mut g, 0, "Llanowar Elves");
+        settle(&mut g);
+        assert!(!can(&g, Action::Activate(snoop, 0)));
+        library(&mut g, 0, "Goblin Sharpshooter");
+        act(&mut g, Action::PassPriority); // the turn goes on; what it has is looked at again
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        shoot(&mut g, snoop, 0, q);
+        assert_eq!(g.players[q].life, 39);
+        assert!(g.obj(snoop).tapped); // {T} taps the Snoop
+        assert!(!can(&g, Action::Activate(snoop, 0)));
+        // "Whenever a creature dies, untap this creature" is no activated ability.
+        let bear = put(&mut g, q, "Grizzly Bears");
+        murder(&mut g, bear);
+        assert!(g.obj(snoop).tapped);
+    }
+}
+
+#[test]
+fn an_ability_conspicuous_snoop_used_resolves_after_the_top_card_changed() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let snoop = put(&mut g, 0, "Conspicuous Snoop");
+        let fanatic = library(&mut g, 0, "Mogg Fanatic");
+        turn_of(&mut g, 3 + n as u32, 0);
+        // Drawn since: put another on top.
+        assert_eq!(zone(&g, fanatic), Zone::Hand);
+        let next = library(&mut g, 0, "Mogg Fanatic");
+        let m = hand(&mut g, 0, "Murder");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        cast_with(&mut g, m, only(vec![bear]));
+        act(&mut g, Action::Activate(snoop, 0));
+        while matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = pick(vec![Target::Player(q)])(&g);
+            act(&mut g, a);
+        }
+        // "Sacrifice this creature" is the Snoop, not the card.
+        assert_eq!(
+            (zone(&g, snoop), zone(&g, next)),
+            (Zone::Graveyard, Zone::Library)
+        );
+        library(&mut g, 0, "Llanowar Elves");
+        settle(&mut g);
+        assert_eq!(g.players[q].life, 39);
+    }
+}
+
+#[test]
+fn an_opponents_conspicuous_snoop_looks_at_its_own_library() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let snoop = put(&mut g, q, "Conspicuous Snoop");
+        let mine = library(&mut g, 0, "Goblin Sharpshooter");
+        let m = hand(&mut g, 0, "Murder");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        cast_with(&mut g, m, only(vec![bear]));
+        assert!(!can(&g, Action::Cast(mine)));
+        priority_to(&mut g, q);
+        assert!(!can(&g, Action::Activate(snoop, 0)));
+    }
+}
+
+// ---------------------------------------------------------------- Havengul Lich
+
+/// Seat 0's Havengul Lich lets it cast `card` from a graveyard.
+fn lich(g: &mut Game, lich: ObjId, card: ObjId) {
+    act(g, Action::Activate(lich, 0));
+    run(g, |g| {
+        let a = Action::Target(Target::Object(card));
+        assert!(can(g, a));
+        a
+    });
+}
+
+#[test]
+fn havengul_lich_casts_a_creature_from_any_graveyard_and_gains_its_abilities() {
+    for n in [2, 4] {
+        for owner in [0, n - 1] {
+            let mut g = multi(n);
+            let q = n - 1;
+            let x = put(&mut g, 0, "Havengul Lich");
+            let card = graveyard(&mut g, owner, "Prodigal Sorcerer");
+            let other = graveyard(&mut g, owner, "Prodigal Sorcerer");
+            graveyard(&mut g, owner, "Murder");
+            assert!(!can(&g, Action::Cast(card)));
+            act(&mut g, Action::Activate(x, 0));
+            let mut offered = object_targets(&g);
+            offered.sort_unstable_by_key(|c| c.0);
+            assert_eq!(offered, vec![card, other]); // creature cards in graveyards
+            act(&mut g, Action::Target(Target::Object(card)));
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Graveyard); // it's a permission
+            assert!(can(&g, Action::Cast(card)));
+            assert!(!can(&g, Action::Cast(other)));
+            assert!(!can(&g, Action::Activate(x, 1)));
+            let lands = untapped_lands(&g, 0);
+            act(&mut g, Action::Cast(card));
+            assert_eq!(untapped_lands(&g, 0), lands - 3); // for its mana cost
+                                                          // The Lich's trigger resolves first, with the creature spell still on the stack.
+            let mut guard = 0;
+            while g.items.len() + g.triggered.len() > 1 {
+                guard += 1;
+                assert!(guard < 50);
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!(zone(&g, card), Zone::Stack);
+            advance(&mut g, |g| g.pending == Pending::Priority(0));
+            shoot(&mut g, x, 1, q);
+            assert_eq!(g.players[q].life, 39);
+            assert!(g.obj(x).tapped);
+            assert_eq!((zone(&g, card), g.obj(card).controller), (Zone::Battlefield, 0));
+        }
+    }
+}
+
+#[test]
+fn havengul_lichs_permission_and_abilities_last_for_the_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Havengul Lich");
+        let used = graveyard(&mut g, n - 1, "Shivan Dragon");
+        let unused = graveyard(&mut g, 0, "Prodigal Sorcerer");
+        lich(&mut g, x, used);
+        lich(&mut g, x, unused);
+        cast_with(&mut g, used, first);
+        assert!(can(&g, Action::Activate(x, 1))); // {R}: +1/+0
+        assert!(!can(&g, Action::Activate(x, 2))); // nothing from the card that wasn't cast
+        act(&mut g, Action::Activate(x, 1));
+        settle(&mut g);
+        assert_eq!(pt(&g, x), (5, 4));
+        assert_eq!(pt(&g, used), (5, 5));
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert!(!can(&g, Action::Cast(unused)));
+        assert!(!can(&g, Action::Activate(x, 1)));
+        assert_eq!(pt(&g, x), (4, 4));
+    }
+}
+
+#[test]
+fn havengul_lichs_card_keeps_its_own_timing_and_only_its_player_may_cast_it() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Havengul Lich");
+        let slow = graveyard(&mut g, n - 1, "Grizzly Bears");
+        turn_of(&mut g, 4, 1);
+        priority_to(&mut g, 0);
+        lich(&mut g, x, slow);
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert!(!can(&g, Action::Cast(slow))); // seat 1, whose turn it is
+        priority_to(&mut g, 0);
+        assert!(!can(&g, Action::Cast(slow))); // no flash
+    }
+}
+
+#[test]
+fn havengul_lich_casts_either_half_of_an_adventure_but_plays_no_land() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Havengul Lich");
+        let giant = graveyard(&mut g, n - 1, "Bonecrusher Giant // Stomp");
+        let florahedron = graveyard(&mut g, 0, "Tangled Florahedron // Tangled Vale");
+        assert!(!can(&g, Action::CastOmen(giant)));
+        lich(&mut g, x, giant);
+        lich(&mut g, x, florahedron);
+        assert!(can(&g, Action::Cast(giant)));
+        assert!(can(&g, Action::Cast(florahedron)));
+        assert!(!can(&g, Action::PlayLand(florahedron)));
+        act(&mut g, Action::CastOmen(giant));
+        run(&mut g, pick(vec![Target::Player(n - 1)]));
+        assert_eq!(g.players[n - 1].life, 38);
+        assert_eq!(zone(&g, giant), Zone::Exile); // on an adventure
+    }
+}
+
 // ---------------------------------------------------------------- "whenever a player sacrifices"
 
 /// Without any of this lane's cards: a sacrifice by a permanent's own ability is one for "whenever a

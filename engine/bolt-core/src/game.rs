@@ -11967,7 +11967,7 @@ impl Game {
                     s.top_spells_min_mana_value
                         .is_some_and(|m| d.cost.mana_value() >= m)
                         || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
+                            .is_some_and(|sub| self.has_subtype(c, sub))
                         || (s.top_spells_creatures && d.types.creature)
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
@@ -12040,7 +12040,9 @@ impl Game {
                 Zone::Hand
             };
             // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
+            // Havengul Lich: either half of the card (game/w4c_fill3.rs).
+            let half_here = self.obj(c).zone == omen_zone || (self.w4cf3.on && self.w4cf3_may_cast(p, c));
+            if let (Some(o), true) = (&def.omen, half_here && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -20898,6 +20900,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra = t.extra.or(Some(card)); // "copy it" (Taigam)
             }
+        }
+        if self.w4cf3.on {
+            self.w4cf3_spell_cast(p, card); // Havengul Lich (game/w4c_fill3.rs)
         }
         if self.w3cf.on {
             self.w3cf_cast(&item); // squad, demonstrate (game/w3c_f.rs)
@@ -37187,7 +37192,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
-            Effect::LaneW4cFill3(e) => self.w4cf3_effect(item, e),   // game/w4c_fill3.rs
+            Effect::LaneW4cFill3(e) => self.w4cf3_effect(item, legal, e), // game/w4c_fill3.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
