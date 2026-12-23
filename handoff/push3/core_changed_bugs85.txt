@@ -18,3 +18,8 @@ Director Nick Fury	bugs85: changeling spells, and creature spells with Maskwood 
 #
 # Merge with core-w4-bugs61 (4341a6740 or later): no line in common. Kirtar's Wrath there reads threshold before it destroys;
 # the tests of both lanes hold with both. `w4c_bugs85_threshold` can then count bugs61's `w4c_bugs61_cards(p)`.
+#
+# Merge with core-w4-cond2 (8339ec797 or later): two small conflicts, keep both sides. game.rs: `StaticCondition::Threshold`
+# as here, then cond2's `StaticCondition::W4cCond` line. game/w3c_d.rs: `W3cDSpells::Subtype` as here, then cond2's
+# `W4cCondSubtypes`, which should then ask `subs.iter().any(|sub| self.w4c_bugs85_spell_is(p, s.card, s.bestowed, sub))`: its
+# `w3ck_lord_subtype` finds changelings but not Maskwood Nexus.
