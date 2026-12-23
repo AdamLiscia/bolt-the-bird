@@ -3427,6 +3427,8 @@ pub struct ZonesExt {
     /// Push 4 core, dmgtrig: "As this creature enters, choose a player." (Stuffy Doll,
     /// game/w4c_dmgtrig.rs)
     pub w4c_dmgtrig_choose_player: bool,
+    /// Push 4 core, dmgtrig2: this card uses a piece of game/w4c_dmgtrig2.rs (its gate).
+    pub w4c_dmgtrig2: bool,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
 }

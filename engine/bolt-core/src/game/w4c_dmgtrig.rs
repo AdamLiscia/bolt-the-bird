@@ -43,6 +43,13 @@ pub enum DmgTrig {
     IsDealt { who: DmgWho, first_each_turn: bool },
     /// "Whenever a permanent deals damage to you" (Dissipation Field), once for each such permanent.
     PermanentDamagesYou,
+    /// "Whenever [this] or a creature it's paired with is dealt damage" (Donna Noble), once for each.
+    ThisOrPairedIsDealt,
+    /// "Whenever [this] deals damage to a creature" (Strax), once for each creature.
+    ThisDealsToCreature,
+    /// "Whenever a red source you control deals damage to one or more permanents and/or players" (The
+    /// Red Terror), once for each source.
+    YourRedSourceDeals,
 }
 
 /// "Deals `n` damage to [slot]. If a creature is dealt damage this way, ..."
@@ -78,6 +85,15 @@ pub enum W4cDmgtrigEffect {
     /// The creature in the slot deals damage equal to its power to itself, twice that if it has flying
     /// (Cut Propulsion).
     OwnPowerToItselfTwiceIfFlying(u8),
+    /// This creature deals the trigger's amount of damage to the player or permanent in the slot.
+    AmountTo(u8),
+    /// That creature does, last known if it left.
+    ThatCreatureDealsAmountTo(u8),
+    /// That creature deals that much damage to each opponent of this ability's controller.
+    ThatCreatureDealsAmountToEachOpponent,
+    /// The creature this Aura is attached to deals damage equal to its power to the target in the slot,
+    /// which can't be that creature ("any other target"), last known if either left.
+    HostsPowerTo(u8),
 }
 
 /// What a permanent was as it left the battlefield.
@@ -286,6 +302,19 @@ impl Game {
                     DmgTrig::PermanentDamagesYou => {
                         Some(source).filter(|_| permanent && target == Target::Player(self.obj(x).controller))
                     }
+                    DmgTrig::ThisOrPairedIsDealt => match target {
+                        Target::Object(h) => Some(h).filter(|&h| h == x || self.paired_partner(x) == Some(h)),
+                        Target::Player(_) => None,
+                    },
+                    DmgTrig::ThisDealsToCreature => match target {
+                        Target::Object(c) => {
+                            Some(c).filter(|&c| permanent && source == x && self.types_of(c).creature)
+                        }
+                        Target::Player(_) => None,
+                    },
+                    DmgTrig::YourRedSourceDeals => Some(source).filter(|&s| {
+                        self.colors_of(s)[3] && self.obj(s).controller == self.obj(x).controller
+                    }),
                 };
                 if let Some(about) = about.filter(|_| !self.lost_abilities(x)) {
                     fired.push((x, n, about));
@@ -509,6 +538,41 @@ impl Game {
                 for _ in self.w4c_dmgtrig_creatures_since(from, src) {
                     self.create_token(item.controller, def);
                 }
+            }
+            W4cDmgtrigEffect::AmountTo(slot) => {
+                if let Some(target) = Game::w4c_dmgtrig_target(item, legal, slot) {
+                    let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                    self.w4c_dmgtrig_deal_as(src, zcc, target, item.amount);
+                }
+            }
+            W4cDmgtrigEffect::ThatCreatureDealsAmountTo(slot) => {
+                if let (Some((c, zcc)), Some(target)) = (
+                    Game::w4c_dmgtrig_about(item),
+                    Game::w4c_dmgtrig_target(item, legal, slot),
+                ) {
+                    self.w4c_dmgtrig_deal_as(c, zcc, target, item.amount);
+                }
+            }
+            W4cDmgtrigEffect::ThatCreatureDealsAmountToEachOpponent => {
+                if let Some((c, zcc)) = Game::w4c_dmgtrig_about(item) {
+                    for q in self.opponents(item.controller) {
+                        self.w4c_dmgtrig_deal_as(c, zcc, Target::Player(q), item.amount);
+                    }
+                }
+            }
+            W4cDmgtrigEffect::HostsPowerTo(slot) => {
+                let (Some((c, zcc)), Some(target)) = (
+                    self.w4c_dmgtrig2_host(item),
+                    Game::w4c_dmgtrig_target(item, legal, slot),
+                ) else {
+                    return;
+                };
+                let power = if self.w4c_dmgtrig_here(c, zcc) {
+                    self.power(c)
+                } else {
+                    self.w4c_dmgtrig_left(c, zcc).map_or(0, |e| e.power)
+                };
+                self.w4c_dmgtrig_deal_as(c, zcc, target, power);
             }
             W4cDmgtrigEffect::OwnPowerToItselfTwiceIfFlying(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {

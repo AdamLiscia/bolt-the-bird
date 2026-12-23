@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w4c_dmgmod;
 // Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
 pub mod w4c_dmgtrig;
+// Push 4 core: more damage triggers, excess damage (game/w4c_dmgtrig2.rs).
+pub mod w4c_dmgtrig2;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3638,6 +3640,8 @@ pub struct Game {
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
     /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
     pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
+    /// Push 4 core, dmgtrig2: game/w4c_dmgtrig2.rs. Untouched in games without its cards.
+    pub w4c_dmgtrig2: w4c_dmgtrig2::W4cDmgtrig2State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4160,6 +4164,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
             w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
+            w4c_dmgtrig2: w4c_dmgtrig2::W4cDmgtrig2State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4367,6 +4372,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
         self.w4c_dmgtrig_note_def(def); // game/w4c_dmgtrig.rs
+        self.w4c_dmgtrig2_note_def(def); // game/w4c_dmgtrig2.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -8760,6 +8766,9 @@ impl Game {
         if self.w4c_dmgtrig.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w4c_dmgtrig_leaving(id); // game/w4c_dmgtrig.rs
         }
+        if self.w4c_dmgtrig2.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_dmgtrig2_leaving(id); // Pain for All (game/w4c_dmgtrig2.rs)
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -11598,6 +11607,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if self.w4c_dmgtrig2.on && self.w4c_dmgtrig2_not_other(item, f, x) {
+            return false; // Pain for All, Self-Destruct: "any other target" (game/w4c_dmgtrig2.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -17800,6 +17812,9 @@ impl Game {
         }
         if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
             return false; // Nightkin Ambusher (game/w3c_h.rs)
+        }
+        if self.w4c_dmgtrig2.on && self.w4c_dmgtrig2_skulks_past(blocker, attacker) {
+            return false; // skulk (game/w4c_dmgtrig2.rs)
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -37171,6 +37186,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
+            Effect::LaneW4cDmgtrig2(e) => self.w4c_dmgtrig2_effect(item, legal, e), // game/w4c_dmgtrig2.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -40694,6 +40710,11 @@ impl Game {
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
+        let red = if self.w4c_dmgtrig2.on && step != Step::Cleanup {
+            self.w4c_dmgtrig2_kept_red() // The Last Agni Kai (game/w4c_dmgtrig2.rs)
+        } else {
+            Vec::new()
+        };
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -40738,6 +40759,9 @@ impl Game {
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
+        if !red.is_empty() {
+            self.w4c_dmgtrig2_restore_red(red); // game/w4c_dmgtrig2.rs
         }
         let a = self.active;
         match step {
@@ -41672,6 +41696,9 @@ impl Game {
             }
         }
         self.in_combat_damage = false;
+        if self.w4c_dmgtrig2.on {
+            self.w4c_dmgtrig2_combat_damage(events_before); // game/w4c_dmgtrig2.rs
+        }
         // Briarbridge Patrol: "Whenever this creature deals damage to one or more creatures", once
         // for the step.
         let mut hit_creatures: Vec<ObjId> = Vec::new();
@@ -42746,6 +42773,9 @@ impl Game {
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         if self.w4c_dmgtrig.on {
             self.w4c_dmgtrig_dealt(source, target, amount); // game/w4c_dmgtrig.rs
+        }
+        if self.w4c_dmgtrig2.on {
+            self.w4c_dmgtrig2_dealt(source, target, amount); // game/w4c_dmgtrig2.rs
         }
         self.events.push(Event::Damage {
             source,
