@@ -25629,7 +25629,7 @@ impl Game {
             | Decision::W3cPConvoke { .. }
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
-            Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW3cG(k) => self.w3cg_legal(k),                               // game/w3c_g.rs
             Decision::LaneW4cGypick(k) => self.w4c_gypick_legal(p, *k),                // game/w4c_gypick.rs
             d @ (Decision::W4cP3Pick { .. }
             | Decision::W4cP3Sacrifice { .. }
@@ -36961,7 +36961,7 @@ impl Game {
             Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e),   // game/w4c_gypick.rs
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::LaneW4cTypes2(e) => self.w4c_types2_effect(item, legal, e), // game/w4c_types2.rs
-            Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e), // game/w4c_type.rs
+            Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e),         // game/w4c_type.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -38451,10 +38451,10 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW4cAsl(e) => self.asl_effect(item, legal, e),           // game/w4c_asl.rs
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),             // game/w4c_mana.rs
             Effect::LaneW4cGyreturn(e) => self.w4c_gyreturn_effect(item, legal, e), // game/w4c_gyreturn.rs
-            Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e), // game/w4c_p3.rs
+            Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e),          // game/w4c_p3.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

@@ -4254,8 +4254,6 @@ pub enum Effect {
     LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
     /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
     LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
-    /// Core lane W4 mana (game/w4c_mana.rs).
-    LaneW4cMana(W4cManaEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5241,6 +5239,12 @@ pub enum StaticCondition {
     W4cC2AttachedHasEquipment(u8),
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslStatic),
+    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
+    /// control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
+    /// Lyons; game/w3c_f.rs).
+    W3cFArtifactEntered,
 }
 
 /// Push 4 core, lane ASL's "as long as" conditions (`Game::asl_condition`).
@@ -5250,12 +5254,6 @@ pub enum W4cAslStatic {
     AttachedIsLegendary,
     /// The source was declared as an attacker this turn (Agent Frank Horrigan).
     AttackedThisTurn,
-    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
-    /// control this turn" (game/w3c_f.rs).
-    W3cFCelebration,
-    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
-    /// Lyons; game/w3c_f.rs).
-    W3cFArtifactEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6821,6 +6819,8 @@ pub enum When {
     W4cP4YourCreaturesHitPlayer,
     /// Push 4 core, lane GYRETURN: combat damage to a player (game/w4c_gyreturn.rs).
     W4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnWhen),
+    /// "Whenever you cast a spell that has convoke" (game/w4c_convoke.rs).
+    W4cConvokeYouCastConvokeSpell,
 }
 
 /// Push 4 core, lane ASL's trigger events.
@@ -6832,8 +6832,6 @@ pub enum W4cAslWhen {
     /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
     /// creature it's attached to, controlled by that creature's controller (Combat Research).
     AttachedDealsCombatDamageToPlayer,
-    /// "Whenever you cast a spell that has convoke" (game/w4c_convoke.rs).
-    W4cConvokeYouCastConvokeSpell,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

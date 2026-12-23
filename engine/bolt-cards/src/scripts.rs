@@ -2127,11 +2127,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     "elemental_0_1_red_returns_rekindling_phoenix", // Rekindling Phoenix
     "pilot_1_1_colorless_crews",                    // Prodigy's Prototype
     "smoke_blessing",                               // Smoke Spirits' Aid
-    "the_tiger_god",                   // White Tiger, Ava Ayala
-    "robot_villain_2_2_artifact",      // Ultron Drone, Age of Ultron
-    "leviathan_6_5_blue_hexproof",     // Atlantis Attacks
-    "ninja_turtle_spirit_1_1_white",   // The Last Ronin's Technique
-    "ox_2_4_white",                    // Transmogrifying Wand
+    "the_tiger_god",                                // White Tiger, Ava Ayala
+    "robot_villain_2_2_artifact",                   // Ultron Drone, Age of Ultron
+    "leviathan_6_5_blue_hexproof",                  // Atlantis Attacks
+    "ninja_turtle_spirit_1_1_white",                // The Last Ronin's Technique
+    "ox_2_4_white",                                 // Transmogrifying Wand
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
