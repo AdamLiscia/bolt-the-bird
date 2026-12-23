@@ -176,6 +176,8 @@ pub mod w4c_dmgmod;
 pub mod w4c_dmgtrig;
 // Push 4 core: more damage triggers, excess damage (game/w4c_dmgtrig2.rs).
 pub mod w4c_dmgtrig2;
+// Push 4 core: triggers on damage to players, attacks and losing (game/w4c_trig3.rs).
+pub mod w4c_trig3;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
     /// Push 4 core, dmgtrig2: game/w4c_dmgtrig2.rs. Untouched in games without its cards.
     pub w4c_dmgtrig2: w4c_dmgtrig2::W4cDmgtrig2State,
+    /// Push 4 core, trig3: game/w4c_trig3.rs. Untouched in games without its cards.
+    pub w4c_trig3: w4c_trig3::W4cTrig3State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4165,6 +4169,7 @@ impl Game {
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
             w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
             w4c_dmgtrig2: w4c_dmgtrig2::W4cDmgtrig2State::default(),
+            w4c_trig3: w4c_trig3::W4cTrig3State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4373,6 +4378,7 @@ impl Game {
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
         self.w4c_dmgtrig_note_def(def); // game/w4c_dmgtrig.rs
         self.w4c_dmgtrig2_note_def(def); // game/w4c_dmgtrig2.rs
+        self.w4c_trig3_note_def(def); // game/w4c_trig3.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -8769,6 +8775,9 @@ impl Game {
         if self.w4c_dmgtrig2.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w4c_dmgtrig2_leaving(id); // Pain for All (game/w4c_dmgtrig2.rs)
         }
+        if self.w4c_trig3.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_trig3_leaving(id, to); // Mathas's bounty (game/w4c_trig3.rs)
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -11610,6 +11619,9 @@ impl Game {
         }
         if self.w4c_dmgtrig2.on && self.w4c_dmgtrig2_not_other(item, f, x) {
             return false; // Pain for All, Self-Destruct: "any other target" (game/w4c_dmgtrig2.rs)
+        }
+        if self.w4c_trig3.on && !self.w4c_trig3_slot_ok(item, x) {
+            return false; // Treasury Thrull (game/w4c_trig3.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -14950,6 +14962,7 @@ impl Game {
         let convoke = self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
+            || (self.w4c_trig3.on && self.w4c_trig3_convoke(p, c)) // We Ride at Dawn (game/w4c_trig3.rs)
             || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
             return Vec::new();
@@ -17556,6 +17569,7 @@ impl Game {
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
+                && !(self.w4c_trig3.on && self.w4c_trig3_cant_attack(id, self.defender())) // Varchild (game/w4c_trig3.rs)
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
@@ -17815,6 +17829,9 @@ impl Game {
         }
         if self.w4c_dmgtrig2.on && self.w4c_dmgtrig2_skulks_past(blocker, attacker) {
             return false; // skulk (game/w4c_dmgtrig2.rs)
+        }
+        if self.w4c_trig3.on && self.w4c_trig3_cant_block(blocker) {
+            return false; // Varchild's Survivors (game/w4c_trig3.rs)
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -19161,6 +19178,20 @@ impl Game {
                             need,
                         },
                     );
+                } else if self.w4c_trig3.on
+                    && self.w4c_trig3_exiles_two(id)
+                    && self.lphz_forage_needs_more(id, n, victim)
+                {
+                    // Varina: the other graveyard card to exile (game/w4c_trig3.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need: 2,
+                        },
+                    );
                 } else if self.lphz_forage_needs_more(id, n, victim) {
                     // Thornvault Forager: the other two graveyard cards to exile (game/lp_hz.rs).
                     self.ask(
@@ -19296,6 +19327,9 @@ impl Game {
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
+                    if self.w4c_trig3.on {
+                        self.w4c_trig3_attacks_declared(); // Curse of Inertia, Varina (game/w4c_trig3.rs)
+                    }
                     if self.lppb.g9.attack_seen {
                         self.g9_attacks_declared(); // Alibou (game/grow9.rs)
                     }
@@ -20126,6 +20160,9 @@ impl Game {
 
     /// Whether `p` can forage (for an ability of `source`).
     fn can_forage(&self, p: PlayerId, source: ObjId) -> bool {
+        if self.w4c_trig3.on && self.w4c_trig3_exiles_two(source) {
+            return self.forage_cards(p, source).len() >= 2; // Varina (game/w4c_trig3.rs)
+        }
         !self.forage_foods(p, source).is_empty() || self.forage_cards(p, source).len() >= 3
     }
 
@@ -25250,6 +25287,10 @@ impl Game {
         if let (Decision::May, true) = (&d, self.lppa.perplex.is_some()) {
             self.lppa_perplex_answer(p, a); // Perplex (game/lp_pa.rs)
             self.continue_resolving();
+            return;
+        }
+        if self.w4c_trig3.on && self.w4c_trig3_decide(&d, a) {
+            self.continue_resolving(); // Curse of Inertia (game/w4c_trig3.rs)
             return;
         }
         if self.grpc.on && (self.grpc7_decide(p, &d, a) || self.grpc11_decide(p, &d, a)) {
@@ -37187,6 +37228,7 @@ impl Game {
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW4cDmgtrig2(e) => self.w4c_dmgtrig2_effect(item, legal, e), // game/w4c_dmgtrig2.rs
+            Effect::LaneW4cTrig3(e) => self.w4c_trig3_effect(item, legal, e),   // game/w4c_trig3.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -40342,6 +40384,11 @@ impl Game {
                 self.push_item(item);
             } else if self.trigger_can_target(&item, &ability) {
                 let who = self.lppd_target_chooser(&item); // Confusion in the Ranks (game/lp_pd.rs)
+                let who = if self.w4c_trig3.on {
+                    self.w4c_trig3_target_chooser(&item, who) // Curse of Inertia (game/w4c_trig3.rs)
+                } else {
+                    who
+                };
                 self.choosing = Some(Choosing {
                     item,
                     then,
@@ -40986,6 +41033,9 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                if self.w4c_trig3.on {
+                    self.w4c_trig3_end_of_combat(); // Ohran Viper (game/w4c_trig3.rs)
+                }
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }
@@ -42370,6 +42420,11 @@ impl Game {
                 return;
             }
         }
+        if let (true, Target::Player(q)) = (self.w4c_trig3.on, target) {
+            if self.w4c_trig3_mills_instead(source, q, amount) {
+                return; // Szadek (game/w4c_trig3.rs)
+            }
+        }
         let amount = amount * self.damage_doubling(source, target);
         let amount = if self.w4c_dmgmod.on {
             self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs
@@ -42776,6 +42831,9 @@ impl Game {
         }
         if self.w4c_dmgtrig2.on {
             self.w4c_dmgtrig2_dealt(source, target, amount); // game/w4c_dmgtrig2.rs
+        }
+        if self.w4c_trig3.on {
+            self.w4c_trig3_dealt(source, target, amount); // game/w4c_trig3.rs
         }
         self.events.push(Event::Damage {
             source,

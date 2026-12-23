@@ -3429,6 +3429,8 @@ pub struct ZonesExt {
     pub w4c_dmgtrig_choose_player: bool,
     /// Push 4 core, dmgtrig2: this card uses a piece of game/w4c_dmgtrig2.rs (its gate).
     pub w4c_dmgtrig2: bool,
+    /// Push 4 core, trig3's static abilities and cost (game/w4c_trig3.rs).
+    pub w4c_trig3: crate::game::w4c_trig3::W4cTrig3Ext,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
 }

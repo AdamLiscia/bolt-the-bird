@@ -442,6 +442,7 @@ impl Game {
         self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
+            || (self.w4c_trig3.on && self.w4c_trig3_convoke(p, c)) // We Ride at Dawn (game/w4c_trig3.rs)
             || self.lpgu_artifact_convoke(p, c) // Chief Engineer (game/lp_gu.rs)
     }
 

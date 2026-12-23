@@ -291,6 +291,9 @@ impl Game {
                     self.lppc.pa_extra_after_control.retain(|q| !who.contains(q));
                     // Emrakul (game/pa_ctl.rs)
                 }
+                if self.w4c_trig3.on {
+                    self.w4c_trig3_players_left(&who); // Blood Tyrant (game/w4c_trig3.rs)
+                }
             }
         }
     }

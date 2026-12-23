@@ -4165,6 +4165,8 @@ pub enum Effect {
     LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
     /// Push 4 core, dmgtrig2: excess damage, and what its triggers do (game/w4c_dmgtrig2.rs).
     LaneW4cDmgtrig2(crate::game::w4c_dmgtrig2::W4cDmgtrig2Effect),
+    /// Push 4 core, trig3: what its triggers do (game/w4c_trig3.rs).
+    LaneW4cTrig3(crate::game::w4c_trig3::W4cTrig3Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6594,6 +6596,8 @@ pub enum When {
     /// Push 4 core, dmgtrig2: combat damage by goaded, skulking or equipped creatures, or to an owner
     /// (game/w4c_dmgtrig2.rs).
     LaneW4cDmgtrig2(crate::game::w4c_dmgtrig2::W4cDmgtrig2When),
+    /// Push 4 core, trig3: damage to players, attacks and players losing (game/w4c_trig3.rs).
+    LaneW4cTrig3(crate::game::w4c_trig3::W4cTrig3When),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
