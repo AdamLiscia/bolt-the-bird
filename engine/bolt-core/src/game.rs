@@ -31433,7 +31433,7 @@ impl Game {
                     return; // Spider-Punk: abilities too (game/gr_pc11.rs)
                 }
                 if let Some(s) = item.extra {
-                    if let Some(pos) = self.targeted_item(s) {
+                    if let Some(pos) = self.w4cb54_extra_entry(item, s) {
                         let it = self.items[pos].clone();
                         if self.w4cb29_cant_be_countered(&it) {
                             return; // a copy too (game/w4c_bugs29.rs)

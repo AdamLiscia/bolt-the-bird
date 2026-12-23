@@ -3,3 +3,4 @@
 Spellskite	bugs54: it becomes the target, so Kira and the like trigger
 @text	\b(Replicate|Casualty)\b	bugs54: a copy with no other target to choose targets its own: ward and the like trigger for it too
 Taigam, Master Opportunist	bugs54: ward and the like trigger for the copy too
+Kira, Great Glass-Spinner	bugs54: with several spells, copies or abilities of one source on the stack, the one that targeted the creature is countered (before: the original, or the topmost)

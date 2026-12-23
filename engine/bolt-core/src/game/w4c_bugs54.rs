@@ -58,4 +58,19 @@ impl Game {
             self.ward_check(&item);
         }
     }
+
+    // ---- Kira, Great Glass-Spinner ----
+
+    /// Whether `t` is Kira's trigger, just made, about something of `x`.
+    pub(super) fn w4cb54_kiras(&self, t: &StackItem, x: ObjId) -> bool {
+        let hers = |n| self.def_of(t.source).kira_trigger == Some(n);
+        t.extra == Some(x) && matches!(t.kind, StackKind::Trigger(n) if hers(n))
+    }
+
+    /// The entry `item`, which counters "that spell or ability" of `x`, means: for Kira's trigger the one
+    /// that targeted the creature, or nothing if it's gone.
+    pub(super) fn w4cb54_extra_entry(&self, item: &StackItem, x: ObjId) -> Option<usize> {
+        self.w4cb40_numbered(item)
+            .unwrap_or_else(|| self.targeted_item(x))
+    }
 }

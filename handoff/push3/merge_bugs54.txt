@@ -1,0 +1,21 @@
+Merge note, core-w4-bugs54 (based on core-w4-bugs40, daec6bb4)
+
+1. With core-w4-bugs43 (6c263658), after its own note about bugs40 (merge_bugs43.txt): Grip of Chaos,
+   `lppc_grip_reselect` in lp_pc.rs. Keep bugs43's whole function; only its last block becomes
+
+        self.w4cb54_changing(i); // game/w4c_bugs54.rs
+        if self.w4cb43_retarget(i, slot, chosen, entry) {
+            self.w4cb54_changed(); // it became the target (CR 702.21a)
+        }
+
+   - `changing` must come before `w4cb43_retarget`: it notes what the entry targeted until then.
+   - `w4cb54_changed` calls `ward_check` itself, for the new target only and with `w4cb40.placed` set. So
+     bugs43's `let changed = ...; self.ward_check(&changed);` and bugs40's `placed` line both go. With
+     them "that creature" of such an ability (a slot that isn't a target) would trigger ward again.
+   - `w4cb26_retargeted_topmost` goes, as bugs43 says.
+2. bugs34 gives triggers kept numbers of its own. Kira's is told by its number only as it triggers
+   (`w4cb54_kiras`), after that by its `division`; whatever changes `StackItem::kind` must leave
+   `division` alone.
+3. A new effect that changes the targets of something on the stack: `w4cb54_changing(entry)` before the
+   first change, `w4cb54_changed()` once they're final (`ask_new_target` does that at its end). A new one
+   that puts a copy on the stack with its targets: `ward_check(&copy)` before `push_item(copy)`.

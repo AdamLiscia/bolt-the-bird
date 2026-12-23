@@ -63,6 +63,12 @@ fn is_ward(i: &StackItem, x: Option<ObjId>) -> bool {
     ward_against(&mut kind).is_some_and(|a| x.is_none_or(|x| *a == x))
 }
 
+/// Whether `i` is a trigger of Kira's about something of `x`: it carries its entry's number (lane bugs54).
+fn is_numbered(i: &StackItem, x: Option<ObjId>) -> bool {
+    let trigger = matches!(i.kind, StackKind::Trigger(_)) && i.targets.is_empty() && i.division.len() == 2;
+    trigger && x.is_none_or(|x| i.extra == Some(x))
+}
+
 /// The number `k` of a ward trigger's entry, as its `division` has it.
 fn ward_number(k: usize) -> Vec<u8> {
     vec![(k & 255) as u8, (k >> 8) as u8]
@@ -363,18 +369,22 @@ impl Game {
     /// about to be put on the stack, or it's `items[placed]`.
     ///
     /// While it's the only thing on the stack of its source, and no ward trigger about another one
-    /// waits, they stay as they are. Otherwise they carry its number, in `division`.
+    /// waits, they stay as they are. Otherwise they carry its number, in `division`. Kira's triggers
+    /// always do: they're told by it from others that counter a spell (`Effect::CounterExtra`).
     pub(super) fn w4cb40_warded(&mut self, item: &StackItem, before: usize) {
         let at = self.w4cb40.placed.take().unwrap_or(self.items.len());
         let x = item.source;
-        if !self.triggered[before..].iter().any(|t| is_ward(t, Some(x))) {
+        let kiras: Vec<usize> = (before..self.triggered.len())
+            .filter(|&t| self.w4cb54_kiras(&self.triggered[t], x))
+            .collect();
+        if kiras.is_empty() && !self.triggered[before..].iter().any(|t| is_ward(t, Some(x))) {
             return;
         }
         let waiting = |x: Option<ObjId>| {
             let resolving = self.resolving.as_ref().map(|r| &r.item);
             let all = self.items.iter().chain(&self.triggered[..before]);
             let mut all = all.chain(&self.pending_copies).chain(resolving);
-            all.any(|i| is_ward(i, x))
+            all.any(|i| is_ward(i, x) || is_numbered(i, x))
         };
         let others = (0..self.items.len()).any(|n| n != at && self.items[n].source == x);
         let alone = !others && !waiting(Some(x));
@@ -389,6 +399,9 @@ impl Game {
             below,
             alone,
         });
+        for t in kiras {
+            self.triggered[t].division = ward_number(k);
+        }
         if alone {
             return;
         }
@@ -404,6 +417,15 @@ impl Game {
         let w = &self.w4cb40.wards[k];
         let same = |n: &usize| self.items[*n].source == w.source && self.items[*n].kind == w.kind;
         (0..self.items.len()).filter(same).nth(w.below?)
+    }
+
+    /// What Kira's trigger `item` is about: its entry now, if it's still there. `None`: it's not hers.
+    pub(super) fn w4cb40_numbered(&self, item: &StackItem) -> Option<Option<usize>> {
+        if !is_numbered(item, None) {
+            return None;
+        }
+        let k = item.division[0] as usize | (item.division[1] as usize) << 8;
+        (k < self.w4cb40.wards.len()).then(|| self.w4cb40_ward_entry(k))
     }
 
     /// The ward trigger that's resolving is against `x`: who pays, the controller of the entry it's
