@@ -505,6 +505,7 @@ impl Game {
             || (o.defense > 0 && self.types_of(id).battle)
             || self.lppd_toughness_counters(id) != 0
             || self.vows.iter().any(|v| v.0 == id && v.1 == o.zcc)
+            || self.w4rs2_has_moved_mark(id) // game/w4c_restrict2.rs
     }
 
     /// Whether `a` and `b` have a creature type in common now (CR 205.3m), with what statics,

@@ -1373,6 +1373,89 @@ fn rikku_resourceful_guardian() {
     assert_eq!((g.obj(v[1]).counters, g.obj(v[1]).stun), (0, 1));
 }
 
+/// The kinds `W4cRestrictAsk::CounterToMove` adds to the counters every lane knows.
+const VOW: u8 = 24;
+const DUTY: u8 = 25;
+
+#[test]
+fn rikku_moves_a_vow_counter_and_the_vow_ends() {
+    let rikku = "Rikku, Resourceful Guardian";
+    for n in [2, 4] {
+        let q = n / 2;
+        let (mut g, v) = table(n, &[(0, rikku), (0, BEAR), (q, BEAR), (q, rikku)]);
+        g.vows.push((v[2], g.obj(v[2]).zcc, 0)); // seat 0's Promise of Loyalty
+        g.objects[v[2].0 as usize].counters = 1;
+        assert!(g.vowed_against(v[2], 0));
+        act(&mut g, Action::Activate(v[0], 0));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            if g.pending == Pending::Decide(0) {
+                asked += 1;
+                assert_eq!(g.legal_actions(), [Action::Mode(0), Action::Mode(VOW)]);
+                return Action::Mode(VOW);
+            }
+            pick(vec![obj(v[2]), obj(v[1])])(g)
+        });
+        assert_eq!((asked, g.obj(v[2]).counters, g.obj(v[1]).counters), (1, 1, 0));
+        // "Those creatures ... for as long as it has a vow counter": the Bear that lost it is free,
+        // and the one that got it was never one of them.
+        assert!((0..n).all(|p| !g.vowed_against(v[2], p) && !g.vowed_against(v[1], p)));
+        // Seat 0 put a counter on its Bear: no opponent can block it.
+        let hit = |c| if n == 2 { Action::Attack(c) } else { at(c, q) };
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[hit(v[1])]);
+        never_blocks(&mut g, v[2], v[1]);
+        // The moved counter is still one: seat q takes it back, with nothing to choose, and it binds
+        // nobody.
+        turn_of(&mut g, 3 + q as u32, q);
+        act(&mut g, Action::Activate(v[3], 0));
+        run(&mut g, |g| {
+            assert!(!matches!(g.pending, Pending::Decide(_)), "one kind only");
+            pick(vec![obj(v[1]), obj(v[2])])(g)
+        });
+        assert!((0..n).all(|p| !g.vowed_against(v[2], p)));
+        let l = attacks_on(&mut g, 3 + q as u32, q);
+        assert!(can(&l, v[2]) && (n == 2 || whom(&l, v[2]).contains(&0)));
+    }
+}
+
+#[test]
+fn rikku_moves_a_duty_counter_and_the_duty_ends() {
+    for (n, moves) in [(2, false), (2, true), (4, false), (4, true)] {
+        let q = n / 2;
+        let (mut g, v) = table(n, &[(0, "Rikku, Resourceful Guardian"), (0, BEAR)]);
+        let theirs = graveyard(&mut g, q, BEAR);
+        cast_new(&mut g, "Immortal Obligation", pick(vec![obj(theirs)]));
+        assert_eq!(
+            (g.obj(theirs).zone, g.obj(theirs).controller),
+            (Zone::Battlefield, q)
+        );
+        g.objects[theirs.0 as usize].counters = 1;
+        if moves {
+            act(&mut g, Action::Activate(v[0], 0));
+            let mut asked = 0;
+            run(&mut g, |g| {
+                if g.pending == Pending::Decide(0) {
+                    asked += 1;
+                    assert_eq!(g.legal_actions(), [Action::Mode(0), Action::Mode(DUTY)]);
+                    return Action::Mode(DUTY);
+                }
+                pick(vec![obj(theirs), obj(v[1])])(g)
+            });
+            assert_eq!(asked, 1);
+        }
+        // With its duty counter it can't attack seat 0; without it, it can.
+        let l = attacks_on(&mut g, 3 + q as u32, q);
+        let at_you = if n == 2 {
+            can(&l, theirs)
+        } else {
+            whom(&l, theirs).contains(&0)
+        };
+        assert_eq!(at_you, moves, "{n} seats");
+        assert!(l.contains(&Action::FinishAttacks) || !moves); // goaded only with the counter
+    }
+}
+
 #[test]
 fn council_of_reeds() {
     // Seat 2's two Kardurs aren't seat 0's creatures: one goes.

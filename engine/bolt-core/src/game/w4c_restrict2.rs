@@ -16,6 +16,11 @@ use super::*;
 use crate::effect::{LpHEffect, W3cHEffect};
 use crate::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 
+/// Kinds of counters for "move a counter", by numbers `Game::w3ch_counters` doesn't use: a vow counter
+/// (Promise of Loyalty) and a duty counter (Immortal Obligation).
+const VOW: u8 = 24;
+const DUTY: u8 = 25;
+
 /// The lane's effects ([`W4cRestrictEffect::Two`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cRestrict2Effect {
@@ -31,7 +36,10 @@ pub enum W4cRestrict2Effect {
     PumpSourcePerAttacker,
     /// "Monstrosity N" (CR 701.37), as `LpHEffect::MonstrosityX` with X = N.
     Monstrosity(u8),
-    /// "Move a counter from [slot] onto [slot]" (CR 122.5): you choose which kind.
+    /// "Move a counter from [slot] onto [slot]" (CR 122.5): you choose which kind, vow and duty
+    /// counters included. KNOWN GAP: a card's own named counters (`Object::kind_counters`: charge,
+    /// level, age, ...) are kept without their name, so one that moves counts as whatever the
+    /// receiving card calls its own.
     MoveCounter { from: u8, to: u8 },
     /// The trigger's creature's controller loses this much life.
     EventControllerLoses(i32),
@@ -201,10 +209,58 @@ impl Game {
             .into_iter()
             .map(|e| e.0)
             .filter(|&k| k != 1 || !self.cant_pay_minus_counters_on(b))
+            .chain([VOW, DUTY].into_iter().filter(|&k| self.w4rs2_marks(a, k) > 0))
             .collect()
     }
 
+    /// How many vow or duty counters `id` has: one for each restriction made with one, and those moved
+    /// on or off since (`W4cRestrictState::marks`).
+    fn w4rs2_marks(&self, id: ObjId, k: u8) -> i32 {
+        let at = (id, self.obj(id).zcc);
+        let made = if k == VOW { &self.vows } else { &self.lpo.duty };
+        let made = made.iter().filter(|e| (e.0, e.1) == at).count() as i32;
+        let moved = self
+            .w4rs
+            .marks
+            .iter()
+            .filter(|m| (m.0, m.1, m.2) == (at.0, at.1, k));
+        made + moved.map(|m| m.3).sum::<i32>()
+    }
+
+    /// `id` has a vow or duty counter that moved there.
+    pub(in crate::game) fn w4rs2_has_moved_mark(&self, id: ObjId) -> bool {
+        !self.w4rs.marks.is_empty() && [VOW, DUTY].into_iter().any(|k| self.w4rs2_marks(id, k) > 0)
+    }
+
+    /// Moves a vow or duty counter. What it restricts is the creature the spell chose, "for as long as
+    /// it has" the counter: with its last one gone that's over for good (CR 611.2b), and the creature
+    /// that gets the counter isn't restricted.
+    fn w4rs2_move_mark(&mut self, p: PlayerId, a: ObjId, b: ObjId, k: u8) {
+        let (za, zb) = (self.obj(a).zcc, self.obj(b).zcc);
+        let put = self
+            .vorinclex_scale(p, 1)
+            .saturating_mul(self.doubling(self.obj(b).controller));
+        self.w4rs.marks.push((a, za, k, -1));
+        if self.w4rs2_marks(a, k) <= 0 {
+            let made = if k == VOW {
+                &mut self.vows
+            } else {
+                &mut self.lpo.duty
+            };
+            made.retain(|e| (e.0, e.1) != (a, za));
+            self.w4rs.marks.retain(|m| (m.0, m.1, m.2) != (a, za, k));
+        }
+        if put > 0 {
+            self.w4rs.marks.push((b, zb, k, put));
+            self.counters_placed(p, put);
+            self.counter_put_on(b);
+        }
+    }
+
     fn w4rs2_move_counter(&mut self, p: PlayerId, a: ObjId, b: ObjId, k: u8) {
+        if k == VOW || k == DUTY {
+            return self.w4rs2_move_mark(p, a, b, k);
+        }
         if self.w3ch_remove(a, k, 1) > 0 {
             self.w3ch_put(p, b, k, 1);
         }

@@ -311,7 +311,8 @@ pub enum W4cRestrictAsk {
     /// CR 510.1d: the source blocks several creatures. `Amount(n)`: n of its combat damage goes to
     /// the attacker [`Game::w4rs_damage_to`] names; the last one gets the rest.
     BlockerDamage,
-    /// `Mode(kind)`: the kind of counter (`Game::w3ch_counters`' number) that moves off `source`.
+    /// `Mode(kind)`: the kind of counter (`Game::w3ch_counters`' number; 24 a vow and 25 a duty
+    /// counter) that moves off `source`.
     CounterToMove,
 }
 
@@ -373,6 +374,8 @@ pub struct W4cRestrictState {
     pairs: Vec<(ObjId, u32, ObjId, u32, u32)>,
     /// Whose counter moves from where to where, while its kind is asked.
     moving: Option<(PlayerId, ObjId, ObjId)>,
+    /// Vow and duty counters moved onto (or, negative, off) a permanent: (it, its zcc, kind, how many).
+    marks: Vec<(ObjId, u32, u8, i32)>,
 }
 
 /// One way for a creature to attack.
@@ -560,6 +563,7 @@ impl Game {
             || self.lpo.duty.iter().any(|&(c, z, _)| c == id && z == o.zcc)
             || o.corpse_counter
             || o.lore > 0
+            || self.w4rs2_has_moved_mark(id)
     }
 
     /// Whether some rule in force that `want` picks (giving whom it's about) is about `id`.
