@@ -455,6 +455,65 @@ fn two_target_cards_return_together() {
     }
 }
 
+/// Moment of Reckoning's mode with no destroys and this many returns.
+fn reckoning_returns(returns: u8) -> u8 {
+    // A mode for each number of destroys, from the total down, for the totals 4, 3, 2, 1 and 0.
+    (returns..=4).map(|total| total + 1).sum::<u8>() - 1
+}
+
+#[test]
+fn a_mode_chosen_twice_returns_one_card_after_the_other() {
+    // CR 700.2d: as if that mode appeared that many times in sequence. So the first card back is
+    // there as the second enters, and the second isn't as the first does.
+    for n in [2, 4] {
+        for (order, gained) in [
+            (["Soul Warden", "Grizzly Bears"], 1),
+            (["Grizzly Bears", "Soul Warden"], 0),
+            (["Soul Warden", "Essence Warden"], 1),
+        ] {
+            let mut g = game_n(n);
+            supported("Moment of Reckoning");
+            let cards = yard(&mut g, 0, &order);
+            let spell = hand(&mut g, 0, "Moment of Reckoning");
+            let c = change(&mut g, |g| {
+                act(g, Action::CastModal(spell, reckoning_returns(2)));
+                run(g, take(&cards));
+            });
+            all_there(&g, &cards);
+            assert_eq!(c, only(&g, 0, gained), "{order:?} at {n} seats");
+        }
+    }
+}
+
+#[test]
+fn geths_summons_returns_your_card_first_and_then_the_opponents_together() {
+    // Two instructions, followed in the order written (CR 608.2c); the second is one event.
+    for n in [2, 4] {
+        for (mine, theirs, gained) in [
+            ("Soul Warden", "Grizzly Bears", 1),
+            ("Grizzly Bears", "Soul Warden", 0),
+        ] {
+            let mut g = game_n(n);
+            g.players[n - 1].poison = 3;
+            let cards = [graveyard(&mut g, 0, mine), graveyard(&mut g, n - 1, theirs)];
+            let c = change(&mut g, |g| cast(g, "Geth's Summons", take(&cards)));
+            all_there(&g, &cards);
+            assert_eq!(c, only(&g, 0, gained), "{mine}, then {theirs} at {n} seats");
+        }
+    }
+    for order in orders(&["Soul Warden", "Grizzly Bears"]) {
+        let mut g = game_n(4);
+        let mut cards = vec![graveyard(&mut g, 0, "Savannah Lions")];
+        for (q, name) in [1, 2].into_iter().zip(&order) {
+            g.players[q].poison = 3;
+            cards.push(graveyard(&mut g, q, name));
+        }
+        let c = change(&mut g, |g| cast(g, "Geth's Summons", take(&cards)));
+        all_there(&g, &cards);
+        assert_eq!(c, only(&g, 0, 1), "{order:?}: each other, not the Lions");
+    }
+}
+
 #[test]
 fn two_exiled_and_returned_are_gone_and_come_back_together() {
     for n in [2, 4] {
