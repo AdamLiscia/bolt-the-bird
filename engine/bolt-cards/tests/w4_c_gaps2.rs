@@ -992,9 +992,13 @@ fn small_creatures_cannot_block_ravenous_slime() {
             act(&mut g, Action::PassPriority);
         }
         assert_eq!(g.pending, Pending::DeclareBlockers(q), "{n} seats");
+        let blocks = |blocker| Action::Block {
+            blocker,
+            attacker: slime,
+        };
         let l = g.legal_actions();
-        assert!(l.contains(&Action::Block(angel, slime)), "{n} seats: {l:?}");
-        assert!(!l.contains(&Action::Block(bears, slime)), "{n} seats");
+        assert!(l.contains(&blocks(angel)), "{n} seats: {l:?}");
+        assert!(!l.contains(&blocks(bears)), "{n} seats");
     }
 }
 
