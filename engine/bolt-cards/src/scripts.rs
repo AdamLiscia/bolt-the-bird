@@ -2106,6 +2106,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Cards push 4, core lane gaps1.
     "wall_0_3_defender_reach",           // Invisible Woman
     "elemental_x_blue_red_flying_haste", // Rootha, Mastering the Moment
+    // Cards push 4, core lane trek3.
+    "gingerbrute", // Ginger, Queen of Sweets
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4591,6 +4593,33 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.gr_pd.pt_card_types_in_graveyards = true;
             Some(d)
         }
+        // Ginger, Queen of Sweets: "a Gingerbrute token. (It's a {1} 1/1 Food Golem artifact creature with
+        // haste, "{1}: This token can't be blocked this turn except by creatures with haste," and "{2}, {T},
+        // Sacrifice this token: You gain 3 life.")"
+        "gingerbrute" => {
+            use bolt_core::{
+                W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictOn, W4cRestrictRule, W4cRestrictUntil,
+                W4cRestrictWho,
+            };
+            let mut d = CardDef::creature("Gingerbrute", "{1}", 1, 1, Keywords::HASTE);
+            d.token = true;
+            d.types.artifact = true;
+            d.subtypes = vec!["Food".to_string(), "Golem".to_string()];
+            d.colors = [false; 5];
+            let slip = Effect::LaneW4cRestrict(W4cRestrictEffect::Rule {
+                rule: W4cRestrictRule::CantBeBlockedBy(
+                    W4cRestrictWho::THIS,
+                    W4cRestrictBlockers::Without(Keywords::HASTE),
+                ),
+                on: W4cRestrictOn::Source,
+                until: W4cRestrictUntil::EndOfTurn,
+            });
+            activated(&mut d, "{1}", false, vec![], vec![slip]);
+            let gain = Effect::GainLife { who: Who::You, n: 3 };
+            let n = activated(&mut d, "{2}", true, vec![], vec![gain]);
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
         // Vraska the Unseen: '1/1 black Assassin creature tokens with "Whenever this token deals combat
         // damage to a player, that player loses the game."'
         "assassin_1_1_black_lose" => {
@@ -5387,6 +5416,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_trek::script(name))
         .or_else(|| w4_c_trek2::script(name))
+        .or_else(|| w4_c_trek3::script(name))
         .or_else(|| w4_c_mass::script(name))
         .or_else(|| w4_c_batch::script(name))
 }
@@ -5868,6 +5898,8 @@ mod w4_c_trek;
 pub use w4_c_trek::W4_C_TREK_SCRIPTED;
 mod w4_c_trek2;
 pub use w4_c_trek2::W4_C_TREK2_SCRIPTED;
+mod w4_c_trek3;
+pub use w4_c_trek3::W4_C_TREK3_SCRIPTED;
 mod w4_c_mass;
 pub use w4_c_mass::W4_C_MASS_SCRIPTED;
 mod w4_c_batch;
@@ -9769,6 +9801,7 @@ mod one_script_per_card {
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_trek", W4_C_TREK_SCRIPTED),
             ("w4_c_trek2", W4_C_TREK2_SCRIPTED),
+            ("w4_c_trek3", W4_C_TREK3_SCRIPTED),
             ("w4_c_mass", W4_C_MASS_SCRIPTED),
             ("w4_c_batch", W4_C_BATCH_SCRIPTED),
         ]

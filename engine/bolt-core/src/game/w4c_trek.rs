@@ -115,6 +115,10 @@ pub enum W4cTrekEffect {
     ProtectLockAndPhaseOut { slot: u8 },
     /// "Exile that token at end of combat": the tokens just created.
     ExileCreatedAtEndOfCombat,
+    /// "Each opponent reveals cards from the top of their library until they reveal a creature card.
+    /// Assimilate one of the creature cards revealed this way. Then each opponent puts the other
+    /// cards they revealed this way on the bottom of their library in a random order."
+    OpponentsRevealAssimilateOne,
 }
 
 /// The questions the lane asks (`LpPbWhy::W4cTrekPick`).
@@ -144,6 +148,8 @@ pub enum W4cTrekAsk {
     Fight,
     /// `ChoosePlayer(opponent)`: who gains control of `source`.
     WhoGains,
+    /// `Pick(card)`: assimilate this creature card, one of those the opponents revealed.
+    AssimilateRevealed,
 }
 
 /// What an answer is for.
@@ -184,6 +190,10 @@ enum W4cTrekOp {
     WhoGains {
         left: Vec<ObjId>,
         given: Vec<(ObjId, PlayerId)>,
+    },
+    AssimilateRevealed {
+        revealed: Vec<(PlayerId, Vec<ObjId>)>,
+        creatures: Vec<ObjId>,
     },
 }
 
@@ -277,6 +287,7 @@ impl Game {
                 source = left.first().copied().unwrap_or(src);
                 W4cTrekAsk::WhoGains
             }
+            W4cTrekOp::AssimilateRevealed { .. } => W4cTrekAsk::AssimilateRevealed,
         };
         self.w4ctrek.pick = Some(W4cTrekPick { op, src, player });
         self.ask(
@@ -333,6 +344,9 @@ impl Game {
             W4cTrekOp::WhoGains { given, .. } => {
                 let open = self.w4c_trek_ungiven(k.player, given);
                 open.into_iter().map(Action::ChoosePlayer).collect()
+            }
+            W4cTrekOp::AssimilateRevealed { creatures, .. } => {
+                creatures.iter().copied().map(Action::Pick).collect()
             }
         }
     }
@@ -439,6 +453,9 @@ impl Game {
                     given.push((left.remove(0), q));
                 }
                 self.w4c_trek_give(src, p, left, given);
+            }
+            (W4cTrekOp::AssimilateRevealed { revealed, .. }, Action::Pick(c)) => {
+                self.w4c_trek_assimilate_one(p, revealed, Some(c));
             }
             _ => {} // `No`: nothing, or no more
         }
@@ -732,6 +749,44 @@ impl Game {
                     self.obj_mut(id).exile_end_combat = true;
                 }
             }
+            W4cTrekEffect::OpponentsRevealAssimilateOne => {
+                let opponents: Vec<PlayerId> = self.opponents(p).collect();
+                let mut revealed = Vec::new();
+                let mut creatures = Vec::new();
+                for q in opponents {
+                    let mut cards = Vec::new();
+                    for c in top_down(&self.players[q].library) {
+                        cards.push(c);
+                        if self.def_of(c).types.creature {
+                            creatures.push(c);
+                            break;
+                        }
+                    }
+                    revealed.push((q, cards));
+                }
+                match creatures[..] {
+                    [] => self.w4c_trek_assimilate_one(p, revealed, None),
+                    [c] => self.w4c_trek_assimilate_one(p, revealed, Some(c)),
+                    _ => self.w4c_trek_ask(src, p, W4cTrekOp::AssimilateRevealed { revealed, creatures }),
+                }
+            }
+        }
+    }
+
+    /// Gift of Perfection: `p` assimilates `one`, then each opponent puts the other cards they
+    /// revealed on the bottom of their library in a random order.
+    fn w4c_trek_assimilate_one(
+        &mut self,
+        p: PlayerId,
+        revealed: Vec<(PlayerId, Vec<ObjId>)>,
+        one: Option<ObjId>,
+    ) {
+        if let Some(c) = one {
+            self.w4c_gaps1_assimilate(p, c);
+        }
+        for (q, mut cards) in revealed {
+            cards.retain(|&c| Some(c) != one);
+            self.put_among_rest(q, cards, false);
         }
     }
 

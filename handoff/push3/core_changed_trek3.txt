@@ -1,0 +1,15 @@
+Core lane trek3, on lane trek's list (needs core-w4-trek2 and core-w4-gaps1).
+
+New cards: Gift of Perfection; U.S.S. Stargazer, Here and There; Ginger, Queen of Sweets.
+New token: gingerbrute (last in GROWN_TOKENS and CMD_oracle_ext.json).
+
+game/w4c_trek.rs (lane trek's own file):
+- W4cTrekEffect::OpponentsRevealAssimilateOne, W4cTrekAsk::AssimilateRevealed (`Pick(card)`), its W4cTrekOp,
+  and the match arms for them. New fn w4c_trek_assimilate_one, which calls w4c_gaps1_assimilate.
+No other engine file changes.
+
+Label for the question: AssimilateRevealed, "Assimilate [card]".
+
+Limits:
+- Stargazer's token can be sent at a player, not at a planeswalker or battle (as lane C's tokens).
+- Stargazer's attack trigger isn't tied to six counters: something else that makes it a creature lets it work.
