@@ -97,8 +97,8 @@ pub struct W4cMutateDefs {
     merged: Vec<W4cMutateDef>,
 }
 
-/// Trigger numbers from here on are abilities in `W4cMutateState::kept`, not a definition's.
-pub(super) const W4C_MUTATE_KEPT: usize = 1 << 20;
+/// These trigger numbers are abilities in `W4cMutateState::kept`, not a definition's. Higher ones belong to other modules.
+pub(super) const W4C_MUTATE_KEPT: std::ops::Range<usize> = 1 << 20..1 << 24;
 
 /// One merged definition.
 #[derive(Clone, Debug)]
@@ -478,7 +478,7 @@ impl Game {
 
     /// The ability a delayed trigger of a merged permanent that has left kept (`W4C_MUTATE_KEPT`).
     pub(super) fn w4cmut_kept(&self, n: usize) -> &Ability {
-        &self.w4cmut.kept[n - W4C_MUTATE_KEPT]
+        &self.w4cmut.kept[n - W4C_MUTATE_KEPT.start]
     }
 
     // ---- Casting -----------------------------------------------------------------------------
@@ -846,7 +846,7 @@ impl Game {
             if source == id && was.get(*n) != now.get(*n) {
                 if let Some(t) = was.get(*n) {
                     kept.push(t.ability.clone());
-                    *n = W4C_MUTATE_KEPT + kept.len() - 1;
+                    *n = W4C_MUTATE_KEPT.start + kept.len() - 1;
                 }
             }
         };

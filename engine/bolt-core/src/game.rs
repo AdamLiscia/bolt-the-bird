@@ -11061,7 +11061,7 @@ impl Game {
                 if let Some(e) = copied {
                     return mode_of(&e.3, item.mode);
                 }
-                if n >= w4c_mutate::W4C_MUTATE_KEPT {
+                if w4c_mutate::W4C_MUTATE_KEPT.contains(&n) {
                     return mode_of(self.w4cmut_kept(n), item.mode); // game/w4c_mutate.rs
                 }
                 let printed = &self.defs[self.obj(item.source).def];
@@ -20798,7 +20798,7 @@ impl Game {
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
                 let cond = match t.kind {
-                    StackKind::Trigger(n) if n >= w4c_mutate::W4C_MUTATE_KEPT => None, // delayed
+                    StackKind::Trigger(n) if n >= w4c_mutate::W4C_MUTATE_KEPT.start => None, // delayed, or a lane's own
                     StackKind::Trigger(n) => self.def_of(t.source).triggers[n].ability.condition.clone(),
                     _ => None,
                 };
