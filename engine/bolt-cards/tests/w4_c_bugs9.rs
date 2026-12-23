@@ -107,7 +107,7 @@ fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
         || !g.triggered.is_empty()
         || matches!(
             g.pending,
-            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) | Pending::FreeCast(_)
         )
     {
         guard += 1;
