@@ -322,6 +322,8 @@ fn every_lane_w4_c_cond_card_is_supported() {
     // could activate a mana ability, you may pay 1 life. If you do, add {C}", until end of turn.
     // Ian the Reckless: [needs:other] whether he was modified as he last existed, when his Equipment
     // left in the same event (lane p1's memory of the battlefield).
+    // Akoum Hellkite: [needs:other] whether the land was a Mountain as it last existed, when what made
+    // it one (Blood Moon) left in the same event (lane p1's memory).
     for name in W4_C_COND_SCRIPTED {
         supported(name);
     }
@@ -759,34 +761,6 @@ fn descend_upon_the_sinful_counts_after_exiling() {
         assert_eq!(zone(&g, bear) == Zone::Exile, fourth == Zone::Battlefield);
         // It's still on the stack itself: no sorcery in the graveyard yet.
         assert_eq!(tokens(&g, 0, "Angel").len(), angels);
-    }
-}
-
-#[test]
-fn akoum_hellkite_hits_seat_2_harder_for_a_mountain_four_seats() {
-    for (land, damage) in [("Mountain", 2), ("Taiga", 2), ("Plains", 1)] {
-        let mut g = game_n(4);
-        put(&mut g, 0, "Akoum Hellkite");
-        let l = hand(&mut g, 0, land);
-        act(&mut g, Action::PlayLand(l));
-        run(&mut g, pick(vec![Target::Player(2)]));
-        assert_eq!(life(&g), [40, 40, 40 - damage, 40], "{land}");
-    }
-}
-
-#[test]
-fn akoum_hellkite_remembers_a_land_that_left() {
-    for (land, damage) in [("Mountain", 2), ("Plains", 1)] {
-        let mut g = game2();
-        put(&mut g, 0, "Akoum Hellkite");
-        let l = hand(&mut g, 0, land);
-        act(&mut g, Action::PlayLand(l));
-        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
-        act(&mut g, at_player(1));
-        let b = hand(&mut g, 0, "Beast Within");
-        cast_with(&mut g, b, pick(vec![Target::Object(l)]));
-        assert_eq!(zone(&g, l), Zone::Graveyard);
-        assert_eq!(life(&g), [40, 40 - damage], "{land}, as it last existed");
     }
 }
 

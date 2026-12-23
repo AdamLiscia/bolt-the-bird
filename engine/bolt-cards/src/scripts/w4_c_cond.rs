@@ -288,15 +288,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["Exile all creatures.", "Delirium — Create a 4/4 white Angel creature token with flying if there are four or more card types among cards in your graveyard."],
             |d, t| spell(d, vec![], vec![Effect::ExileAllOfType(1), branch(DELIRIUM, vec![token(t.angel_4)], vec![])]),
         ),
-        "Akoum Hellkite" => s(
-            &["Landfall — Whenever a land you control enters, this creature deals 1 damage to any target. If that land is a Mountain, this creature deals 2 damage instead."],
-            |d, _| {
-                d.mana_ext.w4c_cond.card = true;
-                let hit = |n| vec![damage(n, Recipient::Target(0))];
-                let hit = branch(If::ThatLandIs("Mountain"), hit(2), hit(1));
-                on(d, When::LpALandYouControlEnters, vec![Filter::ANY], vec![hit]);
-            },
-        ),
         "Poison the Cup" => s(
             &["Destroy target creature. If this spell was foretold, scry 2.", "Foretell {1}{B}"],
             |d, _| {
@@ -390,7 +381,6 @@ pub const W4_C_COND_SCRIPTED: &[&str] = &[
     "Oathsworn Vampire",
     "Soaring Thought-Thief",
     "Descend upon the Sinful",
-    "Akoum Hellkite",
     "Poison the Cup",
     "Haunting Voyage",
     "Majestic Myriarch",
