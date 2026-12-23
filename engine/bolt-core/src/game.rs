@@ -29407,6 +29407,7 @@ impl Game {
                     }
                 }
             }
+            Effect::SelfEntersWithCounters { n } => self.enter_add_counters(src, n),
             Effect::CountersSelf { n } => {
                 self.add_counters(src, n);
             }

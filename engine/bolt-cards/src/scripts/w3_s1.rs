@@ -348,7 +348,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Gallia, Tragic Host" => s(
             &["{4}{B}, Exile another creature card from your graveyard: Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her."],
             |d, _| {
-                let n = activated(d, "{4}{B}", false, vec![], vec![Effect::ReturnSelfTapped, Effect::CountersSelf { n: 1 }]);
+                let n = activated(d, "{4}{B}", false, vec![], vec![Effect::ReturnSelfTapped, Effect::SelfEntersWithCounters { n: 1 }]);
                 d.activated[n].from_graveyard = true;
                 d.activated[n].exile_creature_card = true;
             },

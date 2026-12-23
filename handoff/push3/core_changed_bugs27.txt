@@ -21,3 +21,6 @@ Biogenic Upgrade	bugs27 d: stun counters are not doubled
 Bright-Palm, Soul Awakener	bugs27 d: stun counters are not doubled
 Sazh Katzroy	bugs27 d: stun counters are not doubled
 Solidarity of Heroes	bugs27 d: stun counters are not doubled
+
+# Gallia's counter is part of entering, one event with another card's.
+Gallia, Tragic Host	bugs27: her counter is one she enters with

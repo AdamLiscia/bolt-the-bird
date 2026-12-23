@@ -704,6 +704,11 @@ pub enum Effect {
     CountersSelf {
         n: i32,
     },
+    /// The source, which this ability just returned to the battlefield, entered "with" `n` +1/+1
+    /// counters: part of its entering (game/w4c_scales.rs), not put on it later.
+    SelfEntersWithCounters {
+        n: i32,
+    },
     /// Creatures `who` controls get +P/+T until end of turn.
     PumpAll {
         who: Who,
