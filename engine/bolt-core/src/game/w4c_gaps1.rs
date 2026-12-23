@@ -172,6 +172,8 @@ pub struct W4cGaps1State {
     borgs: Vec<(ObjId, u32)>,
     /// The card entering assimilated right now.
     assimilating: Option<ObjId>,
+    /// The card entering right now with a finality counter and this base power and toughness.
+    returning: Option<(ObjId, i32, i32)>,
     /// Commander Spock's revealed card, with its zone-change count.
     revealed: Option<(ObjId, u32)>,
     /// The ability whose cast window is open, and the greatest mana value it allows.
@@ -228,6 +230,11 @@ impl Game {
     /// `id` enters, before anything looks at it: an assimilated card is a Borg artifact creature
     /// from the start, with its counter.
     pub(super) fn w4c_gaps1_entering(&mut self, id: ObjId, to: Zone) {
+        if let Some((_, power, toughness)) = self.w4c_gaps1.returning.take_if(|e| e.0 == id) {
+            if to == Zone::Battlefield {
+                self.w4c_gaps1_enters_returned(id, (power, toughness));
+            }
+        }
         if self.w4c_gaps1.assimilating != Some(id) {
             return;
         }
@@ -247,6 +254,24 @@ impl Game {
             },
         );
         self.enter_add_counters(id, 1);
+    }
+
+    /// Admiral Brass's card enters: "with a finality counter on it", and "it has base power and toughness
+    /// 4/4" from the start (CR 611.2e).
+    fn w4c_gaps1_enters_returned(&mut self, id: ObjId, base_pt: (i32, i32)) {
+        self.add_type_change(
+            id,
+            TypeChange {
+                turn: u32::MAX,
+                base_pt: Some(base_pt),
+                ..TypeChange::default()
+            },
+        );
+        if !self.cant_have_counters(id) {
+            self.obj_mut(id).finality = true;
+            self.counters_placed(self.obj(id).controller, 1);
+            self.counter_put_on(id);
+        }
     }
 
     /// `id` entered the battlefield.
@@ -643,22 +668,12 @@ impl Game {
                 if self.obj(c).zone != Zone::Graveyard {
                     return;
                 }
+                self.w4c_gaps1.returning = Some((c, power, toughness));
                 self.move_to_under(c, p);
+                self.w4c_gaps1.returning = None;
                 if self.obj(c).zone != Zone::Battlefield {
                     return;
                 }
-                if !self.cant_have_counters(c) {
-                    self.obj_mut(c).finality = true;
-                    self.counters_placed(p, 1);
-                }
-                self.add_type_change(
-                    c,
-                    TypeChange {
-                        turn: u32::MAX,
-                        base_pt: Some((power, toughness)),
-                        ..TypeChange::default()
-                    },
-                );
                 let zcc = self.obj(c).zcc;
                 self.until_eot.push(Modifier {
                     obj: c,
