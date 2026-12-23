@@ -102724,7 +102724,15 @@
   "layout": "flip",
   "loyalty": null,
   "produced_mana": null,
-  "collector_number": "134"
+  "collector_number": "134",
+  "flip": {
+   "name": "Dokai, Weaver of Life",
+   "mana_cost": "",
+   "type_line": "Legendary Creature \u2014 Human Monk",
+   "oracle_text": "{4}{G}{G}, {T}: Create an X/X green Elemental creature token, where X is the number of lands you control.",
+   "power": "3",
+   "toughness": "3"
+  }
  },
  {
   "name": "Fool's Demise",

@@ -635,3 +635,86 @@ fn a_double_faced_card_still_transforms_beside_it() {
     assert!(g.types_of(liliana).planeswalker);
     assert!(is_nighteyes(&g, rat));
 }
+
+// ---------------------------------------------------------------- Budoka Gardener
+
+const BUDOKA: &str = "Budoka Gardener // Dokai, Weaver of Life";
+
+/// Four seats with `k` of each basic land per player, and seat 0's Budoka Gardener.
+fn gardener(k: usize) -> (Game, ObjId) {
+    let mut g = four(k);
+    let monk = put(&mut g, 0, BUDOKA);
+    (g, monk)
+}
+
+fn is_dokai(g: &Game, id: ObjId) -> bool {
+    let up = g.def_of(id).name == "Dokai, Weaver of Life";
+    assert_eq!(g.types_of(id).legendary, up);
+    assert_eq!(pt(g, id), if up { (3, 3) } else { (2, 1) });
+    assert!(g.has_subtype(id, "Human") && g.has_subtype(id, "Monk"));
+    assert_eq!(g.colors_of(id), [false, false, false, false, true]);
+    up
+}
+
+#[test]
+fn budoka_gardener_puts_a_land_and_flips_at_ten() {
+    supported(BUDOKA);
+    // Nine lands and one from hand: the tenth is counted.
+    let (mut g, monk) = gardener(1);
+    for _ in 0..4 {
+        put(&mut g, 0, "Forest");
+    }
+    let forest = hand(&mut g, 0, "Forest");
+    let shock = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Activate(monk, 0));
+    advance(&mut g, |g| g.decision.is_some());
+    let mut h = g.clone();
+    assert!(can(&g, Action::Pick(forest)) && !can(&g, Action::Pick(shock)));
+    act(&mut g, Action::Pick(forest));
+    settle(&mut g);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert!(!g.obj(forest).tapped);
+    assert!(is_dokai(&g, monk));
+    assert!(g.obj(monk).tapped, "it stays tapped");
+    ok(&g);
+    // "You may": with nine lands it doesn't flip.
+    act(&mut h, Action::No);
+    settle(&mut h);
+    assert_eq!(h.obj(forest).zone, Zone::Hand);
+    assert!(!is_dokai(&h, monk));
+}
+
+#[test]
+fn budoka_gardener_flips_without_a_land_to_put() {
+    // Ten lands already and no land in hand; the other players' lands never count.
+    for (k, up) in [(2, true), (1, false)] {
+        let (mut g, monk) = gardener(k);
+        act(&mut g, Action::Activate(monk, 0));
+        settle(&mut g);
+        assert_eq!(is_dokai(&g, monk), up, "{} lands", 5 * k);
+    }
+}
+
+#[test]
+fn dokai_makes_an_elemental_as_big_as_your_lands() {
+    let (mut g, monk) = gardener(3);
+    act(&mut g, Action::Activate(monk, 0));
+    settle(&mut g);
+    assert!(is_dokai(&g, monk));
+    turn_of(&mut g, 7, 0);
+    act(&mut g, Action::Activate(monk, 0));
+    settle(&mut g);
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count() as i32;
+    let n = lands(&g);
+    assert!(n >= 15);
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 1);
+    assert_eq!(pt(&g, made[0]), (n, n));
+    assert_eq!(g.colors_of(made[0]), [false, false, false, false, true]);
+    assert_eq!(g.keywords(made[0]), Keywords::NONE);
+    // X was counted as it was created.
+    put(&mut g, 0, "Forest");
+    assert_eq!(lands(&g), n + 1);
+    assert_eq!(pt(&g, made[0]), (n, n));
+    ok(&g);
+}

@@ -19,6 +19,8 @@ pub enum W4cFlipEffect {
     /// After the card in this slot was exiled from a graveyard: if no cards are in that graveyard, flip
     /// the source.
     FlipIfGraveyardEmpty(u8),
+    /// If you control this many lands or more, flip the source.
+    FlipIfLandsAtLeast(u8),
 }
 
 /// Added to the number of an ability on the stack once its source has flipped.
@@ -33,6 +35,15 @@ impl Game {
                 };
                 let owner = self.obj(card).owner; // a card is only ever in its owner's graveyard
                 if self.players[owner].graveyard.is_empty() && self.still_same_source(item) {
+                    self.w4c_flip(item.source);
+                }
+            }
+            W4cFlipEffect::FlipIfLandsAtLeast(n) => {
+                let lands = self
+                    .permanents(item.controller)
+                    .filter(|&x| self.types_of(x).land)
+                    .count();
+                if lands >= n as usize && self.still_same_source(item) {
                     self.w4c_flip(item.source);
                 }
             }
