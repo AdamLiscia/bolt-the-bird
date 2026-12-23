@@ -220,6 +220,11 @@ impl Game {
     /// nothing (the script's two-player effects follow).
     fn mppb_mob_verdict(&mut self, p: PlayerId, src: ObjId) {
         if self.n_players() <= 2 {
+            // Each player has to vote for the other.
+            let q = self.next_seat(p);
+            self.w4cct_voted(p, SecretChoice::Player(q));
+            self.w4cct_voted(q, SecretChoice::Player(p));
+            self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
             return;
         }
         let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
@@ -227,6 +232,7 @@ impl Game {
             if let Some(&voter) = order.get(self.mppb.votes.len()) {
                 self.mppb.votes.push((voter, q));
                 self.mpmd_voted(voter, SecretChoice::Player(q));
+                self.w4cct_voted(voter, SecretChoice::Player(q));
             }
         } else if self.mppb.votes.is_empty() && !self.mpmd_is_open(src) {
             self.mpmd_open(src, order.clone()); // hidden until revealed together (game/mp_md.rs)
@@ -240,6 +246,7 @@ impl Game {
             return;
         }
         self.mpmd_reveal();
+        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
         let votes = std::mem::take(&mut self.mppb.votes);
         // The two-player effects after this one are replaced.
         if let Some(r) = self.resolving.as_mut() {

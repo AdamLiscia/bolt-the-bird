@@ -2490,8 +2490,6 @@ pub enum Decision {
     /// Lane ctype (game/w4c_ctype.rs). Cloud Key, as it enters: `Mode(0)` artifact, `Mode(1)`
     /// creature, `Mode(2)` enchantment, `Mode(3)` instant, `Mode(4)` sorcery.
     W4cCtypeCardType { card: ObjId },
-    /// Petrified Hamlet: `Pick` a card with the land card name to choose (one card per name).
-    W4cCtypeNameLand { source: ObjId, from: Vec<ObjId> },
     /// Split Decision's vote: `Mode(0)` denial, `Mode(1)` duplication.
     W4cCtypeVoteDenialOrDuplication { source: ObjId },
     /// Magister of Worth's vote: `Mode(0)` grace, `Mode(1)` condemnation.
@@ -2505,6 +2503,21 @@ pub enum Decision {
     /// Elrond, a fellowship voter: `Pick` a creature you control; the vote's controller gains
     /// control of it.
     W4cCtypeGiveCreature { from: Vec<ObjId> },
+    /// Sail into the West's vote: `Mode(0)` return, `Mode(1)` embark.
+    W4cCtypeVoteReturnOrEmbark { source: ObjId },
+    /// Fateful Tempest's vote: `Mode(0)` past, `Mode(1)` present.
+    W4cCtypeVotePastOrPresent { source: ObjId },
+    /// Trial of a Time Lord's vote: `Mode(0)` innocent, `Mode(1)` guilty.
+    W4cCtypeVoteInnocentOrGuilty { source: ObjId },
+    /// Vault 11: Voter's Dilemma's secret vote: `Pick` a creature, or `No` for none.
+    W4cCtypeVoteUpToOneCreature { source: ObjId, from: Vec<ObjId> },
+    /// Model of Unity: `Yes` to scry `n`, `No` not to.
+    W4cCtypeMayScry { source: ObjId, n: u8 },
+    /// Sail into the West: `Pick` a card in your graveyard to return to your hand (`left` more at
+    /// most), or `No` to stop.
+    W4cCtypeReturnFromGraveyard { source: ObjId, left: u8 },
+    /// Sail into the West: `Yes` to discard your hand and draw seven cards, `No` not to.
+    W4cCtypeMayDiscardHandDrawSeven { source: ObjId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -6593,6 +6606,7 @@ impl Game {
                         extra: Some(id),
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // granted
                 }
             }
         }
@@ -8157,6 +8171,7 @@ impl Game {
                     kind: StackKind::Trigger(k),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, k); // delayed
             }
         }
         if self.lppb.wedding_seen {
@@ -9103,6 +9118,7 @@ impl Game {
                     amount: czcc as i32,
                     ..Game::casting(source, p)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             if self.types_of(id).creature {
                 let before = self.triggered.len();
@@ -9298,6 +9314,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             // A delayed "when [that creature] is put into your graveyard this turn" (Saffi), once.
@@ -9316,6 +9333,7 @@ impl Game {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, n); // delayed
                 self.fill_triggering(before, id);
             }
             // End-Blaze Epiphany: "When that creature dies this turn", once, with the power it died with.
@@ -9333,6 +9351,7 @@ impl Game {
                     amount: self.obj(id).last_power.max(0),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, n); // delayed
             }
             // "Whenever a creature of the chosen type dies", as it last existed.
             let last = self.obj(id).last_subtypes.clone();
@@ -9489,6 +9508,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             if !self.is_token(id) {
@@ -10014,6 +10034,7 @@ impl Game {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(src, who)
                         });
+                        self.w4cct_apart(src, n); // delayed
                     }
                 }
                 if !self.is_token(id) {
@@ -10208,6 +10229,7 @@ impl Game {
                     source_zcc: None,
                     about: None,
                 });
+                self.w4cct_apart(card, n); // granted
             }
         }
         let enters = to == Zone::Battlefield;
@@ -10420,7 +10442,7 @@ impl Game {
             self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
         }
         if self.w4cct.on {
-            self.w4cct_filter(&mut v); // Petrified Hamlet, Elrond (game/w4c_ctype.rs)
+            self.w4cct_filter(&mut v); // Elrond (game/w4c_ctype.rs)
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -16795,9 +16817,6 @@ impl Game {
                 out.extend(std::iter::repeat_n((id, c), monuments));
             }
         }
-        if self.w4cct.on {
-            self.w4cct_named_mana(p, &mut out); // Petrified Hamlet (game/w4c_ctype.rs)
-        }
         out
     }
 
@@ -18967,6 +18986,7 @@ impl Game {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(source, controller)
                             });
+                            self.w4cct_apart(source, n); // delayed
                         }
                     }
                     // "When you next attack this turn": once.
@@ -18979,6 +18999,7 @@ impl Game {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(source, controller)
                         });
+                        self.w4cct_apart(source, n); // delayed
                     }
                 }
                 let count = self.combat.as_ref().map_or(0, |c| c.attackers.len()) as u8;
@@ -19059,6 +19080,7 @@ impl Game {
                                     kind: StackKind::Trigger(n),
                                     ..Game::casting(src, who)
                                 });
+                                self.w4cct_apart(src, n); // delayed
                             }
                         }
                     }
@@ -20227,6 +20249,7 @@ impl Game {
                     kind: StackKind::Trigger(trigger),
                     ..Game::casting(card, owner)
                 });
+                self.w4cct_apart(card, trigger); // emblem's
             }
         }
         self.spells_cast[p] += 1;
@@ -20310,6 +20333,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             for (source, n, q, _) in now {
@@ -20318,6 +20342,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(source, q)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
@@ -20522,6 +20547,7 @@ impl Game {
                 extra: Some(card),
                 ..Game::casting(source, controller)
             });
+            self.w4cct_apart(source, n); // delayed
         }
         if instant_or_sorcery {
             // Ral, Storm Conduit: "When you next cast an instant or sorcery spell this turn".
@@ -20536,6 +20562,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(source, controller)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             // Bonus Round: "until end of turn, whenever a player casts an instant or sorcery
             // spell, that player copies it": controlled by the caster, the spell in `extra`.
@@ -20547,6 +20574,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(src, p)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             let before = self.triggered.len();
@@ -20615,6 +20643,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             // Prowess and other cast triggers of the caster's permanents.
@@ -21158,6 +21187,7 @@ impl Game {
                         extra: Some(item.source),
                         ..Game::casting(k, p)
                     });
+                    self.w4cct_apart(k, n); // granted
                 }
             }
         }
@@ -24051,13 +24081,19 @@ impl Game {
                 .map(Action::ChoosePlayer)
                 .collect(),
             d @ (Decision::W4cCtypeCardType { .. }
-            | Decision::W4cCtypeNameLand { .. }
             | Decision::W4cCtypeVoteDenialOrDuplication { .. }
             | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
             | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
             | Decision::W4cCtypeVoteFellowshipOrAid { .. }
             | Decision::W4cCtypeVotePermanent { .. }
-            | Decision::W4cCtypeGiveCreature { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
+            | Decision::W4cCtypeGiveCreature { .. }
+            | Decision::W4cCtypeVoteReturnOrEmbark { .. }
+            | Decision::W4cCtypeVotePastOrPresent { .. }
+            | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
+            | Decision::W4cCtypeVoteUpToOneCreature { .. }
+            | Decision::W4cCtypeMayScry { .. }
+            | Decision::W4cCtypeReturnFromGraveyard { .. }
+            | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
         }
     }
 
@@ -25489,6 +25525,7 @@ impl Game {
                         kind: StackKind::Trigger(trigger),
                         ..Game::casting(source, p)
                     });
+                    self.w4cct_apart(source, trigger); // reflexive
                 }
             }
             (Decision::DiscardReflexive { .. }, Action::No) => {}
@@ -26330,6 +26367,10 @@ impl Game {
                     } else {
                         self.prev_seat(voter)
                     };
+                    self.w4cct_voted(
+                        voter,
+                        SecretChoice::Word(if a == Action::Yes { "time" } else { "money" }),
+                    );
                     if a == Action::Yes {
                         time += 1;
                     } else {
@@ -26346,6 +26387,7 @@ impl Game {
                             },
                         );
                     } else {
+                        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
                         for _ in 0..time {
                             self.extra_turns.push(caster);
                         }
@@ -27330,13 +27372,19 @@ impl Game {
                 self.lppb_decide(p, d, a)
             }
             (
-                d @ (Decision::W4cCtypeNameLand { .. }
-                | Decision::W4cCtypeVoteDenialOrDuplication { .. }
+                d @ (Decision::W4cCtypeVoteDenialOrDuplication { .. }
                 | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
                 | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
                 | Decision::W4cCtypeVoteFellowshipOrAid { .. }
                 | Decision::W4cCtypeVotePermanent { .. }
-                | Decision::W4cCtypeGiveCreature { .. }),
+                | Decision::W4cCtypeGiveCreature { .. }
+                | Decision::W4cCtypeVoteReturnOrEmbark { .. }
+                | Decision::W4cCtypeVotePastOrPresent { .. }
+                | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
+                | Decision::W4cCtypeVoteUpToOneCreature { .. }
+                | Decision::W4cCtypeMayScry { .. }
+                | Decision::W4cCtypeReturnFromGraveyard { .. }
+                | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }),
                 a,
             ) => self.w4cct_decide(p, d, a), // game/w4c_ctype.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
@@ -27490,8 +27538,7 @@ impl Game {
             m.colorless |= x.colorless;
         }
         let p = self.obj(l).controller;
-        m.colorless |= self.w4cct.on && self.w4cct_named_land(l); // Petrified Hamlet
-                                                                  // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
+        // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
         for (i, t) in LAND_TYPES.iter().enumerate() {
             if self.has_subtype(l, t) {
                 add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
@@ -34328,6 +34375,7 @@ impl Game {
                     source_zcc: None,
                     about: None,
                 });
+                self.w4cct_apart(src, n); // reflexive
             }
             Effect::GrantDiesTrigger { slot, trigger } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -40670,6 +40718,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
@@ -41047,6 +41096,7 @@ impl Game {
                             extra: Some(source),
                             ..Game::casting(src, who)
                         });
+                        self.w4cct_apart(src, n); // delayed
                     }
                 }
             }
@@ -41354,6 +41404,7 @@ impl Game {
                     kind: StackKind::Trigger(0),
                     ..Game::casting(bello, controller)
                 });
+                self.w4cct_apart(bello, 0); // granted
             }
             let zcc = self.obj(a).zcc;
             let turn = self.turn;
@@ -41365,6 +41416,7 @@ impl Game {
                         amount,
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // granted
                 }
             }
             for (c, z, src, n, who, t) in self.chosen_combat_damage.clone() {
@@ -41374,6 +41426,7 @@ impl Game {
                         amount,
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             let gear: Vec<ObjId> = self
@@ -41789,6 +41842,7 @@ impl Game {
                             extra: Some(source),
                             ..Game::casting(card, p)
                         });
+                        self.w4cct_apart(card, n); // reflexive
                     }
                     return self.lpns_damage_prevented(target, amount);
                 }

@@ -1,14 +1,25 @@
 //! Push 4 core, lane ctype: three small pieces.
 //!
 //! - **Choose, then act** ([`W4cCtypeThen`]): a creature type chosen as a spell or ability resolves
-//!   (`Decision::ChooseCreatureType`), Cloud Key's card type (`Decision::W4cCtypeCardType`, however it
-//!   entered) and Petrified Hamlet's land card name (`Decision::W4cCtypeNameLand`).
+//!   (`Decision::ChooseCreatureType`), and Cloud Key's card type (`Decision::W4cCtypeCardType`, however
+//!   it entered).
 //! - **Votes** ([`W4cCtypeVote`], CR 701.38): each player in turn order. A secret council's votes stay
 //!   in [`W4cCtypeState`], never in a decision, and lane MD's `SecretVote` says who has voted
-//!   (game/mp_md.rs); they're revealed together after the last one.
+//!   (game/mp_md.rs); they're revealed together after the last one. "You may vote an additional
+//!   time" (Tivit) still counts only in Tivit's own vote: there's no flag another vote could read.
+//! - **"Whenever players finish voting"** (Erestor, Model of Unity; [`W4cCtypeExt::finished_voting`]):
+//!   every vote in the engine, this lane's and the older cards', notes who voted for what
+//!   ([`Game::w4cct_voted`]) and says when it's over ([`Game::w4cct_finished`]). The trigger's
+//!   `amount` keeps, by seat, which opponents agreed and disagreed with its controller. Two votes
+//!   are missing, as the engine never holds them: a planechase vote (it changes nothing without a
+//!   planar deck) and one there was nothing to vote for in (Council's Judgment, Trap the
+//!   Trespassers).
 //! - **"That ability triggers an additional time"** ([`W4cCtypeDoubler`], CR 603.2d): added to what
-//!   the other doublers give, once per doubler, never for a delayed or reflexive trigger, an
-//!   emblem's or the Ring's.
+//!   the other doublers give, once per doubler, and only for the permanent's own abilities. Where
+//!   the engine creates a delayed or reflexive trigger, an emblem's, or one an effect granted to
+//!   another object, it marks it ([`Game::w4cct_apart`]). So a "when this dies" or "deals combat
+//!   damage" trigger granted to another creature isn't doubled, even if that creature is legendary
+//!   or a Ninja; granted attack triggers are (their `extra` names the creature).
 //!
 //! Before each question [`W4cCtypeEffect::Continue`] is queued in front of the resolving entry's
 //! other effects, so a voter who leaves the game while voting (CR 800.4a) is passed over.
@@ -17,7 +28,7 @@
 //! their restriction). Until then no hook outside this file does anything.
 
 use super::*;
-use crate::card::CardDef;
+use crate::effect::LpPbEffect;
 
 /// This lane's static abilities on a card (`LpPbExt::w4c_ctype`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,9 +37,8 @@ pub struct W4cCtypeExt {
     /// Cloud Key: "As this enters, choose artifact, creature, enchantment, instant, or sorcery.
     /// Spells you cast of the chosen type cost {N} less to cast."
     pub card_type_discount: u8,
-    /// Petrified Hamlet: "Activated abilities of sources with the chosen name can't be activated
-    /// unless they're mana abilities. Lands with the chosen name have '{T}: Add {C}.'"
-    pub named_lands: bool,
+    /// "Whenever players finish voting": the card's trigger with this number.
+    pub finished_voting: Option<usize>,
 }
 
 /// Whose triggered abilities trigger an additional time.
@@ -47,10 +57,16 @@ pub enum W4cCtypeDoubler {
 pub enum W4cCtypeEffect {
     /// "Choose a creature type", then this.
     ChooseType(W4cCtypeThen),
-    /// Petrified Hamlet's "choose a land card name".
-    NameLand,
     Vote(W4cCtypeVote),
-    /// Goes on with the vote in progress (never in a script).
+    /// Erestor: "each opponent who voted for a choice you voted for creates a Treasure token" (its
+    /// card definition).
+    AgreeingOpponentsCreate(usize),
+    /// Erestor: "you scry X, where X is the number of opponents who voted for a choice you didn't
+    /// vote for".
+    ScryDisagreeingOpponents,
+    /// Model of Unity: "you and each opponent who voted for a choice you voted for may scry N".
+    AgreeingMayScry(u8),
+    /// Goes on with the vote, or what follows from it, in progress (never in a script).
     Continue,
 }
 
@@ -78,25 +94,77 @@ pub enum W4cCtypeVote {
     CreatureToTrap,
     /// Council's Judgment: a nonland permanent you don't control.
     PermanentToExile,
+    /// Sail into the West.
+    ReturnOrEmbark,
+    /// Fateful Tempest.
+    PastOrPresent,
+    /// Trial of a Time Lord.
+    InnocentOrGuilty,
+    /// Vault 11: Voter's Dilemma (secret): up to one creature.
+    UpToOneCreature,
 }
 
 impl W4cCtypeVote {
     fn secret(self) -> bool {
-        matches!(self, W4cCtypeVote::FellowshipOrAid | W4cCtypeVote::CreatureToTrap)
+        matches!(
+            self,
+            W4cCtypeVote::FellowshipOrAid | W4cCtypeVote::CreatureToTrap | W4cCtypeVote::UpToOneCreature
+        )
     }
 
+    /// Everyone must vote for a permanent, so without any there's no vote.
     fn for_a_permanent(self) -> bool {
         matches!(
             self,
             W4cCtypeVote::CreatureToTrap | W4cCtypeVote::PermanentToExile
         )
     }
+
+    /// The card's two words, `Mode(0)` and `Mode(1)`.
+    fn words(self) -> [&'static str; 2] {
+        match self {
+            W4cCtypeVote::DenialOrDuplication => ["denial", "duplication"],
+            W4cCtypeVote::GraceOrCondemnation => ["grace", "condemnation"],
+            W4cCtypeVote::TimeOrKnowledge => ["time", "knowledge"],
+            W4cCtypeVote::FellowshipOrAid => ["fellowship", "aid"],
+            W4cCtypeVote::ReturnOrEmbark => ["return", "embark"],
+            W4cCtypeVote::PastOrPresent => ["past", "present"],
+            W4cCtypeVote::InnocentOrGuilty => ["innocent", "guilty"],
+            W4cCtypeVote::CreatureToTrap | W4cCtypeVote::PermanentToExile | W4cCtypeVote::UpToOneCreature => {
+                ["", ""]
+            }
+        }
+    }
+}
+
+/// What several players are asked in turn order after a vote (CR 101.4: the active player first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Each {
+    /// Model of Unity: you may scry this many.
+    MayScry(u8),
+    /// Sail into the West: "returns up to two cards from their graveyard to their hand".
+    ReturnTwo,
+    /// Sail into the West: "may discard their hand and draw seven cards".
+    MayDrawSeven,
+}
+
+#[derive(Clone, Debug)]
+struct EachAsk {
+    what: Each,
+    caster: PlayerId,
+    source: ObjId,
+    /// Still to be asked.
+    left: Vec<PlayerId>,
+    /// Who said yes ([`Each::MayDrawSeven`]: they all do it together after the last answer).
+    yes: Vec<PlayerId>,
 }
 
 /// A vote in progress.
 #[derive(Clone, Debug)]
 struct Ballot {
     kind: W4cCtypeVote,
+    /// Whose spell or ability it is.
+    caster: PlayerId,
     source: ObjId,
     /// Still to be asked, in order: to vote, then (Elrond) to choose a creature.
     left: Vec<PlayerId>,
@@ -113,14 +181,19 @@ struct Ballot {
 pub struct W4cCtypeState {
     pub on: bool,
     ballot: Option<Ballot>,
+    each: Option<EachAsk>,
+    /// Trial of a Time Lord: cards just put on the bottom of their owner's library, two or more
+    /// each, for that owner to order.
+    to_bottom: Vec<(PlayerId, Vec<ObjId>)>,
+    /// The vote in progress, whichever card's: its source, the voter and the choice, one entry per
+    /// vote. Never shown (a secret vote's are here too). Kept only while `on`.
+    votes: Vec<(ObjId, PlayerId, SecretChoice)>,
     /// The creature type being chosen: for which source, then what.
     type_then: Option<(ObjId, W4cCtypeThen)>,
     /// Cloud Keys' chosen card types (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 sorcery).
     card_types: Vec<(ObjId, u32, u8)>,
     /// Who gets priority once a Cloud Key's type is chosen.
     card_type_then: PlayerId,
-    /// Petrified Hamlets' chosen names.
-    names: Vec<(ObjId, u32, String)>,
     /// "This creature can't attack its owner."
     spares_owner: Vec<(ObjId, u32)>,
     /// The parts of `Game::triggered` that creatures attacking caused.
@@ -128,6 +201,9 @@ pub struct W4cCtypeState {
     /// Permanents that left since waiting triggers were last looked at: each with its controller
     /// and how many doublers it had then (leaving looks back in time, CR 603.10a).
     left: Vec<(ObjId, PlayerId, usize)>,
+    /// Trigger numbers (by card definition) that aren't the card's own abilities
+    /// ([`Game::w4cct_apart`]).
+    apart: Vec<(usize, usize)>,
 }
 
 impl W4cCtypeState {
@@ -157,22 +233,19 @@ impl Game {
                     self.ask(p, Decision::ChooseCreatureType { card: src, options });
                 }
             }
-            W4cCtypeEffect::NameLand => {
-                let from = self.w4cct_land_names(p);
-                if !from.is_empty() {
-                    self.ask(p, Decision::W4cCtypeNameLand { source: src, from });
-                }
-            }
             W4cCtypeEffect::Vote(kind) => {
                 if kind.for_a_permanent() && self.w4cct_candidates(p, kind).is_empty() {
                     return; // nothing to vote for
                 }
+                self.w4cct.each = None;
+                self.w4cct.to_bottom.clear();
                 let left: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
                 if kind.secret() {
                     self.mpmd_open(src, left.clone()); // game/mp_md.rs
                 }
                 self.w4cct.ballot = Some(Ballot {
                     kind,
+                    caster: p,
                     source: src,
                     left,
                     words: [Vec::new(), Vec::new()],
@@ -181,7 +254,37 @@ impl Game {
                 });
                 self.w4cct_continue(item, legal);
             }
+            W4cCtypeEffect::AgreeingOpponentsCreate(def) => {
+                for q in self.w4cct_opponents_who(item, true) {
+                    self.create_token(q, def);
+                }
+            }
+            W4cCtypeEffect::ScryDisagreeingOpponents => {
+                let n = self.w4cct_opponents_who(item, false).len() as u8;
+                if n > 0 {
+                    self.scry_now(p, n);
+                }
+            }
+            W4cCtypeEffect::AgreeingMayScry(n) => {
+                let agree = self.w4cct_opponents_who(item, true);
+                let who = self.apnap().filter(|q| *q == p || agree.contains(q)).collect();
+                self.w4cct_each_of(item, Each::MayScry(n), who);
+            }
+            W4cCtypeEffect::Continue if self.w4cct.each.is_some() => self.w4cct_ask_each(item),
+            W4cCtypeEffect::Continue if !self.w4cct.to_bottom.is_empty() => {
+                let (q, cards) = self.w4cct.to_bottom.remove(0);
+                self.w4cct_queue_continue();
+                self.bottom_in_order(q, cards);
+            }
             W4cCtypeEffect::Continue => self.w4cct_continue(item, legal),
+        }
+    }
+
+    /// The resolving entry comes back to this lane before its other effects.
+    fn w4cct_queue_continue(&mut self) {
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining
+                .push_front(Effect::LaneW4cCtype(W4cCtypeEffect::Continue));
         }
     }
 
@@ -266,90 +369,8 @@ impl Game {
         }
     }
 
-    /// The land cards `p` may name, one per name: those in public zones, and their own (a player
-    /// knows their own deck). Sorted by name, so that the order of a library doesn't show.
-    fn w4cct_land_names(&self, p: PlayerId) -> Vec<ObjId> {
-        let mut all = self.battlefield.clone();
-        for q in self.seats() {
-            all.extend(&self.players[q].graveyard);
-        }
-        all.extend(&self.players[p].hand);
-        let mut library = self.players[p].library.clone();
-        library.sort();
-        all.extend(library);
-        let mut from: Vec<ObjId> = Vec::new();
-        for c in all {
-            let d = self.def_of(c);
-            let new = |&x: &ObjId| self.def_of(x).name != d.name;
-            if d.types.land && !self.is_token(c) && from.iter().all(new) {
-                from.push(c);
-            }
-        }
-        from.sort_by(|&a, &b| self.def_of(a).name.cmp(&self.def_of(b).name));
-        from
-    }
-
-    /// Whether a Petrified Hamlet's chosen name is `id`'s.
-    fn w4cct_named(&self, id: ObjId) -> bool {
-        let name = &self.def_of(id).name;
-        self.w4cct.names.iter().any(|(h, zcc, n)| {
-            let o = self.obj(*h);
-            o.zone == Zone::Battlefield && o.zcc == *zcc && n == name && !self.lost_abilities(*h)
-        })
-    }
-
-    /// Lands with the chosen name have "{T}: Add {C}". `out` has one entry per mana, so a land whose
-    /// own ability makes two or more at once keeps only that one.
-    pub(super) fn w4cct_named_mana(&self, p: PlayerId, out: &mut Vec<(ObjId, ManaSource)>) {
-        if self.w4cct.names.is_empty() {
-            return;
-        }
-        for id in self.permanents(p) {
-            if !self.types_of(id).land || !self.w4cct_named(id) {
-                continue;
-            }
-            match out.iter().filter(|e| e.0 == id).count() {
-                0 => {
-                    // Blood Moon doesn't take away what other effects grant (CR 305.7).
-                    let keeps = !self.lost_abilities(id) || self.blood_mooned(id);
-                    if keeps && self.can_tap(id) && !self.activation_stopped(id) && !self.abolished(p, id) {
-                        let c = ManaSource {
-                            colorless: true,
-                            ..ManaSource::default()
-                        };
-                        out.push((id, c));
-                    }
-                }
-                1 => out
-                    .iter_mut()
-                    .filter(|e| e.0 == id)
-                    .for_each(|e| e.1.colorless = true),
-                _ => {}
-            }
-        }
-    }
-
-    /// Whether the land `id` has "{T}: Add {C}" from a Petrified Hamlet.
-    pub(super) fn w4cct_named_land(&self, id: ObjId) -> bool {
-        self.types_of(id).land && self.w4cct_named(id) && (!self.lost_abilities(id) || self.blood_mooned(id))
-    }
-
-    /// Takes out what this lane forbids: activated abilities of sources with a chosen name (in any
-    /// zone; mana abilities and unlocking a door are fine), and attacks at an owner.
+    /// Takes out attacks at an owner Elrond's creatures can't attack.
     pub(super) fn w4cct_filter(&self, v: &mut Vec<Action>) {
-        if !self.w4cct.names.is_empty() {
-            v.retain(|&a| {
-                let (id, n) = match a {
-                    Action::Activate(id, n) | Action::ActivateWith(id, n, _) => (id, n),
-                    Action::ActivateX { id, n, .. } => (id, n),
-                    Action::Loyalty(id, _) => return !self.w4cct_named(id),
-                    _ => return true,
-                };
-                !self.w4cct_named(id)
-                    || n >= ROOM_UNLOCK && self.def_of(id).zones.room
-                    || self.is_mana_ability(id, n)
-            });
-        }
         let Pending::DeclareAttackers(p) = self.pending else {
             return;
         };
@@ -387,18 +408,144 @@ impl Game {
 
     // ---- votes ----
 
+    /// `p` voted for `c` in the vote the resolving spell or ability holds. Called by every card
+    /// with a vote; does nothing without a card of this lane that needs it.
+    #[inline]
+    pub(super) fn w4cct_voted(&mut self, p: PlayerId, c: SecretChoice) {
+        if self.w4cct.on {
+            if let Some(r) = self.resolving.as_ref() {
+                self.w4cct.votes.push((r.item.source, p, c));
+            }
+        }
+    }
+
+    /// [`Game::w4cct_voted`] for the votes asked as `Decision::LpPbAsk`: Travel Through Caradhras,
+    /// Círdan (game/pd_vote.rs) and Tivit (game/gr_pd.rs). Any other question is ignored.
+    pub(super) fn w4cct_voted_ask(&mut self, p: PlayerId, why: LpPbWhy, a: Action) {
+        let word = |yes, no| SecretChoice::Word(if a == Action::Yes { yes } else { no });
+        match (why, a) {
+            (LpPbWhy::VoteRedhornOrMoria, _) => self.w4cct_voted(p, word("Redhorn Pass", "Mines of Moria")),
+            (LpPbWhy::GrPdEvidence, _) => self.w4cct_voted(p, word("evidence", "bribery")),
+            (LpPbWhy::SecretVotePlayer, Action::ChoosePlayer(q)) => {
+                self.w4cct_voted(p, SecretChoice::Player(q));
+            }
+            _ => {}
+        }
+    }
+
+    /// Players finished voting: "whenever players finish voting" (Erestor, Model of Unity) triggers,
+    /// with the seats of the opponents who voted for a choice its controller voted for in bits
+    /// `0..8` of `amount`, and of those who voted for one its controller didn't in bits `8..16`. With
+    /// additional votes an opponent can be both.
+    pub(super) fn w4cct_finished(&mut self) {
+        if !self.w4cct.on {
+            return;
+        }
+        let source = self.resolving.as_ref().map(|r| r.item.source);
+        let mut votes = std::mem::take(&mut self.w4cct.votes);
+        votes.retain(|v| Some(v.0) == source);
+        for x in self.battlefield.clone() {
+            let Some(n) = self.def_of(x).lp_pb.w4c_ctype.finished_voting else {
+                continue;
+            };
+            if self.lost_abilities(x) {
+                continue;
+            }
+            let c = self.obj(x).controller;
+            let mine: Vec<SecretChoice> = votes.iter().filter(|v| v.1 == c).map(|v| v.2).collect();
+            let mut amount = 0;
+            for &(_, q, choice) in votes.iter().filter(|v| v.1 != c) {
+                amount |= 1 << if mine.contains(&choice) { q } else { q + 8 };
+            }
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                amount,
+                ..Game::casting(x, c)
+            });
+        }
+    }
+
+    /// The opponents still in the game, in APNAP order, who voted for a choice `item`'s controller
+    /// voted for (`agree`), or for one they didn't.
+    fn w4cct_opponents_who(&self, item: &StackItem, agree: bool) -> Vec<PlayerId> {
+        let bits = if agree { item.amount } else { item.amount >> 8 };
+        self.apnap()
+            .filter(|&q| q != item.controller && bits & (1 << q) != 0)
+            .collect()
+    }
+
+    /// Asks `left`, in order, about `what`.
+    fn w4cct_each_of(&mut self, item: &StackItem, what: Each, left: Vec<PlayerId>) {
+        self.w4cct.each = Some(EachAsk {
+            what,
+            caster: item.controller,
+            source: item.source,
+            left,
+            yes: Vec::new(),
+        });
+        self.w4cct_ask_each(item);
+    }
+
+    /// Asks the next player, or, after the last, does what's left to do.
+    fn w4cct_ask_each(&mut self, item: &StackItem) {
+        loop {
+            let Some(e) = self.w4cct.each.as_mut() else {
+                return;
+            };
+            if e.left.is_empty() {
+                break;
+            }
+            let (q, what, source) = (e.left.remove(0), e.what, e.source);
+            if self.has_left(q) {
+                continue; // CR 800.4a
+            }
+            let d = match what {
+                Each::MayScry(n) => Decision::W4cCtypeMayScry { source, n },
+                Each::ReturnTwo if self.players[q].graveyard.is_empty() => continue,
+                Each::ReturnTwo => Decision::W4cCtypeReturnFromGraveyard { source, left: 2 },
+                Each::MayDrawSeven => Decision::W4cCtypeMayDiscardHandDrawSeven { source },
+            };
+            self.w4cct_queue_continue();
+            return self.ask(q, d);
+        }
+        let Some(e) = self.w4cct.each.take() else {
+            return;
+        };
+        match e.what {
+            Each::MayScry(_) => {}
+            Each::ReturnTwo => {
+                // "Then you exile Sail into the West" (a copy just ceases to exist).
+                if item.kind == StackKind::Spell && self.obj(item.source).zone == Zone::Stack {
+                    self.move_to(item.source, Zone::Exile);
+                }
+            }
+            Each::MayDrawSeven => {
+                for &q in &e.yes {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                }
+                for &q in &e.yes {
+                    for _ in 0..7 {
+                        self.draw(q);
+                    }
+                }
+            }
+        }
+    }
+
     /// What can be voted for in `p`'s vote now.
     fn w4cct_candidates(&self, p: PlayerId, kind: W4cCtypeVote) -> Vec<ObjId> {
         self.battlefield
             .iter()
             .copied()
-            .filter(|&x| self.obj(x).controller != p)
+            .filter(|&x| kind == W4cCtypeVote::UpToOneCreature || self.obj(x).controller != p)
             .filter(|&x| {
                 let t = self.types_of(x);
-                if kind == W4cCtypeVote::CreatureToTrap {
-                    t.creature
-                } else {
+                if kind == W4cCtypeVote::PermanentToExile {
                     !t.land
+                } else {
+                    t.creature
                 }
             })
             .collect()
@@ -437,17 +584,27 @@ impl Game {
                     }
                     Decision::W4cCtypeVotePermanent { source, from }
                 }
+                W4cCtypeVote::ReturnOrEmbark => Decision::W4cCtypeVoteReturnOrEmbark { source },
+                W4cCtypeVote::PastOrPresent => Decision::W4cCtypeVotePastOrPresent { source },
+                W4cCtypeVote::InnocentOrGuilty => Decision::W4cCtypeVoteInnocentOrGuilty { source },
+                W4cCtypeVote::UpToOneCreature => {
+                    let from = self.w4cct_candidates(p, kind);
+                    if from.is_empty() {
+                        continue; // they can only vote for none
+                    }
+                    Decision::W4cCtypeVoteUpToOneCreature { source, from }
+                }
             };
-            if let Some(r) = self.resolving.as_mut() {
-                r.remaining
-                    .push_front(Effect::LaneW4cCtype(W4cCtypeEffect::Continue));
-            }
+            self.w4cct_queue_continue();
             return self.ask(q, d);
         }
         self.mpmd_reveal(); // every secret vote at once (nothing if it was open)
         let Some(mut b) = self.w4cct.ballot.take() else {
             return;
         };
+        if !b.giving {
+            self.w4cct_finished();
+        }
         let first_wins = b.words[0].len() > b.words[1].len();
         match b.kind {
             W4cCtypeVote::DenialOrDuplication => {
@@ -533,6 +690,86 @@ impl Game {
                     }
                 }
             }
+            W4cCtypeVote::ReturnOrEmbark => {
+                let what = if first_wins {
+                    Each::ReturnTwo
+                } else {
+                    Each::MayDrawSeven
+                };
+                let who = self.apnap().collect();
+                self.w4cct_each_of(item, what, who);
+            }
+            W4cCtypeVote::PastOrPresent => {
+                // "Milled this way" finds a card in whatever public zone it went to (CR 701.17c).
+                let milled = self.mill(p, b.words[0].len());
+                let total: i32 = milled
+                    .into_iter()
+                    .filter(|&c| !matches!(self.obj(c).zone, Zone::Library | Zone::Hand))
+                    .map(|c| self.def_of(c).cost.mana_value() as i32)
+                    .sum();
+                if total > 0 {
+                    for q in self.opponents(p) {
+                        self.deal_damage(item.source, Target::Player(q), total);
+                    }
+                }
+                let play = LpPbEffect::ExileTopPlayableUntilYourNextTurn {
+                    creature_subtype: None,
+                };
+                for _ in 0..b.words[1].len() {
+                    self.run_effect(item, legal, Effect::LaneLpPb(play));
+                }
+            }
+            W4cCtypeVote::InnocentOrGuilty => {
+                if b.words[1].len() > b.words[0].len() {
+                    self.w4cct_exiled_to_bottom(item);
+                }
+            }
+            W4cCtypeVote::UpToOneCreature if b.objects.is_empty() => {
+                for q in self.apnap().collect::<Vec<_>>() {
+                    self.draw(q);
+                }
+            }
+            W4cCtypeVote::UpToOneCreature => {
+                let votes = self.w4cct_tally(&b.objects);
+                let most = votes.iter().map(|e| e.1).max().unwrap_or(0);
+                for (x, n) in votes {
+                    if n == most {
+                        self.destroy(x);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Trial of a Time Lord: "the owner of each card exiled with this Saga puts that card on the
+    /// bottom of their library". They no longer come back when the Saga leaves; if it already left,
+    /// they already did.
+    fn w4cct_exiled_to_bottom(&mut self, item: &StackItem) {
+        let src = item.source;
+        let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+        let cards: Vec<ObjId> = self
+            .links
+            .iter()
+            .filter(|l| l.0 == src && l.1 == zcc && self.obj(l.2).zone == Zone::Exile)
+            .map(|l| l.2)
+            .collect();
+        self.links.retain(|l| !(l.0 == src && l.1 == zcc));
+        for q in self.apnap().collect::<Vec<_>>() {
+            let mut theirs: Vec<ObjId> = cards
+                .iter()
+                .copied()
+                .filter(|&c| self.obj(c).owner == q)
+                .collect();
+            for &c in &theirs {
+                self.put_on_bottom(c);
+            }
+            theirs.retain(|&c| self.obj(c).zone == Zone::Library);
+            if theirs.len() > 1 {
+                self.w4cct.to_bottom.push((q, theirs)); // in any order (CR 401.4)
+            }
+        }
+        if !self.w4cct.to_bottom.is_empty() {
+            self.w4cct_queue_continue();
         }
     }
 
@@ -553,11 +790,23 @@ impl Game {
     }
 
     pub(super) fn w4cct_legal(&self, d: &Decision) -> Vec<Action> {
+        let picks = |v: &[ObjId]| -> Vec<Action> {
+            let picks = v.iter().copied().map(Action::Pick);
+            picks.chain([Action::No]).collect()
+        };
         match d {
+            Decision::W4cCtypeVoteUpToOneCreature { from, .. } => picks(from),
+            Decision::W4cCtypeReturnFromGraveyard { .. } => self
+                .pending
+                .player()
+                .map_or(vec![Action::No], |q| picks(&self.players[q].graveyard)),
+            Decision::W4cCtypeMayScry { .. } | Decision::W4cCtypeMayDiscardHandDrawSeven { .. } => {
+                vec![Action::Yes, Action::No]
+            }
             Decision::W4cCtypeCardType { .. } => (0..5).map(Action::Mode).collect(),
-            Decision::W4cCtypeNameLand { from, .. }
-            | Decision::W4cCtypeVotePermanent { from, .. }
-            | Decision::W4cCtypeGiveCreature { from } => from.iter().copied().map(Action::Pick).collect(),
+            Decision::W4cCtypeVotePermanent { from, .. } | Decision::W4cCtypeGiveCreature { from } => {
+                from.iter().copied().map(Action::Pick).collect()
+            }
             _ => vec![Action::Mode(0), Action::Mode(1)],
         }
     }
@@ -565,11 +814,21 @@ impl Game {
     /// `p` answered one of this lane's decisions (all but `W4cCtypeCardType`).
     pub(super) fn w4cct_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
-            (Decision::W4cCtypeNameLand { source, .. }, Action::Pick(c)) => {
-                let o = self.obj(source);
-                if o.zone == Zone::Battlefield {
-                    let e = (source, o.zcc, self.def_of(c).name.clone());
-                    self.w4cct.names.push(e);
+            (Decision::W4cCtypeVoteUpToOneCreature { .. }, Action::No) => {
+                // No vote for a choice; the others only learn it at the reveal.
+                self.mpmd_voted(p, SecretChoice::Word("no creature"));
+            }
+            (Decision::W4cCtypeReturnFromGraveyard { source, left }, Action::Pick(c)) => {
+                self.move_to(c, Zone::Hand);
+                if left > 1 && !self.players[p].graveyard.is_empty() {
+                    let left = left - 1;
+                    self.ask(p, Decision::W4cCtypeReturnFromGraveyard { source, left });
+                }
+            }
+            (Decision::W4cCtypeMayScry { n, .. }, Action::Yes) => self.scry_now(p, n),
+            (Decision::W4cCtypeMayDiscardHandDrawSeven { .. }, Action::Yes) => {
+                if let Some(e) = self.w4cct.each.as_mut() {
+                    e.yes.push(p);
                 }
             }
             (_, Action::Pick(c)) => {
@@ -578,8 +837,12 @@ impl Game {
                     return;
                 };
                 b.objects.push((c, zcc));
-                if b.kind.secret() && !b.giving {
-                    self.mpmd_voted(p, SecretChoice::Object(c));
+                let (secret, giving) = (b.kind.secret(), b.giving);
+                if !giving {
+                    self.w4cct_voted(p, SecretChoice::Object(c));
+                    if secret {
+                        self.mpmd_voted(p, SecretChoice::Object(c));
+                    }
                 }
             }
             (_, Action::Mode(m)) => {
@@ -587,8 +850,9 @@ impl Game {
                     return;
                 };
                 b.words[usize::from(m == 1)].push(p);
-                if b.kind.secret() {
-                    let word = if m == 1 { "aid" } else { "fellowship" };
+                let (secret, word) = (b.kind.secret(), b.kind.words()[usize::from(m == 1)]);
+                self.w4cct_voted(p, SecretChoice::Word(word));
+                if secret {
                     self.mpmd_voted(p, SecretChoice::Word(word));
                 }
             }
@@ -596,7 +860,75 @@ impl Game {
         }
     }
 
+    /// Players left the game: a vote ends with its caster, whose spell or ability left with them
+    /// (CR 800.4a). A secret one closes unrevealed.
+    pub(super) fn w4cct_left(&mut self, who: &[PlayerId]) {
+        self.w4cct.each.take_if(|e| who.contains(&e.caster));
+        if let Some(b) = self.w4cct.ballot.take_if(|b| who.contains(&b.caster)) {
+            if b.kind.secret() {
+                self.mpmd_close(); // game/mp_md.rs
+            }
+            self.w4cct.votes.clear(); // players never finished voting
+        }
+    }
+
+    /// After a concession: another player is still being asked about a vote that ended with its
+    /// caster. The question goes, and the game goes on.
+    pub(super) fn w4cct_vote_dropped(&mut self) {
+        let ours = matches!(
+            self.decision,
+            Some(
+                Decision::W4cCtypeVoteDenialOrDuplication { .. }
+                    | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
+                    | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
+                    | Decision::W4cCtypeVoteFellowshipOrAid { .. }
+                    | Decision::W4cCtypeVotePermanent { .. }
+                    | Decision::W4cCtypeGiveCreature { .. }
+                    | Decision::W4cCtypeVoteReturnOrEmbark { .. }
+                    | Decision::W4cCtypeVotePastOrPresent { .. }
+                    | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
+                    | Decision::W4cCtypeVoteUpToOneCreature { .. }
+                    | Decision::W4cCtypeMayScry { .. }
+                    | Decision::W4cCtypeReturnFromGraveyard { .. }
+                    | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
+            )
+        );
+        if !ours || self.w4cct.ballot.is_some() || self.w4cct.each.is_some() {
+            return;
+        }
+        self.decision = None;
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.clear();
+            self.continue_resolving();
+        }
+        if let Some(q) = self.pending.player() {
+            if self.has_left(q) {
+                self.give_priority(q); // on to the next player, as `after_concede`
+            }
+        }
+    }
+
     // ---- "that ability triggers an additional time" ----
+
+    /// The trigger just created, `src`'s number `n`, isn't an ability `src` itself has: it's delayed
+    /// or reflexive (CR 603.7, 603.12, 603.2d), an emblem's, or granted to another object. Called
+    /// where the engine creates it. The mark is on the card's trigger number, not on the
+    /// `StackItem`: a number is only ever the one or the other. Not for an ability printed on the
+    /// card that the engine merely fires from its own hook (Share the Spoils' "When they do").
+    #[inline]
+    pub(super) fn w4cct_apart(&mut self, src: ObjId, n: usize) {
+        if self.w4cct.on {
+            let e = (self.obj(src).def, n);
+            if !self.w4cct.apart.contains(&e) {
+                self.w4cct.apart.push(e);
+            }
+        }
+    }
+
+    /// Whether `src`'s trigger `n` has been marked by [`Game::w4cct_apart`] (for tests).
+    pub fn w4c_ctype_is_apart(&self, src: ObjId, n: usize) -> bool {
+        self.w4cct.apart.contains(&(self.obj(src).def, n))
+    }
 
     /// The triggers waiting since `from` were caused by a creature attacking.
     #[inline]
@@ -687,16 +1019,7 @@ impl Game {
             | StackKind::Myriad => return Some(t.source),
             _ => return None,
         };
-        let emblem = self.emblems.iter().any(|(q, k, card)| {
-            let trigger = match *k {
-                EmblemKind::Triggered { trigger, .. }
-                | EmblemKind::OnYourColorSpellCast { trigger, .. }
-                | EmblemKind::OnAnySpellCast { trigger } => trigger,
-                _ => return false,
-            };
-            *q == t.controller && *card == t.source && trigger == n
-        });
-        if emblem {
+        if self.w4c_ctype_is_apart(t.source, n) {
             return None;
         }
         let d = self.def_of(t.source);
@@ -718,56 +1041,6 @@ impl Game {
                 _ => None,
             });
         }
-        if when == Some(When::Never) && (w4cct_made_by_effect(d, n) || w4cct_given_away(d, n)) {
-            return None;
-        }
         Some(t.source)
     }
-}
-
-/// Whether an effect of `d` creates its `When::Never` trigger `n` as a delayed or reflexive trigger
-/// (or grants it). The other `Never` triggers are the card's own, fired by one of its flags. Read
-/// from the definition's debug form, where every effect that does so names the trigger as
-/// `trigger: n`, `...Reflexive...(n)`, `Delayed...(n)` or `...Next...(n)`; flags are called
-/// `..._trigger`, or hold the number in `Some`.
-fn w4cct_made_by_effect(d: &CardDef, n: usize) -> bool {
-    let s = format!("{d:?}");
-    let field = [format!(" trigger: {n},"), format!(" trigger: {n} ")];
-    if field.iter().any(|f| s.contains(f.as_str())) {
-        return true;
-    }
-    let arg = format!("({n})");
-    s.match_indices(arg.as_str()).any(|(i, _)| {
-        let head = &s[..i];
-        let from = head
-            .rfind(|c: char| !c.is_alphanumeric() && c != '_')
-            .map_or(0, |k| k + 1);
-        let name = &head[from..];
-        ["Reflexive", "Delayed", "Next"].iter().any(|w| name.contains(w))
-    })
-}
-
-/// Whether `d` gives its `When::Never` trigger `n` to spells, cards or other permanents (cascade,
-/// storm, casualty, miracle, Bello's and Kira's grants), or has it as a delayed trigger that isn't
-/// named by number (Codie, earthbend).
-fn w4cct_given_away(d: &CardDef, n: usize) -> bool {
-    if d.kira_trigger == Some(n) || d.lp_pa.earthbend_return_trigger == Some(n) {
-        return true;
-    }
-    if d.animates_big_noncreatures_your_turn {
-        return true;
-    }
-    let s = d
-        .triggers
-        .get(n)
-        .map_or(String::new(), |t| format!("{:?}", t.ability.effects));
-    [
-        "Cascade",
-        "StormCopyExtra",
-        "CasualtyCopy",
-        "MiracleCastWindowExtra",
-        "CodieExileUntilLesser",
-    ]
-    .iter()
-    .any(|w| s.contains(w))
 }

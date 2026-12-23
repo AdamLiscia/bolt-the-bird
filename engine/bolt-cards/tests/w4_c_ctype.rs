@@ -207,6 +207,7 @@ fn can(g: &Game, a: Action) -> bool {
 // Cards of this lane not scripted:
 // Psychic Paper: [needs:other] a permanent's name changed by an effect (nothing reads a changed name), and its creature types replaced (lane type's piece, not on this branch)
 // Oona, Queen of the Fae: [needs:token=1/1 blue and black Faerie Rogue with flying] the exile count by colour is small
+// Petrified Hamlet: [needs:other] a land with its own mana ability and a granted "{T}: Add {C}": the payer has one entry per mana, so it can't hold "{B}{B}{B} or {C}" (nor "{U}{U} or {C}{C}" under Mirari's Wake), and paying life for or damage from the land's own ability would apply to the {C} too
 
 /// One question: the seat asked, the decision's name and what it offered.
 struct Ask {
@@ -376,7 +377,7 @@ fn every_lane_w4_c_ctype_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_CTYPE_SCRIPTED {
         supported(name);
     }
-    assert_eq!(bolt_cards::scripts::W4_C_CTYPE_SCRIPTED.len(), 13);
+    assert_eq!(bolt_cards::scripts::W4_C_CTYPE_SCRIPTED.len(), 18);
 }
 
 // The hooks need `w4cct.on`, which only these cards' static abilities set.
@@ -385,8 +386,9 @@ fn other_cards_never_switch_the_hooks_on() {
     let ours = [
         "Annie Joins Up",
         "Cloud Key",
+        "Erestor of the Council",
         "Isshin, Two Heavens as One",
-        "Petrified Hamlet",
+        "Model of Unity",
         "Splinter, Radical Rat",
     ];
     for d in set("CMD").unwrap().defs.iter() {
@@ -554,6 +556,248 @@ fn annie_leaves_a_reflexive_trigger_alone() {
     assert_eq!(run_with(true), (2, 2));
 }
 
+// CR 603.7: a delayed trigger isn't doubled either.
+#[test]
+fn annie_leaves_a_delayed_trigger_alone() {
+    let mut g = game2();
+    put(&mut g, 0, "Annie Joins Up");
+    let before = hands(&g)[0];
+    cast(&mut g, "Casey Jones, Vigilante", &[]);
+    assert_eq!(hands(&g)[0], before + 6); // his enters trigger, twice
+    advance(&mut g, |g| (g.turn, g.step) == (4, Step::Main1));
+    let held = hands(&g)[0]; // seven at most, after cleanup
+    advance(&mut g, |g| (g.turn, g.step) == (5, Step::Draw));
+    // Each resolution created one "discard three" for the next upkeep: two of them, not four, then
+    // the turn's draw.
+    assert!(held >= 6);
+    assert_eq!(hands(&g)[0], held - 6 + 1);
+}
+
+/// The trigger numbers that effects of `d` create or grant, with the effect's name: read from the
+/// definition's debug form, where they are `trigger: n`, `...Reflexive...(n)`, `Delayed...(n)` or
+/// `...Next...(n)`.
+fn made_by_effects(d: &bolt_core::CardDef) -> Vec<(usize, String)> {
+    let s = format!("{d:?}");
+    let ident_before = |i: usize| {
+        let head = &s[..i];
+        let from = head
+            .rfind(|c: char| !c.is_alphanumeric() && c != '_')
+            .map_or(0, |k| k + 1);
+        head[from..].to_string()
+    };
+    let mut out = Vec::new();
+    for n in 0..d.triggers.len() {
+        for end in [",", " "] {
+            for (i, _) in s.match_indices(&format!(" trigger: {n}{end}")) {
+                // The brace that opens this effect.
+                let (mut k, mut depth) = (i, 0);
+                for (j, c) in s[..i].char_indices().rev() {
+                    match c {
+                        '}' => depth += 1,
+                        '{' if depth == 0 => {
+                            k = j;
+                            break;
+                        }
+                        '{' => depth -= 1,
+                        _ => {}
+                    }
+                }
+                out.push((n, ident_before(k.saturating_sub(1))));
+            }
+        }
+        for (i, _) in s.match_indices(&format!("({n})")) {
+            let name = ident_before(i);
+            if ["Reflexive", "Delayed", "Next"].iter().any(|w| name.contains(w)) {
+                out.push((n, name));
+            }
+        }
+    }
+    out
+}
+
+/// Effects that create or grant their card's trigger `n`, each read to end at a place in bolt-core
+/// that calls `w4cct_apart`.
+const MARKED: &[&str] = &[
+    "AfterlifeYourCreaturesEot",
+    "ChooseCreatureCombatDamageTrigger",
+    "CopyHasteDiesDrawSacrifice",
+    "CopyNextInstantOrSorceryThisTurn",
+    "CopyNextSpellThisTurn",
+    "DelayedAtYourNextUpkeep",
+    "DelayedOnAttackThisTurn",
+    "DelayedOnNextAttackThisTurn",
+    "DelayedThisTurn",
+    "DelayedWhenSlotDiesThisTurn",
+    "DelayedWhenSlotToYourGraveyardThisTurn",
+    "EachPlayerGetsXRad",
+    "ExileTopFaceDownCreateLinkedToken",
+    "ExileTopPowerFourPlayableUntilNextEndStep",
+    "ExtraTurnThenLose",
+    "FaramirChoose",
+    "FightReflexiveOnExcess",
+    "GetRad",
+    "GrantCombatDamageTrigger",
+    "GrantDiesTrigger",
+    "GrantDiesUnderYourControl",
+    "GrantTappedTrigger",
+    "GrowReflexiveSacrificedPower",
+    "MayDiscardReflexive",
+    "MayDiscardReflexiveIfNonland",
+    "NextCreatureSpellThisTurn",
+    "OnAnySpellCast",
+    "OnYourColorSpellCast",
+    "PreventNextFromChosenSource",
+    "PumpPerDiscardDrawOnHit",
+    "Reflexive",
+    "ReflexiveWithDiscardedManaValue",
+    "SlotCombatDamageTrigger",
+    "Triggered",
+    "WatchCombatDamage",
+];
+
+/// Effects that grant a trigger which stays unmarked on purpose: a granted attack trigger's `extra`
+/// is the creature that has it, so Isshin can double it.
+const UNMARKED: &[&str] = &["GrantAttackTrigger"];
+
+/// Effects that name a trigger by number although it's the card's own printed ability: only Zenos
+/// yae Galvus's "When the chosen creature leaves the battlefield, transform Zenos".
+const NAMES_ITS_OWN: &[&str] = &["ZenosChoose"];
+
+/// Printed abilities that engine code fires in an unusual way, by card and trigger number. Never
+/// marked. Share the Spoils' "When they do, exile the top card of their library" is a triggered
+/// ability of its own, printed on the card, not one an effect creates as it resolves (so neither
+/// delayed nor reflexive): something that doubles its triggers would double this one. No effect
+/// names its number.
+const PRINTED: &[(&str, usize)] = &[("Share the Spoils", 2)];
+
+// Two tests over every card in the pool check that delayed and reflexive triggers are marked, so
+// that Annie Joins Up and Splinter leave them alone.
+//
+// The first catches a card whose effect names a trigger number through an effect nobody has
+// classified yet (a new kind of delayed or reflexive trigger), and a number used both as the card's
+// own ability and as a created one. The second plays every such card and catches a created trigger
+// that reaches the stack without its mark (a new place that creates one, or a mark that got lost).
+//
+// Neither catches: a trigger no effect names by number (engine code that finds it by a card flag or
+// a `When`, as Codie's, Imoti's or Breathkeeper Seraph's, marked by hand); a trigger the random
+// games never create (the second test prints those cards); or a card's own ability marked by mistake,
+// except those in `PRINTED`.
+#[test]
+fn every_effect_that_creates_a_trigger_is_classified() {
+    let mut unknown = Vec::new();
+    for d in set("CMD").unwrap().defs.iter() {
+        for (n, effect) in made_by_effects(d) {
+            let e = effect.as_str();
+            if ![MARKED, UNMARKED, NAMES_ITS_OWN].iter().any(|l| l.contains(&e)) {
+                unknown.push(format!("{}: {effect}", d.name));
+            }
+            if MARKED.contains(&e) && PRINTED.contains(&(d.name.as_str(), n)) {
+                unknown.push(format!("{}: {effect} creates its printed trigger {n}", d.name));
+            }
+            if d.triggers[n].when != bolt_core::effect::When::Never {
+                unknown.push(format!("{}: {effect} names its own trigger {n}", d.name));
+            }
+        }
+    }
+    unknown.sort();
+    unknown.dedup();
+    assert!(unknown.is_empty(), "{unknown:#?}");
+}
+
+#[test]
+fn created_triggers_are_marked_in_play() {
+    let set = set("CMD").unwrap();
+    let (mut played, mut unseen, mut bad) = (0, Vec::new(), Vec::new());
+    for (i, d) in set.defs.iter().enumerate() {
+        let made: Vec<usize> = made_by_effects(d)
+            .into_iter()
+            .filter(|(_, e)| MARKED.contains(&e.as_str()))
+            .map(|(n, _)| n)
+            .collect();
+        let printed = |n: usize| PRINTED.contains(&(d.name.as_str(), n));
+        let own = PRINTED.iter().any(|&(name, _)| d.name == name);
+        if (made.is_empty() && !own) || !set.supported[i] || d.token {
+            continue;
+        }
+        played += 1;
+        let mut seen = false;
+        for seed in 1..=4u64 {
+            let mut g = game2();
+            put(&mut g, 0, "Annie Joins Up"); // the marks are only kept with a doubler around
+            for q in 0..2 {
+                for name in ["Elvish Mystic", "Mulldrifter", "Sol Ring"] {
+                    put(&mut g, q, name);
+                }
+            }
+            for name in ["Shock", "Divination", "Elvish Visionary"] {
+                hand(&mut g, 0, name);
+            }
+            g.add_card(0, i, Zone::Hand);
+            if d.types.is_permanent() {
+                let c = g.add_card(0, i, Zone::Battlefield);
+                g.objects[c.0 as usize].since_turn = 0;
+            }
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            for _ in 0..150 {
+                if g.is_over() {
+                    break;
+                }
+                let l = g.legal_actions();
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                act(&mut g, l[(x % l.len() as u64) as usize]);
+                for t in g.items.iter().chain(&g.triggered) {
+                    let bolt_core::StackKind::Trigger(n) = t.kind else {
+                        continue;
+                    };
+                    if g.obj(t.source).def == i && (made.contains(&n) || printed(n)) {
+                        seen = true;
+                        if g.w4c_ctype_is_apart(t.source, n) == printed(n) {
+                            bad.push(format!("{} trigger {n}", d.name));
+                        }
+                    }
+                }
+            }
+        }
+        if !seen {
+            unseen.push(d.name.clone());
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(
+        bad.is_empty(),
+        "created without the mark, or printed and marked: {bad:#?}"
+    );
+    println!("{played} cards; never created in these games: {unseen:#?}");
+    assert!(
+        played > 0 && unseen.len() < played,
+        "no created trigger was ever seen"
+    );
+}
+
+/// `PRINTED`'s card for certain, as the random games may never play a land from its exile.
+#[test]
+fn share_the_spoils_when_they_do_is_its_own_ability() {
+    let mut g = game2();
+    put(&mut g, 0, "Annie Joins Up"); // the marks are only kept with a doubler around
+    let spoils = hand(&mut g, 0, "Share the Spoils");
+    act(&mut g, Action::Cast(spoils));
+    settle(&mut g);
+    let from_exile = |a: &Action| matches!(*a, Action::PlayLand(c) if g.obj(c).zone == Zone::Exile);
+    let land = g
+        .legal_actions()
+        .into_iter()
+        .find(from_exile)
+        .expect("a Plains it exiled");
+    act(&mut g, land);
+    let fired =
+        |t: &bolt_core::StackItem| t.source == spoils && matches!(t.kind, bolt_core::StackKind::Trigger(2));
+    assert_eq!(g.items.iter().chain(&g.triggered).filter(|t| fired(t)).count(), 1);
+    assert!(!g.w4c_ctype_is_apart(spoils, 2));
+}
+
 // ---- Choose, then act ----
 
 #[test]
@@ -621,56 +865,6 @@ fn and_they_shall_know_no_fear_pumps_your_creatures_of_the_type() {
     assert!(!has(&g, fish, Keywords::INDESTRUCTIBLE) && !has(&g, theirs, Keywords::INDESTRUCTIBLE));
     turn_of(&mut g, 4, 1);
     assert_eq!(g.power(elf), 1);
-}
-
-#[test]
-fn petrified_hamlet_names_a_known_land_and_stops_its_abilities() {
-    let setup = || {
-        let mut g = game2();
-        let passage = put(&mut g, 1, "Fabled Passage");
-        let moor = hand(&mut g, 0, "Barren Moor");
-        let secret = hand(&mut g, 1, "Wasteland");
-        let hamlet = hand(&mut g, 0, "Petrified Hamlet");
-        (g, passage, moor, secret, hamlet)
-    };
-    // The opponent's Fabled Passage: it can't be activated, but taps for {C}.
-    let ring_from_passage = |g: &mut Game, passage: ObjId| {
-        turn_of(g, 4, 1);
-        let lands: Vec<ObjId> = g.permanents(1).filter(|&x| x != passage).collect();
-        for x in lands {
-            g.objects[x.0 as usize].tapped = true;
-        }
-        let ring = hand(g, 1, "Sol Ring");
-        (can(g, Action::Cast(ring)), can(g, Action::Activate(passage, 0)))
-    };
-    let (mut g, passage, ..) = setup();
-    assert_eq!(ring_from_passage(&mut g, passage), (false, true));
-    let (mut g, passage, moor, secret, hamlet) = setup();
-    act(&mut g, Action::PlayLand(hamlet));
-    let log = answer(&mut g, &[(0, Pick(passage))]);
-    assert_eq!(seats_asked(&log, "W4cCtypeNameLand"), [0]);
-    let names = offered(&log, 0);
-    assert!(names.contains(&moor), "your own hand");
-    assert!(!names.contains(&secret), "never an opponent's");
-    let mut unique: Vec<&str> = names.iter().map(|&x| g.def_of(x).name.as_str()).collect();
-    let all = unique.len();
-    unique.dedup();
-    assert_eq!(unique.len(), all, "one card per name");
-    let cycle = |g: &Game| {
-        g.legal_actions()
-            .iter()
-            .any(|&a| matches!(a, Action::Activate(x, _) if x == moor))
-    };
-    assert!(cycle(&g));
-    assert_eq!(ring_from_passage(&mut g, passage), (true, false));
-    // Barren Moor: its cycling is an activated ability in any zone.
-    let (mut g, _, moor, _, hamlet) = setup();
-    act(&mut g, Action::PlayLand(hamlet));
-    answer(&mut g, &[(0, Pick(moor))]);
-    assert!(!g
-        .legal_actions()
-        .iter()
-        .any(|&a| matches!(a, Action::Activate(x, _) if x == moor)));
 }
 
 // ---- Votes ----
@@ -802,6 +996,58 @@ fn trap_the_trespassers_votes_stay_secret_then_stun() {
     assert_eq!(now(&g, y), (0, false));
 }
 
+// CR 800.4a: the spell leaves the game with its caster, so nobody goes on voting and nothing is
+// revealed, whoever was being asked.
+#[test]
+fn a_secret_vote_ends_when_its_caster_leaves() {
+    for votes in 0..3 {
+        let mut g = multi(4);
+        let x = put(&mut g, 2, "Mulldrifter");
+        let c = hand(&mut g, 0, "Trap the Trespassers");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g);
+        for _ in 0..votes {
+            act(&mut g, Pick(x));
+        }
+        assert_eq!(g.pending, Pending::Decide(votes));
+        assert!(g.mpmd.vote.is_some());
+        g.concede(0);
+        assert!(g.mpmd.vote.is_none() && g.decision.is_none() && g.resolving.is_none());
+        assert!(!matches!(g.pending.player(), None | Some(0)), "{:?}", g.pending);
+        assert_eq!((g.obj(x).stun, g.obj(x).tapped), (0, false));
+        let ev = act(&mut g, Action::PassPriority);
+        assert_eq!(reveals(&ev), 0);
+        // The game goes on, and another secret vote works.
+        turn_of(&mut g, 4, 1);
+        let c = hand(&mut g, 1, "Trap the Trespassers");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g);
+        for q in [1, 2, 3] {
+            assert_eq!(g.pending, Pending::Decide(q));
+            let ev = act(&mut g, Pick(x));
+            assert_eq!(reveals(&ev), if q == 3 { 3 } else { 0 });
+        }
+        settle(&mut g);
+        assert_eq!(g.obj(x).stun, 3);
+    }
+}
+
+#[test]
+fn elronds_vote_ends_when_he_leaves_with_his_controller() {
+    let mut g = multi(4);
+    let a = put(&mut g, 1, "Elvish Mystic");
+    let c = hand(&mut g, 0, "Elrond of the White Council");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    act(&mut g, Mode(0));
+    act(&mut g, Mode(0));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(0);
+    assert!(g.mpmd.vote.is_none() && g.decision.is_none());
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.obj(a).controller, g.obj(a).counters), (1, 0));
+}
+
 #[test]
 fn a_voter_who_leaves_is_passed_over() {
     let mut g = multi(4);
@@ -875,4 +1121,329 @@ fn elronds_gift_cant_attack_at_all_with_two_players() {
     assert!(!can(&g, Action::Attack(a)) && can(&g, Action::Attack(mine)));
     assert!(g.clone().apply(Action::Attack(a)).is_err());
     act(&mut g, Action::FinishAttacks);
+}
+
+// ---- "Whenever players finish voting" ----
+
+fn treasures(g: &Game) -> Vec<usize> {
+    (0..g.n_players())
+        .map(|q| tokens(g, q, "Treasure").len())
+        .collect()
+}
+
+#[test]
+fn erestor_pays_those_who_agreed_and_scries_for_the_rest() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Erestor of the Council");
+    let before = hands(&g)[0];
+    let votes = [(0, Mode(1)), (1, Mode(1)), (2, Mode(0)), (3, Mode(1))];
+    let log = cast(&mut g, "Plea for Power", &votes);
+    assert_eq!(seats_asked(&log, "W4cCtypeVoteTimeOrKnowledge"), [0, 1, 2, 3]);
+    assert_eq!(treasures(&g), [0, 1, 0, 1]);
+    assert_eq!(seats_asked(&log, "Scry"), [0]); // X is 1
+    assert_eq!(hands(&g)[0], before + 3 + 1);
+    // Someone else's Erestor goes by its own controller's vote.
+    let mut g = multi(4);
+    put(&mut g, 2, "Erestor of the Council");
+    let log = cast(&mut g, "Plea for Power", &votes);
+    assert_eq!(treasures(&g), [0; 4]);
+    assert_eq!(seats_asked(&log, "Scry"), [2, 2, 2]);
+}
+
+#[test]
+fn erestor_sees_the_older_cards_votes() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Erestor of the Council");
+    let votes = [(0, Yes), (1, Action::No), (2, Yes), (3, Yes)];
+    let log = cast(&mut g, "Expropriate", &votes);
+    assert_eq!(treasures(&g), [0, 0, 1, 1]);
+    assert_eq!(seats_asked(&log, "Scry"), [0]);
+    // Tivit's controller votes for both, so everyone agreed with one of them and nobody voted for
+    // something else. Two of the Treasures are for the bribery votes.
+    let mut g = multi(4);
+    put(&mut g, 0, "Erestor of the Council");
+    let votes = [
+        (0, Yes),
+        (0, Yes), // votes again
+        (0, Action::No),
+        (1, Yes),
+        (2, Action::No),
+        (3, Yes),
+    ];
+    let log = cast(&mut g, "Tivit, Seller of Secrets", &votes);
+    assert_eq!(treasures(&g), [2, 1, 1, 1]);
+    assert!(seats_asked(&log, "Scry").is_empty());
+    // A secret vote for players.
+    let mut g = multi(4);
+    put(&mut g, 0, "Erestor of the Council");
+    let to = Action::ChoosePlayer;
+    let votes = [(0, to(1)), (1, to(1)), (2, to(3)), (3, to(1))];
+    let log = cast(&mut g, "C\u{ed}rdan the Shipwright", &votes);
+    assert_eq!(treasures(&g), [0, 1, 0, 1]);
+    assert_eq!(seats_asked(&log, "Scry"), [0]);
+}
+
+#[test]
+fn model_of_unity_lets_you_and_those_who_agreed_scry() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Model of Unity");
+    let shock = top(&mut g, 2, "Shock");
+    let votes = [
+        (0, Mode(1)),
+        (1, Mode(0)),
+        (2, Mode(1)),
+        (3, Mode(1)),
+        (0, Action::No),
+        (2, Yes),
+        (3, Action::No),
+    ];
+    let log = cast(&mut g, "Plea for Power", &votes);
+    assert_eq!(seats_asked(&log, "W4cCtypeMayScry"), [0, 2, 3]);
+    assert_eq!(seats_asked(&log, "Scry"), [2, 2]);
+    assert!(g.players[2].library[..2].contains(&shock)); // both to the bottom
+                                                         // Who agreed but left since isn't asked.
+    let mut g = multi(4);
+    put(&mut g, 0, "Model of Unity");
+    let c = hand(&mut g, 0, "Plea for Power");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    for _ in 0..4 {
+        act(&mut g, Mode(1));
+    }
+    g.concede(2);
+    let log = answer(&mut g, &[(0, Action::No), (1, Action::No), (3, Action::No)]);
+    assert_eq!(seats_asked(&log, "W4cCtypeMayScry"), [0, 1, 3]);
+}
+
+// ---- Sail into the West, Fateful Tempest, Trial of a Time Lord, Vault 11 ----
+
+#[test]
+fn sail_into_the_west_returns_two_cards_each_and_is_exiled() {
+    let mut g = multi(4);
+    let a = graveyard(&mut g, 0, "Shock");
+    let a2 = graveyard(&mut g, 0, "Mulldrifter");
+    let b = ["Shock", "Forest", "Mulldrifter"].map(|n| graveyard(&mut g, 1, n));
+    let d = graveyard(&mut g, 3, "Divination");
+    let sail = hand(&mut g, 0, "Sail into the West");
+    act(&mut g, Action::Cast(sail));
+    let answers = [
+        (0, Mode(0)),
+        (1, Mode(0)),
+        (2, Mode(1)),
+        (3, Mode(0)),
+        (0, Pick(a)),
+        (0, Action::No),
+        (1, Pick(b[0])),
+        (1, Pick(b[1])),
+        (3, Pick(d)),
+    ];
+    let log = answer(&mut g, &answers);
+    assert_eq!(seats_asked(&log, "W4cCtypeVoteReturnOrEmbark"), [0, 1, 2, 3]);
+    assert_eq!(seats_asked(&log, "W4cCtypeReturnFromGraveyard"), [0, 0, 1, 1, 3]);
+    let zones = [a, a2, b[0], b[1], b[2], d, sail].map(|c| g.obj(c).zone);
+    let (h, gy) = (Zone::Hand, Zone::Graveyard);
+    assert_eq!(zones, [h, gy, h, h, gy, h, Zone::Exile]);
+}
+
+#[test]
+fn sail_into_the_west_draws_seven_on_a_tie_for_whoever_wants() {
+    let mut g = multi(4);
+    let kept = hand(&mut g, 1, "Shock");
+    let before = hands(&g);
+    let sail = hand(&mut g, 0, "Sail into the West");
+    act(&mut g, Action::Cast(sail));
+    let answers = [
+        (0, Mode(1)),
+        (1, Mode(0)),
+        (2, Mode(0)),
+        (3, Mode(1)),
+        (0, Yes),
+        (1, Action::No),
+        (2, Yes),
+        (3, Action::No),
+    ];
+    let log = answer(&mut g, &answers);
+    assert_eq!(seats_asked(&log, "W4cCtypeMayDiscardHandDrawSeven"), [0, 1, 2, 3]);
+    assert_eq!(hands(&g), [7, before[1], 7, before[3]]);
+    assert_eq!(g.players[0].graveyard.len(), before[0] + 1); // with the spell itself
+    assert_eq!(
+        (g.obj(kept).zone, g.obj(sail).zone),
+        (Zone::Hand, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn sail_into_the_west_ends_when_its_caster_leaves() {
+    let mut g = multi(4);
+    let before = hands(&g);
+    let c = hand(&mut g, 0, "Sail into the West");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    for a in [Mode(1), Mode(1), Mode(1), Mode(1), Yes, Yes] {
+        act(&mut g, a);
+    }
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(0);
+    assert!(g.decision.is_none() && g.resolving.is_none());
+    assert_eq!(hands(&g)[1..], before[1..]);
+    turn_of(&mut g, 4, 1);
+}
+
+#[test]
+fn fateful_tempest_mills_for_past_and_exiles_for_present() {
+    let mut g = multi(4);
+    let land = top(&mut g, 0, "Forest");
+    let elf = top(&mut g, 0, "Elvish Mystic");
+    let fish = top(&mut g, 0, "Mulldrifter");
+    let shock = top(&mut g, 0, "Shock");
+    let votes = [(0, Mode(0)), (1, Mode(1)), (2, Mode(0)), (3, Mode(1))];
+    let log = cast(&mut g, "Fateful Tempest", &votes);
+    assert_eq!(seats_asked(&log, "W4cCtypeVotePastOrPresent"), [0, 1, 2, 3]);
+    assert!(dead(&g, shock) && dead(&g, fish));
+    assert_eq!(life(&g), [40, 34, 34, 34]); // 1 + 5
+    assert!(can(&g, Action::Cast(elf)) && can(&g, Action::PlayLand(land)));
+    // Until the end of your next turn, three other turns later.
+    turn_of(&mut g, 7, 0);
+    assert!(can(&g, Action::Cast(elf)));
+    turn_of(&mut g, 11, 0);
+    assert!(!can(&g, Action::Cast(elf)) && g.obj(elf).zone == Zone::Exile);
+}
+
+#[test]
+fn a_player_who_left_has_no_vote() {
+    let mut g = multi(4);
+    g.concede(2);
+    let log = cast(
+        &mut g,
+        "Fateful Tempest",
+        &[(0, Mode(1)), (1, Mode(1)), (3, Mode(1))],
+    );
+    assert_eq!(seats_asked(&log, "W4cCtypeVotePastOrPresent"), [0, 1, 3]);
+    assert_eq!(
+        g.objects
+            .iter()
+            .filter(|o| o.zone == Zone::Exile && o.owner == 0)
+            .count(),
+        3
+    );
+    assert_eq!([life(&g)[1], life(&g)[3]], [40, 40]);
+}
+
+#[test]
+fn trial_of_a_time_lord_puts_the_guilty_on_the_bottom() {
+    let mut g = multi(4);
+    let a = put(&mut g, 1, "Mulldrifter");
+    let b = put(&mut g, 1, "Elvish Mystic");
+    let c = put(&mut g, 2, "Mulldrifter");
+    let saga = hand(&mut g, 0, "Trial of a Time Lord");
+    act(&mut g, Action::Cast(saga));
+    answer(&mut g, &[(0, on_card(a))]);
+    assert_eq!(g.obj(a).zone, Zone::Exile);
+    // Chapters II and III take the other two; IV is on turn 15.
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::W4cCtypeVoteInnocentOrGuilty { .. }))
+    });
+    assert_eq!((g.turn, g.active), (15, 0));
+    assert!([a, b, c].iter().all(|&x| g.obj(x).zone == Zone::Exile));
+    let mut tied = g.clone();
+    let votes = [
+        (0, Mode(1)),
+        (1, Mode(0)),
+        (2, Mode(1)),
+        (3, Mode(1)),
+        (1, Pick(a)), // the order of their two
+    ];
+    let log = answer(&mut g, &votes);
+    assert_eq!(seats_asked(&log, "W4cCtypeVoteInnocentOrGuilty"), [0, 1, 2, 3]);
+    assert_eq!(seats_asked(&log, "BottomOrder"), [1]);
+    assert_eq!(g.players[1].library[..2], [b, a]);
+    assert_eq!(g.players[2].library[0], c);
+    assert!(dead(&g, saga));
+    // Not on a tie: they come back as the Saga leaves.
+    let votes = [(0, Mode(1)), (1, Mode(0)), (2, Mode(0)), (3, Mode(1))];
+    answer(&mut tied, &votes);
+    assert!(dead(&tied, saga) && [a, b, c].iter().all(|&x| here(&tied, x)));
+}
+
+/// Vault 11's second chapter, seat 0 being asked first: with a creature of seats 1 and 2.
+fn vault(erestor: bool) -> (Game, ObjId, ObjId) {
+    let mut g = multi(4);
+    cast(&mut g, "Vault 11: Voter's Dilemma", &[]);
+    assert_eq!(g.creatures(0).count(), 3); // one per opponent
+    let x = put(&mut g, 1, "Mulldrifter");
+    let y = put(&mut g, 2, "Elvish Mystic");
+    if erestor {
+        put(&mut g, 1, "Erestor of the Council"); // keeps who voted for what
+    }
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::W4cCtypeVoteUpToOneCreature { .. }))
+    });
+    assert_eq!((g.turn, g.pending), (7, Pending::Decide(0)));
+    (g, x, y)
+}
+
+#[test]
+fn vault_11_destroys_the_creatures_with_the_most_votes() {
+    let (start, x, y) = vault(false);
+    let play = |votes: [Action; 4]| {
+        let mut g = start.clone();
+        let votes: Vec<(usize, Action)> = votes.into_iter().enumerate().collect();
+        let log = answer(&mut g, &votes);
+        assert_eq!(seats_asked(&log, "W4cCtypeVoteUpToOneCreature"), [0, 1, 2, 3]);
+        g
+    };
+    let no = Action::No;
+    let g = play([Pick(x), Pick(y), Pick(x), no]);
+    assert!(dead(&g, x) && here(&g, y));
+    let g = play([Pick(x), Pick(y), Pick(x), Pick(y)]);
+    assert!(dead(&g, x) && dead(&g, y));
+    let g = play([no, no, no, Pick(y)]); // one vote is the most
+    assert!(here(&g, x) && dead(&g, y));
+    assert_eq!(hands(&g), hands(&start));
+    let g = play([no; 4]);
+    assert!(here(&g, x) && here(&g, y));
+    assert_eq!(hands(&g), hands(&start).iter().map(|n| n + 1).collect::<Vec<_>>());
+    // Seat 2 leaves instead of voting.
+    let mut g = start.clone();
+    act(&mut g, Pick(x));
+    act(&mut g, no);
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(3));
+    assert_eq!(reveals(&act(&mut g, no)), 3);
+    settle(&mut g);
+    assert!(dead(&g, x));
+}
+
+// Everything a seat's view is built from while the vote is open (bolt-py `observation`: who is asked
+// what, their legal actions, the open vote's record, the stack) and every event logged so far are the
+// same whatever was voted, "none" included.
+#[test]
+fn vault_11_shows_nothing_until_every_vote_is_in() {
+    let (start, x, y) = vault(true);
+    let mine = start.creatures(0).next().unwrap();
+    let options = [Pick(x), Pick(y), Pick(mine), Action::No];
+    let mut first_seen: Option<Vec<String>> = None;
+    for i in 0..64 {
+        let mut g = start.clone();
+        let mut seen = Vec::new();
+        for k in [i % 4, i / 4 % 4, i / 16] {
+            let ev = act(&mut g, options[k]);
+            assert_eq!(reveals(&ev), 0);
+            let v = g.mpmd.vote.as_ref().expect("still open");
+            let zones: Vec<Zone> = g.objects.iter().map(|o| o.zone).collect();
+            seen.push(format!(
+                "{ev:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {} {zones:?}",
+                g.pending,
+                g.decision,
+                g.legal_actions(),
+                v.source,
+                v.voted(),
+                v.waiting(),
+                g.items,
+                g.triggered.len(),
+            ));
+        }
+        assert_eq!(*first_seen.get_or_insert_with(|| seen.clone()), seen);
+        assert_eq!(reveals(&act(&mut g, Action::No)), 4);
+    }
 }

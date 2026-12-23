@@ -116,6 +116,7 @@ impl Game {
                     kind: StackKind::Trigger(trigger),
                     ..Game::casting(source, a)
                 });
+                self.w4cct_apart(source, trigger); // the rad counters'
             }
         }
     }
@@ -164,6 +165,7 @@ impl Game {
                     amount: mv,
                     ..Game::casting(src, p)
                 });
+                self.w4cct_apart(src, n); // reflexive
             }
             T8Effect::ActivePlayerMillsHandSize => {
                 let a = self.active;

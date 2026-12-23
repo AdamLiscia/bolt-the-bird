@@ -51,6 +51,7 @@ impl Game {
             if why == LpPbWhy::SecretVotePlayer {
                 self.mpmd_reveal(); // every secret vote at once (game/mp_md.rs)
             }
+            self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
             return;
         }
         let q = v.left.remove(0);
@@ -145,6 +146,7 @@ impl Game {
 
     /// `voter` answered `why` for `source`'s vote.
     pub(super) fn pdv_voted(&mut self, _source: ObjId, voter: PlayerId, why: LpPbWhy, a: Action) {
+        self.w4cct_voted_ask(voter, why, a);
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };

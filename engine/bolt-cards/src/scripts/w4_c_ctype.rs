@@ -3,7 +3,7 @@
 //! tests/w4_c_ctype.rs.
 
 use super::*;
-use bolt_core::{W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeThen, W4cCtypeVote};
+use bolt_core::{LpPaEffect, W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeThen, W4cCtypeVote};
 
 const fn ctype(e: W4cCtypeEffect) -> Effect {
     Effect::LaneW4cCtype(e)
@@ -60,6 +60,26 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| on(d, When::Enters, vec![], vec![vote(W4cCtypeVote::FellowshipOrAid)]),
         ),
+        "Erestor of the Council" => s(
+            &[
+                "Whenever players finish voting, each opponent who voted for a choice you voted for creates a Treasure token. You scry X, where X is the number of opponents who voted for a choice you didn't vote for. Draw a card.",
+            ],
+            |d, t| {
+                d.lp_pb.w4c_ctype.finished_voting = Some(d.triggers.len());
+                let effects = vec![
+                    ctype(W4cCtypeEffect::AgreeingOpponentsCreate(t.treasure)),
+                    ctype(W4cCtypeEffect::ScryDisagreeingOpponents),
+                    Effect::Draw { who: Who::You, n: 1 },
+                ];
+                on(d, When::Never, vec![], effects);
+            },
+        ),
+        "Fateful Tempest" => s(
+            &[
+                "Council's dilemma \u{2014} Starting with you, each player votes for past or present. You mill a card for each past vote, then Fateful Tempest deals damage to each opponent equal to the total mana value of cards milled this way. Exile the top card of your library for each present vote. Until the end of your next turn, you may play the exiled cards.",
+            ],
+            |d, _| spell(d, vec![], vec![vote(W4cCtypeVote::PastOrPresent)]),
+        ),
         "Isshin, Two Heavens as One" => s(
             &[
                 "If a creature attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
@@ -72,20 +92,15 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| on(d, When::Enters, vec![], vec![vote(W4cCtypeVote::GraceOrCondemnation)]),
         ),
-        "Petrified Hamlet" => s(
+        "Model of Unity" => s(
             &[
-                "When this land enters, choose a land card name.",
-                "Activated abilities of sources with the chosen name can't be activated unless they're mana abilities.",
-                "Lands with the chosen name have \"{T}: Add {C}.\"",
-                "{T}: Add {C}.",
+                "Whenever players finish voting, you and each opponent who voted for a choice you voted for may scry 2.",
+                "{T}: Add one mana of any color.",
             ],
             |d, _| {
-                on(d, When::Enters, vec![], vec![ctype(W4cCtypeEffect::NameLand)]);
-                d.lp_pb.w4c_ctype.named_lands = true;
-                d.mana = Some(ManaSource {
-                    colorless: true,
-                    ..ManaSource::default()
-                });
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                d.lp_pb.w4c_ctype.finished_voting = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![ctype(W4cCtypeEffect::AgreeingMayScry(2))]);
             },
         ),
         "Plea for Power" => s(
@@ -93,6 +108,12 @@ pub fn script(name: &str) -> Option<Script> {
                 "Will of the council \u{2014} Starting with you, each player votes for time or knowledge. If time gets more votes, take an extra turn after this one. If knowledge gets more votes or the vote is tied, draw three cards.",
             ],
             |d, _| spell(d, vec![], vec![vote(W4cCtypeVote::TimeOrKnowledge)]),
+        ),
+        "Sail into the West" => s(
+            &[
+                "Will of the council \u{2014} Starting with you, each player votes for return or embark. If return gets more votes, each player returns up to two cards from their graveyard to their hand, then you exile Sail into the West. If embark gets more votes or the vote is tied, each player may discard their hand and draw seven cards.",
+            ],
+            |d, _| spell(d, vec![], vec![vote(W4cCtypeVote::ReturnOrEmbark)]),
         ),
         "Selfless Safewright" => s(
             &[
@@ -146,6 +167,35 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| spell(d, vec![], vec![vote(W4cCtypeVote::CreatureToTrap)]),
         ),
+        "Trial of a Time Lord" => s(
+            &[
+                "I, II, III \u{2014} Exile target nontoken creature an opponent controls until this Saga leaves the battlefield.",
+                "IV \u{2014} Starting with you, each player votes for innocent or guilty. If guilty gets more votes, the owner of each card exiled with this Saga puts that card on the bottom of their library.",
+            ],
+            |d, _| {
+                let theirs = Filter {
+                    nontoken: true,
+                    ..OPP_CREATURE
+                };
+                for n in 1..=3 {
+                    chapter(d, n, Ability::new(vec![theirs], vec![Effect::ExileUntilSourceLeaves(0)]));
+                }
+                chapter(d, 4, Ability::new(vec![], vec![vote(W4cCtypeVote::InnocentOrGuilty)]));
+            },
+        ),
+        "Vault 11: Voter's Dilemma" => s(
+            &[
+                "I \u{2014} For each opponent, you create a 1/1 white Human Soldier creature token.",
+                "II, III \u{2014} Each player secretly votes for up to one creature, then those votes are revealed. If no creature got votes, each player draws a card. Otherwise, destroy each creature with the most votes or tied for most votes.",
+            ],
+            |d, t| {
+                let soldiers = Effect::LaneLpPa(LpPaEffect::CreateTokenPerOpponent(t.human_soldier));
+                chapter(d, 1, Ability::new(vec![], vec![soldiers]));
+                for n in [2, 3] {
+                    chapter(d, n, Ability::new(vec![], vec![vote(W4cCtypeVote::UpToOneCreature)]));
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -156,12 +206,17 @@ pub const W4_C_CTYPE_SCRIPTED: &[&str] = &[
     "Cloud Key",
     "Council's Judgment",
     "Elrond of the White Council",
+    "Erestor of the Council",
+    "Fateful Tempest",
     "Isshin, Two Heavens as One",
     "Magister of Worth",
-    "Petrified Hamlet",
+    "Model of Unity",
     "Plea for Power",
+    "Sail into the West",
     "Selfless Safewright",
     "Splinter, Radical Rat",
     "Split Decision",
     "Trap the Trespassers",
+    "Trial of a Time Lord",
+    "Vault 11: Voter's Dilemma",
 ];

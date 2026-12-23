@@ -308,6 +308,7 @@ impl Game {
                 amount: 2 * still,
                 ..Game::casting(src, q)
             });
+            self.w4cct_apart(src, n); // delayed
         }
     }
 

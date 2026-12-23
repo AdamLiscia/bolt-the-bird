@@ -170,6 +170,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(lorehold, owner)
                     });
+                    self.w4cct_apart(lorehold, n); // granted
                 }
             }
         }
