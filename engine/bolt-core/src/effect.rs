@@ -5205,6 +5205,12 @@ pub enum StaticCondition {
     W4cRestrictNotInCombat,
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslStatic),
+    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
+    /// control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
+    /// Lyons; game/w3c_f.rs).
+    W3cFArtifactEntered,
 }
 
 /// Push 4 core, lane ASL's "as long as" conditions (`Game::asl_condition`).
@@ -5214,12 +5220,6 @@ pub enum W4cAslStatic {
     AttachedIsLegendary,
     /// The source was declared as an attacker this turn (Agent Frank Horrigan).
     AttackedThisTurn,
-    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
-    /// control this turn" (game/w3c_f.rs).
-    W3cFCelebration,
-    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
-    /// Lyons; game/w3c_f.rs).
-    W3cFArtifactEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6686,17 +6686,6 @@ pub enum When {
     /// "Whenever a player casts a spell, if it isn't that player's turn" (Vision, Synthezoid Avenger;
     /// game/w4c_ready2.rs): any player's.
     W4cReady2PlayerCastsNotOnTheirTurn,
-}
-
-/// Push 4 core, lane ASL's trigger events.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4cAslWhen {
-    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
-    /// Lackey): `about` is the player.
-    DealsDamageToPlayer,
-    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
-    /// creature it's attached to, controlled by that creature's controller (Combat Research).
-    AttachedDealsCombatDamageToPlayer,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
@@ -6747,6 +6736,17 @@ pub enum W4cAslWhen {
     W3cH(W3cHWhen),
     /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
+}
+
+/// Push 4 core, lane ASL's trigger events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAslWhen {
+    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
+    /// Lackey): `about` is the player.
+    DealsDamageToPlayer,
+    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
+    /// creature it's attached to, controlled by that creature's controller (Combat Research).
+    AttachedDealsCombatDamageToPlayer,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
