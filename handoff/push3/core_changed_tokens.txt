@@ -40,3 +40,9 @@ Stroke of Midnight	a stolen permanent's controller gets the effect, not its owne
 Zuko's Exile	a stolen permanent's controller gets the effect, not its owner
 An Offer You Can't Refuse	a countered spell's controller gets the effect, not the card's owner
 Swan Song	a countered spell's controller gets the effect, not the card's owner
+# "Choose one that hasn't been chosen this turn": a new object starts over (CR 400.7)
+Gala Greeters	offers every mode again after it left and came back in the same turn
+Galadriel, Light of Valinor	offers every mode again after it left and came back in the same turn
+Lita, Little Orphan Amphibian	offers every mode again after it left and came back in the same turn
+Monument to Endurance	offers every mode again after it left and came back in the same turn
+The Vision	offers every mode again after it left and came back in the same turn

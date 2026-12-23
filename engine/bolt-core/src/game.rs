@@ -3106,8 +3106,9 @@ pub struct Game {
     /// Glimpse the Impossible's exiled cards: (card, its zcc in exile, the player, the token def,
     /// the first turn whose end step handles it).
     pub exiled_until_end: Vec<(ObjId, u32, PlayerId, usize, u32)>,
-    /// Modes chosen this turn for a `modes_once_each_turn` trigger: (source, turn, mode).
-    pub modes_chosen: Vec<(ObjId, u32, u8)>,
+    /// Modes chosen this turn for a `modes_once_each_turn` trigger: (source, its zcc, turn, mode). A
+    /// source that left and came back is a new object (CR 400.7).
+    pub modes_chosen: Vec<(ObjId, u32, u32, u8)>,
     /// The turn each player last cast a non-Lemur creature spell with flying (Momo).
     pub flier_cast_turn: Seats<u32>,
     /// Saga chapter grants that have resolved: (Saga, its zcc, chapter) (Urza's Saga; see
@@ -4301,11 +4302,12 @@ impl Game {
     /// Monument to Endurance: whether `source`'s once-each-turn modal trigger has used mode `m`
     /// this turn (always false for other cards).
     fn mode_chosen_this_turn(&self, source: ObjId, m: u8) -> bool {
+        let zcc = self.obj(source).zcc;
         (self.def_of(source).modes_once_each_turn
             && self
                 .modes_chosen
                 .iter()
-                .any(|&(s, t, k)| s == source && t == self.turn && k == m))
+                .any(|&(s, z, t, k)| s == source && z == zcc && t == self.turn && k == m))
             || self.mode_chosen_ever(source, m)
     }
 
@@ -25448,8 +25450,9 @@ impl Game {
             item.mode = Some(m);
             if self.def_of(item.source).modes_once_each_turn {
                 let turn = self.turn;
-                self.modes_chosen.retain(|e| e.1 == turn);
-                self.modes_chosen.push((item.source, turn, m));
+                let zcc = self.obj(item.source).zcc;
+                self.modes_chosen.retain(|e| e.2 == turn);
+                self.modes_chosen.push((item.source, zcc, turn, m));
             }
             if self.def_of(item.source).modes_once_ever {
                 let zcc = self.obj(item.source).zcc;
