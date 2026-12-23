@@ -1274,3 +1274,279 @@ fn aven_mindcensor_shows_cultivate_the_same_four_cards() {
             .any(|a| matches!(a, Action::Pick(x) if top.contains(x))));
     }
 }
+// ---------------------------------------------------------------- 17. the colors spent
+
+/// `p`'s lands are tapped, but for new ones: `names`, untapped (mana rocks and creatures too).
+fn only_mana(g: &mut Game, p: usize, names: &[&str]) {
+    for x in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(x).land {
+            g.objects[x.0 as usize].tapped = true;
+        }
+    }
+    for n in names {
+        supported(n);
+        put(g, p, n);
+    }
+}
+
+fn hand_size(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+/// Seat 0 casts Painful Truths ({2}{B}) with only this mana; the cards drawn.
+fn truths_with(n: usize, mana: &[&str]) -> usize {
+    let mut g = game_n(n);
+    only_mana(&mut g, 0, mana);
+    let truths = hand(&mut g, 0, "Painful Truths");
+    let h = hand_size(&g, 0);
+    act(&mut g, Action::Cast(truths));
+    settle(&mut g);
+    assert_eq!(g.obj(truths).zone, Zone::Graveyard);
+    let drawn = hand_size(&g, 0) + 1 - h;
+    assert_eq!(g.players[0].life, 40 - drawn as i32);
+    drawn
+}
+
+#[test]
+fn mana_that_paid_for_a_signet_isnt_spent_on_the_spell() {
+    for n in [2, 4] {
+        // The Forest pays for the Signet: its {W}{U} and the Swamp's {B} are spent.
+        let one = truths_with(n, &["Swamp", "Forest", "Azorius Signet"]);
+        assert_eq!(one, 3, "{n} seats");
+        // The Forest pays for the Azorius Signet, and its {W} or {U} for the Dimir Signet.
+        let two = truths_with(n, &["Forest", "Azorius Signet", "Dimir Signet"]);
+        assert_eq!(two, 3, "{n} seats");
+    }
+}
+
+#[test]
+fn a_devotees_mana_is_what_is_spent() {
+    for n in [2, 4] {
+        // A Mountain pays the Devotee's {1}; its {B}, the Island's and the other Mountain's are spent.
+        let mana = ["Island", "Mountain", "Mountain", "Abzan Devotee"];
+        assert_eq!(truths_with(n, &mana), 3, "{n} seats");
+    }
+}
+
+#[test]
+fn a_convoking_creatures_color_isnt_spent() {
+    // CR 702.51a: "For each colored mana in this spell's total cost, you may tap an untapped creature
+    // of that color you control rather than pay that mana. For each generic mana in this spell's
+    // total cost, you may tap an untapped creature you control rather than pay that mana." So no
+    // mana is spent for that part, and its color isn't one of the "colors of mana spent to cast it"
+    // (converge, an ability word: CR 207.2c; sunburst: CR 702.44a). No Gatherer ruling was found
+    // that says it (searched 2026-12-23).
+    supported("Conclave Tribunal");
+    let (white, blue) = (1, 2);
+    for n in [2, 4] {
+        for mana in [
+            // Both creatures are needed, so nothing is asked.
+            &["Plains", "Island", "Shivan Dragon", "Grizzly Bears"][..],
+            // The player picks which two convoke.
+            &[
+                "Plains",
+                "Island",
+                "Shivan Dragon",
+                "Grizzly Bears",
+                "Phyrexian Obliterator",
+            ],
+            // With the Signet's two mana.
+            &["Plains", "Azorius Signet", "Shivan Dragon", "Grizzly Bears"],
+        ] {
+            let mut g = game_n(n);
+            only_mana(&mut g, 0, mana);
+            let c = hand(&mut g, 0, "Conclave Tribunal"); // {3}{W}
+            act(&mut g, Action::Cast(c));
+            let mut guard = 0;
+            while g.obj(c).zone != Zone::Battlefield {
+                guard += 1;
+                assert!(guard < 100, "{:?}", g.pending);
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => first(&g),
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(g.colors_spent(c), white | blue, "{n} seats, {mana:?}");
+        }
+    }
+}
+
+#[test]
+fn a_free_cast_spends_no_colors_even_after_a_paid_one() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let truths = hand(&mut g, 0, "Painful Truths");
+        only_mana(&mut g, 0, &["Swamp", "Island", "Mountain"]);
+        act(&mut g, Action::Cast(truths));
+        settle(&mut g);
+        assert_eq!(g.players[0].life, 37);
+        // The same card on top of the library, cast by a cascade.
+        put(&mut g, 0, "Maelstrom Nexus");
+        g.players[0].graveyard.retain(|&x| x != truths);
+        g.players[0].library.push(truths);
+        let o = &mut g.objects[truths.0 as usize];
+        o.zone = Zone::Library;
+        o.zcc += 1;
+        only_mana(&mut g, 0, &["Mountain"; 6]);
+        let dragon = hand(&mut g, 0, "Shivan Dragon");
+        act(&mut g, Action::Cast(dragon));
+        let mut cast = false;
+        while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::FreeCast(_)) {
+            let free = matches!(g.pending, Pending::FreeCast(_))
+                && g.legal_actions().contains(&Action::Cast(truths));
+            let a = match g.pending {
+                _ if free => Action::Cast(truths),
+                Pending::Priority(_) | Pending::FreeCast(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            cast |= free;
+            act(&mut g, a);
+        }
+        assert!(cast, "{n} seats");
+        assert_eq!(g.obj(truths).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].life, 37, "{n} seats: X is 0");
+    }
+}
+
+#[test]
+fn a_copy_had_no_mana_spent_on_it() {
+    // Rulings of 2015-08-25: "If a spell with a converge ability is copied, no mana was spent to cast
+    // the copy, so the number of colors of mana spent to cast the spell will be zero."
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let truths = hand(&mut g, 0, "Painful Truths");
+        only_mana(&mut g, 0, &["Swamp", "Island", "Mountain"]);
+        act(&mut g, Action::Cast(truths));
+        respond_only(&mut g, q, "Reverberate", vec![at(truths)]);
+        let h = hand_size(&g, q);
+        settle(&mut g);
+        assert_eq!(
+            (g.players[q].life, hand_size(&g, q)),
+            (40, h),
+            "{n} seats: the copy"
+        );
+        assert_eq!(g.players[0].life, 37, "{n} seats: the original");
+    }
+}
+
+#[test]
+fn a_copy_of_mythos_of_snapdax_lets_each_player_choose() {
+    supported("Mythos of Snapdax");
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        for p in [0, q] {
+            put(&mut g, p, "Grizzly Bears");
+            put(&mut g, p, "Shivan Dragon");
+        }
+        only_mana(&mut g, 0, &["Plains", "Plains", "Swamp", "Mountain"]);
+        let mythos = hand(&mut g, 0, "Mythos of Snapdax");
+        act(&mut g, Action::Cast(mythos));
+        respond_only(&mut g, q, "Reverberate", vec![at(mythos)]);
+        // {B}{R} was spent on the original only: each player chooses for the copy.
+        let mut asked = Vec::new();
+        let mut guard = 0;
+        while g.creatures(0).count() > 1 || g.creatures(q).count() > 1 {
+            guard += 1;
+            assert!(guard < 200);
+            let a = match g.pending {
+                Pending::Decide(p) => {
+                    asked.push(p);
+                    first(&g)
+                }
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert!(asked.contains(&0) && asked.contains(&q), "{n} seats: {asked:?}");
+    }
+}
+// ---------------------------------------------------------------- 23. the X of a source that left
+
+/// Seat 0 casts `name` with X = `x` and it enters; its trigger is on the stack.
+fn entered_with_x(g: &mut Game, name: &str, x: u8) -> ObjId {
+    supported(name);
+    let c = hand(g, 0, name);
+    act(g, Action::CastX(c, x));
+    while g.obj(c).zone == Zone::Stack {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert!(!g.items.is_empty(), "{name}'s trigger");
+    c
+}
+
+#[test]
+fn champions_from_beyond_removed_in_response_still_makes_x_heroes() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let c = entered_with_x(&mut g, "Champions from Beyond", 3);
+        respond_only(&mut g, q, "Disenchant", vec![at(c)]);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Hero").len(), 3, "{n} seats (CR 608.2h)");
+    }
+}
+
+#[test]
+fn a_ravenous_creature_killed_in_response_still_draws() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_with(n, 6);
+        let c = entered_with_x(&mut g, "Tyrant Guard", 5);
+        let h = hand_size(&g, 0);
+        respond_only(&mut g, q, "Swords to Plowshares", vec![at(c)]);
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        settle(&mut g);
+        assert_eq!(hand_size(&g, 0), h + 1, "{n} seats");
+    }
+}
+
+#[test]
+fn a_ravenous_creature_blinked_in_response_still_draws() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 6);
+        let c = entered_with_x(&mut g, "Tyrant Guard", 5);
+        let h = hand_size(&g, 0);
+        respond_only(&mut g, 0, "Cloudshift", vec![at(c)]);
+        assert_eq!((g.obj(c).zone, g.obj(c).counters), (Zone::Battlefield, 0));
+        settle(&mut g);
+        // The first trigger only: the new object's X is 0.
+        assert_eq!(hand_size(&g, 0), h + 1, "{n} seats");
+    }
+}
+
+#[test]
+fn wan_shi_tong_killed_in_response_draws_but_gets_no_counters() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let c = entered_with_x(&mut g, "Wan Shi Tong, Librarian", 4);
+        let h = hand_size(&g, 0);
+        respond_only(&mut g, q, "Terminate", vec![at(c)]);
+        settle(&mut g);
+        assert_eq!(hand_size(&g, 0), h + 2, "{n} seats");
+        assert_eq!(g.obj(c).counters, 0, "{n} seats: no counters on a card that left");
+    }
+}
+
+#[test]
+fn the_meathook_massacre_destroyed_in_response_still_shrinks_by_x() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let c = entered_with_x(&mut g, "The Meathook Massacre", 2);
+        respond_only(&mut g, q, "Disenchant", vec![at(c)]);
+        settle(&mut g);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "{n} seats");
+    }
+}
