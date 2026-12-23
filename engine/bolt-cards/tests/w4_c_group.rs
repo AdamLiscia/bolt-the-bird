@@ -370,9 +370,6 @@ fn cast_until_asked(g: &mut Game, name: &str) -> ObjId {
 
 #[test]
 fn every_lane_w4_c_group_card_is_supported() {
-    // Waiting:
-    // Custodi Squire: [needs:other][needs:multiplayer] a vote among cards in your graveyard: lane ctype's votes
-    // (game/w4c_ctype.rs) aren't in this base.
     for name in bolt_cards::scripts::W4_C_GROUP_SCRIPTED {
         supported(name);
         let d = &set("CMD").unwrap().defs[cid(name)];
@@ -1680,4 +1677,86 @@ fn garna_returns_only_creature_cards_put_there_this_turn() {
     );
     assert_eq!(hands(&g)[0], 1, "not the Murders");
     assert!(g.keywords(elves).has(Keywords::HASTE) && !g.keywords(garna).has(Keywords::HASTE));
+}
+
+#[test]
+fn neyam_shai_murad_that_player_stays_the_one_hit_after_it_left_combat() {
+    let mut g = multi(4);
+    let neyam = put(&mut g, 0, "Neyam Shai Murad");
+    graveyard(&mut g, 0, "Serra Angel");
+    let bears: Vec<ObjId> = (1..4).map(|q| graveyard(&mut g, q, "Grizzly Bears")).collect();
+    attack(&mut g, &[(neyam, 2)], first);
+    until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(object_targets(&g), vec![bears[1]]);
+    act(&mut g, Action::Target(obj(bears[1])));
+    assert_eq!(g.pending, Pending::Priority(0));
+    let mut chose = false;
+    zap(&mut g, "Murder", neyam, |g| {
+        if !matches!(g.decision, Some(Decision::W4cGroupPick { .. })) {
+            return yes_or_first(g);
+        }
+        chose = true;
+        assert_eq!(who(g), 2);
+        Action::Pick(neyam) // a permanent card in seat 0's graveyard by now
+    });
+    assert!(chose);
+    assert_eq!(zone(&g, bears[1]), Zone::Hand);
+    assert_eq!((zone(&g, neyam), controller(&g, neyam)), (Zone::Battlefield, 0));
+}
+
+#[test]
+fn cait_defending_player_stays_the_one_attacked_after_she_left_combat() {
+    let mut g = multi(4);
+    let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let (a, b) = (hand(&mut g, 0, "Serra Angel"), hand(&mut g, 2, "Murder"));
+    until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(cait, 2));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!((g.pending, g.items.len()), (Pending::Priority(0), 1));
+    // Indestructible on her controller's turn: back to hand in response.
+    zap(&mut g, "Unsummon", cait, |g| match who(g) {
+        0 => Action::Discard(a),
+        2 => Action::Discard(b),
+        q => panic!("seat {q} isn't attacked"),
+    });
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!(
+        hands(&g),
+        vec![2, 0, 1, 0],
+        "Cait and the card drawn; the card drawn"
+    );
+    assert_eq!((zone(&g, cait), o(&g, cait).counters), (Zone::Hand, 0));
+}
+
+#[test]
+fn ominous_cemetery_shuffles_a_creature_into_its_owners_library() {
+    let mut g = multi(4);
+    let cemetery = put(&mut g, 0, "Ominous Cemetery");
+    let stolen = put(&mut g, 2, "Serra Angel");
+    g.objects[stolen.0 as usize].controller = 1;
+    let sizes = |g: &Game| (0..4).map(|q| g.players[q].library.len()).collect::<Vec<_>>();
+    let before = sizes(&g);
+    act(&mut g, Action::Activate(cemetery, 0));
+    assert_eq!(object_targets(&g), vec![stolen]);
+    act(&mut g, Action::Target(obj(stolen)));
+    assert_eq!(zone(&g, cemetery), Zone::Exile, "a cost");
+    assert_eq!(zone(&g, stolen), Zone::Battlefield);
+    run(&mut g, |g| panic!("nobody chooses: {:?}", g.decision));
+    assert_eq!(zone(&g, stolen), Zone::Library);
+    assert!(g.players[2].library.contains(&stolen), "its owner's");
+    assert_eq!(sizes(&g), vec![before[0], before[1], before[2] + 1, before[3]]);
+}
+
+#[test]
+fn ominous_cemetery_does_nothing_to_a_creature_that_died_first() {
+    let mut g = multi(4);
+    let cemetery = put(&mut g, 0, "Ominous Cemetery");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    act(&mut g, Action::Activate(cemetery, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    zap(&mut g, "Murder", bears, first);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, cemetery)),
+        (Zone::Graveyard, Zone::Exile)
+    );
 }

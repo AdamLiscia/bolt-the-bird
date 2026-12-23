@@ -379,6 +379,15 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(d, Scope::OtherYourCreatures, false, Keywords::HASTE);
             },
         ),
+        "Ominous Cemetery" => s(
+            &["{T}: Add {C}.", "{5}, {T}, Exile this land: Target creature's owner shuffles it into their library."],
+            |d, _| {
+                lane(d);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "{5}", true, vec![CREATURE], vec![g(Op::ShuffleIn(0))]);
+                d.activated[n].exile_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -409,4 +418,5 @@ pub const W4_C_GROUP_SCRIPTED: &[&str] = &[
     "Benevolent Offering",
     "Imposing Grandeur",
     "Garna, the Bloodflame",
+    "Ominous Cemetery",
 ];
