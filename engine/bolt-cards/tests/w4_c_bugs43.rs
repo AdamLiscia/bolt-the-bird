@@ -13,7 +13,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::effect::{Ability, Effect, EmblemKind, When, Who};
 use bolt_core::game::MAX_SEATS;
-use bolt_core::game::{StackItem, StackKind};
+use bolt_core::game::{Chosen, StackItem, StackKind};
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -571,5 +571,135 @@ fn it_is_still_what_stifle_was_aimed_at() {
         assert!(g.keywords(bears).has(Keywords::LIFELINK), "not the newer one");
         assert_eq!(g.def_of(mirror).name, "Vizkopa Guildmage", "countered");
         assert_eq!(zone(&g, stifle), Zone::Graveyard);
+    }
+}
+
+// ---- fault 2: Grip of Chaos ----
+
+/// A game with this seed and Grip of Chaos out.
+fn grip(n: usize, seed: u64) -> Game {
+    supported("Grip of Chaos");
+    let mut g = game_seeded(n, 12, seed);
+    g.multi_combat = n > 2;
+    put(&mut g, 0, "Grip of Chaos");
+    g
+}
+
+/// CR 115.5: "A spell or ability on the stack is an illegal target for itself." The only other spell is
+/// the one Counterspell has: it always keeps that.
+#[test]
+fn grip_of_chaos_never_turns_a_spell_on_itself() {
+    for n in [2, 4] {
+        for seed in 0..10 {
+            let mut g = grip(n, seed);
+            let q = far(&g);
+            let whisper = hand(&mut g, 0, "Night's Whisper");
+            let counter = hand(&mut g, q, "Counterspell");
+            act(&mut g, Action::Cast(whisper));
+            pass_to(&mut g, q);
+            act(&mut g, Action::Cast(counter));
+            act(&mut g, aim(whisper));
+            advance(&mut g, |g| g.items.len() == 3);
+            advance(&mut g, |g| g.items.len() == 2);
+            let zcc = g.obj(whisper).zcc;
+            assert_eq!(g.items[1].source, counter);
+            assert_eq!(
+                g.items[1].targets,
+                vec![Chosen::Object(whisper, zcc)],
+                "seed {seed}"
+            );
+        }
+    }
+}
+
+/// The same where abilities are targets too: Disallow, aimed at the only ability there.
+#[test]
+fn grip_of_chaos_never_turns_disallow_on_itself() {
+    for n in [2, 4] {
+        for seed in 0..10 {
+            let mut g = grip(n, seed);
+            let guildmage = put(&mut g, 0, "Vizkopa Guildmage");
+            let disallow = hand(&mut g, 0, "Disallow");
+            act(&mut g, Action::Activate(guildmage, 1));
+            act(&mut g, Action::Cast(disallow));
+            act(&mut g, aim(guildmage));
+            advance(&mut g, |g| g.items.len() == 3);
+            settle(&mut g);
+            assert!(g.delayed_this_turn.is_empty(), "countered, seed {seed}");
+        }
+    }
+}
+
+/// "Select from among all legal targets": two abilities of one permanent are two of them. Stifle, aimed at
+/// the lower one, ends up countering each of them in some game.
+#[test]
+fn grip_of_chaos_can_pick_each_ability_of_one_source() {
+    for n in [2, 4] {
+        let mut left = Vec::new();
+        for seed in 0..16 {
+            let mut g = grip(n, seed);
+            let q = far(&g);
+            let guildmage = put(&mut g, 0, "Duskmantle Guildmage");
+            let stifle = hand(&mut g, 0, "Stifle");
+            act(&mut g, Action::Activate(guildmage, 0));
+            act(&mut g, Action::Activate(guildmage, 1));
+            act(&mut g, seat(q));
+            advance(&mut g, |g| g.items.len() == 3);
+            advance(&mut g, |g| {
+                g.items.len() == 2 && g.pending == Pending::Priority(0)
+            });
+            act(&mut g, Action::Cast(stifle));
+            act(&mut g, aim(guildmage));
+            assert_eq!(which(&g), Some(2));
+            act(&mut g, Action::Mode(1));
+            advance(&mut g, |g| g.items.len() == 4);
+            advance(&mut g, |g| g.items.len() == 1);
+            assert_eq!(g.items[0].source, guildmage);
+            left.push(g.items[0].kind);
+        }
+        for k in [0, 1] {
+            assert!(left.contains(&StackKind::Activated(k)), "{k}: {left:?}");
+        }
+    }
+}
+
+/// Other spells: every legal target still comes up, the one it has too.
+#[test]
+fn grip_of_chaos_still_picks_among_all_the_others() {
+    for n in [2, 4] {
+        let mut picks = Vec::new();
+        for seed in 0..40 {
+            let mut g = grip(n, seed);
+            let q = far(&g);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, seat(q));
+            advance(&mut g, |g| g.items.len() == 2);
+            advance(&mut g, |g| g.items.len() == 1);
+            picks.push(g.items[0].targets[0]);
+        }
+        for p in 0..n {
+            assert!(picks.contains(&Chosen::Player(p)), "seat {p}: {picks:?}");
+        }
+    }
+}
+
+// ---- fault 2b: "that permanent" isn't a target ----
+
+/// Amulet of Vigor's trigger has no target (CR 115.10a): Grip of Chaos leaves it alone.
+#[test]
+fn grip_of_chaos_ignores_what_only_caused_a_trigger() {
+    for n in [2, 4] {
+        for seed in 0..4 {
+            let mut g = grip(n, seed);
+            supported("Dimir Guildgate");
+            put(&mut g, 0, "Amulet of Vigor");
+            let gate = hand(&mut g, 0, "Dimir Guildgate");
+            act(&mut g, Action::PlayLand(gate));
+            advance(&mut g, |g| !g.items.is_empty());
+            assert_eq!(g.items.len(), 1, "only the Amulet's");
+            settle(&mut g);
+            assert!(!g.obj(gate).tapped);
+        }
     }
 }
