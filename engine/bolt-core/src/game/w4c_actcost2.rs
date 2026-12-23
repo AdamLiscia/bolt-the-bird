@@ -31,6 +31,8 @@ pub struct W4cActcost2Cost {
     /// The first object paid is the ability's `StackItem::extra` ("the sacrificed permanent's mana
     /// value"), read as it last existed (CR 608.2h).
     pub paid_in_extra: bool,
+    /// The same for the last object paid ("the exiled card").
+    pub last_paid_in_extra: bool,
     /// The cards this cost exiles are "exiled with" the source.
     pub link_exiled: bool,
     /// "Only your opponents may activate this ability": with `LpPbExt::g13_any_player_activates`, and
@@ -274,6 +276,8 @@ impl Game {
     pub(in crate::game) fn w4ca2_extra(&self, id: ObjId, n: usize, extra: Option<ObjId>) -> Option<ObjId> {
         if self.activated_of(id, n).w4c_actcost2.paid_in_extra {
             self.w4ca.picks.first().copied()
+        } else if self.activated_of(id, n).w4c_actcost2.last_paid_in_extra {
+            self.w4ca.picks.last().copied()
         } else {
             extra
         }

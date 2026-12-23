@@ -36,6 +36,11 @@ pub use second::{
     W4cActcost2State, W4cActcost2X, W4C_ACTCOST2_MOST,
 };
 
+/// Effects for the third group of cards (cards push 4, core lane actcost3): game/w4c_actcost3.rs.
+#[path = "w4c_actcost3.rs"]
+mod third;
+pub use third::W4cActcost3State;
+
 /// What is done with an object that pays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cActcostVerb {
@@ -214,6 +219,9 @@ pub enum W4cActcostThen {
     /// The same, where paying `k` times or with `k` objects puts trigger number `n + k - 1` on the
     /// stack.
     ReflexiveByCount(u8),
+    /// `Reflexive`, about the active player: "that player" of an ability that triggered on each player's
+    /// turn (`Filter::lppa_about_controls`).
+    ReflexiveAboutActive(u8),
 }
 
 /// This lane's effects ([`Effect::LaneW4cActcost`]).
@@ -265,6 +273,15 @@ pub enum W4cActcostEffect {
     /// "An opponent chooses one of the exiled cards. You put that card on the bottom of your library and
     /// return the other to the battlefield tapped", for the cards the cost exiled.
     OpponentSendsOneToBottom,
+    /// "Its controller may pay 1 life. If they do, they draw a card", for the creature that dealt combat
+    /// damage: yours, or the trigger's object.
+    ControllerMayPayLifeToDraw { yours: bool },
+    /// "Exile the top X cards of [the player in `slot`]'s library. You may play lands and cast spells from
+    /// among cards exiled this way without paying their mana costs", as this resolves.
+    ExileTopXPlayFree { slot: u8 },
+    /// "Look at the top X cards of your library. You may reveal [one of these] from among them and put it
+    /// into your hand. Put the rest on the bottom of your library in a random order."
+    LookAtTopX(crate::effect::Pick),
 }
 
 /// What `LpPbWhy::W4cActcostPick` asks. `source` is always the spell or permanent whose effect it is.
@@ -292,6 +309,8 @@ pub enum W4cActcostAsk {
     /// Asked of that opponent: `Pick` the exiled card that goes to the bottom of its owner's library;
     /// the other one returns.
     ToBottom,
+    /// Asked of the creature's controller: `Yes` pays 1 life and draws a card, `No` doesn't.
+    LifeToDraw,
 }
 
 /// A question being asked as something resolves.
@@ -311,6 +330,7 @@ enum Asked {
     CopyExiled(crate::effect::W3cRider),
     AnOpponent,
     ToBottom,
+    LifeToDraw,
 }
 
 #[derive(Clone, Debug)]
@@ -338,6 +358,8 @@ pub struct W4cActcostState {
     library_cast: Option<(PlayerId, ObjId)>,
     /// Lane actcost2's part.
     second: W4cActcost2State,
+    /// Lane actcost3's part.
+    third: W4cActcost3State,
 }
 
 /// A mana payment made together with other things.
@@ -1073,6 +1095,7 @@ impl Game {
             Asked::CopyExiled(_) => W4cActcostAsk::CopyExiled,
             Asked::AnOpponent => W4cActcostAsk::AnOpponent,
             Asked::ToBottom => W4cActcostAsk::ToBottom,
+            Asked::LifeToDraw => W4cActcostAsk::LifeToDraw,
         };
         let (source, player) = (k.src, k.player);
         self.w4ca.ask = Some(k);
@@ -1152,6 +1175,11 @@ impl Game {
             Asked::CopyExiled(_) => return self.w4ca2_exiled(src).into_iter().map(Action::Pick).collect(),
             Asked::AnOpponent => return self.opponents(p).map(Action::ChoosePlayer).collect(),
             Asked::ToBottom => return k.chosen.iter().copied().map(Action::Pick).collect(),
+            Asked::LifeToDraw => {
+                if self.players[p].life >= 1 && !self.life_locked(p) {
+                    v.push(Action::Yes); // CR 119.4, 119.8
+                }
+            }
         }
         v.push(Action::No);
         v
@@ -1213,6 +1241,11 @@ impl Game {
             }
             (Asked::ToBottom, Action::Pick(x)) => self.w4ca2_one_returns(&k.chosen, x),
             (Asked::AnOpponent | Asked::ToBottom, _) => {}
+            (Asked::LifeToDraw, Action::Yes) => {
+                self.pay_life(p, 1);
+                self.draw(p);
+            }
+            (Asked::LifeToDraw, _) => {}
         }
     }
 
@@ -1250,6 +1283,13 @@ impl Game {
             W4cActcostThen::Rest => return,
             W4cActcostThen::Reflexive(n) => n as usize,
             W4cActcostThen::ReflexiveByCount(n) => n as usize + count,
+            W4cActcostThen::ReflexiveAboutActive(n) => {
+                return self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n as usize),
+                    about: Some(self.active),
+                    ..Game::casting(src, p)
+                });
+            }
         };
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.push_front(Effect::Reflexive(trigger));
@@ -1364,6 +1404,28 @@ impl Game {
             W4cActcostEffect::QuestCounterOnThat => {
                 if let Some(x) = item.extra {
                     self.w3ch_put(p, x, 8, 1);
+                }
+            }
+            W4cActcostEffect::ControllerMayPayLifeToDraw { yours } => {
+                let that = item.extra.map(|x| self.obj(x).controller);
+                if let Some(q) = if yours { Some(p) } else { that } {
+                    let mut k = new(Asked::LifeToDraw);
+                    k.player = q;
+                    if !self.has_left(q) && self.w4ca_answers(&k).len() > 1 {
+                        self.w4ca_question(k);
+                    }
+                }
+            }
+            W4cActcostEffect::ExileTopXPlayFree { slot } => self.w4ca3_exile_and_play(item, legal, slot),
+            W4cActcostEffect::LookAtTopX(pick) => {
+                let look = Effect::LookAtTop {
+                    n: item.x,
+                    pick,
+                    chosen_to: crate::effect::LookTo::Hand,
+                    rest_to: crate::effect::LookRest::BottomRandom,
+                };
+                if item.x > 0 {
+                    self.run_effect(item, legal, look);
                 }
             }
             W4cActcostEffect::PumpBearerPerEnergy => self.w4ca2_pump_bearer(item, legal),

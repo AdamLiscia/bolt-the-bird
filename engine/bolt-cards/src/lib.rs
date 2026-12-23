@@ -1373,6 +1373,7 @@ mod tests {
             scripts::W4_U20_SCRIPTED,
             scripts::W4_C_ACTCOST_SCRIPTED,
             scripts::W4_C_ACTCOST2_SCRIPTED,
+            scripts::W4_C_ACTCOST3_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

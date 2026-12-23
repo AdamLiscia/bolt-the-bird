@@ -18644,6 +18644,9 @@ impl Game {
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
                 // Serra Paragon (game/gr_pd.rs): its permission, when nothing else covers the land.
                 let paragon = self.grpd.on && self.grpd_paragon_land(p, c);
+                if self.w4ca.on && from_window {
+                    self.w4ca3_land_from_window(p, c); // Gix (game/w4c_actcost3.rs)
+                }
                 if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) && !paragon {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
@@ -40380,6 +40383,9 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        if self.w4ca.on && self.w4ca3_window_goes_on() {
+            return; // Gix: a land was played from among several cards (game/w4c_actcost3.rs)
+        }
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
