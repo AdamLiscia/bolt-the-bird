@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:44. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:57. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -331,11 +331,11 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | landtypes | 012c824a | HOLD for the next train (lands entering under Blood Moon); tonight only landtypes1 |
 | umbra | f6dcbae5 | compiles; reviewed, one small known limit |
 | oldbugs2 | e774e931 | not compiled; reviewed; with landtypes, in untapped_sources_uncached: keep both, its block after n is worked out and before Nyxbloom Ancient |
-| entercopy | a91efd57 | COMPILES, clippy and fmt clean; reviewed |
+| entercopy | a91efd57 | HOLD for the next train: RED on the Mac, three tests (w4c_delay x2, w4_c_monarch) |
 | changeling | 35fa5285 | the version before it compiled; since then only formatting and clippy; contains seetypes and bugs9 |
 | consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
 | ready4 | aa8d1e15 | not compiled; reviewed, no faults |
 | mdfcback | 32015054 | not compiled; reviewed; changes one check in pg_grow_r3_pd.rs |
 | untaplands | f2816f4b | HOLD for the next train (a pinned card stays known after a shuffle); not compiled; reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
-| entercopy2 | e38bcc14 | not compiled; reviewed; contains entercopy |
+| entercopy2 | e38bcc14 | HOLD: contains entercopy, which is red; not compiled; reviewed; contains entercopy |
 | landtypes1 | 6dc737fe | COMPILES, clippy and fmt clean; the small version for tonight, with the speed fix |
