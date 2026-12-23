@@ -1474,12 +1474,13 @@ fn counters_from_two_sources_trigger_once_with_the_total() {
 /// sources' counters, and again for counters put on it later.
 #[test]
 fn a_creatures_own_counters_trigger_fires_once_as_it_enters() {
-    // The other abilities that trigger on the way, as it enters and later: the Oak's evolve for
-    // its own Squirrel, and the Professor's increment for casting Fleeting Flight. Last, the token
+    // The other abilities that trigger on the way, as it enters and later: the Professor's
+    // increment for casting Fleeting Flight. (The Oak's evolve doesn't trigger for its own small
+    // Squirrel.) Last, the token
     // the counters trigger makes.
     for (name, extra, extra_later, token) in [
         ("Herd Baloth", 0, 0, "Beast"),
-        ("Scurry Oak", 1, 1, "Squirrel"),
+        ("Scurry Oak", 0, 0, "Squirrel"),
         ("Basking Broodscale", 0, 0, "Eldrazi Spawn"),
         ("Benthic Biomancer", 0, 0, ""),
         ("Sharktocrab", 0, 0, ""),

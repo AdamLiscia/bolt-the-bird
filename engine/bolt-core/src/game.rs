@@ -22302,8 +22302,8 @@ impl Game {
     /// Puts +1/+1 counters on a permanent, with "whenever you put counters on this" triggers.
     /// "Whenever you put one or more counters on a permanent or player" (All Will Be One): `n`
     /// counters were just put on one permanent or player. The controller of a permanent entering
-    /// with them, or of the resolving spell or ability, puts them; outside a resolution, `fallback` (the permanent's controller, or for
-    /// combat damage the source's).
+    /// with them, or of the resolving spell or ability, puts them; outside a resolution, `fallback`
+    /// (the permanent's controller, or for combat damage the source's).
     fn counters_placed(&mut self, fallback: PlayerId, n: i32) {
         if n <= 0 {
             return;
