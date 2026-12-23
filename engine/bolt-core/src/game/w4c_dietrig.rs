@@ -154,7 +154,24 @@ impl Game {
 
     /// `id` left the battlefield: its named counters cease to exist (CR 122.2).
     pub(super) fn w4cdr_left(&mut self, id: ObjId) {
-        self.obj_mut(id).w4cdr_counters = [0; 2];
+        let had = self.w4cdr_named(id);
+        let o = self.obj_mut(id);
+        o.w4cdr_last_counters = had;
+        o.w4cdr_counters = [0; 2];
+    }
+
+    /// How many coin and bounty counters are on `id`.
+    pub(super) fn w4cdr_named(&self, id: ObjId) -> i32 {
+        self.obj(id).w4cdr_counters.iter().map(|&n| i32::from(n)).sum()
+    }
+
+    /// Doubles the coin counters and the bounty counters on `id`; how many were added.
+    pub(super) fn w4cdr_double(&mut self, id: ObjId) -> i32 {
+        let had = self.w4cdr_named(id);
+        for n in &mut self.obj_mut(id).w4cdr_counters {
+            *n = n.saturating_mul(2);
+        }
+        self.w4cdr_named(id) - had
     }
 
     /// The card `id` was put into its owner's graveyard from anywhere (`Game::move_to`).

@@ -420,6 +420,8 @@ pub struct Object {
     pub last_counters: (i32, i32, Keywords),
     /// Coin and bounty counters on it (game/w4c_dietrig.rs).
     pub w4cdr_counters: [u8; 2],
+    /// How many of those it had as it last left the battlefield (CR 608.2h).
+    pub w4cdr_last_counters: i32,
     /// The card an ability of this permanent exiled and refers back to (Severance Priest).
     pub linked_card: Option<ObjId>,
     /// A finality counter: if it would die, it's exiled instead.
@@ -4464,6 +4466,7 @@ impl Game {
             counters_put_turn: 0,
             last_counters: (0, 0, Keywords::NONE),
             w4cdr_counters: [0; 2],
+            w4cdr_last_counters: 0,
             linked_card: None,
             finality: false,
             enters_with_finality: false,
@@ -12521,6 +12524,7 @@ impl Game {
                 i32::from(o.shield_counters),
                 loyalty,
                 o.lore as i32,
+                self.w4cdr_named(id), // game/w4c_dietrig.rs
             ]
             .iter()
             .map(|&n: &i32| n.max(0))
@@ -20003,7 +20007,12 @@ impl Game {
                 };
                 (
                     x,
-                    o.counters.abs() + loyalty + o.kind_counters.max(0) + o.stun.max(0) + o.revival.max(0),
+                    o.counters.abs()
+                        + loyalty
+                        + o.kind_counters.max(0)
+                        + o.stun.max(0)
+                        + o.revival.max(0)
+                        + self.w4cdr_named(x), // game/w4c_dietrig.rs
                 )
             })
             .filter(|e| e.1 > 0)
@@ -20021,7 +20030,12 @@ impl Game {
         } else {
             0
         };
-        o.counters.abs() + o.kind_counters.max(0) + o.stun.max(0) + o.revival.max(0) + loyalty
+        o.counters.abs()
+            + o.kind_counters.max(0)
+            + o.stun.max(0)
+            + o.revival.max(0)
+            + loyalty
+            + self.w4cdr_named(x) // game/w4c_dietrig.rs
     }
 
     fn remove_any_counter(&mut self, x: ObjId) {
@@ -20046,6 +20060,11 @@ impl Game {
             Some(1) => o.kind_counters -= 1,
             Some(2) => o.stun -= 1,
             Some(_) => o.revival -= 1,
+            // Coin or bounty, the kind with more of them (game/w4c_dietrig.rs).
+            None if o.w4cdr_counters != [0; 2] => {
+                let k = usize::from(o.w4cdr_counters[1] > o.w4cdr_counters[0]);
+                o.w4cdr_counters[k] -= 1;
+            }
             None if loyalty > 0 => o.loyalty -= 1,
             None => {}
         }
@@ -32028,6 +32047,7 @@ impl Game {
                         o.kind_counters *= 2;
                         o.quest *= 2;
                         o.time_counters = o.time_counters.saturating_mul(2);
+                        let added = added + self.w4cdr_double(id); // game/w4c_dietrig.rs
                         self.counters_placed(item.controller, added);
                     }
                 }
@@ -39176,6 +39196,7 @@ impl Game {
                     o.quest = 0;
                     o.fellowship = 0;
                     o.kind_counters = 0;
+                    o.w4cdr_counters = [0; 2]; // coin and bounty (game/w4c_dietrig.rs)
                     o.void_counter = false;
                 }
             }

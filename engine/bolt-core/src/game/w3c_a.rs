@@ -742,6 +742,7 @@ impl Game {
                     + o.last_revival.max(0)
                     + o.last_slime.max(0)
                     + o.kind_counters.max(0)
+                    + o.w4cdr_last_counters // coin and bounty (game/w4c_dietrig.rs)
             }
             // `move_to` leaves these alone, so they're as they last were.
             W3cAStat::KindCounters

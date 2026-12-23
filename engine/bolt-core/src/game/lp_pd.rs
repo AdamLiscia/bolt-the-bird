@@ -1058,6 +1058,7 @@ impl Game {
         let p = self.obj(id).controller;
         self.obj(id).counters != 0
             || self.obj(id).kind_counters != 0
+            || self.obj(id).w4cdr_counters != [0; 2] // game/w4c_dietrig.rs
             || self.permanents(p).any(|x| {
                 self.obj(x).attached_to.is_some_and(|a| a.0 == id)
                     && (self.has_subtype(x, "Equipment") || self.has_subtype(x, "Aura"))

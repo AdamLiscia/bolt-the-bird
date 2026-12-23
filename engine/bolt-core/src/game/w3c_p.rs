@@ -804,6 +804,8 @@ impl Game {
             2
         } else if now.revival != was.revival {
             5
+        } else if now.w4cdr_counters != was.w4cdr_counters {
+            15 + u8::from(now.w4cdr_counters[1] != was.w4cdr_counters[1]) // game/w4c_dietrig.rs
         } else {
             13
         };

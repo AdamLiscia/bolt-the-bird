@@ -2279,6 +2279,7 @@ impl Game {
     pub(super) fn lppb_counters_on(&self, id: ObjId) -> usize {
         let o = self.obj(id);
         (o.counters.unsigned_abs() + o.kind_counters.max(0) as u32 + o.shield_counters as u32) as usize
+            + self.w4cdr_named(id) as usize // game/w4c_dietrig.rs
     }
 
     /// Primal Beyond: any color as well, when its restricted ability may pay for `spell`.
