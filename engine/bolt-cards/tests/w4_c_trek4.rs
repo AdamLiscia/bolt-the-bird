@@ -871,12 +871,13 @@ fn spock(seats: usize, lands: &[&str], card: &str) -> (Game, ObjId, Vec<Action>)
     (g, c, offered)
 }
 
+const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms"; // {2}{W}{W}, {1}{W}
+const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // {2}{R}, {4}{R}
+
 /// "If that spell's mana value is equal to or less than the number of differently named lands you
 /// control": each face is measured by itself (CR 712.8c).
 #[test]
 fn spock_casts_a_back_face_within_his_lands() {
-    const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms"; // {2}{W}{W}, {1}{W}
-    const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // {2}{R}, {4}{R}
     const FIVE: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
     for seats in [2, 4] {
         // Two names: the back only, for nothing.
@@ -927,5 +928,110 @@ fn spock_casts_either_half_of_a_split_card() {
         let (g, split, offered) = spock(seats, &["Island"], "Fire // Ice");
         assert!(offered.is_empty(), "{seats} seats");
         assert_eq!(zone(&g, split), Zone::Hand);
+    }
+}
+
+/// A bot's search deals hidden cards anew (`Game::determinize`). The card Spock revealed is known to all,
+/// so it stays what it is for every player's search, and so do the casts on offer.
+#[test]
+fn a_search_keeps_the_card_spock_revealed() {
+    for seats in [2, 4] {
+        for viewer in 0..seats {
+            for seed in 1..=3 {
+                let (g, halvar, offered) = spock(seats, &["Plains", "Island"], HALVAR);
+                assert_eq!(offered, [Action::CastModal(halvar, 1)]);
+                let mut h = g.clone();
+                h.determinize(viewer, seed);
+                let at = format!("{seats} seats, viewer {viewer}, seed {seed}");
+                assert_eq!(h.def_of(halvar).name, g.def_of(halvar).name, "{at}");
+                assert_eq!(h.players[0].library.last(), Some(&halvar), "{at}");
+                assert_eq!(h.legal_actions(), g.legal_actions(), "{at}");
+                let mut cast = h.clone();
+                act(&mut cast, Action::CastModal(halvar, 1));
+                settle(&mut cast);
+                assert_eq!(zone(&cast, halvar), Zone::Battlefield, "{at}");
+                let held = h.players[0].hand.len();
+                act(&mut h, Action::PassPriority);
+                settle(&mut h);
+                assert_eq!(
+                    (zone(&h, halvar), h.players[0].hand.len()),
+                    (Zone::Hand, held + 1),
+                    "{at}"
+                );
+                // A land: while its controller is asked about it.
+                let mut g = game_with(seats, 0);
+                g.multi_combat = seats > 2;
+                put(&mut g, 0, "Commander Spock");
+                let forest = top(&mut g, 0, "Forest");
+                let s = named(&g, 0, "Commander Spock")[0];
+                g.auto_pass = false;
+                to_attacks(&mut g);
+                act(
+                    &mut g,
+                    if seats > 2 {
+                        Action::AttackPlayer(s, 1)
+                    } else {
+                        Action::Attack(s)
+                    },
+                );
+                act(&mut g, Action::FinishAttacks);
+                while !matches!(g.pending, Pending::Decide(0)) {
+                    act(&mut g, Action::PassPriority);
+                }
+                let mut h = g.clone();
+                h.determinize(viewer, seed);
+                assert_eq!(h.def_of(forest).name, "Forest", "{at}");
+                assert_eq!(h.legal_actions(), g.legal_actions(), "{at}");
+            }
+        }
+    }
+}
+
+// ---- Neyali's exiled card (game/w4c_gaps1.rs with game/w4c_freecast.rs) ----
+
+/// "You may play that card during any turn you attacked with a token": any half or face of it, for its
+/// cost, in the turn it's exiled and in a later one.
+#[test]
+fn neyalis_card_may_be_cast_as_its_back_face_or_half() {
+    const KNIGHT: &str = "Foulmire Knight // Profane Insight"; // {B}, {2}{B} instant
+    for seats in [2, 4] {
+        for (name, other) in [(BIRGI, true), (KNIGHT, false)] {
+            let mut g = multi(seats);
+            put(&mut g, 0, "Neyali, Suns' Vanguard");
+            cast(&mut g, "Dragon Fodder", first);
+            let goblin = tokens(&g, 0, "Goblin");
+            for &t in &goblin {
+                g.objects[t.0 as usize].since_turn = 0;
+            }
+            untap_basics(&mut g);
+            let card = top(&mut g, 0, name);
+            let way = if other {
+                Action::CastModal(card, 1)
+            } else {
+                Action::CastOmen(card)
+            };
+            combat(&mut g, &[(goblin[0], seats - 1)], first);
+            assert_eq!(zone(&g, card), Zone::Exile);
+            assert!(
+                can(&g, Action::Cast(card)) && can(&g, way),
+                "{seats} seats: {name}"
+            );
+            turn_of(&mut g, 3 + seats as u32, 0);
+            let castable = can(&g, Action::Cast(card)) || can(&g, way);
+            assert!(!castable, "{seats} seats: {name}: no token attacked this turn");
+            combat(&mut g, &[(goblin[0], seats - 1)], first);
+            assert!(
+                can(&g, Action::Cast(card)) && can(&g, way),
+                "{seats} seats: {name}"
+            );
+            act(&mut g, way);
+            settle(&mut g);
+            if other {
+                assert_eq!(zone(&g, card), Zone::Battlefield);
+                assert!(g.types_of(card).artifact && !g.types_of(card).creature);
+            } else {
+                assert_eq!(zone(&g, card), Zone::Exile, "on an adventure");
+            }
+        }
     }
 }

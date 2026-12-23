@@ -521,6 +521,7 @@ impl Game {
                 let o = self.obj_mut(card);
                 if q == p && o.zone == Zone::Exile && o.zcc == zcc {
                     o.playable = Some((p, turn));
+                    self.w4fc_allow(&[card], FreeLimit::ANY); // "that card": any half or face
                 }
             }
             let hit: Vec<PlayerId> = tokens
@@ -671,6 +672,7 @@ impl Game {
                     self.w4c_gaps1.playable.push((c, zcc, p));
                     if self.w4c_gaps1.token_attack[p] == turn {
                         self.obj_mut(c).playable = Some((p, turn));
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                     }
                 }
             }

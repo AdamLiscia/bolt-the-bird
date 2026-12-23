@@ -20,6 +20,7 @@ Fixes to lane gaps1's code (game/w4c_gaps1.rs), each a test in tests/w4_c_trek4.
   assimilated each answers as before.
 - Commander Spock says w4fc_allow, so a half or back face within his lands is offered; w4c_gaps1_filter measures a back
   face and a split card's left half by their own cost.
+- Neyali says w4fc_allow(FreeLimit::ANY) in both places that make her card playable.
 
 Labels: none new. Chekov asks lane replace's Draw question (Mode 0 draw, 1 land, 2 nonland).
 
