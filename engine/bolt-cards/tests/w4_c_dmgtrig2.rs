@@ -365,7 +365,6 @@ fn priority_to(g: &mut Game, p: usize) {
 #[test]
 fn every_lane_w4_c_dmgtrig2_card_is_supported() {
     // Parked:
-    // The Rani: [needs:token=mark_of_the_rani: red Aura enchantment named Mark of the Rani, enchant creature, "Enchanted creature gets +2/+2 and is goaded."] only the token. Ready: `for w in [When::Enters, When::Attacks] { on(d, w, vec![Filter { other: true, ..CREATURE }], vec![Effect::CreateRoleAttached { def, slot: 0 }]) }` and `on2(d, hits(Hitters::Goaded, false), vec![], vec![Effect::Investigate { def: t.clue, n: 1 }])`
     // Cramped Vents // Access Maze: [needs:alt-cost] "Once during each of your turns, you may cast a spell from your hand by paying life equal to its mana value rather than paying its mana cost." The first door is ready: `excess(ExcessDeal::Damage { slot: 0, n: 6 }, vec![Effect::GainLifeAmount])`
     // Orbital Plunge: [needs:token=lander] excess damage is ready
     // Bolg of the North: [needs:token=goblin_army, 0/0 black Goblin Army] everything else exists
@@ -628,6 +627,44 @@ fn blazing_sunsteel_counts_opponents_and_deals_the_damage_back() {
         let mut want = vec![0; n];
         want[1] = -3;
         assert_eq!(c, want);
+    }
+}
+
+#[test]
+fn the_rani_marks_as_she_enters_and_investigates() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2; // seat 1, or seat 2 of four
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let plain = put(&mut g, q, "Grizzly Bears");
+        let rani = hand(&mut g, 0, "The Rani");
+        cast_with(&mut g, rani, pick(vec![obj(bear)]));
+        let mark = tokens(&g, 0, "Mark of the Rani");
+        assert_eq!(mark.len(), 1);
+        assert_eq!(g.obj(mark[0]).attached_to, Some((bear, g.obj(bear).zcc)));
+        assert_eq!((g.power(bear), g.power(plain)), (4, 2));
+        assert!(g.is_goaded(bear) && !g.is_goaded(plain));
+        // It hits one of your opponents (a Clue for you), or you with nobody else to attack.
+        turn_of(&mut g, 3 + q as u32, q);
+        let hit = if n == 2 { 0 } else { 1 };
+        fight(&mut g, hit, &[bear], &[], first);
+        assert_eq!(g.players[hit].life, 36, "{n} seats");
+        assert_eq!(tokens(&g, 0, "Clue").len(), hit, "{n} seats");
+    }
+}
+
+#[test]
+fn the_rani_marks_another_creature_as_she_attacks() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let rani = put(&mut g, 0, "The Rani");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let plain = put(&mut g, 1, "Grizzly Bears");
+        declare(&mut g, 1, &[rani]);
+        assert_eq!(object_targets(&g), [bear, plain], "another creature");
+        run(&mut g, pick(vec![obj(bear)]));
+        assert!(g.is_goaded(bear) && g.power(bear) == 4);
+        assert!(tokens(&g, 0, "Clue").is_empty());
     }
 }
 
