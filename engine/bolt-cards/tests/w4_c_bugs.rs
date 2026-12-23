@@ -771,3 +771,24 @@ fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
         }
     }
 }
+
+#[test]
+fn lier_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Lier, Disciple of the Drowned");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lier, Disciple of the Drowned");
+        let ring = put(&mut g, attacked(n), "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::CastFromGraveyardAs(c, _) if c == vent))
+            .expect("flashback from Lier");
+        act(&mut g, way);
+        act(&mut g, Action::CastModal(vent, 0));
+        run(&mut g, pick(vec![obj(ring)]));
+        assert!(!alive(&g, ring));
+        assert_eq!(g.obj(vent).zone, Zone::Exile);
+    }
+}
