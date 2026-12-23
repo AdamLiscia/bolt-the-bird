@@ -124,6 +124,7 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                self.w4c_p11.locks.retain(|l| l.until_turn_of != q); // Hope of Ghirapur
             }
         }
     }

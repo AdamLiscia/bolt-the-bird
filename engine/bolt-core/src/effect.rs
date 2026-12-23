@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -305,6 +306,10 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +490,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4c_p11: &[],
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4148,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

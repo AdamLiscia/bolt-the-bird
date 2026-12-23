@@ -2520,6 +2520,9 @@ impl Game {
     /// modal backs) all check it, and `cant_cast_now` carries Rule of Law's half.
     #[inline]
     pub(super) fn lppb_spell_locked(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.w4c_p11.locks.is_empty() && self.w4c_p11_spell_locked(p, self.def_of(c).types.creature) {
+            return true; // Hope of Ghirapur (game/w4c_p11.rs)
+        }
         self.lppb.lock_seen && self.lppb_spell_locked_as(p, self.def_of(c).types.creature)
     }
 
