@@ -2002,3 +2002,38 @@ fn borough_backup_makes_two_heroes_or_landcycles() {
     let c = hand(&mut g, 0, "Borough Backup");
     landcycle(&mut g, c, 0, "Island");
 }
+
+#[test]
+fn kwia_vigorbloom_wards_for_two_mana() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let k = put(&mut g, 0, "Kwia Vigorbloom");
+        turn_of(&mut g, 4, 1);
+        let m = hand(&mut g, 1, "Murder");
+        let lands = untapped_lands(&g, 1);
+        let mut asked = 0;
+        cast_with(&mut g, m, |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                return at(k);
+            }
+            assert_eq!(g.pending, Pending::Decide(1), "Murder's controller");
+            asked += 1;
+            if pay {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, 1);
+        let spent = lands - untapped_lands(&g, 1);
+        assert_eq!(
+            spent,
+            if pay { 5 } else { 3 },
+            "Murder's {{1}}{{B}}{{B}}, and ward {{2}}"
+        );
+        let left = if pay { Zone::Graveyard } else { Zone::Battlefield };
+        assert_eq!(zone(&g, k), left);
+        assert_eq!(zone(&g, m), Zone::Graveyard);
+        assert_eq!(life(&g), vec![40, 40]);
+    }
+}
