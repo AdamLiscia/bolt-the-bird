@@ -98,6 +98,22 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.g9_hook = Some((G9Hook::PlayerCastsOffTurn, n));
             },
         ),
+        // "Target player may ...": the target searches their own library, `No` finding nothing.
+        "Timin, Youthful Geist" => s(
+            &["Partner with Rhoda, Geist Avenger", "At the beginning of each combat, tap up to one target creature."],
+            |d, _| {
+                let find = Effect::SlotPlayerSearches {
+                    slot: 0,
+                    what: SearchFor::Named(&["Rhoda, Geist Avenger"]),
+                    to: SearchTo::Hand,
+                };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![find]);
+                d.triggers.push(Trigger {
+                    when: When::BeginCombatEachTurn,
+                    ability: up_to(vec![CREATURE], vec![Effect::Tap(0)]),
+                });
+            },
+        ),
         "Deepfathom Skulker" => s(
             &[
                 "Devoid",
@@ -158,6 +174,7 @@ pub const W3_D1_SCRIPTED: &[&str] = &[
     "Dragonlord Ojutai",
     "Ravenous Baloth",
     "Glademuse",
+    "Timin, Youthful Geist",
     "Deepfathom Skulker",
     "Righteous Confluence",
 ];

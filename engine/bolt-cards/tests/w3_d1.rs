@@ -266,7 +266,6 @@ fn every_lane_w3_d1_card_is_supported() {
     // Lossarnach Captain: a "Human Soldier" token, white, 1/1 (t.human_soldier is colourless).
     // Midnight Angel Armor: a "Soldier" token, white, 1/1 (t.soldier is colourless).
     // Ulasht, the Hate Seed: a "Saproling" token, green, 1/1 (t.saproling is colourless).
-    // Timin, Youthful Geist: needs target-player choice for Partner with (no hard-wired "you").
     // Pillar of Origins: chosen-type mana that pays only creature spells of that type (the engine's also
     // pays that type's abilities, and generic costs of other creature spells).
     // @PARKS@
@@ -491,4 +490,92 @@ fn righteous_confluence_mixes_and_repeats_modes() {
     act(&mut g, Action::CastModal(d, 9));
     settle(&mut g);
     assert_eq!(life(&g)[0], 60, "5 life three times");
+}
+
+/// Timin enters under seat 0 in an `n`-seat game with a Rhoda in every library; the trigger targets
+/// seat `q`, who takes the card or not. Returns the game and each seat's Rhoda.
+fn timin_targets(n: usize, q: usize, take: bool) -> (Game, Vec<ObjId>) {
+    let mut g = multi(n);
+    let rhodas: Vec<ObjId> = (0..n)
+        .map(|p| on_top(&mut g, p, "Rhoda, Geist Avenger"))
+        .collect();
+    let t = hand(&mut g, 0, "Timin, Youthful Geist");
+    let size = lib(&g, q);
+    act(&mut g, Action::Cast(t));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.pending,
+        Pending::ChooseTarget(0),
+        "its controller chooses the player"
+    );
+    for p in 0..n {
+        assert!(
+            can(&g, Action::Target(Target::Player(p))),
+            "target player: any seat"
+        );
+    }
+    act(&mut g, Action::Target(Target::Player(q)));
+    while matches!(g.pending, Pending::Priority(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(q), "the target player decides");
+    let mut offered = g.legal_actions();
+    offered.retain(|a| matches!(a, Action::Pick(_)));
+    assert_eq!(
+        offered,
+        vec![Action::Pick(rhodas[q])],
+        "only Rhoda, from their own library"
+    );
+    assert!(can(&g, Action::No));
+    act(&mut g, if take { Action::Pick(rhodas[q]) } else { Action::No });
+    settle(&mut g);
+    for (p, &r) in rhodas.iter().enumerate() {
+        let want = if take && p == q { Zone::Hand } else { Zone::Library };
+        assert_eq!((g.obj(r).zone, g.obj(r).owner), (want, p));
+        assert_eq!(g.players[p].hand.contains(&r), want == Zone::Hand);
+    }
+    assert_eq!(lib(&g, q), size - take as usize);
+    (g, rhodas)
+}
+
+#[test]
+fn timin_partner_with_searches_the_target_players_library() {
+    timin_targets(2, 1, true); // an opponent; your own copy stays put
+    timin_targets(2, 0, true); // yourself
+}
+
+#[test]
+fn timin_partner_with_may_be_declined() {
+    timin_targets(2, 1, false);
+    timin_targets(2, 0, false);
+}
+
+#[test]
+fn timin_partner_with_at_four_seats() {
+    for q in 0..4 {
+        timin_targets(4, q, true);
+    }
+    timin_targets(4, 2, false);
+}
+
+#[test]
+fn timin_taps_up_to_one_creature_each_combat() {
+    let mut g = game2();
+    put(&mut g, 0, "Timin, Youthful Geist");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    to_main2(&mut g, pick(vec![obj(bear)]));
+    assert!(g.obj(bear).tapped, "on your turn");
+    turn_of(&mut g, 4, 1);
+    assert!(!g.obj(bear).tapped);
+    to_main2(&mut g, pick(vec![obj(bear)]));
+    assert!(g.obj(bear).tapped, "each combat, theirs too");
+    turn_of(&mut g, 6, 1);
+    let mut asked = false;
+    to_main2(&mut g, |g| {
+        asked |= can(g, Action::Target(obj(bear))) && can(g, Action::No);
+        no_or_first(g)
+    });
+    assert!(asked && !g.obj(bear).tapped, "up to one: none");
 }
