@@ -6461,7 +6461,7 @@ fn script_core(name: &str) -> Option<Script> {
                 d.activated.push(Activated {
                     mana: ManaCost::parse("{G}{U}").expect("cost"),
                     tap: true,
-                    ability: up_to(vec![f, f], vec![Effect::DoubleCounters(0), Effect::DoubleCounters(1)]),
+                    ability: up_to(vec![f, f], vec![Effect::DoubleEachCounter(0), Effect::DoubleEachCounter(1)]),
                     ..Activated::default()
                 });
             },

@@ -34176,10 +34176,7 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
-                    let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
-                    self.add_counters(id, c);
+                    self.add_counters(id, self.obj(id).counters); // that many more (CR 701.10e)
                 }
             }
             Effect::GainLifeAmount => {

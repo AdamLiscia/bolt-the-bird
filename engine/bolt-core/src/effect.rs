@@ -837,7 +837,7 @@ pub enum Effect {
     /// Reveal cards from the top until a creature card; put it in your hand and the rest on the
     /// bottom in a random order.
     RevealUntilCreature,
-    /// Double the +1/+1 counters on the permanent in `slot`.
+    /// Double the +1/+1 counters on the permanent in `slot`, and no other kind.
     DoubleCounters(u8),
     /// You gain life equal to the trigger's amount.
     GainLifeAmount,

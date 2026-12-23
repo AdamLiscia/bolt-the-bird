@@ -12,3 +12,12 @@ Dinosaur Egg	bugs27 a: evolve triggers only for a bigger creature
 # b. The controller of a permanent puts the counters it enters with (CR 122.6a), not the player whose spell or
 # ability put it onto the battlefield. Seen when those are two players.
 @needs	All Will Be One;Generous Patron;The Great Goblin;Mikey & Leo, Chaos & Order;Terrasymbiosis	bugs27 b: the permanent's controller puts the counters it enters with	Planar Incision;Undying Malice;Feign Death;Infernal Vessel;Valkyrie's Call;Evernight Shade;Geralf's Mindcrusher;Mikaeus, the Unhallowed;Nardole, Resourceful Cyborg;Vorapede;Daydream
+
+# d. "Double the number of +1/+1 counters" no longer doubles stun counters; Zimone's "each kind of counter" doubles
+# every kind the engine's DoubleEachCounter knows, not only +1/+1 and stun.
+Zimone, Paradox Sculptor	bugs27 d: doubles each kind of counter
+Sage of the Fang	bugs27 d: stun counters are not doubled
+Biogenic Upgrade	bugs27 d: stun counters are not doubled
+Bright-Palm, Soul Awakener	bugs27 d: stun counters are not doubled
+Sazh Katzroy	bugs27 d: stun counters are not doubled
+Solidarity of Heroes	bugs27 d: stun counters are not doubled
