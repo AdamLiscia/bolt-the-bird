@@ -4195,6 +4195,8 @@ pub enum Effect {
     LaneW4cP11(W4cP11Effect),
     /// Push 4 core, lane ASL: putting cards onto the battlefield (game/w4c_asl.rs).
     LaneW4cAsl(crate::game::w4c_asl::W4cAslEffect),
+    /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
+    LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5012,6 +5014,9 @@ pub enum Scope {
     /// Push 4 core, lane ASL: each creature that's attacking one of your opponents, anyone's (Oviya,
     /// Automech Artisan; `Game::asl_attacks_opponent_of`).
     W4cAslAttackingYourOpponents,
+    /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
+    /// (`P5Static`, game/w4c_p5.rs).
+    W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
     /// Lane facedown: face-down creatures you control (Secret Plans).
@@ -6673,6 +6678,9 @@ pub enum When {
     W4cRestrictCreatureAttacksYou(i32),
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslWhen),
+    /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
+    /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
+    W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
 }
 
 /// Push 4 core, lane ASL's trigger events.

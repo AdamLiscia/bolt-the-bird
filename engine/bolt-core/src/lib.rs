@@ -109,6 +109,7 @@ pub use game::w4c_ctype::{W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeExt, W4cCtype
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
+pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
