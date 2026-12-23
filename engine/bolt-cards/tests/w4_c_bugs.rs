@@ -2289,3 +2289,35 @@ fn an_ability_with_a_real_target_is_stopped_by_that_target_only() {
         }
     }
 }
+
+#[test]
+fn kess_and_yawgmoths_will_let_modal_spells_be_cast_from_the_graveyard() {
+    // CR 601.2b: the mode is chosen as for any cast.
+    supported("Kess, Dissident Mage");
+    supported("Yawgmoth's Will");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for kess in [true, false] {
+            let mut g = multi(n);
+            let charm = graveyard(&mut g, 0, "Boros Charm");
+            let again = graveyard(&mut g, 0, "Boros Charm");
+            assert!(!can(&g, Action::CastModal(charm, 0)));
+            if kess {
+                put(&mut g, 0, "Kess, Dissident Mage");
+            } else {
+                let will = hand(&mut g, 0, "Yawgmoth's Will");
+                cast_with(&mut g, will, first);
+            }
+            assert!(can(&g, Action::CastModal(charm, 0)) && can(&g, Action::CastModal(charm, 1)));
+            act(&mut g, Action::CastModal(charm, 0));
+            run(&mut g, pick(vec![Target::Player(q)]));
+            assert_eq!(g.players[q].life, 36);
+            assert_eq!(g.obj(charm).zone, Zone::Exile, "exiled instead");
+            assert_eq!(
+                can(&g, Action::CastModal(again, 0)),
+                !kess,
+                "Kess: once each turn"
+            );
+        }
+    }
+}
