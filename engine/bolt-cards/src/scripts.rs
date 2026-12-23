@@ -2019,6 +2019,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     "sliver_army",          // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
+    // Cards push 4, core lane atktrig.
+    "contract", // Scriv, the Obligator: "a white Aura enchantment token named Contract"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3871,6 +3873,8 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // Built in its own function: this one's stack frame doesn't grow.
+        "contract" => w4_c_atktrig::contract_token(),
         _ => None,
     }
 }

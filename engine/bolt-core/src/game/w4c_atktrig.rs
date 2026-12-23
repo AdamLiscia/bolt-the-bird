@@ -38,6 +38,18 @@ pub struct W4cAtktrigAttack {
 /// Equipment attached to it as it left).
 type Left = (ObjId, u32, u32, Vec<ObjId>);
 
+/// An attacker that left the battlefield, as it last was there.
+#[derive(Clone, Copy, Debug)]
+struct Gone {
+    creature: ObjId,
+    zcc: u32,
+    controller: PlayerId,
+    /// The player it was attacking (`Game::w4cat_attacked_player`).
+    attacking: Option<PlayerId>,
+    /// How many counters it had, of every kind.
+    counters: i32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct W4cAtktrigState {
     /// A card with one of this lane's pieces is in the game.
@@ -46,6 +58,9 @@ pub struct W4cAtktrigState {
     pub attacks: Vec<W4cAtktrigAttack>,
     /// The creatures that left this turn with something attached (CR 608.2h).
     left: Vec<Left>,
+    /// The attackers of the latest declaration that left the battlefield, as they last were (CR
+    /// 608.2h).
+    gone: Vec<Gone>,
     /// The creatures each `OneOrMoreAttack` trigger of the latest declaration is about, with their
     /// zone-change counts: the trigger's `amount` is the place in this list.
     groups: Vec<Vec<(ObjId, u32)>>,
@@ -204,6 +219,7 @@ impl Game {
             .collect();
         self.w4cat.attacks = attacks.clone();
         self.w4cat.groups.clear();
+        self.w4cat.gone.clear();
         let (active, turn) = (self.active, self.turn);
         self.w4cat.attack_watch.retain(|e| e.3 == turn);
         for (s, n, q, _) in self.w4cat.attack_watch.clone() {
@@ -378,6 +394,9 @@ impl Game {
         let (blocked, unblocked): (Vec<ObjId>, Vec<ObjId>) =
             c.attackers.iter().copied().partition(|&a| c.is_blocked(a));
         for (s, n, q, _) in self.w4cat.block_watch.clone() {
+            if self.has_left(q) {
+                continue; // CR 800.4d
+            }
             for &b in &blockers {
                 let whose = self.obj(b).controller;
                 self.w4cat_push(s, q, n, Some(b), Some(whose));
@@ -455,10 +474,40 @@ impl Game {
         let turn = self.turn;
         self.w4cat.left.retain(|e| e.2 == turn);
         let on_it = self.w4cat_attached(id);
+        let zcc = self.obj(id).zcc;
         if !on_it.is_empty() {
-            let zcc = self.obj(id).zcc;
             self.w4cat.left.push((id, zcc, turn, on_it));
         }
+        if self
+            .w4cat
+            .attacks
+            .iter()
+            .any(|a| a.creature == id && a.zcc == zcc)
+        {
+            let gone = Gone {
+                creature: id,
+                zcc,
+                controller: self.obj(id).controller,
+                attacking: self.w4cat_attacked_player(id),
+                counters: self.w3ch_counters(id).iter().map(|e| e.1).sum(),
+            };
+            self.w4cat.gone.push(gone);
+        }
+    }
+
+    /// The creature `item` is about as it last was on the battlefield (CR 608.2h), if it was
+    /// declared as an attacker and left since.
+    fn w4cat_last(&self, item: &StackItem) -> Option<Gone> {
+        let is_it = |e: &&Gone| Some(e.creature) == item.extra && e.zcc as i32 == item.amount;
+        self.w4cat.gone.iter().find(is_it).copied()
+    }
+
+    /// The player `c` is attacking now: none if it left combat, or attacks a planeswalker or battle.
+    fn w4cat_attacked_player(&self, c: ObjId) -> Option<PlayerId> {
+        self.combat
+            .as_ref()
+            .filter(|cb| cb.attackers.contains(&c) && !cb.at_planeswalker.iter().any(|e| e.0 == c))
+            .map(|_| self.defending_player(c))
     }
 
     /// The Auras and Equipment attached to `id`.
@@ -700,11 +749,10 @@ impl Game {
                 }
             }
             W4cAtktrigEffect::SurveilPerItsCounters => {
-                let n = match (it, item.extra) {
-                    (Some(c), _) => self.w3ch_count_on(c, crate::effect::W3cHKinds::Any),
+                let n = match it {
+                    Some(c) => self.w3ch_count_on(c, crate::effect::W3cHKinds::Any),
                     // As it left (CR 608.2h).
-                    (None, Some(c)) => self.obj(c).last_counters.0 + self.obj(c).last_counters.1,
-                    (None, None) => 0,
+                    None => self.w4cat_last(item).map_or(0, |last| last.counters),
                 };
                 if n > 0 {
                     self.run_effect(item, legal, Effect::Surveil { n: n.min(255) as u8 });
@@ -895,6 +943,55 @@ impl Game {
                 self.w4cat.on = true; // the source is a spell: its card may have no trigger of ours
                 let turn = self.turn;
                 self.w4cat.attack_watch.push((src, trigger, p, turn));
+            }
+            W4cAtktrigEffect::TheyGetCounters(n) => {
+                let group = self.w4cat.groups.get(item.amount as usize);
+                for (c, zcc) in group.cloned().unwrap_or_default() {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Battlefield && o.zcc == zcc {
+                        self.add_counters(c, n as i32);
+                    }
+                }
+            }
+            W4cAtktrigEffect::AuraTokenAttached { def, slot } => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                // Whether it can be attached is asked of a stand-in outside the game.
+                let probe = self.add_card(p, def, Zone::Gone);
+                if !self.could_enchant(probe, c, p) {
+                    return; // CR 303.4i, and Scriv's ruling: the token isn't created
+                }
+                let zcc = self.obj(c).zcc;
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    if self.obj(t).zone == Zone::Battlefield && self.def_of(t).aura {
+                        self.obj_mut(t).attached_to = Some((c, zcc));
+                    }
+                }
+            }
+            W4cAtktrigEffect::ItGetsOrItsControllerLoses {
+                power,
+                toughness,
+                life,
+            } => {
+                // Now, or as it last was on the battlefield (CR 608.2h).
+                let (whose, at) = match it {
+                    Some(c) => (self.obj(c).controller, self.w4cat_attacked_player(c)),
+                    None => {
+                        let Some(last) = self.w4cat_last(item) else {
+                            return;
+                        };
+                        (last.controller, last.attacking)
+                    }
+                };
+                if at.is_some_and(|q| q != p) {
+                    if let Some(c) = it {
+                        self.w4cat_until_eot(c, power, toughness, Keywords::NONE);
+                    }
+                } else if !self.has_left(whose) {
+                    self.lose_life(whose, life);
+                }
             }
             W4cAtktrigEffect::TokenPerCombatDamager { def } => {
                 // Only attackers deal combat damage to players, and only the active player's creatures
