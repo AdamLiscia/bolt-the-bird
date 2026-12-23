@@ -282,6 +282,7 @@ impl Game {
                     11 => i32::from(o.time_counters),
                     12 => i32::from(o.shield_counters),
                     13 => o.loyalty,
+                    k if k >= w4c_counters2::W4C_COUNTERS2_NAMED => self.w4c_counters2_named(id, k),
                     _ => i32::from(o.lore),
                 };
                 (k, n)
@@ -452,9 +453,15 @@ impl Game {
         let n = self
             .vorinclex_scale(p, n)
             .saturating_mul(self.doubling(controller));
+        if self.w4cc2.on {
+            self.w4c_counters2_put_again(p, id, k, n); // game/w4c_counters2.rs
+        }
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;
+            n
+        } else if k >= w4c_counters2::W4C_COUNTERS2_NAMED {
+            self.w4c_counters2_add_named(id, k, n);
             n
         } else if k >= FINALITY {
             let o = self.obj_mut(id);
@@ -518,6 +525,7 @@ impl Game {
             FINALITY => o.finality = false,
             DECAYED => o.decayed = false,
             CORPSE => o.corpse_counter = false,
+            _ if k >= w4c_counters2::W4C_COUNTERS2_NAMED => self.w4c_counters2_add_named(id, k, -n),
             _ => {
                 if let Some((w, _)) = Keywords::ALL.get((k - KEYWORD) as usize) {
                     let left = Keywords::ALL
@@ -527,6 +535,9 @@ impl Game {
                     o.keyword_counters = left;
                 }
             }
+        }
+        if self.w4cc2.on {
+            self.w4c_counters2_removed(id, k, n); // game/w4c_counters2.rs
         }
         if k == 9 && n == have {
             let c = self.obj(id).controller;
