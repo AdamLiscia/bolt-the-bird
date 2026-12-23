@@ -601,6 +601,9 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Push 3 core, lane M: a power-up ability (game/w3c_m.rs): "Activate each power-up ability only
+    /// once. Reduce the cost by [this permanent's] mana cost if [it] entered this turn."
+    pub w3c_m_power_up: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3362,6 +3365,8 @@ pub struct ZonesExt {
     /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
     /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
     pub lpn_creatures_you_control_have: Vec<Activated>,
+    /// Push 3 core, lane M's static pieces (game/w3c_m.rs).
+    pub w3c_m: crate::game::w3c_m::W3cMExt,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

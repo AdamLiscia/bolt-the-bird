@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane M: the power-up cards' effects (game/w3c_m.rs).
+    LaneW3cM(crate::game::w3c_m::W3cMEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

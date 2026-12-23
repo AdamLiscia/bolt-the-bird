@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane M: power-up abilities (game/w3c_m.rs).
+pub mod w3c_m;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,15 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane M (game/w3c_m.rs), Thanos, the Mad Titan (`source`): "Choose odd or even":
+    /// `Mode(0)` odd, `Mode(1)` even.
+    W3cMOddOrEven { source: ObjId },
+    /// Lane M, Quicksilver, Brash Blur: begin the game with `card`, in your opening hand, on the
+    /// battlefield? `Yes` or `No`, before the first turn (as `GemstoneCaverns`).
+    W3cMOpeningHand { card: ObjId },
+    /// Lane M, Nick Fury: transform the double-faced `card` just put onto the battlefield? `Yes` or
+    /// `No`.
+    W3cMTransform { card: ObjId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3557,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane M: power-up abilities (game/w3c_m.rs).
+    pub w3cm: w3c_m::W3cMState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4062,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cm: w3c_m::W3cMState::default(),
         }
     }
 
@@ -15219,6 +15233,7 @@ impl Game {
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
+                    || (a.w3c_m_power_up && self.w3cm_blocked(id, n, a)) // game/w3c_m.rs
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -15415,6 +15430,10 @@ impl Game {
                             });
                         }
                     }
+                    continue;
+                }
+                if a.w3c_m_power_up && a.mana.x > 0 {
+                    self.w3cm_x_actions(p, id, n, &mut v); // game/w3c_m.rs
                     continue;
                 }
                 if a.tap_x_untapped_tokens {
@@ -16319,6 +16338,9 @@ impl Game {
         }
         if a.exhaust {
             self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
+        }
+        if a.w3c_m_power_up {
+            self.w3cm_use(id, n, &a); // game/w3c_m.rs
         }
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
@@ -17393,6 +17415,9 @@ impl Game {
         }
         if self.lph_blocker_limit_reached(blocker, attacker) {
             return false; // Hungering Hydra (game/lp_h.rs)
+        }
+        if self.w3cm_unblockable(attacker) {
+            return false; // Stature (game/w3c_m.rs)
         }
         if self.lppd_cant_block(blocker) {
             return false; // Taunt from the Rampart (game/lp_pd.rs)
@@ -19337,6 +19362,10 @@ impl Game {
             self.pregame_asked.push(card);
             return self.ask(q, Decision::GemstoneCaverns { card, exile: false });
         }
+        if let Some((q, card)) = self.w3cm_opening_hand() {
+            self.pregame_asked.push(card);
+            return self.ask(q, Decision::W3cMOpeningHand { card }); // Quicksilver (game/w3c_m.rs)
+        }
         self.triggered.clear();
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
@@ -20481,6 +20510,9 @@ impl Game {
                 extra: Some(card),
                 ..Game::casting(source, controller)
             });
+        }
+        if instant_or_sorcery && !self.w3cm.next_spell.is_empty() {
+            self.w3cm_instant_cast(p, card, spell_mv); // Loki (game/w3c_m.rs)
         }
         if instant_or_sorcery {
             // Ral, Storm Conduit: "When you next cast an instant or sorcery spell this turn".
@@ -23984,6 +24016,9 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            d @ (Decision::W3cMOddOrEven { .. }
+            | Decision::W3cMOpeningHand { .. }
+            | Decision::W3cMTransform { .. }) => self.w3cm_answers(d), // game/w3c_m.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24304,6 +24339,9 @@ impl Game {
                 _ => {}
             }
             return self.pregame_actions();
+        }
+        if let Decision::W3cMOpeningHand { card } = d {
+            return self.w3cm_opening_hand_answer(card, a); // game/w3c_m.rs
         }
         if let Decision::MirrormindCopies { player, def, n } = d {
             self.mirrormind_used[player] = self.turn; // the first time this turn, either way
@@ -27267,6 +27305,9 @@ impl Game {
             ) => self.lpgu_decide(p, d, a),
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
+            }
+            (d @ (Decision::W3cMOddOrEven { .. } | Decision::W3cMTransform { .. }), a) => {
+                self.w3cm_decide(d, a)
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -36572,6 +36613,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cM(e) => self.w3cm_effect(item, e), // game/w3c_m.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40024,6 +40066,9 @@ impl Game {
         let active = self.active;
         if self.grpc.on {
             self.grpc11_turn_began(extra_from, self.in_extra_turn); // Final Fortune (game/gr_pc11.rs)
+        }
+        if !self.w3cm.kang_turns.is_empty() {
+            self.w3cm_turn_began(extra_from, self.in_extra_turn); // Kang (game/w3c_m.rs)
         }
         if self.n_players() > 2 {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
