@@ -719,13 +719,19 @@ fn a_given_may_trigger_asks() {
         put(&mut g, 0, MOURNER);
         let bear = put(&mut g, 0, BEAR);
         cast(&mut g, KILL, &[bear]);
-        while !g.items.is_empty() || !g.triggered.is_empty() {
+        // The trigger has left the stack by the time it asks, so the question is waited for as well.
+        let mut asked = Vec::new();
+        while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::Decide(_)) {
             let a = match g.pending {
-                Pending::Decide(_) => answer,
+                Pending::Decide(p) => {
+                    asked.push(p);
+                    answer
+                }
                 _ => Action::PassPriority,
             };
             act(&mut g, a);
         }
+        assert_eq!(asked, [0], "once, its controller");
         assert_eq!(g.players[0].life, life);
     }
 }

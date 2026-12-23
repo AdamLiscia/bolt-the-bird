@@ -348,7 +348,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 // It is a Pirate itself.
-                on(d, When::SubtypeYouControlEnters("Pirate"), vec![], vec![Effect::TokenTapped(t.treasure)]);
+                on(d, When::SubtypeYouControlEnters("Pirate"), vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
                 let treasures = W4cP2Who::yours("Treasure");
                 grant(d, treasures, Arc::new(W4cP2Gives::Subtype("Equipment")));
                 let mut of = d.clone();
