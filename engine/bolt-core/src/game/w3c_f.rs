@@ -1106,7 +1106,7 @@ impl Game {
     /// `p` creates `n` token copies of the card definition `def` (CR 707.2), with the token
     /// replacement effects that apply; `set` adjusts each one just before it enters.
     fn w3cf_copies(&mut self, p: PlayerId, def: usize, n: i32, set: impl Fn(&mut Object)) -> Vec<ObjId> {
-        let creature = self.defs[def].types.creature;
+        let creature = self.grist_permanent_def(def).types.creature;
         let n = n * self.token_doubling(p) * self.creature_token_tripling(p, creature);
         let mut made = Vec::new();
         for _ in 0..n {

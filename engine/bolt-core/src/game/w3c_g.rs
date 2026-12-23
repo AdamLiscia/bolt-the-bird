@@ -1206,7 +1206,7 @@ impl Game {
                     return;
                 };
                 let def = self.obj(c).def;
-                let types = self.defs[def].types;
+                let types = self.grist_permanent_def(def).types;
                 self.move_to(c, Zone::Exile);
                 let mut made = Vec::new();
                 for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, types.creature) {

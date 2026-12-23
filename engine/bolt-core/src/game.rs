@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane grist: a creature everywhere but on the battlefield: game/w4c_grist.rs.
+pub mod w4c_grist;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3574,6 +3576,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4, lane grist (game/w4c_grist.rs).
+    pub grist: w4c_grist::GristState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4127,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            grist: w4c_grist::GristState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.grist_note_def(def); // game/w4c_grist.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4557,6 +4563,9 @@ impl Game {
         }
         if o.w3cc.form > 0 {
             return self.w3cc_def(id); // a copy with exceptions (game/w3c_c.rs)
+        }
+        if self.grist.on {
+            return self.grist_def(id); // Grist, the Hunger Tide (game/w4c_grist.rs)
         }
         let d = &self.defs[o.def];
         match &d.back {
@@ -6241,7 +6250,9 @@ impl Game {
         }
         let def = if here { self.obj(src).def } else { def };
         self.last_created.clear();
-        for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature) {
+        for _ in 0..self.token_doubling(p)
+            * self.creature_token_tripling(p, self.grist_permanent_def(def).types.creature)
+        {
             let id = self.add_card(p, def, Zone::Hand);
             self.obj_mut(id).copy_token = !self.defs[def].token;
             self.move_to(id, Zone::Battlefield);
@@ -8144,6 +8155,7 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        let grist = self.grist_look_back(id); // it was sacrificed as what it was
         if self.has_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
@@ -8237,6 +8249,7 @@ impl Game {
                 }
             }
         }
+        self.grist_looked_back(grist);
     }
 
     /// CR 119.3: gaining life, with "first time each turn" triggers.
@@ -8826,7 +8839,7 @@ impl Game {
             if from == Zone::Library {
                 self.lpn_milled(id, owner); // lane N's mill triggers (game/lp_n.rs)
             }
-            if self.def_of(id).types.creature {
+            if self.def_of(id).types.creature || self.grist_creature_card(id) {
                 self.creature_cards_to_graveyard_pending[owner] = true;
             }
         }
@@ -8865,6 +8878,7 @@ impl Game {
         // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
             from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
+        let grist = from == Zone::Battlefield && self.grist_look_back(id);
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -8990,6 +9004,7 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
+        self.grist_looked_back(grist);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -16143,7 +16158,7 @@ impl Game {
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
             if o.face_down
-                && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
+                && (self.grist_permanent_def(o.def).types.creature || self.defs[o.def].morph.is_some())
                 && !self.lppa.forests.contains(&id)
             {
                 // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
@@ -23753,7 +23768,7 @@ impl Game {
             Decision::SacrificeAnother { source } => {
                 let mut v: Vec<Action> = self
                     .creatures(p)
-                    .filter(|&c| c != *source)
+                    .filter(|&c| self.grist_may_sacrifice(*source, c))
                     .map(Action::Pick)
                     .collect();
                 if !self.lppa.forced_sacrifice {
@@ -35656,6 +35671,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cGrist(e) => self.grist_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39805,7 +39821,8 @@ impl Game {
             def
         };
         self.last_created.clear();
-        let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
+        let times = self.token_doubling(p)
+            * self.creature_token_tripling(p, self.grist_permanent_def(def).types.creature);
         for _ in 0..times {
             if self.is_over() {
                 break; // a loop cap ended the game
@@ -39880,8 +39897,8 @@ impl Game {
             self.token_replacing = true;
             for (t, n) in extras {
                 for _ in 0..n {
-                    let times =
-                        self.token_doubling(p) * self.creature_token_tripling(p, self.defs[t].types.creature);
+                    let times = self.token_doubling(p)
+                        * self.creature_token_tripling(p, self.grist_permanent_def(t).types.creature);
                     for _ in 0..times {
                         let id = self.add_card(p, t, Zone::Battlefield);
                         self.obj_mut(id).since_turn = self.turn;

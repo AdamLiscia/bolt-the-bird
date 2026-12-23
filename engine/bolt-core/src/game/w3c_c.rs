@@ -193,6 +193,9 @@ impl Game {
     pub(super) fn w3cc_def(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         let d = self.w3cc_form_def(o.w3cc.form);
+        if self.grist.on {
+            return self.grist_face(id, d);
+        }
         match &d.back {
             Some(back) if o.transformed => back,
             _ => d,
@@ -247,6 +250,9 @@ impl Game {
         let mut edit = |f: &mut dyn FnMut(&mut CardDef)| {
             let mut c = d.take().unwrap_or_else(|| self.defs[o.def].clone());
             f(&mut c);
+            if let Some(there) = c.zones.grist_on_battlefield.as_deref_mut() {
+                f(there);
+            }
             d = Some(c);
         };
         if let Some(own) = self.copy_printed(id) {
@@ -345,6 +351,14 @@ impl Game {
                 if let Some((p, t)) = pt {
                     w3c_set_pt(f, p, t);
                 }
+                if let Some(there) = f.zones.grist_on_battlefield.as_deref_mut() {
+                    if let Some(r) = rider {
+                        (r.0)(there);
+                    }
+                    if let Some((p, t)) = pt {
+                        w3c_set_pt(there, p, t);
+                    }
+                }
             }
             d = Some(c);
         }
@@ -426,8 +440,16 @@ impl Game {
             self.mirrormind_used[p] = self.turn; // a token copy is a token creation too
         }
         let creature = match form {
-            0 => self.defs[def].types.creature,
-            n => self.w3cc_form_def(n).types.creature,
+            0 => self.grist_permanent_def(def).types.creature,
+            n => {
+                let d = self.w3cc_form_def(n);
+                d.zones
+                    .grist_on_battlefield
+                    .as_deref()
+                    .unwrap_or(d)
+                    .types
+                    .creature
+            }
         };
         let times = self.token_doubling(p) * self.creature_token_tripling(p, creature);
         let mut made = Vec::new();
@@ -656,6 +678,9 @@ impl Game {
                 n => self.w3cc_form_def(n).clone(),
             };
             (gains.0)(&mut d);
+            if let Some(there) = d.zones.grist_on_battlefield.as_deref_mut() {
+                (gains.0)(there);
+            }
             let with = self.w3cc.forms.iter().position(|f| **f == d);
             let with = with.map(|n| n as u32 + 1);
             let known = with.filter(|&w| self.w3cc.gained.contains(&(w, form)));

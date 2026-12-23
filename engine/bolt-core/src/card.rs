@@ -3424,6 +3424,9 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 4, lane grist: what this card is on the battlefield, if that's not what it is everywhere
+    /// else (game/w4c_grist.rs). `None` for every card but Grist, the Hunger Tide.
+    pub grist_on_battlefield: Option<Box<CardDef>>,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

@@ -331,7 +331,7 @@ impl Game {
             let lose = Effect::LoseLife { who, n: 1 };
             self.lpp_push_trigger(source, controller, Ability::new(vec![], vec![lose]), None);
         }
-        if !self.def_of(card).types.creature {
+        if !self.def_of(card).types.creature && !self.grist_creature_card(card) {
             return;
         }
         let lazavs: Vec<ObjId> = self

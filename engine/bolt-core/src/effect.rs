@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4, lane grist (game/w4c_grist.rs).
+    LaneW4cGrist(crate::game::w4c_grist::GristEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

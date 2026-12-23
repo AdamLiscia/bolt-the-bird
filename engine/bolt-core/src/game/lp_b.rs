@@ -269,6 +269,7 @@ impl Game {
         self.obj(id).zone != Zone::Stack
             && !self.is_token(id)
             && self.def_of(id).types.creature
+            && !self.grist_enters_as_noncreature(id)
             && self
                 .battlefield
                 .iter()

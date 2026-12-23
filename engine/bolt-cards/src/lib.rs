@@ -979,7 +979,17 @@ pub fn can_be_commander(o: &Oracle) -> bool {
         .as_deref()
         .unwrap_or("")
         .contains("can be your commander");
-    (legendary && (t.contains("Creature") || ((t.contains("Vehicle") || t.contains("Spacecraft")) && pt_box)))
+    // Grist, the Hunger Tide: a creature card in the command zone and the deck (game/w4c_grist.rs).
+    let creature_off_battlefield = o.oracle_text.as_deref().is_some_and(|text| {
+        text.lines().any(|l| {
+            l.starts_with("As long as ")
+                && l.contains("isn't on the battlefield, it's a ")
+                && l.contains(" creature ")
+        })
+    });
+    (legendary && creature_off_battlefield)
+        || (legendary
+            && (t.contains("Creature") || ((t.contains("Vehicle") || t.contains("Spacecraft")) && pt_box)))
         || says_so
 }
 
@@ -1359,6 +1369,7 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_GRIST_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
