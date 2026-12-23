@@ -524,7 +524,6 @@ fn chaos_terminator_lord_gives_another_creature_double_strike() {
 }
 
 /// Discards `card` to seat 0's Bitter Triumph aimed at `target`, and stops at the madness window.
-#[allow(dead_code)]
 fn madness_window(g: &mut Game, card: ObjId, target: ObjId) {
     let bt = hand(g, 0, "Bitter Triumph");
     act(g, Action::CastWith(bt, card));
@@ -547,6 +546,26 @@ fn their_name_is_death_spares_artifact_creatures() {
     assert_eq!(g.obj(a).zone, Zone::Graveyard);
     assert_eq!(g.obj(b).zone, Zone::Graveyard);
     assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn dark_withering_kills_a_nonblack_creature_and_has_madness() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let black = put(&mut g, 1, "Gray Merchant of Asphodel");
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Dark Withering");
+    madness_window(&mut g, c, bait);
+    let lands = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    act(&mut g, Action::CastAlternative(c));
+    let t = object_targets(&g);
+    assert!(t.contains(&bears) && !t.contains(&black));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    let paid = g.permanents(0).filter(|&x| g.obj(x).tapped).count() - lands;
+    assert_eq!(paid, 1, "madness {{B}}");
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(black).zone, Zone::Battlefield);
 }
 
 #[test]
@@ -807,6 +826,31 @@ fn silvar_eats_humans() {
     assert_eq!(g.obj(h).zone, Zone::Graveyard);
     assert_eq!(g.power(s), 5);
     assert!(g.keywords(s).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn bloodhall_priest_burns_with_an_empty_hand() {
+    for extra in [false, true] {
+        let mut g = game2();
+        let p = put(&mut g, 0, "Bloodhall Priest");
+        while let Some(&c) = g.players[0].hand.last() {
+            g.players[0].hand.retain(|&x| x != c);
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        if extra {
+            hand(&mut g, 0, "Plains");
+        }
+        let before = life(&g)[1];
+        attack(&mut g, &[p], pick(vec![Target::Player(1)]));
+        assert_eq!(life(&g)[1], before - if extra { 0 } else { 2 });
+    }
+    let mut g = game2();
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Bloodhall Priest");
+    madness_window(&mut g, p, bait);
+    act(&mut g, Action::CastAlternative(p));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Battlefield);
 }
 
 #[test]

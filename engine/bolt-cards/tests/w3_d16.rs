@@ -346,6 +346,42 @@ fn improbable_alliance_makes_a_faerie_on_the_second_draw_only() {
 }
 
 #[test]
+fn murderous_compulsion_kills_a_tapped_creature_and_has_madness() {
+    let mut g = game2();
+    let up = put(&mut g, 1, "Grizzly Bears");
+    let down = put(&mut g, 1, "Grizzly Bears");
+    g.objects[down.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Murderous Compulsion");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(object_targets(&g), vec![down], "tapped creatures only");
+    settle(&mut g);
+    assert_eq!(g.obj(down).zone, Zone::Graveyard);
+    assert_eq!(g.obj(up).zone, Zone::Battlefield);
+    // Discarded to a loot, it's cast for its madness cost.
+    let mut g = game2();
+    let a = put(&mut g, 0, "Improbable Alliance");
+    let down = put(&mut g, 1, "Grizzly Bears");
+    g.objects[down.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Murderous Compulsion");
+    act(&mut g, Action::Activate(a, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [
+            Action::Pick(c),
+            Action::Discard(c),
+            Action::CastAlternative(c),
+            Action::Yes,
+        ] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(down).zone, Zone::Graveyard, "cast for madness");
+}
+
+#[test]
 fn elven_farsight_draws_only_a_revealed_creature() {
     for (top, drawn) in [("Grizzly Bears", true), ("Lightning Bolt", false)] {
         let mut g = game2();

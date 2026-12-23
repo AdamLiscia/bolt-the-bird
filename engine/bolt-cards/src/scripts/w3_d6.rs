@@ -153,6 +153,20 @@ pub fn script(name: &str) -> Option<Script> {
         "Boon Reflection" => s(&["If you would gain life, you gain twice that much life instead."], |d, _| {
             d.life_gain_doubled = true;
         }),
+        // Madness as lane d1's.
+        "Asylum Visitor" => s(
+            &[
+                "At the beginning of each player's upkeep, if that player has no cards in hand, you draw a card and you lose 1 life.",
+                "Madness {1}{B}",
+            ],
+            |d, _| {
+                let each = When::Upkeep { your_turn_only: false };
+                let effects = vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }];
+                conditional(d, each, Condition::LpPbActivePlayerHandEmpty, vec![], effects);
+                d.mana_ext.madness = ManaCost::parse("{1}{B}");
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         "Hidden Volcano" => s(
             &[
                 "This land enters tapped.",
@@ -282,6 +296,7 @@ pub const W3_D6_SCRIPTED: &[&str] = &[
     "Maelstrom Nexus",
     "Hua Tuo, Honored Physician",
     "Boon Reflection",
+    "Asylum Visitor",
     "Hidden Volcano",
     "Maelstrom Archangel",
     "Herald of Slaanesh",

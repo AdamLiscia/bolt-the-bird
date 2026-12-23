@@ -667,6 +667,45 @@ fn boon_reflection_doubles_your_life_gain_only() {
 }
 
 #[test]
+fn asylum_visitor_draws_on_an_empty_handed_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Asylum Visitor");
+    let h = hand_len(&g, 0);
+    let mut full = g.clone();
+    for c in std::mem::take(&mut g.players[1].hand) {
+        g.objects[c.0 as usize].zone = Zone::Exile;
+    }
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Draw || g.step == Step::Main1);
+    assert_eq!(hand_len(&g, 0), h + 1, "you draw at their upkeep");
+    assert_eq!(life(&g), vec![39, 40]);
+    // Cards in that player's hand: nothing.
+    assert!(hand_len(&full, 1) > 0);
+    full.start_turn(4, 1);
+    advance(&mut full, |g| g.step == Step::Draw || g.step == Step::Main1);
+    assert_eq!(life(&full), vec![40, 40]);
+}
+
+#[test]
+fn asylum_visitor_has_madness() {
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Asylum Visitor");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let bt = hand(&mut g, 0, "Bitter Triumph");
+    act(&mut g, Action::CastWith(bt, v));
+    act(&mut g, Action::Target(Target::Object(b)));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        step(&mut g);
+    }
+    assert_eq!(zone(&g, v), Zone::Exile);
+    let before = untapped_lands(&g, 0);
+    act(&mut g, Action::CastAlternative(v));
+    settle(&mut g);
+    assert_eq!(zone(&g, v), Zone::Battlefield);
+    assert_eq!(untapped_lands(&g, 0), before - 2);
+}
+
+#[test]
 fn hidden_volcano_enters_tapped_and_discovers_four() {
     let mut g = game2();
     let v = hand(&mut g, 0, "Hidden Volcano");
