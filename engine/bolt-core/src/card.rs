@@ -601,6 +601,9 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
+    /// as many as it has (`Action::ActivateX`).
+    pub w4c_mass_remove_x_kind_counters: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4313,6 +4316,9 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
+    /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
+    pub w4c_mass_fresh_kind_counters: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
