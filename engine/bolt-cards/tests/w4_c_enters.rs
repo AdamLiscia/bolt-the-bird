@@ -612,6 +612,21 @@ fn eomer_king_of_rohan() {
 }
 
 #[test]
+fn eomer_under_hardened_scales() {
+    // N counters and one more, once (CR 614.1a); with no other Human there are none to add to.
+    for (n, counters) in [(0, 0), (1, 2), (3, 4)] {
+        let mut g = game2();
+        put(&mut g, 0, "Hardened Scales");
+        for _ in 0..n {
+            put(&mut g, 0, "Soul Warden"); // Human
+        }
+        let c = hand(&mut g, 0, "Éomer, King of Rohan");
+        cast_with(&mut g, c, face(1, None));
+        assert_eq!(g.obj(c).counters, counters, "{n} other Humans");
+    }
+}
+
+#[test]
 fn eomer_doesnt_count_humans_entering_with_it() {
     // CR 614.12: only what was already there. Both orders of the graveyard.
     for names in [
