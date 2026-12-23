@@ -12,8 +12,12 @@
 //!   `Game::ask` reports every library-search decision; `finish_search` and the searches that can
 //!   finish without asking report themselves. One resolution's search is one event until that
 //!   library is shuffled. A player who can't search (Stranglehold, an unpaid Leonin Arbiter) didn't.
-//! - **Shuffle** (CR 701.24), [`Game::w4cacttrig_shuffled`]: `Game::shuffle_library`, for the
-//!   controller of the spell or ability resolving.
+//! - **Shuffle** (CR 701.24), [`Game::w4cacttrig_shuffled_own`], when the player who shuffles also
+//!   controls the ability that caused it. `Game::shuffle_library` is only ever called by the spell or
+//!   ability resolving, so that one's controller; a spell that shuffles itself in once resolved, its
+//!   controller. "If this would be put into a graveyard, shuffle it into its owner's library
+//!   instead" (Blightsteel Colossus, `Game::move_to`) is the card's own ability, whoever's spell put
+//!   it there: its controller as it moved, or its owner where cards have no controller.
 //! - **Energy** (CR 107.14), [`Game::w4cacttrig_energy`]: once for each time a player gets one or
 //!   more.
 //! - **Evolve** (CR 702.100): [`W4cActtrigWhen::Evolve`] compares the creatures as one enters,
@@ -26,6 +30,17 @@
 //!
 //! "You draw cards from the bottom of your library" (River Song): [`Game::w4cacttrig_before_draw`],
 //! in the one place a card is drawn.
+//!
+//! # Caps
+//! - "Search your library and/or graveyard" (Finale of Devastation, Invasion of Ikoria) counts as
+//!   searching the library even if the player only wants the graveyard: the engine always searches
+//!   the library and shuffles. River Song then triggers when it shouldn't.
+//! - Leonin Arbiter: a search that would find nothing can finish without asking, and then the {2}
+//!   isn't offered, so an unpaid search there still counts. River Song then triggers when it
+//!   shouldn't. (Offered and refused, it doesn't count.)
+//! - "You may search" asked as one question with what to find (Remembrance, Light-Paws, Sovereigns of
+//!   Lost Alara) counts even if the answer is to find nothing, since declining to search and failing
+//!   to find are the same answer. River Song triggers for the player who declined.
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
@@ -44,7 +59,7 @@ pub enum W4cActtrigWhen {
     /// "Whenever an opponent scries, surveils, or searches their library" ("that player").
     OpponentScriesSurveilsOrSearches,
     /// "Whenever a spell or ability causes its controller to shuffle their library", any player's;
-    /// `about` is that player.
+    /// `about` is that player. A replacement effect's ability counts too (Blightsteel Colossus).
     ShufflesOwnLibrary,
     /// "Whenever you get one or more {E} during your turn".
     YouGetEnergyOnYourTurn,
@@ -178,7 +193,12 @@ impl Game {
         self.fire_opponents_of(p, theirs, None);
     }
 
-    /// `p`'s library was just shuffled.
+    /// A spell or ability starts to resolve: any search it does is a new one, also by the same source.
+    pub(super) fn w4cacttrig_resolving(&mut self) {
+        self.w4cacttrig.searching = None;
+    }
+
+    /// `p`'s library was just shuffled by the spell or ability resolving.
     pub(super) fn w4cacttrig_shuffled(&mut self, p: PlayerId) {
         if self.w4cacttrig.searching.is_some_and(|s| s.0 == p) {
             self.w4cacttrig.searching = None;
@@ -436,5 +456,103 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::w3c_g::{W3cGEffect, W3cGNum};
+    use crate::{CardDef, Trigger};
+    use std::sync::Arc;
+
+    const LAND: usize = 0;
+    const BEAR: usize = 1;
+    const SPELL: usize = 2; // a sorcery with the effect the test supplies
+    const SCRYER: usize = 3; // gets +1/+1 for each card its controller looks at while scrying
+    const RIVER: usize = 4; // a counter whenever an opponent scries, surveils or searches
+
+    /// Four seats at seat 0's first main phase, with a free sorcery that does `effect`.
+    fn game(effect: Effect) -> Game {
+        let k = Keywords::NONE;
+        let mut land = CardDef::basic_land("Plains", crate::Color::White);
+        land.types.basic = true;
+        let bear = CardDef::creature("Bear", "{1}{W}", 2, 2, k);
+        let spell = CardDef::spell("Spell", "", false, Ability::new(vec![], vec![effect]));
+        let watching = |name: &str, w: W4cActtrigWhen, e: Effect| {
+            let mut d = CardDef::creature(name, "{1}", 1, 1, k);
+            d.triggers.push(Trigger {
+                when: when(w),
+                ability: Ability::new(vec![], vec![e]),
+            });
+            d
+        };
+        let pump = Effect::LaneW4cActtrig(W4cActtrigEffect::PumpSelfPerAmount);
+        let scryer = watching("Scryer", W4cActtrigWhen::YouScry, pump);
+        let theirs = W4cActtrigWhen::OpponentScriesSurveilsOrSearches;
+        let river = watching("River", theirs, Effect::CountersSelf { n: 1 });
+        let defs = Arc::new(vec![land, bear, spell, scryer, river]);
+        let deck = vec![LAND; 60];
+        let decks: Vec<&[usize]> = (0..4).map(|_| deck.as_slice()).collect();
+        let cmd: Vec<&[usize]> = (0..4).map(|_| &[BEAR][..]).collect();
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; MAX_SEATS],
+        };
+        let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
+        g.auto_pass = false;
+        g.start_turn(3, 0);
+        while g.step != Step::Main1 {
+            act(&mut g, Action::PassPriority);
+        }
+        g
+    }
+
+    fn act(g: &mut Game, a: Action) {
+        g.apply(a)
+            .unwrap_or_else(|e| panic!("{e}; {:?} legal: {:?}", g.pending, g.legal_actions()));
+    }
+
+    /// Seat 0 casts the sorcery and everything resolves, with the first answer to each question.
+    fn cast(g: &mut Game) {
+        let s = g.add_card(0, SPELL, Zone::Hand);
+        act(g, Action::Cast(s));
+        for _ in 0..200 {
+            let a = match g.pending {
+                Pending::Priority(_) if g.items.is_empty() && g.triggered.is_empty() => return,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => g.legal_actions()[0],
+            };
+            act(g, a);
+        }
+        panic!("stuck at {:?}", g.pending);
+    }
+
+    fn stats(g: &Game, id: ObjId) -> (i32, i32) {
+        (g.power(id), g.toughness(id))
+    }
+
+    /// "For each card looked at while scrying this way": those there were, not the number asked for.
+    #[test]
+    fn you_scry_counts_the_cards_looked_at() {
+        for (n, library, up) in [(3, 60, 3), (3, 2, 2), (2, 0, 0), (0, 60, 0)] {
+            let mut g = game(Effect::Scry { n });
+            let mine = g.add_card(0, SCRYER, Zone::Battlefield);
+            let theirs = g.add_card(2, SCRYER, Zone::Battlefield);
+            g.players[0].library.truncate(library);
+            cast(&mut g);
+            assert_eq!(stats(&g, mine), (1 + up, 1 + up), "scry {n}, {library} cards");
+            assert_eq!(stats(&g, theirs), (1, 1), "seat 0 scried");
+        }
+    }
+
+    #[test]
+    fn a_search_for_no_lands_is_still_one_search() {
+        let mut g = game(Effect::LaneW3cG(W3cGEffect::BasicsTapped(W3cGNum::N(0))));
+        let mine = g.add_card(0, RIVER, Zone::Battlefield);
+        let theirs = g.add_card(2, RIVER, Zone::Battlefield);
+        cast(&mut g);
+        assert_eq!(g.obj(theirs).counters, 1);
+        assert_eq!(g.obj(mine).counters, 0, "its controller searched");
     }
 }

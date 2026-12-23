@@ -8988,6 +8988,9 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+            if self.w4cacttrig.on && last_controller == owner {
+                self.w4cacttrig_shuffled_own(owner); // its own ability did it (game/w4c_acttrig.rs)
+            }
         }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
@@ -21788,6 +21791,9 @@ impl Game {
             self.result = Some(Outcome::Draw);
             self.pending = Pending::GameOver;
             return;
+        }
+        if self.w4cacttrig.on {
+            self.w4cacttrig_resolving(); // a new search from here on (game/w4c_acttrig.rs)
         }
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {

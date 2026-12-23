@@ -13,7 +13,8 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, W4cActtrigAsk, Zone,
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, W4cActtrigAsk,
+    Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -880,5 +881,323 @@ fn the_hooks_are_inert_without_the_cards() {
     }
     for seats in [2, 4] {
         assert_eq!(log(false, seats), log(true, seats), "{seats} seats");
+    }
+}
+
+// ---- Every search hook, once each ----
+
+/// Seat 2 searches its library with `search` while seat 0 has River Song: one trigger, for seat 2,
+/// with nothing to find (`found` left out) and with `found` in the library.
+fn searches_once(label: &str, found: &[&str], search: impl Fn(&mut Game)) {
+    for lib in [&[][..], found] {
+        let mut g = multi(4);
+        let river = put(&mut g, 0, "River Song");
+        turn_of(&mut g, 4, 2);
+        for name in lib {
+            g.add_card(2, cid(name), Zone::Library);
+        }
+        search(&mut g);
+        settle(&mut g);
+        assert_eq!(counters(&g, river), 1, "{label}, {lib:?}: one search");
+        assert_eq!(life(&g), [40, 40, 37, 40], "{label}, {lib:?}: seat 2's");
+    }
+}
+
+/// `ask_attach_aura`. The attack is on hold: nobody has been dealt combat damage yet.
+#[test]
+fn river_song_sees_the_aura_search_once() {
+    searches_once("Sovereigns of Lost Alara", &["Wingspan Stride"], |g| {
+        put(g, 2, "Sovereigns of Lost Alara");
+        let bears = put(g, 2, "Grizzly Bears");
+        to_attackers(g);
+        attack(g, bears, 1);
+        act(g, Action::FinishAttacks);
+    });
+}
+
+#[test]
+fn river_song_sees_the_monocolored_search_once() {
+    let found = ["Serra Angel", "Shivan Dragon", "Curate"];
+    searches_once("Emergent Ultimatum", &found, |g| {
+        play(g, 2, "Emergent Ultimatum", first);
+    });
+}
+
+#[test]
+fn river_song_sees_the_total_mana_value_search_once() {
+    searches_once("Protean Hulk", &["Grizzly Bears", "Llanowar Elves"], |g| {
+        let hulk = put(g, 2, "Protean Hulk");
+        play(g, 2, "Murder", pick(vec![Target::Object(hulk)]));
+        assert_eq!(g.obj(hulk).zone, Zone::Graveyard);
+    });
+}
+
+/// `BasicsTapped`. A die never shows 0: game/w4c_acttrig.rs tests a search for no lands.
+#[test]
+fn river_song_sees_wild_endeavors_search_once() {
+    searches_once("Wild Endeavor", &["Forest"], |g| {
+        play(g, 2, "Wild Endeavor", first);
+    });
+}
+
+#[test]
+fn river_song_sees_the_different_names_search_once() {
+    searches_once("Gifts Ungiven", &["Grizzly Bears", "Curate"], |g| {
+        play(g, 2, "Gifts Ungiven", first);
+    });
+    // Nothing at all to find: it finishes without asking.
+    searches_once("Gifts Ungiven, no library", &[], |g| {
+        g.players[2].library.clear();
+        play(g, 2, "Gifts Ungiven", first);
+    });
+}
+
+/// game/grow13.rs: a card to hand (Remembrance), cards onto the battlefield (Doubling Chant).
+#[test]
+fn river_song_sees_the_grow13_searches_once() {
+    searches_once("Remembrance", &["Grizzly Bears"], |g| {
+        put(g, 2, "Remembrance");
+        let bears = put(g, 2, "Grizzly Bears");
+        play(g, 2, "Murder", pick(vec![Target::Object(bears)]));
+    });
+    searches_once("Doubling Chant", &["Grizzly Bears"], |g| {
+        put(g, 2, "Grizzly Bears");
+        play(g, 2, "Doubling Chant", first);
+    });
+}
+
+/// game/grow5.rs: any number of Dragons onto the battlefield.
+#[test]
+fn river_song_sees_sarkhans_search_once() {
+    searches_once("Sarkhan Unbroken", &["Shivan Dragon"], |g| {
+        let s = put(g, 2, "Sarkhan Unbroken");
+        g.objects[s.0 as usize].loyalty = 8;
+        act(g, Action::Loyalty(s, 2));
+    });
+}
+
+/// "Search your library and/or graveyard": the engine always searches the library (a cap listed in
+/// game/w4c_acttrig.rs).
+#[test]
+fn river_song_sees_the_library_or_graveyard_searches_once() {
+    for name in [
+        "Finale of Devastation",
+        "Invasion of Ikoria // Zilortha, Apex of Ikoria",
+    ] {
+        searches_once(name, &["Grizzly Bears"], |g| {
+            let c = hand(g, 2, name);
+            act(g, Action::CastX(c, 2));
+        });
+    }
+}
+
+/// The same card resolving again is another search, even with no shuffle after the first.
+#[test]
+fn river_song_sees_the_same_spell_search_twice_in_a_turn() {
+    let mut g = multi(4);
+    let river = put(&mut g, 0, "River Song");
+    turn_of(&mut g, 4, 2);
+    let c = hand(&mut g, 2, "Finale of Devastation");
+    for n in 1..=2 {
+        act(&mut g, Action::CastX(c, 1));
+        settle(&mut g);
+        assert_eq!(counters(&g, river), n);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        g.players[2].graveyard.retain(|&x| x != c);
+        g.players[2].hand.push(c);
+        g.objects[c.0 as usize].zone = Zone::Hand;
+    }
+}
+
+// ---- What a search shows the other players ----
+
+/// What every player but seat 2 sees now: the public zones, everyone's counts, the stack with all a
+/// trigger carries, and any question put to one of them.
+fn seen_by_the_others(g: &Game) -> String {
+    let players: Vec<String> = g.players[..g.n_players()]
+        .iter()
+        .enumerate()
+        .map(|(p, pl)| {
+            let own = (p != 2).then(|| pl.hand.clone());
+            format!(
+                "{} {} {} {own:?} {:?}",
+                pl.life,
+                pl.library.len(),
+                pl.hand.len(),
+                pl.graveyard
+            )
+        })
+        .collect();
+    let field: Vec<String> = g
+        .battlefield
+        .iter()
+        .map(|&x| format!("{x:?} {} {}", g.obj(x).counters, g.obj(x).tapped))
+        .collect();
+    let theirs = !matches!(
+        g.pending,
+        Pending::Decide(2) | Pending::Priority(2) | Pending::ChooseTarget(2)
+    );
+    let asked = theirs.then(|| format!("{:?} {:?}", g.decision, g.legal_actions()));
+    format!(
+        "{players:?} {field:?} {:?} {:?} {:?} {:?} {asked:?}",
+        g.exile, g.items, g.triggered, g.pending
+    )
+}
+
+/// Seat 2 finds one of two cards, by `pick`, with a tutor that doesn't reveal it. The other seats
+/// see the same game either way, River Song's trigger included, and can't work out the card.
+#[test]
+fn river_song_shows_nobody_what_was_found() {
+    fn search(tutor: &str, want: &str) -> Vec<String> {
+        let mut g = multi(4);
+        let river = put(&mut g, 0, "River Song");
+        turn_of(&mut g, 4, 2);
+        let two = ["Grizzly Bears", "Shivan Dragon"].map(|n| g.add_card(2, cid(n), Zone::Library));
+        let found = two[usize::from(want == "Shivan Dragon")];
+        let c = hand(&mut g, 2, tutor);
+        let mut out = vec![format!("{:?}", act(&mut g, Action::Cast(c)))];
+        let mut on_stack = false;
+        for _ in 0..200 {
+            if g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_)) {
+                break;
+            }
+            let l = g.legal_actions();
+            let a = if l.contains(&Action::Pick(found)) {
+                Action::Pick(found)
+            } else if matches!(g.pending, Pending::Priority(_)) {
+                Action::PassPriority
+            } else {
+                l[0]
+            };
+            // The log names each card that moves, for every seat, whatever this lane does: a card
+            // moved, but which one isn't compared.
+            let log: Vec<String> = act(&mut g, a)
+                .iter()
+                .map(|e| match e {
+                    Event::Moved { card, from, to } if two.contains(card) => format!("{from:?} {to:?}"),
+                    e => format!("{e:?}"),
+                })
+                .collect();
+            out.push(format!("{log:?} {}", seen_by_the_others(&g)));
+            if g.items.iter().any(|i| i.source == river) {
+                on_stack = true;
+                let fixed = |viewer: usize| {
+                    (0..20).all(|seed| {
+                        let mut h = g.clone();
+                        h.determinize(viewer, seed);
+                        h.def_of(found).name == want
+                    })
+                };
+                for q in [0, 1, 3] {
+                    assert!(!fixed(q), "{tutor}: seat {q} can't tell it was {want}");
+                }
+            }
+        }
+        assert!(on_stack, "{tutor}: it triggered");
+        assert_eq!(counters(&g, river), 1, "{tutor}");
+        let zone = if tutor == "Demonic Tutor" {
+            Zone::Hand
+        } else {
+            Zone::Library
+        };
+        assert_eq!(g.obj(found).zone, zone, "{tutor} found {want}");
+        out
+    }
+    for tutor in ["Demonic Tutor", "Vampiric Tutor"] {
+        assert_eq!(
+            search(tutor, "Grizzly Bears"),
+            search(tutor, "Shivan Dragon"),
+            "{tutor}"
+        );
+    }
+}
+
+// ---- Widespread Panic and "shuffle it into its owner's library instead" ----
+
+/// The shuffle is caused by the Colossus's own ability, whoever's spell put it there, so its
+/// controller has to be the player who shuffles. No ruling covers the pair (Scryfall, 2026-12-23).
+/// The nearest is Nexus of Fate's (2018-07-13): its "last ability applies if it would be put into a
+/// graveyard in any way, including while it's resolving."
+#[test]
+fn widespread_panic_and_a_blightsteel_colossus() {
+    // Seat `by` makes seat `holder` sacrifice seat 2's Colossus.
+    fn asked(by: usize, holder: usize) -> Vec<usize> {
+        let mut g = multi(4);
+        put(&mut g, 0, "Widespread Panic");
+        let bot = put(&mut g, 2, "Blightsteel Colossus");
+        g.objects[bot.0 as usize].controller = holder;
+        turn_of(&mut g, 4, by);
+        let c = hand(&mut g, by, "Diabolic Edict");
+        act(&mut g, Action::Cast(c));
+        let asked = panicked(&mut g, pick(vec![Target::Player(holder)]));
+        // On top of the library or shuffled away: never in the graveyard.
+        assert_eq!(g.obj(bot).zone, Zone::Library, "seat {by}, seat {holder}");
+        asked
+    }
+    assert_eq!(asked(1, 2), [2], "another player's spell, seat 2's own Colossus");
+    assert_eq!(asked(2, 2), [2], "seat 2's spell and Colossus: one shuffle");
+    assert!(asked(1, 1).is_empty(), "seat 1 controls it, seat 2 shuffles");
+    assert!(asked(2, 1).is_empty(), "seat 2's spell isn't what shuffles");
+}
+
+#[test]
+fn widespread_panic_sees_nexus_of_fate_shuffle_itself_in() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Widespread Panic");
+    turn_of(&mut g, 4, 2);
+    let c = hand(&mut g, 2, "Nexus of Fate");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(panicked(&mut g, first), [2], "while it resolves");
+    assert_eq!(g.obj(c).zone, Zone::Library);
+}
+
+/// Psychic Surgery's ruling (2011-06-01): Green Sun's Zenith "instructs you to shuffle your library
+/// twice", and an ability like this "will still trigger twice".
+#[test]
+fn widespread_panic_sees_green_suns_zenith_shuffle_twice() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Widespread Panic");
+    turn_of(&mut g, 4, 2);
+    let c = hand(&mut g, 2, "Green Sun's Zenith");
+    act(&mut g, Action::CastX(c, 1));
+    assert_eq!(panicked(&mut g, first), [2, 2]);
+}
+
+// ---- Energy from an exchange and from doubling ----
+
+#[test]
+fn brotherhood_scribe_sees_volatile_stormdrakes_energy_once() {
+    let mut g = multi(4);
+    let scribe = put(&mut g, 0, "Brotherhood Scribe");
+    let theirs = put(&mut g, 2, "Brotherhood Scribe");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    play(
+        &mut g,
+        0,
+        "Volatile Stormdrake",
+        yes_and(vec![Target::Object(bears)]),
+    );
+    assert_eq!(g.obj(bears).controller, 0);
+    assert_eq!(g.players[0].energy, 2, "four, less the Bears' mana value");
+    assert_eq!((g.power(scribe), g.toughness(scribe)), (2, 4), "once");
+    assert_eq!(g.power(theirs), 1, "seat 2 got none");
+}
+
+#[test]
+fn brotherhood_scribe_sees_doubled_energy_once() {
+    for had in [3, 0] {
+        let mut g = multi(4);
+        let scribe = put(&mut g, 0, "Brotherhood Scribe");
+        let theirs = put(&mut g, 2, "Brotherhood Scribe");
+        let a = put(&mut g, 0, "Aetheric Amplifier");
+        g.players[0].energy = had;
+        g.players[0].poison = 1;
+        g.players[2].energy = 3;
+        act(&mut g, Action::Activate(a, 1));
+        settle(&mut g);
+        assert_eq!((g.players[0].energy, g.players[0].poison), (2 * had, 2));
+        assert_eq!(g.players[2].energy, 3);
+        assert_eq!(g.power(scribe), if had > 0 { 2 } else { 1 }, "{had} energy");
+        assert_eq!(g.power(theirs), 1);
     }
 }
