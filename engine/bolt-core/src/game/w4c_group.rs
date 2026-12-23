@@ -6,7 +6,8 @@
 //!   (CR 800.4a) is passed over.
 //! - If the controller leaves, what has begun to resolve finishes (CR 608.2m): the others still choose
 //!   and their parts happen. The one who left chooses nothing, gets nothing and isn't affected
-//!   ([`W4cGroupEffect::yours_alone`]).
+//!   ([`W4cGroupEffect::yours_alone`]). Who makes a choice that was theirs is decided in one place,
+//!   `Game::w4cg_chooser_for`: nobody. Whether spells finish too: `SPELLS_FINISH`.
 //! - The seats choose in turn order from the active player (CR 101.4), or from the player the card
 //!   names. What they chose is public ([`W4cGroupState::choices`]) except a card to discard, of which
 //!   the others only know that there is one ([`W4cGroupState::discarding`]). With exactly one legal
@@ -34,6 +35,10 @@
 //! `LpPbExt::w4c_group` exists, or a [`Filter::w4c_group`] or effect that only this lane's cards have.
 
 use super::*;
+
+/// A spell that has begun to resolve finishes when its controller leaves, as an ability does (CR
+/// 608.2m names both). With `false` it ends at this lane's next step instead.
+const SPELLS_FINISH: bool = true;
 
 /// Who chooses, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -371,7 +376,6 @@ impl W4cGroupEffect {
                 | W4cGroupEffect::ReturnType(_)
                 | W4cGroupEffect::PutFromHand(_)
                 | W4cGroupEffect::WinWith { .. }
-                | W4cGroupEffect::WithAnOpponent(_)
                 | W4cGroupEffect::ReturnCreaturesPutThisTurn
         )
     }
@@ -544,6 +548,13 @@ impl Game {
         }
     }
 
+    /// Who makes a choice that belongs to the controller `you`: `None`, nobody, once they've left the
+    /// game, and what hangs on it doesn't happen. (The next player in turn order instead, if CR 800.4h
+    /// covers it: `Some(self.next_seat(you))`.)
+    fn w4cg_chooser_for(&self, you: PlayerId) -> Option<PlayerId> {
+        (!self.has_left(you)).then_some(you)
+    }
+
     /// Asks `p`, with the run kept and `Continue` queued behind the answer. The run ends if `p` has
     /// left: `Continue` would only ask again.
     fn w4cg_ask(&mut self, r: Box<Run>, p: PlayerId, d: Decision) {
@@ -563,8 +574,18 @@ impl Game {
 
     pub(super) fn w4cg_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cGroupEffect) {
         let (you, src) = (item.controller, item.source);
-        if self.has_left(you) && e.yours_alone() {
-            return;
+        if self.has_left(you) {
+            let spell = matches!(item.kind, StackKind::Spell | StackKind::SpellCopy);
+            if spell && !SPELLS_FINISH {
+                self.w4cgroup.run = None;
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining.clear();
+                }
+                return;
+            }
+            if e.yours_alone() {
+                return;
+            }
         }
         let seats = match e {
             W4cGroupEffect::Continue => {
@@ -722,14 +743,14 @@ impl Game {
     /// (CR 800.4g). Gives the run back if there's no choice of who that is, or you have left too: then
     /// nobody chooses.
     fn w4cg_another_chooses(&mut self, mut r: Box<Run>, you: PlayerId) -> Option<Box<Run>> {
-        if self.has_left(you) {
+        let Some(by) = self.w4cg_chooser_for(you) else {
             return Some(r);
-        }
+        };
         r.instead = true;
         let from: Vec<PlayerId> = self.opponents(you).collect();
         if from.len() > 1 {
             let why = W4cGroupPlayerWhy::ChoosesInstead;
-            self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
+            self.w4cg_ask(r, by, Decision::W4cGroupPlayer { from, why });
             return None;
         }
         r.left = from;
@@ -775,13 +796,13 @@ impl Game {
                 self.w4cg_picked(item, &r, k.then);
             }
             W4cGroupEffect::FriendOrFoe { friend, foe } => {
-                if you_left {
+                if let Some(&player) = r.left.first() {
+                    if let Some(by) = self.w4cg_chooser_for(you) {
+                        return self.w4cg_ask(r, by, Decision::W4cGroupFriendOrFoe { player });
+                    }
                     // Those not chosen for by now are neither.
                     let rest = std::mem::take(&mut r.left);
                     r.seats.retain(|q| !rest.contains(q));
-                }
-                if let Some(&player) = r.left.first() {
-                    return self.w4cg_ask(r, you, Decision::W4cGroupFriendOrFoe { player });
                 }
                 let seats = |friends: bool| {
                     let v = r.seats.iter().filter(|&q| r.said.contains(q) == friends);
@@ -924,9 +945,9 @@ impl Game {
             }
             W4cGroupEffect::Villain { life, or, .. } => {
                 if !r.searching {
-                    if you_left {
+                    let Some(by) = self.w4cg_chooser_for(you) else {
                         return; // nobody was chosen
-                    }
+                    };
                     let most = self.opponents(you).map(|q| self.players[q].life).max();
                     let from: Vec<PlayerId> = self
                         .opponents(you)
@@ -934,7 +955,7 @@ impl Game {
                         .collect();
                     if from.len() > 1 {
                         let why = W4cGroupPlayerWhy::Faces;
-                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
+                        return self.w4cg_ask(r, by, Decision::W4cGroupPlayer { from, why });
                     }
                     r.left = from;
                     r.searching = true;
@@ -975,10 +996,13 @@ impl Game {
             W4cGroupEffect::EvenOut(what) => self.w4cg_even_out(r, what),
             W4cGroupEffect::WithAnOpponent(share) => {
                 if !r.searching {
+                    let Some(by) = self.w4cg_chooser_for(you) else {
+                        return; // nobody was chosen
+                    };
                     let from: Vec<PlayerId> = self.opponents(you).collect();
                     if from.len() > 1 {
                         let why = W4cGroupPlayerWhy::Shares(share);
-                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
+                        return self.w4cg_ask(r, by, Decision::W4cGroupPlayer { from, why });
                     }
                     r.left = from;
                 }
@@ -1169,17 +1193,19 @@ impl Game {
 
     /// Benevolent Offering: `you` and the chosen opponent `q` each get `share`.
     fn w4cg_share(&mut self, you: PlayerId, q: PlayerId, share: W4cGroupShare) {
+        let mut seats = vec![you, q];
+        seats.retain(|&p| !self.has_left(p)); // one who has left gets nothing
         match share {
             W4cGroupShare::Tokens { def, n } => {
                 if let Some(s) = self.resolving.as_mut() {
-                    for p in [q, you] {
+                    for p in seats.into_iter().rev() {
                         let who = Who::Seat(p as u8);
                         s.remaining.push_front(Effect::CreateToken { who, def, n });
                     }
                 }
             }
             W4cGroupShare::LifePerCreature(n) => {
-                for p in [you, q] {
+                for p in seats {
                     let life = n * self.creatures(p).count() as i32;
                     self.gain_life(p, life);
                 }
