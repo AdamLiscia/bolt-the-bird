@@ -1,0 +1,35 @@
+# Core lane bugs42 (core-w4-bugs42): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# By reading the scripts and the engine. Not run against games.
+
+# 1. A spell cast for a granted alternative cost isn't cast for one of its own (CR 118.9a).
+# Miracle {2}: no overload, no cleave, no life, sacrifice or return of the card's own cost; its mode, kicker, fuse,
+# additional costs and split half are chosen as in any cast (CR 118.9d, 601.2b); X is 0. The trigger resolves even if
+# Lorehold is gone (CR 113.7a). An ordinary spell keeps Action::CastAlternative; the others use CastModal, CastKicked,
+# CastWith, CastOmen or CastX(c, 0), all existing.
+Lorehold, the Historian	bugs42: a miracle cast isn't the card's own alternative cost, and has its modes and additional costs
+# Eight {E}: the permanent isn't evoked, face down, bestowed, dashed, blitzed, prototyped or impending.
+Nissa, Worldsoul Speaker	bugs42: a permanent cast for energy isn't cast for its own alternative cost
+# Web-slinging isn't morph (or warp, or Phyrexian mana paid with life), and those no longer cost {G}{W}{U}.
+Peter Parker // Amazing Spider-Man	bugs42: web-slinging and the card's own alternative cost are separate
+# A creature that evokes only by exiling a card isn't evoked when cast for {W}{U}{B}{R}{G}.
+@needs	Fist of Suns;Leyline of Mutation	bugs42: not evoked	Endurance;Solitude;Subtlety
+# Its {0} isn't used up by a prototype cast.
+Darksteel Monolith	bugs42: a prototype cast doesn't use it up
+
+# 2. A draw from an empty library counts for the next check of state-based actions only (CR 704.5b). Life of 0 or less,
+# ten poison counters and 21 commander damage aren't events and still count when the protection ends.
+Platinum Angel	bugs42: an old draw from an empty library no longer loses the game later
+Herald of Eternal Dawn	bugs42: an old draw from an empty library no longer loses the game later
+Angel's Grace	bugs42: an old draw from an empty library no longer loses the game later
+The Book of Exalted Deeds	bugs42: an old draw from an empty library no longer loses the game later
+
+# Merge notes.
+# - ones1 (252becae) clears `drew_from_empty` in the same loop of game.rs, only under Everybody Lives!. THIS version wins:
+#   take `let drew_from_empty = std::mem::take(..)` and drop ones1's `if self.ones1_no_life_loss() { .. = false; }` there.
+#   Everybody Lives! is covered, since ones1's `g5_cant_lose` is true under it; ones1's test of it stays.
+# - cmdr3 (5954a674), Aminatou's miracle: both hooks stay in `cast_modes_base` and `spell_cost`. They can't meet: Lorehold's
+#   is for instants and sorceries, Aminatou's for enchantments. Lorehold's reads `lpns.miracle_casts`, not a field of its own.
+# - bugs-e (99dc6626), Tannuk and Leyline of Mutation: its `w4bugs_granted_cost` and this `w4b42_granted_cost` both come
+#   first in `spell_cost`, in either order. Its record is for those two cards, this one for Nissa and web-slinging.
+#   `cast_modes`: keep both added conditions.
+# - ones1's `lpns_miracle_answer` hook and Molecule Man's miracle {0} don't touch these lines.
