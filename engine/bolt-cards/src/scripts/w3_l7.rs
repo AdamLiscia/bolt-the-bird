@@ -62,13 +62,13 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![servos, Effect::MayCastFromHandFree { max_mv: 3 }]);
             },
         ),
-        // Partner with as Laurine, the Diversion's (w2_l8: you're the target player, a cap). The
+        // Partner with on the SlotPlayerSearches recipe (Timin, w3_d1). The
         // "during your turn" as an intervening condition (the trigger and its resolution share the
         // turn).
         "Chakram Retriever" => s(
             &["Partner with Chakram Slinger", "Whenever you cast a spell during your turn, untap target creature."],
             |d, _| {
-                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Chakram Slinger"]), SearchTo::Hand)]);
+                on(d, When::Enters, vec![Filter::PLAYER], vec![Effect::SlotPlayerSearches { slot: 0, what: SearchFor::Named(&["Chakram Slinger"]), to: SearchTo::Hand }]);
                 let mut untap = Ability::new(vec![CREATURE], vec![Effect::UntapTarget(0)]);
                 untap.condition = Some(Condition::YourTurn);
                 d.triggers.push(Trigger { when: When::YouCast, ability: untap });

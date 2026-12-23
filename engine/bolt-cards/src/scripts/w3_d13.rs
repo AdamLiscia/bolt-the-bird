@@ -41,19 +41,6 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{2}", false, vec![], vec![search(mountain, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
         }),
-        // Madness as Markov Baron's.
-        "Big Game Hunter" => s(
-            &[
-                "When this creature enters, destroy target creature with power 4 or greater. It can't be regenerated.",
-                "Madness {B}",
-            ],
-            |d, _| {
-                let big = Filter { creature_min_power: Some(4), ..CREATURE };
-                on(d, When::Enters, vec![big], vec![Effect::DestroyNoRegen(0)]);
-                d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
-                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
-            },
-        ),
         // Exalted as pg_d1's helper.
         "Qasali Pridemage" => s(&["Exalted", "{1}, Sacrifice this creature: Destroy target artifact or enchantment."], |d, _| {
             on(d, When::YouAttack, vec![], vec![Effect::Exalted]);
@@ -196,7 +183,6 @@ pub const W3_D13_SCRIPTED: &[&str] = &[
     "Bonescythe Sliver",
     "Striking Sliver",
     "Chartooth Cougar",
-    "Big Game Hunter",
     "Qasali Pridemage",
     "Scavenged Brawler",
     "Ethersworn Sphinx",

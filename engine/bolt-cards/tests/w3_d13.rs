@@ -393,43 +393,6 @@ fn chartooth_cougar_pumps_and_mountaincycles() {
 }
 
 #[test]
-fn big_game_hunter_kills_big_game_and_has_madness() {
-    let mut g = game2();
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    let big = put(&mut g, 1, "Chartooth Cougar");
-    let fodder = put(&mut g, 1, "Llanowar Elves");
-    let hunter = hand(&mut g, 0, "Big Game Hunter");
-    let triumph = hand(&mut g, 0, "Bitter Triumph");
-    act(&mut g, Action::CastWith(triumph, hunter)); // discards the Hunter
-    let mut offered = vec![];
-    let mut cast = false;
-    for _ in 0..60 {
-        let l = g.legal_actions();
-        if l.contains(&Action::CastAlternative(hunter)) {
-            assert_eq!(g.obj(hunter).zone, Zone::Exile);
-            act(&mut g, Action::CastAlternative(hunter));
-            cast = true;
-        } else if g.pending == Pending::ChooseTarget(0) {
-            let t = object_targets(&g);
-            if t.contains(&fodder) {
-                act(&mut g, Action::Target(Target::Object(fodder)));
-            } else {
-                offered = t;
-                act(&mut g, Action::Target(Target::Object(big)));
-            }
-        } else if !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::FreeCast(_))
-        {
-            act(&mut g, Action::PassPriority);
-        }
-    }
-    assert!(cast, "madness {{B}}");
-    assert_eq!(offered, vec![big], "power 4 or greater only");
-    assert_eq!(g.obj(hunter).zone, Zone::Battlefield);
-    assert_eq!(g.obj(big).zone, Zone::Graveyard);
-    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
-}
-
-#[test]
 fn qasali_pridemage_exalts_and_destroys() {
     let mut g = game2();
     let q = put(&mut g, 0, "Qasali Pridemage");

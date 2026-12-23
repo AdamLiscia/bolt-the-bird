@@ -41,6 +41,7 @@ fn plain_static(scope: Scope) -> Static {
 }
 
 /// Madness (CR 702.35), as lane d1's: discarded, it's exiled and may be cast for `cost`.
+#[allow(dead_code)] // held madness cards return after lane K's fix
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
@@ -106,13 +107,6 @@ pub fn script(name: &str) -> Option<Script> {
                     toughness: 0,
                 };
                 activated(d, "{1}{R}", true, vec![goblin], vec![pump]);
-            },
-        ),
-        "Alchemist's Greeting" => s(
-            &["Alchemist's Greeting deals 4 damage to target creature.", "Madness {1}{R}"],
-            |d, _| {
-                spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
-                madness(d, "{1}{R}");
             },
         ),
         "Akiri, Line-Slinger" => s(&["Akiri gets +1/+0 for each artifact you control.", "Partner"], |d, _| {
@@ -252,7 +246,6 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Grixis Charm",
     "Sinister Sabotage",
     "Goblin Burrows",
-    "Alchemist's Greeting",
     "Akiri, Line-Slinger",
     "Adric, Mathematical Genius",
     "Bristling Backwoods",

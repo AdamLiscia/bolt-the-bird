@@ -112,27 +112,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
             },
         ),
-        // Offspring as Agate Instigator. "Your choice" as the trigger's two modes (Silverback
-        // Elder's on_modal), chosen as it goes on the stack.
-        "Manifold Mouse" => s(
-            &[
-                "Offspring {2}",
-                "At the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn.",
-            ],
-            |d, _| {
-                d.offspring = ManaCost::parse("{2}");
-                let mouse = Filter { subtype: Some("Mouse"), ..YOUR_CREATURE };
-                on_modal(
-                    d,
-                    When::BeginCombatYourTurn,
-                    None,
-                    vec![
-                        Ability::new(vec![mouse], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]),
-                        Ability::new(vec![mouse], vec![Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }]),
-                    ],
-                );
-            },
-        ),
         // Energy as Nissa; energy costs as Demon of Dark Schemes; crew as Skysovereign.
         "Bespoke Battlewagon" => s(
             &[
@@ -190,7 +169,6 @@ pub const W3_L9_SCRIPTED: &[&str] = &[
     "Celestine, the Living Saint",
     "It's Clobberin' Time!",
     "Sutina, Speaker of the Tajuru",
-    "Manifold Mouse",
     "Bespoke Battlewagon",
     "Venser, Fervent Forger",
 ];

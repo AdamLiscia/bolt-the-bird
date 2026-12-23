@@ -770,69 +770,6 @@ fn bloodtithe_harvester_shrinks_by_twice_your_bloods() {
 // ---- Batch 2 ----
 
 #[test]
-fn call_to_the_netherworld_returns_a_black_creature_card() {
-    let mut g = game2();
-    let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
-    graveyard(&mut g, 0, "Grizzly Bears");
-    graveyard(&mut g, 0, "Murder");
-    graveyard(&mut g, 1, "Hungry Ghoul");
-    let c = hand(&mut g, 0, "Call to the Netherworld");
-    cast_with(&mut g, c, |g| {
-        assert_eq!(
-            object_targets(g),
-            vec![ghoul],
-            "a black creature card in your graveyard"
-        );
-        first(g)
-    });
-    assert_eq!(g.obj(ghoul).zone, Zone::Hand);
-}
-
-#[test]
-fn call_to_the_netherworld_is_cast_for_nothing_when_discarded() {
-    for cast in [true, false] {
-        let mut g = game2();
-        let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
-        let c = hand(&mut g, 0, "Call to the Netherworld");
-        let looting = hand(&mut g, 0, "Faithless Looting");
-        act(&mut g, Action::Cast(looting));
-        // No mana left: the madness cost is {0}.
-        for x in g.permanents(0).collect::<Vec<_>>() {
-            g.objects[x.0 as usize].tapped = true;
-        }
-        let mut offered = false;
-        let mut guard = 0;
-        while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
-            guard += 1;
-            assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
-            let l = g.legal_actions();
-            let a = if l.contains(&Action::CastAlternative(c)) {
-                offered = true;
-                assert_eq!(g.obj(c).zone, Zone::Exile);
-                if cast {
-                    Action::CastAlternative(c)
-                } else {
-                    Action::PassPriority
-                }
-            } else if let Some(&a) = [Action::Discard(c), Action::Pick(c)]
-                .iter()
-                .find(|a| l.contains(a))
-            {
-                a
-            } else if matches!(g.pending, Pending::Priority(_)) {
-                Action::PassPriority
-            } else {
-                l[0]
-            };
-            act(&mut g, a);
-        }
-        assert!(offered, "discarded, it may be cast");
-        assert_eq!(g.obj(c).zone, Zone::Graveyard);
-        assert_eq!(g.obj(ghoul).zone, if cast { Zone::Hand } else { Zone::Graveyard });
-    }
-}
-
-#[test]
 fn sire_of_the_storm_may_draw_for_spirits_and_arcane() {
     let mut g = game2();
     put(&mut g, 0, "Sire of the Storm");

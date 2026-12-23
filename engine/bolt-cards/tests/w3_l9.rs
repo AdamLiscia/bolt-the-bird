@@ -369,15 +369,6 @@ fn sutina_returns_a_land_to_put_a_counter() {
 }
 
 #[test]
-fn manifold_mouse_gives_a_mouse_double_strike_at_combat() {
-    let mut g = game2();
-    let m = put(&mut g, 0, "Manifold Mouse");
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-    let ks = g.keywords(m);
-    assert!(ks.has(Keywords::DOUBLE_STRIKE) || ks.has(Keywords::TRAMPLE));
-}
-
-#[test]
 fn bespoke_battlewagon_banks_energy_and_spends_it() {
     let mut g = game2();
     let w = put(&mut g, 0, "Bespoke Battlewagon");

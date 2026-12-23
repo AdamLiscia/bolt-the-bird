@@ -6,6 +6,7 @@ use super::*;
 use bolt_core::{G9Effect, LpPaEffect, LpPbEffect};
 
 /// Madness (CR 702.35), as Markov Baron's (w2_l2).
+#[allow(dead_code)] // held madness cards return after lane K's fix
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
@@ -25,11 +26,6 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{4}{U}{R}", false, vec![], vec![draw(1), discard(1)]);
             },
         ),
-        // Madness as Markov Baron's.
-        "Murderous Compulsion" => s(&["Destroy target tapped creature.", "Madness {1}{B}"], |d, _| {
-            spell(d, vec![Filter { tapped_only: true, ..CREATURE }], vec![Effect::Destroy(0)]);
-            madness(d, "{1}{B}");
-        }),
         // "You may reveal": a yes or no; the draw only when the top card is a creature card, as
         // Domri Rade's +1.
         "Elven Farsight" => s(
@@ -266,7 +262,6 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const W3_D16_SCRIPTED: &[&str] = &[
     "Improbable Alliance",
-    "Murderous Compulsion",
     "Elven Farsight",
     "Spiteful Sliver",
     "Two-Headed Sliver",

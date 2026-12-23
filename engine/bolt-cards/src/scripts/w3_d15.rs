@@ -128,23 +128,6 @@ pub fn script(name: &str) -> Option<Script> {
                 suspend(d, 5, "{1}{W}");
             },
         ),
-        "Voldaren Pariah" => s(
-            &[
-                "Sacrifice three other creatures: Transform this creature.",
-                "Madness {B}{B}{B}",
-                "Back: When this creature transforms into Abolisher of Bloodlines, target opponent sacrifices three creatures of their choice.",
-            ],
-            |d, _| {
-                let n = activated(d, "", false, vec![], vec![Effect::TransformSelf]);
-                d.activated[n].sacrifice_n_creatures = 3;
-                d.activated[n].lppa_sacrifice_others = true;
-                d.mana_ext.madness = Some(ManaCost::parse("{B}{B}{B}").expect("cost"));
-                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
-                let b = d.back.as_mut().expect("Abolisher of Bloodlines");
-                let three = Effect::SacrificeCreatures { who: Who::TargetPlayer(0), n: 3 };
-                on(b, When::TransformsIntoThisFace, vec![OPPONENT], vec![three]);
-            },
-        ),
         "Pilfered Plans" => s(&["Target player mills two cards. Draw two cards."], |d, _| {
             spell(d, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 2 }, draw(2)]);
         }),
@@ -252,7 +235,6 @@ pub const W3_D15_SCRIPTED: &[&str] = &[
     "Raugrin Crystal",
     "Auron, Venerated Guardian",
     "Atraxi Warden",
-    "Voldaren Pariah",
     "Pilfered Plans",
     "Pristine Skywise",
     "Sisterhood of Karn",
