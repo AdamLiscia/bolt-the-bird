@@ -273,9 +273,6 @@ fn every_lane_w3_d8_card_is_supported() {
     // The Mouth of Sauron: no amass X by the instants and sorceries in a player's graveyard.
     // Ground Seal: no "cards in graveyards can't be the targets"
     // Barbara Wright: no read ahead.
-    // Read ahead, for whoever builds it: also test it with Doubling Season (CR 715.3b, 702.155a). It
-    // enters with twice the chosen number of lore counters, and that turn only a chapter with "exactly the
-    // number of lore counters on it" can trigger: choose 1, and II triggers with two counters, not I.
     // Kang, Suspicious Captain: no goad for as long as you control the source, no "goaded creatures attack" trigger.
     // Aid from the Cowl: no reveal-the-top-card permanent put onto the battlefield, else bottom.
     // Brine Elemental: no "each opponent skips their next untap step"

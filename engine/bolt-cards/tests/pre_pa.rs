@@ -250,9 +250,6 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // flying and planeswalkers), Minion of the Mighty (pack tactics), Orb of Dragonkind (mana for Dragon
 // abilities), Parapet Thrasher (unchosen-mode trigger), Skyline Despot (no "if you're the monarch"
 // condition), The Elder Dragon War (read ahead).
-// Read ahead, for whoever builds it: also test it with Doubling Season (CR 715.3b, 702.155a). It
-// enters with twice the chosen number of lore counters, and that turn only a chapter with "exactly the
-// number of lore counters on it" can trigger: choose 1, and II triggers with two counters, not I.
 // 20 Ways to Win: Biovisionary, Halo Fountain (untap-creatures cost), Happily Ever After, Heliod's
 // Intervention (target player gains 2X), Helix Pinnacle ({X} kind counters), Liliana's Contract,
 // Mayael's Aria, Drown in Dreams (target player mills 2X), The Eternal Wanderer.
