@@ -260,6 +260,7 @@ impl Game {
             }
         }
         // All of them enter at the same time (CR 603.6a: each sees the others enter).
+        self.w4cmass_order(&mut exiled); // game/w4c_mass.rs
         let mut entered = Vec::new();
         for c in exiled {
             if self.obj(c).zone == Zone::Exile {
@@ -873,12 +874,13 @@ impl Game {
 
     /// Bloodline Bidding: all creature cards of type `t` in `p`'s graveyard onto the battlefield.
     pub(super) fn reanimate_all_of_type(&mut self, p: PlayerId, t: &str) {
-        let cards: Vec<ObjId> = self.players[p]
+        let mut cards: Vec<ObjId> = self.players[p]
             .graveyard
             .iter()
             .copied()
             .filter(|&c| self.def_of(c).types.creature && self.has_subtype(c, t))
             .collect();
+        self.w4cmass_order(&mut cards); // game/w4c_mass.rs
         for &c in &cards {
             self.move_to_under(c, p);
         }

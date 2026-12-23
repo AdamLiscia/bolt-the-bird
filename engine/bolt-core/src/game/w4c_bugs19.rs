@@ -1,0 +1,238 @@
+//! Push 4 core, lane bugs19: permanents that enter at the same time see each other enter (CR 603.6a:
+//! "all permanents on the battlefield (including the newcomers) are checked"), in either order. The
+//! engine puts them there one at a time, so an earlier one sees a later one enter by itself; what a
+//! later one misses is found by [`Game::w4cmass_see_each_other`] (game/w4c_mass.rs).
+//! Tests in bolt-cards/tests/w4_c_bugs19.rs.
+
+#[cfg(not(test))]
+pub(super) fn w4b19_off() -> bool {
+    false
+}
+
+/// The tests run the same game with and without this lane.
+#[cfg(test)]
+pub(super) fn w4b19_off() -> bool {
+    tests::OFF.with(|c| c.get())
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::super::*;
+    use crate::{CardDef, SearchFor, SearchTo, Trigger};
+    use std::cell::Cell;
+
+    thread_local! {
+        /// This lane's code does nothing.
+        pub(in crate::game) static OFF: Cell<bool> = const { Cell::new(false) };
+        /// How often a game was copied for permanents that entered together.
+        pub(in crate::game) static COPIES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    const LAND: usize = 0;
+    const BEAR: usize = 1;
+    const WOLF: usize = 2;
+    const ENTERS: usize = 3; // gains life as it enters
+    const DIES: usize = 4; // gains life as it dies
+    const DEVICE: usize = 5; // an artifact that does nothing
+    const WATCHER: usize = 6; // gains life whenever another creature you control enters
+    const SAGA: usize = 7; // its first chapter gains life
+    const HYDRA: usize = 8; // enters with X +1/+1 counters
+    const SPELLS: usize = 9; // the effects below, a sorcery each
+
+    fn trigger(when: When) -> Trigger {
+        Trigger {
+            when,
+            ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+        }
+    }
+
+    /// What puts several cards there: from the graveyard, the hand or the library.
+    fn spells() -> Vec<CardDef> {
+        let card = Filter {
+            players: false,
+            creatures: false,
+            planeswalkers: false,
+            graveyard: Some(true),
+            controller: crate::Controller::You,
+            ..Filter::ANY
+        };
+        let search = Effect::Search {
+            what: SearchFor::CreatureMvAtLeast(0),
+            to: SearchTo::Battlefield { tapped: false },
+            n: 3,
+            kicked_n: None,
+        };
+        let all = Effect::ReanimateAll {
+            all_graveyards: false,
+            max_mana_value: None,
+        };
+        [
+            (vec![], vec![all]),
+            (vec![], vec![Effect::LivingDeath]),
+            (vec![], vec![Effect::EachPlayerReturnsCreatureCard]),
+            (vec![], vec![Effect::CreaturesFromHandUpTo(2)]),
+            (vec![], vec![search]),
+            (vec![card, card], vec![Effect::Reanimate(0), Effect::Reanimate(1)]),
+        ]
+        .into_iter()
+        .map(|(targets, fx)| CardDef::spell("Several", "{0}", false, Ability::new(targets, fx)))
+        .collect()
+    }
+
+    const N_SPELLS: usize = 6;
+
+    /// `n` seats at seat 0's first main phase, each with a library of lands.
+    fn game(n: usize, seed: u64) -> Game {
+        let k = Keywords::NONE;
+        let land = CardDef::basic_land("Plains", crate::Color::White);
+        let bear = CardDef::creature("Bear", "{1}{W}", 2, 2, k);
+        let wolf = CardDef::creature("Wolf", "{2}{G}", 3, 2, Keywords::TRAMPLE);
+        let mut enters = CardDef::creature("Enters", "{W}", 1, 1, k);
+        enters.triggers.push(trigger(When::Enters));
+        let mut dies = CardDef::creature("Dies", "{B}", 1, 1, k);
+        dies.triggers.push(trigger(When::Dies));
+        let mut device = CardDef::creature("Device", "{3}", 1, 1, k);
+        device.types.artifact = true;
+        let mut watcher = CardDef::creature("Watcher", "{1}{B}", 1, 1, k);
+        watcher
+            .triggers
+            .push(trigger(When::AnotherCreatureYouControlEnters));
+        let mut saga = CardDef::creature("Saga", "{1}{B}", 1, 1, k);
+        saga.types.enchantment = true;
+        saga.subtypes.push("Saga".to_string());
+        saga.triggers.push(trigger(When::Chapter(1)));
+        saga.triggers.push(trigger(When::Chapter(2)));
+        let mut hydra = CardDef::creature("Hydra", "{X}{G}", 1, 1, k);
+        hydra.enters_with_x_counters = true;
+        let mut defs = vec![land, bear, wolf, enters, dies, device, watcher, saga, hydra];
+        assert_eq!(defs.len(), SPELLS);
+        defs.extend(spells());
+        assert_eq!(defs.len(), SPELLS + N_SPELLS);
+        let deck = vec![LAND; 60];
+        let decks: Vec<&[usize]> = (0..n).map(|_| deck.as_slice()).collect();
+        let cmd: Vec<&[usize]> = (0..n).map(|_| &[BEAR][..]).collect();
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; MAX_SEATS],
+        };
+        let mut g = Game::new_commander_seats(Arc::new(defs), &decks, &cmd, options, seed, 0);
+        g.auto_pass = false;
+        g.start_turn(3, 0);
+        while g.step != Step::Main1 {
+            g.apply(Action::PassPriority).unwrap();
+        }
+        g
+    }
+
+    /// A game about to cast `spell`, with `cards` where it takes them from (in turn for each seat
+    /// where every player's count).
+    fn ready(n: usize, seed: u64, spell: usize, cards: &[usize]) -> (Game, ObjId) {
+        let mut g = game(n, seed);
+        for (i, &def) in cards.iter().enumerate() {
+            let (p, zone) = match spell {
+                1 | 2 => (i % n, Zone::Graveyard),
+                3 => (0, Zone::Hand),
+                4 => (0, Zone::Library),
+                _ => (0, Zone::Graveyard),
+            };
+            g.add_card(p, def, zone);
+        }
+        let c = g.add_card(0, SPELLS + spell, Zone::Hand);
+        (g, c)
+    }
+
+    fn without_lane<T>(f: impl FnOnce() -> T) -> T {
+        OFF.with(|c| c.set(true));
+        let r = f();
+        OFF.with(|c| c.set(false));
+        r
+    }
+
+    /// The same actions with and without this lane, everything about both games the same all along:
+    /// the state, the events, the random numbers to come. Returns how many entered at once at most.
+    fn lockstep(g: Game, cast: ObjId, what: &str) -> usize {
+        let (mut old, mut new) = (g.clone(), g);
+        let mut most = 0;
+        for step in 0..60usize {
+            assert_eq!(format!("{old:?}"), format!("{new:?}"), "{what}, step {step}");
+            if old.is_over() {
+                break;
+            }
+            let legal = old.legal_actions();
+            assert_eq!(legal, new.legal_actions(), "{what}, step {step}");
+            let a = match step {
+                0 => Action::Cast(cast),
+                // Everything the spell offers first; then not always the first action.
+                _ if step < 24 => legal[0],
+                _ => legal[(step * 7) % legal.len()],
+            };
+            let before = new.battlefield.len();
+            let x = without_lane(|| old.apply(a));
+            let y = new.apply(a);
+            assert_eq!(format!("{x:?}"), format!("{y:?}"), "{what}, step {step}");
+            if step < 24 {
+                most += new.battlefield.len().saturating_sub(before);
+            }
+        }
+        most
+    }
+
+    fn copies() -> usize {
+        COPIES.with(|c| c.get())
+    }
+
+    #[test]
+    fn without_a_watcher_every_game_is_byte_identical() {
+        for n in [2, 4] {
+            for spell in 0..N_SPELLS {
+                for seed in 0..5usize {
+                    let cards: Vec<usize> = (0..8)
+                        .map(|i| [BEAR, WOLF, ENTERS, DIES, DEVICE][(seed * 3 + i * i + spell) % 5])
+                        .collect();
+                    let (g, c) = ready(n, seed as u64, spell, &cards);
+                    let made = copies();
+                    let what = format!("spell {spell}, {n} seats, seed {seed}");
+                    let entered = lockstep(g, c, &what);
+                    assert!(entered >= 2, "{what}: {entered} entered");
+                    assert_eq!(copies(), made, "{what}: nothing watches");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_watcher_that_enters_first_changes_nothing_either() {
+        for n in [2, 4] {
+            let (g, c) = ready(n, 7, 0, &[WATCHER, BEAR, ENTERS, DIES]);
+            let made = copies();
+            assert_eq!(lockstep(g, c, &format!("{n} seats")), 4);
+            assert_eq!(copies(), made, "it sees them all enter");
+        }
+    }
+
+    #[test]
+    fn looking_again_adds_triggers_and_changes_nothing_else() {
+        for n in [2, 4] {
+            let mut g = game(n, 5);
+            let cards: Vec<ObjId> = [ENTERS, SAGA, HYDRA, DEVICE, DIES, WATCHER]
+                .into_iter()
+                .map(|d| g.add_card(0, d, Zone::Graveyard))
+                .collect();
+            g.obj_mut(cards[2]).x = 2;
+            for &c in &cards {
+                g.move_to_under(c, 0);
+            }
+            let mut before = g.clone();
+            let made = copies();
+            g.w4cmass_see_each_other(&cards);
+            assert_eq!(copies(), made + 5, "one for each that the watcher missed");
+            let new: Vec<ObjId> = g.triggered[before.triggered.len()..]
+                .iter()
+                .map(|t| t.source)
+                .collect();
+            assert_eq!(new, vec![cards[5]; 5], "{n} seats");
+            before.triggered = g.triggered.clone();
+            assert_eq!(format!("{before:?}"), format!("{g:?}"), "{n} seats");
+        }
+    }
+}

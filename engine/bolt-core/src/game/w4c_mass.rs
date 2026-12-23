@@ -620,8 +620,7 @@ impl Game {
 
     /// Puts `cards` onto the battlefield under `p`'s control at the same time, tapped with
     /// `tapped`, and returns the ones that entered. The ones that make triggers happen again
-    /// or not at all go first and the ones with statics last; a trigger-holder that entered after another card still
-    /// gets its triggers for it, found on a copy of the game where it entered first.
+    /// or not at all go first and the ones with statics last.
     fn w4cmass_enter(&mut self, mut cards: Vec<ObjId>, p: PlayerId, tapped: bool) -> Vec<ObjId> {
         cards.sort_by_key(|&c| {
             let d = self.def_of(c);
@@ -635,64 +634,77 @@ impl Game {
                 3
             }
         });
-        let enter = |g: &mut Game, c: ObjId| {
-            if tapped {
-                g.grpd.enter_tapped.push(c);
-            }
-            g.move_to_under(c, p);
-            if tapped {
-                g.grpd.enter_tapped.retain(|&x| x != c);
-            }
-            g.obj(c).zone == Zone::Battlefield
-        };
-        let watches = |g: &Game, c: ObjId| {
-            let own = [When::Enters, When::Dies, When::Attacks];
-            g.def_of(c).triggers.iter().any(|t| !own.contains(&t.when))
-        };
-        let pre = (cards.len() > 1 && cards.iter().any(|&c| watches(self, c))).then(|| self.clone());
         let mut entered = Vec::new();
-        for &c in &cards {
-            if enter(self, c) {
+        for c in cards {
+            if tapped {
+                self.grpd.enter_tapped.push(c);
+            }
+            self.move_to_under(c, p);
+            if tapped {
+                self.grpd.enter_tapped.retain(|&x| x != c);
+            }
+            if self.obj(c).zone == Zone::Battlefield {
                 entered.push(c);
             }
         }
         self.entered_together(&entered);
-        let Some(pre) = pre else { return entered };
-        for (i, &x) in entered.iter().enumerate() {
-            let later: Vec<ObjId> = entered[i + 1..]
+        entered
+    }
+
+    /// `cards` about to enter at the same time, in an order of their own: the ones that make
+    /// triggers happen again or not at all go first, so that they do for the others (CR 603.6a).
+    pub(super) fn w4cmass_order(&self, cards: &mut [ObjId]) {
+        let first = |&c: &ObjId| {
+            let d = self.def_of(c);
+            d.entering_triggers_again.is_none() && d.suppresses_triggers.is_none()
+        };
+        if !w4c_bugs19::w4b19_off() && cards.iter().any(|c| !first(c)) {
+            cards.sort_by_key(first);
+        }
+    }
+
+    /// `cards` entered at the same time, one after another in this order (CR 603.6a: they all see
+    /// each other enter). Each one's triggers for the ones before it, which it wasn't there for,
+    /// are found on a copy of the game in which that one enters with all of them there.
+    pub(super) fn w4cmass_see_each_other(&mut self, cards: &[ObjId]) {
+        if w4c_bugs19::w4b19_off() {
+            return;
+        }
+        let there = |g: &Game, c: ObjId| g.obj(c).zone == Zone::Battlefield;
+        // What only looks at the permanent itself has nothing to see.
+        let own = [When::Enters, When::EntersUntapped, When::Dies, When::Attacks];
+        let watches = |g: &Game, c: ObjId| g.def_of(c).triggers.iter().any(|t| !own.contains(&t.when));
+        for (i, &x) in cards.iter().enumerate() {
+            let later: Vec<ObjId> = cards[i + 1..]
                 .iter()
                 .copied()
-                .filter(|&w| watches(self, w))
+                .filter(|&w| w != x && there(self, w) && watches(self, w))
                 .collect();
             if later.is_empty() {
+                return; // nor for the ones after it
+            }
+            if !there(self, x) {
                 continue;
             }
-            let mut g = pre.clone();
-            g.triggered = self.triggered.clone();
-            g.triggered_once_turn = self.triggered_once_turn.clone();
-            let known = g.triggered.len();
-            for &w in &later {
-                enter(&mut g, w);
-            }
-            let before: Vec<StackItem> = g.triggered.clone();
-            enter(&mut g, x);
+            #[cfg(test)]
+            w4c_bugs19::tests::COPIES.with(|c| c.set(c.get() + 1));
+            let mut g = self.clone();
+            // As a new object, and not to be asked about again.
+            let o = g.obj_mut(x);
+            (o.counters, o.kind_counters, o.stun, o.time_counters) = (0, 0, 0, 0);
+            let (from, last) = (o.w4b19_from, o.owner);
+            g.lpjn.not_created = true;
+            g.w4bugs2_clones.releasing = true;
+            g.zone_triggers(x, from, Zone::Battlefield, last);
+            let known = self.triggered.len();
             for (k, t) in g.triggered.iter().enumerate() {
-                let StackKind::Trigger(n) = t.kind else { continue };
-                let when = g.def_of(t.source).triggers.get(n).map(|t| t.when);
-                if !later.contains(&t.source)
-                    || when == Some(When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn)
-                {
-                    continue; // `entered_together` did that one
+                if !later.contains(&t.source) {
+                    continue;
                 }
-                let more = before.get(k).map(|b| t.amount - b.amount);
-                match more {
-                    None => self.triggered.push(t.clone()),
-                    Some(0) => {}
-                    Some(d) if k < known => self.triggered[k].amount += d,
-                    Some(d) => self.triggered.push(StackItem {
-                        amount: d,
-                        ..t.clone()
-                    }),
+                if k >= known {
+                    self.triggered.push(t.clone());
+                } else if self.triggered[k].source == t.source {
+                    self.triggered[k].amount = t.amount; // "one or more": one trigger for all
                 }
             }
             for e in &g.triggered_once_turn {
@@ -700,8 +712,20 @@ impl Game {
                     self.triggered_once_turn.push(*e);
                 }
             }
+            for &w in &later {
+                let used = g.obj(w).once_each_turn;
+                self.obj_mut(w).once_each_turn = used;
+            }
+            for (k, b) in g.token_enter_batches.iter().enumerate() {
+                if !later.contains(&b.0) {
+                    continue;
+                }
+                match self.token_enter_batches.get_mut(k) {
+                    Some(mine) if (mine.0, mine.1, mine.2) == (b.0, b.1, b.2) => mine.3.clone_from(&b.3),
+                    _ => self.token_enter_batches.push(b.clone()),
+                }
+            }
         }
-        entered
     }
 
     // ---- choices ----

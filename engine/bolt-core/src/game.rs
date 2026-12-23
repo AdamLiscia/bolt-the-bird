@@ -25,6 +25,8 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs2;
+// Lane bugs19: permanents that enter at the same time see each other enter.
+mod w4c_bugs19;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -599,6 +601,8 @@ pub struct Object {
     /// On the stack: cast from a graveyard. On the battlefield: it entered from a graveyard or was
     /// cast from one (Twilight Diviner). Cleared as it goes anywhere else.
     pub graveyard_origin: bool,
+    /// Where it entered the battlefield from (lane bugs19, game/w4c_bugs19.rs).
+    pub w4b19_from: Zone,
     /// Its last move into a graveyard was from the battlefield (with `graveyard_turn`: Brought
     /// Back's "put there from the battlefield this turn").
     pub graveyard_from_battlefield: bool,
@@ -4460,6 +4464,7 @@ impl Game {
             keyword_counters: Keywords::NONE,
             lore: 0,
             copy_token: false,
+            w4b19_from: Zone::Gone,
             sacrifice_at_end: false,
             graveyard_turn: 0,
             loyalty: 0,
@@ -8091,33 +8096,10 @@ impl Game {
         }
     }
 
-    /// `cards` were put onto the battlefield in one simultaneous move, one at a time (CR 603.6a:
-    /// they all see each other enter): each one's "one or more other creatures you control enter
-    /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
-    /// batched as they entered; Twilight Diviner returned with others).
+    /// `cards` were put onto the battlefield in one simultaneous move, one at a time, in this order
+    /// (CR 603.6a: they all see each other enter).
     fn entered_together(&mut self, cards: &[ObjId]) {
-        for (i, &d) in cards.iter().enumerate() {
-            if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
-                continue;
-            }
-            let p = self.obj(d).controller;
-            let whens: Vec<When> = self.def_of(d).triggers.iter().map(|tr| tr.when).collect();
-            for (n, w) in whens.into_iter().enumerate() {
-                if w != When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn {
-                    continue;
-                }
-                for &x in &cards[..i] {
-                    let o = self.obj(x);
-                    let entered = o.zone == Zone::Battlefield && o.controller == p && o.graveyard_origin;
-                    if entered && self.types_of(x).creature {
-                        let zcc = o.zcc;
-                        let before = self.triggered.len();
-                        self.enter_batch(d, n, p, (x, zcc), true);
-                        self.w4bugs2_also_entering(before, x); // Panharmonicon, Torpor Orb
-                    }
-                }
-            }
-        }
+        self.w4cmass_see_each_other(cards);
     }
 
     /// Creature `c` entered from a graveyard or cast from one (`Object::graveyard_origin`): its
@@ -9081,6 +9063,7 @@ impl Game {
         if to == Zone::Battlefield {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
+            self.obj_mut(id).w4b19_from = from; // game/w4c_bugs19.rs
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
             if self.def_of(id).lp_pb.w4c_mass_fresh_kind_counters {
                 self.obj_mut(id).kind_counters = 0; // game/w4c_mass.rs
@@ -33495,7 +33478,7 @@ impl Game {
                 } else {
                     vec![item.controller]
                 };
-                let cards: Vec<ObjId> = players
+                let mut cards: Vec<ObjId> = players
                     .iter()
                     .flat_map(|&p| self.players[p].graveyard.clone())
                     .filter(|&c| {
@@ -33503,6 +33486,7 @@ impl Game {
                         d.types.creature && max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                     })
                     .collect();
+                self.w4cmass_order(&mut cards); // game/w4c_mass.rs
                 for &c in &cards {
                     self.move_to_under(c, item.controller);
                 }
@@ -37583,12 +37567,13 @@ impl Game {
                 keywords,
             } => {
                 let p = item.controller;
-                let cards: Vec<ObjId> = self.players[p]
+                let mut cards: Vec<ObjId> = self.players[p]
                     .graveyard
                     .iter()
                     .copied()
                     .filter(|&c| self.def_of(c).types.creature)
                     .collect();
+                self.w4cmass_order(&mut cards); // game/w4c_mass.rs
                 for &c in &cards {
                     self.move_to_under(c, p);
                     if self.obj(c).zone == Zone::Battlefield {
