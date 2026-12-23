@@ -23833,8 +23833,9 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::DistributeCounters { .. } if self.w4ct_distribute_options(p).is_some() => {
-                self.w4ct_distribute_options(p).unwrap_or_default() // the Hydras (game/w4c_targets.rs)
+            Decision::DistributeCounters { left } if self.w4ct_distribute_options(p, *left).is_some() => {
+                // the Hydras (game/w4c_targets.rs)
+                self.w4ct_distribute_options(p, *left).unwrap_or_default()
             }
             Decision::DistributeCounters { .. } => self.creatures(p).map(Action::Pick).collect(),
             Decision::ReturnOwnCreatureOfColor { color } => self

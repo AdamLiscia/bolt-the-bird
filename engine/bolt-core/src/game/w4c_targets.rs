@@ -1005,12 +1005,19 @@ impl Game {
         }
     }
 
-    /// `Decision::DistributeCounters`' answers for this lane's effect.
-    pub(super) fn w4ct_distribute_options(&self, p: PlayerId) -> Option<Vec<Action>> {
+    /// `Decision::DistributeCounters`' answers for this lane's effect, with `left` counters to go.
+    /// "Among it and any number of commanders": the source is always one of those that get counters, and
+    /// each gets at least one (CR 608.2d), so the last counter is the source's if it has none yet.
+    pub(super) fn w4ct_distribute_options(&self, p: PlayerId, left: u8) -> Option<Vec<Action>> {
         let Some(W4cTargetsAsk::Distribute { source, among }) = self.w4ct.ask else {
             return None;
         };
-        let to = self.w4ct_among(p, source, among);
+        let mut to = self.w4ct_among(p, source, among);
+        if let (1, W4cTargetsAmong::SourceAndCommanders, Some(source)) = (left, among, source) {
+            if !self.w4b12.placing.contains(&source) {
+                to.retain(|&x| x == source);
+            }
+        }
         Some(to.into_iter().map(Action::Pick).collect())
     }
 
