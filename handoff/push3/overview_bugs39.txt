@@ -1,0 +1,47 @@
+Overview for f3: core-w4-bugs39 (contains bugs16, bugs16b, bugs28 and bugs30)
+
+CAN bugs39 BE TAKEN ALONE?
+Yes. bugs16 e337ba0f < bugs16b 3f9d85a2 < bugs28 dab1c12b < bugs30 cf68458c < bugs39: each is an ancestor of the next, so merging bugs39
+merges all five (base: a3fa55aa). If bugs39 fails a check, bugs16b or bugs28 or bugs30 can be taken instead, in that order.
+State when this was written: bugs16 and bugs16b compile, clippy and fmt clean. bugs28, bugs30 and bugs39 have NOT been compiled, and no
+test of any of the five has a result yet.
+
+WHAT EACH LANE CHANGES                                                                       TESTS (engine/bolt-cards/tests/, 2 and 4 seats)
+bugs16   Truth or Consequences' votes are secret; shroud doesn't stop tapping for a cost     w4_c_bugs16.rs, from its start to
+         (CR 118.3); doubled +1/+1 counters only; damage equal to a creature's power;        a_cast_permanent_still_asks_...
+         face-down lands have no name; "as this enters, choose" however it enters
+bugs16b  Seshiro triggers per Snake (603.2c); a counter for "this" doesn't follow a new      w4_c_bugs16.rs, from seshiro_triggers_...
+         object (400.7); a trigger's condition once its source left (603.4); searched        to tokens_for_each_creature_card_...
+         lands that enter tapped stay tapped; Spelunking (616.1, 614.12)
+bugs28   One check before every effect: "this creature" isn't the object its card has        w4_c_bugs28.rs, to angelic_renewal_...;
+         become (400.7, 113.7a), about 50 effects; one question for Vesuva                   w4_c_bugs16.rs spelunking_asks_once_...
+bugs30   The same for 28 effects in the lanes' files; a trigger waiting for the stack        w4_c_bugs28.rs, a_lanes_... to
+         belongs to the object that was there (603.2)                                        a_trigger_is_its_first_objects_...
+bugs39   Look-ups use what the old object last was (608.2h), leave triggers after a blink    w4_c_bugs28.rs, from
+         too (603.10a); effects partly about the source; "first time this turn" per          a_look_up_uses_... to its end
+         object; Scouring Swarm copies itself once it has left
+Live games that change on purpose: core_changed_bugs16.txt (bugs16, bugs16b), core_changed_bugs28.txt (bugs28, bugs30, bugs39).
+
+THE RISKIEST LINES, most far-reaching first (in engine/bolt-core/src)
+1. game.rs, move_to: `if !self.triggered.is_empty() { self.w4bugs30_note_sources(id) }`. Every zone change of a card with triggers waiting
+   for the stack fixes which object they're about (StackItem::source_zcc). In bugs30 only on leaving the battlefield, since bugs39 on every
+   move. Look here first if a dies/leaves trigger stops doing something, above all when its card moved twice before it went on the stack
+   (blinked, or a commander that goes on to the command zone). To narrow it: put back `from == Zone::Battlefield &&`; then only
+   a_leave_trigger_uses_..., and a_blinked_skyclave_apparition_pays_... should fail.
+2. game.rs, run_effect: `if self.w4bugs28_new_source && self.w4bugs28_skips(item, &e)`, and the two lists in game/w4c_bugs28.rs. An effect
+   wrongly listed silently does nothing, but only when its source has become another object. The flag is set in `resolve`.
+3. game.rs, move_to, entering tapped: `taps` / `w4bugs16_enters_tapped` / `w4bugs16_put_tapped` (about 25 places that set `tapped = true`
+   before). This reaches the most ordinary games: every fetched or searched land. A new question (LpPbWhy::W4Bugs16EntersUntapped) only with
+   Spelunking, Horizon Explorer or Gond Gate.
+4. game.rs, as a trigger resolves: `w4bugs16_condition_still_holds` instead of `condition_holds`; differs only once its source has changed.
+5. game.rs, move_to: `w4bugs39_last.resolved = take(resolved_this_turn)` on entering: "once/first/second time each turn" starts anew for a
+   card that came back (Ms. Bumbleflower, Teething Wurmlet, Nissa, and two mana abilities that work once each turn).
+6. game/w3c_c.rs, w3cc_left: remembers what a clone copied also when nothing of lane w3c_c is in the game (before: returned early).
+
+AT THE MERGE (tried with git merge-tree, nothing was merged)
+gaps7    one conflict in game.rs, in a comment. gaps7's version wins (Vesuva, Pendant).
+bugs2    game.rs, lp_pd.rs. Use w4bugs2_kind_counters(item) for Pumpkin Bombs (lp_pd.rs) and Twitching Doll (gr_pc6.rs).
+bugs3    game.rs. CountersSelfXDrawHalfX: bugs3's X, with bugs39's w4bugs28_source_there check around the counters.
+mutate   game.rs. Keep `w4bugs39_last.linked = o.linked_card.take()` in move_to.
+bugs5, acttrig   game.rs, lp_pc.rs. ExertSelfUntapOthers: keep `c != src || !there`.
+bugs18   game.rs, lp_pd.rs.
