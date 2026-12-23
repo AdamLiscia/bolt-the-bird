@@ -32880,9 +32880,9 @@ impl Game {
                 self.entered_together(&cards);
             }
             Effect::DoubleCountersSelf => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).counters *= 2;
-                }
+                // That many more are put on it (CR 701.10e), so Hardened Scales and the like count.
+                // -1/-1 counters, a negative count, aren't doubled.
+                self.add_counters(src, self.obj(src).counters);
             }
             Effect::DoublePowerToughness(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {

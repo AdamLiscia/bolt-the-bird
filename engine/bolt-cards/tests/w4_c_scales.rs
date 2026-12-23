@@ -1220,7 +1220,8 @@ fn the_questions_come_at_the_same_point_and_in_the_same_order() {
 /// treat a sum as the sum of its parts (set 1, the doublers), and with Hardened Scales and only
 /// one-event paths (set 2), the games are those of the build before this lane. The "one or more
 /// counters were put" triggers changed after that: sets 1 (none) and 3 (them, but never two sources
-/// for one entry) are the games from before that change. `SCALES_SEEDS` plays more seeds.
+/// for one entry) are the games from before that change. Doubling a creature's own counters changed
+/// last: only set 2 has such cards. `SCALES_SEEDS` plays more seeds.
 #[test]
 fn random_games_and_their_fingerprints() {
     const AFFECTED: &[&str] = &[
@@ -1559,6 +1560,192 @@ fn first_time_each_turn_and_each_counter_triggers_are_as_before() {
         clear_log();
         zap(&mut g, "Evil Reawakened", mage, first);
         assert_eq!((o(&g, mage).counters, triggered(mage)), (3, 3));
+    }
+}
+
+// ---- "double the number of +1/+1 counters" puts that many more (CR 701.10e) ----
+
+const BRANCHING: &str = "Branching Evolution";
+const ANTHEM: &str = "Dictate of Heliod"; // +2/+2: a 0/0 lives without counters
+
+/// The permanents in play that change a doubling (true: an opponent's), and what 3 counters become.
+const DOUBLED_FROM_3: &[(&[(bool, &str)], i32)] = &[
+    (&[], 6),
+    (&[(false, SCALES)], 3 + 4),
+    (&[(false, "Kami of Whispered Hopes")], 3 + 4),
+    (&[(false, LAEZEL)], 3 + 4),
+    (&[(false, SCALES), (false, SCALES)], 3 + 5),
+    (&[(false, BRANCHING)], 3 + 6),
+    (&[(false, SEASON)], 3 + 6),
+    (&[(false, VORINCLEX)], 3 + 6),
+    (&[(false, SCALES), (false, BRANCHING)], 3 + 8), // the plus-one first
+    (&[(true, VORINCLEX)], 3 + 1),
+    (&[(false, SCALES), (true, VORINCLEX)], 3 + 2),
+    (&[(true, SCALES)], 6),
+    (&[(true, BRANCHING)], 6),
+    (&[(true, SEASON)], 6),
+];
+
+/// What makes a creature double its counters.
+type SetOff = fn(&mut Game);
+
+/// The creatures that double their own counters, each with what sets it off. Voracious Hydra's is
+/// an enters trigger: `voracious_hydra_doubles_what_it_entered_with`.
+const DOUBLES_ITSELF: &[(&str, SetOff)] = &[
+    ("Mossborn Hydra", |g| {
+        let land = hand(g, 0, "Plains");
+        act(g, Action::PlayLand(land));
+        settle(g);
+    }),
+    ("Primordial Hydra", |g| {
+        let next = 3 + g.n_players() as u32;
+        turn_of(g, next, 0);
+    }),
+    ("Sisterhood of Karn", |g| {
+        let f = graveyard(g, 0, "Faithless Looting");
+        act(g, Action::CastFlashback(f));
+        settle(g);
+    }),
+];
+
+/// `name` in play at `n` seats with `start` counters among `others`, after it doubled them.
+fn doubled(n: usize, name: &str, set_off: SetOff, start: i32, others: &[(bool, &str)]) -> (Game, ObjId) {
+    let mut g = game_with(n, 8);
+    for p in 0..n {
+        put(&mut g, p, "Plains"); // no one runs out
+    }
+    for &(theirs, other) in others {
+        put(&mut g, if theirs { far(n) } else { 0 }, other);
+    }
+    let c = put(&mut g, 0, name);
+    plus(&mut g, c, start);
+    clear_log();
+    set_off(&mut g);
+    assert_eq!(o(&g, c).zone, Zone::Battlefield, "{name}");
+    (g, c)
+}
+
+#[test]
+fn doubling_its_own_counters_puts_that_many_more_on_it() {
+    let mut wrong = Vec::new();
+    for &(name, set_off) in DOUBLES_ITSELF {
+        for n in [2, 4] {
+            for &(others, want) in DOUBLED_FROM_3 {
+                let (g, c) = doubled(n, name, set_off, 3, others);
+                let got = o(&g, c).counters;
+                if got != want {
+                    wrong.push(format!("{name}, {n} seats, {others:?}: {got}, not {want}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// No counters: none are put, so no "that many plus one" and no trigger. -1/-1 counters (kept as a
+/// negative count) aren't doubled either.
+#[test]
+fn doubling_no_counters_does_nothing() {
+    for &(name, set_off) in DOUBLES_ITSELF {
+        for n in [2, 4] {
+            for start in [0, -1] {
+                let board = [
+                    (false, ANTHEM),
+                    (false, SCALES),
+                    (false, SEASON),
+                    (false, LAEZEL),
+                    (false, ALL_WILL_BE_ONE),
+                ];
+                let (g, c) = doubled(n, name, set_off, start, &board);
+                assert_eq!(o(&g, c).counters, start, "{name}, {n} seats");
+                assert_eq!(triggered(c), 1, "{name}, {n} seats: its own ability");
+                assert_eq!(lost(&g), 0, "{name}, {n} seats: All Will Be One");
+            }
+        }
+    }
+}
+
+/// The counters doubling puts are counters put: All Will Be One and Simic Ascendancy see them once.
+#[test]
+fn doubling_triggers_counters_put_once() {
+    for &(name, set_off) in DOUBLES_ITSELF {
+        for n in [2, 4] {
+            let board = [(false, SCALES), (false, ALL_WILL_BE_ONE)];
+            let (g, c) = doubled(n, name, set_off, 3, &board);
+            assert_eq!((o(&g, c).counters, lost(&g)), (7, 4), "{name}, {n} seats");
+            let board = [(false, SCALES), (false, "Simic Ascendancy")];
+            let (g, _) = doubled(n, name, set_off, 3, &board);
+            let ascendancy = named(&g, 0, "Simic Ascendancy")[0];
+            assert_eq!(o(&g, ascendancy).kind_counters, 4, "{name}, {n} seats");
+            assert_eq!(triggered(ascendancy), 1, "{name}, {n} seats");
+        }
+    }
+}
+
+/// X counters as it enters, one event; then its trigger's doubling, another.
+#[test]
+fn voracious_hydra_doubles_what_it_entered_with() {
+    for n in [2, 4] {
+        for (x, others, want) in [
+            (3, vec![], 6),
+            (3, vec![(false, SCALES)], 4 + 5),
+            (3, vec![(false, BRANCHING)], 6 + 12),
+            (3, vec![(false, SEASON)], 6 + 12),
+            (3, vec![(false, SCALES), (false, BRANCHING)], 8 + 18),
+            (6, vec![(true, VORINCLEX)], 3 + 1),
+            (0, vec![], 0),
+            (0, vec![(false, SCALES), (false, SEASON)], 0),
+        ] {
+            let mut g = game_with(n, 8);
+            for &(theirs, other) in &others {
+                put(&mut g, if theirs { far(n) } else { 0 }, other);
+            }
+            let c = hand(&mut g, 0, "Voracious Hydra");
+            act(&mut g, Action::CastX(c, x));
+            settle(&mut g); // the first mode doubles
+            assert_eq!(o(&g, c).zone, Zone::Battlefield);
+            assert_eq!(o(&g, c).counters, want, "{n} seats, X = {x}, {others:?}");
+        }
+    }
+}
+
+/// "On each creature you control" already put the counters: one event for each creature that has
+/// some, none for the others, and an opponent's stay as they are.
+#[test]
+fn doubling_each_of_your_creatures_was_right() {
+    type Way = (&'static str, fn(&mut Game, ObjId, usize));
+    let ways: [Way; 2] = [
+        ("Kalonian Hydra", |g, c, q| attack(g, &[(c, q)], first)),
+        ("Bristly Bill, Spine Sower", |g, c, _| activate(g, c, 0, first)),
+    ];
+    for (name, set_off) in ways {
+        for n in [2, 4] {
+            for (others, want) in [
+                (vec![], [8, 4, 0, -1]),
+                (vec![SCALES], [9, 5, 0, -1]),
+                (vec![SEASON], [12, 6, 0, -1]),
+                (vec![SCALES, BRANCHING], [14, 8, 0, -1]),
+            ] {
+                let mut g = multi(n);
+                for other in &others {
+                    put(&mut g, 0, other);
+                }
+                let c = put(&mut g, 0, name);
+                let mine = [c, put(&mut g, 0, V), put(&mut g, 0, V), put(&mut g, 0, V)];
+                for (id, k) in mine.into_iter().zip([4, 2, 0, -1]) {
+                    plus(&mut g, id, k);
+                }
+                let theirs = put(&mut g, far(n), V);
+                plus(&mut g, theirs, 3);
+                set_off(&mut g, c, far(n));
+                assert_eq!(
+                    mine.map(|id| o(&g, id).counters),
+                    want,
+                    "{name}, {n} seats, {others:?}"
+                );
+                assert_eq!(o(&g, theirs).counters, 3);
+            }
+        }
     }
 }
 

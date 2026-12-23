@@ -753,7 +753,7 @@ pub enum Effect {
         all_graveyards: bool,
         max_mana_value: Option<u32>,
     },
-    /// Double the +1/+1 counters on the source.
+    /// Double the +1/+1 counters on the source: put that many more on it.
     DoubleCountersSelf,
     /// The creature in `slot` gets +X/+0 until end of turn, where X is its power (doubling it).
     DoublePower(u8),
