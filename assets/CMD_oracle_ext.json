@@ -167649,5 +167649,53 @@
  },
  {
   "token": "insect_1_1_black_flying"
+ },
+ {
+  "name": "Haruspex",
+  "mana_cost": "{3}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Tyranid",
+  "oracle_text": "Rapacious Hunger \u2014 Whenever another creature dies, put a +1/+1 counter on this creature.\nDevouring Monster \u2014 {T}, Remove X +1/+1 counters from this creature: Add X mana of any one color.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Rapacious Hunger",
+   "Devouring Monster"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "91"
+ },
+ {
+  "name": "Broodlord",
+  "mana_cost": "{X}{3}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Tyranid",
+  "oracle_text": "Ravenous (This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters.)\nBrood Telepathy \u2014 When this creature enters, distribute X +1/+1 counters among any number of other target creatures you control.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Ravenous",
+   "Brood Telepathy"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "89"
  }
 ]

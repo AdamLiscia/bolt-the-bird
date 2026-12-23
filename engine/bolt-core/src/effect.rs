@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4, lane counters (game/w4c_counters.rs).
+    LaneW4cCounters(crate::game::w4c_counters::W4cCountersEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6628,6 +6630,15 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever another creature enters", anyone's; the creature is the item's `extra` (Hamletback
+    /// Goliath; game/w4c_counters.rs).
+    W4cCountersAnotherCreatureEnters,
+    /// "When this enters", if it was cast with X at least this; the item carries X (Broodlord;
+    /// game/w4c_counters.rs).
+    W4cCountersEntersWithX(u8),
+    /// "At the beginning of the draw step of enchanted creature's controller" (Righteous Authority;
+    /// game/w4c_counters.rs).
+    W4cCountersEnchantedDrawStep,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

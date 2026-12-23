@@ -67214,5 +67214,21 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Haruspex",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Broodlord",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]

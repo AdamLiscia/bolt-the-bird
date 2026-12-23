@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane counters: game/w4c_counters.rs.
+pub mod w4c_counters;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3630,6 +3632,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4, lane counters (game/w4c_counters.rs).
+    pub w4c_counters: w4c_counters::W4cCountersState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4154,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_counters: w4c_counters::W4cCountersState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_counters_note_def(def); // game/w4c_counters.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5864,6 +5870,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.w4c_counters.double_strike {
+            self.w4c_counters_keywords(id, k) // Balan (game/w4c_counters.rs)
+        } else {
+            k
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -6650,6 +6661,11 @@ impl Game {
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4c_counters.imprints.is_empty() {
+                0
+            } else {
+                self.w4c_counters_imprinted(id).0 as i64 // Phyrexian Ingester (game/w4c_counters.rs)
+            }
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -6681,6 +6697,11 @@ impl Game {
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4c_counters.imprints.is_empty() {
+                0
+            } else {
+                self.w4c_counters_imprinted(id).1 as i64 // Phyrexian Ingester (game/w4c_counters.rs)
+            }
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -7602,6 +7623,9 @@ impl Game {
             // Shatterskull Smashing: X, or twice X if X is 6 or more (game/gr_pc7.rs).
             let x = item.x as u32;
             return (if x >= 6 { 2 * x } else { x }).min(255) as u8;
+        }
+        if let Some(x) = self.w4c_counters_distributed(item) {
+            return x; // Broodlord (game/w4c_counters.rs)
         }
         let a = self.ability_of(item);
         if a.divide_lands {
@@ -8599,6 +8623,12 @@ impl Game {
         let reanimated = (self.obj(id).zone == Zone::Battlefield && self.def_of(id).reanimating_aura)
             .then(|| self.obj(id).attached_to)
             .flatten();
+        // Skullbriar, the Walking Grave (game/w4c_counters.rs).
+        let w4c_kept = self
+            .w4c_counters
+            .remain
+            .then(|| self.w4c_counters_kept(id))
+            .flatten();
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
@@ -8980,6 +9010,9 @@ impl Game {
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
         }
+        if let Some(k) = w4c_kept {
+            self.w4c_counters_put_back(id, k); // game/w4c_counters.rs
+        }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
             let entry = (v, self.obj(v).zcc, id, self.obj(id).zcc);
@@ -9066,6 +9099,9 @@ impl Game {
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
+        }
+        if self.w4c_counters.enters && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4c_counters_entered(id); // Hamletback Goliath, Broodlord (game/w4c_counters.rs)
         }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
@@ -9895,6 +9931,11 @@ impl Game {
                 let l = (l - fewer + more).max(0);
                 let l = if l > 0 {
                     l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
+                } else {
+                    l
+                };
+                let l = if self.w4c_counters.loyalty {
+                    l + self.w4c_counters_loyalty(id) // Oath of Gideon (game/w4c_counters.rs)
                 } else {
                     l
                 };
@@ -10776,6 +10817,11 @@ impl Game {
                     && c.item.targets.len() >= self.divide_total(&c.item) as usize
                 {
                     options.clear();
+                }
+                if let Some(x) = self.w4c_counters_distributed(&c.item) {
+                    if c.item.targets.len() >= x as usize {
+                        options.clear(); // each target gets at least one (game/w4c_counters.rs)
+                    }
                 }
                 if ability.same_graveyard {
                     if let Some(&Chosen::Object(first, _)) = c.item.targets.first() {
@@ -22542,6 +22588,9 @@ impl Game {
             let active = self.active;
             self.fire(active, When::EachDrawStep, None);
             self.fire_opponents_of(active, When::EachDrawStep, None);
+            if self.w4c_counters.draw_step {
+                self.w4c_counters_draw_step(active); // Righteous Authority (game/w4c_counters.rs)
+            }
             self.give_priority(active);
         } else if self.resolving.is_some() {
             self.continue_resolving();
@@ -24725,6 +24774,10 @@ impl Game {
                 }
                 if let Some(l) = self.defs[def].loyalty {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
+                    if self.w4c_counters.loyalty {
+                        let more = self.w4c_counters_loyalty(card); // Oath of Gideon
+                        self.obj_mut(card).loyalty += more;
+                    }
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
                 if extra > 0 {
@@ -35655,6 +35708,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW4cCounters(e) => self.w4c_counters_effect(item, legal, e), // game/w4c_counters.rs
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -40833,6 +40887,9 @@ impl Game {
                 }
                 self.fire(a, When::EachDrawStep, None);
                 self.fire_opponents_of(a, When::EachDrawStep, None);
+                if self.w4c_counters.draw_step {
+                    self.w4c_counters_draw_step(a); // Righteous Authority (game/w4c_counters.rs)
+                }
                 self.give_priority(a);
             }
             Step::DeclareAttackers => {
