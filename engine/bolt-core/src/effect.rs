@@ -4157,6 +4157,15 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
+    /// Push 4 core, prevent: damage prevented this turn, protection from a color for a player, and
+    /// Urza's Rage's damage (game/w4c_prevent.rs).
+    LaneW4cPrevent(crate::game::w4c_prevent::W4cPreventEffect),
+    /// Push 4 core, prevent2: more prevention, redirection for a turn, protection from opponents
+    /// (game/w4c_prevent2.rs).
+    LaneW4cPrevent2(crate::game::w4c_prevent2::W4cPrevent2Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6398,6 +6407,9 @@ pub enum When {
     /// Lane O: "Whenever a goaded creature attacks" (Vengeful Ancestor), either player's: the
     /// attacker in `extra` (`Game::lpo_attacker_declared`).
     LpOGoadedCreatureAttacks,
+    /// Piece prevent2: "Whenever a creature attacks", anyone's: the attacker in `extra`
+    /// (`Game::w4c_prevent2_attacks`).
+    W4cPrevent2CreatureAttacks,
     /// Lane O: "Whenever enchanted player is attacked" (Curse of Opulence), once per combat as
     /// attackers are declared (`Game::lpo_attacks_declared`).
     LpOEnchantedPlayerAttacked,
