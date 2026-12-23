@@ -384,8 +384,7 @@ impl Game {
                         self.lppd.cant_attack.push((q, me, until));
                     }
                 }
-                let seats: Vec<PlayerId> = std::iter::once(me).chain(self.opponents(me)).collect();
-                if let Some(&q) = seats.get(k as usize) {
+                if let Some(q) = self.w4c_bugs11b_seat(me, k as usize) {
                     if !self.players[q].lost {
                         self.lppd.doctor_asked = Some((q, self.draws_this_turn[q]));
                         self.ask(q, Decision::MayDrawCard { source: src });

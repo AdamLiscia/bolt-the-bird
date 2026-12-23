@@ -246,7 +246,13 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
-                self.decision = None;
+                if let Some(d) = self.decision.take() {
+                    // The players after them still choose (game/w4c_bugs11b.rs).
+                    self.w4c_bugs11b_passed_over(q, d);
+                    if self.pending.player() != Some(q) {
+                        return; // someone else is asked now, or the game is over
+                    }
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
@@ -532,15 +538,16 @@ impl Game {
     /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
     /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
     /// doesn't loses 2 life and `controller` draws.
-    pub(crate) fn braids_next(&mut self, controller: PlayerId, mut q: PlayerId, types: Types) {
-        while q != controller {
+    pub(crate) fn braids_next(&mut self, controller: PlayerId, next: Option<PlayerId>, types: Types) {
+        let mut next = next;
+        while let Some(q) = next {
             if !self.braids_options(q, Some(types)).is_empty() {
                 self.ask(q, Decision::BraidsOpponent { controller, types });
                 return;
             }
             self.lose_life(q, 2);
             self.draw(controller);
-            q = self.next_seat(q);
+            next = self.w4c_bugs11_after(controller, q);
         }
     }
 }
@@ -646,8 +653,7 @@ impl Game {
     /// The next player in APNAP order after `q` (CR 101.4), or `None` once it's back to the active
     /// player: "each player, starting with the active player" chains.
     pub(crate) fn apnap_after(&self, q: PlayerId) -> Option<PlayerId> {
-        let n = self.next_seat(q);
-        (n != self.active).then_some(n)
+        self.w4c_bugs11_after(self.active, q)
     }
 }
 
@@ -800,8 +806,7 @@ impl Game {
         if self.n_players() == 2 {
             return None;
         }
-        let n = self.next_seat(q);
-        (n != self.chain_start && n != q).then_some(n)
+        self.w4c_bugs11_after(self.chain_start, q)
     }
 }
 
@@ -834,6 +839,8 @@ pub enum AfterChoice {
     MpPaChosenPlayer(ObjId, u32),
     /// Lane PC's choices (game/mp_pc.rs), asked with `Decision::ChoosePlayer`.
     MpPc(super::mp_pc::MpPcChoice),
+    /// Intuition, when the opponent who was to choose left (game/w4c_bugs11c.rs).
+    W4cBugs11cIntuition,
 }
 
 impl Game {
@@ -892,6 +899,7 @@ impl Game {
             AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
             AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
             AfterChoice::MpPc(c) => self.mppc_chosen(q, c),
+            AfterChoice::W4cBugs11cIntuition => self.w4c_bugs11c_intuition(q),
         }
     }
 }

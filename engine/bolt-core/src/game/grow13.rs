@@ -295,7 +295,7 @@ impl Game {
 
     /// Plague of Vermin: the next seat in turn order asked this time around, or another time
     /// around if anyone paid, else the tokens.
-    fn g13_plague_next(&mut self) {
+    pub(super) fn g13_plague_next(&mut self) {
         loop {
             let Some(k) = self.lppb.g13.pick.as_mut() else {
                 return;
