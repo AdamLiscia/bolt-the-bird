@@ -735,6 +735,28 @@ impl Game {
         })
     }
 
+    /// Whether `c`, just declared an attacker, had to attack one certain player, and could for free: a token
+    /// encore made, in its first attack this turn (CR 702.141a), or lane G's "attacks that player this combat
+    /// if able" (Ruhan of the Fomori).
+    fn w4cmdr1_must_attack_one(&self, p: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        let first = o.attacks_turn == (self.turn, 1);
+        let encored = self
+            .w3cf
+            .encored
+            .iter()
+            .filter(|e| first && e.token == c && e.zcc == o.zcc && e.turn == self.turn)
+            .map(|e| e.attacks);
+        encored
+            .chain(self.w4cmdr1_rule_must_attack(c))
+            .filter(|&q| !self.has_left(q))
+            .any(|q| {
+                self.as_defender(q, |g| {
+                    g.attack_tax(q, false) == 0 && g.lptax_attack_pips(p, false) == 0
+                })
+            })
+    }
+
     /// Attackers were declared: which of them had to attack, then "one or more [subtype]s you control
     /// attack an opponent", once for each opponent attacked (not a planeswalker or battle).
     pub(super) fn w4cmdr1_attackers_declared(&mut self) {
@@ -754,10 +776,12 @@ impl Game {
             .iter()
             .copied()
             .filter(|&c| {
-                free && (self.def_of(c).must_attack
-                    || forced
-                    || self.is_goaded(c)
-                    || self.mpmb_must_attack(c))
+                (free
+                    && (self.def_of(c).must_attack
+                        || forced
+                        || self.is_goaded(c)
+                        || self.mpmb_must_attack(c)))
+                    || self.w4cmdr1_must_attack_one(p, c)
             })
             .map(|c| (c, self.obj(c).zcc))
             .collect();

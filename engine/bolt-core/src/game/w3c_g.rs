@@ -1009,6 +1009,15 @@ impl Game {
         }
     }
 
+    /// The player `c` has to attack this combat if able by one of these rules (for lane cmdr1's Firkraag,
+    /// game/w4c_cmdr1.rs).
+    pub(super) fn w4cmdr1_rule_must_attack(&self, c: ObjId) -> Option<PlayerId> {
+        let now = (self.turn, self.combats_this_turn);
+        let zcc = self.obj(c).zcc;
+        let rule = |r: &&AttackRule| r.creature == c && r.zcc == zcc && (r.turn, r.combat) == now;
+        self.w3cg.rules.iter().find(rule).and_then(|r| r.must)
+    }
+
     // ---- clash ----
 
     /// Clash (CR 701.30): `p` and `q` each reveal the top card of their library, then each puts it
