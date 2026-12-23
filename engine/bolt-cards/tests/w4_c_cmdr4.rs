@@ -1074,6 +1074,122 @@ fn anhelo_from_the_command_zone() {
     }
 }
 
+// ---------------------------------------------------------------- Ulalek, Fused Atrocity
+
+#[test]
+fn ulalek_is_paid_with_colorless_or_colored_mana() {
+    let mut g = game2();
+    let ulalek = hand(&mut g, 0, "Ulalek, Fused Atrocity");
+    assert_eq!(g.def_of(ulalek).colors, [false; 5], "devoid");
+    assert_eq!(g.def_of(ulalek).color_identity, [true; 5]);
+    assert_eq!(g.def_of(ulalek).cost.mana_value(), 5);
+    leave_each(&mut g, 0, 1);
+    assert!(can(&g, Action::Cast(ulalek)), "one of each color");
+    for land in ["Swamp", "Forest"] {
+        for x in named(&g, 0, land) {
+            tap(&mut g, x);
+        }
+    }
+    put(&mut g, 0, "Wastes");
+    assert!(!can(&g, Action::Cast(ulalek)), "four mana");
+    let plains = named(&g, 0, "Plains")[1];
+    g.objects[plains.0 as usize].tapped = false;
+    assert!(
+        !can(&g, Action::Cast(ulalek)),
+        "{{W}}{{W}} doesn't pay {{C/B}} or {{C/G}}"
+    );
+    tap(&mut g, plains);
+    put(&mut g, 0, "Wastes");
+    act(&mut g, Action::Cast(ulalek));
+    settle(&mut g);
+    assert_eq!(zone(&g, ulalek), Zone::Battlefield);
+}
+
+/// Ulalek, Prossh's ability and a Bolt at player 1 on the stack, then Elder Deep-Fiend cast. `pay`
+/// for Ulalek's trigger or not; what's asked about the order is answered with the last choice.
+fn ulalek_copies(n: usize, pay: bool) -> (Game, ObjId, Vec<usize>) {
+    let mut g = multi(n);
+    put(&mut g, 0, "Ulalek, Fused Atrocity");
+    for _ in 0..12 {
+        put(&mut g, 0, "Wastes");
+    }
+    let prossh = put(&mut g, 0, "Prossh, Skyraider of Kher");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let fiend = hand(&mut g, 0, "Elder Deep-Fiend");
+    act(&mut g, Action::ActivateWith(prossh, 0, bear));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(can(&g, Action::Cast(fiend)), "flash");
+    act(&mut g, Action::Cast(fiend));
+    let mut orders = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if asked(g) == Some(W4cCmdr4Ask::CopyNext) {
+            assert_eq!(l.len(), g.w4cm_to_copy().len());
+            orders.push(l.len());
+            return l[l.len() - 1];
+        }
+        let face = Action::Target(Target::Player(1));
+        if l.contains(&face) {
+            face
+        } else if pay {
+            yes_or_first(g)
+        } else {
+            no_or_first(g)
+        }
+    });
+    (g, prossh, orders)
+}
+
+#[test]
+fn ulalek_copies_the_spells_then_the_abilities() {
+    for n in [2, 4] {
+        let (g, prossh, orders) = ulalek_copies(n, true);
+        assert_eq!(orders.first(), Some(&2), "two spells, in the order you choose");
+        assert_eq!(life(&g)[1], 40 - 6, "the Bolt and its copy");
+        assert_eq!(tokens(&g, 0, "Elder Deep-Fiend").len(), 1);
+        assert_eq!(named(&g, 0, "Elder Deep-Fiend").len(), 2);
+        assert_eq!(g.power(prossh), 7, "+1/+0 twice");
+    }
+}
+
+#[test]
+fn ulalek_may_decline() {
+    let (g, prossh, orders) = ulalek_copies(2, false);
+    assert!(orders.is_empty());
+    assert_eq!(life(&g)[1], 40 - 3);
+    assert_eq!(named(&g, 0, "Elder Deep-Fiend").len(), 1);
+    assert_eq!(g.power(prossh), 6);
+}
+
+#[test]
+fn ulalek_ignores_other_spells_and_needs_colorless_mana() {
+    for eldrazi in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Ulalek, Fused Atrocity");
+        let name = if eldrazi {
+            "Elder Deep-Fiend"
+        } else {
+            "Grizzly Bears"
+        };
+        let card = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(card));
+        run(&mut g, |g| {
+            assert_eq!(asked(g), None);
+            no_or_first(g)
+        });
+        assert_eq!(named(&g, 0, name).len(), 1, "no colorless mana, no copy");
+    }
+}
+
+#[test]
+fn ulalek_from_the_command_zone() {
+    for n in [2, 4] {
+        cast_twice(n, "Ulalek, Fused Atrocity", Action::Cast, 5);
+    }
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
