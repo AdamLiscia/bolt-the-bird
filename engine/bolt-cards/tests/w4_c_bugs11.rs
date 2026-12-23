@@ -321,3 +321,358 @@ fn the_game_begins_when_the_starting_player_has_left() {
         assert_eq!((g.turn, g.active), (1, 1), "{n} seats");
     }
 }
+
+// ---- Item 1: "until the end of your next turn" and "until your next turn" ----
+
+/// Player `p`'s main phase on turn `turn`, reached by playing on.
+fn main_of(g: &mut Game, turn: u32, p: usize) {
+    advance(g, |g| {
+        g.turn == turn && g.step == Step::Main1 && g.pending == Pending::Priority(p) && g.items.is_empty()
+    });
+    assert_eq!(g.active, p, "turn {turn}");
+}
+
+/// Exiles `bolt` (on top of player 0's library or in their hand) with `card`.
+fn exile_with(g: &mut Game, card: &str, bolt: ObjId) {
+    let prefer = [Action::Discard(bolt), Action::Pick(bolt), Action::Yes];
+    match card {
+        "Moonstone, Harsh Mistress" => {
+            put(g, 0, card);
+            let loot = hand(g, 0, "Faithless Looting");
+            act(g, Action::Cast(loot));
+        }
+        "End-Blaze Epiphany" => {
+            let bears = put(g, 1, "Grizzly Bears");
+            let c = hand(g, 0, card);
+            act(g, Action::CastX(c, 2));
+            act(g, Action::Target(obj(bears)));
+        }
+        "Riverwheel Sweep" => {
+            let bears = put(g, 1, "Grizzly Bears");
+            let c = hand(g, 0, card);
+            act(g, Action::Cast(c));
+            act(g, Action::Target(obj(bears)));
+        }
+        "Commune with Lava" => {
+            let c = hand(g, 0, card);
+            act(g, Action::CastX(c, 2));
+        }
+        _ => {
+            let c = hand(g, 0, card);
+            act(g, Action::Cast(c));
+        }
+    }
+    settle(g, &prefer);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile, "{card}");
+}
+
+/// CR 611.2c. On your turn 3 with `n` players, your next turn is turn 3 + `n`. (Two players: turn
+/// 5, as before.) Reckless Impulse was already right (`Effect::ExileTopToPlayAll`).
+///
+/// Not covered, a known gap: the last turn is worked out as the effect begins, so an extra turn
+/// added later, or a player who leaves later, moves your next turn but not the end of the effect.
+#[test]
+fn until_the_end_of_your_next_turn_lasts_through_that_turn() {
+    for n in [2, 3, 4] {
+        for card in [
+            "Reckless Impulse",
+            "Commune with Lava",
+            "Riverwheel Sweep",
+            "Moonstone, Harsh Mistress",
+            "End-Blaze Epiphany",
+        ] {
+            let mut g = game_n(n);
+            library(&mut g, 0, "Plains");
+            let bolt = library(&mut g, 0, "Lightning Bolt");
+            exile_with(&mut g, card, bolt);
+            let last = 3 + n as u32;
+            assert_eq!(g.obj(bolt).playable, Some((0, last)), "{n} seats, {card}");
+            main_of(&mut g, last, 0);
+            assert!(
+                g.legal_actions().contains(&Action::Cast(bolt)),
+                "{n} seats, {card}"
+            );
+            advance(&mut g, |g| {
+                g.turn == last + 1 && g.pending == Pending::Priority(0)
+            });
+            assert!(
+                !g.legal_actions().contains(&Action::Cast(bolt)),
+                "{n} seats, {card}"
+            );
+        }
+    }
+}
+
+/// The same on another player's turn, and with a player already gone.
+#[test]
+fn your_next_turn_from_another_players_turn_and_past_a_player_who_left() {
+    for (n, gone, last) in [(2, None, 5), (4, None, 7), (4, Some(2), 6), (4, Some(1), 7)] {
+        let mut g = game_n(n);
+        advance(&mut g, |g| {
+            g.turn == 4 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        if let Some(q) = gone {
+            g.concede(q);
+        }
+        if g.pending != Pending::Priority(0) {
+            advance(&mut g, |g| g.pending == Pending::Priority(0));
+        }
+        assert_eq!(g.turn, 4);
+        library(&mut g, 0, "Plains");
+        let bolt = library(&mut g, 0, "Lightning Bolt");
+        exile_with(&mut g, "Commune with Lava", bolt);
+        assert_eq!(g.obj(bolt).playable, Some((0, last)), "{n} seats, {gone:?} left");
+    }
+}
+
+#[test]
+fn single_combat_stops_every_player_until_the_end_of_your_next_turn() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears: Vec<ObjId> = (0..n).map(|p| hand(&mut g, p, "Grizzly Bears")).collect();
+        let c = hand(&mut g, 0, "Single Combat");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g, &[]);
+        for k in 1..=n {
+            let p = k % n;
+            main_of(&mut g, 3 + k as u32, p);
+            assert!(
+                !g.legal_actions().contains(&Action::Cast(bears[p])),
+                "{n} seats, player {p}"
+            );
+        }
+        main_of(&mut g, 4 + n as u32, 1);
+        assert!(g.legal_actions().contains(&Action::Cast(bears[1])), "{n} seats");
+    }
+}
+
+#[test]
+fn jace_shrinks_a_creature_until_your_next_turn() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        let jace = put(&mut g, 0, "Jace, the Perfected Mind");
+        let bears = put(&mut g, foe, "Grizzly Bears");
+        act(&mut g, Action::Loyalty(jace, 0));
+        act(&mut g, Action::Target(obj(bears)));
+        settle(&mut g, &[]);
+        for k in 0..n as u32 {
+            advance(&mut g, |g| g.turn == 3 + k && g.step == Step::Main1);
+            assert_eq!(g.power(bears), -1, "{n} seats, turn {}", g.turn);
+        }
+        advance(&mut g, |g| g.turn == 3 + n as u32);
+        assert_eq!(g.power(bears), 2, "{n} seats: your next turn began");
+    }
+}
+
+// ---- Item 2: echo ----
+
+/// Plays on to `p`'s main phase on turn `turn`, paying whatever is asked; whether `p` was asked
+/// for echo there.
+fn echo_asked(g: &mut Game, turn: u32, p: usize) -> bool {
+    let mut asked = false;
+    let mut guard = 0;
+    while g.turn < turn || g.step != Step::Main1 {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        if matches!(g.decision, Some(Decision::PayUpkeep { .. })) {
+            assert_eq!((g.turn, g.pending), (turn, Pending::Decide(p)), "only then");
+            asked = true;
+        }
+        let a = one_answer(g, &[Action::Yes], &mut Vec::new());
+        act(g, a);
+    }
+    asked
+}
+
+/// CR 702.30a: at your upkeep, if it came under your control since the beginning of your last
+/// upkeep. Once, at your next upkeep, however many players there are.
+#[test]
+fn echo_is_due_once_at_your_next_upkeep() {
+    for n in [2, 3, 4] {
+        let k = n as u32;
+        let mut g = game_n(n);
+        let marshal = hand(&mut g, 0, "Mogg War Marshal");
+        act(&mut g, Action::Cast(marshal));
+        settle(&mut g, &[]);
+        assert!(echo_asked(&mut g, 3 + k, 0), "{n} seats: turn {}", 3 + k);
+        assert_eq!(g.obj(marshal).zone, Zone::Battlefield, "paid");
+        assert!(!echo_asked(&mut g, 3 + 2 * k, 0), "{n} seats: turn {}", 3 + 2 * k);
+        assert_eq!(g.obj(marshal).zone, Zone::Battlefield);
+    }
+}
+
+/// It came under its new controller's control since their last upkeep, so they pay too. A player
+/// who has left takes no turn, and doesn't put it off.
+#[test]
+fn echo_is_due_again_after_a_change_of_control() {
+    for (n, foe, gone) in [(2, 1, None), (4, 2, None), (4, 2, Some(3))] {
+        let mut g = game_n(n);
+        let marshal = put(&mut g, 0, "Mogg War Marshal");
+        let give = hand(&mut g, 0, "Donate");
+        if let Some(q) = gone {
+            g.concede(q);
+        }
+        act(&mut g, Action::Cast(give));
+        act(&mut g, Action::Target(Target::Player(foe)));
+        act(&mut g, Action::Target(obj(marshal)));
+        settle(&mut g, &[]);
+        assert_eq!(g.obj(marshal).controller, foe);
+        let (first, lap) = (3 + foe as u32, g.live_players() as u32);
+        assert!(echo_asked(&mut g, first, foe), "{n} seats: turn {first}");
+        assert!(
+            !echo_asked(&mut g, first + lap, foe),
+            "{n} seats: turn {}",
+            first + lap
+        );
+        assert_eq!(g.obj(marshal).zone, Zone::Battlefield);
+    }
+}
+
+// ---- Item 3: creatures on the battlefield ----
+
+#[test]
+fn a_wrath_costs_less_for_each_players_creatures() {
+    for (n, gone, cost) in [(2, None, 5), (4, None, 1), (4, Some(3), 3)] {
+        for card in ["Blasphemous Act", "Vanquish the Horde"] {
+            let mut g = game_n(n);
+            for p in 0..n {
+                put(&mut g, p, "Grizzly Bears");
+                put(&mut g, p, "Grizzly Bears");
+            }
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let untapped = |g: &Game| g.permanents(0).filter(|&x| !g.obj(x).tapped).count();
+            let c = hand(&mut g, 0, card);
+            let before = untapped(&g);
+            act(&mut g, Action::Cast(c));
+            // {8}{R}, or {6}{W}{W}, less {1} for each creature (never below the colored part).
+            let cost = if card == "Blasphemous Act" {
+                cost
+            } else {
+                (cost - 1).max(2)
+            };
+            assert_eq!(before - untapped(&g), cost, "{n} seats, {gone:?} left, {card}");
+        }
+    }
+}
+
+// ---- Item 5: the number of opponents ----
+
+#[test]
+fn a_number_of_opponents_counts_the_ones_still_in_the_game() {
+    for (n, gone, opponents) in [(2, None, 1), (3, None, 2), (4, None, 3), (4, Some(1), 2)] {
+        for (card, token) in [("Ethereal Investigator", "Clue"), ("Chittering Witch", "Rat")] {
+            let mut g = game_n(n);
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let c = hand(&mut g, 0, card);
+            act(&mut g, Action::Cast(c));
+            settle(&mut g, &[]);
+            assert_eq!(named(&g, 0, token), opponents, "{n} seats, {gone:?} left, {card}");
+        }
+    }
+}
+
+/// "Whenever you draw your second card each turn, create a 1/1 white Spirit": one, always.
+#[test]
+fn ethereal_investigator_still_makes_one_spirit() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ethereal Investigator");
+        let c = hand(&mut g, 0, "Faithless Looting");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g, &[]);
+        assert_eq!(named(&g, 0, "Spirit"), 1, "{n} seats");
+    }
+}
+
+/// Attacks each `(attacker, player)`, unblocked, and plays on to the second main phase.
+fn attack(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &(c, q) in attacks {
+        let a = if g.n_players() > 2 {
+            Action::AttackPlayer(c, q)
+        } else {
+            Action::Attack(c)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.step == Step::Main2);
+}
+
+#[test]
+fn tymna_pays_and_draws_for_each_opponent_dealt_combat_damage() {
+    // Whom Tymna and two Bears attack; how many players that is.
+    let cases: [(usize, &[usize], usize); 5] = [
+        (2, &[1, 1, 1], 1),
+        (4, &[1, 2, 3], 3),
+        (4, &[2, 2, 3], 2),
+        (4, &[3, 3, 3], 1),
+        (3, &[2, 1], 2),
+    ];
+    for (n, whom, x) in cases {
+        let mut g = multi(n);
+        let mut team = vec![put(&mut g, 0, "Tymna the Weaver")];
+        team.extend((1..whom.len()).map(|_| put(&mut g, 0, "Grizzly Bears")));
+        let attacks: Vec<(ObjId, usize)> = team.into_iter().zip(whom.iter().copied()).collect();
+        attack(&mut g, &attacks);
+        let (life, cards) = (g.players[0].life, g.players[0].hand.len());
+        settle(&mut g, &[Action::Yes]);
+        assert_eq!(g.players[0].life, life - x as i32, "{n} seats, {whom:?}");
+        assert_eq!(g.players[0].hand.len(), cards + x, "{n} seats, {whom:?}");
+    }
+}
+
+#[test]
+fn tymna_does_nothing_when_no_opponent_was_dealt_combat_damage() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Tymna the Weaver");
+        advance(&mut g, |g| g.step == Step::Main2);
+        let cards = g.players[0].hand.len();
+        assert!(settle(&mut g, &[Action::Yes]).is_empty());
+        assert_eq!(
+            (g.players[0].life, g.players[0].hand.len()),
+            (40, cards),
+            "{n} seats"
+        );
+    }
+}
+
+// ---- Item 4: "if a player lost 4 or more life this turn" ----
+
+#[test]
+fn yshtola_looks_at_every_player() {
+    for (n, foe, gone) in [
+        (2, 1, false),
+        (4, 1, false),
+        (4, 2, false),
+        (4, 3, false),
+        (4, 2, true),
+    ] {
+        for bolts in [1, 2] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Y'shtola, Night's Blessed");
+            for _ in 0..bolts {
+                let c = hand(&mut g, 0, "Lightning Bolt");
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(Target::Player(foe)));
+                settle(&mut g, &[]);
+            }
+            if gone {
+                g.concede(foe); // they lost the life this turn all the same
+            }
+            let cards = g.players[0].hand.len();
+            advance(&mut g, |g| g.turn == 4);
+            let drawn = usize::from(bolts == 2);
+            assert_eq!(
+                g.players[0].hand.len(),
+                cards + drawn,
+                "{n} seats, player {foe}, {bolts} bolts, gone: {gone}"
+            );
+        }
+    }
+}
