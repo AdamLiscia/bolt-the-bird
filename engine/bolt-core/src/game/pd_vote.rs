@@ -39,10 +39,11 @@ impl Game {
 
     /// The players still in the game in turn order, starting with `p` (CR 101.4).
     fn pdv_from(&self, p: PlayerId) -> Vec<PlayerId> {
-        std::iter::once(p).chain(self.opponents(p)).collect()
+        let all = std::iter::once(p).chain(self.opponents(p));
+        all.filter(|&q| !self.has_left(q)).collect()
     }
 
-    fn pdv_ask_next(&mut self, why: LpPbWhy) {
+    pub(super) fn pdv_ask_next(&mut self, why: LpPbWhy) {
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };
@@ -119,7 +120,7 @@ impl Game {
                 }
             }
             LpPbEffect::PdSecretCouncilPut(n) => {
-                let Some(&q) = self.pdv_from(p).get(n as usize) else {
+                let Some(q) = self.w4c_bugs11b_seat(p, n as usize) else {
                     return;
                 };
                 let has = self.players[q]

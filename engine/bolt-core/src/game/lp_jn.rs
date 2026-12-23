@@ -117,7 +117,7 @@ impl Game {
                 dog,
             },
         );
-        true
+        self.decision.is_some() // not if they left the game (`w4c_bugs11b_passed_over`)
     }
 
     /// `give_priority`'s hook: tokens made outside a resolution are asked about before anyone gets

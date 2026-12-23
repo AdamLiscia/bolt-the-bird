@@ -1183,8 +1183,8 @@ impl Game {
                 }
             }
             _ => {
-                for _ in self.seats() {
-                    self.draw(controller);
+                for _ in 0..2 {
+                    self.draw(controller); // two, not one per seat
                 }
             }
         }

@@ -20,7 +20,8 @@ use super::*;
 /// Lane MA's multiplayer state on [`Game`]. Only written with more than two players.
 #[derive(Clone, Debug, Default)]
 pub struct MpMaState {
-    /// Deadly Brew: the opponents' chosen permanents, sacrificed together with the last pick.
+    /// Deadly Brew: the permanents chosen so far, sacrificed together after the last pick (with two
+    /// players too).
     pub brew_picks: Vec<ObjId>,
     /// Notion Thief: the opponent whose Thief the drawing player chose for the draw being made.
     pub thief_pick: Option<PlayerId>,

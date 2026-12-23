@@ -300,13 +300,10 @@ impl Game {
                 self.grpc.veilstone.push((p, turn));
             }
             GrowPcEffect::EachPlayerSearchTwoBasics(k) => {
-                if k as usize >= self.n_players() {
+                // Each player still in the game once, in turn order (CR 101.4).
+                let Some(q) = self.w4c_bugs11b_seat(self.active, k as usize) else {
                     return;
-                }
-                let mut q = self.active;
-                for _ in 0..k {
-                    q = self.next_seat(q);
-                }
+                };
                 self.ask(
                     q,
                     Decision::Search {

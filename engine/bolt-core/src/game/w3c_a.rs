@@ -545,8 +545,9 @@ impl Game {
     fn w3ca_players(&self, who: W3cAWho, at: &At) -> Vec<PlayerId> {
         match who {
             W3cAWho::You => vec![at.you],
-            W3cAWho::Opponents => self.opponents(at.you).collect(),
-            W3cAWho::Everyone => std::iter::once(at.you).chain(self.opponents(at.you)).collect(),
+            // In turn order from the active player (CR 101.4).
+            W3cAWho::Opponents => self.apnap_opponents(at.you).collect(),
+            W3cAWho::Everyone => self.apnap().collect(),
             W3cAWho::Each => at.each.into_iter().collect(),
             W3cAWho::DefendingIt => {
                 let combat = self.combat.as_ref();

@@ -145,7 +145,7 @@ impl Game {
                     return;
                 }
                 let hit = item.about;
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     if Some(q) != hit {
                         self.deal_damage(src, Target::Player(q), item.amount);
                     }

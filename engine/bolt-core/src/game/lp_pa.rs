@@ -1327,7 +1327,7 @@ impl Game {
                 }
             }
             LpPaEffect::EachOpponentWithEmptyHandLoses(n) => {
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     if self.players[q].hand.is_empty() {
                         self.lose_life(q, n);
                     }

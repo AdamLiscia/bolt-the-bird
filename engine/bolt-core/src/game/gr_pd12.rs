@@ -776,7 +776,7 @@ impl Game {
     }
 
     /// Recruit, Aclazotz: the next player with a card discards one (their choice).
-    fn grpd12_next_discard(&mut self) {
+    pub(super) fn grpd12_next_discard(&mut self) {
         loop {
             let Some(g) = self.grpd.ask.as_mut() else { return };
             if g.left.is_empty() {
@@ -792,7 +792,7 @@ impl Game {
 
     /// Court of Ambition: the next opponent discards `defs[0]` cards or loses `defs[1]` life (a
     /// player with fewer cards than that can't discard enough and loses the life).
-    fn grpd12_next_court(&mut self) {
+    pub(super) fn grpd12_next_court(&mut self) {
         loop {
             let Some(g) = self.grpd.ask.as_mut() else { return };
             let (n, life) = (g.defs[0], g.defs[1] as i32);
@@ -870,7 +870,7 @@ impl Game {
 
     /// Killing Wave: the next creature (in turn order, each player's in turn) to pay for or
     /// sacrifice; at the end, the unpaid ones are sacrificed together.
-    fn grpd12_next_wave(&mut self) {
+    pub(super) fn grpd12_next_wave(&mut self) {
         loop {
             let Some(g) = self.grpd.ask.as_mut() else { return };
             if g.cards.is_empty() {

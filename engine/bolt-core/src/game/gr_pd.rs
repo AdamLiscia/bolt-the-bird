@@ -518,7 +518,7 @@ impl Game {
         d.types.is_permanent() && d.cost.mana_value() <= 3
     }
 
-    fn grpd_next_may_draw(&mut self) {
+    pub(super) fn grpd_next_may_draw(&mut self) {
         let Some(a) = self.grpd.ask.as_mut() else { return };
         if a.left.is_empty() {
             self.grpd.ask = None;
@@ -528,7 +528,7 @@ impl Game {
         self.grpd_ask(q, LpPbWhy::GrPdMayDraw);
     }
 
-    fn grpd_next_ceremony(&mut self) {
+    pub(super) fn grpd_next_ceremony(&mut self) {
         let Some(a) = self.grpd.ask.as_mut() else { return };
         if a.left.is_empty() {
             // "For each player who chose money, you and that player each create a Treasure token
@@ -556,7 +556,7 @@ impl Game {
         self.grpd_ask(q, LpPbWhy::GrPdMoney);
     }
 
-    fn grpd_next_vote(&mut self) {
+    pub(super) fn grpd_next_vote(&mut self) {
         let Some(a) = self.grpd.ask.as_mut() else { return };
         if a.left.is_empty() {
             // "For each evidence vote, investigate. For each bribery vote, create a Treasure token."
@@ -1746,7 +1746,7 @@ impl Game {
 
     /// Innocent Blood: the next player in turn order chooses (a choice only with two or more
     /// creatures); after the last, every chosen creature is sacrificed together (CR 701.21a).
-    fn grpd_next_each_sacrifice(&mut self) {
+    pub(super) fn grpd_next_each_sacrifice(&mut self) {
         loop {
             let Some(g) = self.grpd.ask.as_mut() else { return };
             if g.left.is_empty() {

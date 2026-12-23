@@ -130,7 +130,8 @@ pub fn rooms(d: Dungeon) -> &'static [Room] {
                 room(
                     "Trapped Entry",
                     vec![],
-                    vec![lose(Who::You, 1), lose(Who::EachOpponent, 1)],
+                    // "Each player loses 1 life."
+                    vec![lose(Who::ActivePlayer, 1), lose(Who::NonActivePlayers, 1)],
                     &[1, 2],
                 ),
                 // "Each player loses 2 life unless they discard a card."
@@ -705,7 +706,7 @@ impl Game {
                     .map(|x| self.stack_mana_cost(x).mana_value())
                     .sum();
                 if n > 0 {
-                    for q in self.opponents(p) {
+                    for q in self.apnap_opponents(p) {
                         self.deal_damage(src, Target::Player(q), n as i32);
                     }
                 }
