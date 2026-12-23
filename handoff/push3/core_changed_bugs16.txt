@@ -1,0 +1,2 @@
+# Push 4 core, lane bugs16 (branch core-w4-bugs16): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+Truth or Consequences	bugs16: its votes are secret until all are cast, then revealed together (counted as before); a voter who leaves no longer costs the next one their vote

@@ -1287,6 +1287,9 @@ impl Game {
             W3cGEffect::TruthOrConsequences { asked } => {
                 if asked == 0 {
                     self.w3cg.votes = [0, 0];
+                    // Hidden until revealed together (game/mp_md.rs).
+                    let voters = std::iter::once(p).chain(self.opponents(p)).collect();
+                    self.mpmd_open(src, voters);
                 }
                 let next = std::iter::once(p).chain(self.opponents(p)).nth(asked as usize);
                 if let Some(q) = next {
@@ -1294,6 +1297,7 @@ impl Game {
                     return self.ask(q, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
                 }
                 let [truth, consequences] = self.w3cg.votes;
+                self.mpmd_reveal(); // every vote at once
                 self.w3cg_set_x(truth, 3 * consequences);
                 const RESULT: Fx = &[
                     Effect::DrawX,
@@ -1972,6 +1976,8 @@ impl Game {
                 }
             }
             W3cGAsk::TruthOrConsequences => {
+                let vote = ["truth", "consequences"][(a == Action::Mode(1)) as usize];
+                self.mpmd_voted(p, SecretChoice::Word(vote));
                 self.w3cg.votes[(a == Action::Mode(1)) as usize] += 1;
             }
             W3cGAsk::PayToRepeat => {
