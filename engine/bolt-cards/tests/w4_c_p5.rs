@@ -354,6 +354,56 @@ fn bastion_protectors_commander_survives_the_wrath_that_kills_the_protector() {
     }
 }
 
+/// Seat 0 casts `name`, its targets in this order.
+fn cast_in_order(g: &mut Game, name: &str, targets: &[ObjId]) {
+    for land in ["Swamp", "Swamp", "Mountain", "Forest"] {
+        put(g, 0, land); // the others may have paid for something else
+    }
+    let card = hand(g, 0, name);
+    act(g, Action::Cast(card));
+    for &x in targets {
+        act(g, Action::Target(obj(x)));
+    }
+    run(g, no_or_first);
+}
+
+#[test]
+fn a_row_of_destroyed_targets_is_one_moment() {
+    // Hex: "Destroy six target creatures", the Protector before or after the commander.
+    for protector_first in [true, false] {
+        let mut g = multi(4);
+        let b = put(&mut g, 0, "Bastion Protector");
+        let y = yargle(&mut g);
+        let others = [1, 1, 2, 3].map(|q| put(&mut g, q, "Grizzly Bears"));
+        let mut targets = if protector_first { vec![b, y] } else { vec![y, b] };
+        targets.extend(others);
+        cast_in_order(&mut g, "Hex", &targets);
+        assert_eq!(
+            zone(&g, y),
+            Zone::Battlefield,
+            "indestructible as they're destroyed"
+        );
+        for x in [b].into_iter().chain(others) {
+            assert_eq!(zone(&g, x), Zone::Graveyard);
+        }
+        // The next spell is another moment.
+        cast_in_order(&mut g, "Murder", &[y]);
+        assert_ne!(zone(&g, y), Zone::Battlefield);
+    }
+    // Decimate: an artifact, a creature, an enchantment and a land.
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Bastion Protector");
+    let courser = put(&mut g, 0, "Courser of Kruphix");
+    g.commanders[0] = Some(courser);
+    let ring = put(&mut g, 2, "Sol Ring");
+    let land = put(&mut g, 3, "Island");
+    cast_in_order(&mut g, "Decimate", &[ring, b, courser, land]);
+    assert_eq!(
+        [ring, b, courser, land].map(|x| zone(&g, x) == Zone::Battlefield),
+        [false, false, true, false]
+    );
+}
+
 #[test]
 fn bloodsworn_steward_hastes_a_commander_and_two_stack() {
     let mut g = multi(2);

@@ -478,6 +478,100 @@ fn riders_of_gavony_shields_your_humans_from_the_type_you_chose() {
     }
 }
 
+#[test]
+fn a_player_who_leaves_while_riders_of_gavony_asks_leaves_other_choices_alone() {
+    let mut g = multi(4);
+    let riders = put(&mut g, 1, "Riders of Gavony");
+    put(&mut g, 0, "Grizzly Bears");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Cast(elves));
+    assert!(matches!(g.decision, Some(Decision::ChooseCreatureType { card, .. }) if card == riders));
+    assert_eq!(g.pending.player(), Some(1));
+    g.concede(1);
+    settle(&mut g);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert_eq!(g.step, Step::Main1);
+    // Kindred Charge's own choice, made as it resolves, is still its own.
+    let charge = hand(&mut g, 0, "Kindred Charge");
+    cast_with(&mut g, charge, choose_type("Bear"));
+    assert_eq!(zone(&g, charge), Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn riders_of_gavony_offers_the_types_of_commanders_in_the_command_zone() {
+    let mut g = multi(4);
+    let captain = put(&mut g, 0, "Captain of the Watch"); // a Human
+    let riders = hand(&mut g, 0, "Riders of Gavony");
+    // Seats 1 to 3 have a Goblin commander each, none on the battlefield.
+    cast_with(&mut g, riders, choose_type("Goblin"));
+    assert_eq!(g.obj(riders).chosen_type.as_deref(), Some("Goblin"));
+    let theirs = tuktuk(&mut g, 2);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    to_blocks(&mut g, &[captain], 2);
+    assert_eq!(
+        [theirs, bears].map(|b| can_block(&g, b, &[captain])[0]),
+        [false, true]
+    );
+}
+
+/// A crewed Reaver Titan (protection from mana value 3 or less) and a Mistmeadow Skulk (3 or greater).
+fn titan_and_skulk(g: &mut Game) -> [ObjId; 2] {
+    let r = put(g, 0, "Reaver Titan");
+    let turn = g.turn;
+    g.objects[r.0 as usize].eot_creature = Some((turn, 10, 10, "Vehicle", Keywords::NONE));
+    [r, put(g, 0, "Mistmeadow Skulk")]
+}
+
+#[test]
+fn a_half_on_the_stack_has_its_own_mana_value() {
+    let mut g = multi(4);
+    let [titan, skulk] = titan_and_skulk(&mut g);
+    // Fire and Ice are 2 each (the card is 4); Locthwain Scorn is 2, its card 7.
+    for (name, left) in [
+        ("Fire // Ice", true),
+        ("Fire // Ice", false),
+        ("Virtue of Persistence // Locthwain Scorn", false),
+    ] {
+        let mut h = g.clone();
+        let card = hand(&mut h, 0, name);
+        let cast = if left {
+            Action::Cast(card)
+        } else {
+            Action::CastOmen(card)
+        };
+        act(&mut h, cast);
+        let offered = object_targets(&h);
+        assert_eq!(
+            [titan, skulk].map(|x| offered.contains(&x)),
+            [false, true],
+            "{name}"
+        );
+        // The target is still legal as it resolves.
+        act(&mut h, Action::Target(obj(skulk)));
+        run(&mut h, no_or_first);
+        if left {
+            assert_ne!(zone(&h, skulk), Zone::Battlefield, "2 damage to a 2/1");
+        } else if name.starts_with("Fire") {
+            assert!(h.obj(skulk).tapped, "Ice");
+        } else {
+            assert_ne!(zone(&h, skulk), Zone::Battlefield, "Locthwain Scorn");
+        }
+    }
+}
+
+#[test]
+fn a_prototyped_permanent_has_the_prototypes_mana_value() {
+    let mut g = multi(4);
+    let [titan, skulk] = titan_and_skulk(&mut g);
+    // {2}{G}, not {6} (CR 719.3b).
+    let [small, full] = [0, 1].map(|_| put(&mut g, 2, "Cradle Clearcutter"));
+    g.objects[small.0 as usize].prototyped = true;
+    to_blocks(&mut g, &[titan, skulk], 2);
+    assert_eq!(can_block(&g, small, &[titan, skulk]), [false, false]);
+    assert_eq!(can_block(&g, full, &[titan, skulk]), [true, false]);
+}
+
 // ---- effects on groups ----
 
 #[test]
@@ -519,6 +613,93 @@ fn bess_grows_once_for_a_batch_and_strengthens_your_one_ones() {
         ids.map(|x| pt(&g, x)),
         [(3, 3), (3, 3), (3, 3), (4, 4), (2, 2), (1, 1)]
     );
+}
+
+/// Seat 0, with a trigger of `src` on the stack, casts Cloudshift at `src` in response; then everything
+/// resolves.
+fn blink_in_response(g: &mut Game, src: ObjId) {
+    let zcc = g.obj(src).zcc;
+    advance(g, |g| {
+        g.pending == Pending::Priority(0) && g.items.iter().any(|i| i.source == src)
+    });
+    let blink = hand(g, 0, "Cloudshift");
+    cast_with(g, blink, pick(vec![obj(src)]));
+    assert_eq!(zone(g, src), Zone::Battlefield);
+    assert_ne!(g.obj(src).zcc, zcc);
+}
+
+#[test]
+fn a_blinked_kaima_goads_but_the_new_one_gets_no_counters() {
+    let mut g = multi(4);
+    let k = put(&mut g, 0, "Kaima, the Fractured Calm");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let aura = put(&mut g, 0, "Spectral Flight");
+    attach(&mut g, aura, bears);
+    blink_in_response(&mut g, k);
+    assert!(g.is_goaded(bears));
+    assert_eq!(g.obj(k).counters, 0);
+}
+
+#[test]
+fn a_blinked_besss_triggers_are_the_old_ones() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Bess, Soul Nourisher");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let mut h = g.clone();
+    // Attacking with three counters: X is 3, as the old Bess last had them (CR 608.2h).
+    counters(&mut g, b, 3);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(b, 2));
+    act(&mut g, Action::FinishAttacks);
+    blink_in_response(&mut g, b);
+    assert_eq!(pt(&g, elves), (4, 4));
+    assert_eq!(g.obj(b).counters, 0);
+    // A 1/1 entered: the counter was for the old Bess (CR 400.7).
+    let more = hand(&mut h, 0, "Llanowar Elves");
+    act(&mut h, Action::Cast(more));
+    blink_in_response(&mut h, b);
+    assert_eq!(h.obj(b).counters, 0);
+}
+
+#[test]
+fn bess_sees_the_size_an_effect_gives_a_token_as_it_enters() {
+    let bess = || {
+        let mut g = multi(4);
+        let b = put(&mut g, 0, "Bess, Soul Nourisher");
+        (g, b)
+    };
+    // Shark Typhoon: X is the spell's mana value.
+    for (spell, x, n) in [("Shock", 1, 1), ("Divination", 3, 0)] {
+        let (mut g, b) = bess();
+        put(&mut g, 0, "Shark Typhoon");
+        let spell = hand(&mut g, 0, spell);
+        cast_with(&mut g, spell, first);
+        assert_eq!(pt(&g, tokens(&g, 0, "Shark")[0]), (x, x));
+        assert_eq!(g.obj(b).counters, n);
+    }
+    // An older card too: Elemental Bond draws for a 3/3 Shark, not for a 1/1.
+    for (spell, cards) in [("Shock", 0), ("Divination", 3)] {
+        let (mut g, _) = bess();
+        put(&mut g, 0, "Shark Typhoon");
+        put(&mut g, 0, "Elemental Bond");
+        let n = g.players[0].hand.len();
+        let spell = hand(&mut g, 0, spell);
+        cast_with(&mut g, spell, first);
+        assert_eq!(g.players[0].hand.len(), n + cards);
+    }
+    // Spoils of Blood with nothing dead: a 0/0, though the token is defined as a 1/1.
+    let (mut g, b) = bess();
+    let spoils = hand(&mut g, 0, "Spoils of Blood");
+    cast_with(&mut g, spoils, first);
+    assert_eq!(g.obj(b).counters, 0);
+    // The Scarab God's copy of a 1/1 is a 4/4.
+    let (mut g, b) = bess();
+    let god = put(&mut g, 0, "The Scarab God");
+    let dead = graveyard(&mut g, 2, "Llanowar Elves");
+    act(&mut g, Action::Activate(god, 0));
+    run(&mut g, pick(vec![obj(dead)]));
+    assert_eq!(pt(&g, tokens(&g, 0, "Llanowar Elves")[0]), (4, 4));
+    assert_eq!(g.obj(b).counters, 0);
 }
 
 #[test]
