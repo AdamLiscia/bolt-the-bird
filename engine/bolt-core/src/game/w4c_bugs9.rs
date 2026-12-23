@@ -339,4 +339,10 @@ impl Game {
     pub(super) fn w4c_bugs9_only_elemental(&self, id: ObjId) -> bool {
         self.w4c_bugs9.elementals.contains(&(id, self.obj(id).zcc))
     }
+
+    /// `No` to conspire's second creature: `card` is cast without it (CR 702.78a, "you may").
+    pub(super) fn w4c_bugs9_cast_without_conspire(&mut self, p: PlayerId, card: ObjId) {
+        self.w4c_bugs9.conspire_settled = true;
+        self.cast(p, card, CastMode::default());
+    }
 }

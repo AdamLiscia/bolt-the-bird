@@ -270,6 +270,9 @@ impl Game {
             return self.w4c_bugs9_conspire_answered(p, source, mode, chosen, a);
         }
         let Action::Pick(x) = a else {
+            if matches!(cost, ObjectsCost::Conspire) {
+                return self.w4c_bugs9_cast_without_conspire(p, source);
+            }
             self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
             self.give_priority(p); // not paid: nothing happened
             return;
