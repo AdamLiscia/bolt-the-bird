@@ -298,6 +298,14 @@ impl Game {
         while !self.w4c_cmdr2.facing.is_empty() {
             let q = self.w4c_cmdr2.facing.remove(0);
             if !self.players[q].lost {
+                // The next one's turn waits behind this one's draw or discard, with whatever that
+                // asks, and comes too if this one leaves instead of answering.
+                if !self.w4c_cmdr2.facing.is_empty() {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining
+                            .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::NextFaces));
+                    }
+                }
                 return self.w4c_cmdr2_ask(src, q, W4cCmdr2Ask::DrawOrDiscard);
             }
         }
@@ -365,13 +373,6 @@ impl Game {
                 }
             }
             W4cCmdr2Ask::DrawOrDiscard => {
-                if !self.w4c_cmdr2.facing.is_empty() {
-                    // After this one's draw or discard, with whatever that asks.
-                    if let Some(r) = self.resolving.as_mut() {
-                        r.remaining
-                            .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::NextFaces));
-                    }
-                }
                 if a == Action::Yes {
                     self.draw(self.w4c_cmdr2.drawer);
                 } else if !self.players[player].hand.is_empty() {
