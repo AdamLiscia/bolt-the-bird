@@ -7015,7 +7015,10 @@ fn script_core(name: &str) -> Option<Script> {
                 spell(
                     d,
                     vec![YOUR_CREATURE],
-                    vec![Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None }],
+                    vec![
+                        Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None },
+                        Effect::ItsControllerSacrificesAtEnd,
+                    ],
                 )
             },
         ),
@@ -7139,7 +7142,8 @@ fn script_core(name: &str) -> Option<Script> {
                 let exile = Effect::ExileTopChooseOneToPlay { n: 3, this_turn: true };
                 loyalty(d, 2, Ability::new(vec![], vec![mana, exile]));
                 let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
-                loyalty(d, 1, Ability::new(vec![YOUR_CREATURE], vec![copy]));
+                let own = Effect::ItsControllerSacrificesAtEnd;
+                loyalty(d, 1, Ability::new(vec![YOUR_CREATURE], vec![copy, own]));
                 // "Any number": up to eight targets, each getting at least 1 of the 8 (see
                 // docs/engine/QUESTIONS.md).
                 let creature_or_walker = Filter { players: false, ..Filter::ANY };

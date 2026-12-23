@@ -1059,6 +1059,9 @@ pub enum Effect {
     ExileTopToPlayAll(u8),
     /// The tokens just created are sacrificed at the beginning of the next end step.
     SacrificeCreatedAtEnd,
+    /// After `CopyToken`: the tokens themselves have "at the beginning of the end step, sacrifice this
+    /// token", so whoever controls one then sacrifices it (Electroduplicate).
+    ItsControllerSacrificesAtEnd,
     /// If the target in `slot` is a player (who was just dealt damage this way), they discard a card.
     DiscardIfPlayerTarget(u8),
     /// Put `n` stun counters on the source.

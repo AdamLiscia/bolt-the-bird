@@ -7,7 +7,13 @@
 # The two costs: the usual route (a decision for the second permanent) counted already; only the direct route in `activate` changes.
 @text	(?:[Ww]hen|[Ww]henever|time) [^.\n]*\bsacrific|\bsacrificed\b[^.\n]*this turn|this turn[^.\n]*\bsacrificed\b	bugs50: a permanent sacrificed by its own ability, by an effect on all players, or for a cost counts as sacrificed
 @needs	Liliana, Dreadhorde General	bugs50: her last ability takes nothing from Sigarda's player	Sigarda, Host of Herons
+# After the review, four more: a Saga after its last chapter (CR 715.4); "a creature with the greatest power" and Plaguecrafter where a
+# player has only one to take; and "sacrifice it" does nothing if another player controls the permanent by then (CR 701.21a):
+# `sacrifice_own`, and for the next end step and end of combat `Object::sacrifice_at_end_by` and `sacrifice_end_combat_by`. Those two
+# happen once: a permanent that couldn't be sacrificed then (Zurgo's Warriors) isn't at a later end step either. Evoke, vanishing,
+# Necromancy, Cauldron Dance, Electroduplicate and Chandra, Flameshaper leave it to whoever controls the permanent then.
 # MERGE NOTE. bugs39 (825d4e3c) also makes Gitrog's sacrifice count when there's no land (`Effect::SacrificeLandOrSource`): it adds
-# `self.sacrificed(src, p)` there and a check that the source is still the same object. Keep bugs39's version of that arm and drop
-# bugs50's `by` lines, or it counts twice. tests/w4_c_bugs50.rs gitrog_without_a_land_is_sacrificed fails if both are kept.
+# `self.sacrificed(src, p)` there and checks that the source is still the same object. Keep both: `w4bugs28_source_there(item)` as the
+# condition around `self.sacrifice_own(src, p)`, here and in the other arms bugs39 changed; `sacrifice_own` calls `sacrificed` itself.
+# tests/w4_c_bugs50.rs gitrog_without_a_land_is_sacrificed fails if it's counted twice.
 # fill3 contains this branch.

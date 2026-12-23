@@ -392,6 +392,9 @@ pub struct Object {
     pub copy_token: bool,
     /// Sacrifice it at the beginning of the next end step (Electroduplicate).
     pub sacrifice_at_end: bool,
+    /// The player whose delayed trigger that is (CR 603.7e): nobody else can sacrifice it then (CR
+    /// 701.21a). `None`: whoever controls it then ("its controller sacrifices it", or its own ability).
+    pub sacrifice_at_end_by: Option<PlayerId>,
     /// The turn it was last put into a graveyard.
     pub graveyard_turn: u32,
     /// Loyalty (CR 306.5), and the turn a loyalty ability was last activated (CR 606.3).
@@ -444,6 +447,8 @@ pub struct Object {
     pub decayed: bool,
     /// Sacrifice it at end of combat (decayed, after it attacked).
     pub sacrifice_end_combat: bool,
+    /// As `sacrifice_at_end_by`.
+    pub sacrifice_end_combat_by: Option<PlayerId>,
     /// Generic mana its delve pays while it's being cast: that many graveyard cards are exiled.
     pub delve: u8,
     /// Its own card while it's a copy of another (CR 707.2): restored when it leaves the battlefield.
@@ -4435,6 +4440,7 @@ impl Game {
             lore: 0,
             copy_token: false,
             sacrifice_at_end: false,
+            sacrifice_at_end_by: None,
             graveyard_turn: 0,
             loyalty: 0,
             loyalty_turn: 0,
@@ -4460,6 +4466,7 @@ impl Game {
             copy_base_pt: None,
             decayed: false,
             sacrifice_end_combat: false,
+            sacrifice_end_combat_by: None,
             delve: 0,
             printed_def: None,
             time_counters: 0,
@@ -8141,6 +8148,16 @@ impl Game {
         }
     }
 
+    /// "Sacrifice it" in an ability `p` controls: nothing happens if `id` is no permanent of theirs by
+    /// then (CR 701.21a).
+    fn sacrifice_own(&mut self, id: ObjId, p: PlayerId) {
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield && o.controller == p && !self.cant_be_sacrificed(id) {
+            self.move_to(id, Zone::Graveyard);
+            self.sacrificed(id, p);
+        }
+    }
+
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
@@ -8892,6 +8909,7 @@ impl Game {
         if from == Zone::Battlefield {
             o.bait = 0;
             o.sacrifice_at_end = false;
+            o.sacrifice_at_end_by = None;
             o.exile_at_end = false;
             o.command_at_end = false;
         }
@@ -8940,6 +8958,7 @@ impl Game {
             o.eot_subtype = None;
             o.decayed = false;
             o.sacrifice_end_combat = false;
+            o.sacrifice_end_combat_by = None;
             o.used_once = false;
             o.last_soul = o.soul;
             o.last_revival = o.revival;
@@ -17619,6 +17638,7 @@ impl Game {
         }
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
+            self.obj_mut(c).sacrifice_end_combat_by = Some(attacker_controller);
         }
         let before = self.triggered.len();
         // CR 508.3a: "whenever this creature attacks".
@@ -22067,6 +22087,7 @@ impl Game {
                             dies: Some((source, n, r.item.controller)),
                         });
                         self.obj_mut(source).sacrifice_at_end = true;
+                        self.obj_mut(source).sacrifice_at_end_by = Some(r.item.controller);
                     }
                 }
                 if self.obj(source).card_copy {
@@ -22110,7 +22131,8 @@ impl Game {
                     }
                     self.cast_aura_entered(source); // Light-Paws (game/zones.rs)
                 }
-                // Necromancy cast at instant speed: sacrificed at the next end step.
+                // Necromancy cast at instant speed: sacrificed at the next end step by "the controller
+                // of the permanent it becomes".
                 if let Some(pos) = self.flash_casts.iter().position(|&(c, _)| c == source) {
                     self.flash_casts.remove(pos);
                     self.obj_mut(source).sacrifice_at_end = true;
@@ -26350,10 +26372,7 @@ impl Game {
                     self.sacrificed(land, p);
                 }
                 _ => {
-                    if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
-                        self.move_to(source, Zone::Graveyard);
-                        self.sacrificed(source, p);
-                    }
+                    self.sacrifice_own(source, p);
                 }
             },
             (Decision::SacrificeLandsThenSearch { n }, choice) => match choice {
@@ -26548,6 +26567,7 @@ impl Game {
                     o.since_turn = turn;
                     o.finality = true;
                     o.sacrifice_at_end = true;
+                    o.sacrifice_at_end_by = Some(p);
                     let zcc = o.zcc;
                     self.until_eot.push(Modifier {
                         obj: c,
@@ -26680,6 +26700,10 @@ impl Game {
                         dies: None,
                     });
                     self.obj_mut(c).sacrifice_at_end = true;
+                    // Cauldron Dance, the one spell: "its controller sacrifices it".
+                    let kind = |k: &StackKind| matches!(k, StackKind::Spell | StackKind::SpellCopy);
+                    let spell = self.resolving.as_ref().is_some_and(|r| kind(&r.item.kind));
+                    self.obj_mut(c).sacrifice_at_end_by = (!spell).then_some(p);
                 }
             }
             (Decision::SneakAttack, Action::No) => {}
@@ -27002,11 +27026,7 @@ impl Game {
                 }
             }
             (Decision::PayUpkeep { source, .. }, _) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
-                    let by = self.obj(source).controller;
-                    self.move_to(source, Zone::Graveyard);
-                    self.sacrificed(source, by);
-                }
+                self.sacrifice_own(source, p);
                 if !self.lppd.kataki_left.is_empty() {
                     self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
                 }
@@ -29111,6 +29131,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.tapped = true;
                         o.sacrifice_at_end = true;
+                        o.sacrifice_at_end_by = Some(p);
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
@@ -29794,7 +29815,13 @@ impl Game {
                 for id in self.last_created.clone() {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.obj_mut(id).sacrifice_at_end = true;
+                        self.obj_mut(id).sacrifice_at_end_by = Some(item.controller);
                     }
+                }
+            }
+            Effect::ItsControllerSacrificesAtEnd => {
+                for id in self.last_created.clone() {
+                    self.obj_mut(id).sacrifice_at_end_by = None;
                 }
             }
             Effect::DiscardIfPlayerTarget(slot) => {
@@ -30072,6 +30099,7 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.tapped = true;
                     o.sacrifice_at_end = true;
+                    o.sacrifice_at_end_by = Some(item.controller);
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.push(id); // CR 506.3a: attacking without being declared
                     }
@@ -31278,6 +31306,7 @@ impl Game {
                                 dies: Some((src, trigger, p)),
                             });
                             self.obj_mut(id).sacrifice_at_end = true;
+                            self.obj_mut(id).sacrifice_at_end_by = Some(p);
                         }
                     }
                 }
@@ -32142,10 +32171,8 @@ impl Game {
                     .any(|x| self.types_of(x).land && !self.cant_be_sacrificed(x))
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
-                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    let by = self.obj(src).controller;
-                    self.move_to(src, Zone::Graveyard);
-                    self.sacrificed(src, by);
+                } else {
+                    self.sacrifice_own(src, p);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -33125,8 +33152,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
                     if self.obj(src).time_counters == 0 && !self.cant_be_sacrificed(src) {
+                        // CR 702.63a: a trigger of its own, so its controller's by now.
                         let by = self.obj(src).controller;
-                        self.move_to(src, Zone::Graveyard); // CR 702.63a: sacrifice it
+                        self.move_to(src, Zone::Graveyard);
                         self.sacrificed(src, by);
                     }
                 }
@@ -34782,6 +34810,7 @@ impl Game {
                         if haste_and_sacrifice {
                             ob.granted = ob.granted.with(Keywords::HASTE);
                             ob.sacrifice_at_end = true;
+                            ob.sacrifice_at_end_by = Some(item.controller);
                         }
                     }
                 }
@@ -36064,13 +36093,8 @@ impl Game {
             }
             Effect::SacrificeSourceUnlessEscaped => {
                 let zcc = self.obj(src).zcc;
-                if self.obj(src).zone == Zone::Battlefield
-                    && !self.entered_escaped.contains(&(src, zcc))
-                    && !self.cant_be_sacrificed(src)
-                {
-                    let by = self.obj(src).controller;
-                    self.move_to(src, Zone::Graveyard);
-                    self.sacrificed(src, by);
+                if !self.entered_escaped.contains(&(src, zcc)) {
+                    self.sacrifice_own(src, item.controller);
                 }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
@@ -36253,7 +36277,7 @@ impl Game {
                 let o = self.obj(src);
                 let evoked = self.evoked.contains(&(src, o.zcc));
                 if evoked && o.zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    let by = self.obj(src).controller;
+                    let by = self.obj(src).controller; // "its controller sacrifices it" (CR 702.74a)
                     self.move_to(src, Zone::Graveyard);
                     self.sacrificed(src, by);
                 }
@@ -36629,13 +36653,7 @@ impl Game {
                     }
                 }
             }
-            Effect::SacrificeSource => {
-                if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    let by = self.obj(src).controller;
-                    self.move_to(src, Zone::Graveyard);
-                    self.sacrificed(src, by);
-                }
-            }
+            Effect::SacrificeSource => self.sacrifice_own(src, item.controller),
             Effect::StopUnlessCondition => {
                 if !self.condition_holds(self.ability_of(item), item.controller, src) {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -40944,7 +40962,15 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
+                    .filter(|&c| {
+                        let o = self.obj(c);
+                        o.sacrifice_end_combat_by.is_none_or(|by| by == o.controller)
+                    })
                     .collect();
+                // That was this combat's end: what stays isn't sacrificed after a later combat.
+                for c in self.battlefield.clone() {
+                    self.obj_mut(c).sacrifice_end_combat = false;
+                }
                 for c in doomed {
                     let by = self.obj(c).controller;
                     self.move_to(c, Zone::Graveyard);
@@ -41082,7 +41108,18 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
+                    .filter(|&c| {
+                        let o = self.obj(c);
+                        o.sacrifice_at_end_by.is_none_or(|by| by == o.controller)
+                    })
                     .collect();
+                // That was "the next end step": what stays isn't sacrificed at a later one.
+                for c in self.battlefield.clone() {
+                    let o = self.obj_mut(c);
+                    if o.sacrifice_at_end_by.take().is_some() {
+                        o.sacrifice_at_end = false;
+                    }
+                }
                 for c in doomed {
                     let by = self.obj(c).controller;
                     self.move_to(c, Zone::Graveyard);
