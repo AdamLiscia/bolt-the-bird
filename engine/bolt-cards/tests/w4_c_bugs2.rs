@@ -1309,6 +1309,30 @@ fn a_later_event_with_the_doubled_triggers_on_the_stack_adds_nothing() {
 }
 
 #[test]
+fn donals_copy_is_made_once_with_a_doubler_too() {
+    supported("Donal, Herald of Wings");
+    supported("Harmonic Prodigy");
+    for n in [2, 4] {
+        for doubled in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Donal, Herald of Wings");
+            if doubled {
+                put(&mut g, 0, "Harmonic Prodigy"); // Donal is a Wizard
+            }
+            for _ in 0..2 {
+                let s = hand(&mut g, 0, "Sphinx of False Conclusions");
+                cast_with(&mut g, s, yes_or_first);
+            }
+            assert_eq!(
+                tokens(&g, 0, "Sphinx of False Conclusions").len(),
+                1,
+                "doubled {doubled}"
+            );
+        }
+    }
+}
+
+#[test]
 fn do_this_only_once_each_turn_isnt_doubled() {
     supported("Deep Gnome Terramancer");
     supported("Assassin's Trophy");

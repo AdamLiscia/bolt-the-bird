@@ -226,9 +226,9 @@ impl Game {
             return;
         };
         if !trigger.ability.effects.contains(&Effect::OnlyOnceEachTurn)
-            // Deep Gnome Terramancer: "Do this only once each turn" limits what it does, not how
-            // often it triggers (CR 603.2h).
-            || trigger.when == When::LandEntersUnderOpponentNotPlayed
+            // "You may ... Do this only once each turn" (Deep Gnome Terramancer, Donal) limits what
+            // it does, not how often it triggers (CR 603.2h).
+            || trigger.ability.optional
         {
             return;
         }
