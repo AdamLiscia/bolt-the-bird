@@ -1110,3 +1110,79 @@ fn existing_cards_play_the_same_at_every_hook() {
     assert_eq!(without.1, with.1);
     assert_eq!(without.1.len(), 6);
 }
+
+// ------------------------------------------ waiting for a shared fix: triggers dropped with a copy
+//
+// `move_to` drops every waiting trigger of a copied (or transformed, or melded) permanent that leaves
+// the battlefield, also those no definition lists: this lane's and lanes copy2's and copy3's, from
+// 1 << 30 on. It takes a source that dies to state-based actions right after the spell or ability that
+// set the trigger off, before the trigger is put onto the stack. (A source sacrificed as a cost left
+// before the trigger exists, and a spell's own triggers and Surge to Victory's have a card as their
+// source that isn't on the battlefield.) The copy of the spell or ability should still be made
+// (CR 113.7a, 603.7). These fail until those three places leave such triggers alone.
+//
+// /// A Phyrexian Metamorph that entered as a copy of seat 1's `what`.
+// fn metamorph(g: &mut Game, what: &str) -> ObjId {
+//     let real = put(g, 1, what);
+//     let c = hand(g, 0, "Phyrexian Metamorph");
+//     clone_of(g, c, real);
+//     assert_eq!(name(g, c), what);
+//     g.objects[c.0 as usize].since_turn = 0;
+//     c
+// }
+//
+// #[test]
+// fn a_copy_of_magus_lucea_kane_that_dies_as_the_spell_is_cast_still_copies_it() {
+//     let mut g = game_with(4, 10);
+//     let m = metamorph(&mut g, "Magus Lucea Kane");
+//     act(&mut g, Action::TapForMana(m, 5));
+//     let c = hand(&mut g, 0, "Devil's Play");
+//     // Alive only by Empyrial Plate's +1/+1 for each card in hand: casting the spell takes one away.
+//     let plate = put(&mut g, 0, "Empyrial Plate");
+//     let zcc = obj(&g, m).zcc;
+//     g.objects[plate.0 as usize].attached_to = Some((m, zcc));
+//     let cards = g.players[0].hand.len() as i32;
+//     counters(&mut g, m, -cards);
+//     assert_eq!(size(&g, m), (1, 1));
+//     act(&mut g, Action::CastX(c, 2));
+//     act(&mut g, Action::Target(P1));
+//     assert_eq!(zone(&g, m), Zone::Graveyard);
+//     run(&mut g, pick(vec![P2]));
+//     assert_eq!(life(&g), [40, 38, 38, 40]);
+// }
+//
+// /// A copy of `what` connects, then dies as Garruk's -1 is activated: the ability is still copied.
+// fn dies_as_the_loyalty_ability_is_activated(what: &str) {
+//     let mut g = multi(4);
+//     let garruk = walker(&mut g, 0, "Garruk Wildspeaker", 3);
+//     let m = metamorph(&mut g, what);
+//     attack(&mut g, &[m], 1);
+//     while g.step != Step::Main2 || !g.items.is_empty() {
+//         let garruks = match &g.decision {
+//             Some(Decision::W4cCopy4Ask(why)) => match &**why {
+//                 W4cCopy4Why::Copy5(W4cCopy5Why::PlaneswalkerType { options, .. }) => {
+//                     options.iter().position(|o| o == "Garruk")
+//                 }
+//                 _ => None,
+//             },
+//             _ => None,
+//         };
+//         let a = match garruks {
+//             Some(i) => Action::Mode(i as u8),
+//             None if matches!(g.pending, Pending::DeclareBlockers(_)) => Action::FinishBlocks,
+//             None => Action::PassPriority,
+//         };
+//         act(&mut g, a);
+//     }
+//     counters(&mut g, m, -3); // it dies at the next check
+//     act(&mut g, Action::Loyalty(garruk, 1));
+//     assert_eq!(zone(&g, m), Zone::Graveyard);
+//     run(&mut g, first);
+//     assert_eq!(tokens(&g, 0, "Beast").len(), 2, "{what}");
+// }
+//
+// #[test]
+// fn a_copy_of_leori_or_jayas_phoenix_that_dies_as_the_ability_is_activated_still_copies_it() {
+//     dies_as_the_loyalty_ability_is_activated("Leori, Sparktouched Hunter");
+//     dies_as_the_loyalty_ability_is_activated("Jaya's Phoenix");
+// }
