@@ -1284,3 +1284,23 @@ fn tokens_for_each_creature_card_enter_tapped_under_authority_of_the_consuls() {
         }
     }
 }
+
+/// Two effects have Vesuva enter tapped (its own, as the copy, and Archon of Emeria's): it's still
+/// one question, asked once it's known what it copies.
+#[test]
+fn spelunking_asks_once_about_a_vesuva_two_effects_have_enter_tapped() {
+    for n in [2, 4] {
+        for untapped in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Spelunking");
+            put(&mut g, n - 1, "Archon of Emeria");
+            let plains = named(&g, 0, "Plains")[0];
+            let c = hand(&mut g, 0, "Vesuva");
+            act(&mut g, Action::PlayLand(c));
+            assert!(!asks_untapped(&g), "{n} seats: what it copies comes first");
+            assert_eq!(settle_lands(&mut g, &[plains], untapped), 1, "{n} seats");
+            assert_eq!(g.def_of(c).name, "Plains", "{n} seats");
+            assert_eq!(g.obj(c).tapped, !untapped, "{n} seats");
+        }
+    }
+}

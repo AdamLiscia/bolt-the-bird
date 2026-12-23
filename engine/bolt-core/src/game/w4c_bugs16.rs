@@ -101,9 +101,9 @@ impl Game {
     /// until then, as a shock land is.
     pub(super) fn w4bugs16_enters_tapped(&mut self, id: ObjId, untapped: bool) {
         self.obj_mut(id).tapped = !untapped;
-        if untapped {
-            let zcc = self.obj(id).zcc;
-            self.w4bugs16.asks.push((id, zcc));
+        let e = (id, self.obj(id).zcc);
+        if untapped && !self.w4bugs16.asks.contains(&e) {
+            self.w4bugs16.asks.push(e);
         }
     }
 

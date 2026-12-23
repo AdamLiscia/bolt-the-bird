@@ -40365,9 +40365,6 @@ impl Game {
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
-        if !self.w4bugs16.asks.is_empty() && !self.is_over() && self.w4bugs16_ask_enters_untapped(p) {
-            return; // a land that would enter tapped under Spelunking (game/w4c_bugs16.rs)
-        }
         if !self.is_over() {
             let shock = self
                 .battlefield
@@ -40400,6 +40397,10 @@ impl Game {
                     self.ask(owner, Decision::EnterAsCopy { card: c });
                     return;
                 }
+            }
+            // After Vesuva's choice, which can have it enter tapped as well: one question.
+            if !self.w4bugs16.asks.is_empty() && self.w4bugs16_ask_enters_untapped(p) {
+                return; // a land that would enter tapped under Spelunking (game/w4c_bugs16.rs)
             }
             // Riot (Rhythm of the Wild): the counter-or-haste choice, just after the creature entered.
             while !self.riot_pending.is_empty() {
