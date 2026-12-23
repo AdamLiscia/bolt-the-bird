@@ -3038,7 +3038,8 @@ fn attack_seats(g: &mut Game, attacks: &[(ObjId, usize)]) {
         act(g, how);
     }
     act(g, Action::FinishAttacks);
-    assert_eq!(g.pending, Pending::Priority(0));
+    // Priority, or an attack trigger's target first (Alesha).
+    assert!(matches!(g.pending, Pending::Priority(0) | Pending::ChooseTarget(0)));
 }
 
 #[test]
