@@ -856,3 +856,64 @@ fn convoke_without_these_cards_is_as_before() {
 // Saint Traft and Rem Karolus: [needs:token] a 1/1 red Human and a 1/1 blue Spirit with flying (on core-w4-tokens); a token by the count of this turn's resolutions
 // We Ride at Dawn: [needs:keyword-trigger] "Whenever your commander attacks" alone; the Mercenary token is on core-w4-tokens
 // Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight: [needs:keyword] persist given to other creatures by a static ability
+
+// ---- X, multikicker and prepared spells ----
+
+/// The amounts offered now, smallest first.
+fn amounts(g: &Game) -> Vec<u8> {
+    let mut v: Vec<u8> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Amount(n) => Some(n),
+            _ => None,
+        })
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// CR 702.51a: "For each generic mana in this spell's total cost, you may tap an untapped creature you
+/// control rather than pay that mana." Also for an {X} chosen before the mode's targets.
+#[test]
+fn convoke_pays_for_a_modal_spells_x() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let wastes = several(&mut g, "Wastes", 3);
+        let bears = several(&mut g, "Grizzly Bears", 5);
+        let command = hand(&mut g, 0, "Kozilek's Command"); // {X}{C}{C}
+        let mut h = g.clone();
+        act(&mut h, Action::CastModal(command, 0));
+        assert_eq!(amounts(&h), [0, 1], "no convoke yet");
+        wand(&mut g);
+        act(&mut g, Action::CastModal(command, 0)); // X Eldrazi Spawn; scry X, then draw
+        assert_eq!(amounts(&g), [0, 1, 2, 3, 4, 5, 6], "{n} seats");
+        act(&mut g, Action::Amount(6));
+        while matches!(g.pending, Pending::ChooseTarget(_)) || convoking(&g) {
+            let a = pick(vec![Target::Player(0)])(&g);
+            act(&mut g, a);
+        }
+        assert_eq!(tapped(&g, &bears), [true; 5]);
+        assert_eq!(tapped(&g, &wastes), [true; 3]);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 6);
+    }
+}
+
+/// Improvise counts the same way: "Nonartifact spells you cast have improvise."
+#[test]
+fn improvise_pays_for_a_modal_spells_x() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        several(&mut g, "Wastes", 3);
+        several(&mut g, "Ornithopter", 2);
+        put(&mut g, n / 2, "Inspiring Statuary");
+        let command = hand(&mut g, 0, "Kozilek's Command");
+        let mut h = g.clone();
+        act(&mut h, Action::CastModal(command, 0));
+        assert_eq!(amounts(&h), [0, 1], "another player's Statuary");
+        put(&mut g, 0, "Inspiring Statuary");
+        act(&mut g, Action::CastModal(command, 0));
+        assert_eq!(amounts(&g), [0, 1, 2, 3, 4], "{n} seats");
+    }
+}

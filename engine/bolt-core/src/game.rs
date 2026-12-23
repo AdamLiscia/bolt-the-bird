@@ -13827,11 +13827,13 @@ impl Game {
         n.min(255) as u8
     }
 
-    /// The largest X a `Decision::ChooseCastX` offers `p`: one per untapped mana source and mana in
-    /// the pool (at most 30).
-    fn cast_x_max(&self, p: PlayerId) -> u8 {
+    /// The largest X a `Decision::ChooseCastX` offers `p` for `spell`: one per untapped mana source, mana
+    /// in the pool, and creature or artifact that could convoke or improvise for it (at most 30).
+    fn cast_x_max(&self, p: PlayerId, spell: PayFor) -> u8 {
+        let convoke = self.convoke_sources(p, None, spell).len();
         // Nexos: each basic land's second {C} for a cost with {X} (game/lp_pb.rs).
-        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p)).min(30) as u8
+        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p) + convoke).min(30)
+            as u8
     }
 
     /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
@@ -13859,7 +13861,7 @@ impl Game {
     /// Whether `Decision::ChooseCastX` for `card` in `mode` would have an answer: some X from 0 to
     /// `cast_x_max` passes `x_castable`.
     fn some_x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
-        (0..=self.cast_x_max(p)).any(|x| self.x_castable(p, card, mode, x))
+        (0..=self.cast_x_max(p, pay_for_spell(card, mode.mode))).any(|x| self.x_castable(p, card, mode, x))
     }
 
     /// Whether some legal choice of targets makes the spell affordable in `mode`.
@@ -15789,7 +15791,7 @@ impl Game {
                         }
                     }
                 } else if a.mana.x > 0 {
-                    let max = self.cast_x_max(p);
+                    let max = self.cast_x_max(p, PayFor::Ability(id));
                     let victims: Vec<Option<ObjId>> = if a.sacrifice_other_creature {
                         self.creatures(p).filter(|&c| c != id).map(Some).collect()
                     } else {
@@ -18984,7 +18986,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
                 // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
-                let max = self.cast_x_max(p);
+                let max = self.cast_x_max(p, PayFor::Spell(c));
                 let mode = CastMode {
                     alt: true,
                     ..CastMode::default()
@@ -19010,7 +19012,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {
                 // A modal X spell (Kozilek's Command): X is chosen first, then its targets.
-                let max = self.cast_x_max(p);
+                let max = self.cast_x_max(p, PayFor::Spell(c));
                 let mode = CastMode {
                     mode: Some(m),
                     ..CastMode::default()
@@ -19777,7 +19779,7 @@ impl Game {
         if !has_x {
             return self.cast(p, card, mode);
         }
-        let max = self.cast_x_max(p);
+        let max = self.cast_x_max(p, pay_for_spell(card, mode.mode));
         self.ask(p, Decision::ChooseCastX { card, mode, max });
     }
 
@@ -25025,7 +25027,7 @@ impl Game {
                         }
                         if self.def_of(card).cost.x > 0 {
                             // The player's X, as for a modal X spell (CR 601.2b).
-                            let max = self.cast_x_max(p);
+                            let max = self.cast_x_max(p, pay_for_spell(card, mode.mode));
                             self.ask(p, Decision::ChooseCastX { card, mode, max });
                         } else {
                             self.cast(p, card, mode);
