@@ -190,7 +190,7 @@ impl Game {
                 let (instant, sorcery, permanent) = self.w4c2_spell_kind(&spell);
                 let whole = self.types_of(spell.source);
                 if permanent || whole.instant == instant && whole.sorcery == sorcery {
-                    let kindred = self.def_of(spell.source).kindred;
+                    let kindred = self.def_of(spell.source).lp_pa.kindred;
                     self.w4c_reveal_note_types(whole, kindred);
                 } else {
                     // An Adventure or Omen half: only what that half is.
