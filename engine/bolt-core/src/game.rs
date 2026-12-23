@@ -15167,6 +15167,9 @@ impl Game {
             {
                 continue;
             }
+            if self.w4c_p11.abilities_lost && self.lost_abilities(id) {
+                continue; // Flourishing Grapple (game/w4c_p11.rs)
+            }
             let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
             if !sorcery_timing && !any_time {
                 continue;
@@ -24445,6 +24448,9 @@ impl Game {
             Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::GraveyardAuraEntersAttachedTo { aura, .. } if self.w4c_p11.returning == Some(*aura) => {
+                self.w4c_p11_aura_options(*aura, p) // Rescue Skiff (game/w4c_p11.rs)
+            }
             Decision::GraveyardAuraEntersAttachedTo {
                 aura, creatures_only, ..
             } => self
@@ -27741,6 +27747,11 @@ impl Game {
             ) => {
                 chosen.push((aura, x, self.obj(x).zcc));
                 self.exiled_permanents_enter(p, auras, others, chosen);
+            }
+            (Decision::GraveyardAuraEntersAttachedTo { aura, .. }, a)
+                if self.w4c_p11.returning == Some(aura) =>
+            {
+                self.w4c_p11_aura_returns(aura, a, p); // Rescue Skiff (game/w4c_p11.rs)
             }
             (
                 Decision::GraveyardAuraEntersAttachedTo {
@@ -42894,6 +42905,7 @@ impl Game {
                         }
                         _ => ty.creature,
                     };
+                    let fits = fits && self.w4c_p11_aura_fits(id, t); // Tractor Beam (game/w4c_p11.rs)
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
