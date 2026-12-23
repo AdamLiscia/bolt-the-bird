@@ -327,6 +327,28 @@ impl Game {
                     .any(|s| (s.0, &s.1) == (x, m))
         })
     }
+    // ---- Item 17d: no mana was spent on a copy ----
+
+    /// Converge: the colors of mana spent to cast the spell that's resolving. A copy isn't cast
+    /// (CR 707.10), so none (the rulings of 2015-08-25: "If a spell with a converge ability is
+    /// copied, no mana was spent to cast the copy").
+    pub(super) fn w4bugs3_converge(&self, item: &StackItem) -> u32 {
+        if item.kind == StackKind::SpellCopy {
+            0
+        } else {
+            self.colors_spent(item.source).count_ones()
+        }
+    }
+
+    // ---- Items 17d, 23: a condition about how the source was cast ----
+
+    /// `condition_holds` for `ability`, `item`'s, with the conditions that ask how its source was cast.
+    pub(super) fn w4bugs3_condition_holds(&self, ability: &Ability, item: &StackItem) -> bool {
+        match ability.condition {
+            Some(Condition::ColorlessSpentAtLeast(n)) if item.kind == StackKind::SpellCopy => n == 0,
+            _ => self.condition_holds(ability, item.controller, item.source),
+        }
+    }
 }
 
 /// What mana paid of `cost`, and that mana, with the most colors: `convoked` creatures (their colors)

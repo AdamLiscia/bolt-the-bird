@@ -1244,7 +1244,7 @@ impl Game {
                 self.draws_with_dredge(vec![(p, n)], false);
             }
             LpPaEffect::ConvergeDrawLose => {
-                let x = self.lppa_converge(src);
+                let x = self.w4bugs3_converge(item);
                 if x > 0 {
                     self.draws_with_dredge(vec![(p, x)], false);
                     self.lose_life(p, x as i32);
@@ -1544,7 +1544,8 @@ impl Game {
                 }
             }
             LpPaEffect::TokensManaSpentXxXPerPoisonedOpponent { def, poison } => {
-                let x = self.obj(src).mana_spent as i32;
+                let copy = item.kind == StackKind::SpellCopy; // no mana was spent on it (CR 707.10)
+                let x = if copy { 0 } else { self.obj(src).mana_spent as i32 };
                 let extra = self
                     .opponents(p)
                     .into_iter()

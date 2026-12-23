@@ -36628,7 +36628,7 @@ impl Game {
                 }
             }
             Effect::StopUnlessCondition => {
-                if !self.condition_holds(self.ability_of(item), item.controller, src) {
+                if !self.w4bugs3_condition_holds(self.ability_of(item), item) {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
@@ -36700,7 +36700,7 @@ impl Game {
             }
             Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent(extra) => {
                 let first = self.active;
-                if self.spent_could_include(src, extra) {
+                if item.kind != StackKind::SpellCopy && self.spent_could_include(src, extra) {
                     self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
                 } else {
                     self.next_keep_nonland(first, 0, Vec::new(), false);

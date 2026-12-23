@@ -690,7 +690,7 @@ impl Game {
                 }
             }
             LpPdEffect::ConvergeSearchCreatureInstantSorcery => {
-                let n = self.lppd_converge(src) as u32;
+                let n = self.w4bugs3_converge(item);
                 let what = SearchFor::LpPdCreatureInstantSorceryMvAtMost(n);
                 self.lppd_searching(p);
                 self.ask(
