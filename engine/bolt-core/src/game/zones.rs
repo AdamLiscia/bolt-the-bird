@@ -427,6 +427,7 @@ impl Game {
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
                 self.obj_mut(c).decayed = true;
+                self.w4c_blockedby_decayed_given(c);
             }
         }
     }

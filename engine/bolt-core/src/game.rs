@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane blockedby: decayed and lost abilities (game/w4c_blockedby.rs).
+pub mod w4c_blockedby;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3630,6 +3632,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane blockedby (game/w4c_blockedby.rs).
+    pub w4c_blockedby: w4c_blockedby::W4cBlockedbyState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4154,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_blockedby: w4c_blockedby::W4cBlockedbyState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -7700,9 +7705,11 @@ impl Game {
         }
     }
 
-    /// Decayed, printed or from a decayed counter (CR 702.147).
+    /// Decayed, printed or from a decayed counter (CR 702.147), unless it lost it (CR 613.1f).
     fn is_decayed(&self, id: ObjId) -> bool {
-        self.obj(id).zone == Zone::Battlefield && (self.def_of(id).decayed || self.obj(id).decayed)
+        self.obj(id).zone == Zone::Battlefield
+            && ((self.def_of(id).decayed && !self.lost_abilities(id))
+                || (self.obj(id).decayed && self.w4c_blockedby_given_counts(id)))
     }
 
     /// Emergent Ultimatum: a monocolored card whose name differs from those already picked.
@@ -30038,6 +30045,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.obj_mut(id).decayed = true;
+                        self.w4c_blockedby_decayed_given(id);
                         self.counter_put_on(id);
                     }
                 }
@@ -39765,9 +39773,9 @@ impl Game {
                 t == self.turn && k >= *n
             }
             Some(Condition::ManaSpentToCastAtLeast(_)) => true, // checked as it triggered
-            Some(Condition::ControlNoCreatureWithDecayed) => !self
-                .creatures(controller)
-                .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
+            Some(Condition::ControlNoCreatureWithDecayed) => {
+                !self.creatures(controller).any(|c| self.is_decayed(c))
+            }
             Some(Condition::OpponentDealtCombatDamageThisTurn) => {
                 let turn = self.turn;
                 self.combat_damaged_player
