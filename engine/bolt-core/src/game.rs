@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs14;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -570,6 +571,9 @@ pub struct Object {
     pub put_by_kodama: bool,
     /// Toughness when it last left the battlefield (last known information, CR 608.2h).
     pub last_toughness: i32,
+    /// Who controlled it as it last left the battlefield, and its zone-change count there (lane
+    /// bugs14).
+    pub w4b14_last: Option<(PlayerId, u32)>,
     /// The number chosen as it entered (`CardDef::choose_number`; Talion), reset as it leaves.
     pub chosen_number: Option<u8>,
     /// Cast for its prototype cost and resolved (CR 702.160): its `ManaExt::prototype` power,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane bugs14's state: game/w4c_bugs14.rs.
+    pub w4b14: w4c_bugs14::W4cBugs14State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4b14: w4c_bugs14::W4cBugs14State::default(),
         }
     }
 
@@ -4513,6 +4520,7 @@ impl Game {
             damage_by: (0, [0; MAX_SEATS]),
             put_by_kodama: false,
             last_toughness: 0,
+            w4b14_last: None,
             chosen_number: None,
             prototyped: false,
             defense: 0,
@@ -8352,6 +8360,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4b14.exploring); // revealed by exploring (game/w4c_bugs14.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -8735,6 +8744,8 @@ impl Game {
             self.obj_mut(id).last_power = p;
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
+            let last = (self.obj(id).controller, self.obj(id).zcc);
+            self.obj_mut(id).w4b14_last = Some(last);
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
@@ -21885,7 +21896,8 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
-        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
+        let fizzled =
+            !legal.is_empty() && !legal.iter().any(|&b| b) && !self.w4c_bugs14_explores_anyway(&item);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
@@ -25243,6 +25255,13 @@ impl Game {
             if a == Action::Yes {
                 self.end_turn = true;
             }
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
+        if let (Decision::May, Some(c)) = (&d, self.w4b14.exploring) {
+            self.w4c_bugs14_explored(c, a == Action::Yes); // game/w4c_bugs14.rs
             if self.decision.is_none() {
                 self.continue_resolving();
             }
@@ -32234,24 +32253,7 @@ impl Game {
                 };
                 self.ask(q, Decision::AcceptTemptingOffer);
             }
-            Effect::Explore(slot) => {
-                if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let p = self.obj(id).controller;
-                    if let Some(&top) = self.players[p].library.last() {
-                        if self.def_of(top).types.land {
-                            self.move_to(top, Zone::Hand);
-                            self.resolving.as_mut().expect("resolving").remaining.clear();
-                        } else {
-                            self.add_counters(id, 1);
-                            // "put the card back or put it into your graveyard": Yes mills it.
-                            self.ask(p, Decision::May);
-                        }
-                    } else {
-                        self.add_counters(id, 1);
-                        self.resolving.as_mut().expect("resolving").remaining.clear();
-                    }
-                }
-            }
+            Effect::Explore(slot) => self.w4c_bugs14_explore(item, legal, slot), // game/w4c_bugs14.rs
             Effect::QuestCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).quest += 1;

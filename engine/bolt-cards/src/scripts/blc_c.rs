@@ -563,7 +563,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Path of Discovery" => s(&["Whenever a creature you control enters, it explores."], |d, _| {
             let it = Filter { triggering: true, ..CREATURE };
-            on(d, When::AnotherCreatureYouControlEnters, vec![it], vec![Effect::Explore(0), Effect::Mill { who: Who::You, n: 1 }]);
+            on(d, When::AnotherCreatureYouControlEnters, vec![it], vec![Effect::Explore(0)]);
         }),
         "Tendershoot Dryad" => s(
             &["Ascend", "At the beginning of each upkeep, create a 1/1 green Saproling creature token.", "Saprolings you control get +2/+2 as long as you have the city's blessing."],

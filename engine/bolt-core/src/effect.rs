@@ -1402,7 +1402,9 @@ pub enum Effect {
     /// The opponent may accept the offer: if they decline, the rest of the effects don't happen.
     OpponentMay,
     /// The creature in `slot` explores (CR 701.44): reveal the top card; a land goes to hand, else
-    /// a +1/+1 counter on the creature and its controller may put the card into the graveyard.
+    /// a +1/+1 counter on the creature and its controller may put the card into the graveyard. The
+    /// whole of it: no other effect is needed for the card. With a `triggering` filter it explores
+    /// even after it left (game/w4c_bugs14.rs).
     Explore(u8),
     /// Return a land you control (your choice, not targeted) to its owner's hand (the karoo lands).
     ReturnLandYouControl,

@@ -1,0 +1,4 @@
+# Lane bugs14: live behaviour that changes on purpose. Format: CORE_CHANGED.md.
+
+# 1. Explore: the card really goes into the graveyard, without being milled; a creature that left still explores
+@text	\bexplores\b|Map token	bugs14: exploring moves the card, isn't milling, and happens after the creature left
