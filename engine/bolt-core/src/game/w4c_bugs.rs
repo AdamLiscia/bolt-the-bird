@@ -223,7 +223,9 @@ impl Combat {
         self.stay_blocked.extend(blocked);
         self.stay_blocked.retain(|&a| a != x);
     }
+}
 
+impl Game {
     /// "Equip commander" (CR 702.6c: "Equip [quality]" is an equip ability, with the same rules).
     pub(super) fn w4bugs_equips_commander(a: &Activated) -> bool {
         let equip = Effect::Subsystem(crate::effect::SubsystemEffect::AttachToYourCommander);
