@@ -511,7 +511,19 @@ impl Game {
                 open.into_iter().map(Action::ChoosePlayer).collect()
             }
             W4cTrekOp::AssimilateRevealed { creatures, .. } => {
-                creatures.iter().copied().map(Action::Pick).collect()
+                // A player who left took their cards along (CR 800.4a).
+                let there = |c: &ObjId| self.obj(*c).zone == Zone::Library;
+                let v: Vec<Action> = creatures
+                    .iter()
+                    .copied()
+                    .filter(there)
+                    .map(Action::Pick)
+                    .collect();
+                if v.is_empty() {
+                    vec![Action::No]
+                } else {
+                    v
+                }
             }
         }
     }
@@ -621,6 +633,9 @@ impl Game {
             }
             (W4cTrekOp::AssimilateRevealed { revealed, .. }, Action::Pick(c)) => {
                 self.w4c_trek_assimilate_one(p, revealed, Some(c));
+            }
+            (W4cTrekOp::AssimilateRevealed { revealed, .. }, _) => {
+                self.w4c_trek_assimilate_one(p, revealed, None); // nobody left to take one from
             }
             _ => {} // `No`: nothing, or no more
         }
@@ -938,6 +953,17 @@ impl Game {
         }
     }
 
+    /// The cards revealed to all while Gift of Perfection's question is open: `determinize` keeps them.
+    pub(super) fn w4c_trek_pinned(&self) -> Vec<ObjId> {
+        match &self.w4ctrek.pick {
+            Some(W4cTrekPick {
+                op: W4cTrekOp::AssimilateRevealed { revealed, .. },
+                ..
+            }) => revealed.iter().flat_map(|e| e.1.iter().copied()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Gift of Perfection: `p` assimilates `one`, then each opponent puts the other cards they
     /// revealed on the bottom of their library in a random order.
     fn w4c_trek_assimilate_one(
@@ -950,6 +976,9 @@ impl Game {
             self.w4c_gaps1_assimilate(p, c);
         }
         for (q, mut cards) in revealed {
+            if self.has_left(q) {
+                continue;
+            }
             cards.retain(|&c| Some(c) != one);
             self.put_among_rest(q, cards, false);
         }

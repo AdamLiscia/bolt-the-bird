@@ -8460,6 +8460,7 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.w4c_eachpick_pinned()); // chosen or revealed (game/w4c_eachpick.rs)
         pinned.extend(self.w4c_gaps1_pinned()); // revealed (game/w4c_gaps1.rs)
+        pinned.extend(self.w4c_trek_pinned()); // revealed (game/w4c_trek.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -22189,6 +22190,10 @@ impl Game {
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
+            && !matches!(
+                self.ability_of(&item).condition,
+                Some(Condition::W4cTrekStationAtLeast(_)) // asked as it triggered
+            )
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
@@ -39917,6 +39922,7 @@ impl Game {
         match &ability.condition {
             None => true,
             Some(Condition::CompletedDungeon) => self.completed_a_dungeon(controller),
+            Some(Condition::W4cTrekStationAtLeast(n)) => self.obj(source).kind_counters >= *n,
             Some(Condition::W4cTrekYouAreMonarch) => self.monarch.is_some_and(|(q, _)| q == controller),
             Some(Condition::HaveInitiative) => self.initiative.is_some_and(|(q, _)| q == controller),
             Some(Condition::Attacked) => self.attacked_this_turn[controller],

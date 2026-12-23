@@ -34,7 +34,7 @@ pub(super) fn script(name: &str) -> Option<Script> {
                     Effect::LaneW4cTrek(W4cTrekEffect::ExileCreatedAtEndOfCombat),
                     Effect::LaneW4cGaps1(W4cGaps1Effect::CreatedEnterAttacking),
                 ];
-                on(d, When::Attacks, vec![], maneuver);
+                conditional(d, When::Attacks, Condition::W4cTrekStationAtLeast(6), vec![], maneuver);
             },
         ),
         "Ginger, Queen of Sweets" => s(

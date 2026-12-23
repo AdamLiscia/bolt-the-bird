@@ -202,7 +202,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Draw X cards, then discard X cards. Create a 1/1 white Spirit creature token with flying for each card type among cards discarded this way."],
             |d, t| {
                 let discard = trek(W4cTrekEffect::Discard { n: None, unless_artifact: false });
-                let make = trek(W4cTrekEffect::TokensPerDiscardedType { def: t.spirit_1 });
+                let make = trek(W4cTrekEffect::TokensPerDiscardedType { def: t.spirit });
                 spell(d, vec![], vec![Effect::DrawX, discard, make]);
             },
         ),
@@ -352,7 +352,7 @@ pub fn script(name: &str) -> Option<Script> {
                     rider: None,
                     gains: None,
                 };
-                on(d, When::CastThisSpell, vec![], vec![Effect::LaneW3cC(copy)]);
+                on(d, When::YouCastThis, vec![], vec![Effect::LaneW3cC(copy)]); // (keeps the spell as cast)
                 let go = trek(W4cTrekEffect::DrawThenLandsPerEquipped("Communicator"));
                 on(d, When::W4cTrekEquippedCreaturesOwnAttack, vec![], vec![go]);
                 equip(d, "{1}");
