@@ -2572,3 +2572,44 @@ fn a_target_sacrificed_for_the_cost_is_illegal_on_resolution() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "from a single graveyard"
+
+#[test]
+fn a_single_graveyard_limits_only_the_graveyard_targets() {
+    // Spurnmage Advocate's shape: two cards from one opponent's graveyard, then a creature of anyone's.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let card = set("CMD").unwrap().defs[cid("Soul-Shackled Zombie")].triggers[0]
+            .ability
+            .targets[0];
+        let mut g = multi(n);
+        let spell = custom(&mut g, 0, "Damnation", Zone::Hand, |d| {
+            let effects = vec![Effect::Exile(0), Effect::Exile(1), Effect::Destroy(2)];
+            let mut a = Ability::new(vec![card, card, Filter::CREATURE], effects);
+            a.same_graveyard = true;
+            d.spell = Some(a);
+        });
+        let one = graveyard(&mut g, q, "Forest");
+        let two = graveyard(&mut g, q, "Island");
+        let other = graveyard(&mut g, 0, "Swamp");
+        let creatures: Vec<ObjId> = (0..n).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        act(&mut g, Action::Cast(spell));
+        act(&mut g, Action::Target(obj(one)));
+        let offered = object_targets(&g);
+        assert!(
+            offered.contains(&two) && !offered.contains(&other),
+            "one graveyard"
+        );
+        act(&mut g, Action::Target(obj(two)));
+        let offered = object_targets(&g);
+        assert!(
+            creatures.iter().all(|c| offered.contains(c)),
+            "any creature: {offered:?}"
+        );
+        act(&mut g, Action::Target(obj(creatures[0])));
+        settle(&mut g);
+        assert!(!alive(&g, creatures[0]));
+        assert_eq!((g.obj(one).zone, g.obj(two).zone), (Zone::Exile, Zone::Exile));
+    }
+}
