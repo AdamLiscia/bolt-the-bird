@@ -182,6 +182,8 @@ pub mod w3c_a;
 pub mod w3c_c;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
+// Push 4 core, lane bugs61: the card types among cards in a graveyard (game/w4c_bugs61.rs).
+mod w4c_bugs61;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
@@ -6417,23 +6419,7 @@ impl Game {
 
     /// How many card types are among cards in `p`'s graveyard (delirium).
     fn graveyard_card_types(&self, p: PlayerId) -> usize {
-        let mut kinds = [false; 7];
-        for &c in &self.players[p].graveyard {
-            let t = self.def_of(c).types;
-            let flags = [
-                t.land,
-                t.creature,
-                t.artifact,
-                t.enchantment,
-                t.instant,
-                t.sorcery,
-                t.planeswalker,
-            ];
-            for (k, f) in kinds.iter_mut().zip(flags) {
-                *k |= f;
-            }
-        }
-        kinds.iter().filter(|&&k| k).count()
+        self.w4c_bugs61_graveyard_types(p).count_ones() as usize // game/w4c_bugs61.rs
     }
 
     /// Umbra armor: an Aura with it on `id` is destroyed instead, and `id` loses all damage.
@@ -13384,23 +13370,7 @@ impl Game {
             }
             Some(Reduction::PerCreatureYouControl) => self.creatures(p).count().min(255) as u8,
             Some(Reduction::Delirium(n)) => {
-                let mut kinds = [false; 7];
-                for &c in &self.players[p].graveyard {
-                    let t = self.def_of(c).types;
-                    let flags = [
-                        t.land,
-                        t.creature,
-                        t.artifact,
-                        t.enchantment,
-                        t.instant,
-                        t.sorcery,
-                        t.planeswalker,
-                    ];
-                    for (k, f) in kinds.iter_mut().zip(flags) {
-                        *k |= f;
-                    }
-                }
-                if kinds.iter().filter(|&&k| k).count() >= 4 {
+                if self.graveyard_card_types(p) >= 4 {
                     *n
                 } else {
                     0

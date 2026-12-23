@@ -1,0 +1,18 @@
+# Lane bugs61 (core-w4-bugs61, on a3fa55aa): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Kindred and battle are card types too (CR 205.2a), and a token still in the graveyard is no card (CR 111.6, 108.2b).
+# A game changes only with a kindred card in that graveyard, or if the count is read before a dead token is gone.
+#
+# Merge with core-w4-cond2 (5b4a5390 or later): cond2 has the same count as `w4c_cond2_graveyard_types`. Keep one:
+# take this lane's `w4c_bugs61_graveyard_types` (same bits, same order), delete cond2's, and call this one in w4c_cond.rs
+# (`GraveyardCardTypes`) and w4c_cond2.rs (`CardTypesAmongPermanentsAndGraveyard`). cond2's `type_bits` stays for permanents.
+Gnarlwood Dryad	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Grim Flayer	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Deathcap Cultivator	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Scuttletide	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Winter, Misanthropic Guide	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Demonic Counsel	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Drag to the Roots	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Shifting Woodland	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Traverse the Ulvenwald	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Ursine Monstrosity	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
+Emrakul, the Promised End	bugs61: kindred and battle count as card types in the graveyard, a dead token does not
