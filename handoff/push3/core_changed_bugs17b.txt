@@ -1,0 +1,20 @@
+# Core lane bugs17b (core-w4-bugs17b): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# How the list was made: every script that uses the `spirit_endure` token. Not run against games.
+
+# The Spirit is an N/N token (CR 701.63a), not a 0/0 with N +1/+1 counters: nothing that counts, adds, doubles, moves or
+# watches counters sees it. Enduring 0 does nothing (CR 701.63b).
+Dusyut Earthcarver	bugs17b: its Spirit is X/X without counters
+Fortress Kin-Guard	bugs17b: its Spirit is X/X without counters
+Kin-Tree Nurturer	bugs17b: its Spirit is X/X without counters
+Sandskitter Outrider	bugs17b: its Spirit is X/X without counters
+Inspirited Vanguard	bugs17b: its Spirit is X/X without counters
+Descendant of Storms	bugs17b: its Spirit is X/X without counters
+Abzan Monument	bugs17b: its Spirit is X/X without counters
+Severance Priest	bugs17b: its Spirit is X/X without counters
+Krumar Initiate	bugs17b: its Spirit is X/X without counters; enduring 0 does nothing
+Sinkhole Surveyor	bugs17b: its Spirit is X/X without counters
+Warden of the Grove	bugs17b: its Spirit is X/X without counters; enduring 0 does nothing
+Anafenza, Unyielding Lineage	bugs17b: its Spirit is X/X without counters
+
+# A token copy of a token whose size was set as it was created (an "X/X" token) has that size, too, not the 0/0 of its
+# definition (CR 707.2). For any card that copies tokens or populates.

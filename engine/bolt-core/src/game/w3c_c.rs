@@ -358,7 +358,15 @@ impl Game {
     /// too (CR 707.9b).
     pub(super) fn w3cc_inherit(&mut self, from: ObjId, to: ObjId) {
         let form = self.w3cc_ungained(self.obj(from).w3cc.form);
-        if form == 0 || self.obj(to).def != self.obj(from).def {
+        if self.obj(to).def != self.obj(from).def {
+            return;
+        }
+        if form == 0 {
+            // The size a token was created with ("an X/X ... token") is copied, too (CR 707.2).
+            let base = self.obj(from).copy_base_pt.filter(|_| self.is_token(from));
+            if self.is_token(to) && self.obj(to).copy_base_pt.is_none() {
+                self.obj_mut(to).copy_base_pt = base;
+            }
             return;
         }
         self.obj_mut(to).w3cc.form = form;

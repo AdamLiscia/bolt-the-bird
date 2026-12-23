@@ -29275,11 +29275,12 @@ impl Game {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
+            Effect::Endure { n: 0, .. } => {} // CR 701.63b
             Effect::Endure { n, spirit } => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
-                    self.endure_token(item.controller, n, spirit); // CR 701.62b: gone, so a Spirit
+                    self.endure_token(item.controller, n, spirit); // CR 701.63: gone, so a Spirit
                 }
             }
             Effect::Scry { n } => {
@@ -29864,6 +29865,9 @@ impl Game {
                     .filter(|(k, _)| o.keyword_counters.has(*k))
                     .count() as i32;
                 let n = (o.counters.max(0) + o.stun.max(0) + kinds).min(255) as u8;
+                if n == 0 {
+                    return; // CR 701.63b
+                }
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.ask(
@@ -29875,7 +29879,7 @@ impl Game {
                             },
                         );
                     } else {
-                        self.endure_token(item.controller, n, spirit); // CR 701.62b
+                        self.endure_token(item.controller, n, spirit); // CR 701.63
                     }
                 }
             }
@@ -29970,10 +29974,13 @@ impl Game {
             }
             Effect::EndureX { spirit } => {
                 let n = item.x;
+                if n == 0 {
+                    return; // CR 701.63b
+                }
                 if self.obj(src).zone == Zone::Battlefield {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
-                    self.endure_token(item.controller, n, spirit); // CR 701.62b
+                    self.endure_token(item.controller, n, spirit); // CR 701.63
                 }
             }
             Effect::AddColorless(n) => {
@@ -31329,7 +31336,7 @@ impl Game {
             Effect::Investigate { def, n } => {
                 let p = item.controller;
                 for _ in 0..n {
-                    self.w4b17_next_event(); // one after the other (CR 701.36)
+                    self.w4b17_next_event(); // one after the other (CR 701.16)
                     let turn = self.turn;
                     let (t, k) = self.investigated_turn[p];
                     let k = if t == turn { k } else { 0 };
@@ -39800,7 +39807,6 @@ impl Game {
 
     /// Creates a token on the battlefield. It is summoning sick like any new permanent.
     /// Doubling Season doubles tokens and counters (CR 614.1a).
-    /// Endure's Spirit: an `n`/`n` token (a 0/0 Spirit with `n` +1/+1 counters).
     /// Fabricate's other choice: `n` 1/1 Servo tokens (definition `servo`).
     fn fabricate_servos(&mut self, p: PlayerId, n: u8, servo: usize) {
         let mut made = Vec::new();
@@ -39811,17 +39817,11 @@ impl Game {
         self.last_created = made;
     }
 
+    /// Endure's Spirit (CR 701.63a), and "an X/X white Spirit": an `n`/`n` token, without counters.
     fn endure_token(&mut self, p: PlayerId, n: u8, spirit: usize) {
         self.create_token(p, spirit);
         for id in self.last_created.clone() {
-            // It enters with them (CR 122.6): the counter replacements apply (game/lp_hs.rs).
-            let n = self.enter_plus_counters(id, n as i32);
-            if n <= 0 {
-                continue;
-            }
-            self.obj_mut(id).counters += n;
-            self.counters_placed(p, n);
-            self.counter_put_on(id);
+            self.obj_mut(id).copy_base_pt = Some((n as i32, n as i32));
         }
     }
 
