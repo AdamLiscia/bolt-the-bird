@@ -4912,6 +4912,9 @@ pub struct W4cReplaceExt {
     /// "If you would lose the game, instead exile this creature and your life total becomes equal to
     /// your starting life total." (Exquisite Archangel)
     pub lose_exiles_this_resets_life: bool,
+    /// "If you would copy a spell one or more times, instead copy it that many times plus an
+    /// additional time. You may choose new targets for the additional copy." (Twinning Staff)
+    pub spell_copies_plus_one: bool,
 }
 
 /// What comes with exiling a creature that would die ([`W4cReplaceExt`]).

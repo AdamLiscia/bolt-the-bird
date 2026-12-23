@@ -166,6 +166,7 @@ pub mod gr_pd;
 pub mod gr_pc11;
 pub mod gr_pd12;
 pub mod w4c_replace;
+mod w4c_replace2;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -20935,6 +20936,9 @@ impl Game {
                 kind: StackKind::SpellCopy,
                 ..item.clone()
             };
+            for _ in 0..self.w4r2_twins(p) {
+                self.pending_copies.push(copy.clone()); // Twinning Staff (game/w4c_replace2.rs)
+            }
             self.pending_copies.push(copy.clone());
             self.pending_copies.push(copy);
             self.grpc.finale_copies = true;
@@ -22259,6 +22263,7 @@ impl Game {
             self.open_free_casts();
             return;
         }
+        self.w4r2_twin_copies(); // Twinning Staff (game/w4c_replace2.rs)
         self.put_pending_copies(then);
     }
 
@@ -26548,6 +26553,7 @@ impl Game {
                     targets: vec![Chosen::Player(t as PlayerId)],
                     ..Game::casting(source, p)
                 };
+                self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
                 self.push_item(copy);
             }
             (Decision::ChainCopy { .. }, Action::No) => {}
@@ -30260,6 +30266,7 @@ impl Game {
                             ..snap.clone()
                         };
                         if keep {
+                            self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
                             self.push_item(copy);
                         } else {
                             // Onto the stack with new targets chosen, as other copies (CR 707.10c).
@@ -30404,11 +30411,13 @@ impl Game {
                 });
                 if let Some(spell) = spell {
                     let c = spell.source;
-                    self.push_item(StackItem {
+                    let copy = StackItem {
                         kind: StackKind::SpellCopy,
                         controller: item.controller,
                         ..spell
-                    });
+                    };
+                    self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
+                    self.push_item(copy);
                     self.copied_or_cast_instant_sorcery(item.controller, c);
                     self.items
                         .retain(|i| !(i.kind == StackKind::Spell && i.source == c));
@@ -34484,6 +34493,7 @@ impl Game {
                             ..snap.clone()
                         };
                         self.ward_check(&copy);
+                        self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
                         self.push_item(copy);
                         self.copied_or_cast_instant_sorcery(item.controller, snap.source);
                     }

@@ -181,6 +181,8 @@ pub struct W4cReplaceState {
     surveil_ready: bool,
     stashed: Vec<(PlayerId, Decision)>,
     then: Option<PlayerId>,
+    /// Spell copies this resolution put straight onto the stack (game/w4c_replace2.rs).
+    pub(super) placed_copies: Vec<StackItem>,
 }
 
 impl Game {

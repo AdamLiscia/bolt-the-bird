@@ -116,6 +116,7 @@ impl Game {
                             controller: p,
                             ..snap.clone()
                         };
+                        self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
                         self.push_item(copy);
                         self.copied_or_cast_instant_sorcery(p, snap.source);
                     }

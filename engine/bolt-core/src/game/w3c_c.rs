@@ -157,7 +157,7 @@ pub struct W3cCState {
     /// A resolving copy of a permanent spell about to enter: its kicker and X.
     choices: Option<(ObjId, bool, u8)>,
     /// The objects that are this lane's copies of permanent spells, on the stack.
-    spell_copies: Vec<ObjId>,
+    pub(super) spell_copies: Vec<ObjId>,
 }
 
 /// A spell cast this turn, as [`W3cCast`] sees it.
@@ -766,6 +766,7 @@ impl Game {
                 ..fresh.clone()
             };
             self.ward_check(&copy);
+            self.w4r2_copied(&copy); // Twinning Staff (game/w4c_replace2.rs)
             self.push_item(copy);
             self.copied_or_cast_instant_sorcery(q, spell.source);
         }
@@ -1590,7 +1591,15 @@ impl Game {
                 let Some(spell) = self.w3cc_spell(item, legal, of) else {
                     return;
                 };
-                for _ in 0..n {
+                // Twinning Staff, for copies that are objects of their own (game/w4c_replace2.rs).
+                let own = self.types_of(spell.source).is_permanent()
+                    && !self.def_of(spell.source).zones.cant_be_copied;
+                let more = if own && n > 0 {
+                    self.w4r2_twins(p) as u32
+                } else {
+                    0
+                };
+                for _ in 0..n + more {
                     let source = self.w3cc_spell_copy(p, &spell, rider, gains);
                     self.pending_copies.push(StackItem {
                         kind: StackKind::SpellCopy,
