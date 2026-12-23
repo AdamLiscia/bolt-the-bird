@@ -534,6 +534,33 @@ fn many_tokens_created_at_once_come_with_one_food_and_one_frog() {
     }
 }
 
+/// "For each of those creatures, create a token that's a copy of that creature. Those tokens gain
+/// haste. Exile them at the beginning of the next end step."
+#[test]
+fn hate_mirages_two_copies_come_with_one_food() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        for name in [CHATTERFANG, TOOK] {
+            put(&mut g, 0, name);
+        }
+        let theirs = [
+            put(&mut g, far(n), "Grizzly Bears"),
+            put(&mut g, n - 1, "Savannah Lions"),
+        ];
+        let mirage = hand(&mut g, 0, "Hate Mirage");
+        cast_with(
+            &mut g,
+            mirage,
+            pick(theirs.iter().map(|&x| Target::Object(x)).collect()),
+        );
+        let made = all(&g, &["Grizzly Bears", "Savannah Lions", "Squirrel", "Food"]);
+        assert_eq!((made.len(), count(&g, "Squirrel"), count(&g, "Food")), (5, 2, 1));
+        assert!(made.iter().all(|&x| haste(&g, x)));
+        end_turn(&mut g);
+        assert!(made.iter().all(|&x| g.obj(x).zone != Zone::Battlefield));
+    }
+}
+
 /// Wavesifter investigates twice: two creations, one after the other.
 #[test]
 fn investigating_twice_creates_tokens_twice() {
