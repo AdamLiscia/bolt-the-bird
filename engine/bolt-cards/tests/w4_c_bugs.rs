@@ -3853,3 +3853,40 @@ fn a_granted_cost_can_blight_for_both_modes() {
         }
     }
 }
+
+#[test]
+fn adelines_token_may_attack_a_planeswalker_of_that_player() {
+    // "Whenever you attack, for each opponent, create a 1/1 white Human creature token that's tapped
+    // and attacking that player or a planeswalker they control."
+    supported("Adeline, Resplendent Cathar");
+    for n in [2, 4] {
+        for walker in [false, true] {
+            for at_jace in [false, true] {
+                let mut g = multi(n);
+                let other = n - 1;
+                let jace = jace_of(&mut g, other, walker);
+                let adeline = put(&mut g, 0, "Adeline, Resplendent Cathar");
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                attack_seats(&mut g, &[(bears, attacked(n))]);
+                let mut asked = 0;
+                run(&mut g, |g: &Game| {
+                    asked += 1;
+                    let l = g.legal_actions();
+                    assert_eq!(l, [Action::Pick(jace), Action::ChoosePlayer(other)]);
+                    l[1 - at_jace as usize]
+                });
+                assert_eq!(asked, walker as usize, "only for the player with a planeswalker");
+                let humans = tokens(&g, 0, "Human");
+                let mut at: Vec<usize> = humans.iter().map(|&h| g.defending_player(h)).collect();
+                at.sort_unstable();
+                assert_eq!(at, (1..n).collect::<Vec<usize>>(), "one for each opponent");
+                assert!(humans.iter().all(|&h| g.obj(h).tapped));
+                assert!(alive(&g, adeline));
+                let c = g.combat.as_ref().expect("in combat");
+                let on_jace = c.at_planeswalker.iter().filter(|e| e.1 == jace).count();
+                assert_eq!(on_jace, (walker && at_jace) as usize);
+                assert_eq!(c.at_planeswalker.len(), on_jace);
+            }
+        }
+    }
+}
