@@ -58,8 +58,9 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
-                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
-                on(d, When::Enters, vec![card], vec![Effect::Exile(0), copy]);
+                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
+                let haste = Effect::LaneW4cBugs17(bolt_core::W4cBugs17Effect::CreatedGain(Keywords::HASTE));
+                on(d, When::Enters, vec![card], vec![Effect::Exile(0), copy, haste, Effect::SacrificeCreatedAtEnd]);
                 let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain(1)];
                 on(d, When::CardsLeaveYourGraveyard, vec![], drain);
             },

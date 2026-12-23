@@ -213,7 +213,7 @@ impl Game {
             GrowPcEffect::TokenWithCounters { def, n } => {
                 self.create_token(p, def);
                 for t in self.last_created.clone() {
-                    self.add_counters(t, n as i32);
+                    self.w4b17_counters(t, n as i32, false);
                 }
             }
             GrowPcEffect::LandBecomesElementalPerEnchantment(slot) => {

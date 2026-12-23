@@ -2,18 +2,29 @@
 use super::*;
 use crate::effect::Controller;
 
-/// Token copies one player is creating at once, for "those tokens plus ..." (Chatterfang).
+/// Tokens one player is creating at once, for "those tokens plus ..." (Chatterfang): token copies
+/// here, other tokens in game/w4c_bugs17.rs.
 #[derive(Clone, Debug)]
-struct CopiesMade {
-    p: PlayerId,
+pub(super) struct CopiesMade {
+    pub(super) p: PlayerId,
     /// What applies, as the first of them was created: for each token, for all of them, for all of
     /// them if one is this token (Xorn), and for all of them if one is an artifact.
-    each: Vec<usize>,
-    once: Vec<usize>,
-    once_if_made: Vec<usize>,
-    once_if_artifact: Vec<usize>,
-    /// The tokens: their definitions, and whether they're creatures and artifacts.
-    made: Vec<(usize, bool, bool)>,
+    pub(super) each: Vec<usize>,
+    pub(super) once: Vec<usize>,
+    pub(super) once_if_made: Vec<usize>,
+    pub(super) once_if_artifact: Vec<usize>,
+    /// Academy Manufactor: the Clue, Food and Treasure tokens.
+    pub(super) kinds: Option<[usize; 3]>,
+    /// The tokens, their definitions, and whether they're creatures and artifacts.
+    pub(super) made: Vec<(ObjId, usize, bool, bool)>,
+}
+
+impl CopiesMade {
+    /// Whether anything applies.
+    pub(super) fn any(&self) -> bool {
+        let lists = [&self.each, &self.once, &self.once_if_made, &self.once_if_artifact];
+        self.kinds.is_some() || lists.iter().any(|l| !l.is_empty())
+    }
 }
 
 /// Lane bugs12's state on [`Game`].
@@ -66,38 +77,48 @@ impl Game {
     pub(super) fn w4b12_queued_done(&mut self) {
         self.w4b12.archived_now = None;
     }
+    /// What applies to the tokens `p` creates now; `new` is one of them already there.
+    pub(super) fn w4b12_batch(&self, p: PlayerId, new: Option<ObjId>) -> CopiesMade {
+        let sources: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| Some(x) != new && !self.lost_abilities(x))
+            .collect();
+        let of = |f: fn(&CardDef) -> Option<usize>| {
+            let given = sources.iter().filter_map(|&x| f(self.def_of(x)));
+            given.collect::<Vec<usize>>()
+        };
+        let kinds = |x: &ObjId| self.def_of(*x).clue_food_treasure;
+        CopiesMade {
+            p,
+            each: of(|d| d.tokens_plus_each),
+            once: of(|d| d.tokens_plus_one),
+            once_if_made: of(|d| d.treasures_plus_one),
+            once_if_artifact: of(|d| d.artifact_tokens_plus_one),
+            kinds: sources.iter().find_map(kinds),
+            made: Vec::new(),
+        }
+    }
+
     /// `zone_triggers`' hook: `id`, just put onto the battlefield from `Hand`, is noted if it's a token
     /// copy that was created. (`create_token` sees to other tokens' extras.)
     pub(super) fn w4b12_copy_made(&mut self, id: ObjId) {
         let o = self.obj(id);
-        let created = o.copy_token && o.zone == Zone::Battlefield;
+        let created = self.is_token(id) && o.zone == Zone::Battlefield;
         if !created || self.token_replacing || self.lpjn.not_created {
             return;
         }
         let (p, def, types) = (o.controller, o.def, self.types_of(id));
         let i = self.w4b12.copies.iter().position(|c| c.p == p);
         let i = i.unwrap_or_else(|| {
-            let sources: Vec<ObjId> = self
-                .permanents(p)
-                .filter(|&x| x != id && !self.lost_abilities(x))
-                .collect();
-            let of = |f: fn(&CardDef) -> Option<usize>| {
-                sources.iter().filter_map(|&x| f(self.def_of(x))).collect()
-            };
-            let batch = CopiesMade {
-                p,
-                each: of(|d| d.tokens_plus_each),
-                once: of(|d| d.tokens_plus_one),
-                once_if_made: of(|d| d.treasures_plus_one),
-                once_if_artifact: of(|d| d.artifact_tokens_plus_one),
-                made: Vec::new(),
-            };
+            let batch = self.w4b12_batch(p, Some(id));
             self.w4b12.copies.push(batch);
             self.w4b12.copies.len() - 1
         });
-        self.w4b12.copies[i]
-            .made
-            .push((def, types.creature, types.artifact));
+        let batch = &mut self.w4b12.copies[i];
+        batch.made.push((id, def, types.creature, types.artifact));
+        if batch.any() {
+            self.w4b17_mark(id); // what the effect says about it (game/w4c_bugs17.rs)
+        }
     }
 
     /// `continue_resolving`'s hook, before each effect: the noted copies' extras, unless the next
@@ -109,43 +130,31 @@ impl Game {
         }
     }
 
-    /// "Those tokens plus ...": creates the extras of the noted token copies.
+    /// "Those tokens plus ...": creates the extras of the noted token copies, and passes on to all the
+    /// extras what the effect said about the tokens (game/w4c_bugs17.rs).
     pub(super) fn w4b12_copies_extras(&mut self) {
         for c in std::mem::take(&mut self.w4b12.copies) {
-            let p = c.p;
-            if self.has_left(p) {
-                continue;
-            }
-            // As many as the tokens, which a doubler already multiplied. One for creature tokens only
-            // (Ojer Taq) multiplies a creature that comes with a noncreature.
-            for &t in &c.each {
-                let creature = self.defs[t].types.creature;
-                let more = self.creature_token_tripling(p, creature);
-                let n = c.made.iter().map(|m| if m.1 { 1 } else { more }).sum();
-                self.w4b12_extra_tokens(p, t, n);
-            }
-            let same = |t: &&usize| c.made.iter().any(|m| m.0 == **t);
-            let artifact = c.made.iter().any(|m| m.2);
-            let once = c.once.iter().chain(c.once_if_made.iter().filter(same));
-            for &t in once.chain(c.once_if_artifact.iter().filter(|_| artifact)) {
-                let creature = self.defs[t].types.creature;
-                let n = self.token_doubling(p) * self.creature_token_tripling(p, creature);
-                self.w4b12_extra_tokens(p, t, n);
+            if !self.has_left(c.p) {
+                self.w4b17_extras(&c, false);
             }
         }
+        self.w4b17_mirror();
     }
 
-    fn w4b12_extra_tokens(&mut self, p: PlayerId, def: usize, n: i32) {
+    pub(super) fn w4b12_extra_tokens(&mut self, p: PlayerId, def: usize, n: i32) -> Vec<ObjId> {
+        let mut made = Vec::new();
         self.token_replacing = true;
         for _ in 0..n {
             if self.is_over() {
                 break; // a loop cap ended the game
             }
             let id = self.add_card(p, def, Zone::Battlefield);
+            made.push(id);
             self.obj_mut(id).since_turn = self.turn;
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         self.token_replacing = false;
+        made
     }
     /// CR 303.4c-d: whether the Aura `aura` may enchant `t` as far as "you control" or "an opponent
     /// controls" goes.

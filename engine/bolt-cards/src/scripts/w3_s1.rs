@@ -710,9 +710,10 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
                 d.statics.last_mut().expect("just added").power = 1;
-                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
+                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
                 let yours = Filter { controller: Controller::You, other: true, ..ARTIFACT };
-                activated(d, "{5}", false, vec![yours], vec![copy]);
+                let haste = Effect::LaneW4cBugs17(bolt_core::W4cBugs17Effect::CreatedGain(Keywords::HASTE));
+                activated(d, "{5}", false, vec![yours], vec![copy, haste, Effect::SacrificeCreatedAtEnd]);
             },
         ),
         "Venus, Torn Between Worlds" => s(

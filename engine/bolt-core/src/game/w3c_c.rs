@@ -853,10 +853,10 @@ impl Game {
             self.obj_mut(id).tapped = true;
         }
         if t.counters > 0 {
-            self.enter_add_counters(id, t.counters as i32);
+            self.w4b17_counters(id, t.counters as i32, true);
         }
         if t.then_counters > 0 {
-            self.add_counters(id, t.then_counters as i32);
+            self.w4b17_counters(id, t.then_counters as i32, false);
         }
         match t.haste {
             W3cHaste::No => {}

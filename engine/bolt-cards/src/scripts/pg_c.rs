@@ -973,8 +973,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.red_spell_discount = 1;
                 static_on(d, Scope::YourCreatures, false, Keywords::HASTE);
-                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
-                activated(d, "{4}{R}{R}", true, vec![YOUR_CREATURE], vec![copy]);
+                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
+                activated(d, "{4}{R}{R}", true, vec![YOUR_CREATURE], vec![copy, Effect::SacrificeCreatedAtEnd]);
             },
         ),
         "Cultivator Colossus" => s(
@@ -2774,8 +2774,9 @@ pub fn script(name: &str) -> Option<Script> {
             &["{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."],
             |d, _| {
                 // The haste lasts the turn; the token is sacrificed at that turn's end step.
+                let haste = Effect::LaneW4cBugs17(bolt_core::W4cBugs17Effect::CreatedWithUntilEndOfTurn(Keywords::HASTE));
                 let target = Filter { nonlegendary: true, ..YOUR_CREATURE };
-                let effects = vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }, Effect::GrantCreated(Keywords::HASTE), Effect::SacrificeCreatedAtEnd];
+                let effects = vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }, haste, Effect::SacrificeCreatedAtEnd];
                 activated(d, "", true, vec![target], effects);
             },
         ),
