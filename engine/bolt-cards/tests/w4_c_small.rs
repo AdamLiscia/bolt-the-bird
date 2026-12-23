@@ -13,8 +13,9 @@ use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::W4cSmallAsk as Ask;
 use bolt_core::{
-    Ability, Action, CardDef, CommanderOptions, Decision, Effect, Event, Game, Keywords, LpPbWhy, ManaCost,
-    ObjId, Pending, SecretChoice, Step, Target, Trigger, W4cSmallEffect, When, Zone,
+    Ability, Action, CardDef, CommanderOptions, Decision, Effect, Event, Filter, Game, Keywords, LpPbWhy,
+    ManaCost, ObjId, Pending, SecretChoice, Step, Target, Trigger, W3cHEffect, W3cHFrom, W3cHKinds,
+    W4cSmallEffect, When, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -579,10 +580,10 @@ fn eternal_skylord_gives_only_your_zombie_tokens_flying() {
         .find(|&c| g.has_subtype(c, "Army"))
         .expect("an Army");
     assert_eq!(o(&g, army).counters, 2);
-    assert!(g.keywords(army).contains(Keywords::FLYING));
-    assert!(!g.keywords(skylord).contains(Keywords::FLYING)); // a Zombie, no token
+    assert!(g.keywords(army).has(Keywords::FLYING));
+    assert!(!g.keywords(skylord).has(Keywords::FLYING)); // a Zombie, no token
     g.objects[army.0 as usize].controller = 2;
-    assert!(!g.keywords(army).contains(Keywords::FLYING));
+    assert!(!g.keywords(army).has(Keywords::FLYING));
 }
 
 #[test]
@@ -646,7 +647,7 @@ fn doomsday_confluence_chooses_x_modes_as_it_is_cast() {
     assert_eq!(hands(&g), vec![1, 0, 0, 0]);
     let dalek = tokens(&g, 0, "Dalek");
     assert_eq!(dalek.len(), 1);
-    assert!(g.types_of(dalek[0]).artifact && g.keywords(dalek[0]).contains(Keywords::MENACE));
+    assert!(g.types_of(dalek[0]).artifact && g.keywords(dalek[0]).has(Keywords::MENACE));
 }
 
 #[test]
@@ -698,7 +699,7 @@ fn the_elder_dragon_war_starts_on_its_last_chapter() {
     let dragon = tokens(&g, 0, "Dragon");
     assert_eq!(dragon.len(), 1);
     assert_eq!((g.power(dragon[0]), g.toughness(dragon[0])), (4, 4));
-    assert!(g.keywords(dragon[0]).contains(Keywords::FLYING));
+    assert!(g.keywords(dragon[0]).has(Keywords::FLYING));
     assert_eq!(g.obj(saga).zone, Zone::Graveyard);
     assert_eq!(g.obj(bear).zone, Zone::Battlefield); // chapter I was skipped
     assert_eq!(life(&g), vec![40; 4]);
@@ -722,6 +723,60 @@ fn chapters_skipped_by_reading_ahead_never_trigger() {
         assert_eq!(life(&g)[1] == 38, n == 1, "chapter I");
         assert_eq!(discards > 0, n == 2, "chapter II");
         assert_eq!(tokens(&g, 0, "Dragon").len(), usize::from(n == 3), "chapter III");
+    }
+}
+
+/// Comprehensive Rules, November 6, 2026:
+/// - 702.155a: "Read ahead is a keyword found on some Saga cards. "Read ahead" means "Chapter abilities
+///   of this Saga can't trigger the turn it entered the battlefield unless it has exactly the number of
+///   lore counters on it specified in the chapter symbol of that ability." See rule 715, "Saga Cards.""
+/// - 702.155b: "Each Saga with read ahead has the intrinsic abilities "As this Saga enters, choose a
+///   number between one and this Saga's final chapter number" and "This Saga enters with the chosen
+///   number of lore counters on it." See rule 715.3b."
+/// - 702.155c: "Multiple instances of read ahead on the same object are redundant."
+#[test]
+fn read_ahead_covers_the_whole_turn_the_saga_entered() {
+    // (Barbara Wright too: a second instance; the Saga entered this turn; "Chapter II" triggers)
+    for (barbara, this_turn, second) in [(false, true, false), (true, true, false), (false, false, true)] {
+        let mut g = game_n(4);
+        if barbara {
+            let id = put(&mut g, 0, "Barbara Wright");
+            plus(&mut g, id, 5); // she survives chapter I
+        }
+        hand(&mut g, 0, "Grizzly Bears"); // to discard, for chapter II
+        let saga = read_ahead(&mut g, "The Elder Dragon War", 1);
+        settle(&mut g);
+        assert_eq!(life(&g), vec![40, 38, 38, 38]);
+        if !this_turn {
+            g.objects[saga.0 as usize].entered_turn = 1;
+        }
+        // Two lore counters at once: from one to three.
+        let any = Filter {
+            players: false,
+            creatures: false,
+            planeswalkers: false,
+            any_permanent: true,
+            ..Filter::ANY
+        };
+        let two = Effect::LaneW3cH(W3cHEffect::Put {
+            on: W3cHFrom::Slot(0),
+            kind: W3cHKinds::One(14),
+            n: 2,
+        });
+        let ability = Ability::new(vec![any], vec![two]);
+        let def = made_up(&mut g, CardDef::spell("Test Lore", "{W}", false, ability));
+        let spell = g.add_card(0, def, Zone::Hand);
+        act(&mut g, Action::Cast(spell));
+        act(&mut g, Action::Target(obj(saga)));
+        let mut discards = 0;
+        run(&mut g, |g| {
+            discards += usize::from(matches!(g.decision, Some(Decision::DiscardUpToDraw { .. })));
+            no_or_first(g)
+        });
+        assert_eq!(o(&g, saga).zone, Zone::Graveyard); // finished
+        assert_eq!(tokens(&g, 0, "Dragon").len(), 1, "chapter III");
+        assert_eq!(discards > 0, second, "chapter II");
+        assert_eq!(life(&g), vec![40, 38, 38, 38], "chapter I only once");
     }
 }
 
@@ -1278,7 +1333,7 @@ fn a_made_up_rampager_grows_by_the_sacrificed_power_and_amasses_its_own() {
         let rampager = g.add_card(0, def, Zone::Battlefield);
         g.objects[rampager.0 as usize].since_turn = 0;
         let big = put(&mut g, 0, "Colossal Dreadmaw");
-        attack(&mut g, &[(rampager, 2)], |g| {
+        attack(&mut g, &[(rampager, 2)], |_g| {
             if sacrifice {
                 Action::Pick(big)
             } else {

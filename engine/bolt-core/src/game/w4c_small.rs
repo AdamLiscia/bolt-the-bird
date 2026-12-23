@@ -9,7 +9,7 @@
 //!   chosen as the spell is cast, one `Mode` at a time, kept in `StackItem::division` as how often
 //!   each mode was chosen (the spell has no targets), so a copy has them too (CR 707.10).
 //! - Read ahead (CR 702.155): the Saga's controller chooses the chapter it starts on, before
-//!   anyone can act. Chapters below it don't trigger.
+//!   anyone can act. The turn it entered, a chapter triggers only with exactly its number of counters.
 //! - Amass by the instants and sorceries in a graveyard (The Mouth of Sauron), by the source's last
 //!   known power (Rhovanion Rampager), or more if the spell was cast from a graveyard (Tidings of War).
 //! - +1/+1 counters for the sacrificed creature's power (Rhovanion Rampager).
@@ -604,15 +604,10 @@ impl Game {
     // ---------------------------------------------------------------- read ahead
 
     /// `id`, a Saga that just entered, has read ahead (its own, or from a permanent its controller
-    /// has): its first lore counters wait for the choice (CR 702.155a, 715.3a). With one chapter
+    /// has): its first lore counters wait for the choice (CR 702.155b, 715.3b). With one chapter
     /// there is nothing to choose.
     pub(super) fn w4cs_reads_ahead(&mut self, id: ObjId) -> bool {
-        let p = self.obj(id).controller;
-        let has = self.def_of(id).lp_pb.w4c_small.read_ahead
-            || self.permanents(p).any(|x| {
-                x != id && self.def_of(x).lp_pb.w4c_small.your_sagas_read_ahead && !self.lost_abilities(x)
-            });
-        if !has || self.final_chapter(id) < 2 {
+        if !self.w4cs_has_read_ahead(id) || self.final_chapter(id) < 2 {
             return false;
         }
         let zcc = self.obj(id).zcc;
@@ -638,13 +633,35 @@ impl Game {
         false
     }
 
-    /// The Saga gets `n` lore counters at once: only chapter `n` triggers (CR 702.155b).
+    /// Read ahead, the Saga's own or from a permanent its controller has. Having it twice changes
+    /// nothing (CR 702.155c).
+    fn w4cs_has_read_ahead(&self, id: ObjId) -> bool {
+        self.def_of(id).lp_pb.w4c_small.read_ahead
+            || self.permanents(self.obj(id).controller).any(|x| {
+                x != id && self.def_of(x).lp_pb.w4c_small.your_sagas_read_ahead && !self.lost_abilities(x)
+            })
+    }
+
+    /// `n` lore counters are put at once on `id`: if it's a Saga with read ahead that entered this
+    /// turn, puts them (true); chapters it passes don't trigger (CR 702.155a).
+    pub(super) fn w4cs_put_lore(&mut self, id: ObjId, n: i32) -> bool {
+        let covered =
+            self.is_saga(id) && self.obj(id).entered_turn == self.turn && self.w4cs_has_read_ahead(id);
+        if covered {
+            self.w4cs_start_on_chapter(id, n.clamp(0, u8::MAX as i32) as u8);
+        }
+        covered
+    }
+
+    /// The Saga, on the turn it entered, gets `n` lore counters at once: only the chapter with exactly
+    /// as many as it has then triggers, if there is one (CR 702.155a).
     fn w4cs_start_on_chapter(&mut self, id: ObjId, n: u8) {
-        self.obj_mut(id).lore = n;
+        let lore = self.obj(id).lore.saturating_add(n);
+        self.obj_mut(id).lore = lore;
         let p = self.obj(id).controller;
         self.counters_placed(p, n as i32);
         let chapters: Vec<usize> = (0..self.def_of(id).triggers.len())
-            .filter(|&i| self.def_of(id).triggers[i].when == When::Chapter(n))
+            .filter(|&i| self.def_of(id).triggers[i].when == When::Chapter(lore))
             .collect();
         for i in chapters {
             self.triggered.push(StackItem {
