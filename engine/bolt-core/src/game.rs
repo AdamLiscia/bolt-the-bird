@@ -2567,11 +2567,18 @@ pub enum Decision {
     /// Lane group: `Mode(i)` chooses creature type `options[i]`, `No` one that no card there has.
     W4cGroupType { options: Vec<String> },
     /// Lane group: `Discard` a card, or `No`. All discard together, once everyone has chosen: the
-    /// other players know that this seat will discard, not what.
-    W4cGroupDiscard,
+    /// other players know that this seat will discard, not what. (`No` only if they `may`.)
+    W4cGroupDiscard { may: bool },
     /// Lane group: a card name: `Pick(c)` names what `c`, a card this seat owns, is called; `No` names
-    /// a card they don't own.
-    W4cGroupName,
+    /// a card they don't own. With `creature`, a creature card's name, and `c` may also be anyone's
+    /// card this seat can see.
+    W4cGroupName { creature: bool },
+    /// Lane group: `Pick` a creature card of type `kind` from hand to put onto the battlefield, or `No`.
+    W4cGroupFromHand { kind: &'static str },
+    /// Lane group: `ChoosePlayer` one of `from`, who then faces a villainous choice.
+    W4cGroupPlayer { from: Vec<PlayerId> },
+    /// Lane group: a villainous choice: `Mode(0)` this seat loses `life` life, `Mode(1)` what `or` says.
+    W4cGroupVillain { life: i32, or: w4c_group::W4cGroupOr },
     /// Lane group: is `player` a friend, `Mode(0)`, or a foe, `Mode(1)`? Asked of the controller.
     W4cGroupFriendOrFoe { player: PlayerId },
     /// Lane group: `Yes` or `No` to what `why` says this seat may do.
@@ -24557,8 +24564,11 @@ impl Game {
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
             d @ (Decision::W4cGroupPick { .. }
             | Decision::W4cGroupType { .. }
-            | Decision::W4cGroupDiscard
-            | Decision::W4cGroupName
+            | Decision::W4cGroupDiscard { .. }
+            | Decision::W4cGroupName { .. }
+            | Decision::W4cGroupFromHand { .. }
+            | Decision::W4cGroupPlayer { .. }
+            | Decision::W4cGroupVillain { .. }
             | Decision::W4cGroupFriendOrFoe { .. }
             | Decision::W4cGroupMay { .. }
             | Decision::W4cGroupOpponent) => self.w4cg_legal(p, d), // game/w4c_group.rs
@@ -27860,8 +27870,11 @@ impl Game {
             (
                 d @ (Decision::W4cGroupPick { .. }
                 | Decision::W4cGroupType { .. }
-                | Decision::W4cGroupDiscard
-                | Decision::W4cGroupName
+                | Decision::W4cGroupDiscard { .. }
+                | Decision::W4cGroupName { .. }
+                | Decision::W4cGroupFromHand { .. }
+                | Decision::W4cGroupPlayer { .. }
+                | Decision::W4cGroupVillain { .. }
                 | Decision::W4cGroupFriendOrFoe { .. }
                 | Decision::W4cGroupMay { .. }),
                 a,

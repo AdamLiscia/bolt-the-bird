@@ -16,7 +16,11 @@
 //! Accepted limits:
 //! - Two permanents with "leaves" triggers that leave together may not see each other leave: they
 //!   move one after another (lane mass has the exact version, game/w4c_mass.rs).
-//! - A card name that isn't one of the namer's own cards is `No`: it could never match.
+//! - A copy of Volcanic Offering whose last legal target goes with a player who leaves while its targets
+//!   are chosen is removed from the stack; it could have kept the original's.
+//!
+//! Conundrum Sphinx: a name that isn't one of the namer's own cards is `No`. It could never match, so
+//! every outcome can be reached.
 //!
 //! Every hook outside this file reads [`W4cGroupState::on`], set once a card with
 //! `LpPbExt::w4c_group` exists, or a [`Filter::w4c_group`] or effect that only this lane's cards have.
@@ -46,6 +50,8 @@ pub enum W4cGroupFrom {
     AnyCreature,
     /// A card in their graveyard.
     TheirGraveyard,
+    /// A creature they own, whoever controls it.
+    TheyOwn,
 }
 
 /// What happens to everything chosen, together.
@@ -58,6 +64,26 @@ pub enum W4cGroupThen {
     CopyToken,
     /// Exiled with the source (`Game::exiled_with`).
     ExileWithSource,
+    /// Shuffled into its owner's library.
+    ShuffleIn,
+}
+
+/// Who faces a villainous choice ([`W4cGroupEffect::Villain`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupFaces {
+    /// An opponent of yours with the most life among your opponents, your choice if several have.
+    MostLife,
+    /// The owner of the object in this slot.
+    OwnerOf(u8),
+}
+
+/// The second half of a villainous choice, after "they lose N life, or".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupOr {
+    /// You create a token that's a copy of the card just exiled (lane C's `W3cObjs::Found`).
+    YouCopyThatCard,
+    /// They shuffle another creature they own into their library.
+    TheyShuffleACreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +102,7 @@ pub enum W4cGroupWhy {
     Destroy,
     CopyToken,
     Exile,
+    ShuffleIn,
     /// Tap it, to take a creature this player controls (Nihiloor).
     TapAgainst(PlayerId),
 }
@@ -163,6 +190,34 @@ pub enum W4cGroupEffect {
     DestroyFirst(u8),
     /// Each creature card you own exiled with the source returns to the battlefield.
     ReturnExiledCreatures,
+    /// The player in this slot "discards two cards unless they discard a land card".
+    DiscardTwoUnlessLand(u8),
+    /// "You and defending player each [...] discard a card. Put two +1/+1 counters on [the source] if
+    /// you discarded the card with the greatest mana value among those cards or tied for greatest."
+    DiscardForCounters,
+    /// "Choose a creature card name, then goad all creatures with a name chosen for [the source]."
+    NameAndGoad,
+    /// Returns every card of this type from your graveyard to your hand.
+    ReturnType(&'static str),
+    /// You may put a creature card of this type from your hand onto the battlefield.
+    PutFromHand(&'static str),
+    /// "If you control `n` or more [`subtype`], you win the game."
+    WinWith {
+        subtype: &'static str,
+        n: usize,
+    },
+    /// Its owner shuffles the object in this slot into their library.
+    ShuffleIn(u8),
+    /// "[`who`] faces a villainous choice — They lose `life` life, or [`or`]." Either may be chosen,
+    /// even one that does nothing (CR 701.55).
+    Villain {
+        who: W4cGroupFaces,
+        life: i32,
+        or: W4cGroupOr,
+    },
+    /// Each target's controller may exile it. Then you search for up to as many land cards, tapped
+    /// onto the battlefield, as targets are still there.
+    MayExileThenLands,
     /// Goes on with the run (the engine's own).
     Continue,
 }
@@ -175,7 +230,7 @@ struct Run {
     left: Vec<PlayerId>,
     /// Everyone who was to answer the first question.
     seats: Vec<PlayerId>,
-    /// The discards are done (`MaySearch`).
+    /// The discards are done (`MaySearch`), or it's known who faces the choice (`Villain`).
     searching: bool,
     /// Who said yes and searches now.
     searcher: Option<PlayerId>,
@@ -187,6 +242,10 @@ struct Run {
     names: Vec<(PlayerId, Option<String>)>,
     /// What was chosen, by or for whom, with its zone-change count.
     picks: Vec<(PlayerId, ObjId, u32)>,
+    /// The legal targets (`MayExileThenLands`).
+    targets: Vec<ObjId>,
+    /// Who faced the villainous choice, and which half they chose.
+    faced: Option<(PlayerId, u8)>,
 }
 
 /// Lane group's state on [`Game`].
@@ -194,14 +253,17 @@ struct Run {
 pub struct W4cGroupState {
     pub on: bool,
     run: Option<Box<Run>>,
+    /// The names chosen for a permanent (it, its zone-change count, the name): Day of the Moon.
+    named: Vec<(ObjId, u32, String)>,
 }
 
 impl W4cGroupState {
-    /// What has been chosen openly so far in the resolving effect, and by or for which seat.
+    /// What has been chosen openly so far in the resolving effect, and by or for which seat. Cards
+    /// chosen in a hand aren't.
     pub fn choices(&self) -> Vec<(PlayerId, ObjId)> {
         self.run
             .as_ref()
-            .filter(|r| !matches!(r.task, W4cGroupEffect::MaySearch { .. }))
+            .filter(|r| !r.task.picks_in_hand())
             .map_or(Vec::new(), |r| r.picks.iter().map(|e| (e.0, e.1)).collect())
     }
 
@@ -209,13 +271,25 @@ impl W4cGroupState {
     pub fn discarding(&self) -> Vec<PlayerId> {
         self.run
             .as_ref()
-            .filter(|r| matches!(r.task, W4cGroupEffect::MaySearch { .. }))
+            .filter(|r| r.task.picks_in_hand())
             .map_or(Vec::new(), |r| r.said.clone())
     }
 
     /// The card names chosen so far (`None`: a card the namer doesn't own).
     pub fn names(&self) -> Vec<(PlayerId, Option<String>)> {
         self.run.as_ref().map_or(Vec::new(), |r| r.names.clone())
+    }
+}
+
+impl W4cGroupEffect {
+    fn picks_in_hand(self) -> bool {
+        matches!(
+            self,
+            W4cGroupEffect::MaySearch { .. }
+                | W4cGroupEffect::DiscardTwoUnlessLand(_)
+                | W4cGroupEffect::DiscardForCounters
+                | W4cGroupEffect::PutFromHand(_)
+        )
     }
 }
 
@@ -226,6 +300,7 @@ impl W4cGroupThen {
             W4cGroupThen::Destroy => W4cGroupWhy::Destroy,
             W4cGroupThen::CopyToken => W4cGroupWhy::CopyToken,
             W4cGroupThen::ExileWithSource => W4cGroupWhy::Exile,
+            W4cGroupThen::ShuffleIn => W4cGroupWhy::ShuffleIn,
         }
     }
 }
@@ -425,6 +500,45 @@ impl Game {
                 return self.w4cg_leave(all, W4cGroupThen::Destroy);
             }
             W4cGroupEffect::ReturnExiledCreatures => return self.w4cg_return_exiled(item),
+            W4cGroupEffect::NameAndGoad | W4cGroupEffect::PutFromHand(_) => vec![you],
+            W4cGroupEffect::DiscardTwoUnlessLand(n) => self.players_for(item, legal, Who::TargetPlayer(n)),
+            W4cGroupEffect::DiscardForCounters => {
+                let them = self.damaged_player(item);
+                self.apnap().filter(|&q| q == you || q == them).collect()
+            }
+            W4cGroupEffect::Villain { who, .. } => match who {
+                W4cGroupFaces::MostLife => Vec::new(), // chosen first
+                W4cGroupFaces::OwnerOf(n) => {
+                    let c = Game::slot_object(item, legal, n);
+                    c.map(|c| self.obj(c).owner).into_iter().collect()
+                }
+            },
+            W4cGroupEffect::MayExileThenLands => self.apnap().collect(),
+            W4cGroupEffect::ReturnType(kind) => {
+                for c in self.players[you].graveyard.clone() {
+                    if self.has_subtype(c, kind) {
+                        self.move_to(c, Zone::Hand);
+                    }
+                }
+                return;
+            }
+            W4cGroupEffect::WinWith { subtype, n } => {
+                if self
+                    .permanents(you)
+                    .filter(|&x| self.has_subtype(x, subtype))
+                    .count()
+                    >= n
+                {
+                    self.win_game(you);
+                }
+                return;
+            }
+            W4cGroupEffect::ShuffleIn(n) => {
+                if let Some(c) = Game::slot_object(item, legal, n) {
+                    self.w4cg_shuffle_in(vec![c]);
+                }
+                return;
+            }
         };
         self.w4cg_step(
             item,
@@ -432,12 +546,23 @@ impl Game {
                 task: e,
                 left: seats.clone(),
                 seats,
-                searching: matches!(e, W4cGroupEffect::MaySearch { discard: false, .. }),
+                searching: matches!(
+                    e,
+                    W4cGroupEffect::MaySearch { discard: false, .. }
+                        | W4cGroupEffect::Villain {
+                            who: W4cGroupFaces::OwnerOf(_),
+                            ..
+                        }
+                ),
                 searcher: None,
                 kind: None,
                 said: Vec::new(),
                 names: Vec::new(),
                 picks: Vec::new(),
+                targets: (0..item.targets.len())
+                    .filter_map(|n| Game::slot_object(item, legal, n as u8))
+                    .collect(),
+                faced: None,
             }),
         );
     }
@@ -491,7 +616,7 @@ impl Game {
                         r.left.remove(0); // nothing to reveal, whatever they name
                         continue;
                     }
-                    return self.w4cg_ask(r, q, Decision::W4cGroupName);
+                    return self.w4cg_ask(r, q, Decision::W4cGroupName { creature: false });
                 }
                 self.w4cg_reveal_tops(&r);
             }
@@ -536,6 +661,126 @@ impl Game {
                 }
                 self.w4cg_tapped(item, &r, trigger);
             }
+            W4cGroupEffect::DiscardTwoUnlessLand(_) => {
+                while let Some(&q) = r.left.first() {
+                    let land = r.picks.first().is_some_and(|e| self.def_of(e.1).types.land);
+                    let hand = self.players[q].hand.iter().copied();
+                    let rest: Vec<ObjId> = hand.filter(|c| !r.picks.iter().any(|e| e.1 == *c)).collect();
+                    if land || r.picks.len() >= 2 || rest.is_empty() {
+                        break;
+                    }
+                    if let &[c] = rest.as_slice() {
+                        r.picks.push((q, c, self.obj(c).zcc));
+                        continue;
+                    }
+                    return self.w4cg_ask(r, q, Decision::W4cGroupDiscard { may: false });
+                }
+                for &(_, c, _) in &r.picks {
+                    self.move_to(c, Zone::Graveyard);
+                }
+            }
+            W4cGroupEffect::DiscardForCounters => {
+                while let Some(&q) = r.left.first() {
+                    if let &[c] = self.players[q].hand.as_slice() {
+                        r.picks.push((q, c, self.obj(c).zcc));
+                    } else if !self.players[q].hand.is_empty() {
+                        return self.w4cg_ask(r, q, Decision::W4cGroupDiscard { may: false });
+                    }
+                    r.left.remove(0);
+                }
+                let of = |mine: bool| {
+                    let v = r.picks.iter().filter(|e| !mine || e.0 == you);
+                    v.map(|e| self.w4cg_mana_value(e.1)).max()
+                };
+                let greatest = of(true).is_some() && of(true) == of(false);
+                for &(_, c, _) in &r.picks {
+                    self.move_to(c, Zone::Graveyard);
+                }
+                if greatest && self.w4cg_source_here(item).is_some() {
+                    self.add_counters(item.source, 2);
+                }
+            }
+            W4cGroupEffect::NameAndGoad => {
+                if let Some(&q) = r.left.first() {
+                    return self.w4cg_ask(r, q, Decision::W4cGroupName { creature: true });
+                }
+                self.w4cg_goad_named(item, &r);
+            }
+            W4cGroupEffect::PutFromHand(kind) => {
+                if let Some(&q) = r.left.first() {
+                    if !self.w4cg_from_hand(q, kind).is_empty() {
+                        return self.w4cg_ask(r, q, Decision::W4cGroupFromHand { kind });
+                    }
+                }
+                for &(_, c, _) in &r.picks {
+                    self.move_to(c, Zone::Battlefield);
+                }
+            }
+            W4cGroupEffect::Villain { life, or, .. } => {
+                if !r.searching {
+                    let most = self.opponents(you).map(|q| self.players[q].life).max();
+                    let from: Vec<PlayerId> = self
+                        .opponents(you)
+                        .filter(|&q| Some(self.players[q].life) == most)
+                        .collect();
+                    if from.len() > 1 {
+                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from });
+                    }
+                    r.left = from;
+                    r.searching = true;
+                }
+                if let Some(&q) = r.left.first() {
+                    return self.w4cg_ask(r, q, Decision::W4cGroupVillain { life, or });
+                }
+                match (r.faced, or) {
+                    (None, _) => {} // they left
+                    (Some((q, _)), _) if self.has_left(q) => {}
+                    (Some((q, 0)), _) => self.lose_life(q, life),
+                    (Some(_), W4cGroupOr::YouCopyThatCard) => {
+                        let copy = crate::effect::W3cTokens::of(crate::effect::W3cObjs::Found).effect();
+                        if let Some(s) = self.resolving.as_mut() {
+                            s.remaining.push_front(copy);
+                        }
+                    }
+                    (Some((q, _)), W4cGroupOr::TheyShuffleACreature) => {
+                        self.w4cg_queue(vec![W4cGroupEffect::Pick(W4cGroupPick {
+                            who: W4cGroupWho::Seats(1 << q),
+                            from: W4cGroupFrom::TheyOwn,
+                            may: false,
+                            then: W4cGroupThen::ShuffleIn,
+                        })]);
+                    }
+                }
+            }
+            W4cGroupEffect::MayExileThenLands => {
+                while let Some(&q) = r.left.first() {
+                    let from: Vec<ObjId> = r
+                        .targets
+                        .iter()
+                        .copied()
+                        .filter(|&c| self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == q)
+                        .filter(|&c| !r.picks.iter().any(|e| e.1 == c))
+                        .collect();
+                    if from.is_empty() {
+                        r.left.remove(0);
+                        continue;
+                    }
+                    let (may, why) = (true, W4cGroupWhy::Exile);
+                    return self.w4cg_ask(r, q, Decision::W4cGroupPick { from, may, why });
+                }
+                for &(_, c, _) in &r.picks {
+                    self.move_to(c, Zone::Exile);
+                }
+                let there = item.targets.iter().filter(|t| match **t {
+                    Chosen::Object(c, zcc) => self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc,
+                    Chosen::Player(_) => false,
+                });
+                let left = there.count() as u8;
+                if left > 0 {
+                    let (what, to) = (SearchFor::Land, SearchTo::Battlefield { tapped: true });
+                    self.ask(you, Decision::Search { what, to, left }); // the last question
+                }
+            }
             _ => {}
         }
     }
@@ -554,6 +799,11 @@ impl Game {
                 all.filter(|&c| self.types_of(c).creature).collect()
             }
             W4cGroupFrom::TheirGraveyard => self.players[q].graveyard.clone(),
+            W4cGroupFrom::TheyOwn => {
+                let all = self.battlefield.iter().copied();
+                all.filter(|&c| self.obj(c).owner == q && self.types_of(c).creature)
+                    .collect()
+            }
         }
     }
 
@@ -591,11 +841,58 @@ impl Game {
         }
     }
 
+    /// Each of these permanents' owners shuffles them into their library.
+    fn w4cg_shuffle_in(&mut self, all: Vec<ObjId>) {
+        let mut owners: Vec<PlayerId> = Vec::new();
+        for c in all {
+            if self.obj(c).zone == Zone::Battlefield {
+                let owner = self.obj(c).owner;
+                self.move_to(c, Zone::Library);
+                if !owners.contains(&owner) {
+                    owners.push(owner);
+                }
+            }
+        }
+        for q in owners {
+            self.shuffle_library(q);
+        }
+    }
+
+    /// The creature cards of type `kind` in `p`'s hand.
+    fn w4cg_from_hand(&self, p: PlayerId, kind: &str) -> Vec<ObjId> {
+        let hand = self.players[p].hand.iter().copied();
+        hand.filter(|&c| self.def_of(c).types.creature && self.has_subtype(c, kind))
+            .collect()
+    }
+
+    /// Day of the Moon: the name just chosen is added to those chosen for the source before.
+    fn w4cg_goad_named(&mut self, item: &StackItem, r: &Run) {
+        let you = item.controller;
+        let key = (item.source, item.source_zcc.unwrap_or(self.obj(item.source).zcc));
+        for name in r.names.iter().filter_map(|e| e.1.clone()) {
+            self.w4cgroup.named.push((key.0, key.1, name));
+        }
+        let names = &self.w4cgroup.named;
+        let all: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&c| self.types_of(c).creature && !self.obj(c).face_down)
+            .filter(|&c| names.iter().any(|e| (e.0, e.1) == key && e.2 == self.name_of(c)))
+            .collect();
+        let until = self.next_turn_of(you);
+        for c in all {
+            let zcc = self.obj(c).zcc;
+            self.goaded.push((c, zcc, until, you));
+        }
+    }
+
     /// Everyone has picked: the results, together.
     fn w4cg_picked(&mut self, item: &StackItem, r: &Run, then: W4cGroupThen) {
         let cards: Vec<ObjId> = r.picks.iter().map(|e| e.1).collect();
         match then {
             W4cGroupThen::ToHand | W4cGroupThen::Destroy => self.w4cg_leave(cards, then),
+            W4cGroupThen::ShuffleIn => self.w4cg_shuffle_in(cards),
             W4cGroupThen::CopyToken => {
                 let mut made = Vec::new();
                 for &(q, c, _) in &r.picks {
@@ -666,7 +963,7 @@ impl Game {
                     r.left.remove(0);
                     continue;
                 }
-                return self.w4cg_ask(r, q, Decision::W4cGroupDiscard);
+                return self.w4cg_ask(r, q, Decision::W4cGroupDiscard { may: true });
             }
             for (_, c, _) in std::mem::take(&mut r.picks) {
                 self.move_to(c, Zone::Graveyard);
@@ -691,16 +988,41 @@ impl Game {
 
     /// The cards `p` could sensibly name: one for each name among the cards they own, wherever those
     /// are, in alphabetical order. (Not the names left in the library, nor its order: that would tell
-    /// them what's there.)
-    fn w4cg_nameable(&self, p: PlayerId) -> Vec<ObjId> {
+    /// them what's there.) With `creature`, creature cards' names only, and those of everyone's cards
+    /// that `p` can see: what the name is for may be anyone's.
+    fn w4cg_nameable(&self, p: PlayerId, creature: bool) -> Vec<ObjId> {
         let mut v: std::collections::BTreeMap<&str, ObjId> = std::collections::BTreeMap::new();
         for (i, o) in self.objects.iter().enumerate() {
             let id = ObjId(i as u32);
-            if o.owner == p && !self.is_token(id) && o.zone != Zone::Gone {
-                v.entry(self.defs[o.def].name.as_str()).or_insert(id);
+            let card = !self.is_token(id) || creature && o.copy_token && o.zone == Zone::Battlefield;
+            if !card || matches!(o.zone, Zone::Gone | Zone::Left) {
+                continue;
+            }
+            let seen = !matches!(o.zone, Zone::Library | Zone::Hand)
+                && !o.face_down
+                && !self.face_down_exiled.contains(&(id, o.zcc));
+            let up = o.zone == Zone::Battlefield && !o.face_down;
+            let is_creature = if up {
+                self.def_of(id).types.creature
+            } else {
+                self.defs[o.def].types.creature
+            };
+            if o.owner == p && !creature || creature && is_creature && (o.owner == p || seen) {
+                v.entry(self.w4cg_name(id)).or_insert(id);
             }
         }
         v.into_values().collect()
+    }
+
+    /// The name `Decision::W4cGroupName` means by `id`: its card's, or what it's called now if it's a
+    /// face-up permanent.
+    fn w4cg_name(&self, id: ObjId) -> &str {
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield && !o.face_down {
+            self.name_of(id)
+        } else {
+            self.defs[o.def].name.as_str()
+        }
     }
 
     fn w4cg_reveal_tops(&mut self, r: &Run) {
@@ -824,14 +1146,23 @@ impl Game {
                 let v = (0..options.len() as u8).map(Action::Mode);
                 v.chain([Action::No]).collect()
             }
-            Decision::W4cGroupDiscard => {
-                let v = self.players[p].hand.iter().copied().map(Action::Discard);
+            Decision::W4cGroupDiscard { may } => {
+                let run = self.w4cgroup.run.as_ref();
+                let taken = |c: &ObjId| run.is_some_and(|r| r.picks.iter().any(|e| e.1 == *c));
+                let hand = self.players[p].hand.iter().copied();
+                let v = hand.filter(|c| !taken(c)).map(Action::Discard);
+                v.chain(may.then_some(Action::No)).collect()
+            }
+            Decision::W4cGroupName { creature } => {
+                let v = self.w4cg_nameable(p, *creature).into_iter().map(Action::Pick);
                 v.chain([Action::No]).collect()
             }
-            Decision::W4cGroupName => {
-                let v = self.w4cg_nameable(p).into_iter().map(Action::Pick);
+            Decision::W4cGroupFromHand { kind } => {
+                let v = self.w4cg_from_hand(p, kind).into_iter().map(Action::Pick);
                 v.chain([Action::No]).collect()
             }
+            Decision::W4cGroupPlayer { from } => from.iter().copied().map(Action::ChoosePlayer).collect(),
+            Decision::W4cGroupVillain { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::W4cGroupFriendOrFoe { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::W4cGroupMay { .. } => vec![Action::Yes, Action::No],
             Decision::W4cGroupOpponent => self.opponents(p).map(Action::ChoosePlayer).collect(),
@@ -846,33 +1177,47 @@ impl Game {
             _ => None,
         };
         let name = match (&d, a) {
-            (Decision::W4cGroupName, Action::Pick(c)) => Some(self.defs[self.obj(c).def].name.clone()),
+            (Decision::W4cGroupName { .. }, Action::Pick(c)) => Some(self.w4cg_name(c).to_string()),
             _ => None,
         };
         let Some(r) = self.w4cgroup.run.as_mut() else {
             return;
         };
+        if let (Decision::W4cGroupPlayer { .. }, Action::ChoosePlayer(q)) = (&d, a) {
+            (r.left, r.searching) = (vec![q], true);
+            return;
+        }
         let Some(&q) = r.left.first() else { return };
         match (d, a) {
             (Decision::W4cGroupType { options }, Action::Mode(i)) => {
                 r.kind = options.get(i as usize).map(|t| (q, t.clone()));
                 return; // the same seat's cards are next
             }
-            (Decision::W4cGroupPick { .. }, Action::Pick(_)) if r.task == W4cGroupEffect::TypeToHand => {
+            (Decision::W4cGroupPick { .. }, Action::Pick(_))
+                if matches!(
+                    r.task,
+                    W4cGroupEffect::TypeToHand | W4cGroupEffect::MayExileThenLands
+                ) =>
+            {
                 r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc)));
                 return; // any number: again
             }
+            (Decision::W4cGroupFromHand { .. }, _) => r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc))),
+            (Decision::W4cGroupVillain { .. }, Action::Mode(m)) => r.faced = Some((q, m)),
             (Decision::W4cGroupPick { .. }, _) => {
                 r.kind = None;
                 r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc)));
             }
-            (Decision::W4cGroupDiscard, _) => {
+            (Decision::W4cGroupDiscard { .. }, _) => {
                 if let Some((c, zcc)) = picked {
                     r.picks.push((q, c, zcc));
                     r.said.push(q);
                 }
+                if matches!(r.task, W4cGroupEffect::DiscardTwoUnlessLand(_)) {
+                    return; // the same player's second card, if there is one
+                }
             }
-            (Decision::W4cGroupName, _) => r.names.push((q, name)),
+            (Decision::W4cGroupName { .. }, _) => r.names.push((q, name)),
             (Decision::W4cGroupFriendOrFoe { .. }, Action::Mode(0)) => r.said.push(q),
             (Decision::W4cGroupMay { why }, Action::Yes) => match why {
                 W4cGroupMay::Search => r.searcher = Some(q),
@@ -944,8 +1289,11 @@ impl Game {
             Some(
                 Decision::W4cGroupPick { .. }
                     | Decision::W4cGroupType { .. }
-                    | Decision::W4cGroupDiscard
-                    | Decision::W4cGroupName
+                    | Decision::W4cGroupDiscard { .. }
+                    | Decision::W4cGroupName { .. }
+                    | Decision::W4cGroupFromHand { .. }
+                    | Decision::W4cGroupPlayer { .. }
+                    | Decision::W4cGroupVillain { .. }
                     | Decision::W4cGroupFriendOrFoe { .. }
                     | Decision::W4cGroupMay { .. }
             )
@@ -968,7 +1316,7 @@ impl Game {
             self.choosing = None;
             self.decision = None;
             self.cast_snapshot = None;
-            return self.give_priority(then);
+            return self.w4cg_next_copy(then);
         }
         if self.pending.player().is_some_and(|q| self.has_left(q)) {
             self.w4cg_next_chooser(); // another opponent chooses
@@ -992,6 +1340,17 @@ impl Game {
         if let Some(c) = card.filter(|&c| self.obj(c).zone == Zone::Stack) {
             self.move_to(c, Zone::Hand);
         }
-        self.give_priority(then);
+        self.w4cg_next_copy(then);
+    }
+
+    /// Priority to `then`, after the copies still waiting to be put onto the stack.
+    fn w4cg_next_copy(&mut self, then: PlayerId) {
+        let gone: Vec<PlayerId> = (0..self.n_players()).filter(|&q| self.has_left(q)).collect();
+        self.pending_copies.retain(|i| !gone.contains(&i.controller));
+        if self.pending_copies.is_empty() {
+            self.give_priority(then);
+        } else {
+            self.put_pending_copies(then);
+        }
     }
 }

@@ -592,7 +592,7 @@ fn borderland_explorer_discards_together_then_only_discarders_search() {
     act(&mut g, Action::Discard(c0));
     // The next seat knows that seat 0 discards, not what: it isn't in the question or in public.
     assert_eq!((who(&g), g.w4cgroup.discarding()), (1, vec![0]));
-    assert_eq!(g.decision, Some(Decision::W4cGroupDiscard));
+    assert_eq!(g.decision, Some(Decision::W4cGroupDiscard { may: true }));
     assert!(g.w4cgroup.choices().is_empty());
     assert_eq!(zone(&g, c0), Zone::Hand);
     act(&mut g, Action::No);
@@ -671,7 +671,7 @@ fn conundrum_sphinx_each_player_names_then_reveals() {
     let c3 = top(&mut g, 3, "Murder");
     let mut order = vec![];
     attack(&mut g, &[(sphinx, 2)], |g| {
-        assert_eq!(g.decision, Some(Decision::W4cGroupName));
+        assert_eq!(g.decision, Some(Decision::W4cGroupName { creature: false }));
         order.push(who(g));
         // The names on offer are in alphabetical order, whatever the library's order is.
         let names: Vec<&str> = g
@@ -1132,4 +1132,356 @@ fn volcanic_offering_goes_with_its_caster_while_an_opponent_chooses() {
     g.concede(0);
     assert!(matches!(g.pending, Pending::Priority(1..=3)), "{:?}", g.pending);
     assert_eq!((zone(&g, l1), zone(&g, c)), (Zone::Battlefield, Zone::Left));
+}
+
+// ---- players and sources that leave ----
+
+#[test]
+fn nihiloor_gains_nothing_if_it_left_before_a_trigger_resolves() {
+    for reflexive in [false, true] {
+        let mut g = multi(4);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        untap_basics(&mut g);
+        let nihiloor = hand(&mut g, 0, "Nihiloor");
+        act(&mut g, Action::Cast(nihiloor));
+        if reflexive {
+            // "When you do" waits on the stack with its target.
+            until(&mut g, asked);
+            act(&mut g, Action::Pick(angel));
+            until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+            act(&mut g, Action::Target(obj(bears)));
+        } else {
+            until(&mut g, |g| {
+                zone(g, nihiloor) == Zone::Battlefield && !g.items.is_empty()
+            });
+        }
+        assert_eq!(g.pending, Pending::Priority(0));
+        zap(&mut g, "Murder", nihiloor, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(angel)) {
+                Action::Pick(angel)
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(zone(&g, nihiloor), Zone::Graveyard);
+        assert!(o(&g, angel).tapped, "tapped all the same");
+        assert_eq!(controller(&g, bears), 1);
+    }
+}
+
+#[test]
+fn conundrum_sphinx_goes_on_without_a_player_who_leaves_while_naming() {
+    let mut g = multi(4);
+    let sphinx = put(&mut g, 0, "Conundrum Sphinx");
+    let c0 = top(&mut g, 0, "Murder");
+    let c2 = top(&mut g, 2, "Serra Angel");
+    until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(sphinx, 2));
+    act(&mut g, Action::FinishAttacks);
+    until(&mut g, asked);
+    assert_eq!(who(&g), 0);
+    act(&mut g, Action::Pick(c0));
+    assert_eq!(who(&g), 1);
+    g.concede(1);
+    assert_eq!(
+        (who(&g), g.w4cgroup.names()),
+        (2, vec![(0, Some("Murder".to_string()))])
+    );
+    act(&mut g, Action::Pick(c2));
+    act(&mut g, Action::No);
+    assert_eq!((zone(&g, c0), zone(&g, c2)), (Zone::Hand, Zone::Hand));
+}
+
+#[test]
+fn zndrsplts_judgment_goes_on_without_players_who_leave() {
+    let mut g = multi(4);
+    for q in 1..4 {
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Llanowar Elves");
+    }
+    let mine = put(&mut g, 0, "Serra Angel");
+    cast_until_asked(&mut g, "Zndrsplt's Judgment");
+    let about = |g: &Game| match g.decision {
+        Some(Decision::W4cGroupFriendOrFoe { player }) => player,
+        _ => panic!("{:?}", g.decision),
+    };
+    act(&mut g, Action::Mode(0));
+    assert_eq!(about(&g), 1);
+    g.concede(1); // the one the caster was asked about
+    assert_eq!((who(&g), about(&g)), (0, 2));
+    act(&mut g, Action::Mode(1));
+    act(&mut g, Action::Mode(1));
+    assert_eq!(who(&g), 2);
+    assert_eq!(tokens(&g, 0, "Serra Angel").len(), 1);
+    g.concede(2); // a foe choosing
+    assert_eq!(who(&g), 3);
+    let elves = named(&g, 3, "Llanowar Elves")[0];
+    act(&mut g, Action::Pick(elves));
+    run(&mut g, first);
+    assert_eq!((zone(&g, elves), zone(&g, mine)), (Zone::Hand, Zone::Battlefield));
+}
+
+#[test]
+fn horus_heresy_iii_goes_on_without_a_player_who_leaves() {
+    let mut g = multi(4);
+    let x = put(&mut g, 1, "Grizzly Bears");
+    let (y1, y2) = (put(&mut g, 2, "Grizzly Bears"), put(&mut g, 2, "Serra Angel"));
+    let z = put(&mut g, 3, "Grizzly Bears");
+    cast(&mut g, "The Horus Heresy", first);
+    until(&mut g, |g| g.turn == 11 && asked(g));
+    assert_eq!(who(&g), 0);
+    act(&mut g, Action::Pick(x));
+    assert_eq!(who(&g), 1);
+    g.concede(1); // and the creature seat 0 chose goes with its owner
+    assert_eq!(who(&g), 2);
+    assert!(g.w4cgroup.choices().is_empty() && !can(&g, Action::Pick(x)));
+    act(&mut g, Action::Pick(z));
+    act(&mut g, Action::Pick(y2));
+    run(&mut g, first);
+    assert_eq!((zone(&g, x), zone(&g, y1)), (Zone::Left, Zone::Battlefield));
+    assert_eq!((zone(&g, y2), zone(&g, z)), (Zone::Graveyard, Zone::Graveyard));
+}
+
+// ---- Volcanic Offering, copied ----
+
+/// What the engine does with a copy: every target is chosen anew, "an opponent's choice" by an
+/// opponent the copy's controller names. No ruling says who chooses: Scryfall's three for Volcanic
+/// Offering (2014-11-07) don't mention copies. "You choose the opponents for Volcanic Offering as you
+/// cast the spell"; "the chosen opponent for each effect may choose the same target ... that you did";
+/// "you may choose the same opponent for each of the effects, or ... different opponents".
+#[test]
+fn volcanic_offering_copied_by_another_player() {
+    let mut g = multi(4);
+    let lands: Vec<ObjId> = (0..4).map(|q| put(&mut g, q, "Wasteland")).collect();
+    let bodies: Vec<ObjId> = (0..4).map(|q| put(&mut g, q, "Serra Angel")).collect();
+    let c = hand(&mut g, 0, "Volcanic Offering");
+    let twincast = hand(&mut g, 1, "Twincast");
+    act(&mut g, Action::Cast(c));
+    for v in [&lands, &bodies] {
+        act(&mut g, Action::Target(obj(v[1])));
+        act(&mut g, Action::ChoosePlayer(2));
+        act(&mut g, Action::Target(obj(v[2])));
+    }
+    until(&mut g, |g| g.pending == Pending::Priority(1));
+    act(&mut g, Action::Cast(twincast));
+    if g.pending == Pending::ChooseTarget(1) {
+        act(&mut g, Action::Target(obj(c)));
+    }
+    until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    for v in [&lands, &bodies] {
+        assert_eq!(g.pending, Pending::ChooseTarget(1));
+        assert_eq!(
+            object_targets(&g),
+            vec![v[0], v[2], v[3]],
+            "none of the copy's controller's"
+        );
+        act(&mut g, Action::Target(obj(v[0])));
+        assert_eq!(
+            (g.decision.clone(), who(&g)),
+            (Some(Decision::W4cGroupOpponent), 1)
+        );
+        act(&mut g, Action::ChoosePlayer(0));
+        assert_eq!(g.pending, Pending::ChooseTarget(0));
+        act(&mut g, Action::Target(obj(v[3])));
+    }
+    run(&mut g, first);
+    for x in lands.into_iter().chain(bodies) {
+        assert_eq!(zone(&g, x), Zone::Graveyard);
+    }
+}
+
+// ---- precon cards ----
+
+#[test]
+fn compulsive_research_one_land_or_two_cards() {
+    for land_first in [true, false] {
+        let mut g = multi(4);
+        let island = hand(&mut g, 2, "Island");
+        for _ in 0..3 {
+            top(&mut g, 2, "Murder");
+        }
+        let c = hand(&mut g, 0, "Compulsive Research");
+        cast_with(&mut g, c, |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                return Action::Target(Target::Player(2));
+            }
+            assert_eq!(who(g), 2);
+            assert_eq!(g.decision, Some(Decision::W4cGroupDiscard { may: false }));
+            assert!(!can(g, Action::No));
+            let l = g.legal_actions();
+            let is_land = |a: &Action| *a == Action::Discard(island);
+            *l.iter().find(|a| is_land(a) == land_first).unwrap()
+        });
+        assert_eq!(hands(&g)[2], if land_first { 3 } else { 2 });
+        assert_eq!(zone(&g, island) == Zone::Graveyard, land_first);
+    }
+}
+
+#[test]
+fn cait_both_discard_together_and_the_greatest_mana_value_counts() {
+    for wins in [true, false] {
+        let mut g = multi(4);
+        let cait = put(&mut g, 0, "Cait, Cage Brawler");
+        let (mine, theirs) = if wins {
+            ("Serra Angel", "Murder")
+        } else {
+            ("Murder", "Serra Angel")
+        };
+        let (a, b) = (hand(&mut g, 0, mine), hand(&mut g, 2, theirs));
+        attack(&mut g, &[(cait, 2)], |g| match who(g) {
+            0 => Action::Discard(a),
+            2 => {
+                assert_eq!(zone(g, a), Zone::Hand, "not discarded yet");
+                assert!(g.w4cgroup.choices().is_empty());
+                assert_eq!(g.w4cgroup.discarding(), vec![0]);
+                Action::Discard(b)
+            }
+            q => panic!("seat {q} isn't attacked"),
+        });
+        assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+        assert_eq!(hands(&g), vec![1, 0, 1, 0]);
+        assert_eq!(o(&g, cait).counters, if wins { 2 } else { 0 });
+        assert!(g.keywords(cait).has(Keywords::INDESTRUCTIBLE));
+        turn_of(&mut g, 4, 1);
+        assert!(!g.keywords(cait).has(Keywords::INDESTRUCTIBLE));
+    }
+}
+
+#[test]
+fn day_of_the_moon_goads_every_creature_with_a_name_chosen_so_far() {
+    let mut g = multi(4);
+    let (b1, b2) = (put(&mut g, 1, "Grizzly Bears"), put(&mut g, 2, "Grizzly Bears"));
+    let angel = put(&mut g, 3, "Serra Angel");
+    hand(&mut g, 3, "Ornithopter");
+    let name = |g: &Game, n: &str| {
+        let l = g.legal_actions();
+        l.into_iter()
+            .find(|a| matches!(a, Action::Pick(x) if g.name_of(*x) == n))
+    };
+    cast_until_asked(&mut g, "Day of the Moon");
+    assert_eq!(g.decision, Some(Decision::W4cGroupName { creature: true }));
+    assert!(
+        name(&g, "Ornithopter").is_none(),
+        "in seat 3's hand: not for seat 0 to know"
+    );
+    assert!(name(&g, "Plains").is_none() && can(&g, Action::No));
+    let bears = name(&g, "Grizzly Bears").unwrap();
+    act(&mut g, bears);
+    run(&mut g, first);
+    assert_eq!([b1, b2, angel].map(|x| g.is_goaded(x)), [true, true, false]);
+    until(&mut g, |g| g.turn == 7 && asked(g));
+    assert!(!g.is_goaded(b1), "until your next turn");
+    let a = name(&g, "Serra Angel").unwrap();
+    act(&mut g, a);
+    run(&mut g, first);
+    assert!([b1, b2, angel].iter().all(|&x| g.is_goaded(x)));
+}
+
+#[test]
+fn gallifrey_stands_returns_doctors_and_wins_with_thirteen() {
+    let mut g = multi(4);
+    let doctor = graveyard(&mut g, 0, "The Sixth Doctor");
+    let murder = graveyard(&mut g, 0, "Murder");
+    let theirs = graveyard(&mut g, 1, "The Fifth Doctor");
+    cast(&mut g, "Gallifrey Stands", first);
+    assert_eq!(
+        (zone(&g, doctor), zone(&g, murder)),
+        (Zone::Hand, Zone::Graveyard)
+    );
+    assert_eq!(zone(&g, theirs), Zone::Graveyard);
+    for _ in 0..12 {
+        put(&mut g, 0, "Changeling Outcast"); // every creature type
+    }
+    let mut h = g.clone();
+    until(&mut g, |g| g.turn == 7 && asked(g));
+    assert_eq!(g.legal_actions(), vec![Action::Pick(doctor), Action::No]);
+    act(&mut g, Action::No);
+    run(&mut g, first);
+    assert!(!g.is_over(), "twelve");
+    until(&mut h, |g| g.turn == 7 && asked(g));
+    act(&mut h, Action::Pick(doctor));
+    assert!(h.is_over());
+    assert_eq!(h.result, Some(bolt_core::Outcome::Winner(0)));
+}
+
+#[test]
+fn the_master_an_opponent_with_the_most_life_faces_the_choice() {
+    for half in [0, 1] {
+        let mut g = multi(4);
+        put(&mut g, 0, "The Master, Gallifrey's End");
+        let memnite = put(&mut g, 0, "Memnite");
+        g.players[2].life = 50;
+        g.players[3].life = 50;
+        zap(&mut g, "Murder", memnite, |g| {
+            match g.decision.as_ref().unwrap() {
+                Decision::W4cGroupPlayer { from } => {
+                    assert_eq!((who(g), from), (0, &vec![2, 3]));
+                    Action::ChoosePlayer(3)
+                }
+                Decision::W4cGroupVillain { life, .. } => {
+                    assert_eq!((who(g), *life), (3, 4));
+                    Action::Mode(half)
+                }
+                _ => yes_or_first(g),
+            }
+        });
+        assert_eq!(zone(&g, memnite), Zone::Exile);
+        assert_eq!(life(&g), vec![40, 40, 50, if half == 0 { 46 } else { 50 }]);
+        assert_eq!(tokens(&g, 0, "Memnite").len(), half as usize);
+    }
+}
+
+#[test]
+fn this_is_how_it_ends_the_owner_faces_the_choice() {
+    for half in [0, 1] {
+        let mut g = multi(4);
+        let stolen = put(&mut g, 2, "Serra Angel");
+        g.objects[stolen.0 as usize].controller = 1;
+        put(&mut g, 1, "Grizzly Bears");
+        let here = put(&mut g, 2, "Grizzly Bears");
+        let away = put(&mut g, 2, "Llanowar Elves");
+        g.objects[away.0 as usize].controller = 3;
+        zap(&mut g, "This Is How It Ends", stolen, |g| {
+            assert_eq!(who(g), 2);
+            assert_eq!(zone(g, stolen), Zone::Library);
+            if matches!(g.decision, Some(Decision::W4cGroupVillain { .. })) {
+                return Action::Mode(half);
+            }
+            assert_eq!(g.legal_actions(), vec![Action::Pick(here), Action::Pick(away)]);
+            Action::Pick(away)
+        });
+        assert_eq!(life(&g)[2], if half == 0 { 35 } else { 40 });
+        assert_eq!(zone(&g, away) == Zone::Library, half == 1);
+        assert_eq!(zone(&g, here), Zone::Battlefield);
+    }
+}
+
+#[test]
+fn disorienting_choice_a_land_for_each_one_that_stays() {
+    let mut g = multi(4);
+    let (r1, r2) = (put(&mut g, 1, "Sol Ring"), put(&mut g, 2, "Sol Ring"));
+    let land = top(&mut g, 0, "Wasteland");
+    let c = hand(&mut g, 0, "Disorienting Choice");
+    untap_basics(&mut g);
+    act(&mut g, Action::Cast(c));
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    until(&mut g, asked);
+    assert_eq!(
+        (who(&g), g.legal_actions()),
+        (1, vec![Action::Pick(r1), Action::No])
+    );
+    act(&mut g, Action::Pick(r1));
+    assert_eq!((who(&g), zone(&g, r1)), (2, Zone::Battlefield), "together");
+    act(&mut g, Action::No);
+    assert_eq!((zone(&g, r1), zone(&g, r2)), (Zone::Exile, Zone::Battlefield));
+    assert_eq!(who(&g), 0);
+    act(&mut g, Action::Pick(land));
+    run(&mut g, |g| panic!("one land for one permanent: {:?}", g.decision));
+    assert_eq!(zone(&g, land), Zone::Battlefield);
+    assert!(o(&g, land).tapped);
 }

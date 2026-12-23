@@ -2,10 +2,11 @@
 //! game/w4c_group.rs). Card text: assets/CMD_oracle*.json. Tests: tests/w4_c_group.rs.
 
 use super::*;
+use bolt_core::effect::{W3cCEffect, W3cObjs, W3cWhen, W3cWhich};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
 use bolt_core::game::w4c_group::{
-    W4cGroupEffect as Op, W4cGroupFrom as From, W4cGroupPick, W4cGroupSlot as Slot, W4cGroupThen as Then,
-    W4cGroupWhen, W4cGroupWho as Each,
+    W4cGroupEffect as Op, W4cGroupFaces, W4cGroupFrom as From, W4cGroupOr, W4cGroupPick,
+    W4cGroupSlot as Slot, W4cGroupThen as Then, W4cGroupWhen, W4cGroupWho as Each,
 };
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
@@ -228,6 +229,94 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, targets, effects);
             },
         ),
+        // Precon cards.
+        "Compulsive Research" => s(
+            &["Target player draws three cards. Then that player discards two cards unless they discard a land card."],
+            |d, _| {
+                lane(d);
+                let draw = Effect::Draw { who: Who::TargetPlayer(0), n: 3 };
+                spell(d, vec![Filter::PLAYER], vec![draw, g(Op::DiscardTwoUnlessLand(0))]);
+            },
+        ),
+        "Cait, Cage Brawler" => s(
+            &[
+                "During your turn, Cait has indestructible.",
+                "Whenever Cait attacks, you and defending player each draw a card, then discard a card. Put two +1/+1 counters on Cait if you discarded the card with the greatest mana value among those cards or tied for greatest.",
+            ],
+            |d, _| {
+                lane(d);
+                static_on(d, Scope::This, true, Keywords::INDESTRUCTIBLE);
+                let effects = vec![
+                    Effect::Draw { who: Who::You, n: 1 },
+                    Effect::Draw { who: Who::DefendingPlayer, n: 1 },
+                    g(Op::DiscardForCounters),
+                ];
+                on(d, When::Attacks, vec![], effects);
+            },
+        ),
+        "Day of the Moon" => s(
+            &["I, II, III — Choose a creature card name, then goad all creatures with a name chosen for this enchantment."],
+            |d, _| {
+                lane(d);
+                for n in [1, 2, 3] {
+                    chapter(d, n, Ability::new(vec![], vec![g(Op::NameAndGoad)]));
+                }
+            },
+        ),
+        "Gallifrey Stands" => s(
+            &[
+                "When Gallifrey Stands enters, return all Doctor cards from your graveyard to your hand.",
+                "At the beginning of your upkeep, you may put a Doctor creature card from your hand onto the battlefield. Then if you control thirteen or more Doctors, you win the game.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Enters, vec![], vec![g(Op::ReturnType("Doctor"))]);
+                let win = g(Op::WinWith { subtype: "Doctor", n: 13 });
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![g(Op::PutFromHand("Doctor")), win]);
+            },
+        ),
+        "The Master, Gallifrey's End" => s(
+            &[
+                "Make Them Pay — Whenever a nontoken artifact creature you control dies, you may exile it. If you do, choose an opponent with the most life among your opponents. That player faces a villainous choice — They lose 4 life, or you create a token that's a copy of that card.",
+            ],
+            |d, _| {
+                lane(d);
+                let which = W3cWhich { nontoken: true, artifact: true, yours: Some(true), ..W3cWhich::CREATURE };
+                let exile = Effect::LaneW3cC(W3cCEffect::Exile { what: W3cObjs::Extra, stop: true });
+                let (who, or) = (W4cGroupFaces::MostLife, W4cGroupOr::YouCopyThatCard);
+                let face = g(Op::Villain { who, life: 4, or });
+                may(d, When::W3cC(W3cWhen::Dies(which)), vec![], vec![exile, face]);
+            },
+        ),
+        "This Is How It Ends" => s(
+            &[
+                "Target creature's owner shuffles it into their library, then faces a villainous choice — They lose 5 life, or they shuffle another creature they own into their library.",
+            ],
+            |d, _| {
+                lane(d);
+                let (who, or) = (W4cGroupFaces::OwnerOf(0), W4cGroupOr::TheyShuffleACreature);
+                spell(d, vec![CREATURE], vec![g(Op::ShuffleIn(0)), g(Op::Villain { who, life: 5, or })]);
+            },
+        ),
+        "Disorienting Choice" => s(
+            &[
+                "For each opponent, choose up to one target artifact or enchantment that player controls. For each permanent chosen this way, its controller may exile it. Then if one or more of the chosen permanents are still on the battlefield, you search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                lane(d);
+                let theirs = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    artifacts: true,
+                    enchantments: true,
+                    controller: Controller::Opponent,
+                    ..Filter::ANY
+                };
+                let slots = per_player(theirs, bolt_core::LpPdSlot::EachUpTo);
+                d.spell = Some(up_to(slots, vec![g(Op::MayExileThenLands)]));
+            },
+        ),
         _ => None,
     }
 }
@@ -246,4 +335,11 @@ pub const W4_C_GROUP_SCRIPTED: &[&str] = &[
     "S.S. Botany Bay",
     "Nihiloor",
     "Volcanic Offering",
+    "Compulsive Research",
+    "Cait, Cage Brawler",
+    "Day of the Moon",
+    "Gallifrey Stands",
+    "The Master, Gallifrey's End",
+    "This Is How It Ends",
+    "Disorienting Choice",
 ];
