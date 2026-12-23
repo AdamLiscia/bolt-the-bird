@@ -286,3 +286,366 @@ fn abandoned_sarcophagus_leaves_channel_cards_alone() {
     murder(&mut g, ent);
     assert_eq!(zone(&g, ent), Zone::Exile, "it wasn't cycled");
 }
+
+// ----- Cycling triggers -----
+
+/// Activates `card`'s cycling ability (its only one from hand).
+fn cycle(g: &mut Game, card: ObjId) {
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::Activate(x, _) if x == card))
+        .expect("cycling");
+    act(g, a);
+    assert_ne!(zone(g, card), Zone::Hand, "discarded as the cost");
+}
+
+/// Passes to seat `q`, with nothing on the stack.
+fn priority_to(g: &mut Game, q: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::Priority(q) {
+        guard += 1;
+        assert!(guard < 10 && matches!(g.pending, Pending::Priority(_)));
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Says yes to everything, at `target`.
+fn yes_at(target: Target) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Yes, Action::Target(target)]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Says no to everything, at `target`.
+fn no_at(target: Target) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Target(target), Action::No]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn token_count(g: &Game, p: usize) -> usize {
+    g.permanents(p).filter(|&x| g.is_token(x)).count()
+}
+
+#[test]
+fn every_lane_card_is_supported() {
+    for name in [
+        "Astral Drift",
+        "Lightning Rift",
+        "Valiant Rescuer",
+        "Savai Thundermane",
+        "Yidaro, Wandering Monster",
+        "Herald of the Forgotten",
+        "Zenith Flare",
+    ] {
+        supported(name);
+    }
+}
+
+#[test]
+fn astral_drift_cycled_flickers_a_creature_before_the_draw() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let drift = hand(&mut g, 0, "Astral Drift");
+    let held = g.players[0].hand.len();
+    cycle(&mut g, drift);
+    // The trigger resolves first, above the cycling ability (CR 702.29c).
+    let mut drawn_when_asked = None;
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Yes) {
+            drawn_when_asked = Some(g.players[0].hand.len());
+        }
+        yes_at(at(bears))(g)
+    });
+    assert_eq!(drawn_when_asked, Some(held - 1), "not drawn yet");
+    assert_eq!(g.players[0].hand.len(), held);
+    assert_eq!(zone(&g, bears), Zone::Exile);
+    advance(&mut g, |g| {
+        g.step == Step::End && zone(g, bears) == Zone::Battlefield
+    });
+    assert_eq!((g.turn, g.obj(bears).controller), (3, 2), "its owner's again");
+}
+
+#[test]
+fn astral_drift_on_the_battlefield_sees_your_other_cards_only() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Astral Drift");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    // You may decline.
+    let card = hand(&mut g, 0, "Tranquil Thicket");
+    cycle(&mut g, card);
+    run(&mut g, no_at(at(bears)));
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    // Another player's cycling isn't yours.
+    let theirs = hand(&mut g, 1, "Tranquil Thicket");
+    priority_to(&mut g, 1);
+    cycle(&mut g, theirs);
+    assert!(g.triggered.is_empty() && g.items.len() == 1);
+    run(&mut g, yes_at(at(bears)));
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    // Typecycling is cycling (CR 702.29e).
+    let ent = hand(&mut g, 0, "Generous Ent");
+    cycle(&mut g, ent);
+    run(&mut g, yes_at(at(bears)));
+    assert_eq!(zone(&g, bears), Zone::Exile);
+}
+
+#[test]
+fn lightning_rift_sees_any_player_cycle_and_its_controller_pays() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Lightning Rift");
+    let theirs = hand(&mut g, 2, "Tranquil Thicket");
+    priority_to(&mut g, 2);
+    cycle(&mut g, theirs);
+    let (lands, before) = (tapped_lands(&g, 0), life(&g));
+    run(&mut g, yes_at(Target::Player(3)));
+    assert_eq!(tapped_lands(&g, 0), lands + 1);
+    let mut want = before.clone();
+    want[3] -= 2;
+    assert_eq!(life(&g), want);
+    // Yours too; unpaid, nothing happens.
+    let mine = hand(&mut g, 0, "Tranquil Thicket");
+    cycle(&mut g, mine);
+    let lands = tapped_lands(&g, 0);
+    run(&mut g, no_at(Target::Player(3)));
+    assert_eq!((life(&g), tapped_lands(&g, 0)), (want.clone(), lands));
+    // Channel isn't cycling.
+    let sphere = hand(&mut g, 0, "Mnemonic Sphere");
+    cycle(&mut g, sphere);
+    assert!(g.triggered.is_empty() && g.items.len() == 1);
+    run(&mut g, yes_at(Target::Player(3)));
+    assert_eq!(life(&g), want);
+}
+
+#[test]
+fn valiant_rescuer_makes_one_soldier_each_turn() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Valiant Rescuer");
+    let theirs = hand(&mut g, 1, "Tranquil Thicket");
+    priority_to(&mut g, 1);
+    cycle(&mut g, theirs);
+    settle(&mut g);
+    assert_eq!(token_count(&g, 0), 0, "another player's cycling");
+    for want in [1, 1] {
+        let card = hand(&mut g, 0, "Tranquil Thicket");
+        cycle(&mut g, card);
+        settle(&mut g);
+        assert_eq!(token_count(&g, 0), want, "only the first time");
+    }
+    // Each turn, another player's included.
+    turn_of(&mut g, 4, 1);
+    let card = hand(&mut g, 0, "Valiant Rescuer");
+    priority_to(&mut g, 0);
+    cycle(&mut g, card);
+    settle(&mut g);
+    assert_eq!(token_count(&g, 0), 2);
+    let made = g.permanents(0).find(|&x| g.is_token(x)).unwrap();
+    assert_eq!(pt(&g, made), (1, 1));
+    assert!(g.has_subtype(made, "Human") && g.has_subtype(made, "Soldier"));
+}
+
+#[test]
+fn valiant_rescuer_doesnt_see_itself_or_a_later_card() {
+    let mut g = game2();
+    let own = hand(&mut g, 0, "Valiant Rescuer");
+    cycle(&mut g, own);
+    settle(&mut g);
+    assert_eq!(token_count(&g, 0), 0);
+    // It arrives after this turn's first: the next one isn't the first time.
+    put(&mut g, 0, "Valiant Rescuer");
+    let card = hand(&mut g, 0, "Tranquil Thicket");
+    cycle(&mut g, card);
+    settle(&mut g);
+    assert_eq!(token_count(&g, 0), 0);
+}
+
+#[test]
+fn savai_thundermane_targets_once_you_have_paid() {
+    let mut g = game2();
+    put(&mut g, 0, "Savai Thundermane");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g);
+    let card = hand(&mut g, 0, "Tranquil Thicket");
+    cycle(&mut g, card);
+    run(&mut g, no_at(at(bears)));
+    assert_eq!((zone(&g, bears), life(&g)), (Zone::Battlefield, before.clone()));
+    let card = hand(&mut g, 0, "Tranquil Thicket");
+    cycle(&mut g, card);
+    let mut order = vec![];
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Yes) {
+            order.push("pay");
+        } else if matches!(g.pending, Pending::ChooseTarget(_)) {
+            order.push("target");
+        }
+        yes_at(at(bears))(g)
+    });
+    assert_eq!(order, ["pay", "target"]);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(life(&g), [before[0] + 2, before[1]]);
+}
+
+#[test]
+fn yidaro_enters_on_your_fourth_cycling_of_that_name() {
+    let mut g = multi(4);
+    let name = "Yidaro, Wandering Monster";
+    // Another player's doesn't count for you.
+    let theirs = hand(&mut g, 1, name);
+    priority_to(&mut g, 1);
+    cycle(&mut g, theirs);
+    settle(&mut g);
+    for n in 1..=4 {
+        let y = hand(&mut g, 0, name);
+        cycle(&mut g, y);
+        settle(&mut g);
+        if n < 4 {
+            // Shuffled in, and the draw comes after that.
+            assert!(
+                matches!(zone(&g, y), Zone::Library | Zone::Hand),
+                "{n}: {:?}",
+                zone(&g, y)
+            );
+        } else {
+            assert_eq!((zone(&g, y), g.obj(y).controller), (Zone::Battlefield, 0));
+        }
+    }
+}
+
+#[test]
+fn herald_of_the_forgotten_returns_any_number_if_you_cast_it() {
+    let mut g = multi(4);
+    let ent = graveyard(&mut g, 0, "Generous Ent");
+    let thicket = graveyard(&mut g, 0, "Tranquil Thicket");
+    let drift = graveyard(&mut g, 0, "Astral Drift");
+    graveyard(&mut g, 0, "Hieroglyphic Illumination");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Greater Tanuki");
+    graveyard(&mut g, 2, "Tranquil Thicket");
+    let herald = hand(&mut g, 0, "Herald of the Forgotten");
+    let mut left = vec![thicket, ent];
+    let mut seen = vec![];
+    cast_with(&mut g, herald, |g| {
+        if !matches!(g.pending, Pending::ChooseTarget(_)) {
+            return first(g);
+        }
+        if seen.is_empty() {
+            seen = object_targets(g);
+            seen.sort_by_key(|x| x.0);
+        }
+        left.pop().map_or(Action::No, |x| Action::Target(at(x)))
+    });
+    assert_eq!(
+        seen,
+        [ent, thicket, drift],
+        "permanent cards with a cycling ability"
+    );
+    assert_eq!(zone(&g, ent), Zone::Battlefield);
+    assert_eq!(zone(&g, thicket), Zone::Battlefield);
+    assert_eq!(zone(&g, drift), Zone::Graveyard, "not chosen");
+    assert_eq!(tokens(&g, 0, "Food").len(), 1, "Generous Ent entered");
+}
+
+#[test]
+fn herald_of_the_forgotten_does_nothing_if_it_wasnt_cast() {
+    let mut g = game2();
+    let ent = graveyard(&mut g, 0, "Generous Ent");
+    let herald = graveyard(&mut g, 0, "Herald of the Forgotten");
+    let spell = hand(&mut g, 0, "Reanimate");
+    cast_with(&mut g, spell, pick(vec![at(herald)]));
+    assert_eq!(zone(&g, herald), Zone::Battlefield);
+    assert_eq!(zone(&g, ent), Zone::Graveyard);
+}
+
+#[test]
+fn zenith_flare_counts_your_cycling_cards() {
+    let mut g = multi(4);
+    for name in ["Tranquil Thicket", "Generous Ent", "Hieroglyphic Illumination"] {
+        graveyard(&mut g, 0, name);
+    }
+    graveyard(&mut g, 0, "Greater Tanuki");
+    graveyard(&mut g, 2, "Tranquil Thicket");
+    let mut want = life(&g);
+    want[2] -= 3;
+    want[0] += 3;
+    let flare = hand(&mut g, 0, "Zenith Flare");
+    cast_with(&mut g, flare, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), want);
+}
+
+#[test]
+fn other_cards_cycle_the_same_with_the_lanes_hook_on() {
+    let play = |lane: bool| {
+        let mut g = game2();
+        assert!(!g.w4c_cycle.on);
+        if lane {
+            graveyard(&mut g, 1, "Valiant Rescuer");
+        } else {
+            graveyard(&mut g, 1, "Grizzly Bears");
+        }
+        assert_eq!(g.w4c_cycle.on, lane);
+        for name in ["Krosan Tusker", "Generous Ent", "Mnemonic Sphere"] {
+            let card = hand(&mut g, 0, name);
+            cycle(&mut g, card);
+            run(&mut g, yes_or_first);
+        }
+        let zones: Vec<Zone> = g.objects.iter().map(|o| o.zone).collect();
+        (zones, life(&g), g.players[0].library.clone())
+    };
+    assert_eq!(play(true), play(false));
+}
+
+// Waits for bugs6 with the card (src/scripts/w4_c_cycle.rs): the choice between two commanders,
+// asked with `Pick` as in its Command Beacon test.
+// #[test]
+// fn netherborn_altar_takes_the_partner_you_choose_and_costs_three_life_a_counter() {
+//     for want in 0..2 {
+//         let plains = vec![cid("Plains"); 99];
+//         let decks: Vec<&[usize]> = (0..4).map(|_| plains.as_slice()).collect();
+//         let pair = [cid("Tana, the Bloodsower"), cid("Tymna the Weaver")];
+//         let other = [cid("Ms. Bumbleflower")];
+//         let cmd: Vec<&[usize]> = (0..4)
+//             .map(|p| if p == 0 { &pair[..] } else { &other[..] })
+//             .collect();
+//         let options = CommanderOptions {
+//             starting_life: 40,
+//             auto_command_zone: [false; MAX_SEATS],
+//         };
+//         let defs = set("CMD").unwrap().defs.clone();
+//         let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
+//         g.auto_pass = false;
+//         let altar = put(&mut g, 0, "Netherborn Altar");
+//         g.start_turn(3, 0);
+//         while g.step != Step::Main1 {
+//             act(&mut g, Action::PassPriority);
+//         }
+//         let mine = [g.commanders[0].unwrap(), g.partners[0].unwrap()];
+//         act(&mut g, Action::Activate(altar, 0));
+//         assert_eq!(g.obj(altar).kind_counters, 1, "a cost");
+//         run(&mut g, |g| {
+//             let a = Action::Pick(mine[want]);
+//             assert!(g.legal_actions().contains(&a));
+//             a
+//         });
+//         assert_eq!(zone(&g, mine[want]), Zone::Hand);
+//         assert_eq!(zone(&g, mine[1 - want]), Zone::Command);
+//         assert_eq!(g.players[0].life, 37);
+//         // The one left comes next, for two counters; then, with none there, you only lose life.
+//         for (counters, life) in [(2, 31), (3, 22)] {
+//             g.objects[altar.0 as usize].tapped = false;
+//             act(&mut g, Action::Activate(altar, 0));
+//             settle(&mut g);
+//             assert_eq!(g.obj(altar).kind_counters, counters);
+//             assert_eq!(zone(&g, mine[1 - want]), Zone::Hand);
+//             assert_eq!(g.players[0].life, life);
+//         }
+//     }
+// }
