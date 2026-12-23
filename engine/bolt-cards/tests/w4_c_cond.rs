@@ -2014,3 +2014,21 @@ fn soaring_thought_thief_pumps_changelings() {
         assert_eq!((pt(&g, mine), pt(&g, theirs)), ((2, 1), (1, 1)));
     }
 }
+
+#[test]
+fn ancient_cellarspawn_makes_changelings_cheaper() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        let c = hand(&mut g, 0, "Impostor of the Sixth Pride"); // {1}{W}
+        let bear = hand(&mut g, 0, "Bear Cub"); // {1}{G}
+        leave_untapped(&mut g, &["Plains"]);
+        assert!(!can(&g, Action::Cast(c)));
+        put(&mut g, 0, "Ancient Cellarspawn");
+        assert!(can(&g, Action::Cast(c)));
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(life(&g)[q], 39, "2 - 1");
+        leave_untapped(&mut g, &["Forest"]);
+        assert!(!can(&g, Action::Cast(bear)));
+    }
+}

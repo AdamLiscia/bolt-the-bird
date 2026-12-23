@@ -616,7 +616,7 @@ impl Game {
             W3cDSpells::Planeswalker => t.planeswalker,
             W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.has_base_subtype(s.card, sub),
             W3cDSpells::W4cCondSubtypes(subs) => {
-                !s.half && !s.face_down && subs.iter().any(|sub| self.has_base_subtype(s.card, sub))
+                !s.half && !s.face_down && subs.iter().any(|sub| self.w3ck_lord_subtype(s.card, sub))
             }
             W3cDSpells::FaceDownCreature => s.face_down,
             W3cDSpells::WithX => s.x,
