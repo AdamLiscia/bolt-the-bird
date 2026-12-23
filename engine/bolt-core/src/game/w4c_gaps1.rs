@@ -163,6 +163,14 @@ struct Entered {
     is: [bool; WATCHED.len()],
 }
 
+/// "It gains 'When this creature dies, ...'", with no duration.
+#[derive(Clone, Debug)]
+struct GainedDies {
+    creature: ObjId,
+    zcc: u32,
+    ability: Ability,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps1State {
@@ -185,11 +193,10 @@ pub struct W4cGaps1State {
     playable: Vec<(ObjId, u32, PlayerId)>,
     /// The last turn each player attacked with a token.
     token_attack: Seats<u32>,
-    /// (source, trigger, controller, token, its zone-change count) at the next end step.
-    at_end: Vec<(ObjId, usize, PlayerId, ObjId, u32)>,
-    /// Creatures with a dies trigger for good: (creature, its zone-change count, the card whose
-    /// trigger it is, the trigger).
-    dies: Vec<(ObjId, u32, ObjId, usize)>,
+    /// (source, ability, controller, token, its zone-change count) at the next end step.
+    at_end: Vec<(ObjId, Ability, PlayerId, ObjId, u32)>,
+    /// Creatures with a dies trigger for good.
+    dies: Vec<GainedDies>,
     /// Votes for dominion and for guidance.
     votes: (u8, u8),
     /// `Game::draws_this_turn` before the draw.
@@ -325,20 +332,31 @@ impl Game {
     /// `id`, controlled by `last`, died.
     pub(super) fn w4c_gaps1_died(&mut self, id: ObjId, last: PlayerId) {
         let was = self.obj(id).zcc.wrapping_sub(1);
-        let gained: Vec<(ObjId, usize)> = self
-            .w4c_gaps1
-            .dies
-            .iter()
-            .filter(|e| e.0 == id && e.1 == was)
-            .map(|e| (e.2, e.3))
-            .collect();
-        for (source, n) in gained {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(n),
-                extra: Some(id),
-                ..Game::casting(source, last)
-            });
+        let mut gained: Vec<Ability> = Vec::new();
+        self.w4c_gaps1.dies.retain(|e| {
+            let its = e.creature == id && e.zcc == was;
+            if its {
+                gained.push(e.ability.clone());
+            }
+            !its
+        });
+        for ability in gained {
+            self.w4c_gaps1_push_trigger(id, last, ability);
         }
+    }
+
+    /// Trigger number `n` of the card the resolving `item` is an ability of: that text's, also if its
+    /// source was a copy and has left (its own card doesn't have it).
+    fn w4c_gaps1_sibling(&self, item: &StackItem, n: usize) -> Option<Ability> {
+        let now = self.ability_of(item);
+        let has = |d: &CardDef| d.triggers.iter().any(|t| t.ability.effects == now.effects);
+        let here = self.def_of(item.source);
+        let d = if has(here) {
+            Some(here)
+        } else {
+            self.defs.iter().find(|d| has(d))
+        };
+        d?.triggers.get(n).map(|t| t.ability.clone())
     }
 
     /// `n` -1/-1 counters were just put on `id`.
@@ -497,13 +515,11 @@ impl Game {
 
     /// The end step begins: this lane's delayed triggers (CR 603.7).
     pub(super) fn w4c_gaps1_end_step(&mut self) {
-        for (source, n, p, token, zcc) in std::mem::take(&mut self.w4c_gaps1.at_end) {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(n),
-                extra: Some(token),
-                amount: zcc as i32,
-                ..Game::casting(source, p)
-            });
+        for (source, ability, p, token, zcc) in std::mem::take(&mut self.w4c_gaps1.at_end) {
+            self.w4c_gaps1_push_trigger(source, p, ability);
+            if let Some(t) = self.triggered.last_mut() {
+                (t.extra, t.amount) = (Some(token), zcc as i32);
+            }
         }
     }
 
@@ -617,9 +633,12 @@ impl Game {
                 }
             }
             W4cGaps1Effect::CreatedAtNextEndStep(n) => {
+                let Some(ability) = self.w4c_gaps1_sibling(item, n) else {
+                    return;
+                };
                 for t in self.last_created.clone() {
                     let zcc = self.obj(t).zcc;
-                    self.w4c_gaps1.at_end.push((src, n, p, t, zcc));
+                    self.w4c_gaps1.at_end.push((src, ability.clone(), p, t, zcc));
                 }
             }
             W4cGaps1Effect::SacrificeUnlessPayEnergyManaValue => {
@@ -654,8 +673,14 @@ impl Game {
                         ..TypeChange::default()
                     },
                 );
-                let zcc = self.obj(c).zcc;
-                self.w4c_gaps1.dies.push((c, zcc, src, trigger));
+                if let Some(ability) = self.w4c_gaps1_sibling(item, trigger) {
+                    let zcc = self.obj(c).zcc;
+                    self.w4c_gaps1.dies.push(GainedDies {
+                        creature: c,
+                        zcc,
+                        ability,
+                    });
+                }
             }
             W4cGaps1Effect::ReturnWithFinality {
                 slot,
