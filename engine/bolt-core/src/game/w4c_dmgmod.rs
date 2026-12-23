@@ -41,6 +41,9 @@ pub enum DmgSource {
     Attached,
     /// A creature other than the one this is attached to.
     CreatureOtherThanAttached,
+    /// Piece prevent: a source controlled by one of the two players chosen as this entered (Bitter
+    /// Feud).
+    W4cPreventOfChosenPlayer,
 }
 
 /// What the damage would be dealt to.
@@ -58,6 +61,11 @@ pub enum DmgRecipient {
     This,
     /// The permanent this Equipment or Aura is attached to.
     Attached,
+    /// Piece prevent: a creature token you control (Emmara Tandris).
+    W4cPreventYourCreatureTokens,
+    /// Piece prevent: with `DmgSource::W4cPreventOfChosenPlayer`, the other chosen player or a
+    /// permanent they control.
+    W4cPreventOtherChosenPlayerOrTheirs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -315,6 +323,7 @@ impl Game {
             DmgSource::This => s.id == x,
             DmgSource::Attached => attached == Some(s.id),
             DmgSource::CreatureOtherThanAttached => s.creature && attached != Some(s.id),
+            DmgSource::W4cPreventOfChosenPlayer => self.w4c_prevent_other_chosen(x, s.controller).is_some(),
         };
         if !from {
             return false;
@@ -335,6 +344,12 @@ impl Game {
             }
             DmgRecipient::This => permanent == Some(x),
             DmgRecipient::Attached => permanent.is_some() && permanent == attached,
+            DmgRecipient::W4cPreventYourCreatureTokens => {
+                player == c && permanent.is_some_and(|id| self.is_token(id) && self.types_of(id).creature)
+            }
+            DmgRecipient::W4cPreventOtherChosenPlayerOrTheirs => {
+                self.w4c_prevent_other_chosen(x, s.controller) == Some(player)
+            }
         }
     }
 
@@ -657,6 +672,11 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Piece prevent (game/w4c_prevent.rs) reads sources the same way.
+    pub(super) fn w4c_prevent_source(&self, source: ObjId) -> LastSource {
+        self.w4c_dmgmod_source(source)
     }
 }
 

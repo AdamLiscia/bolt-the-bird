@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
 pub mod w4c_dmgmod;
+// Push 4 core: damage prevented for a turn or by color (game/w4c_prevent.rs).
+pub mod w4c_prevent;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -2677,6 +2679,8 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Push 4 core, prevent (game/w4c_prevent.rs): `Mode(n)`, a color in WUBRG order.
+    W4cPreventColor(w4c_prevent::W4cPreventAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3634,6 +3638,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards.
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
+    /// Push 4 core, prevent: game/w4c_prevent.rs. Untouched in games without its cards.
+    pub w4c_prevent: w4c_prevent::W4cPreventState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4155,6 +4161,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
+            w4c_prevent: w4c_prevent::W4cPreventState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4361,6 +4368,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
+        self.w4c_prevent_note_def(def); // game/w4c_prevent.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -10778,6 +10786,10 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                if self.w4c_prevent.on {
+                    options.retain(|&t| !self.w4c_prevent_untargetable(&c.item, t));
+                    // Seht's Tiger (game/w4c_prevent.rs)
+                }
                 // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
                 if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
@@ -11581,6 +11593,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if self.w4c_prevent.on && self.w4c_prevent_untargetable(item, t) {
+                return false; // Seht's Tiger (game/w4c_prevent.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -21447,6 +21462,11 @@ impl Game {
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
+        if let (true, Chosen::Player(q)) = (self.w4c_prevent.on, item.targets[slot]) {
+            if self.w4c_prevent_untargetable(item, Target::Player(q)) {
+                return false; // Seht's Tiger (game/w4c_prevent.rs)
+            }
+        }
         match item.targets[slot] {
             Chosen::Player(p) => {
                 !self.players[p].lost && self.target_ok(f, item.controller, Target::Player(p))
@@ -21943,6 +21963,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4c_prevent.on {
+                self.w4c_prevent_gain_owed(); // for the last effect's damage (game/w4c_prevent.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -37155,6 +37178,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
+            Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -41358,6 +41382,9 @@ impl Game {
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
         self.w4c_dmgmod.unpreventable_turn = None; // Stomp (game/w4c_dmgmod.rs)
+        if self.w4c_prevent.on {
+            self.w4c_prevent_turn_ends(); // game/w4c_prevent.rs
+        }
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
@@ -41988,6 +42015,9 @@ impl Game {
         if self.w4c_dmgmod.on {
             self.w4c_dmgmod_note_hits(events_before); // Lightning's "that player" (game/w4c_dmgmod.rs)
         }
+        if self.w4c_prevent.on {
+            self.w4c_prevent_gain_owed(); // Chant of Vitu-Ghazi (game/w4c_prevent.rs)
+        }
         self.state_based_actions();
     }
 
@@ -42191,6 +42221,8 @@ impl Game {
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
             || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
+                                                            // Urza's Rage (game/w4c_prevent.rs)
+        let unpreventable = unpreventable || self.w4c_prevent.this_damage_unpreventable;
         let unpreventable = unpreventable || self.w4c_dmgmod.unpreventable_turn == Some(self.turn); // Stomp
                                                                                                     // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
@@ -42363,6 +42395,9 @@ impl Game {
         } else {
             amount
         };
+        if self.w4c_prevent.on && self.w4c_prevent_prevents(source, target, amount, unpreventable) {
+            return; // all of it prevented (game/w4c_prevent.rs)
+        }
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
@@ -42935,6 +42970,9 @@ impl Game {
             }
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
+            }
+            if self.w4c_prevent.on {
+                self.w4c_prevent_auras(&mut dies); // Seht's Tiger (game/w4c_prevent.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
