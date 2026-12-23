@@ -188,6 +188,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Core lane W4 mana: restricted and rider mana, doubled and additional land mana (game/w4c_mana.rs).
 pub mod w4c_mana;
+// Core lane W4 want4: pieces for single cards (game/w4c_want4.rs).
+pub mod w4c_want4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3646,6 +3648,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Core lane W4 mana: game/w4c_mana.rs.
     pub w4cmana: w4c_mana::W4cManaState,
+    /// Core lane W4 want4: game/w4c_want4.rs.
+    pub w4c_want4: w4c_want4::W4cWant4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4160,6 +4164,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cmana: w4c_mana::W4cManaState::default(),
+            w4c_want4: w4c_want4::W4cWant4State::default(),
         }
     }
 
@@ -4368,6 +4373,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cmana_note_def(def); // game/w4c_mana.rs
+        self.w4c_want4_note_def(def); // game/w4c_want4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7384,6 +7390,7 @@ impl Game {
         if self.grpd.on {
             self.grpd_vigil_fire(); // Thran Vigil (game/gr_pd.rs)
         }
+        self.w4c_want4_flush(); // Insidious Roots (game/w4c_want4.rs)
         for p in self.seats() {
             if !std::mem::take(&mut self.graveyard_leave_pending[p]) {
                 continue;
@@ -8858,6 +8865,7 @@ impl Game {
             if self.grpd.on && self.active == owner {
                 self.grpd_left_graveyard(owner, id); // Thran Vigil (game/gr_pd.rs)
             }
+            self.w4c_want4_left_graveyard(owner, id); // Insidious Roots (game/w4c_want4.rs)
             self.graveyard_left_this_turn[owner] = true;
             self.graveyard_leave_any_pending[owner] = true;
             if self.active == owner {
@@ -9766,6 +9774,7 @@ impl Game {
                 When::AnotherCreatureOrArtifactYouControlToGraveyardFromBattlefield,
                 Some(id),
             );
+            self.w4c_want4_to_graveyard(id); // Tarrian's Soulcleaver (game/w4c_want4.rs)
         }
         if to == Zone::Battlefield && from != Zone::Battlefield {
             let c = self.obj(id).controller;
@@ -13711,6 +13720,7 @@ impl Game {
             n += e.spell_discount_all as usize;
             // Bureau Headmaster, Cid, Danitha (lane F, game/lp_f.rs)
             n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
+            n += self.w4c_want4_discount_from(x, c, mode.mode == Some(OMEN_MODE) && !room); // Jhoira's Familiar
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
@@ -17343,6 +17353,9 @@ impl Game {
                         .collect();
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
                 }
+                if let (true, Some(own)) = (d.mana_ext.w4c_want4.graveyard_legend_colors, d.mana) {
+                    return Some((id, self.w4c_want4_legend_colors(p, own))); // The Grey Havens
+                }
                 if d.plaza_mana {
                     // {C}, or a color among legendary permanents you control.
                     let mut m = ManaSource {
@@ -17736,6 +17749,7 @@ impl Game {
             .collect();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+            self.w4c_want4_equipped_attacks(e, c); // Diamond Pick-Axe (game/w4c_want4.rs)
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -18685,7 +18699,11 @@ impl Game {
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
                 // Serra Paragon (game/gr_pd.rs): its permission, when nothing else covers the land.
                 let paragon = self.grpd.on && self.grpd_paragon_land(p, c);
-                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) && !paragon {
+                if self.obj(c).zone == Zone::Graveyard
+                    && !self.siege_graveyard_lands(p)
+                    && !paragon
+                    && !self.w4c_want4_playable(p, c)
+                {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 if self.def_of(c).modal_back && !self.def_of(c).types.land {
@@ -21188,6 +21206,7 @@ impl Game {
     fn land_play_left(&self, p: PlayerId) -> bool {
         let drops = 1
             + self.extra_lands_this_turn[p]
+            + self.w4c_want4_land_drops(p) // Thranduil's Company (game/w4c_want4.rs)
             + self
                 .permanents(p)
                 .map(|x| self.def_of(x).extra_land_drops)
@@ -21771,6 +21790,7 @@ impl Game {
                 for cost in granted
                     .into_iter()
                     .chain(self.lpf_granted_ward(id))
+                    .chain(self.w4c_want4_ward(id)) // Innkeeper's Talent (game/w4c_want4.rs)
                     .chain(cloak)
                     .chain(bronze)
                     .chain(disguise)
@@ -26046,7 +26066,10 @@ impl Game {
             }
             (Decision::DiscardReflexive { .. }, Action::No) => {}
             (Decision::ReturnOwnCreature, Action::Pick(c)) => self.move_to(c, Zone::Hand),
-            (Decision::ReturnOwnLand, Action::Pick(c)) => self.move_to(c, Zone::Hand),
+            (Decision::ReturnOwnLand, Action::Pick(c)) => {
+                self.w4c_want4_returning(c); // Arid Archway (game/w4c_want4.rs)
+                self.move_to(c, Zone::Hand);
+            }
             (Decision::SacrificeToken, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
@@ -26330,6 +26353,7 @@ impl Game {
                     SearchTo::Battlefield { tapped } => {
                         self.move_to(c, Zone::Battlefield);
                         self.obj_mut(c).tapped = tapped;
+                        self.w4c_want4_found(c); // Elven Passage (game/w4c_want4.rs)
                     }
                     SearchTo::Top | SearchTo::TopOrTappedIfYouControl(_) => {}
                     SearchTo::Graveyard => self.move_to(c, Zone::Graveyard),
@@ -28155,6 +28179,10 @@ impl Game {
                     },
                 );
             }
+        }
+        if d.mana_ext.w4c_want4.graveyard_legend_colors {
+            // The Grey Havens (game/w4c_want4.rs): its controller's graveyard (CR 106.7).
+            add(&mut m, self.w4c_want4_legend_colors(p, ManaSource::default()));
         }
         if d.mana_legendary_colors {
             for x in self.permanents(p).filter(|&x| self.types_of(x).legendary) {
@@ -37222,6 +37250,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
             Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),  // game/w4c_mana.rs
+            Effect::LaneW4cWant4(e) => self.w4c_want4_effect(item, e), // game/w4c_want4.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

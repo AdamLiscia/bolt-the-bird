@@ -118,7 +118,12 @@ impl Game {
                 .count()
         };
         let theirs: usize = self.opponents(putter).map(count).sum();
-        let mine = count(putter);
+        // Innkeeper's Talent, level 3 (game/w4c_want4.rs), doubles too.
+        let talents = self
+            .permanents(putter)
+            .filter(|&x| self.w4c_want4_doubles_counters(x))
+            .count();
+        let mine = count(putter) + talents;
         let mut n = n.saturating_mul(1 << mine.min(10));
         for _ in 0..theirs {
             n /= 2;

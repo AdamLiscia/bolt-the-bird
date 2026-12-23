@@ -1,0 +1,2 @@
+# Push 4 core, lane want4 (branch core-w4-want4): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# None: new cards only. Their hooks are inert until one of them is in the game.

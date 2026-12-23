@@ -4184,6 +4184,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Core lane W4 mana (game/w4c_mana.rs).
     LaneW4cMana(W4cManaEffect),
+    /// Core lane W4 want4 (game/w4c_want4.rs).
+    LaneW4cWant4(crate::game::w4c_want4::W4cWant4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5619,6 +5621,8 @@ impl Ability {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
+    /// Core lane W4 want4 (game/w4c_want4.rs).
+    LaneW4cWant4(crate::game::w4c_want4::W4cWant4When),
     /// "When this creature enters" (CR 603.6a).
     Enters,
     /// "When this creature dies" (CR 603.6c, 603.10a).
