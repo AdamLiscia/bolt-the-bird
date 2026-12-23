@@ -1033,7 +1033,7 @@ impl Game {
         let own = self.w4zc2_way_limit(p, &r.way, r.src);
         let (spells, limit) = (spells || own.is_some(), own.unwrap_or(limit));
         // "From among cards ... you've surveilled this turn": about the card, whatever it's cast as.
-        let surveilled = r.way.cards == W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn);
+        let spells = spells && r.way.cards != W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn);
         cards
             .into_iter()
             .filter(|&c| {
@@ -1042,7 +1042,6 @@ impl Game {
                 let back = self.w3ce_plays_back(r, c); // lane zonecast2
                 let card = card || back;
                 (card || (spells && !d.types.land && self.w4fc_any(c, limit)))
-                    && (card || !surveilled) // lane zonecast2
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
