@@ -5418,6 +5418,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_trek::script(name))
         .or_else(|| w4_c_trek2::script(name))
         .or_else(|| w4_c_trek3::script(name))
+        .or_else(|| w4_c_trek4::script(name))
         .or_else(|| w4_c_mass::script(name))
         .or_else(|| w4_c_batch::script(name))
 }
@@ -5903,6 +5904,8 @@ mod w4_c_trek2;
 pub use w4_c_trek2::W4_C_TREK2_SCRIPTED;
 mod w4_c_trek3;
 pub use w4_c_trek3::W4_C_TREK3_SCRIPTED;
+mod w4_c_trek4;
+pub use w4_c_trek4::W4_C_TREK4_SCRIPTED;
 mod w4_c_mass;
 pub use w4_c_mass::W4_C_MASS_SCRIPTED;
 mod w4_c_batch;
@@ -9806,6 +9809,7 @@ mod one_script_per_card {
             ("w4_c_trek", W4_C_TREK_SCRIPTED),
             ("w4_c_trek2", W4_C_TREK2_SCRIPTED),
             ("w4_c_trek3", W4_C_TREK3_SCRIPTED),
+            ("w4_c_trek4", W4_C_TREK4_SCRIPTED),
             ("w4_c_mass", W4_C_MASS_SCRIPTED),
             ("w4_c_batch", W4_C_BATCH_SCRIPTED),
         ]

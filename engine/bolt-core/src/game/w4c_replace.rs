@@ -26,6 +26,8 @@
 //!   them dies in the same check in which they would lose.
 //! - Ojer Taq triples by what the token was going to be. Stridehangar Automaton's extra Thopter for an
 //!   artifact creature token comes before Divine Visitation, and is an Angel or a Thopter as chosen.
+//! - With Abundance and Pavel Chekov under one player, the rest goes on the bottom in the order they
+//!   choose (Abundance's), never at random.
 //! - A draw the engine reads at once (`T9State::no_defer`), or made outside a resolution and the draw
 //!   step, isn't offered Abundance.
 
@@ -916,7 +918,12 @@ impl Game {
     // ---------------------------------------------------------------- draws
 
     fn w4r_abundance(&self, p: PlayerId) -> Option<ObjId> {
-        self.w4r_with(p, |e| e.draw_land_or_nonland).first().copied()
+        let ordered = self.w4r_with(p, |e| e.draw_land_or_nonland).first().copied();
+        ordered.or_else(|| {
+            self.w4r_with(p, |e| e.draw_land_or_nonland_random)
+                .first()
+                .copied()
+        })
     }
 
     fn w4r_eruth(&self, p: PlayerId) -> Option<ObjId> {
@@ -1015,7 +1022,14 @@ impl Game {
             }
             Action::Mode(k @ (1 | 2)) => {
                 self.w4r.archived_now = false;
-                let bottom = self.w4r_reveal_until(p, k == 1);
+                let random = self.w4r_with(p, |e| e.draw_land_or_nonland).is_empty();
+                let mut bottom = self.w4r_reveal_until(p, k == 1);
+                if random {
+                    self.rng.shuffle(&mut bottom); // Pavel Chekov: nothing to choose
+                    for c in std::mem::take(&mut bottom) {
+                        self.w4r_to_bottom(p, c);
+                    }
+                }
                 if bottom.len() > 1 {
                     let src = self.w4r_abundance(p).unwrap_or(bottom[0]);
                     self.w4r.draw = Some(DrawAsk { bottom, ..d });

@@ -1,0 +1,521 @@
+//! Cards push 4, core lane trek4: Pavel Chekov, Lieutenant Nyota Uhura and Ambulatory Reactor. Scripts
+//! in src/scripts/w4_c_trek4.rs. Helpers copied from tests/w4_c_trek.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::LpPbWhy;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::W4cReplaceAsk;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    // Empty hands: no discards in cleanup steps, and hand sizes count what a test did.
+    for p in 0..n {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, answering with `f`. Played through,
+/// not `start_turn`, which skips the cleanup step's "until end of turn".
+fn turn_with(g: &mut Game, turn: u32, q: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !((g.turn, g.active, g.step) == (turn, q, Step::Main1)
+        && g.items.is_empty()
+        && g.pending == Pending::Priority(q))
+    {
+        guard += 1;
+        assert!(guard < 5000, "stuck at {:?}", g.pending);
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    turn_with(g, turn, q, first);
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn o(g: &Game, id: ObjId) -> &bolt_core::game::Object {
+    g.obj(id)
+}
+
+fn plus(g: &mut Game, id: ObjId, n: i32) {
+    g.objects[id.0 as usize].counters += n;
+}
+
+/// Passes to `step` of the active player's turn, answering everything with `f`; no attacks or blocks.
+fn drive(g: &mut Game, step: Step, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.step != step || !matches!(g.pending, Pending::Priority(_)) || !g.items.is_empty() {
+        guard += 1;
+        assert!(guard < 1000, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Declares the attacks (creature, seat) and resolves what triggers, answering with `f`.
+fn attack(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    for &(c, q) in who {
+        let a = if g.multi_combat {
+            Action::AttackPlayer(c, q)
+        } else {
+            Action::Attack(c)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    run(g, f);
+}
+
+/// `attack`, then the rest of combat with no blocks, to the second main phase.
+fn combat(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    attack(g, who, &mut f);
+    drive(g, Step::Main2, f);
+}
+
+/// Seat 0's basic lands untap, so that each spell a test casts can be paid for.
+fn untap_basics(g: &mut Game) {
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in named(g, 0, land) {
+            g.objects[id.0 as usize].tapped = false;
+        }
+    }
+}
+
+/// Seat 0 casts `spell` at `t` and everything resolves, answering with `f`.
+fn zap(g: &mut Game, spell: &str, t: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    untap_basics(g);
+    let s = hand(g, 0, spell);
+    act(g, Action::Cast(s));
+    act(g, Action::Target(obj(t)));
+    run(g, &mut f);
+}
+
+/// Seat 0 casts `name` from hand; the permanent it became.
+fn cast(g: &mut Game, name: &str, f: impl FnMut(&Game) -> Action) -> ObjId {
+    untap_basics(g);
+    let c = hand(g, 0, name);
+    cast_with(g, c, f);
+    c
+}
+
+fn activate(g: &mut Game, id: ObjId, n: usize, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Activate(id, n));
+    run(g, f);
+}
+
+fn hands(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).map(|p| g.players[p].hand.len()).collect()
+}
+
+/// The lane's question being asked.
+fn top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Library);
+    let library = &mut g.players[p].library;
+    library.retain(|&x| x != id);
+    library.push(id);
+    id
+}
+
+fn zone(g: &Game, id: ObjId) -> Zone {
+    g.obj(id).zone
+}
+
+fn tap_lands(g: &mut Game, p: usize) {
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in named(g, p, land) {
+            g.objects[id.0 as usize].tapped = true;
+        }
+    }
+}
+
+fn attach(g: &mut Game, equipment: ObjId, to: ObjId) {
+    let zcc = g.obj(to).zcc;
+    g.objects[equipment.0 as usize].attached_to = Some((to, zcc));
+}
+
+/// To the active player's attack declaration.
+fn to_attacks(g: &mut Game) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// The seats `c` may attack now.
+fn may_attack(g: &Game, c: ObjId) -> Vec<usize> {
+    let mut v: Vec<usize> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::AttackPlayer(x, q) if x == c => Some(q),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn every_lane_w4_c_trek4_card_is_supported() {
+    for name in bolt_cards::scripts::W4_C_TREK4_SCRIPTED {
+        supported(name);
+    }
+}
+
+/// The `n` lowest cards of `p`'s library, in id order.
+fn bottom(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
+    let mut v = g.players[p].library[..n].to_vec();
+    v.sort_by_key(|c| c.0);
+    v
+}
+
+// ---- Pavel Chekov, First Posting ----
+
+/// Lane replace's question being asked, and of whom.
+fn draw_question(g: &Game) -> Option<(usize, W4cReplaceAsk)> {
+    match g.decision {
+        Some(Decision::LpPbAsk {
+            player,
+            why: LpPbWhy::W4cReplacePick(k),
+            ..
+        }) => Some((player, k)),
+        _ => None,
+    }
+}
+
+/// Casts Divination (two draws), answering each draw's question with the next of `modes`; the
+/// questions asked.
+fn two_draws(g: &mut Game, modes: [u8; 2]) -> Vec<Option<(usize, W4cReplaceAsk)>> {
+    let mut asked = Vec::new();
+    let mut left = modes.into_iter();
+    cast(g, "Divination", |g| {
+        let q = draw_question(g);
+        asked.push(q);
+        if q == Some((0, W4cReplaceAsk::Draw)) {
+            return Action::Mode(left.next().expect("one question for each draw"));
+        }
+        first(g)
+    });
+    asked
+}
+
+#[test]
+fn chekov_finds_a_land_or_a_nonland_card() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        let murder = top(&mut g, 0, "Murder");
+        let forest = top(&mut g, 0, "Forest");
+        let lions = top(&mut g, 0, "Savannah Lions");
+        let bear = top(&mut g, 0, "Grizzly Bears");
+        let size = g.players[0].library.len();
+        let drawn = g.draws_this_turn[0];
+        let question = Some((0, W4cReplaceAsk::Draw));
+        // A land: past the Bears and the Lions, whose order isn't asked. Then a nonland card.
+        let asked = two_draws(&mut g, [1, 2]);
+        assert_eq!(asked, [question, question], "{seats} seats");
+        assert_eq!((zone(&g, forest), zone(&g, murder)), (Zone::Hand, Zone::Hand));
+        assert_eq!(bottom(&g, 0, 2), [lions, bear], "{seats} seats");
+        assert_eq!(g.players[0].library.len(), size - 2);
+        assert_eq!(g.draws_this_turn[0], drawn, "a replaced draw isn't one");
+    }
+}
+
+/// "You may": the draw itself.
+#[test]
+fn chekov_may_let_you_draw() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        let murder = top(&mut g, 0, "Murder");
+        let forest = top(&mut g, 0, "Forest");
+        let drawn = g.draws_this_turn[0];
+        assert_eq!(two_draws(&mut g, [0, 0]).len(), 2);
+        assert_eq!((zone(&g, forest), zone(&g, murder)), (Zone::Hand, Zone::Hand));
+        assert_eq!(g.draws_this_turn[0], drawn + 2, "{seats} seats");
+    }
+}
+
+/// No card of the chosen kind: all of the library was revealed and goes back.
+#[test]
+fn chekov_without_a_card_of_that_kind_draws_nothing() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats); // a library of Plains
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        let size = g.players[0].library.len();
+        two_draws(&mut g, [2, 2]);
+        assert!(g.players[0].hand.is_empty(), "{seats} seats");
+        assert_eq!(g.players[0].library.len(), size);
+        assert!(!g.players[0].lost);
+    }
+}
+
+/// The rest really is in a random order: over many seeds both orders come up.
+#[test]
+fn chekovs_rest_is_in_a_random_order() {
+    let mut orders = std::collections::HashSet::new();
+    for seed in 0..40 {
+        let mut g = game_n(2);
+        g.determinize(0, seed); // reseeds the game's random numbers; what follows is put on top after
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        top(&mut g, 0, "Forest");
+        let lions = top(&mut g, 0, "Savannah Lions");
+        top(&mut g, 0, "Grizzly Bears");
+        two_draws(&mut g, [1, 0]);
+        orders.insert(g.players[0].library[0] == lions);
+    }
+    assert_eq!(orders.len(), 2);
+}
+
+/// In the draw step too, and only for its controller.
+#[test]
+fn chekov_is_asked_about_in_your_draw_step_only() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        let mut asks = Vec::new();
+        turn_with(&mut g, 3 + seats as u32, 0, |g| {
+            if let Some((p, _)) = draw_question(g) {
+                asks.push((g.turn, g.step, p));
+            }
+            first(g)
+        });
+        assert_eq!(asks, [(3 + seats as u32, Step::Draw, 0)], "{seats} seats");
+    }
+}
+
+/// With Abundance too, the order is its controller's to choose, as Abundance says.
+#[test]
+fn chekov_with_abundance_leaves_the_order_to_you() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Pavel Chekov, First Posting");
+        put(&mut g, 0, "Abundance");
+        top(&mut g, 0, "Forest");
+        top(&mut g, 0, "Savannah Lions");
+        top(&mut g, 0, "Grizzly Bears");
+        let asked = two_draws(&mut g, [1, 0]);
+        let k = |k| Some((0, k));
+        let want = [
+            k(W4cReplaceAsk::Draw),
+            k(W4cReplaceAsk::Bottom),
+            k(W4cReplaceAsk::Draw),
+        ];
+        assert_eq!(asked, want, "{seats} seats");
+    }
+}

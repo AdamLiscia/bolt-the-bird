@@ -4930,6 +4930,8 @@ pub struct W4cReplaceExt {
     /// "If you would draw a card, you may instead choose land or nonland and reveal cards ..."
     /// (Abundance)
     pub draw_land_or_nonland: bool,
+    /// The same, with "on the bottom of your library in a random order" (Pavel Chekov).
+    pub draw_land_or_nonland_random: bool,
     /// "If you would draw a card, exile the top N cards of your library instead. You may play those
     /// cards this turn." (Eruth)
     pub draw_exiles_to_play: u8,
