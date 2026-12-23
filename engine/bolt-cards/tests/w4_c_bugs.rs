@@ -1268,3 +1268,28 @@ fn a_choice_made_for_another_player_is_told_to_both() {
         assert_eq!(told(&g), [0, q]);
     }
 }
+
+#[test]
+fn ashioks_last_ability_offers_only_face_up_cards() {
+    // Ashiok, Nightmare Muse: "−7: You may cast up to three spells from among face-up cards your
+    // opponents own from exile without paying their mana costs." A foretold card isn't one: CR
+    // 702.143a exiles it "from your hand face down".
+    supported("Ashiok, Nightmare Muse");
+    supported("Behold the Multiverse");
+    for (n, theirs, mine) in [(2, 4, 5), (4, 5, 7)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        turn_of(&mut g, theirs, q);
+        let foretold = hand(&mut g, q, "Behold the Multiverse");
+        act(&mut g, Action::Activate(foretold, 0));
+        let face_up = g.add_card(q, cid("Sol Ring"), Zone::Exile);
+        turn_of(&mut g, mine, 0);
+        assert_eq!(g.obj(foretold).zone, Zone::Exile);
+        let ashiok = put(&mut g, 0, "Ashiok, Nightmare Muse");
+        g.objects[ashiok.0 as usize].loyalty = 7;
+        act(&mut g, Action::Loyalty(ashiok, 2));
+        advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+        assert!(can(&g, Action::Cast(face_up)));
+        assert!(!can(&g, Action::Cast(foretold)));
+    }
+}
