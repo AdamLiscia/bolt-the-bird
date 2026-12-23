@@ -20460,6 +20460,7 @@ impl Game {
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
             && self.def_of(card).morph.is_none()
+            && !self.obj(card).face_down // morph, disguise: {3} and nothing else (CR 702.37c); `def_of` is the blank 2/2 by now
             && self.def_of(card).mana_ext.prototype.is_none()
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
