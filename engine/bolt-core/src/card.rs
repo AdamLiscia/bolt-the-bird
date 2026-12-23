@@ -1970,6 +1970,9 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
+    /// bolt-cards builds `CardDef` itself field by field.
+    pub w3c_d: crate::game::w3c_d::W3cDExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

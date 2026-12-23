@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
+pub mod w3c_d;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
+    pub w3cd: w3c_d::W3cDState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cd: w3c_d::W3cDState::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3cd_note_def(def); // game/w3c_d.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10656,6 +10662,7 @@ impl Game {
                         )
                     });
                 }
+                let can_stop = self.w3cd_target_options(c, &mut options, can_stop); // game/w3c_d.rs
                 let mut v: Vec<Action> = options.into_iter().map(Action::Target).collect();
                 if can_stop {
                     v.push(Action::No); // "up to": stop choosing
@@ -12352,6 +12359,7 @@ impl Game {
             let nexos = self.lppb_x_extra(p); // Nexos (game/lp_pb.rs)
             let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue + nexos)
                 .min(30) as u8;
+            let max = self.w3cd_x_max(p, c, max); // game/w3c_d.rs
             let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
             if matches!(def.extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) {
                 // Reshape: only an X some artifact to sacrifice leaves affordable (game/lp_pa.rs).
@@ -13334,6 +13342,7 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
+        let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -13366,6 +13375,7 @@ impl Game {
             cost.twobrid = [0; 5];
             cost.colorless = 0;
         }
+        w3cd.mark(&cost);
         if !def.types.creature || mode.mode == Some(OMEN_MODE) {
             // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
             let tax: u32 = self
@@ -13384,6 +13394,7 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
         }
+        w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
         if !self.lppb.assist_credit.is_empty() {
             cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
@@ -13682,6 +13693,9 @@ impl Game {
         if let Some(h) = self.lifted_for_pricing(p, c) {
             return h.mode_affordable_now(p, c, mode);
         }
+        if let Some(h) = self.w3cd_lifted_for_pricing(p, c) {
+            return h.mode_affordable_now(p, c, mode); // game/w3c_d.rs
+        }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
         if self.def_of(c).cost.x > 0
             && self.obj(c).x != mode.x
@@ -13701,6 +13715,9 @@ impl Game {
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
+        if self.w3cd_priced_by_target(p, c) {
+            return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
+        }
         let target_priced = matches!(
             self.def_of(c).reduction,
             Some(Reduction::MoreIfTargetsSubtype(..))
@@ -20190,6 +20207,7 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
@@ -35090,6 +35108,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

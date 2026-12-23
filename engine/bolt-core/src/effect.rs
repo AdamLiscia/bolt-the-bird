@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core lane D's effects (cost reductions for this turn): game/w3c_d.rs.
+    LaneW3cD(crate::game::w3c_d::W3cDEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
