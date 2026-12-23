@@ -103,8 +103,9 @@ pub struct W4cWant6State {
     /// How many events lane p1 has closed: permanents that leave in the same one leave together.
     event: i32,
     waiting: Vec<Waiting>,
-    /// The card entering now gets a +1/+1 counter if it's a creature.
-    entering: Option<ObjId>,
+    /// This card, with the zone-change count it has on the battlefield, gets a +1/+1 counter if it's a
+    /// creature as it enters: a clone only once what it copies is chosen (game/w4c_bugs2.rs).
+    entering: Option<(ObjId, u32)>,
     /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode, the ability's
     /// modes).
     modes: Vec<(ObjId, u32, u8, Vec<Ability>)>,
@@ -242,8 +243,11 @@ impl Game {
 
     /// `id` is entering (`Game::zone_triggers`' replacement effects): its additional counter.
     pub(super) fn w4cwant6_entering(&mut self, id: ObjId) {
-        if self.w4cwant6.entering == Some(id) && self.types_of(id).creature {
-            self.enter_add_counters(id, 1);
+        if self.w4cwant6.entering == Some((id, self.obj(id).zcc)) {
+            self.w4cwant6.entering = None;
+            if self.types_of(id).creature {
+                self.enter_add_counters(id, 1);
+            }
         }
     }
 
@@ -259,10 +263,12 @@ impl Game {
             return;
         }
         if with == W4cWant6With::EntersWithCounterIfCreature {
-            self.w4cwant6.entering = Some(card);
+            self.w4cwant6.entering = Some((card, self.obj(card).zcc + 1));
         }
         self.move_to_under(card, owner);
-        self.w4cwant6.entering = None;
+        if !self.w4bugs2_clones.held.iter().any(|h| h.card == card) {
+            self.w4cwant6.entering = None; // it has entered, or couldn't
+        }
     }
 
     // ---- effects ----
