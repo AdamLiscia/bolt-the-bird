@@ -709,3 +709,204 @@ fn an_exiled_adventure_from_hedonists_trove_keeps_its_timing() {
         assert_eq!(offered(&g), vec![Action::CastOmen(knight)]);
     }
 }
+
+// ----- 3. Haakon and Abandoned Sarcophagus, the top of the library, foretold cards -----
+
+/// "You may cast Knight spells from your graveyard", "... spells that have a cycling ability": an Adventure
+/// has only its own characteristics (CR 716.3a), so it's neither.
+#[test]
+fn haakon_casts_the_knight_and_not_its_adventure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Haakon, Stromgald Scourge");
+        let knight = graveyard(&mut g, 0, KNIGHT);
+        assert!(can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+    }
+}
+
+/// "You may cast artifact spells and colorless spells from the top of your library": the Sword is one,
+/// Halvar isn't (CR 712.8c: "Only the face that will be face up on the stack is evaluated").
+#[test]
+fn mystic_forge_casts_an_artifact_back_face() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let halvar = library(&mut g, 0, HALVAR);
+        assert!(!can(&g, Action::CastModal(halvar, 1)));
+        put(&mut g, 0, "Mystic Forge");
+        assert!(!can(&g, Action::Cast(halvar)));
+        assert_eq!(pays(&g, Action::CastModal(halvar, 1)), 2);
+        act(&mut g, Action::CastModal(halvar, 1));
+        settle(&mut g);
+        assert!(g.has_subtype(halvar, "Equipment") && zone(&g, halvar) == Zone::Battlefield);
+    }
+}
+
+/// "You may cast creature spells from the top of your library."
+#[test]
+fn garruks_horde_casts_the_creature_and_not_its_adventure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Garruk's Horde");
+        let knight = library(&mut g, 0, KNIGHT);
+        assert!(can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+        let split = library(&mut g, 0, "Fire // Ice");
+        assert!(!can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)));
+    }
+}
+
+/// "You may play lands and cast spells with mana value 4 or greater from the top of your library": each half
+/// of Fire // Ice is 2 (CR 709.3b), Birgi 3, Harnfel 5.
+#[test]
+fn glarb_measures_the_half_or_face_being_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Glarb, Calamity's Augur");
+        let split = library(&mut g, 0, "Fire // Ice");
+        assert!(!can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)));
+        let birgi = library(&mut g, 0, BIRGI);
+        assert!(!can(&g, Action::Cast(birgi)) && can(&g, Action::CastModal(birgi, 1)));
+        assert!(!can(&g, Action::Cast(split)), "not the top card any more");
+    }
+}
+
+/// Bolas's Citadel: "pay life equal to its mana value rather than pay its mana cost", the half's.
+#[test]
+fn bolass_citadel_charges_the_life_of_the_half_or_face() {
+    for n in [2, 4] {
+        for (name, a, life) in [
+            (KNIGHT, None, 1),
+            (KNIGHT, Some(false), 3),
+            ("Fire // Ice", None, 2),
+            ("Fire // Ice", Some(false), 2),
+            (BIRGI, None, 3),
+            (BIRGI, Some(true), 5),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Bolas's Citadel");
+            let c = library(&mut g, 0, name);
+            let a = match a {
+                None => Action::Cast(c),
+                Some(false) => Action::CastOmen(c),
+                Some(true) => Action::CastModal(c, 1),
+            };
+            let before = g.players[0].life;
+            let mut h = g.clone();
+            h.players[0].life = life - 1;
+            assert!(!can(&h, a), "{name}: CR 119.4");
+            act(&mut g, a);
+            let mut guard = 0;
+            while matches!(
+                g.pending,
+                Pending::ChooseTarget(0) | Pending::Divide(0) | Pending::Decide(0)
+            ) {
+                guard += 1;
+                assert!(guard < 20);
+                let a = first(&g);
+                act(&mut g, a);
+            }
+            assert_eq!(
+                (g.players[0].life, tapped_lands(&g, 0)),
+                (before - life, 0),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Oracle of Mul Daya: "You may play lands from the top of your library", a modal card's land back too; its
+/// front isn't cast. Garruk's Horde the other way round.
+#[test]
+fn a_modal_land_on_top_is_played_only_where_lands_are() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = library(&mut g, 0, "Bala Ged Recovery // Bala Ged Sanctuary");
+        graveyard(&mut g, 0, "Grizzly Bears");
+        assert!(!can(&g, Action::PlayLand(card)));
+        let mut h = g.clone();
+        put(&mut h, 0, "Garruk's Horde");
+        assert!(!can(&h, Action::PlayLand(card)) && !can(&h, Action::Cast(card)));
+        put(&mut g, 0, "Oracle of Mul Daya");
+        assert!(can(&g, Action::PlayLand(card)) && !can(&g, Action::Cast(card)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+    }
+}
+
+/// CR 702.143a: "They may cast that card after the current turn has ended by paying any foretell cost it has
+/// rather than paying that spell's mana cost." The cost is the card's ({2} less than its mana cost, from
+/// Dream Devourer), whichever half or face the spell is.
+#[test]
+fn a_foretold_card_is_cast_as_any_half_or_face_for_its_foretell_cost() {
+    let ways: [(&str, fn(ObjId) -> Action); 2] =
+        [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
+    for n in [2, 4] {
+        for (name, other) in ways {
+            let mut g = multi(n);
+            put(&mut g, 0, "Dream Devourer");
+            let c = hand(&mut g, 0, name);
+            let foretell = g
+                .legal_actions()
+                .into_iter()
+                .find(|a| matches!(*a, Action::Activate(x, _) if x == c))
+                .expect("foretell");
+            act(&mut g, foretell);
+            settle(&mut g);
+            assert_eq!(zone(&g, c), Zone::Exile);
+            assert!(!can(&g, Action::Cast(c)) && !can(&g, other(c)), "this turn");
+            let turn = g.turn;
+            advance(&mut g, |g| {
+                g.turn > turn && g.active == 0 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+            });
+            // {2}{R} and {B}, less {2}: {R}, {B}.
+            assert_eq!(pays(&g, Action::Cast(c)), 1, "{name}");
+            assert_eq!(pays(&g, other(c)), 1, "{name}");
+        }
+    }
+}
+
+// ----- 4. Chandra, Dressed to Kill -----
+
+/// "−7: Exile the top five cards of your library. You may cast red spells from among them this turn."
+#[test]
+fn chandras_ultimate_looks_at_the_color_of_the_half_being_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 7;
+        let split = library(&mut g, 0, "Fire // Ice");
+        let birgi = library(&mut g, 0, BIRGI);
+        let knight = library(&mut g, 0, KNIGHT);
+        let land = library(&mut g, 0, "Valakut Awakening // Valakut Stoneforge");
+        let forest = library(&mut g, 0, "Forest");
+        act(&mut g, Action::Loyalty(chandra, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, split), Zone::Exile);
+        assert!(
+            can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)),
+            "Ice is blue"
+        );
+        assert!(can(&g, Action::Cast(birgi)) && can(&g, Action::CastModal(birgi, 1)));
+        assert!(!can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+        assert!(
+            can(&g, Action::Cast(land)) && !can(&g, Action::PlayLand(land)),
+            "cast, not played"
+        );
+        assert!(!can(&g, Action::PlayLand(forest)));
+    }
+}
+
+/// "+1: Exile the top card of your library. If it's red, you may cast it this turn": the card is asked about
+/// (CR 709.4b: a split card's colors are both halves'), so Ice too.
+#[test]
+fn chandras_plus_one_looks_at_the_color_of_the_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 3;
+        let split = library(&mut g, 0, "Fire // Ice");
+        act(&mut g, Action::Loyalty(chandra, 1));
+        settle(&mut g);
+        assert!(can(&g, Action::Cast(split)) && can(&g, Action::CastOmen(split)));
+    }
+}
