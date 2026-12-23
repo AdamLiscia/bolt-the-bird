@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane foretell: foretell as a special action: game/w4c_foretell.rs.
+pub mod w4c_foretell;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -16257,9 +16259,13 @@ impl Game {
             {
                 return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
             }
+            let special = Game::w4c_special_action(self.activated_of(id, n));
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
+            }
+            if special {
+                return self.give_priority(p); // done: no stack (game/w4c_foretell.rs)
             }
             self.push_item(item);
             self.give_priority(p);
@@ -16462,7 +16468,7 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
+        if !self.is_mana_ability(id, n) && !Game::w4c_special_action(self.activated_of(id, n)) {
             self.fire_you_activate(p, id);
         }
         let a = self.activated_of(id, n).clone();

@@ -1,0 +1,22 @@
+# Push 4 core, lane foretell: live behaviour that changes on purpose. The actions stay the same.
+# Foretelling is a special action (CR 702.143b): no stack, no responses, not an activated ability.
+Alrund's Epiphany	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Behold the Multiverse	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Delayed Blast Fireball	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Demon Bolt	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Dream Devourer	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Iron Verdict	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Lifestream's Blessing	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Ravenform	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Return Upon the Tide	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Rise of the Dread Marn	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Sage of the Beyond	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Saw It Coming	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Spectral Deluge	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Stoic Farmer	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Tergrid's Shadow	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Warhorn Blast	foretelling doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Rings of Brighthearth	foretelling a card doesn't trigger it
+Runic Armasaur	an opponent foretelling a creature card doesn't trigger it
+Elrond, Moon-Reader	foretelling a creature card isn't activating a creature's ability
+Zirda, the Dawnwaker	foretelling costs the full {2}
