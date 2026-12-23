@@ -359,3 +359,9 @@ Zedruu the Greathearted	BUGS: a player's own commander deals them commander dama
 
 # "That much" and "that many" of raised combat damage. The second list is from card text.
 @needs	City on Fire;Fiery Emancipation;Gratuitous Violence;Twinflame Tyrant;Dictate of the Twin Gods;Fiendish Duo;Gisela, Blade of Goldnight;Torbran, Thane of Red Fell;Rankle and Torbran;Neriv, Heart of the Storm;Solphim, Mayhem Dominus	BUGS: that many is the damage really dealt	Ancient Copper Dragon;Ancient Gold Dragon;Ancient Silver Dragon;Angel of Destiny;April, Reporter of the Weird;Balefire Dragon;Barrowgoyf;Broodcaller Scourge;Buster Sword;Captain N'ghathrod;Cold-Eyed Selkie;Conclave Sledge-Captain;Diviner Spirit;Drake Hatcher;Elsha, Threefold Master;Falcon and Redwing;Glint-Eye Nephilim;Graveblade Marauder;Hunter's Insight;Hydra Omnivore;Ikra Shidiqi, the Usurper;Kediss, Emberclaw Familiar;Kotis, the Fangkeeper;Lathril, Blade of the Elves;Necropolis Regent;Ojer Kaslem, Deepest Growth // Temple of Cultivation;Old Gnawbone;Professor Hulk;Prosperous Bandit;Quartzwood Crasher;Questing Beast;RMS Titanic;Rapacious One;Ria Ivor, Bane of Bladehold;Saskia the Unyielding;Sergeant John Benton;Sokrates, Athenian Teacher;Starship Enterprise;Starwinder;Subterfuge;Super State;Tana, the Bloodsower;Tervigon;The Reaver Cleaver;U.S.S. Prometheus, Prototype;Xyris, the Writhing Storm
+
+# What it puts onto the battlefield attacking attacks what its controller chooses.
+Alesha, Who Smiles at Death	BUGS: its controller chooses what the creature attacks
+Arthur, Marigold Knight	BUGS: its controller chooses what the creature attacks
+Ilharg, the Raze-Boar	BUGS: its controller chooses what the creature attacks
+Kinscaer Sentry	BUGS: its controller chooses what the creature attacks

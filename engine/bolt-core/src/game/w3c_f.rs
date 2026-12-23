@@ -209,7 +209,7 @@ pub struct Backed {
 }
 
 impl W3cFPick {
-    fn new(kind: W3cFPickKind, src: ObjId, player: PlayerId) -> W3cFPick {
+    pub(super) fn new(kind: W3cFPickKind, src: ObjId, player: PlayerId) -> W3cFPick {
         W3cFPick {
             kind,
             src,
@@ -820,7 +820,7 @@ impl Game {
     }
 
     /// Asks `k`'s player to choose, unless the only answer is `No`.
-    fn w3cf_ask(&mut self, k: W3cFPick) {
+    pub(super) fn w3cf_ask(&mut self, k: W3cFPick) {
         let (source, player, kind) = (k.src, k.player, k.kind);
         let only_no = k.cards.is_empty() && k.players.is_empty() && !k.yes;
         self.w3cf.pick = Some(k);
@@ -1222,7 +1222,7 @@ impl Game {
 
     /// Puts `c` onto the battlefield under `p`'s control tapped and attacking `q`, or `at`, a
     /// planeswalker of theirs or a battle they protect (CR 508.4).
-    fn w3cf_enter_attacking(&mut self, p: PlayerId, c: ObjId, q: PlayerId, at: Option<ObjId>) {
+    pub(super) fn w3cf_enter_attacking(&mut self, p: PlayerId, c: ObjId, q: PlayerId, at: Option<ObjId>) {
         self.put_onto_battlefield_attacking(c, p);
         if self.obj(c).zone != Zone::Battlefield {
             return;
@@ -1327,7 +1327,7 @@ impl Game {
 
     /// What a creature `p` puts onto the battlefield attacking may attack (CR 508.4): opponents, and
     /// the planeswalkers and battles.
-    fn w3cf_attackable(&self, p: PlayerId) -> (Vec<PlayerId>, Vec<ObjId>) {
+    pub(super) fn w3cf_attackable(&self, p: PlayerId) -> (Vec<PlayerId>, Vec<ObjId>) {
         let players: Vec<PlayerId> = self.opponents(p).collect();
         let cards = self
             .battlefield

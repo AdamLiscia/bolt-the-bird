@@ -26072,13 +26072,9 @@ impl Game {
             }
             (Decision::TemptOffer, Action::No) => self.tempt_accepted = false,
             (Decision::PutCreatureAttacking, Action::Pick(c)) => {
-                self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
-                if let Some(combat) = self.combat.as_mut() {
-                    combat.attackers.push(c); // CR 506.3a: attacking without being declared
-                }
-                let zcc = self.obj(c).zcc;
+                let zcc = self.obj(c).zcc + 1; // the permanent it becomes, once what it attacks is chosen
                 self.return_to_hand_at_end.push((c, zcc));
+                self.w4bugs_enter_attacking(c, p);
             }
             (Decision::PutCreatureAttacking, Action::No) => {}
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
@@ -27595,7 +27591,7 @@ impl Game {
             }
             (Decision::CreatureFromHandAttackingMaxMv { .. }, a) => {
                 if let Action::Pick(c) = a {
-                    self.put_onto_battlefield_attacking(c, p);
+                    self.w4bugs_enter_attacking(c, p);
                 }
             }
             (Decision::PermanentFromHandMaxMv { .. }, a) => {
@@ -37301,7 +37297,7 @@ impl Game {
             Effect::ReturnSlotToBattlefieldAttacking(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Graveyard {
-                        self.put_onto_battlefield_attacking(c, item.controller);
+                        self.w4bugs_enter_attacking(c, item.controller);
                     }
                 }
             }

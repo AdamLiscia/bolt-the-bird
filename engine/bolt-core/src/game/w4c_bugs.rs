@@ -512,4 +512,31 @@ impl Game {
             }
         }
     }
+
+    /// Puts `c` onto the battlefield under `p`'s control tapped and attacking. CR 508.4: "its
+    /// controller chooses which defending player, planeswalker a defending player controls, or battle
+    /// a defending player protects it's attacking as it enters" (lane W3F's question), if there's a
+    /// choice. Combat-lite: it attacks the one defending player, as every attacker.
+    pub(super) fn w4bugs_enter_attacking(&mut self, c: ObjId, p: PlayerId) {
+        let lite = self.n_players() > 2 && !self.multi_combat;
+        if self.combat.is_none() || self.active != p || lite {
+            return self.put_onto_battlefield_attacking(c, p);
+        }
+        let (players, cards) = self.w3cf_attackable(p);
+        if players.len() + cards.len() > 1 {
+            let src = self.resolving.as_ref().map_or(c, |r| r.item.source);
+            let kind = w3c_f::W3cFPickKind::AttackWhat;
+            return self.w3cf_ask(w3c_f::W3cFPick {
+                cards,
+                players,
+                no: false,
+                rest: vec![c],
+                ..w3c_f::W3cFPick::new(kind, src, p)
+            });
+        }
+        match players.first() {
+            Some(&q) => self.w3cf_enter_attacking(p, c, q, None),
+            None => self.put_onto_battlefield_attacking(c, p),
+        }
+    }
 }
