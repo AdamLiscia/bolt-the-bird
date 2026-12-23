@@ -17,3 +17,5 @@
 # condition around `self.sacrifice_own(src, p)`, here and in the other arms bugs39 changed; `sacrifice_own` calls `sacrificed` itself.
 # tests/w4_c_bugs50.rs gitrog_without_a_land_is_sacrificed fails if it's counted twice.
 # fill3 contains this branch.
+# "When you do" and "if you do" after a "sacrifice it" that did nothing (the New Capenna lands, Angelic Renewal): lane bugs66
+# (e6794aa13b18519f357fef540e58b3f99154b492) goes on only if something was sacrificed. Not in this lane; merge bugs66 for it.
