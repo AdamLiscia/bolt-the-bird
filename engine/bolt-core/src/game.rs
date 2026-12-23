@@ -12546,6 +12546,9 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let mut v = self.cast_modes_base(p, c, from_graveyard);
+        if self.w4fx.on {
+            self.w4fx_cast_modes(c, &mut v); // Ethereal Valkyrie (game/w4c_facex.rs)
+        }
         // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
         // cost for a card in hand without one of its own (CR 118.9).
         if self.lppb.g5.alt_seen
@@ -13238,6 +13241,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if mode.alt && self.w4fx.on && self.w4fx_foretell_cost(c).is_some() {
+            self.w4fx_foretell_cost(c).expect("foretell cost") // Ethereal Valkyrie (game/w4c_facex.rs)
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
         } else if mode.alt

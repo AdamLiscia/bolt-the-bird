@@ -3,7 +3,7 @@
 //! tests/w4_c_facex.rs.
 use super::*;
 use bolt_core::W4cFacexEffect as Fx;
-use bolt_core::{W3cEEffect, W3cEMana, W3cEPlay, W3cEUntil};
+use bolt_core::{LpPaEffect, W3cEEffect, W3cEFrom, W3cEMana, W3cEPlay, W3cEUntil, W3cEWay};
 
 fn lane(e: Fx) -> Effect {
     Effect::LaneW4cFacex(e)
@@ -64,6 +64,53 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![], vec![lane(Fx::NextOfTypeHasFlash)]);
             },
         ),
+        // Its keywords come from the card data.
+        "Kheru Mind-Eater" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, that player exiles a card from their hand face down.",
+                "You may look at cards exiled with this creature, and you may play lands and cast spells from among those cards.",
+            ],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(Fx::DamagedPlayerHidesCard)]);
+                d.zones.w3c_e.ways = vec![W3cEWay { from: W3cEFrom::ExiledWith, lands: true, ..W3cEWay::NONE }];
+            },
+        ),
+        "Vivien, Champion of the Wilds" => s(
+            &[
+                "You may cast creature spells as though they had flash.",
+                "+1: Until your next turn, up to one target creature gains reach and vigilance.",
+                "\u{2212}2: Look at the top three cards of your library. Exile one face down and put the rest on the bottom of your library in any order. For as long as it remains exiled, you may cast it if it's a creature spell.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_facex.creature_flash = true;
+                let keywords = Keywords::REACH.with(Keywords::VIGILANCE);
+                loyalty(d, 1, up_to(vec![CREATURE], vec![lane(Fx::SlotUntilYourNextTurn { slot: 0, keywords })]));
+                loyalty(d, -2, Ability::new(vec![], vec![lane(Fx::ExileOneOfTop(3))]));
+            },
+        ),
+        "Ethereal Valkyrie" => s(
+            &["Whenever this creature enters or attacks, draw a card, then exile a card from your hand face down. It becomes foretold. Its foretell cost is its mana cost reduced by {2}."],
+            |d, _| {
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![draw(1), lane(Fx::ForetellFromHand)]);
+                }
+            },
+        ),
+        "Yuna's Decision" => s(
+            &[
+                "Choose one —",
+                "• Continue the Pilgrimage — Sacrifice a creature. If you do, draw a card, then you may put a creature card and/or a land card from your hand onto the battlefield.",
+                "• Find Another Way — Return one or two target permanent cards from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let sacrifice = Effect::LaneLpPa(LpPaEffect::SacrificeCreatureIfYouDo);
+                let pilgrimage = Ability::new(vec![], vec![sacrifice, draw(1), lane(Fx::CreatureAndLandFromHand)]);
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                let mut another_way = Ability::new(vec![card, card], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+                another_way.min_targets = Some(1);
+                modes(d, vec![pilgrimage, another_way]);
+            },
+        ),
         _ => None,
     }
 }
@@ -73,4 +120,8 @@ pub const W4_C_FACEX_SCRIPTED: &[&str] = &[
     "Lobelia, Defender of Bag End",
     "Smuggler's Buggy",
     "Progenitor's Icon",
+    "Kheru Mind-Eater",
+    "Vivien, Champion of the Wilds",
+    "Ethereal Valkyrie",
+    "Yuna's Decision",
 ];

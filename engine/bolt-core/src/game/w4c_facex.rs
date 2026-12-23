@@ -448,15 +448,50 @@ impl Game {
         o.zone == Zone::Exile && self.w4fx.foretold.contains(&(c, o.zcc))
     }
 
-    /// A card foretold that way is cast for its foretell cost, not for another alternative cost
-    /// (CR 118.9a): only the plain ways to cast it stay.
+    /// Whether `c`, foretold that way and in exile or a spell cast from there, has a printed foretell
+    /// cost too. Cast plainly it costs that one; `Action::CastAlternative` is the other one.
+    fn w4fx_two_foretell_costs(&self, c: ObjId) -> bool {
+        let (d, zcc) = (self.def_of(c), self.obj(c).zcc);
+        let ours = |e: &(ObjId, u32)| e.0 == c && (e.1 == zcc || e.1 + 1 == zcc);
+        d.mana_ext.foretell.is_some()
+            && d.cost.x == 0
+            && self.foretold_cast(c)
+            && self.w4fx.foretold.iter().any(ours)
+    }
+
+    /// The cost of `c` cast that way: its mana cost reduced by {2} (generic mana only).
+    pub(super) fn w4fx_foretell_cost(&self, c: ObjId) -> Option<ManaCost> {
+        if !self.w4fx_two_foretell_costs(c) {
+            return None;
+        }
+        let mut cost = self.def_of(c).cost;
+        cost.generic = cost.generic.saturating_sub(2);
+        Some(cost)
+    }
+
+    /// The ways to cast `c`, if it was foretold that way: no other alternative cost applies (CR
+    /// 118.9a), but it may have a second foretell cost.
+    pub(super) fn w4fx_cast_modes(&self, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
+        if !self.w4fx_foretold(c) {
+            return;
+        }
+        v.retain(|(a, _)| !matches!(a, Action::CastAlternative(_)));
+        if !v.is_empty() && self.w4fx_two_foretell_costs(c) {
+            let mode = CastMode {
+                alt: true,
+                ..CastMode::default()
+            };
+            v.push((Action::CastAlternative(c), mode));
+        }
+    }
+
+    /// A card foretold that way is cast for its foretell cost, not as its Adventure or Omen.
     pub(super) fn w4fx_filter(&self, v: &mut Vec<Action>) {
         if self.w4fx.foretold.is_empty() {
             return;
         }
         v.retain(|a| match *a {
-            Action::CastAlternative(c) | Action::CastOmen(c) => !self.w4fx_foretold(c),
-            Action::CastModal(c, _) => !self.w4fx_foretold(c) || self.def_of(c).back.is_none(),
+            Action::CastOmen(c) => !self.w4fx_foretold(c),
             _ => true,
         });
     }

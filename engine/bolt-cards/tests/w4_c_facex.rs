@@ -917,6 +917,393 @@ fn an_icon_without_a_type_does_nothing() {
     assert!(!playable(&g, bears));
 }
 
+// ---- Kheru Mind-Eater ----
+
+/// "That player exiles a card from their hand face down": their choice, made in secret, and only
+/// Kheru's controller may look at it. "You must pay the costs to cast the exiled cards."
+#[test]
+fn kheru_takes_a_card_the_player_chooses_and_only_you_see_it() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let c = hand(&mut t.g, 1, "Rampaging Baloths");
+    hand(&mut t.g, 1, "Divination");
+    t.attack_until(kheru, 1, &[], |g| matches!(g.pending, Pending::Decide(_)));
+    assert!(t.asked_in_secret(1));
+    assert_eq!(t.g.legal_actions().len(), 2);
+    t.act(Action::Pick(c));
+    assert!(t.g.mpmd.vote.is_none());
+    t.advance(|g| g.step == Step::Main2 && g.pending == Pending::Priority(0));
+    t.only_seen_by(c, &[0]);
+    assert_eq!(t.moves(c), [(Zone::Hand, Zone::Exile, false)]);
+    let mut poor = t.g.clone();
+    tap_lands(&mut poor, 0);
+    assert!(!playable(&poor, c), "it costs mana");
+    t.cast(c, &[]);
+    let o = o(&t.g, c);
+    assert_eq!((o.zone, o.controller, o.owner), (Zone::Battlefield, 0, 1));
+}
+
+/// "You may play land cards exiled with Kheru Mind-Eater only if you have an available land play this
+/// turn." The only card in a hand is no choice.
+#[test]
+fn kheru_plays_lands_with_a_land_play() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let c = hand(&mut t.g, 2, "Forest");
+    let mine = hand(&mut t.g, 0, "Forest");
+    t.strike(kheru, 2, &[]);
+    t.only_seen_by(c, &[0]);
+    let mut used = t.g.clone();
+    act(&mut used, Action::PlayLand(mine));
+    assert!(!playable(&used, c));
+    t.act(Action::PlayLand(c));
+    assert_eq!((zone(&t.g, c), o(&t.g, c).controller), (Zone::Battlefield, 0));
+}
+
+/// "If one has an alternative cost, you may cast it for that cost instead."
+#[test]
+fn kheru_allows_alternative_costs() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let c = hand(&mut t.g, 1, "Mulldrifter");
+    t.strike(kheru, 1, &[]);
+    assert!(can(&t.g, Action::Cast(c)) && can(&t.g, Action::CastAlternative(c)));
+}
+
+/// "If another player gains control of Kheru Mind-Eater, that player can see all of the exiled cards and
+/// may play them. Once a player looks at a face-down exiled card, that player may look at that card any
+/// time later in the game." "If Kheru Mind-Eater leaves the battlefield, the exiled cards are lost
+/// forever."
+#[test]
+fn kherus_new_controller_sees_and_plays_the_cards_until_it_is_gone() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let c = hand(&mut t.g, 1, "Rampaging Baloths");
+    t.strike(kheru, 1, &[]);
+    steal(&mut t.g, kheru, 2);
+    turn_of(&mut t.g, 5, 2);
+    t.only_seen_by(c, &[0, 2]);
+    assert!(playable(&t.g, c));
+    next_turn(&mut t.g);
+    assert!(!playable(&t.g, c), "not the old controller");
+    t.only_seen_by(c, &[0, 2]);
+    zap(&mut t.g, "Murder", kheru, first);
+    put(&mut t.g, 2, "Kheru Mind-Eater");
+    turn_of(&mut t.g, 9, 2);
+    assert!(!playable(&t.g, c), "lost forever");
+    t.only_seen_by(c, &[0, 2]);
+}
+
+#[test]
+fn kheru_finds_nothing_in_an_empty_hand() {
+    let mut t = four();
+    let kheru = put(&mut t.g, 0, "Kheru Mind-Eater");
+    let exile = t.g.exile.len();
+    t.strike(kheru, 3, &[]);
+    assert_eq!(t.g.players[3].life, 39);
+    assert_eq!(t.g.exile.len(), exile);
+}
+
+// ---- Vivien, Champion of the Wilds ----
+
+fn vivien(g: &mut Game) -> ObjId {
+    let v = put(g, 0, "Vivien, Champion of the Wilds");
+    g.objects[v.0 as usize].loyalty = 4;
+    v
+}
+
+/// Seat 0's Vivien exiles `pick` from among it and two others; those two.
+fn vivien_exiles(t: &mut Logged, v: ObjId, pick: &str) -> (ObjId, [ObjId; 2]) {
+    let c = top(&mut t.g, 0, pick);
+    let rest = ["Divination", "Murder"].map(|name| top(&mut t.g, 0, name));
+    t.act(Action::Loyalty(v, 1));
+    while !matches!(t.g.pending, Pending::Decide(_)) {
+        t.act(Action::PassPriority);
+    }
+    assert!(t.asked_in_secret(0));
+    assert_eq!(t.g.legal_actions().len(), 3);
+    t.run(&[Action::Pick(c)]);
+    (c, rest)
+}
+
+/// The exiled creature card is only its controller's to see and cast, for its cost, at creature
+/// timing: "if Vivien leaves the battlefield, you can't cast the creature spell as though it had flash".
+#[test]
+fn vivien_exiles_a_creature_you_may_cast_with_flash_while_she_is_there() {
+    let mut t = four();
+    let v = vivien(&mut t.g);
+    let (c, rest) = vivien_exiles(&mut t, v, "Rampaging Baloths");
+    assert_eq!(o(&t.g, v).loyalty, 2);
+    t.only_seen_by(c, &[0]);
+    assert_eq!(t.moves(c), [(Zone::Library, Zone::Exile, false)]);
+    assert!(
+        rest.iter().all(|x| t.g.players[0].library[..2].contains(x)),
+        "on the bottom"
+    );
+    assert!(playable(&t.g, c));
+    let (bears, sorcery) = (
+        hand(&mut t.g, 0, "Grizzly Bears"),
+        hand(&mut t.g, 0, "Divination"),
+    );
+    turn_of(&mut t.g, 4, 1);
+    let theirs = hand(&mut t.g, 2, "Grizzly Bears");
+    priority_to(&mut t.g, 2);
+    assert!(!playable(&t.g, theirs), "only you");
+    priority_to(&mut t.g, 0);
+    assert!(playable(&t.g, c) && playable(&t.g, bears) && !playable(&t.g, sorcery));
+    let mut gone = t.g.clone();
+    gone.objects[v.0 as usize].loyalty = 0;
+    turn_of(&mut gone, 5, 2);
+    assert_eq!(zone(&gone, v), Zone::Graveyard);
+    priority_to(&mut gone, 0);
+    assert!(!playable(&gone, c) && !playable(&gone, bears));
+    next_turn(&mut gone);
+    assert!(playable(&gone, c), "still castable at sorcery speed");
+    let mut poor = t.g.clone();
+    tap_lands(&mut poor, 0);
+    assert!(!playable(&poor, c));
+    act(&mut t.g, Action::Cast(c));
+    settle(&mut t.g);
+    assert_eq!((zone(&t.g, c), o(&t.g, c).controller), (Zone::Battlefield, 0));
+}
+
+/// "You must exile one of the three cards, even if none of them are creature cards. You may look at the
+/// exiled card at any time, even if it's not a creature card."
+#[test]
+fn vivien_exiles_other_cards_you_may_only_look_at() {
+    for name in ["Forest", "Elvish Visionary", "Shock"] {
+        let mut t = four();
+        let v = vivien(&mut t.g);
+        let (c, _) = vivien_exiles(&mut t, v, name);
+        t.only_seen_by(c, &[0]);
+        assert_eq!(playable(&t.g, c), name == "Elvish Visionary", "{name}");
+        steal(&mut t.g, v, 2);
+        turn_of(&mut t.g, 5, 2);
+        t.only_seen_by(c, &[0]);
+        assert!(!playable(&t.g, c));
+    }
+}
+
+/// "+1: Until your next turn, up to one target creature gains reach and vigilance."
+#[test]
+fn viviens_plus_lasts_until_your_next_turn() {
+    let mut g = multi(4);
+    let v = vivien(&mut g);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let has = |g: &Game| {
+        let k = g.keywords(bears);
+        assert_eq!(k.has(Keywords::REACH), k.has(Keywords::VIGILANCE));
+        k.has(Keywords::REACH)
+    };
+    let mut none = g.clone();
+    act(&mut none, Action::Loyalty(v, 0));
+    run(&mut none, no_or_first);
+    assert!(!has(&none));
+    assert_eq!(o(&none, v).loyalty, 5);
+    act(&mut g, Action::Loyalty(v, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    for q in 1..4 {
+        assert!(has(&g));
+        turn_of(&mut g, 3 + q as u32, q);
+    }
+    assert!(has(&g));
+    next_turn(&mut g);
+    assert!(!has(&g));
+}
+
+// ---- Ethereal Valkyrie ----
+
+/// Seat 0's Valkyrie attacks seat 1 and `name` is exiled from hand.
+fn valkyrie(t: &mut Logged, name: &str) -> (ObjId, ObjId) {
+    let v = put(&mut t.g, 0, "Ethereal Valkyrie");
+    let c = hand(&mut t.g, 0, name);
+    t.attack_until(v, 1, &[], |g| matches!(g.pending, Pending::Decide(_)));
+    assert!(t.asked_in_secret(0));
+    assert_eq!(t.g.legal_actions().len(), 2, "that card or the one just drawn");
+    t.act(Action::Pick(c));
+    t.advance(|g| g.step == Step::Main2 && g.pending == Pending::Priority(0));
+    assert_eq!(t.g.players[0].hand.len(), 1);
+    (v, c)
+}
+
+/// "Because the card in exile becomes foretold, you can look at it in exile"; "on a later turn, you may
+/// cast it for its foretell cost, even if this creature has left the battlefield". Only generic mana is
+/// reduced: {4}{G}{G} becomes {2}{G}{G}.
+#[test]
+fn the_valkyrie_foretells_a_card_for_two_less() {
+    let mut t = four();
+    let (v, c) = valkyrie(&mut t, "Rampaging Baloths");
+    t.only_seen_by(c, &[0]);
+    assert_eq!(t.moves(c), [(Zone::Hand, Zone::Exile, false)]);
+    assert!(!playable(&t.g, c), "a later turn");
+    zap(&mut t.g, "Murder", v, first);
+    turn_of(&mut t.g, 4, 1);
+    priority_to(&mut t.g, 0);
+    assert!(!playable(&t.g, c), "a creature spell, at its usual timing");
+    t.only_seen_by(c, &[0]);
+    next_turn(&mut t.g);
+    leave(&mut t.g, 0, &["Forest", "Forest", "Plains"]);
+    assert!(!playable(&t.g, c));
+    leave(&mut t.g, 0, &["Forest", "Island", "Plains", "Plains"]);
+    assert!(!playable(&t.g, c), "both {{G}} stay");
+    leave(&mut t.g, 0, &["Forest", "Forest", "Plains", "Plains"]);
+    act(&mut t.g, Action::Cast(c));
+    settle(&mut t.g);
+    assert_eq!(zone(&t.g, c), Zone::Battlefield);
+    assert_eq!(untapped(&t.g, 0), 0);
+}
+
+/// "If you foretell an instant card, you can cast it as soon as the next player's turn." It triggers as
+/// it enters too.
+#[test]
+fn the_entering_valkyrie_foretells_an_instant() {
+    let mut t = four();
+    let c = hand(&mut t.g, 0, "Murder");
+    let v = hand(&mut t.g, 0, "Ethereal Valkyrie");
+    t.cast(v, &[Action::Pick(c)]);
+    t.only_seen_by(c, &[0]);
+    assert!(!playable(&t.g, c));
+    turn_of(&mut t.g, 4, 1);
+    priority_to(&mut t.g, 0);
+    leave(&mut t.g, 0, &["Swamp", "Swamp"]);
+    assert!(playable(&t.g, c), "{{1}}{{B}}{{B}} less {{2}}");
+    leave(&mut t.g, 0, &["Swamp", "Plains"]);
+    assert!(!playable(&t.g, c));
+}
+
+/// A land becomes foretold too: seen by you alone, never played. "You can't choose to cast it for any
+/// other alternative costs": no evoke.
+#[test]
+fn the_valkyries_card_is_not_played_or_cast_another_way() {
+    let mut t = four();
+    let (_, land) = valkyrie(&mut t, "Forest");
+    t.only_seen_by(land, &[0]);
+    next_turn(&mut t.g);
+    assert!(!playable(&t.g, land));
+    t.only_seen_by(land, &[0]);
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, "Mulldrifter");
+    next_turn(&mut t.g);
+    assert!(can(&t.g, Action::Cast(c)) && !can(&t.g, Action::CastAlternative(c)));
+}
+
+/// "If the card you exile has foretell, it will have two foretell costs, the one printed on it and the
+/// one given to it by Ethereal Valkyrie. You may cast that card for either."
+#[test]
+fn a_card_with_foretell_has_two_foretell_costs() {
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, "Saw It Coming"); // {1}{U}{U}, foretell {1}{U}
+    turn_of(&mut t.g, 4, 1);
+    let spell = hand(&mut t.g, 1, "Divination");
+    act(&mut t.g, Action::Cast(spell));
+    while t.g.pending != Pending::Priority(0) {
+        act(&mut t.g, Action::PassPriority);
+    }
+    leave(&mut t.g, 0, &["Island", "Plains"]);
+    assert!(can(&t.g, Action::Cast(c)) && !can(&t.g, Action::CastAlternative(c)));
+    leave(&mut t.g, 0, &["Island", "Island"]);
+    assert!(can(&t.g, Action::Cast(c)) && can(&t.g, Action::CastAlternative(c)));
+    act(&mut t.g, Action::CastAlternative(c));
+    act(&mut t.g, Action::Target(obj(spell)));
+    let hand = t.g.players[1].hand.len();
+    settle(&mut t.g);
+    assert_eq!(
+        (zone(&t.g, c), zone(&t.g, spell)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(t.g.players[1].hand.len(), hand, "countered");
+    assert_eq!(untapped(&t.g, 0), 0);
+}
+
+// ---- Yuna's Decision ----
+
+/// "Putting a land card onto the battlefield with the first mode of Yuna's Decision doesn't count as
+/// playing a land. You can put a land card onto the battlefield this way even if you've already played a
+/// land for the turn."
+#[test]
+fn yunas_pilgrimage_puts_a_creature_and_a_land_onto_the_battlefield() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let played = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(played));
+    let creature = hand(&mut g, 0, "Rampaging Baloths");
+    let land = hand(&mut g, 0, "Forest");
+    let yuna = hand(&mut g, 0, "Yuna's Decision");
+    act(&mut g, Action::CastModal(yuna, 0));
+    let want = [bears, creature, land].map(Action::Pick);
+    let answer = |g: &Game| {
+        let l = g.legal_actions();
+        want.iter().copied().find(|a| l.contains(a)).unwrap_or(Action::No)
+    };
+    let mut neither = g.clone();
+    run(&mut g, answer);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(
+        (zone(&g, creature), zone(&g, land)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    assert_eq!(g.players[0].hand.len(), 1, "the card drawn");
+    run(&mut neither, |g| {
+        let a = Action::Pick(bears);
+        if can(g, a) {
+            a
+        } else {
+            Action::No
+        }
+    });
+    assert_eq!(
+        (zone(&neither, creature), zone(&neither, land)),
+        (Zone::Hand, Zone::Hand)
+    );
+    assert_eq!(neither.players[0].hand.len(), 3);
+}
+
+/// "Sacrifice a creature. If you do, ..."
+#[test]
+fn yunas_pilgrimage_needs_a_creature_to_sacrifice() {
+    let mut g = multi(4);
+    let creature = hand(&mut g, 0, "Rampaging Baloths");
+    let yuna = hand(&mut g, 0, "Yuna's Decision");
+    act(&mut g, Action::CastModal(yuna, 0));
+    settle(&mut g);
+    assert_eq!(zone(&g, creature), Zone::Hand);
+    assert_eq!(g.players[0].hand.len(), 1);
+}
+
+/// "Return one or two target permanent cards from your graveyard to your hand."
+#[test]
+fn yunas_other_way_returns_permanent_cards() {
+    let mut g = multi(4);
+    let cards = ["Grizzly Bears", "Sol Ring", "Forest"].map(|name| graveyard(&mut g, 0, name));
+    let spell = graveyard(&mut g, 0, "Divination");
+    let theirs = graveyard(&mut g, 1, "Sol Ring");
+    let yuna = hand(&mut g, 0, "Yuna's Decision");
+    act(&mut g, Action::CastModal(yuna, 1));
+    let offered = object_targets(&g);
+    assert!(cards.iter().all(|c| offered.contains(c)));
+    assert!(!offered.contains(&spell) && !offered.contains(&theirs));
+    assert!(!can(&g, Action::No), "at least one");
+    act(&mut g, Action::Target(obj(cards[2])));
+    let mut one = g.clone();
+    act(&mut one, Action::No);
+    settle(&mut one);
+    assert_eq!(
+        cards.map(|c| zone(&one, c)),
+        [Zone::Graveyard, Zone::Graveyard, Zone::Hand]
+    );
+    act(&mut g, Action::Target(obj(cards[1])));
+    settle(&mut g);
+    assert_eq!(
+        cards.map(|c| zone(&g, c)),
+        [Zone::Graveyard, Zone::Hand, Zone::Hand]
+    );
+}
+
+// ---- Parked ----
+
+// Shared Fate: [needs:choice][needs:multiplayer] every draw replaced by exiling the top card of an opponent's library that the drawing player chooses; draws made outside the draw queue (game/t9.rs) can't stop to ask which opponent (or which Shared Fate)
+
 // ---- Without these cards ----
 
 const CARDS: &[&str] = &[
@@ -924,6 +1311,10 @@ const CARDS: &[&str] = &[
     "Lobelia, Defender of Bag End",
     "Smuggler's Buggy",
     "Progenitor's Icon",
+    "Kheru Mind-Eater",
+    "Vivien, Champion of the Wilds",
+    "Ethereal Valkyrie",
+    "Yuna's Decision",
 ];
 
 /// Only this lane's cards use its effects or its flag, and a game without them never turns it on.
