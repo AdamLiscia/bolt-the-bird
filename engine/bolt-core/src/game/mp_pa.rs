@@ -59,6 +59,9 @@ impl Game {
     /// whose land entered (`StackItem::about`), not any opponent. Two players: always true (the
     /// ability's own condition decides, as before).
     pub(super) fn mppa_condition_ok(&self, ability: &Ability, item: &StackItem) -> bool {
+        if matches!(ability.condition, Some(Condition::W4cC2SourceWasTapped)) {
+            return self.w4c2_was_tapped(item.source, item.source_zcc); // game/w4c_c2.rs
+        }
         if self.n_players() == 2 {
             return true;
         }
