@@ -613,6 +613,88 @@ pub fn script(name: &str) -> Option<Script> {
                 on_when(d, When::W4cCondEnchantedCreatureHasAttacks, ten, vec![], vec![pump]);
             },
         ),
+        "Motivated Pony" => s(
+            &["Whenever this creature attacks, attacking creatures get +1/+1 until end of turn. If a Food entered the battlefield under your control this turn, untap those creatures and they get an additional +2/+2 until end of turn."],
+            |d, _| {
+                d.mana_ext.w4c_cond.card = true;
+                const ATTACKING: What = What { attacking: true, ..What::CREATURE };
+                let on_all = Obj::Each(W::Everyone, ATTACKING);
+                let pump = |n| run(N::Fixed(n), Do::Pump { on: on_all, power: 1, toughness: 1 });
+                let more = branch(If::AFoodEnteredUnderYou, vec![op(Op::UntapAttackers), pump(2)], vec![]);
+                on(d, When::Attacks, vec![], vec![pump(1), more]);
+            },
+        ),
+        "Laboratory Drudge" => s(
+            &["At the beginning of each end step, draw a card if you've cast a spell from a graveyard or activated an ability of a card in a graveyard this turn."],
+            |d, _| {
+                // Not an intervening "if" (CR 603.4): it always triggers, and asks as it resolves.
+                d.mana_ext.w4c_cond.card = true;
+                let used = branch(If::YouUsedAGraveyardCard, vec![draw(1)], vec![]);
+                on(d, EACH_END, vec![], vec![used]);
+            },
+        ),
+        "Cut Short" => s(
+            &["Convoke", "Destroy target planeswalker that was activated this turn or tapped creature."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                let target = Filter { players: false, w4c_cond_activated_or_tapped: true, ..Filter::ANY };
+                spell(d, vec![target], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Deathleaper, Terror Weapon" => s(
+            &["Flesh Hooks — Creatures you control that entered this turn have double strike."],
+            |d, _| static_on(d, Scope::W4cCondYourCreaturesEnteredThisTurn, false, Keywords::DOUBLE_STRIKE),
+        ),
+        "Sunset Revelry" => s(
+            &[
+                "If an opponent has more life than you, you gain 4 life.",
+                "If an opponent controls more creatures than you, create two 1/1 white Human creature tokens.",
+                "If an opponent has more cards in hand than you, draw a card.",
+            ],
+            |d, t| {
+                // One after the other: each looks at the game as the one before left it (CR 608.2c).
+                let more = |count, then| branch(If::AnOpponentHasMore { count, by: 1 }, then, vec![]);
+                let humans = Effect::CreateToken { who: Who::You, def: t.human, n: 2 };
+                let effects = vec![
+                    more(Count::Life, vec![gain(4)]),
+                    more(Count::Creatures, vec![humans]),
+                    more(Count::HandCards, vec![draw(1)]),
+                ];
+                spell(d, vec![], effects);
+            },
+        ),
+        "Lost Monarch of Ifnir" => s(
+            &[
+                "Afflict 3",
+                "Other Zombies you control have afflict 3.",
+                "At the beginning of your second main phase, if a player was dealt combat damage by a Zombie this turn, mill three cards, then you may return a creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_cond.card = true;
+                // Afflict (CR 702.130a): "Whenever this creature becomes blocked, defending player loses N life."
+                let afflict = Effect::LoseLife { who: Who::OpponentThatPlayer, n: 3 };
+                on(d, When::BecomesBlocked, vec![], vec![afflict]);
+                on(d, When::W4cCondOtherYourSubtypeBecomesBlocked("Zombie"), vec![], vec![afflict]);
+                let mill = vec![op(Op::MillThenMayReturnCreatureCard { n: 3 })];
+                on_when(d, When::PostcombatMainYourTurn, If::AZombieHitAPlayer, vec![], mill);
+            },
+        ),
+        "Goddric, Cloaked Reveler" => s(
+            &["Celebration — As long as two or more nonland permanents entered the battlefield under your control this turn, Goddric is a Dragon with base power and toughness 4/4, flying, and \"{R}: Dragons you control get +1/+0 until end of turn.\""],
+            |d, _| {
+                d.mana_ext.w4c_cond.card = true;
+                let celebration = If::Is(Box::leak(Box::new(Condition::W3cFCelebration)));
+                let celebration = Box::leak(Box::new(celebration));
+                d.mana_ext.w4c_cond.becomes_while = Some((celebration, "Dragon", (4, 4)));
+                static_on(d, Scope::This, false, Keywords::FLYING);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::W3cFCelebration);
+                let dragons = Obj::Each(W::You, What::sub(&["Dragon"]));
+                let pump = run(N::Fixed(1), Do::Pump { on: dragons, power: 1, toughness: 0 });
+                let n = activated(d, "{R}", false, vec![], vec![pump]);
+                // He has the ability only then; once activated it resolves regardless.
+                d.activated[n].lpa_only_if = Some(Condition::W3cFCelebration);
+            },
+        ),
         _ => None,
     }
 }
@@ -661,4 +743,11 @@ pub const W4_C_COND_SCRIPTED: &[&str] = &[
     "Gau, Feral Youth",
     "SOLDIER Military Program",
     "Nerd Rage",
+    "Motivated Pony",
+    "Laboratory Drudge",
+    "Cut Short",
+    "Deathleaper, Terror Weapon",
+    "Sunset Revelry",
+    "Lost Monarch of Ifnir",
+    "Goddric, Cloaked Reveler",
 ];

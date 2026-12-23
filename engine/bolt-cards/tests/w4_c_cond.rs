@@ -1348,6 +1348,9 @@ fn verge_rangers_play_lands_from_the_top_when_behind_four_seats() {
     assert!(!can(&g, Action::PlayLand(next)), "no land play left");
 }
 
+// Not tested: Gau leaving at the same time as what raises his power (his +1/+1 counters aren't
+// affected). His last-known power is then the engine's, taken one permanent at a time, as for every
+// older card that deals damage equal to its power.
 #[test]
 fn gau_hits_each_opponent_when_a_card_left_four_seats() {
     let mut g = multi(4);
@@ -1443,4 +1446,454 @@ fn nerd_rage_reads_the_hand_of_the_creatures_controller() {
     assert_eq!(g.items.last().map(|i| i.controller), Some(1));
     settle(&mut g);
     assert_eq!(pt(&g, bear), (12, 12));
+}
+
+// ---- pc11's parks, and cards with two missing conditions ----
+
+/// Seat `p` gets cards or loses them until it has `n` in hand.
+fn hand_size(g: &mut Game, p: usize, n: usize) {
+    while g.players[p].hand.len() < n {
+        hand(g, p, "Plains");
+    }
+    g.players[p].hand.truncate(n);
+}
+
+#[test]
+fn motivated_pony_untaps_attackers_after_a_food() {
+    for (food, eaten) in [(false, false), (true, false), (true, true)] {
+        let mut g = game2();
+        let pony = put(&mut g, 0, "Motivated Pony");
+        let ghoul = put(&mut g, 0, "Diregraf Ghoul");
+        let home = put(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, 1, "Diregraf Ghoul");
+        if food {
+            let goose = hand(&mut g, 0, "Gilded Goose");
+            cast_with(&mut g, goose, first);
+            let food = tokens(&g, 0, "Food");
+            assert_eq!(food.len(), 1);
+            if eaten {
+                act(&mut g, Action::Activate(food[0], 0));
+                settle(&mut g);
+                assert!(tokens(&g, 0, "Food").is_empty());
+            }
+        }
+        attack(&mut g, &[pony, ghoul], 1);
+        assert!(g.obj(pony).tapped && g.obj(ghoul).tapped);
+        settle(&mut g);
+        assert_eq!(g.step, Step::DeclareAttackers);
+        let n = if food { 3 } else { 1 };
+        assert_eq!((pt(&g, pony), pt(&g, ghoul)), ((3 + n, 3 + n), (2 + n, 2 + n)));
+        assert_eq!((g.obj(pony).tapped, g.obj(ghoul).tapped), (!food, !food));
+        assert_eq!((pt(&g, home), pt(&g, theirs)), ((1, 1), (2, 2)), "not attacking");
+    }
+}
+
+#[test]
+fn motivated_pony_wants_your_own_food_from_this_turn() {
+    let mut g = game2();
+    let pony = put(&mut g, 0, "Motivated Pony");
+    let goose = hand(&mut g, 0, "Gilded Goose");
+    cast_with(&mut g, goose, first);
+    turn_of(&mut g, 5, 0); // two turns later
+    attack(&mut g, &[pony], 1);
+    settle(&mut g);
+    assert!(pt(&g, pony) == (4, 4) && g.obj(pony).tapped);
+}
+
+#[test]
+fn laboratory_drudge_wants_a_graveyard_used() {
+    // Nothing; a spell cast from a graveyard; an ability of a card in one.
+    for (how, drawn) in [(0, 0), (1, 1), (2, 1)] {
+        let mut g = game2();
+        put(&mut g, 0, "Laboratory Drudge");
+        match how {
+            0 => {
+                let c = hand(&mut g, 0, "Think Twice");
+                cast_with(&mut g, c, first); // from hand
+            }
+            1 => {
+                let c = graveyard(&mut g, 0, "Think Twice");
+                act(&mut g, Action::CastFlashback(c));
+                settle(&mut g);
+                assert_eq!(zone(&g, c), Zone::Exile);
+            }
+            _ => {
+                let c = graveyard(&mut g, 0, "Perennial Behemoth");
+                let unearth = g.legal_actions();
+                let unearth = unearth
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Activate(x, _) if *x == c));
+                act(&mut g, unearth.expect("unearth"));
+                settle(&mut g);
+                assert_eq!(zone(&g, c), Zone::Battlefield);
+            }
+        }
+        at(&mut g, 3, Step::End);
+        assert!(!g.items.is_empty(), "it triggers either way");
+        let before = g.players[0].hand.len();
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before + drawn, "{how}");
+        // The next end step, seat 1's: nothing was used that turn.
+        at(&mut g, 4, Step::End);
+        let before = g.players[0].hand.len();
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before);
+    }
+}
+
+#[test]
+fn laboratory_drudge_is_about_you() {
+    let mut g = game2();
+    put(&mut g, 1, "Laboratory Drudge");
+    let c = graveyard(&mut g, 0, "Think Twice");
+    act(&mut g, Action::CastFlashback(c));
+    settle(&mut g);
+    at(&mut g, 3, Step::End);
+    let before = g.players[1].hand.len();
+    settle(&mut g);
+    assert_eq!(g.players[1].hand.len(), before);
+}
+
+#[test]
+fn cut_short_wants_a_used_planeswalker_or_a_tapped_creature() {
+    let mut g = game2();
+    let walker = put(&mut g, 0, "Ob Nixilis Reignited");
+    g.objects[walker.0 as usize].loyalty = 5;
+    let ghoul = put(&mut g, 1, "Diregraf Ghoul");
+    let c = hand(&mut g, 0, "Cut Short");
+    assert!(
+        !can(&g, Action::Cast(c)),
+        "an unused planeswalker, an untapped creature"
+    );
+    g.objects[ghoul.0 as usize].tapped = true;
+    let mut tapped = g.clone();
+    act(&mut tapped, Action::Cast(c));
+    assert_eq!(object_targets(&tapped), [ghoul]);
+    act(&mut tapped, at_object(ghoul));
+    settle(&mut tapped);
+    assert_eq!(zone(&tapped, ghoul), Zone::Graveyard);
+
+    act(&mut g, Action::Loyalty(walker, 0));
+    settle(&mut g);
+    g.objects[ghoul.0 as usize].tapped = false;
+    let mut later = g.clone();
+    act(&mut g, Action::Cast(c));
+    assert_eq!(object_targets(&g), [walker]);
+    act(&mut g, at_object(walker));
+    settle(&mut g);
+    assert_eq!(zone(&g, walker), Zone::Graveyard);
+    // Only this turn.
+    turn_of(&mut later, 4, 1);
+    advance(&mut later, |g| g.pending == Pending::Priority(0));
+    assert!(!can(&later, Action::Cast(c)));
+}
+
+#[test]
+fn deathleaper_gives_new_creatures_double_strike() {
+    let mut g = game2();
+    let old = put(&mut g, 0, "Diregraf Ghoul");
+    let new = hand(&mut g, 0, "Diregraf Ghoul");
+    cast_with(&mut g, new, first); // before Deathleaper is there
+    let d = hand(&mut g, 0, "Deathleaper, Terror Weapon");
+    cast_with(&mut g, d, first);
+    let ds = Keywords::DOUBLE_STRIKE;
+    assert!(kw(&g, d, ds) && kw(&g, new, ds) && !kw(&g, old, ds));
+    turn_of(&mut g, 4, 1);
+    let theirs = hand(&mut g, 1, "Diregraf Ghoul");
+    cast_with(&mut g, theirs, first);
+    assert!(!kw(&g, d, ds) && !kw(&g, new, ds) && !kw(&g, theirs, ds));
+}
+
+#[test]
+fn sunset_revelry_asks_about_one_opponent_each_time() {
+    // Seat 1 of two, then seat 2 of four.
+    for (n, q) in [(2, 1), (4, 2)] {
+        for i in 0..4 {
+            let mut g = game_n(n);
+            for p in 0..n {
+                hand_size(&mut g, p, 3);
+            }
+            match i {
+                0 => g.players[q].life = 41,
+                1 => {
+                    put(&mut g, q, "Llanowar Elves");
+                }
+                2 => hand_size(&mut g, q, 4),
+                _ => {} // all the same: nothing
+            }
+            let c = hand(&mut g, 0, "Sunset Revelry");
+            cast_with(&mut g, c, first);
+            assert_eq!(g.players[0].life, if i == 0 { 44 } else { 40 });
+            assert_eq!(tokens(&g, 0, "Human").len(), if i == 1 { 2 } else { 0 });
+            assert_eq!(g.players[0].hand.len(), if i == 2 { 4 } else { 3 });
+        }
+    }
+}
+
+/// `blocker`, seat `q`'s, blocks `attacker`; nothing else blocks. What triggers resolves.
+fn block(g: &mut Game, q: usize, blocker: ObjId, attacker: ObjId) {
+    advance(g, |g| g.pending == Pending::DeclareBlockers(q));
+    act(g, Action::Block { blocker, attacker });
+    act(g, Action::FinishBlocks);
+    advance(g, |g| {
+        g.step == Step::DeclareBlockers && matches!(g.pending, Pending::Priority(_))
+    });
+    settle(g);
+}
+
+#[test]
+fn lost_monarch_gives_zombies_afflict_and_mills_after_a_hit() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for hit in [true, false] {
+            let mut g = multi(n);
+            let monarch = put(&mut g, 0, "Lost Monarch of Ifnir");
+            let ghoul = put(&mut g, 0, "Diregraf Ghoul");
+            let elf = put(&mut g, 0, "Llanowar Elves");
+            let wall = put(&mut g, q, "Llanowar Elves");
+            let dragon = library(&mut g, 0, "Shivan Dragon");
+            let who = if hit { vec![monarch, ghoul] } else { vec![ghoul] };
+            attack(&mut g, &who, q);
+            block(&mut g, q, wall, ghoul);
+            let mut want_life = vec![40; n];
+            want_life[q] -= 3; // the Ghoul's afflict
+            assert_eq!(life(&g), want_life);
+            at(&mut g, 3, Step::Main2);
+            want_life[q] -= if hit { 4 } else { 0 };
+            assert_eq!(life(&g), want_life);
+            assert_eq!(g.items.len(), usize::from(hit));
+            let cards = g.players[0].library.len();
+            run(&mut g, want(vec![Action::Pick(dragon)]));
+            assert_eq!(g.players[0].library.len(), cards - if hit { 3 } else { 0 });
+            assert_eq!(zone(&g, dragon), if hit { Zone::Hand } else { Zone::Library });
+            assert_eq!(zone(&g, elf), Zone::Battlefield);
+        }
+    }
+}
+
+#[test]
+fn lost_monarch_has_afflict_and_others_that_arent_zombies_dont() {
+    for zombie in [true, false] {
+        let mut g = game2();
+        let monarch = put(&mut g, 0, "Lost Monarch of Ifnir");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        let wall = put(&mut g, 1, "Llanowar Elves");
+        let a = if zombie { monarch } else { elf };
+        attack(&mut g, &[a], 1);
+        block(&mut g, 1, wall, a);
+        assert_eq!(life(&g), [40, if zombie { 37 } else { 40 }]);
+    }
+    // "You may": the card stays in the graveyard; a creature that was there already will do.
+    let mut g = game2();
+    let monarch = put(&mut g, 0, "Lost Monarch of Ifnir");
+    let old = graveyard(&mut g, 0, "Shivan Dragon");
+    attack(&mut g, &[monarch], 1);
+    at(&mut g, 3, Step::Main2);
+    let mut no = g.clone();
+    run(&mut no, no_or_first);
+    assert_eq!(zone(&no, old), Zone::Graveyard);
+    run(&mut g, want(vec![Action::Pick(old)]));
+    assert_eq!(zone(&g, old), Zone::Hand);
+}
+
+#[test]
+fn goddric_is_a_dragon_while_celebrating() {
+    let mut g = game2();
+    let dragon = put(&mut g, 0, "Shivan Dragon");
+    let theirs = put(&mut g, 1, "Shivan Dragon");
+    let x = hand(&mut g, 0, "Goddric, Cloaked Reveler");
+    cast_with(&mut g, x, first);
+    let fire = Action::Activate(x, 0);
+    let is = |g: &Game, s: &str| g.has_subtype(x, s);
+    let human = |g: &Game| {
+        assert!(pt(g, x) == (3, 3) && is(g, "Human") && is(g, "Noble") && !is(g, "Dragon"));
+        assert!(!kw(g, x, Keywords::FLYING) && kw(g, x, Keywords::HASTE) && !can(g, fire));
+    };
+    human(&g); // he is the first
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elf, first);
+    assert!(pt(&g, x) == (4, 4) && is(&g, "Dragon") && !is(&g, "Human") && !is(&g, "Noble"));
+    assert!(kw(&g, x, Keywords::FLYING) && kw(&g, x, Keywords::HASTE));
+    act(&mut g, fire);
+    settle(&mut g);
+    assert_eq!((pt(&g, x), pt(&g, dragon)), ((5, 4), (6, 5)));
+    assert_eq!((pt(&g, theirs), pt(&g, elf)), ((5, 5), (1, 1)));
+    turn_of(&mut g, 5, 0);
+    human(&g);
+}
+
+// ---- Older cards at the hooks: the same with a card of this lane in the game ----
+
+/// What was offered and what happened, step by step.
+struct Log(Vec<String>);
+
+impl Log {
+    fn act(&mut self, g: &mut Game, a: Action) {
+        let offered = format!("{:?} {:?} {:?}", g.pending, g.decision, g.legal_actions());
+        let events = g.apply(a).unwrap_or_else(|e| panic!("{e}"));
+        self.0.push(format!("{offered} | {a:?} {events:?} {:?}", life(g)));
+    }
+
+    /// Until `done`, answering with `f`; `None`: pass, attack and block with nothing, or the first.
+    fn until(
+        &mut self,
+        g: &mut Game,
+        done: impl Fn(&Game) -> bool,
+        mut f: impl FnMut(&Game) -> Option<Action>,
+    ) {
+        while !done(g) {
+            assert!(self.0.len() < 3000, "stuck at {:?}", g.pending);
+            let a = f(g).unwrap_or_else(|| match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(g),
+            });
+            self.act(g, a);
+        }
+    }
+
+    fn cast(&mut self, g: &mut Game, card: ObjId, target: Option<ObjId>) {
+        self.act(g, Action::Cast(card));
+        self.until(g, quiet, |g| target.map(at_object).filter(|&a| can(g, a)));
+    }
+}
+
+fn quiet(g: &Game) -> bool {
+    g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))
+}
+
+/// Plays `play` with an older card in exile and again with one of this lane's, at 2 and 4 seats: the
+/// logs must be equal.
+fn unchanged(play: impl Fn(&mut Game, &mut Log)) {
+    for n in [2, 4] {
+        let logs = ["Diregraf Ghoul", "Spellpyre Phoenix"].map(|beside| {
+            let mut g = multi(n);
+            g.add_card(n - 1, cid(beside), Zone::Exile);
+            assert_eq!(g.w4ccond.on, beside == "Spellpyre Phoenix");
+            let mut log = Log(Vec::new());
+            play(&mut g, &mut log);
+            log.0
+        });
+        assert!(!logs[0].is_empty());
+        for (a, b) in logs[0].iter().zip(&logs[1]) {
+            assert_eq!(a, b, "{n} seats");
+        }
+        assert_eq!(logs[0].len(), logs[1].len());
+    }
+}
+
+#[test]
+fn an_older_modal_trigger_is_unchanged() {
+    unchanged(|g, log| {
+        put(g, 0, "Gala Greeters");
+        let mut offered = Vec::new();
+        for _ in 0..2 {
+            let c = hand(g, 0, "Llanowar Elves");
+            log.act(g, Action::Cast(c));
+            log.until(g, |g| matches!(g.decision, Some(Decision::ChooseMode)), |_| None);
+            offered.push(g.legal_actions().len());
+            log.until(g, quiet, |_| None);
+        }
+        assert_eq!(offered, [3, 2], "each mode once a turn");
+    });
+}
+
+#[test]
+fn older_auras_and_hand_sizes_are_unchanged() {
+    unchanged(|g, log| {
+        // Starlight Snare: tapped, and it stays tapped in its controller's untap step.
+        let q = g.n_players() - 1;
+        let theirs = put(g, q, "Diregraf Ghoul");
+        let free = put(g, q, "Llanowar Elves");
+        g.objects[free.0 as usize].tapped = true;
+        let snare = hand(g, 0, "Starlight Snare");
+        log.cast(g, snare, Some(theirs));
+        // Martial Impetus's attack trigger.
+        let mine = put(g, 0, "Llanowar Elves");
+        let impetus = hand(g, 0, "Martial Impetus");
+        log.cast(g, impetus, Some(mine));
+        let attack = if g.n_players() > 2 {
+            Action::AttackPlayer(mine, 1)
+        } else {
+            Action::Attack(mine)
+        };
+        log.until(
+            g,
+            |g| g.step == Step::Main2,
+            |g| Some(attack).filter(|&a| can(g, a)),
+        );
+        assert_eq!(life(g)[1], 38, "a 2/2 hit seat 1");
+        // More than seven cards: seat 0 has no maximum hand size, seat 1 discards.
+        put(g, 0, "Reliquary Tower");
+        hand_size(g, 0, 10);
+        hand_size(g, 1, 9);
+        log.until(g, |g| g.turn == 4, |_| None);
+        assert_eq!(g.players[0].hand.len(), 10);
+        let last = q as u32 + 3;
+        log.until(g, |g| (g.turn, g.step) == (last, Step::Main1), |_| None);
+        assert!(g.obj(theirs).tapped && !g.obj(free).tapped);
+        log.until(g, |g| g.turn == last + 1, |_| None);
+        assert_eq!(g.players[1].hand.len(), 7);
+    });
+}
+
+#[test]
+fn older_lands_from_the_top_and_legendary_sorceries_are_unchanged() {
+    unchanged(|g, log| {
+        let rebirth = hand(g, 0, "Primevals' Glorious Rebirth");
+        let top = library(g, 0, "Forest");
+        assert!(!can(g, Action::PlayLand(top)) && !can(g, Action::Cast(rebirth)));
+        put(g, 0, "Courser of Kruphix");
+        log.act(g, Action::PlayLand(top));
+        log.until(g, quiet, |_| None);
+        assert_eq!(zone(g, top), Zone::Battlefield);
+        assert_eq!(life(g)[0], 41);
+        put(g, 0, "Lost Monarch of Ifnir"); // not legendary
+        assert!(!can(g, Action::Cast(rebirth)));
+        let bello = g.commanders[0].expect("Bello");
+        log.cast(g, bello, None);
+        let bello = graveyard(g, 0, "Ms. Bumbleflower");
+        log.cast(g, rebirth, None);
+        assert_eq!(zone(g, bello), Zone::Battlefield);
+    });
+}
+
+#[test]
+fn older_blocks_and_tapped_targets_are_unchanged() {
+    // The hooks for afflict, combat damage by Zombies, graveyard abilities and target slots.
+    unchanged(|g, log| {
+        let c = graveyard(g, 0, "Perennial Behemoth");
+        let unearth = g.legal_actions();
+        let unearth = unearth
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(x, _) if *x == c));
+        log.act(g, unearth.expect("unearth"));
+        log.until(g, quiet, |_| None);
+        let neheb = put(g, 0, "Neheb, the Eternal");
+        let ghoul = put(g, 0, "Diregraf Ghoul");
+        let wall = put(g, 1, "Llanowar Elves");
+        let blocks = Action::Block {
+            blocker: wall,
+            attacker: neheb,
+        };
+        let many = g.n_players() > 2;
+        log.until(
+            g,
+            |g| g.step == Step::Main2,
+            |g| {
+                let l = g.legal_actions();
+                let attack = |a| {
+                    if many {
+                        Action::AttackPlayer(a, 1)
+                    } else {
+                        Action::Attack(a)
+                    }
+                };
+                [attack(neheb), attack(ghoul), blocks]
+                    .into_iter()
+                    .find(|a| l.contains(a))
+            },
+        );
+        assert_eq!(life(g)[1], 35, "afflict 3, and the Ghoul's 2");
+    });
 }

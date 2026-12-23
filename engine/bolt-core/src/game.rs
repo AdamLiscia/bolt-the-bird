@@ -5230,6 +5230,11 @@ impl Game {
         if let Some(has) = self.lpo_spirit_detective(id, s) {
             return has; // Otherworldly Escort: "It's a Spirit Detective." (game/lp_o.rs)
         }
+        if self.w4ccond.on {
+            if let Some(yes) = self.w4c_cond_creature_type(id, s) {
+                return yes; // Goddric, Cloaked Reveler (game/w4c_cond.rs)
+            }
+        }
         let o = self.obj(id);
         if let Some(only) = o.subtype_override {
             return only == s;
@@ -5439,6 +5444,9 @@ impl Game {
                             }
                             Scope::W4cCondYourSubtype(sub) => {
                                 mine && creature && self.has_base_subtype(id, sub)
+                            }
+                            Scope::W4cCondYourCreaturesEnteredThisTurn => {
+                                mine && creature && o.entered_turn == self.turn
                             }
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.w3ck_lord_subtype(id, sub)
@@ -6612,6 +6620,11 @@ impl Game {
             .and_then(|s| s.base_pt)
         {
             return pt;
+        }
+        if self.w4ccond.on {
+            if let Some((_, pt)) = self.w4c_cond_becomes(id) {
+                return pt; // Goddric, Cloaked Reveler (game/w4c_cond.rs)
+            }
         }
         // Level up (CR 711.2): the highest level tier it has reached.
         if let Some(&(_, p, t)) = d
@@ -11611,6 +11624,9 @@ impl Game {
         if f.w4c_cond_cycling && !self.w4c_cond_has_cycling(x) {
             return false; // Spellpyre Phoenix (game/w4c_cond.rs)
         }
+        if f.w4c_cond_activated_or_tapped && !self.w4c_cond_activated_or_tapped(x) {
+            return false; // Cut Short (game/w4c_cond.rs)
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
@@ -16218,6 +16234,9 @@ impl Game {
             self.give_priority(p);
             return;
         }
+        if self.w4ccond.on {
+            self.w4c_cond_activating(p, id); // Laboratory Drudge (game/w4c_cond.rs)
+        }
         self.snapshot_activated(id, n);
         let granted = self.activated_of(id, n).granted_to_attached;
         let extra = if granted {
@@ -19484,6 +19503,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                    if self.w4ccond.on {
+                        self.w4c_cond_blocked(a); // Lost Monarch of Ifnir (game/w4c_cond.rs)
+                    }
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -41894,6 +41916,9 @@ impl Game {
             self.subtypes_creature_dealt_combat_damage_to_player(a);
             self.lpp_combat_damage_to_player(a, amount); // Captain N'ghathrod (lane P)
             self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
+            if self.w4ccond.on {
+                self.w4c_cond_hit_player(a); // Lost Monarch of Ifnir (game/w4c_cond.rs)
+            }
         }
         for p in self.seats() {
             if self.n_players() > 2 {

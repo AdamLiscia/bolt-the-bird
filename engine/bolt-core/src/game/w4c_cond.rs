@@ -28,7 +28,9 @@ use crate::game::w3c_d::W3cDAbilityCost;
 pub struct W4cCondExt {
     /// Turns the lane's hooks on. Set for cards that use [`W4cCond::SourceModified`],
     /// [`W4cCond::SourcePowerAtLeast`], [`W4cCond::ThatLandIs`], [`W4cCond::YouCycledAtLeast`] or
-    /// [`W4cCond::YouDescended`], one of the lane's `When`s, or a field below.
+    /// [`W4cCond::YouDescended`], [`W4cCond::AFoodEnteredUnderYou`],
+    /// [`W4cCond::YouUsedAGraveyardCard`], [`W4cCond::AZombieHitAPlayer`], one of the lane's `When`s,
+    /// or a field below.
     pub card: bool,
     /// "You can't cast this spell unless [this]."
     pub cast_only_if: Option<&'static W4cCond>,
@@ -41,6 +43,9 @@ pub struct W4cCondExt {
     pub enchanted_no_max_hand: bool,
     /// The card's modal trigger offers this mode only if this is so.
     pub mode_only_if: Option<(u8, &'static W4cCond)>,
+    /// "As long as [this], [it] is a [creature type] with base power and toughness N/N. (It loses all
+    /// other creature types.)"
+    pub becomes_while: Option<(&'static W4cCond, &'static str, (i32, i32))>,
 }
 
 /// Whose number a count is.
@@ -120,6 +125,12 @@ pub enum W4cCond {
     YouGainedLife,
     /// A permanent card was put into your graveyard from anywhere this turn.
     YouDescended,
+    /// A Food entered under your control this turn, there still or not.
+    AFoodEnteredUnderYou,
+    /// You cast a spell from a graveyard, or activated an ability of a card in one, this turn.
+    YouUsedAGraveyardCard,
+    /// A Zombie, anyone's, dealt combat damage to a player this turn.
+    AZombieHitAPlayer,
     YouAreMonarch,
     AnOpponentIsMonarch,
     /// Any player's commander.
@@ -173,6 +184,11 @@ pub enum W4cCondEffect {
     /// "Put a +1/+1 counter on each of up to `n` [subtype]s you control": chosen as it resolves, not
     /// targeted.
     CounterOnEachOfUpTo { n: u8, subtype: &'static str },
+    /// "Untap those creatures": every attacking creature.
+    UntapAttackers,
+    /// "Mill `n` cards, then you may return a creature card from your graveyard to your hand": any
+    /// creature card there, chosen as it resolves, not targeted.
+    MillThenMayReturnCreatureCard { n: u8 },
 }
 
 /// What `LpPbWhy::W4cCondPick` asks.
@@ -217,6 +233,8 @@ enum Ask {
     },
     /// The creature card in a graveyard that an Animate Dead enters enchanting.
     GraveyardHost { aura: ObjId },
+    /// A card to return to its owner's hand.
+    ToHand,
 }
 
 #[derive(Clone, Debug)]
@@ -250,6 +268,12 @@ pub struct W4cCondState {
     descended: Seats<u32>,
     /// The last turn land cards being put into each player's graveyard was seen.
     lands_to_graveyard: Seats<u32>,
+    /// The last turn a Food entered under each player's control.
+    food: Seats<u32>,
+    /// The last turn each player cast a spell from a graveyard or activated a card's ability there.
+    graveyard_used: Seats<u32>,
+    /// The last turn a Zombie dealt combat damage to a player.
+    zombie_hit: u32,
     /// The `W4cCondYourCreaturesEnterFromGraveyard` triggers (source, number) that have this batch of
     /// creatures: until triggers are next put on the stack.
     batch: Vec<(ObjId, usize)>,
@@ -340,6 +364,9 @@ impl Game {
             }
             W4cCond::YouGainedLife => self.life_gained_this_turn[p] > 0,
             W4cCond::YouDescended => self.turn > 0 && self.w4ccond.descended[p] == self.turn,
+            W4cCond::AFoodEnteredUnderYou => self.turn > 0 && self.w4ccond.food[p] == self.turn,
+            W4cCond::YouUsedAGraveyardCard => self.turn > 0 && self.w4ccond.graveyard_used[p] == self.turn,
+            W4cCond::AZombieHitAPlayer => self.turn > 0 && self.w4ccond.zombie_hit == self.turn,
             W4cCond::YouAreMonarch => self.monarch.is_some_and(|(q, _)| q == p),
             W4cCond::AnOpponentIsMonarch => self
                 .monarch
@@ -568,6 +595,10 @@ impl Game {
     pub(super) fn w4c_cond_entered(&mut self, id: ObjId) {
         let o = self.obj(id);
         let p = o.controller;
+        if o.zone == Zone::Battlefield && self.has_subtype(id, "Food") {
+            self.w4ccond.food[p] = self.turn;
+        }
+        let o = self.obj(id);
         if !o.graveyard_origin || o.zone != Zone::Battlefield || !self.types_of(id).creature {
             return;
         }
@@ -592,6 +623,9 @@ impl Game {
     /// Spell `item` was cast.
     pub(super) fn w4c_cond_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
+        if self.obj(card).graveyard_origin {
+            self.w4ccond.graveyard_used[p] = self.turn;
+        }
         let cost = self.cast_mana_cost(item);
         let value = cost.mana_value() + cost.x as u32 * item.x as u32;
         let spent = self.obj(card).mana_spent;
@@ -626,6 +660,69 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// `p` is activating an ability of `id`, its costs not paid yet.
+    pub(super) fn w4c_cond_activating(&mut self, p: PlayerId, id: ObjId) {
+        if self.obj(id).zone == Zone::Graveyard {
+            self.w4ccond.graveyard_used[p] = self.turn;
+        }
+    }
+
+    /// Attacker `a` dealt combat damage to a player.
+    pub(super) fn w4c_cond_hit_player(&mut self, a: ObjId) {
+        if self.has_subtype(a, "Zombie") {
+            self.w4ccond.zombie_hit = self.turn;
+        }
+    }
+
+    /// Attacker `a` became blocked (CR 509.3c).
+    pub(super) fn w4c_cond_blocked(&mut self, a: ObjId) {
+        if self.lost_abilities(a) {
+            return;
+        }
+        let (p, defending) = (self.obj(a).controller, self.defending_player(a));
+        for x in self.permanents(p).collect::<Vec<_>>() {
+            if x == a || self.lost_abilities(x) {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                let When::W4cCondOtherYourSubtypeBecomesBlocked(sub) = self.def_of(x).triggers[n].when else {
+                    continue;
+                };
+                if self.has_subtype(a, sub) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(a),
+                        about: Some(defending),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
+    /// `Filter::w4c_cond_activated_or_tapped`. The record of loyalty abilities is by zone-change
+    /// count: a planeswalker that left and came back wasn't activated (CR 400.7).
+    pub(super) fn w4c_cond_activated_or_tapped(&self, x: ObjId) -> bool {
+        let (o, t) = (self.obj(x), self.types_of(x));
+        let used = |e: &(ObjId, u32, u32, u8)| (e.0, e.1, e.2) == (x, o.zcc, self.turn);
+        (t.creature && o.tapped) || (t.planeswalker && self.loyalty_uses.iter().any(used))
+    }
+
+    /// The creature type and base power and toughness `id` has from its own `becomes_while` now. It
+    /// starts with a type (layer 4), so it applies even if `id` then loses its abilities (CR 613.6).
+    pub(super) fn w4c_cond_becomes(&self, id: ObjId) -> Option<(&'static str, (i32, i32))> {
+        let (cond, ty, pt) = self.def_of(id).mana_ext.w4c_cond.becomes_while?;
+        let o = self.obj(id);
+        let now = o.zone == Zone::Battlefield && self.w4c_cond_holds(cond, o.controller, id);
+        now.then_some((ty, pt))
+    }
+
+    /// Whether `id` has creature type `s`, if its own `becomes_while` says which one it has.
+    pub(super) fn w4c_cond_creature_type(&self, id: ObjId, s: &str) -> Option<bool> {
+        let (ty, _) = self.w4c_cond_becomes(id)?;
+        (!NONCREATURE_SUBTYPES.contains(&s)).then_some(s == ty)
     }
 
     /// "You can't cast [this] unless": whether that stops `p` casting `c`.
@@ -752,6 +849,28 @@ impl Game {
             }
             W4cCondEffect::CounterOnEachOfUpTo { n, subtype } => {
                 self.w4c_cond_next_counter(p, src, subtype, n, Vec::new());
+            }
+            W4cCondEffect::UntapAttackers => {
+                let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+                for a in attackers {
+                    if self.obj(a).zone == Zone::Battlefield {
+                        self.untap_by_effect(a);
+                    }
+                }
+            }
+            W4cCondEffect::MillThenMayReturnCreatureCard { n } => {
+                self.mill(p, n as usize);
+                let graveyard = self.players[p].graveyard.iter().copied();
+                let cards: Vec<ObjId> = graveyard.filter(|&c| self.def_of(c).types.creature).collect();
+                if !cards.is_empty() {
+                    let ask = Decision::LookPick {
+                        cards,
+                        pick: Pick::Any,
+                        to: LookTo::Hand,
+                        rest: None,
+                    };
+                    self.w4c_cond_ask(p, ask, Ask::ToHand);
+                }
             }
             W4cCondEffect::ReturnPermanentCard { slot } => {
                 if let Some(aura) = self.w4ccond.aura_for_player.take() {
@@ -984,6 +1103,7 @@ impl Game {
                     self.w4ccond.exiled_with.push(link);
                 }
             }
+            (Ask::ToHand, Action::Pick(c)) => self.move_to(c, Zone::Hand),
             (Ask::GraveyardHost { aura }, Action::Pick(x)) => {
                 let zcc = self.obj(x).zcc;
                 self.move_to_under(aura, p);

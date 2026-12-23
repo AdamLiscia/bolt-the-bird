@@ -315,6 +315,9 @@ pub struct Filter {
     pub w3ce: crate::game::w3c_e::W3cECards,
     /// Push 4 core lane cond: the card has a cycling ability (Spellpyre Phoenix). In `Game::slot_ok`.
     pub w4c_cond_cycling: bool,
+    /// Push 4 core lane cond: a planeswalker with a loyalty ability activated this turn, or a tapped
+    /// creature (Cut Short). In `Game::slot_ok`.
+    pub w4c_cond_activated_or_tapped: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -501,6 +504,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w4c_cond_cycling: false,
+        w4c_cond_activated_or_tapped: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
@@ -4975,6 +4979,8 @@ pub enum Scope {
     /// Push 4 core lane cond: creatures you control with this subtype, the source too if it has it
     /// ("Rogues you control": Soaring Thought-Thief).
     W4cCondYourSubtype(&'static str),
+    /// Push 4 core lane cond: creatures you control that entered this turn (Deathleaper).
+    W4cCondYourCreaturesEnteredThisTurn,
 }
 
 /// What a scaled static ability counts.
@@ -6657,6 +6663,9 @@ pub enum When {
     /// Push 4 core lane cond, on an Aura: "Enchanted creature has 'Whenever this creature attacks'".
     /// The creature's controller controls the trigger; `extra` is the creature.
     W4cCondEnchantedCreatureHasAttacks,
+    /// Push 4 core lane cond: another creature you control with this subtype became blocked ("Other
+    /// Zombies you control have afflict 3"). `extra` is that creature, `about` its defending player.
+    W4cCondOtherYourSubtypeBecomesBlocked(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
