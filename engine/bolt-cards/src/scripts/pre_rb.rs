@@ -237,7 +237,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let destroy = Effect::DestroyAllCreaturesNoRegen;
                 let which = W3cBEffect::If {
                     cond: Box::leak(Box::new(W3cBCond::Holds(Condition::Threshold))),
-                    then: vec![destroy.clone(), spirits].leak(),
+                    then: vec![destroy, spirits].leak(),
                     otherwise: vec![destroy].leak(),
                 };
                 spell(d, vec![], vec![Effect::LaneW3cB(which)]);
