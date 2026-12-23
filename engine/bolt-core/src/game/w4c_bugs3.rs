@@ -83,7 +83,7 @@ impl Game {
                 let r = self.resolving.as_mut().expect("resolving");
                 r.remaining.clear();
                 r.acts = false;
-                (r.item.source, r.item.kind.clone())
+                (r.item.source, r.item.kind)
             };
             if kind == StackKind::Spell && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // another player's card (CR 800.4a)
@@ -521,6 +521,10 @@ fn w4bugs3_spent_on_spell(
     best.map(|b| (b.1, b.2))
 }
 
+/// What tells units of mana apart in `w4bugs3_fair`: whether it can pay for a filter, its colors, and
+/// whether it's colorless.
+type Kind = (bool, [bool; 5], bool);
+
 /// Which of `all` (numbers in it) pay `cost` and each of `filters` (what it costs, the mana it makes),
 /// each filter's cost with some of `own` or with mana that another made before it. Only the mana in
 /// `feeds` can pay for a filter. (Item A)
@@ -533,7 +537,7 @@ fn w4bugs3_fair(
 ) -> Option<Vec<usize>> {
     let key = |&i: &usize| (feeds[i], all[i].colors, all[i].colorless);
     let breadth = |i: usize| all[i].colors.iter().filter(|&&c| c).count() + usize::from(all[i].colorless);
-    let mut seen: Vec<(u32, Vec<(bool, [bool; 5], bool)>)> = Vec::new();
+    let mut seen: Vec<(u32, Vec<Kind>)> = Vec::new();
     let mut open = vec![((1u32 << filters.len()) - 1, own, Vec::new())];
     while let Some((left, mut have, spent)) = open.pop() {
         have.sort_by_key(|i| (std::cmp::Reverse(breadth(*i)), key(i), *i));
