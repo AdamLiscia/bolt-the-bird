@@ -714,17 +714,10 @@ impl Game {
             if !self.types_of(x).creature {
                 continue;
             }
-            let o = self.obj(x);
-            let printed = self.def_of(x).subtypes.iter().map(|s| s.as_str());
-            let more = o.extra_subtypes.iter().map(|s| s as &str);
-            let changed = self.type_changes(x).flat_map(|c| c.subtypes.iter().copied());
-            for s in printed.chain(more).chain(changed) {
-                if w4c_changeling_creature_type(s) && !options.iter().any(|t| t == s) {
-                    options.push(s.to_string());
-                }
-            }
+            options.extend(self.current_creature_types(x)); // as Kindred Dominance (game/grow13.rs)
         }
         options.sort();
+        options.dedup();
         options.truncate(254);
         options.push(String::new());
         options

@@ -10,6 +10,10 @@ Coat of Arms	changeling: Spacecraft creatures share no creature type
 Shared Animosity	changeling: Spacecraft creatures share no creature type
 Double Down	changeling: with your Maskwood Nexus every creature spell you cast is an outlaw spell
 Endless Evil	changeling: a creature that died under Maskwood Nexus was a Horror
+Oko, Thief of Crowns	changeling: what becomes an Elk loses every other subtype (Food, Treasure, Clue, Equipment, Vehicle, Bobblehead, Gate ...), CR 205.1a; a basic land stays basic, CR 205.4b
+Noggle the Mind	changeling: the enchanted creature keeps the subtypes of its other card types (Vehicle, Equipment, a land's types), CR 205.1b
+Lignify	changeling: the enchanted creature keeps the subtypes of its other card types (Vehicle, Equipment, a land's types), CR 205.1b
+Spider-Man No More	changeling: the enchanted creature keeps the subtypes of its other card types (Vehicle, Equipment, a land's types), CR 205.1b
 #
 # Merge notes
 # - core-w4-seetypes e08a6639 is the base; core-w4-bugs9 ca7721957 is merged in. Of bugs9 only its list and
@@ -29,4 +33,6 @@ Endless Evil	changeling: a creature that died under Maskwood Nexus was a Horror
 # - core-w4-type3 b8dac500 asks w4ty_subtype first, behind w4ty.on, in has_subtype and has_base_subtype: keep that at the top of both.
 #   It has its own MORE_NONCREATURE_SUBTYPES and one function over both lists (game/w4c_type.rs): let that function call
 #   w4c_changeling_creature_type; its line that reads MORE_NONCREATURE_SUBTYPES itself should ask it too, and the list goes.
+# - Oko's Elk (`TypeChange::creature_form`) is asked first in has_base_subtype and, for creature types, in has_subtype
+#   (w4c_changeling_form). type_changes() is a DoubleEndedIterator now.
 # - Any other list of "not creature types" in a lane should become this function.

@@ -1351,9 +1351,10 @@ impl Game {
             && (!which.artifact || t.artifact || (died && o.left_as_artifact))
             && (!which.legendary || t.legendary)
             && which.yours.is_none_or(|y| y == (c == p))
-            && which
-                .subtype
-                .is_none_or(|s| self.has_subtype(id, s) || (died && self.w4c_bugs9_was(id, s)))
+            && which.subtype.is_none_or(|s| match died {
+                true => self.w4c_bugs9_was(id, s), // not what the card is in the graveyard
+                false => self.has_subtype(id, s),
+            })
     }
 
     // ---------------------------------------------------------------------- entering as a copy

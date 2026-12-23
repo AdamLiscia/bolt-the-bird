@@ -2,7 +2,7 @@
 # WIP, not checked. Read from the code only; nothing was compiled or run while merging.
 
 Contains (all from a3fa55aa):
-  core-w4-changeling b1d862e22207c60ae5b581db7ff29a3d1d1f3782 (ON HOLD: three review faults; its next hash is merged last)
+  core-w4-changeling 138e4edceaf6567aca16b6bbeb347e46bee127e3 (merged last, without conflicts)
     with core-w4-bugs9 ca77219573c4247120779684d3f3867f6af52ff6 and core-w4-seetypes e08a6639aa1d5fa26162b22a83a72027cf5b93ae
   core-w4-bugs67 56bd2f87b914acf4c2004d453a9c4ecaeea10580
   core-w4-bugs2 4c6be5010adf37409c58b7a6f57a980bc5cec886 (with lane mass 91601e64)
@@ -23,7 +23,8 @@ Conflicts, and which version stayed
 - Communal Brewing: bugs2's w4bugs2_draw_counting (dredge) for the draws, bugs67's counters for the later ability.
 
 Creature types
-- w4c_changeling_creature_type(s) is the one function; lane mass's "choose a creature type" list asks it too.
+- w4c_changeling_creature_type(s) is the one function; lane mass's "choose a creature type" list
+  now comes from current_creature_types, as Kindred Dominance's: also the types a creature gained, none that Oko took.
 - bugs67's own list of 28 is gone. All are in NONCREATURE_SUBTYPES but "Battlefield", which is no subtype in CR 205.3
   and on no card. "Cloud", in the old list, isn't one either and stays out.
 
