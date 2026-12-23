@@ -1629,3 +1629,42 @@ fn darklight_phoenix_stays_on_an_opponents_turn() {
     rest_of_turn(&mut g, |_| false);
     assert_eq!(zone(&g, p), Zone::Graveyard);
 }
+
+#[test]
+fn tchalla_makes_tapped_vibranium_as_he_enters_and_attacks() {
+    let mut g = multi(4);
+    let made = |g: &Game| {
+        let v = tokens(g, 0, "Vibranium");
+        assert!(v.iter().all(|&x| g.obj(x).tapped && g.types_of(x).artifact));
+        assert!(v.iter().all(|&x| g.keywords(x).has(Keywords::INDESTRUCTIBLE)));
+        v.len()
+    };
+    let c = hand(&mut g, 0, "T'Challa, the Black Panther");
+    cast_with(&mut g, c, first);
+    assert_eq!(made(&g), 1);
+    g.objects[c.0 as usize].since_turn = 0; // no summoning sickness
+    attack(&mut g, c, 2);
+    settle(&mut g);
+    assert_eq!(made(&g), 2);
+    assert_eq!(counters(&g, c), 0, "the tokens weren't cast");
+}
+
+#[test]
+fn tchalla_grows_for_big_artifacts_you_cast_not_for_token_copies() {
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "T'Challa, the Black Panther");
+    let lotus = put(&mut g, 0, "Gilded Lotus"); // mana value 5
+    play(&mut g, 0, "Relm's Sketching", true, vec![Target::Object(lotus)]);
+    assert_eq!(tokens(&g, 0, "Gilded Lotus").len(), 1);
+    assert_eq!(counters(&g, t), 0, "a token copy, not cast");
+    untap(&mut g);
+    play(&mut g, 0, "Mind Stone", true, vec![]);
+    play(&mut g, 0, "Pelakka Wurm", true, vec![]);
+    assert_eq!(counters(&g, t), 0, "too cheap; no artifact");
+    untap(&mut g);
+    play(&mut g, 0, "Gilded Lotus", true, vec![]);
+    assert_eq!((counters(&g, t), g.power(t), g.toughness(t)), (2, 4, 4));
+    turn_of(&mut g, 5, 2);
+    play(&mut g, 2, "Gilded Lotus", true, vec![]);
+    assert_eq!(counters(&g, t), 2, "not yours");
+}

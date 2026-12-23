@@ -271,6 +271,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, cast, vec![], vec![Effect::CountersAll { who: Who::You, n: 1 }]);
             },
         ),
+        "T'Challa, the Black Panther" => s(
+            &[
+                "Whenever T'Challa enters or attacks, create a tapped Vibranium token.",
+                "Whenever you cast an artifact spell with mana value 4 or greater, put two +1/+1 counters on T'Challa.",
+            ],
+            |d, t| {
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("vibranium")))]);
+                }
+                let cast = Watch::casts(Spell { min_mana_value: 4, ..you(Kind::Artifact) });
+                on(d, cast, vec![], vec![Effect::CountersSelf { n: 2 }]);
+            },
+        ),
         "Kalemne, Disciple of Iroas" => s(
             &[
                 "Whenever you cast a creature spell with mana value 5 or greater, you get an experience counter.",
@@ -604,4 +617,5 @@ pub const W4_C_CASTTRIG_SCRIPTED: &[&str] = &[
     "Matterbending Mage",
     "Unwelcome Sprite",
     "Darklight Phoenix",
+    "T'Challa, the Black Panther",
 ];

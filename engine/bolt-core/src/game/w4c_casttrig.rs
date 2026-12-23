@@ -7,6 +7,9 @@
 //! - **"You"** is the permanent's controller, or the owner of the card in the graveyard.
 //! - **Casting, not copying** (CR 601.2i): checked once, as the spell has been cast. Mana value counts
 //!   the X chosen (CR 202.3e); a split, Omen or prototyped spell is what was cast.
+//! - **Known cap, mana spent**: `mana_spent` wrongly includes what convoke, improvise and K'rrik's life
+//!   paid, so the parts that read it (`min_mana_spent`, `underpaid`, [`W4cCasttrigAmount::ManaSpent`])
+//!   are off for spells paid that way. Lane bugs3 fixes it at the source; nothing changes here then.
 //! - **What the ability learns**: the spell in `extra`, the caster in `about` ("that player"), a number
 //!   in `amount` ([`W4cCasttrigAmount`]).
 //! - **Deaths** use the creature as it last existed (CR 603.10a). A card that reaches the graveyard in
