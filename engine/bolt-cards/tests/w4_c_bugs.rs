@@ -2827,3 +2827,108 @@ fn crackling_drake_counts_only_face_up_cards_in_exile() {
         assert_eq!(g.power(drake), 1);
     }
 }
+
+// ---------------------------------------------------------------- flashback and additional costs
+
+/// `card` in seat 0's graveyard, with flashback for its mana cost until end of turn if it has none
+/// (Snapcaster Mage), and `cards` as seat 0's whole hand.
+fn flashback_with(n: usize, card: &str, cards: &[&str]) -> (Game, ObjId, Vec<ObjId>) {
+    supported(card);
+    let mut g = multi(n);
+    g.players[0].hand.clear();
+    let c = graveyard(&mut g, 0, card);
+    if g.def_of(c).flashback.is_none() {
+        let mage = hand(&mut g, 0, "Snapcaster Mage");
+        act(&mut g, Action::Cast(mage));
+        run(&mut g, pick(vec![obj(c)]));
+        assert!(g.obj(c).flashback_eot);
+    }
+    let cards = cards.iter().map(|x| hand(&mut g, 0, x)).collect();
+    (g, c, cards)
+}
+
+#[test]
+fn a_flashback_spell_discards_for_its_additional_cost() {
+    // Electric Revelation: "As an additional cost to cast this spell, discard a card." CR 702.34a:
+    // flashback replaces only the mana cost; CR 118.8: an additional cost is paid as well.
+    for n in [2, 4] {
+        let (g, c, _) = flashback_with(n, "Electric Revelation", &[]);
+        assert!(!can(&g, Action::CastFlashback(c)), "nothing to discard");
+        let (mut g, c, cards) = flashback_with(n, "Electric Revelation", &["Forest"]);
+        assert!(!can(&g, Action::CastFlashback(c)));
+        act(&mut g, Action::CastWith(c, cards[0]));
+        settle(&mut g);
+        assert_eq!(g.obj(cards[0]).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), 2);
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn a_flashback_spell_sacrifices_for_its_additional_cost() {
+    // Village Rites: "As an additional cost to cast this spell, sacrifice a creature."
+    for n in [2, 4] {
+        let (mut g, c, _) = flashback_with(n, "Village Rites", &[]);
+        assert!(!can(&g, Action::CastFlashback(c)));
+        let mage = named(&g, 0, "Snapcaster Mage")[0];
+        act(&mut g, Action::CastWith(c, mage));
+        settle(&mut g);
+        assert_eq!(g.obj(mage).zone, Zone::Graveyard);
+        assert_eq!((g.players[0].hand.len(), g.obj(c).zone), (2, Zone::Exile));
+    }
+}
+
+#[test]
+fn a_flashback_spell_offers_both_ways_to_pay_an_additional_cost() {
+    // Bitter Triumph: "As an additional cost to cast this spell, discard a card or pay 3 life."
+    for n in [2, 4] {
+        for discard in [false, true] {
+            let (mut g, c, cards) = flashback_with(n, "Bitter Triumph", &["Forest"]);
+            let theirs = put(&mut g, attacked(n), "Grizzly Bears");
+            let how = if discard {
+                Action::CastWith(c, cards[0])
+            } else {
+                Action::CastFlashback(c)
+            };
+            act(&mut g, how);
+            run(&mut g, pick(vec![obj(theirs)]));
+            assert!(!alive(&g, theirs));
+            assert_eq!(g.players[0].life, if discard { 40 } else { 37 });
+            assert_eq!(g.players[0].hand.len(), if discard { 0 } else { 1 });
+        }
+    }
+}
+
+#[test]
+fn a_flashback_spell_blights_or_pays_the_mana() {
+    // Bogslither's Embrace: "As an additional cost to cast this spell, blight 1 or pay {3}."
+    for n in [2, 4] {
+        let (mut g, c, _) = flashback_with(n, "Bogslither's Embrace", &[]);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, attacked(n), "Grizzly Bears");
+        assert!(can(&g, Action::CastFlashback(c)), "{{3}} more");
+        act(&mut g, Action::CastWith(c, mine));
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert!(alive(&g, mine), "blighted, not sacrificed");
+        assert_eq!((g.power(mine), g.toughness(mine)), (1, 1));
+        assert!(!alive(&g, theirs));
+    }
+}
+
+#[test]
+fn a_flashback_spell_discards_two_cards_for_its_additional_cost() {
+    // Cathartic Reunion: "As an additional cost to cast this spell, discard two cards."
+    for n in [2, 4] {
+        let (g, c, _) = flashback_with(n, "Cathartic Reunion", &["Forest"]);
+        assert!(!can(&g, Action::CastFlashback(c)), "one card isn't two");
+        let (mut g, c, cards) = flashback_with(n, "Cathartic Reunion", &["Forest", "Island"]);
+        act(&mut g, Action::CastFlashback(c));
+        for &x in &cards {
+            assert!(matches!(g.decision, Some(Decision::DiscardCardsForCost { .. })));
+            act(&mut g, Action::Pick(x));
+        }
+        settle(&mut g);
+        assert!(cards.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+        assert_eq!((g.players[0].hand.len(), g.obj(c).zone), (3, Zone::Exile));
+    }
+}
