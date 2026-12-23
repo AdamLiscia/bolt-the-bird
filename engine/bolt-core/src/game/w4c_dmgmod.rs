@@ -44,6 +44,12 @@ pub enum DmgSource {
     /// Piece prevent: a source controlled by one of the two players chosen as this entered (Bitter
     /// Feud).
     W4cPreventOfChosenPlayer,
+    /// Piece prevent2: a source an opponent controls (Heart-Shaped Herb).
+    W4cPrevent2Opponents,
+    /// Piece prevent2: a creature, as long as the permanent itself is untapped (Thunderstaff).
+    W4cPrevent2CreatureWhileThisUntapped,
+    /// Piece prevent2: a source you control with one of these subtypes (Valley Flamecaller).
+    W4cPrevent2YoursOfSubtypes(&'static [&'static str]),
 }
 
 /// What the damage would be dealt to.
@@ -66,6 +72,11 @@ pub enum DmgRecipient {
     /// Piece prevent: with `DmgSource::W4cPreventOfChosenPlayer`, the other chosen player or a
     /// permanent they control.
     W4cPreventOtherChosenPlayerOrTheirs,
+    /// Piece prevent2: you.
+    W4cPrevent2You,
+    /// Piece prevent2: the permanent itself, as long as an artifact creature you control is attacking
+    /// (Sanwell, Avenger Ace).
+    W4cPrevent2ThisWhileYourArtifactCreatureAttacks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +98,8 @@ pub enum DmgChange {
     PreventAllBut(u8),
     /// Prevent that damage and put that many +1/+1 counters on the permanent.
     PreventAddCounters,
+    /// Piece prevent2: prevent N of that damage (`Game::w4c_prevent2_prevent`).
+    W4cPrevent2Some(u8),
 }
 
 /// One continuous effect that changes damage.
@@ -324,6 +337,11 @@ impl Game {
             DmgSource::Attached => attached == Some(s.id),
             DmgSource::CreatureOtherThanAttached => s.creature && attached != Some(s.id),
             DmgSource::W4cPreventOfChosenPlayer => self.w4c_prevent_other_chosen(x, s.controller).is_some(),
+            DmgSource::W4cPrevent2Opponents => s.controller != c,
+            DmgSource::W4cPrevent2CreatureWhileThisUntapped => s.creature && !self.obj(x).tapped,
+            DmgSource::W4cPrevent2YoursOfSubtypes(subs) => {
+                s.controller == c && self.w4c_prevent2_source_is(s.id, subs)
+            }
         };
         if !from {
             return false;
@@ -349,6 +367,10 @@ impl Game {
             }
             DmgRecipient::W4cPreventOtherChosenPlayerOrTheirs => {
                 self.w4c_prevent_other_chosen(x, s.controller) == Some(player)
+            }
+            DmgRecipient::W4cPrevent2You => target == Target::Player(c),
+            DmgRecipient::W4cPrevent2ThisWhileYourArtifactCreatureAttacks => {
+                permanent == Some(x) && self.w4c_prevent2_artifact_creature_attacks(c)
             }
         }
     }
@@ -677,6 +699,36 @@ impl Game {
     /// Piece prevent (game/w4c_prevent.rs) reads sources the same way.
     pub(super) fn w4c_prevent_source(&self, source: ObjId) -> LastSource {
         self.w4c_dmgmod_source(source)
+    }
+
+    /// Piece prevent2 (game/w4c_prevent2.rs): how much of this damage "prevent N of that damage" stops.
+    pub(super) fn w4c_prevent2_some(&self, source: ObjId, target: Target) -> i32 {
+        let changes = self.w4c_dmgmod_changes(source, target);
+        let some = changes.iter().map(|c| match c {
+            DmgChange::W4cPrevent2Some(n) => *n as i32,
+            _ => 0,
+        });
+        some.sum()
+    }
+
+    /// Piece prevent2: whether a source of damage has one of these subtypes, as it is or as it last was
+    /// on the battlefield.
+    fn w4c_prevent2_source_is(&self, source: ObjId, subs: &[&'static str]) -> bool {
+        let gone = self.obj(source).zone != Zone::Battlefield;
+        subs.iter().any(|&sub| {
+            self.has_subtype(source, sub) || (gone && self.obj(source).last_subtypes.contains(&sub))
+        })
+    }
+
+    /// Piece prevent2: whether an artifact creature `p` controls is attacking.
+    fn w4c_prevent2_artifact_creature_attacks(&self, p: PlayerId) -> bool {
+        self.combat.as_ref().is_some_and(|combat| {
+            combat.attackers.iter().any(|&a| {
+                let t = self.types_of(a);
+                let there = self.obj(a).zone == Zone::Battlefield && self.obj(a).controller == p;
+                there && t.artifact && t.creature
+            })
+        })
     }
 }
 

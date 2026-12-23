@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w4c_dmgmod;
 // Push 4 core: damage prevented for a turn or by color (game/w4c_prevent.rs).
 pub mod w4c_prevent;
+// Push 4 core: more prevention, redirection for a turn, protection from opponents (game/w4c_prevent2.rs).
+pub mod w4c_prevent2;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3640,6 +3642,8 @@ pub struct Game {
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
     /// Push 4 core, prevent: game/w4c_prevent.rs. Untouched in games without its cards.
     pub w4c_prevent: w4c_prevent::W4cPreventState,
+    /// Push 4 core, prevent2: game/w4c_prevent2.rs. Untouched in games without its cards.
+    pub w4c_prevent2: w4c_prevent2::W4cPrevent2State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4162,6 +4166,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
             w4c_prevent: w4c_prevent::W4cPreventState::default(),
+            w4c_prevent2: w4c_prevent2::W4cPrevent2State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4369,6 +4374,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
         self.w4c_prevent_note_def(def); // game/w4c_prevent.rs
+        self.w4c_prevent2_note_def(def); // game/w4c_prevent2.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -5933,6 +5939,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w4c_prevent2.on && self.w4c_prevent2_protected(id, source) {
+            return true; // Cliffside Rescuer (game/w4c_prevent2.rs)
+        }
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -9514,6 +9523,9 @@ impl Game {
                     ..Game::casting(src, who)
                 });
             }
+            if self.w4c_prevent2.on {
+                self.w4c_prevent2_died(id, zcc); // Heroic Sacrifice (game/w4c_prevent2.rs)
+            }
             // "Whenever a creature of the chosen type dies", as it last existed.
             let last = self.obj(id).last_subtypes.clone();
             for q in self.seats() {
@@ -10142,6 +10154,11 @@ impl Game {
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
+            } else {
+                bonus
+            };
+            let bonus = if self.w4c_prevent2.on {
+                bonus + self.w4c_prevent2_enters(id, from) // game/w4c_prevent2.rs
             } else {
                 bonus
             };
@@ -17603,6 +17620,9 @@ impl Game {
                 extra: Some(c),
                 ..Game::casting(x, q)
             });
+        }
+        if self.w4c_prevent2.on {
+            self.w4c_prevent2_attacks(c); // Impulsive Maneuvers (game/w4c_prevent2.rs)
         }
         // Riddlekeeper (lane N, game/lp_n.rs).
         self.lpn_creature_attacks(c);
@@ -25498,6 +25518,10 @@ impl Game {
                 self.lppa.forced_sacrifice = false; // Victimize (game/lp_pa.rs)
                 self.lppb.sacrificed_power = self.power(c); // last known (Ziatora, pool-grow)
                 self.move_to(c, Zone::Graveyard);
+                if self.w4c_prevent2.on {
+                    let zcc = self.obj(c).zcc;
+                    self.w4c_prevent2.sacrificed = Some((c, zcc)); // Heart-Shaped Herb (game/w4c_prevent2.rs)
+                }
                 self.sacrificed(c, p);
             }
             (Decision::SacrificeOfSubtype { .. }, Action::Pick(c)) => {
@@ -37179,6 +37203,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
+            Effect::LaneW4cPrevent2(e) => self.w4c_prevent2_effect(item, legal, e), // game/w4c_prevent2.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -41385,6 +41410,9 @@ impl Game {
         if self.w4c_prevent.on {
             self.w4c_prevent_turn_ends(); // game/w4c_prevent.rs
         }
+        if self.w4c_prevent2.on {
+            self.w4c_prevent2_turn_ends(); // game/w4c_prevent2.rs
+        }
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
@@ -41607,6 +41635,11 @@ impl Game {
             // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
             let target = if amount > 0 {
                 self.lp_e_redirect(target)
+            } else {
+                target
+            };
+            let target = if self.w4c_prevent2.on && amount > 0 {
+                self.w4c_prevent2_assigned(source, target) // Heroic Sacrifice (game/w4c_prevent2.rs)
             } else {
                 target
             };
@@ -42018,6 +42051,9 @@ impl Game {
         if self.w4c_prevent.on {
             self.w4c_prevent_gain_owed(); // Chant of Vitu-Ghazi (game/w4c_prevent.rs)
         }
+        if self.w4c_prevent2.on {
+            self.w4c_prevent2_combat_ends(); // Impulsive Maneuvers (game/w4c_prevent2.rs)
+        }
         self.state_based_actions();
     }
 
@@ -42207,6 +42243,11 @@ impl Game {
         } else {
             target
         };
+        let target = if self.w4c_prevent2.on && amount > 0 {
+            self.w4c_prevent2_redirect(target) // Heroic Sacrifice (game/w4c_prevent2.rs)
+        } else {
+            target
+        };
         // A shield counter: even unpreventable damage is replaced (CR 122.1c).
         if let (true, Target::Object(id)) = (amount > 0, target) {
             if self.use_shield_counter(id) {
@@ -42359,6 +42400,11 @@ impl Game {
         } else {
             amount
         };
+        let amount = if self.w4c_prevent2.on {
+            self.w4c_prevent2_times(source, amount) // Impulsive Maneuvers (game/w4c_prevent2.rs)
+        } else {
+            amount
+        };
         // Rankle and Torbran: "If a source would deal damage to a player ... this turn, it deals
         // that much damage plus 2 instead." (each resolved mode adds 2), after the doublers.
         let amount = match (target, self.plus_two_to_players) {
@@ -42398,6 +42444,14 @@ impl Game {
         if self.w4c_prevent.on && self.w4c_prevent_prevents(source, target, amount, unpreventable) {
             return; // all of it prevented (game/w4c_prevent.rs)
         }
+        let amount = if self.w4c_prevent2.on {
+            match self.w4c_prevent2_prevent(source, target, amount, unpreventable) {
+                Some(left) => left,
+                None => return, // all of it prevented (game/w4c_prevent2.rs)
+            }
+        } else {
+            amount
+        };
         let before_prevention = amount;
         let amount = if unpreventable {
             amount

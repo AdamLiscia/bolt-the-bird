@@ -34,6 +34,8 @@ pub enum W4cPreventTo {
     YourCreatures,
     /// Permanents you control with this subtype.
     YourSubtype(&'static str),
+    /// Piece prevent2: you, not your permanents (Druid's Deliverance).
+    You,
 }
 
 /// "Prevent all damage that would be dealt this turn by `from` to `to`."
@@ -150,6 +152,7 @@ impl Game {
             W4cPreventTo::Anyone => true,
             W4cPreventTo::YourCreatures => yours.is_some_and(|id| self.types_of(id).creature),
             W4cPreventTo::YourSubtype(sub) => yours.is_some_and(|id| self.has_subtype(id, sub)),
+            W4cPreventTo::You => target == Target::Player(l.by),
         }
     }
 
