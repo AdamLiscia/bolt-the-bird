@@ -21,3 +21,20 @@ Tarrian's Journal // The Tomb of Aclazotz	bugs35: spells cast with it pay their 
 # mana for that spell as well (CR 601.2g, 601.2h). Such a cast isn't offered unless other mana pays.
 @text	As an additional cost to cast this spell, (you may )?sacrifice	bugs35: a Treasure sacrificed as the cost makes no mana for it
 @text	(Casualty|Bargain|has casualty)	bugs35: a Treasure sacrificed as the cost makes no mana for it
+# 4. "X target ...": with X 0 a spell has no targets (it took one); X can't exceed the legal targets. Comet Storm:
+# as many targets as kicks need (it stopped at eight), and no more kicks than other targets.
+Meteor Blast	bugs35: X targets exactly
+Distorting Wake	bugs35: X targets exactly
+Dregs of Sorrow	bugs35: X targets exactly
+Hour of Eternity	bugs35: X targets exactly
+Dominion Infiltration	bugs35: X targets exactly
+Entreat the Dead	bugs35: X targets exactly
+Change of Plans	bugs35: X targets exactly
+Hide on the Ceiling	bugs35: X targets exactly
+Firestorm	bugs35: X targets exactly
+Open into Wonder	bugs35: X targets exactly
+Back in Town	bugs35: X targets exactly
+Comet Storm	bugs35: kicks and targets
+# Casualty for {X} and modal spells too; only the caster loses life.
+Silverquill, the Disputant	bugs35: casualty for {X} and modal spells
+Mai, Scornful Striker	bugs35: only the caster loses 2 life (3 or more players)

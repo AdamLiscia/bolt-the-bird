@@ -735,3 +735,128 @@ fn a_treasure_tapped_first_pays_and_cannot_be_the_sacrifice() {
         }
     }
 }
+
+// ------------------------------------------------------------ 4. Meteor Blast, Comet Storm (CR 601.2c)
+
+/// The numbers `Action::CastX` offers for `c`.
+fn xs(g: &Game, c: ObjId) -> Vec<u8> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::CastX(x, n) if x == c => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn meteor_blast_with_x_0_has_no_targets() {
+    supported("Meteor Blast");
+    for n in seats() {
+        let mut g = multi(n);
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Meteor Blast");
+        act(&mut g, Action::CastX(c, 0));
+        assert_eq!((zone(&g, c), g.pending), (Zone::Stack, Pending::Priority(0)));
+        settle(&mut g);
+        assert_eq!(zone(&g, bears), Zone::Battlefield);
+        assert_eq!(life(&g), vec![40; n]);
+        assert_eq!(tapped_lands(&g, 0), 3);
+    }
+}
+
+#[test]
+fn meteor_blast_needs_x_different_targets() {
+    for n in seats() {
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Meteor Blast");
+        assert_eq!(xs(&g, c), (0..=n as u8).collect::<Vec<_>>(), "the players");
+        let bears: Vec<ObjId> = (0..12).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+        let all = n as u8 + 12;
+        assert_eq!(xs(&g, c).last(), Some(&all));
+        act(&mut g, Action::CastX(c, all));
+        settle(&mut g);
+        assert!(bears.iter().all(|&b| zone(&g, b) == Zone::Graveyard));
+        assert_eq!(life(&g), vec![36; n]);
+    }
+}
+
+#[test]
+fn comet_storm_is_kicked_only_as_often_as_there_are_other_targets() {
+    supported("Comet Storm");
+    for n in seats() {
+        let mut g = multi(n);
+        let elves: Vec<ObjId> = (0..8).map(|_| put(&mut g, 1, "Llanowar Elves")).collect();
+        let c = hand(&mut g, 0, "Comet Storm");
+        act(&mut g, Action::CastX(c, 1));
+        let most = n as u8 + 8 - 1;
+        let kicks: Vec<Action> = (0..=most).map(Action::Amount).collect();
+        assert_eq!(g.legal_actions(), kicks, "a target each, more than eight in all");
+        act(&mut g, Action::Amount(most));
+        settle(&mut g);
+        assert!(elves.iter().all(|&e| zone(&g, e) == Zone::Graveyard));
+        assert_eq!(life(&g), vec![39; n]);
+        assert_eq!(tapped_lands(&g, 0), 3 + most as usize);
+    }
+}
+
+// ---------------------------------------------------------------- 4. Silverquill's casualty
+
+/// An {X} spell and a modal one have casualty from Silverquill as well: asked once X or the mode is
+/// chosen.
+#[test]
+fn silverquill_gives_x_and_modal_spells_casualty() {
+    supported("Silverquill, the Disputant");
+    for n in seats() {
+        for (name, how) in [("Meteor Blast", None), ("Boros Charm", Some(0))] {
+            for casualty in [true, false] {
+                let mut g = multi(n);
+                let quill = put(&mut g, 0, "Silverquill, the Disputant");
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                let c = hand(&mut g, 0, name);
+                act(
+                    &mut g,
+                    how.map_or(Action::CastX(c, 1), |m| Action::CastModal(c, m)),
+                );
+                assert_eq!(
+                    g.legal_actions(),
+                    vec![Action::Mode(0), Action::Mode(1)],
+                    "{name}"
+                );
+                act(&mut g, Action::Mode(casualty as u8));
+                if casualty {
+                    assert_eq!(picked(&g).len(), 2);
+                    act(&mut g, Action::Pick(bears));
+                }
+                let q = n - 1;
+                run(&mut g, pick(vec![Target::Player(q)]));
+                let left = if casualty { 32 } else { 36 };
+                assert_eq!(g.players[q].life, left, "{name}");
+                assert_eq!(zone(&g, bears) == Zone::Graveyard, casualty);
+                assert_eq!(zone(&g, quill), Zone::Battlefield);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 4. Mai, Scornful Striker
+
+/// "Whenever a player casts a noncreature spell, they lose 2 life": only the one who cast it.
+#[test]
+fn mai_makes_only_the_caster_lose_life() {
+    supported("Mai, Scornful Striker");
+    for n in seats() {
+        for q in 0..n {
+            let mut g = multi(n);
+            put(&mut g, 0, "Mai, Scornful Striker");
+            while g.pending != Pending::Priority(q) {
+                act(&mut g, Action::PassPriority);
+            }
+            let ritual = hand(&mut g, q, "Dark Ritual");
+            cast_with(&mut g, ritual, first);
+            let mut want = vec![40; n];
+            want[q] -= 2;
+            assert_eq!(life(&g), want, "seat {q} cast it");
+        }
+    }
+}

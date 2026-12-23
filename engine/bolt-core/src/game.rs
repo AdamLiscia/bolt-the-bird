@@ -11859,7 +11859,9 @@ impl Game {
             alt: mode.alt,
             ..Game::casting(c, p)
         };
-        ability.is_none_or(|a| self.trigger_can_target(&item, a))
+        ability.is_none_or(|a| {
+            self.trigger_can_target(&item, a) && self.w4b35_x_targets(&item, a) // game/w4c_bugs35.rs
+        })
     }
 
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
@@ -12172,7 +12174,8 @@ impl Game {
             let per_mode = def.cost.x > 0
                 || def.kicked_spell.is_some()
                 || def.overload_spell.is_some()
-                || def.mana_ext.cleave.is_some();
+                || def.mana_ext.cleave.is_some()
+                || def.gr_pc.x_is_discard_count; // Firestorm's X targets
             if let Some(ability) = &def.spell {
                 if !per_mode && !self.trigger_can_target(&Game::casting(c, p), ability) {
                     continue; // CR 601.2c: a spell needs a legal choice for every target.
@@ -13903,7 +13906,7 @@ impl Game {
             return false;
         }
         let Some(m) = mode.mode.filter(|&m| m != OMEN_MODE) else {
-            return true;
+            return mode.mode.is_some() || self.w4b35_x_spell_targets(p, card, x);
         };
         let Some(ability) = self.def_of(card).modes.get(m as usize) else {
             return true;
@@ -18026,7 +18029,8 @@ impl Game {
         };
         let mut cost = self.spell_cost(p, c, mode, &[]);
         let mut n = 0;
-        while n < 30 {
+        let most = self.w4b35_kick_limit(p, c, mode); // "another target for each time"
+        while n < most {
             cost = add_costs(&cost, &k);
             if !self.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
                 break;
@@ -19013,7 +19017,7 @@ impl Game {
                     },
                 );
             }
-            (Pending::Priority(p), Action::CastX(c, x)) => self.cast(
+            (Pending::Priority(p), Action::CastX(c, x)) => self.w4b35_cast_asking_casualty(
                 p,
                 c,
                 CastMode {
@@ -19085,7 +19089,7 @@ impl Game {
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
-            (Pending::Priority(p), Action::CastModal(c, m)) => self.cast(
+            (Pending::Priority(p), Action::CastModal(c, m)) => self.w4b35_cast_asking_casualty(
                 p,
                 c,
                 CastMode {
@@ -20280,7 +20284,9 @@ impl Game {
             None if mode.alt && def.overload_spell.is_some() => def.overload_spell.as_ref(),
             None => def.spell.as_ref(),
         };
-        let has_targets = ability.is_some_and(|s| !s.targets.is_empty());
+        // "X target ...", X 0: none (CR 601.2c).
+        let has_targets =
+            ability.is_some_and(|s| !s.targets.is_empty() && !(s.targets_exactly_x && mode.x == 0));
         let removal = std::mem::take(&mut self.removal_to_cast);
         if removal > 0 {
             // Quilled Greatwurm has no targets, so costs come next (CR 601.2h).
@@ -24877,7 +24883,7 @@ impl Game {
         }
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
-            return self.cast(p, card, CastMode { x, ..mode });
+            return self.w4b35_cast_asking_casualty(p, card, CastMode { x, ..mode });
         }
         if let Decision::LpPbAsk {
             source,
@@ -24896,7 +24902,7 @@ impl Game {
             let zcc = self.obj(card).zcc;
             self.kick_counts.retain(|e| e.0 != card);
             self.kick_counts.push((card, zcc, k));
-            return self.cast(p, card, mode);
+            return self.w4b35_cast_asking_casualty(p, card, mode);
         }
         if let Decision::Unleash { card } = d {
             if a == Action::Yes {

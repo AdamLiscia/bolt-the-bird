@@ -99,4 +99,77 @@ impl Game {
     pub(super) fn w4b35_treasure_named(&self, extra: Option<ObjId>) -> Option<ObjId> {
         extra.filter(|&x| self.obj(x).zone == Zone::Battlefield && self.sacs_for_mana(x))
     }
+
+    // -------------------------------------------- "X target ..." and multikicker's targets (CR 601.2c)
+
+    /// How many different targets `item` could choose for `f`.
+    fn w4b35_legal(&self, item: &StackItem, f: &Filter) -> usize {
+        let all = self.candidates(f, item.controller);
+        all.into_iter().filter(|&t| self.slot_ok(item, f, t)).count()
+    }
+
+    /// Whether there are X different targets for `item`, if its ability has exactly X.
+    pub(super) fn w4b35_x_targets(&self, item: &StackItem, ability: &Ability) -> bool {
+        let x = item.x as usize;
+        match ability.targets.first() {
+            Some(f) if ability.targets_exactly_x && x > 0 => {
+                x <= ability.targets.len() && self.w4b35_legal(item, f) >= x
+            }
+            _ => true,
+        }
+    }
+
+    /// `w4b35_x_targets` for the nonmodal spell `c` cast with this X.
+    pub(super) fn w4b35_x_spell_targets(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
+        let item = StackItem {
+            x,
+            ..Game::casting(c, p)
+        };
+        let spell = self.def_of(c).spell.as_ref();
+        spell.is_none_or(|a| self.w4b35_x_targets(&item, a))
+    }
+
+    /// The most times `c` can be kicked: "another target for each time" needs that many (Comet Storm).
+    pub(super) fn w4b35_kick_limit(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
+        const MOST: usize = 30;
+        let spell = self.def_of(c).spell.as_ref();
+        let Some(a) = spell.filter(|a| a.targets_one_plus_kicks) else {
+            return MOST as u8;
+        };
+        let item = StackItem {
+            x: mode.x,
+            ..Game::casting(c, p)
+        };
+        let legal = a.targets.first().map_or(0, |f| self.w4b35_legal(&item, f));
+        legal.min(a.targets.len()).saturating_sub(1).min(MOST) as u8
+    }
+
+    // ------------------------------------------------------------ Silverquill's casualty (CR 702.153a)
+
+    /// The ways to cast `c` as `base` that sacrifice a creature for the casualty Silverquill, the
+    /// Disputant gives it. Lane PC's copy is made only for a spell cast for its mana cost.
+    pub(super) fn w4b35_casualty_ways(&self, p: PlayerId, c: ObjId, base: CastMode) -> Vec<CastMode> {
+        if !self.grpc.on || base.alt || base.flashback || base.extra.is_some() {
+            return Vec::new();
+        }
+        let with = |(_, way): (Action, CastMode)| CastMode {
+            extra: way.extra,
+            ..base
+        };
+        self.grpc7_casualty_modes(p, c).into_iter().map(with).collect()
+    }
+
+    /// Casts `c`, whose X or mode is chosen, as `base`: if it has casualty from Silverquill, whether
+    /// a creature is sacrificed for it is asked first (`Mode(0)`: no; `Mode(1)`, then the creature).
+    pub(super) fn w4b35_cast_asking_casualty(&mut self, p: PlayerId, c: ObjId, base: CastMode) {
+        if self.w4b35_casualty_ways(p, c, base).is_empty() {
+            return self.cast(p, c, base);
+        }
+        self.w4bugs.paying = Some((c, base));
+        if self.w4bugs_extra_kinds(p).len() > 1 {
+            return self.w4bugs_alt_ask(p, c, w4c_bugs::ASK_EXTRA);
+        }
+        self.w4bugs.paying = None;
+        self.cast(p, c, base);
+    }
 }

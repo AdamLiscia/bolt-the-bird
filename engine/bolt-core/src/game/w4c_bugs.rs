@@ -39,7 +39,7 @@ const EXTRA_OBJECT: u8 = 1;
 const EXTRA_KICKED: u8 = 2;
 const EXTRA_LIFE: u8 = 3;
 /// `StackItem::amount` in `mode_pending` while that is asked for (else see `w4bugs_alt_begin`).
-const ASK_EXTRA: i32 = 10;
+pub(super) const ASK_EXTRA: i32 = 10;
 
 /// What a permanent is as it leaves the battlefield (last known information, CR 608.2h, 603.10a).
 #[derive(Default)]
@@ -737,7 +737,7 @@ impl Game {
         }
     }
 
-    fn w4bugs_alt_ask(&mut self, p: PlayerId, c: ObjId, amount: i32) {
+    pub(super) fn w4bugs_alt_ask(&mut self, p: PlayerId, c: ObjId, amount: i32) {
         let item = StackItem {
             amount,
             ..Game::casting(c, p)
@@ -927,6 +927,7 @@ impl Game {
                 }
             }
         }
+        v.extend(self.w4b35_casualty_ways(p, c, base)); // Silverquill (game/w4c_bugs35.rs)
         v.retain(|&m| self.mode_can_target(p, c, m) && self.mode_affordable(p, c, m));
         v
     }
@@ -965,7 +966,7 @@ impl Game {
     }
 
     /// The kinds of way there are to pay for the spell in `W4BugsState::paying`.
-    fn w4bugs_extra_kinds(&self, p: PlayerId) -> Vec<u8> {
+    pub(super) fn w4bugs_extra_kinds(&self, p: PlayerId) -> Vec<u8> {
         let Some((c, base)) = self.w4bugs.paying else {
             return Vec::new();
         };
