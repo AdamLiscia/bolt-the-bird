@@ -327,11 +327,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouScryOrSurveil, vec![], vec![pump]);
             },
         ),
-        "Pompous Battlemage // Improvised Act" => s(&["Prowess", "This creature enters prepared."], |d, _| {
-            prowess(d);
-            prepare(d, "Improvised Act", "{R}", Ability::new(vec![], vec![Effect::MayDiscardToDraw]));
-            d.prepare.enters_prepared = true;
-        }),
         "Hunter's Axe" => s(
             &[
                 "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"",
@@ -685,14 +680,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::OneOrMoreTokensYouControlEnter, vec![], vec![pa(LpPaEffect::BecomePrepared)]);
             },
         ),
-        "Abigale, Poet Laureate // Heroic Stanza" => s(
-            &["Whenever you cast a creature spell, Abigale becomes prepared."],
-            |d, _| {
-                let stanza = Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
-                prepare(d, "Heroic Stanza", "{1}{W/B}", stanza);
-                on(d, When::YouCastCreature, vec![], vec![pa(LpPaEffect::BecomePrepared)]);
-            },
-        ),
         "Proctor's Gaze" => s(
             &["Return up to one target nonland permanent to its owner's hand. Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
             |d, _| {
@@ -967,7 +954,6 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Tea, Earl Grey, Hot",
     "Qo'noS",
     "Diviner of Victory // Unwind History",
-    "Pompous Battlemage // Improvised Act",
     "Hunter's Axe",
     "Mind Meanderer",
     "Twisted Fates",
@@ -998,7 +984,6 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Germination Practicum",
     "Daydream",
     "Spiritcall Enthusiast // Scrollboost",
-    "Abigale, Poet Laureate // Heroic Stanza",
     "Proctor's Gaze",
     "Interjection",
     "Adventurous Eater // Have a Bite",
