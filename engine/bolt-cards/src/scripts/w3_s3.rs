@@ -453,20 +453,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpWBecomesTargetOfOpponent, vec![], vec![draw(1)]);
             },
         ),
-        "Esgaroth Garrison" => s(
-            &[
-                "Esgaroth Garrison's power is equal to the number of creatures you control.",
-                "When this creature enters, recruit.",
-            ],
-            |d, t| {
-                static_on(d, Scope::This, false, Keywords::NONE);
-                let st = d.statics.last_mut().expect("just added");
-                st.power = 1;
-                st.scale = Some(Scale::PerCreatureYouControl);
-                let recruit = G13Effect::Recruit(t.human_soldier);
-                on(d, When::Enters, vec![], vec![g13(recruit)]);
-            },
-        ),
         "Bilbo Baggins, Burglar // Take a Glance" => s(
             &["When Bilbo Baggins enters, draw a card.", "Omen: Scry 2."],
             |d, _| {
@@ -477,7 +463,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Gundabad Opportunist" => s(
             &["When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card."],
-            |d, _| on(d, When::Enters, vec![], vec![Effect::ExileTopToPlayAll(1)]),
+            |d, _| on(d, When::Enters, vec![], vec![Effect::LaneLpPb(LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype: None })]),
         ),
         "Attercop" => s(
             &["Landfall — Whenever a land you control enters, this creature gets +1/+1 until end of turn."],
@@ -723,19 +709,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
             |d, _| may(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]),
         ),
-        "Kirol, History Buff // Pack a Punch" => s(
-            &["Whenever one or more cards leave your graveyard, Kirol becomes prepared."],
-            |d, _| {
-                let punch = vec![
-                    Effect::Mill { who: Who::You, n: 1 },
-                    Effect::Counters { slot: 0, n: 2 },
-                    grant(0, Keywords::TRAMPLE),
-                ];
-                prepare(d, "Pack a Punch", "{1}{R}{W}", false, Ability::new(vec![CREATURE], punch));
-                let ready = Effect::LaneLpPa(LpPaEffect::BecomePrepared);
-                on(d, When::CardsLeaveYourGraveyard, vec![], vec![ready]);
-            },
-        ),
         "Rapturous Moment" => s(
             &["Draw three cards, then discard two cards. Add {U}{U}{R}{R}{R}."],
             |d, _| {
@@ -932,7 +905,6 @@ pub const W3_S3_SCRIPTED: &[&str] = &[
     "Roll-Roll-Roll-Roll",
     "Stone by Sunlight",
     "Old Fat Spider",
-    "Esgaroth Garrison",
     "Bilbo Baggins, Burglar // Take a Glance",
     "Gundabad Opportunist",
     "Attercop",
@@ -957,7 +929,6 @@ pub const W3_S3_SCRIPTED: &[&str] = &[
     "Dissection Practice",
     "Scathing Shadelock // Venomous Words",
     "Environmental Scientist",
-    "Kirol, History Buff // Pack a Punch",
     "Rapturous Moment",
     "Startled Relic Sloth",
     "Owlin Historian",
