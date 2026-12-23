@@ -45,3 +45,5 @@ Travel Through Caradhras	bugs15 5: a resolving copy no longer exiles the origina
 Ultima	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
 Volcanic Vision	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
 Wisdom of Ages	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+# 6: a copy can not win the game and does not put the original into the library; it only gains 7 life (S13Effect::ApproachOfTheSecondSun, CR 707.10)
+Approach of the Second Sun	bugs15 6: a copy can not win the game and does not put the original into the library; it only gains 7 life
