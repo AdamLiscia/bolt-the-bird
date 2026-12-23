@@ -1058,6 +1058,34 @@ fn slimes_of_different_players_exile_each_other() {
     }
 }
 
+/// CR 514.3a: if state-based actions are performed in the cleanup step, "then the active player gets
+/// priority": the question comes there too, not in the next turn.
+#[test]
+fn the_slime_is_chosen_in_the_cleanup_step() {
+    supported("Savannah Lions");
+    for n in [2, 4] {
+        for k in [0, 1] {
+            let mut g = multi(n);
+            let q = n - 1;
+            let other = if n == 2 { 0 } else { 1 };
+            let slimes = [0, other].map(|p| put(&mut g, p, "Ravenous Slime"));
+            let lions = put(&mut g, q, "Savannah Lions");
+            at(&mut g, "Giant Growth", lions);
+            g.objects[lions.0 as usize].counters = -1; // 1/0 once Giant Growth ends
+            advance(&mut g, |g| zone(g, lions) != Zone::Battlefield);
+            assert_eq!((g.turn, g.step), (3, Step::Cleanup), "{n} seats");
+            assert_eq!(g.pending, Pending::Decide(q), "{n} seats");
+            assert_eq!(g.legal_actions(), picks(&slimes));
+            act(&mut g, Action::Pick(slimes[k]));
+            assert_eq!(g.obj(slimes[k]).counters, 1, "{n} seats");
+            assert_eq!((g.turn, g.step), (3, Step::Cleanup), "{n} seats");
+            assert_eq!(g.pending, Pending::Priority(0), "{n} seats");
+            // Another cleanup step, then the next turn.
+            advance(&mut g, |g| g.turn == 4);
+        }
+    }
+}
+
 /// "This creature can't be blocked by creatures with power 2 or less."
 #[test]
 fn small_creatures_cannot_block_ravenous_slime() {
