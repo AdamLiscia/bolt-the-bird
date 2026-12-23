@@ -2543,3 +2543,21 @@ fn colorstorm_stallion_copies_itself_for_a_five_mana_spell() {
     let want = if spent >= 5 { 2 } else { 1 };
     assert_eq!((g.power(c), named(&g, 0, "Colorstorm Stallion").len()), (5, want));
 }
+
+#[test]
+fn existing_cards_are_unchanged_when_casting_targeting_and_hitting() {
+    // The cast, spell-copy, target, protection and combat-damage hooks, with none of this lane's
+    // cards in the game.
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Fire Elemental");
+    let theirs = put(&mut g, 1, "Swab Goblin");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    let l = object_targets(&g);
+    assert!(l.contains(&elf) && l.contains(&theirs));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    attack(&mut g, &[elf], 1);
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 40 - 3 - 5]);
+    assert!(!g.w3cc.on && g.w3cc.forms.is_empty() && g.triggered.is_empty());
+}
