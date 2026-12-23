@@ -8889,7 +8889,6 @@ Flayer of the Hatebound	enters	2026-12-23 11:47:04
 Éomer, King of Rohan	enters	2026-12-23 11:47:04
 Trespasser's Curse	enters	2026-12-23 11:47:04
 Brainstealer Dragon	enters	2026-12-23 11:47:04
-The Water Crystal	replace	2026-12-23 11:47:05
 Divine Visitation	replace	2026-12-23 11:47:05
 Abundance	replace	2026-12-23 11:47:05
 Loading Zone	replace	2026-12-23 11:47:05
@@ -8938,7 +8937,6 @@ Trenzalore Clocktower	core-h	2026-12-23 11:52:28
 Lavabrink Floodgates	core-h	2026-12-23 11:52:28
 Puca's Covenant	core-h	2026-12-23 11:52:28
 Era of Innovation	core-h	2026-12-23 11:52:28
-Bess, Soul Nourisher	core-h	2026-12-23 11:52:28
 Mizzix of the Izmagnus	core-h	2026-12-23 11:52:28
 Behemoth of Vault 0	core-h	2026-12-23 11:52:28
 Gatewatch Beacon	core-h	2026-12-23 11:52:28
@@ -9006,3 +9004,28 @@ Ruination	mass	2026-12-23 11:56:24
 Sudden Demise	mass	2026-12-23 11:56:24
 Cheeky House-Mouse // Squeak By	restrict	2026-12-23 11:57:09
 Bonecrusher Giant // Stomp	dmgmod	2026-12-23 11:57:22
+Dryad Militant	replace	2026-12-23 11:57:56
+Exquisite Archangel	replace	2026-12-23 11:57:56
+Moonlit Meditation	replace	2026-12-23 11:57:56
+Holo-Engineer	replace	2026-12-23 11:57:56
+Bullseye, Death Dealer	actcost	2026-12-23 12:00:06
+Ice Cream Kitty	actcost	2026-12-23 12:00:06
+Urban Retreat	actcost	2026-12-23 12:00:06
+Page, Loose Leaf	actcost	2026-12-23 12:00:06
+April O'Neil, Kunoichi Trainee	restrict	2026-12-23 12:00:10
+Flopsie, Bumi's Buddy	restrict	2026-12-23 12:00:10
+Gingerbrute	restrict	2026-12-23 12:00:10
+June, Bounty Hunter	restrict	2026-12-23 12:00:10
+Lovestruck Beast // Heart's Desire	restrict	2026-12-23 12:00:10
+Maximum Carnage	restrict	2026-12-23 12:00:10
+Pet Sehlat	restrict	2026-12-23 12:00:10
+Possession Engine	restrict	2026-12-23 12:00:10
+Rocksteady, Crash Courser	restrict	2026-12-23 12:00:10
+Technodrome	restrict	2026-12-23 12:00:10
+The Lion-Turtle	restrict	2026-12-23 12:00:10
+Tiger-Dillo	restrict	2026-12-23 12:00:10
+Wall Crawl	restrict	2026-12-23 12:00:10
+Wrecking Ball Arm	restrict	2026-12-23 12:00:10
+Mornsong Aria	restrict	2026-12-23 12:00:10
+Cadric, Soul Kindler	restrict	2026-12-23 12:00:10
+Conqueror's Flail	restrict	2026-12-23 12:00:10
