@@ -1934,6 +1934,23 @@ pub const GROWN_TOKENS: &[&str] = &[
     "human_citizen_1_1_green_white", // Friendly Neighborhood, Spider-Girl: "1/1 green and white Human Citizen creature tokens"
     "moogle_1_2_white_lifelink",     // Moogles' Valor: "a 1/2 white Moogle creature token with lifelink"
     "merfolk_1_1_white_blue",        // Merrow Skyswimmer: "a 1/1 white and blue Merfolk creature token"
+    // Cards push 3, token lane T4.
+    "spirit_2_2_red_white",           // Strife Scholar, Garrison Excavator
+    "illusion_3_3_artifact",          // Hologram Stalker
+    "stone_boulder",                  // Stone-Giant of High Pass
+    "wall_0_4_defender",              // Super-Skrull
+    "moloid",                         // Mole Man
+    "redwing",                        // Falcon
+    "lotus",                          // Kwia Vigorbloom
+    "zabu",                           // Ka-Zar
+    "hero_3_2_white_vigilance",       // Borough Backup
+    "romulan_2_2_black",              // Sela
+    "worm_2_2_red_green_cant_block",  // Cleveland Booker
+    "the_void",                       // The Sentry
+    "inkling_1_1_white_black_flying", // Eternal Student
+    "elemental_3_3_blue_red_flying",  // Artistic Process
+    "mutavault",                      // Mutable Explorer
+    "goblin_1_1_black_red",           // Boggart Mischief, Elder Auntie, Sourbread Auntie
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3545,6 +3562,188 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [true, true, false, false, false],
+        )),
+        // Strife Scholar, Garrison Excavator: "a 2/2 red and white Spirit creature token"
+        "spirit_2_2_red_white" => Some(token(
+            "Spirit",
+            "Spirit",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, true, false],
+        )),
+        // Hologram Stalker: "a 3/3 colorless Illusion artifact creature token"
+        "illusion_3_3_artifact" => {
+            let mut t = token("Illusion", "Illusion", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Stone-Giant of High Pass: "a 3/1 colorless Wall artifact creature token with defender named Stone Boulder"
+        "stone_boulder" => {
+            let mut t = token("Stone Boulder", "Wall", 3, 1, Keywords::DEFENDER, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Super-Skrull: "a 0/4 colorless Wall creature token with defender"
+        "wall_0_4_defender" => Some(token("Wall", "Wall", 0, 4, Keywords::DEFENDER, [false; 5])),
+        // Mole Man: 'a 1/1 green Minion creature token named Moloid with "Whenever this token attacks, you may mill a card."'
+        "moloid" => {
+            let mut t = token(
+                "Moloid",
+                "Minion",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            may(
+                &mut t,
+                When::Attacks,
+                vec![],
+                vec![Effect::Mill { who: Who::You, n: 1 }],
+            );
+            Some(t)
+        }
+        // Falcon: 'Redwing, a legendary 1/1 blue Bird Scout creature token with flying and "Whenever Redwing attacks, surveil 1."'
+        "redwing" => {
+            let mut t = token(
+                "Redwing",
+                "Bird Scout",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, true, false, false, false],
+            );
+            t.types.legendary = true;
+            on(&mut t, When::Attacks, vec![], vec![Effect::Surveil { n: 1 }]);
+            Some(t)
+        }
+        // Kwia Vigorbloom: 'a colorless artifact token named Lotus with "{T}, Sacrifice this token: Add three mana of any one color."'
+        "lotus" => {
+            let mut d = artifact_token("Lotus");
+            d.subtypes.clear();
+            // A mana ability (CR 605.1a), as Lion's Eye Diamond's.
+            let n = activated(&mut d, "", true, vec![], vec![Effect::AddManaOneColor(3)]);
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
+        // Ka-Zar: 'Zabu, a legendary 2/2 green Cat creature token with "Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu."'
+        "zabu" => {
+            let mut t = token(
+                "Zabu",
+                "Cat",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            on(
+                &mut t,
+                When::LandYouControlEnters,
+                vec![],
+                vec![Effect::CountersSelf { n: 1 }],
+            );
+            Some(t)
+        }
+        // Borough Backup: "3/2 white Hero creature tokens with vigilance"
+        "hero_3_2_white_vigilance" => Some(token(
+            "Hero",
+            "Hero",
+            3,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // Sela: "a tapped 2/2 black Romulan creature token" (its maker taps it)
+        "romulan_2_2_black" => Some(token(
+            "Romulan",
+            "Romulan",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Cleveland Booker: 'a 2/2 red and green Worm creature token with "This token can't block."'
+        "worm_2_2_red_green_cant_block" => {
+            let mut t = token(
+                "Worm",
+                "Worm",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, true, true],
+            );
+            t.cant_block = true;
+            Some(t)
+        }
+        // The Sentry: 'The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and "The Void attacks each combat if able."'
+        "the_void" => {
+            let mut t = token(
+                "The Void",
+                "Horror Villain",
+                5,
+                5,
+                Keywords::FLYING.with(Keywords::INDESTRUCTIBLE),
+                [false, false, true, false, false],
+            );
+            t.types.legendary = true;
+            t.must_attack = true;
+            Some(t)
+        }
+        // Eternal Student: "1/1 white and black Inkling creature tokens with flying"
+        "inkling_1_1_white_black_flying" => Some(token(
+            "Inkling",
+            "Inkling",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, true, false, false],
+        )),
+        // Artistic Process: "a 3/3 blue and red Elemental creature token with flying"
+        "elemental_3_3_blue_red_flying" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            3,
+            Keywords::FLYING,
+            [false, true, false, true, false],
+        )),
+        // Mutable Explorer: 'a Mutavault token' (a land with "{T}: Add {C}" and "{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land.")
+        "mutavault" => {
+            let mut d = CardDef {
+                name: "Mutavault".to_string(),
+                types: Types {
+                    land: true,
+                    ..Types::default()
+                },
+                mana: Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                }),
+                token: true,
+                ..CardDef::default()
+            };
+            let animate = Effect::BecomeCreatureUntilEotWith {
+                power: 2,
+                toughness: 2,
+                subtypes: &[],
+                keywords: Keywords::NONE,
+                colors: None,
+                artifact: false,
+                all_creature_types: true,
+            };
+            activated(&mut d, "{1}", false, vec![], vec![animate]);
+            Some(d)
+        }
+        // Boggart Mischief, Elder Auntie, Sourbread Auntie: "a 1/1 black and red Goblin creature token"
+        "goblin_1_1_black_red" => Some(token(
+            "Goblin",
+            "Goblin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, true, false],
         )),
         _ => None,
     }
