@@ -614,6 +614,8 @@ impl Game {
 
     /// Remove `id` from combat (CR 506.4). What it blocked stays blocked (CR 509.1h): as with a token
     /// blocker that died, its block is kept by an object that is in no zone.
+    /// TEMPORARY: that object (`nobody`) goes once lane bugs' general fix for CR 509.1h (a blocked attacker
+    /// stays blocked when its blocker is removed from combat) is merged.
     fn w4c_count4_leaves_combat(&mut self, id: ObjId, src: ObjId) {
         let blocking = self.combat.as_ref().is_some_and(|c| c.is_blocking(id));
         let nobody = if blocking {
