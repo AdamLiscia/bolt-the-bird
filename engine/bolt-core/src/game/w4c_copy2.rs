@@ -24,8 +24,11 @@ use crate::effect::{
 };
 use crate::Trigger;
 
-/// The numbers of this file's own triggers start here (lanes P and F have 1 << 24 and 1 << 25).
-const OWN_TRIGGERS: usize = 1 << 26;
+/// The numbers of this file's own triggers start here and end below twice that. Each lane needs its own
+/// start, or one card's trigger runs another's effect. In use: 1 << 24 and 1 << 25 (live, lp_p.rs and
+/// w3c_f.rs), 1 << 26 (lane p1), 1 << 27 and 1 << 28 (trig3), 1 << 29 (dmgdies), 1 << 30 (copy2, here),
+/// 1 << 31 (dmgtrig2) and (1 << 31) + 1 (attack2).
+const OWN_TRIGGERS: usize = 1 << 30;
 
 /// The most times one replicate cost can be paid.
 const MOST_REPLICATES: u8 = 60;
