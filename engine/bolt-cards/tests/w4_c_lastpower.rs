@@ -573,3 +573,364 @@ fn eshki_asks_what_a_countered_spell_was() {
         }
     }
 }
+
+// ----- "It deals damage" once the creature has left (CR 608.2h, 113.7a) -----
+
+/// Seat 0 casts `name` at `c`; anything else asked for a target gets `q`.
+fn answer_at(g: &mut Game, name: &str, c: ObjId, q: Target) {
+    let card = hand(g, 0, name);
+    act(g, Action::Cast(card));
+    act(g, Action::Target(at(c)));
+    run(g, pick(vec![q]));
+}
+
+/// Attacks `q` with `c`; the damage is dealt, and what triggered on it waits with seat 0 having priority.
+fn hits(g: &mut Game, c: ObjId, q: usize) {
+    declare(g, &[c], q);
+    let was = life(g)[q];
+    advance(g, |g| {
+        g.players[q].life < was && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+}
+
+/// `name`, owned by `owner` and controlled by `p`.
+fn stolen(g: &mut Game, owner: usize, p: usize, name: &str) -> ObjId {
+    let c = put(g, owner, name);
+    g.objects[c.0 as usize].controller = p;
+    c
+}
+
+#[test]
+fn a_dragon_that_left_deals_damage_for_the_dragons_there_now() {
+    for n in [2, 4] {
+        // Dragon Whelps beside it as the ability resolves; Scourge of Valkas is a Dragon itself.
+        for (card, whelps, dragons) in [
+            ("Dragon Tempest", 0, 0),
+            ("Dragon Tempest", 2, 2),
+            ("Scourge of Valkas", 0, 1),
+            ("Scourge of Valkas", 1, 2),
+        ] {
+            let mut g = table(n);
+            put(&mut g, 0, card);
+            for _ in 0..whelps {
+                put(&mut g, 0, "Dragon Whelp");
+            }
+            let q = Target::Player(n - 1);
+            let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![q]));
+            let before = life(&g);
+            answer_at(&mut g, "Murder", c, q);
+            assert_eq!(zone(&g, c), Zone::Graveyard);
+            let mut after = before.clone();
+            after[n - 1] -= dragons;
+            assert_eq!(life(&g), after, "{n} players: {card} and {whelps}");
+
+            // Back as another object: its own trigger too, each for all the Dragons there now.
+            let mut g = table(n);
+            put(&mut g, 0, card);
+            for _ in 0..whelps {
+                put(&mut g, 0, "Dragon Whelp");
+            }
+            let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![q]));
+            let mut after = life(&g);
+            answer_at(&mut g, "Cloudshift", c, q);
+            assert_eq!(zone(&g, c), Zone::Battlefield);
+            after[n - 1] -= 2 * (dragons + 1);
+            assert_eq!(life(&g), after, "{n} players: {card} and {whelps}, back");
+        }
+    }
+}
+
+// Goes live once merged with core-w4-lastknown: what the source was comes from there.
+//
+// #[test]
+// fn a_dragon_that_left_still_has_lifelink_and_deathtouch() {
+//     for n in [2, 4] {
+//         let mut g = table(n);
+//         put(&mut g, 0, "Dragon Tempest");
+//         put(&mut g, 0, "Dragon Whelp");
+//         let big = put(&mut g, n - 1, "Krosan Colossus");
+//         let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![at(big)]));
+//         g.objects[c.0 as usize].granted = Keywords::LIFELINK.with(Keywords::DEATHTOUCH);
+//         let before = life(&g)[0];
+//         answer_at(&mut g, "Murder", c, at(big));
+//         assert_eq!(life(&g)[0], before + 1, "{n} players");
+//         assert_eq!(zone(&g, big), Zone::Graveyard, "{n} players");
+//     }
+// }
+
+#[test]
+fn warstorm_surge_uses_the_last_power_of_a_creature_that_died() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        put(&mut g, 0, "Warstorm Surge");
+        let q = Target::Player(n - 1);
+        let c = enters(&mut g, 0, "Fire Elemental", 2, pick(vec![q]));
+        let before = life(&g)[n - 1];
+        answer_at(&mut g, "Murder", c, q);
+        assert_eq!(life(&g)[n - 1], before - 7, "{n} players");
+    }
+}
+
+/// Saskia for seat 0, with `q` as the chosen player.
+fn saskia(g: &mut Game, q: usize) -> ObjId {
+    let s = hand(g, 0, "Saskia the Unyielding");
+    act(g, Action::Cast(s));
+    run(g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::ChoosePlayer(q)) {
+            Action::ChoosePlayer(q)
+        } else {
+            l[0] // two players: the opponent
+        }
+    });
+    s
+}
+
+#[test]
+fn saskias_creature_deals_its_damage_though_it_left() {
+    for n in [2, 4] {
+        for answer in ["Murder", "Cloudshift"] {
+            let mut g = table(n);
+            // At four: seat 3 is hit, seat 2 chosen.
+            let chosen = if n == 2 { 1 } else { 2 };
+            saskia(&mut g, chosen);
+            let c = put(&mut g, 0, "Fire Elemental");
+            hits(&mut g, c, n - 1);
+            let mut after = life(&g);
+            respond(&mut g, answer, c);
+            after[chosen] -= 5;
+            assert_eq!(life(&g), after, "{n} players: {answer}");
+        }
+    }
+}
+
+#[test]
+fn saskias_chosen_player_is_known_once_she_has_left() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        let chosen = if n == 2 { 1 } else { 2 };
+        let s = saskia(&mut g, chosen);
+        let c = put(&mut g, 0, "Fire Elemental");
+        hits(&mut g, c, n - 1);
+        let mut after = life(&g);
+        respond(&mut g, "Murder", s);
+        assert_ne!(zone(&g, s), Zone::Battlefield);
+        after[chosen] -= 5;
+        assert_eq!(life(&g), after, "{n} players");
+    }
+}
+
+#[test]
+fn kedisss_commander_deals_its_damage_though_it_left() {
+    for answer in ["Murder", "Cloudshift"] {
+        let mut g = table(4);
+        put(&mut g, 0, "Kediss, Emberclaw Familiar");
+        let c = put(&mut g, 0, "Fire Elemental");
+        g.commanders[0] = Some(c);
+        hits(&mut g, c, 2);
+        let mut after = life(&g);
+        let card = hand(&mut g, 0, answer);
+        act(&mut g, Action::Cast(card));
+        // The commander stays where it goes.
+        let mut target = pick(vec![at(c)]);
+        run(&mut g, |g| {
+            if g.legal_actions().contains(&Action::No) {
+                Action::No
+            } else {
+                target(g)
+            }
+        });
+        after[1] -= 5;
+        after[3] -= 5;
+        assert_eq!(life(&g), after, "{answer}");
+    }
+}
+
+#[test]
+fn a_goaded_creature_that_left_deals_damage_to_its_last_controller() {
+    for n in [2, 4] {
+        // Whose card it is: seat 1's own, or another player's that seat 1 controls.
+        for owner in [1, if n == 2 { 0 } else { 2 }] {
+            let mut g = table(n);
+            let c = stolen(&mut g, owner, 1, "Fire Elemental");
+            let ancestor = hand(&mut g, 0, "Vengeful Ancestor");
+            cast_with(&mut g, ancestor, pick(vec![at(c)]));
+            assert!(g.is_goaded(c));
+            turn_of(&mut g, 4, 1);
+            declare(&mut g, &[c], if n == 2 { 0 } else { 3 });
+            assert_eq!(g.items.len(), 1, "the damage waits");
+            priority_to(&mut g, 0);
+            let mut after = life(&g);
+            respond(&mut g, "Murder", c);
+            assert_eq!(zone(&g, c), Zone::Graveyard);
+            after[1] -= 1;
+            assert_eq!(life(&g), after, "{n} players: owned by {owner}");
+        }
+    }
+}
+
+#[test]
+fn an_equipped_creature_that_left_deals_the_damage_of_its_ability() {
+    for n in [2, 4] {
+        for equipment in ["Viridian Longbow", "Thornbite Staff"] {
+            let mut g = table(n);
+            let c = put(&mut g, 0, "Fire Elemental");
+            let e = put(&mut g, 0, equipment);
+            wear(&mut g, e, c);
+            act(&mut g, Action::Activate(e, 0));
+            until(
+                &mut g,
+                |g| g.pending == Pending::Priority(0),
+                pick(vec![Target::Player(n - 1)]),
+            );
+            assert_eq!(g.items.len(), 1);
+            let mut after = life(&g);
+            respond(&mut g, "Murder", c);
+            after[n - 1] -= 1;
+            assert_eq!(life(&g), after, "{n} players: {equipment}");
+        }
+    }
+}
+
+// ----- A fight without one of the two (CR 701.14b) -----
+
+#[test]
+fn no_damage_from_a_fight_once_one_of_the_two_has_left() {
+    for n in [2, 4] {
+        for (answer, fights) in [("Murder", 0), ("Cloudshift", 1)] {
+            // Another creature's fight, and Gruul Ragebeast's own.
+            for (own, name, power) in [(false, "Fire Elemental", 5), (true, "Gruul Ragebeast", 6)] {
+                let mut g = table(n);
+                if !own {
+                    put(&mut g, 0, "Gruul Ragebeast");
+                }
+                let d = put(&mut g, n - 1, "Krosan Colossus");
+                // A 0/30: whatever fights it lives, so a second fight would show.
+                g.objects[d.0 as usize].copy_base_pt = Some((0, 30));
+                let c = enters(&mut g, 0, name, 0, pick(vec![at(d)]));
+                answer_at(&mut g, answer, c, at(d));
+                // The new object's own fight only.
+                assert_eq!(o(&g, d).damage, fights * power, "{n} players: {name}, {answer}");
+            }
+        }
+        let mut g = table(n);
+        put(&mut g, 0, "Gruul Ragebeast");
+        let d = put(&mut g, n - 1, "Krosan Colossus");
+        let c = enters(&mut g, 0, "Fire Elemental", 0, pick(vec![at(d)]));
+        respond(&mut g, "Murder", d);
+        assert_eq!(zone(&g, d), Zone::Graveyard);
+        assert_eq!(
+            (zone(&g, c), o(&g, c).damage),
+            (Zone::Battlefield, 0),
+            "{n} players"
+        );
+    }
+}
+
+// ----- "Its controller" once it has left -----
+
+#[test]
+fn fecundity_asks_the_last_controller() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        put(&mut g, 0, "Fecundity");
+        let c = stolen(&mut g, n - 1, 0, "Fire Elemental");
+        let before = (cards(&g, 0), cards(&g, n - 1));
+        respond(&mut g, "Murder", c);
+        assert_eq!(cards(&g, 0), before.0 + 1, "{n} players");
+        assert_eq!(cards(&g, n - 1), before.1, "{n} players");
+    }
+}
+
+#[test]
+fn phyrexian_obliterator_makes_the_last_controller_sacrifice() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        let wall = put(&mut g, 1, "Phyrexian Obliterator");
+        let owner = if n == 2 { 1 } else { 2 };
+        let c = stolen(&mut g, owner, 0, "Fire Elemental");
+        let count = |g: &Game| -> Vec<usize> { (0..n).map(|p| g.permanents(p).count()).collect() };
+        let mut after = count(&g);
+        declare(&mut g, &[c], 1);
+        block(&mut g, &[(wall, c)]);
+        to_main2(&mut g);
+        // Each kills the other; then seat 0 sacrifices five.
+        assert_eq!(zone(&g, c), Zone::Graveyard);
+        after[0] -= 6;
+        after[1] -= 1;
+        assert_eq!(count(&g), after, "{n} players");
+    }
+}
+
+// ----- A player who has left the game (CR 800.4a), at four seats -----
+
+#[test]
+fn no_damage_to_a_chosen_player_who_left() {
+    let mut g = table(4);
+    saskia(&mut g, 2);
+    let c = put(&mut g, 0, "Fire Elemental");
+    g.objects[c.0 as usize].granted = Keywords::LIFELINK;
+    hits(&mut g, c, 3);
+    let before = life(&g);
+    g.concede(2);
+    settle(&mut g);
+    assert_eq!(
+        life(&g),
+        before,
+        "nobody else instead, and no life for damage that isn't dealt"
+    );
+}
+
+#[test]
+fn no_damage_to_a_controller_who_left_with_the_creature() {
+    let mut g = table(4);
+    let c = put(&mut g, 1, "Fire Elemental");
+    let ancestor = hand(&mut g, 0, "Vengeful Ancestor");
+    cast_with(&mut g, ancestor, pick(vec![at(c)]));
+    turn_of(&mut g, 4, 1);
+    declare(&mut g, &[c], 3);
+    priority_to(&mut g, 0);
+    let before = life(&g);
+    g.concede(1);
+    settle(&mut g);
+    assert_eq!(life(&g), before);
+}
+
+#[test]
+fn a_creature_whose_controller_left_is_its_owners_again() {
+    // It's still that creature (CR 800.4a ends the control effect): its controller is its owner now.
+    let mut g = table(4);
+    let c = stolen(&mut g, 2, 1, "Fire Elemental");
+    let ancestor = hand(&mut g, 0, "Vengeful Ancestor");
+    cast_with(&mut g, ancestor, pick(vec![at(c)]));
+    turn_of(&mut g, 4, 1);
+    declare(&mut g, &[c], 3);
+    priority_to(&mut g, 0);
+    let mut after = life(&g);
+    g.concede(1);
+    assert_eq!((zone(&g, c), o(&g, c).controller), (Zone::Battlefield, 2));
+    settle(&mut g);
+    after[2] -= 1;
+    assert_eq!(life(&g), after);
+}
+
+#[test]
+fn edric_asks_the_controller_of_a_creature_that_left_with_its_owner() {
+    for concede in [false, true] {
+        let mut g = table(4);
+        put(&mut g, 0, "Edric, Spymaster of Trest");
+        let c = stolen(&mut g, 2, 1, "Fire Elemental");
+        turn_of(&mut g, 4, 1);
+        hits(&mut g, c, 3);
+        let before: Vec<usize> = (0..4).map(|p| cards(&g, p)).collect();
+        if concede {
+            g.concede(2);
+            run(&mut g, yes_or_first);
+        } else {
+            respond(&mut g, "Murder", c);
+        }
+        assert_ne!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(cards(&g, 1), before[1] + 1, "conceded: {concede}");
+        assert_eq!(cards(&g, 0), before[0], "conceded: {concede}");
+    }
+}
