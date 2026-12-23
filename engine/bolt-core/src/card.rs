@@ -2051,6 +2051,8 @@ pub struct ManaExt {
     /// Cards push 4, core lane addcost: extra and alternative casting costs, read in
     /// game/w4c_addcost.rs. Kept here because bolt-cards builds `CardDef` field by field.
     pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
+    /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
+    pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

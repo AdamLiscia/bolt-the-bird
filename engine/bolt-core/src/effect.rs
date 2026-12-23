@@ -4226,6 +4226,8 @@ pub enum W3cKEffect {
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
     /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
     LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5616,6 +5618,9 @@ pub enum Condition {
     /// Cards push 4, core lane addcost: this many creatures or more entered under your control this
     /// turn (game/w4c_addcost.rs).
     W4cAddcostCreaturesEntered(u8),
+    /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
+    /// itself included).
+    W4cP2SourceIsntToken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6710,6 +6715,9 @@ pub enum When {
     W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
     /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
     W4cBatchYouAttackWithCommanderFromGraveyard,
+    /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
+    /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
+    W4cP2YouCastSharingTypeOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
