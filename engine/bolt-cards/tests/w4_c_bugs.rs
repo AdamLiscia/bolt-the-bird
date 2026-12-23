@@ -638,3 +638,50 @@ fn a_modal_x_spell_cast_with_flashback_has_its_mode_and_x_chosen() {
     run(&mut g, first);
     assert_eq!(g.obj(command).zone, Zone::Exile);
 }
+
+// ---------------------------------------------------------------- a creature that leaves and returns
+
+#[test]
+fn a_blocker_that_left_and_returned_is_no_longer_blocking() {
+    // CR 400.7, 506.4: it's a new object, not in combat; what it blocked stays blocked (CR 509.1h).
+    supported("Cloudshift");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for name in ["Grizzly Bears", "Thalia, Heretic Cathar"] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, name);
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            respond(&mut g, q, "Cloudshift", None, b);
+            assert!(alive(&g, b));
+            assert_eq!(
+                next_step(&mut g),
+                Step::CombatDamage,
+                "{name}: no first striker in combat"
+            );
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0), "{name}");
+            assert_eq!(life(&g), vec![40; n], "still blocked");
+        }
+    }
+}
+
+#[test]
+fn an_attacker_that_left_and_returned_is_no_longer_attacking() {
+    // CR 400.7, 506.4.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blocked in [true, false] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, "Grizzly Bears");
+            let blocks = if blocked { vec![(b, a)] } else { vec![] };
+            to_blocked(&mut g, &[a], &blocks);
+            respond(&mut g, 0, "Cloudshift", None, a);
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0));
+            assert_eq!(life(&g), vec![40; n]);
+        }
+    }
+}

@@ -956,6 +956,10 @@ pub struct Combat {
     /// With a first-strike damage step: the attackers and blockers that had first strike or double
     /// strike as it began (CR 510.4, 702.7c). Empty without one.
     pub first_strikers: Vec<ObjId>,
+    /// Blockers that left the battlefield: no longer in combat, even back on the battlefield as a
+    /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
+    /// (CR 509.1h).
+    pub gone_blockers: Vec<ObjId>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
@@ -981,7 +985,7 @@ impl Combat {
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
-        self.blocks.iter().any(|&(b, _)| b == blocker)
+        self.blocks.iter().any(|&(b, _)| b == blocker) && !self.gone_blockers.contains(&blocker)
     }
 }
 
@@ -8813,6 +8817,9 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                if c.is_blocking(id) {
+                    c.gone_blockers.push(id);
+                }
             }
         }
         if shuffle {
@@ -40895,7 +40902,7 @@ impl Game {
             let k = self.keywords(a);
             let blockers: Vec<ObjId> = combat
                 .blockers_of(a)
-                .filter(|&b| self.obj(b).zone == Zone::Battlefield)
+                .filter(|&b| self.obj(b).zone == Zone::Battlefield && combat.is_blocking(b))
                 .collect();
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
@@ -40938,6 +40945,8 @@ impl Game {
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
+                && combat.is_blocking(b)
+                && combat.attackers.contains(&a) // not one that left and returned (CR 400.7)
                 && self.deals_damage_now(b, first_strike_step)
             {
                 assigned.push((b, Target::Object(a), power));

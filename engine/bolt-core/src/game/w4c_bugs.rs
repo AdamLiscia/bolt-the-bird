@@ -10,7 +10,7 @@ impl Game {
             return Vec::new();
         };
         let mut found = Vec::new();
-        let blockers = combat.blocks.iter().map(|&(b, _)| b);
+        let blockers = combat.blocks.iter().map(|&(b, _)| b).filter(|&b| combat.is_blocking(b));
         for x in combat.attackers.iter().copied().chain(blockers) {
             let k = self.keywords(x);
             if (k.has(Keywords::FIRST_STRIKE) || k.has(Keywords::DOUBLE_STRIKE))
