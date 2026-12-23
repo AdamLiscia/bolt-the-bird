@@ -396,6 +396,25 @@ fn counters_the_creating_effect_puts_on_the_token_go_on_its_squirrel_too() {
     }
 }
 
+/// Gilded Goose: "When this creature enters, create a Food token." The Food's own ability ("{2}, {T},
+/// Sacrifice this token: You gain 3 life") is one it's created with, so the Squirrel doesn't have it
+/// (the ruling above; confirmed on 2026-12-23).
+#[test]
+fn a_foods_ability_doesnt_go_on_its_squirrel() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CHATTERFANG);
+        let goose = hand(&mut g, 0, "Gilded Goose");
+        cast_with(&mut g, goose, first);
+        let (food, squirrel) = (tokens(&g, 0, "Food"), tokens(&g, 0, "Squirrel"));
+        assert_eq!((food.len(), squirrel.len()), (1, 1));
+        let gain = |g: &Game, x: ObjId| g.legal_actions().contains(&Action::Activate(x, 0));
+        assert!(gain(&g, food[0]));
+        assert!(!gain(&g, squirrel[0]) && g.def_of(squirrel[0]).activated.is_empty());
+        assert!(!g.has_subtype(squirrel[0], "Food"));
+    }
+}
+
 /// "A 1/1 white Warrior creature token with vigilance": an ability it's created with.
 #[test]
 fn squirrels_dont_get_an_ability_the_token_is_created_with() {
