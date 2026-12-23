@@ -1664,7 +1664,10 @@ impl Game {
         match who {
             W3cEWho::Who(w) => self.players_for(item, legal, w),
             W3cEWho::EachPlayer => self.seats().collect(),
-            W3cEWho::DamagedPlayer => vec![self.damaged_player(item)],
+            W3cEWho::DamagedPlayer => Some(self.damaged_player(item))
+                .filter(|&q| !self.has_left(q))
+                .into_iter()
+                .collect(),
             W3cEWho::RandomOpponent => {
                 let all: Vec<PlayerId> = self.opponents(item.controller).collect();
                 if all.is_empty() {

@@ -34,6 +34,10 @@ impl Game {
     /// players: the controller's opponent, exactly as `Who::EachOpponent`.
     pub(super) fn mppa_players(&self, item: &StackItem, who: Who) -> Vec<PlayerId> {
         match who {
+            // CR 800.4a: nobody, once they left the game.
+            Who::ThatPlayer | Who::DefendingPlayer if item.about.is_some_and(|q| self.has_left(q)) => {
+                Vec::new()
+            }
             Who::ThatPlayer => vec![self.that_player(item)],
             Who::DefendingPlayer => vec![self.damaged_player(item)],
             Who::ChosenPlayer => {
@@ -189,7 +193,8 @@ impl Game {
         if !self.multi_combat_now() {
             return;
         }
-        let q = item.about.unwrap_or_else(|| self.defender());
+        let about = item.about.filter(|&q| !self.has_left(q));
+        let q = about.unwrap_or_else(|| self.defender());
         if let Some(c) = self.combat.as_mut() {
             if !c.attacked.iter().any(|e| e.0 == id) {
                 c.attacked.push((id, q));

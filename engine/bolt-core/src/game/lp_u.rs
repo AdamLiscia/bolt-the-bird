@@ -302,6 +302,7 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
             }
+            self.note_defending_player(before, a);
         }
     }
 

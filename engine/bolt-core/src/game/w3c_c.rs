@@ -787,7 +787,8 @@ impl Game {
                 if self.combat.is_none() {
                     return 0;
                 }
-                self.creatures(self.defending_player(item.source)).count() as u32
+                self.trigger_defender(item)
+                    .map_or(0, |q| self.creatures(q).count() as u32)
             }
         }
     }

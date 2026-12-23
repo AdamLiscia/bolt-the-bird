@@ -246,11 +246,13 @@ impl Game {
         for &(a, _) in hit {
             if self.obj(a).counters > 0 {
                 let controller = self.obj(a).controller;
+                let before = self.triggered.len();
                 self.fire(
                     controller,
                     When::LpQYourCreatureWithPlusCounterDealsCombatDamageToPlayer,
                     None,
                 );
+                self.note_defending_player(before, a);
             }
         }
     }

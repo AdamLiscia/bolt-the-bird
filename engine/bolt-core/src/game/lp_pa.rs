@@ -3102,6 +3102,18 @@ impl Game {
             _ => return,
         };
         let multi = self.multi_combat_now();
+        if multi {
+            // CR 508.5: its attack triggers' defending player is the one it's attacking now.
+            let old = Some(self.defending_player(a));
+            let host = Some((a, self.obj(a).zcc));
+            let (objects, waiting) = (&self.objects, self.items.iter_mut().chain(&mut self.triggered));
+            for t in waiting.filter(|t| matches!(t.kind, StackKind::Trigger(_)) && t.about == old) {
+                let on_it = objects[t.source.0 as usize].attached_to == host;
+                if t.source == a || t.extra == Some(a) || on_it {
+                    t.about = Some(q);
+                }
+            }
+        }
         let Some(c) = self.combat.as_mut() else {
             return;
         };

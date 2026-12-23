@@ -1191,7 +1191,7 @@ impl Game {
     /// Elder Brain, attacking a player (1v1: the defending player): exile their hand, they draw
     /// that many, and `p` may play the exiled cards while they stay exiled, spending mana as though
     /// it were any color (`Object::any_color_mana`, see `Game::spell_cost`).
-    pub(super) fn exile_defending_hand_draw_that_many(&mut self, src: ObjId, p: PlayerId) {
+    pub(super) fn exile_defending_hand_draw_that_many(&mut self, src: ObjId, p: PlayerId, q: PlayerId) {
         let at_planeswalker = self
             .combat
             .as_ref()
@@ -1199,7 +1199,6 @@ impl Game {
         if at_planeswalker {
             return;
         }
-        let q = self.defending_player(src);
         let hand = self.players[q].hand.clone();
         let mut n = 0;
         for c in hand {

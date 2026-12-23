@@ -4191,7 +4191,9 @@ impl Game {
                 .collect()
         });
         for a in lone {
+            let before = self.triggered.len();
             self.fire_source(a, When::AttacksAndIsntBlocked);
+            self.note_defending_player(before, a);
         }
         let unblocked: Vec<ObjId> = self.combat.as_ref().map_or(Vec::new(), |c| {
             c.attackers
@@ -17537,6 +17539,7 @@ impl Game {
             self.become_tapped(c);
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
+        let declared = self.triggered.len();
         self.attacked_this_turn[self.active] = true;
         if self.grpd.on {
             self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
@@ -17709,6 +17712,7 @@ impl Game {
                 }
             }
         }
+        self.note_defending_player(declared, c); // "defending player" (game/seats.rs)
         self.attack_triggers_again(before);
     }
 
@@ -19435,7 +19439,9 @@ impl Game {
                     .map(|c| c.attackers.iter().copied().filter(|&a| c.is_blocked(a)).collect())
                     .unwrap_or_default();
                 for a in blocked {
+                    let before = self.triggered.len();
                     self.fire_source(a, When::BecomesBlocked);
+                    self.note_defending_player(before, a); // afflict
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -30837,8 +30843,8 @@ impl Game {
             }
             Effect::AnnihilatorPerCounters => {
                 let n = self.obj(src).counters.clamp(0, 255) as u8;
-                if n > 0 {
-                    self.sacrifice_permanents(self.defending_player(src), n); // annihilator
+                if let (true, Some(q)) = (n > 0, self.trigger_defender(item)) {
+                    self.sacrifice_permanents(q, n); // annihilator
                 }
             }
             Effect::OwnerShufflesGraveyardIntoLibrary => {
@@ -32542,8 +32548,9 @@ impl Game {
             }
             Effect::FoxgloveDraw => {
                 let p = item.controller;
-                let d = self.defending_player(src); // Mr. Foxglove attacks
-                let n = self.players[d].hand.len() as i32 - self.players[p].hand.len() as i32;
+                let d = self.trigger_defender(item); // Mr. Foxglove attacks
+                let theirs = d.map_or(0, |d| self.players[d].hand.len() as i32);
+                let n = theirs - self.players[p].hand.len() as i32;
                 if n > 0 {
                     for _ in 0..n {
                         self.draw(p);
@@ -36730,8 +36737,10 @@ impl Game {
                 }
             }
             Effect::OpponentSacrificesCreatureThenToken { def } => {
-                let q = if self.n_players() > 2 {
-                    self.mppc_equipped_defender(src) // the equipped creature's (game/mp_pc.rs)
+                let q = if let Some(q) = item.about {
+                    q // the equipped creature's; one who left controls nothing
+                } else if self.n_players() > 2 {
+                    self.mppc_equipped_defender(src) // (game/mp_pc.rs)
                 } else {
                     self.defending_player(src) // Gisa's Favorite Shovel: defending player
                 };
@@ -37840,7 +37849,9 @@ impl Game {
             }
             Effect::OpponentExilesPermanents(n) => {
                 // Bane of Bala Ged: the defending player.
-                self.exile_own_permanents(self.defending_player(src), n);
+                if let Some(q) = self.trigger_defender(item) {
+                    self.exile_own_permanents(q, n);
+                }
             }
             Effect::ReanimateWithSubtype { slot, subtype } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -39266,7 +39277,9 @@ impl Game {
                 }
             }
             Effect::ExileDefendingHandDrawThatManyPlayable => {
-                self.exile_defending_hand_draw_that_many(src, item.controller)
+                if let Some(q) = self.trigger_defender(item) {
+                    self.exile_defending_hand_draw_that_many(src, item.controller, q)
+                }
             }
             Effect::YouLoseLifePerKindCounter => {
                 let n = self.obj(src).kind_counters.max(0);
@@ -41691,11 +41704,13 @@ impl Game {
         for &(a, _) in &hit_player {
             if self.has_counter(a) {
                 let controller = self.obj(a).controller;
+                let before = self.triggered.len();
                 self.fire(
                     controller,
                     When::YourCreatureWithCounterDealsCombatDamageToPlayer,
                     None,
                 );
+                self.note_defending_player(before, a);
             }
         }
         self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
@@ -41780,6 +41795,7 @@ impl Game {
             }
         }
         for &(a, amount) in &hit_player {
+            let hit = self.triggered.len();
             if self.w3cc.watch {
                 self.w3cc_hit_player(a); // game/w3c_c.rs
             }
@@ -41830,6 +41846,7 @@ impl Game {
             self.subtypes_creature_dealt_combat_damage_to_player(a);
             self.lpp_combat_damage_to_player(a, amount); // Captain N'ghathrod (lane P)
             self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
+            self.note_defending_player(hit, a); // "that player" (game/seats.rs)
         }
         for p in self.seats() {
             if self.n_players() > 2 {
@@ -41884,6 +41901,7 @@ impl Game {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
         }
         for (a, amount) in hit_player {
+            let hit = self.triggered.len();
             if self.w3cf.on {
                 self.w3cf_combat_damaged(a, amount); // Security Bypass (game/w3c_f.rs)
             }
@@ -41948,6 +41966,7 @@ impl Game {
                     }
                 }
             }
+            self.note_defending_player(hit, a); // "that player" (game/seats.rs)
         }
         self.state_based_actions();
     }

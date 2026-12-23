@@ -172,6 +172,29 @@ impl Game {
         self.next_seat(c)
     }
 
+    /// More than two players: the triggers waiting from `start` on that `a` caused by attacking,
+    /// becoming blocked or dealing combat damage to a player are about that player (CR 508.5,
+    /// 510.3a), also once `a` is gone. One already about someone keeps them. Two players: `about`
+    /// stays None (it's always the opponent).
+    pub(super) fn note_defending_player(&mut self, start: usize, a: ObjId) {
+        if self.n_players() == 2 || self.triggered.len() <= start {
+            return;
+        }
+        let q = self.defending_player(a);
+        for t in &mut self.triggered[start..] {
+            t.about.get_or_insert(q);
+        }
+    }
+
+    /// The defending player of an attack trigger as it resolves: the one it's about, or nobody if
+    /// they left the game (CR 800.4a). Two players: the source's defending player.
+    pub(super) fn trigger_defender(&self, item: &StackItem) -> Option<PlayerId> {
+        match item.about {
+            Some(q) => (!self.has_left(q)).then_some(q),
+            None => Some(self.defending_player(item.source)),
+        }
+    }
+
     /// Whether this game's combat is per attacker (phase 1c): more than two players and
     /// `multi_combat` on.
     pub fn multi_combat_now(&self) -> bool {

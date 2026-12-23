@@ -583,7 +583,7 @@ impl Game {
             }
             W3cAWho::About => {
                 if let Some(q) = at.item.and_then(|(i, _)| i.about) {
-                    return vec![q];
+                    return Some(q).filter(|&q| !self.has_left(q)).into_iter().collect();
                 }
                 let attacking = self
                     .combat

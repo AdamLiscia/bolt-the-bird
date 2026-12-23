@@ -700,7 +700,9 @@ impl Game {
             GrowPdEffect::ThatPlayerLosesHalfLife => {
                 let q = self.damaged_player(item);
                 let n = (self.players[q].life.max(0) + 1) / 2;
-                self.lose_life(q, n);
+                if !self.has_left(q) {
+                    self.lose_life(q, n);
+                }
             }
             GrowPdEffect::ReturnTappedStunnedIfNoCounters => {
                 let o = self.obj(src);
