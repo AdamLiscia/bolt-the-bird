@@ -471,6 +471,9 @@ pub struct W3cAExt {
     /// printed number ("1+*": printed 1). It works in every zone, in layer 7a: an effect that sets
     /// base power and toughness wins, and it's gone while the object has lost its abilities.
     pub cda: Option<(Option<W3cACount>, Option<W3cACount>)>,
+    /// Its printed power has a `*`: how the engine counts it is a characteristic-defining ability,
+    /// which works in every zone (CR 604.3), whichever piece keeps it (lane gypick).
+    pub star_power: bool,
     /// "This creature enters with a +1/+1 counter on it for each ...": counted as it enters.
     pub enters_counters: Option<W3cACount>,
     /// "Other [these] you control enter with an additional +1/+1 counter for each ...": counted as

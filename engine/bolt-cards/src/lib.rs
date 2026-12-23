@@ -745,6 +745,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
+    def.subsystems.w3c_a.star_power = o.power.as_deref().is_some_and(|v| v.contains('*'));
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {

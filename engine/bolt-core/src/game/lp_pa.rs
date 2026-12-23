@@ -2000,9 +2000,11 @@ impl Game {
 
     /// Permanent `id` left the battlefield (it was object `left_zcc`): Kaya's Ghostform's "when
     /// enchanted permanent dies or is put into exile" and Not Dead After All's granted "when this
-    /// creature dies" (leaves-the-battlefield abilities look back, CR 603.10a).
+    /// creature dies" (leaves-the-battlefield abilities look back, CR 603.10a: whether
+    /// it was a creature there, whatever its card is).
     pub(super) fn lppa_left_battlefield(&mut self, id: ObjId, left_zcc: u32) {
         let to = self.obj(id).zone;
+        let was_creature = self.obj(id).left_as_creature;
         let now_zcc = self.obj(id).zcc;
         // A face-down Forest is turned face up as it leaves (CR 708.9); it's a card again.
         if !self.lppa.forests.is_empty() {
@@ -2017,7 +2019,7 @@ impl Game {
                 .filter(|&a| {
                     // Necrogen Communion: only "when enchanted creature dies".
                     !self.def_of(a).lp_pa.ghostform_dies_only
-                        || (to == Zone::Graveyard && self.def_of(id).types.creature)
+                        || (to == Zone::Graveyard && was_creature)
                 })
                 .filter_map(|a| self.def_of(a).lp_pa.ghostform_trigger.map(|n| (a, n)))
                 .collect();
@@ -2035,7 +2037,7 @@ impl Game {
             self.lppa_rivaz_left(id, left_zcc, to, now_zcc);
         }
         let turn = self.turn;
-        let dies = to == Zone::Graveyard && self.def_of(id).types.creature;
+        let dies = to == Zone::Graveyard && was_creature;
         let granted: Vec<ObjId> = self
             .lppa
             .not_dead

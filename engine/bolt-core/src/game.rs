@@ -559,6 +559,8 @@ pub struct Object {
     /// Whether it was an artifact when it last left the battlefield, statics included (last known
     /// information, CR 603.10a: Ygra's "other creatures are Food artifacts" for Marionette Master).
     pub left_as_artifact: bool,
+    /// The same for being a creature (an animated land that dies was one).
+    pub left_as_creature: bool,
     /// Slime counters on it (Toxrill, the Corrosive): reset as it leaves the battlefield.
     pub slime: i32,
     /// The slime counters it had as it last left the battlefield (last known information, CR
@@ -4517,6 +4519,7 @@ impl Game {
             any_color_mana: false,
             corpse_counter: false,
             left_as_artifact: false,
+            left_as_creature: false,
             slime: 0,
             last_slime: 0,
             damage_by: (0, [0; MAX_SEATS]),
@@ -8791,7 +8794,14 @@ impl Game {
         } else {
             Vec::new()
         };
-        let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        let was = if from == Zone::Battlefield {
+            self.types_of(id)
+        } else {
+            Types::default()
+        };
+        if from == Zone::Battlefield && self.w4c_gypick.mana_values {
+            self.w4c_gypick_note_leaving(id); // Next of Kin (game/w4c_gypick.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -8939,7 +8949,8 @@ impl Game {
                 }
             }
             o.last_subtypes = last;
-            o.left_as_artifact = was_artifact;
+            o.left_as_artifact = was.artifact;
+            o.left_as_creature = was.creature;
             o.granted = Keywords::NONE;
             o.keyword_counters = Keywords::NONE;
             o.lore = 0;
