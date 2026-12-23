@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:41. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:42. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -136,6 +136,8 @@ Tests that show a wrong merge: miirym_copies_a_creature_that_was_a_dragon_by_mas
 
 **as) dmgtrig2 with bugs3: Archaic's Agony copied.** No conflict in git. In `w4c_dmgtrig2_deal` (w4c_dmgtrig2.rs), change `self.lppa_converge(src)` to `self.w4bugs3_converge(item)`: no mana was spent on a copy (CR 707.10). Both points come from reading, not compiled.
 
+**al) turnorder (3652283d) with bugs50:** both change the loop at the end of `brew_chosen` (Deadly Brew). Keep turnorder's function and add bugs50's two lines (`by` and `sacrificed`) to its loop, after the `Zone::Left` check.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -215,8 +217,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | castx2 | 576fadfa | not compiled |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
-| dmgtrig2 | a3366e10 | not compiled |
-| trig3 | 36a52b07 | not compiled |
+| dmgtrig2 | a3366e10 | HOLD: fixes from a review are being written |
+| trig3 | 36a52b07 | HOLD: fixes from a review are being written |
 | copy2 | 4285ae7f | HOLD: fixes from a review are being written |
 | copy3 | 1675feac | HOLD: fixes from a review are being written |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
@@ -240,8 +242,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | gyback | 01b73bfc | not compiled |
 | table | 5dbf3553 | not compiled |
 | toplib | 70ababfd | HOLD: fixes from a review are being written |
-| turnorder | 7cb347b4 | HOLD: fixes from a review are being written |
-| turnorder2 | 00ff87d6 | HOLD: fixes from a review are being written |
+| turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
+| turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 9a88f899 | not compiled |
 | extort | 94bb0255 | not compiled |
 | drain | 8a789197 | not compiled |
@@ -274,7 +276,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | count5 | a1210be8 | not compiled |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
-| lastpower | 2f430dd5 | not compiled |
+| lastpower | b7ca0cd6 | not compiled |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | 20a7f076 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
