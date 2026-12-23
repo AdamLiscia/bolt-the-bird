@@ -171034,5 +171034,11 @@
  },
  {
   "token": "construct_1_1_artifact"
+ },
+ {
+  "token": "gremlin_0_0_red_artifact"
+ },
+ {
+  "token": "wizard_1_1_red_planeswalker_mana"
  }
 ]

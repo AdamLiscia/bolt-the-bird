@@ -4187,6 +4187,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
+    /// Push 4 core, lane cmdr1: precon commanders (game/w4c_cmdr1.rs).
+    LaneW4cCmdr1(crate::game::w4c_cmdr1::W4cCmdr1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5215,6 +5217,9 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "You may activate loyalty abilities of planeswalkers you control on any player's turn any time you
+    /// could cast an instant." (Teferi, Temporal Archmage; game/w4c_cmdr1.rs)
+    W4cCmdr1LoyaltyAnyTime,
 }
 
 /// Which looked-at card may be picked.
@@ -6639,6 +6644,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
+    /// Push 4 core, lane cmdr1 (game/w4c_cmdr1.rs).
+    W4cCmdr1(crate::game::w4c_cmdr1::W4cCmdr1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

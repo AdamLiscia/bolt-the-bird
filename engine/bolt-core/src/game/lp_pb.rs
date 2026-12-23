@@ -1659,6 +1659,7 @@ impl Game {
             (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.types_of(c).creature
             }
+            (LpPbManaUse::W4cCmdr1PlaneswalkerSpells, PayFor::Spell(c)) => self.types_of(c).planeswalker,
             (LpPbManaUse::ElementalOrChandraPlaneswalkerSpell, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Elemental")
                     || (self.types_of(c).planeswalker && self.has_subtype(c, "Chandra"))

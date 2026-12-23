@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane cmdr1: precon commanders (game/w4c_cmdr1.rs).
+pub mod w4c_cmdr1;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
 use crate::effect::Dungeon;
@@ -3640,6 +3642,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
+    /// Push 4 core, lane cmdr1 (game/w4c_cmdr1.rs).
+    pub w4cmdr1: w4c_cmdr1::W4cCmdr1State,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
     /// Push 3 core, lane A (game/w3c_a.rs).
@@ -4161,6 +4165,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
+            w4cmdr1: w4c_cmdr1::W4cCmdr1State::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
@@ -4368,6 +4373,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
+        self.w4cmdr1_note_def(def); // game/w4c_cmdr1.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
@@ -15144,7 +15150,8 @@ impl Game {
     /// below zero loyalty (CR 606.3-606.6).
     fn loyalty_actions(&self, p: PlayerId, sorcery_timing: bool) -> Vec<Action> {
         let mut v = Vec::new();
-        // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
+        let sorcery_timing = sorcery_timing || self.w4cmdr1_loyalty_any_time(p); // Teferi's emblem (game/w4c_cmdr1.rs)
+                                                                                 // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
         if !sorcery_timing
             && !self
                 .permanents(p)
@@ -17702,6 +17709,9 @@ impl Game {
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
 
+        if self.w4cmdr1.on {
+            self.w4cmdr1_attacks(c); // Arahbo (game/w4c_cmdr1.rs)
+        }
         // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
         for q in self.seats() {
             for any in self.permanents(q).collect::<Vec<_>>() {
@@ -21328,6 +21338,9 @@ impl Game {
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
         }
+        if self.w4cmdr1.odd_card.is_some() {
+            self.w4cmdr1_window_closing(); // Yennett (game/w4c_cmdr1.rs)
+        }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         if !self.grpc.tinybones.is_empty() {
             self.grpc7_free_casts_closing(); // Tinybones (game/gr_pc7.rs)
@@ -21357,6 +21370,9 @@ impl Game {
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
+        }
+        if self.w4cmdr1.odd_card.is_some() && self.w4cmdr1_window_closed() {
+            return; // Yennett draws (game/w4c_cmdr1.rs)
         }
         self.give_priority(self.active);
     }
@@ -37199,6 +37215,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cCmdr1(e) => self.w4cmdr1_effect(item, legal, e), // game/w4c_cmdr1.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41022,6 +41039,9 @@ impl Game {
                     self.w3cg_combat_began(); // Territorial Hellkite (game/w3c_g.rs)
                 }
                 self.fire(a, When::BeginCombatYourTurn, None);
+                if self.w4cmdr1.on {
+                    self.w4cmdr1_begin_combat(a); // eminence (game/w4c_cmdr1.rs)
+                }
                 self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)
                 self.fire(a, When::BeginCombatEachTurn, None);
                 self.fire_opponents_of(a, When::BeginCombatEachTurn, None);

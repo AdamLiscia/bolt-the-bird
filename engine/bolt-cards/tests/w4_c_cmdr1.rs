@@ -541,8 +541,11 @@ fn commodore_guffs_wizards_pay_only_for_planeswalker_spells() {
 
         // Three Wizards and no other mana: {1}{R}{R} for Chandra, but nothing for Shock or equip.
         g.objects[w.0 as usize].since_turn = 0;
-        token(&mut g, 0, "Wizard");
-        token(&mut g, 0, "Wizard");
+        for _ in 0..2 {
+            let same = g.obj(w).def; // other cards make other Wizards
+            let more = g.add_card(0, same, Zone::Battlefield);
+            g.objects[more.0 as usize].since_turn = 0;
+        }
         for x in g.permanents(0).collect::<Vec<_>>() {
             if g.types_of(x).land {
                 g.objects[x.0 as usize].tapped = true;

@@ -4465,6 +4465,8 @@ pub enum LpPbManaUse {
     NoncreatureSpells,
     /// "to cast creature spells or activate abilities of creature sources" (Gwenna, Eyes of Gaea).
     CreatureSpellsOrAbilities,
+    /// "to cast a planeswalker spell" (Commodore Guff's Wizard).
+    W4cCmdr1PlaneswalkerSpells,
 }
 
 /// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than

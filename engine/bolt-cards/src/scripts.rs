@@ -2101,6 +2101,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
+    // Push 4, lane cmdr1.
+    "gremlin_0_0_red_artifact",         // Gimbal, Gremlin Prodigy
+    "wizard_1_1_red_planeswalker_mana", // Commodore Guff
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4677,6 +4680,34 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.types.artifact = true;
             Some(d)
         }
+        // Gimbal, Gremlin Prodigy: "a 0/0 red Gremlin artifact creature token".
+        "gremlin_0_0_red_artifact" => {
+            let mut d = token(
+                "Gremlin",
+                "Gremlin",
+                0,
+                0,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            d.types.artifact = true;
+            Some(d)
+        }
+        // Commodore Guff: 'a 1/1 red Wizard creature token with "{T}: Add {R}. Spend this mana only to cast a
+        // planeswalker spell."'
+        "wizard_1_1_red_planeswalker_mana" => {
+            let mut d = token(
+                "Wizard",
+                "Wizard",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            d.mana = Some(ManaSource::of(&[Color::Red]));
+            d.lp_pb.mana_only_for = Some(bolt_core::LpPbManaUse::W4cCmdr1PlaneswalkerSpells);
+            Some(d)
+        }
         _ => None,
     }
 }
@@ -5339,6 +5370,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_facedown::script(name))
+        .or_else(|| w4_c_cmdr1::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -5808,6 +5840,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_facedown;
 pub use w4_c_facedown::W4_C_FACEDOWN_SCRIPTED;
+mod w4_c_cmdr1;
+pub use w4_c_cmdr1::W4_C_CMDR1_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9700,6 +9734,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_facedown", W4_C_FACEDOWN_SCRIPTED),
+            ("w4_c_cmdr1", W4_C_CMDR1_SCRIPTED),
         ]
     }
 
