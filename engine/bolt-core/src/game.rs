@@ -3580,6 +3580,9 @@ pub struct Game {
     pub w3ch: w3c_h::W3cHState,
     /// Push 4 core, lane want2 (game/w4c_want2.rs).
     pub want2: w4c_want2::W4cWant2State,
+    /// Push 4 core, lane bugs79: "enters with an additional loyalty counter" for the planeswalker being
+    /// put onto the battlefield now.
+    pub bugs79_more_loyalty: i32,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4130,6 +4133,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
             want2: w4c_want2::W4cWant2State::default(),
+            bugs79_more_loyalty: 0,
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -9894,14 +9898,9 @@ impl Game {
                 } else {
                     0
                 };
+                let more = more + std::mem::take(&mut self.bugs79_more_loyalty); // Semester's End
                 let l = (l - fewer + more).max(0);
-                let l = if l > 0 {
-                    l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
-                } else {
-                    l
-                };
-                let l = l * self.doubling(self.obj(id).controller);
-                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
+                let l = self.bugs79_loyalty_entering(id, l); // game/w4c_bugs79.rs
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -35050,9 +35049,7 @@ impl Game {
                 let p = item.controller;
                 for w in self.permanents(p).collect::<Vec<_>>() {
                     if self.types_of(w).planeswalker && self.has_subtype(w, sub) {
-                        self.obj_mut(w).loyalty += self.doubling(p);
-                        let n = self.doubling(p);
-                        self.counters_placed(p, n);
+                        self.bugs79_put_loyalty(p, w, 1); // game/w4c_bugs79.rs
                     }
                 }
             }

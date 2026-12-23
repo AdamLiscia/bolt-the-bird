@@ -12,3 +12,14 @@ Ral, Crackling Wit	bugs79: its loyalty counter with Lae'zel or Vorinclex
 Nissa of Shadowed Boughs	bugs79: its loyalty counter with Lae'zel or Vorinclex
 Kaito, Cunning Infiltrator	bugs79: its loyalty counter with Lae'zel or Vorinclex
 Ajani Resolute	bugs79: its loyalty counter with Lae'zel or Vorinclex
+# c) The other effects that put loyalty counters heed the same two. For Semester's End and Spark Double, which asked no
+#    doubler at all, Doubling Season too: the additional counter and the printed loyalty are one event (Spark Double as a
+#    planeswalker had only its printed loyalty, whatever the doublers).
+The Aetherspark	bugs79: its loyalty counters with Lae'zel or Vorinclex
+Way of the Necromancer	bugs79: its loyalty counters with Lae'zel or Vorinclex
+Way of the Mentor	bugs79: its loyalty counters with Lae'zel or Vorinclex
+Brokers Ascendancy	bugs79: its loyalty counters with Lae'zel or Vorinclex
+Ajani, the Greathearted	bugs79: the other planeswalkers' loyalty counters with Lae'zel or Vorinclex
+Garruk, Cursed Huntsman	bugs79: his Wolves' loyalty counters with Lae'zel or Vorinclex
+Semester's End	bugs79: the additional loyalty counter with Lae'zel, Vorinclex or Doubling Season
+Spark Double	bugs79: as a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season

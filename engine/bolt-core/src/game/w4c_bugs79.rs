@@ -20,4 +20,14 @@ impl Game {
         self.counters_placed(p, n);
         self.counter_put_on(id);
     }
+
+    /// The loyalty counters planeswalker `id` enters with, `n` before replacement effects: its
+    /// controller puts them (CR 122.6a), Lae'zel's plus one, Doubling Season, Vorinclex.
+    pub(super) fn bugs79_loyalty_entering(&self, id: ObjId, n: i32) -> i32 {
+        if n <= 0 {
+            return n;
+        }
+        let p = self.obj(id).controller;
+        self.vorinclex_scale(p, (n + self.s16_laezel_plus(p, id)) * self.doubling(p))
+    }
 }

@@ -204,9 +204,7 @@ impl Game {
             GrowPcEffect::LoyaltyEachPlaneswalkerYouControl => {
                 for w in self.permanents(p).collect::<Vec<_>>() {
                     if self.types_of(w).planeswalker {
-                        let n = self.doubling(p);
-                        self.obj_mut(w).loyalty += n;
-                        self.counters_placed(p, n);
+                        self.bugs79_put_loyalty(p, w, 1); // game/w4c_bugs79.rs
                     }
                 }
             }

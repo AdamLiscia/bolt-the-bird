@@ -46,9 +46,7 @@ impl Game {
                     .filter(|&w| w != src && self.types_of(w).planeswalker)
                     .collect();
                 for w in walkers {
-                    let n = self.doubling(p);
-                    self.obj_mut(w).loyalty += n;
-                    self.counters_placed(p, n);
+                    self.bugs79_put_loyalty(p, w, 1); // game/w4c_bugs79.rs
                 }
             }
             LpQEffect::CountersAmountEachYoursOnceEachTurn => {

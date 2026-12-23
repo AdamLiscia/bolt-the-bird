@@ -915,10 +915,10 @@ impl Game {
                 continue;
             }
             let owner = self.obj(c).owner;
+            // An additional loyalty counter enters with its own (game/w4c_bugs79.rs).
+            self.bugs79_more_loyalty = i32::from(self.def_of(c).types.planeswalker);
             self.move_to_under(c, owner);
-            if self.types_of(c).planeswalker {
-                self.obj_mut(c).loyalty += 1;
-            }
+            self.bugs79_more_loyalty = 0;
             if self.types_of(c).creature {
                 self.add_counters(c, 1);
             }

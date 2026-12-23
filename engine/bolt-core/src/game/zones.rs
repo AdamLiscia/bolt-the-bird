@@ -1755,7 +1755,11 @@ impl Game {
             self.add_counters(card, 1);
         }
         if t.planeswalker {
-            self.obj_mut(card).loyalty += 1;
+            // It entered with its loyalty and one more (CR 306.5b), as one event.
+            let l = self.obj(card).loyalty + 1;
+            let l = self.bugs79_loyalty_entering(card, l); // game/w4c_bugs79.rs
+            self.obj_mut(card).loyalty = l;
+            self.counters_placed(self.obj(card).controller, l);
         }
     }
 

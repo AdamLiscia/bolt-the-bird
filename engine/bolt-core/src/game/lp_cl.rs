@@ -89,12 +89,7 @@ impl Game {
                 }
             }
             LpClEffect::LoyaltyCountersAmount => {
-                if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
-                    // Counters an effect puts (CR 122.6): counter doublers apply.
-                    let n = item.amount * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).loyalty += n;
-                    self.counters_placed(item.controller, n);
-                }
+                self.bugs79_put_loyalty(item.controller, src, item.amount); // game/w4c_bugs79.rs
             }
         }
     }

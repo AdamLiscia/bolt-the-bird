@@ -1,6 +1,7 @@
 //! Cards push 4, lane bugs79: each emblem with "Creatures you control get +2/+2" counts (Vivien Reid;
 //! Elspeth, Sun's Champion), and the loyalty counter a planeswalker's own ability puts on it goes
-//! through every counter replacement (Lae'zel, Doubling Season, Vorinclex), at two and four seats.
+//! through every counter replacement (Lae'zel, Doubling Season, Vorinclex), as every other loyalty
+//! counter an effect puts, at two and four seats.
 //! Helpers copied from tests/w4_c_want2.rs.
 
 mod common;
