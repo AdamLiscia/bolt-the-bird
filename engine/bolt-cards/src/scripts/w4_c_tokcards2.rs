@@ -1,9 +1,9 @@
 //! Cards push 4, lane tokcards2: cards that waited for a token or for one piece of another core lane, and
-//! one small effect of its own (bolt-core's game/w4c_tokcards2.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_tokcards2.rs.
+//! two small effects of its own (bolt-core's game/w4c_tokcards2.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_tokcards2.rs.
 
 use super::*;
 use bolt_core::{
-    LpBEffect, W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
+    W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
     W4cPhasesEffect, W4cSet2Effect, W4cSuspendEffect, W4cTokcards2Effect,
 };
 
@@ -33,9 +33,9 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.enters_with_x_counters = true;
-                // X as Champions from Beyond's (pg_lp_b).
-                let tokens = LpBEffect::CreateTokensSourceX(t.grown("alien_insect_1_1_green_white_flying"));
-                on(d, When::Enters, vec![], vec![Effect::LaneLpB(tokens)]);
+                let insect = t.grown("alien_insect_1_1_green_white_flying");
+                let tokens = Effect::LaneW4cTokcards2(W4cTokcards2Effect::CreateTokensEnteredX(insect));
+                on(d, When::Enters, vec![], vec![tokens]);
                 let insects = W4cAtktrigWho { subtype: Some("Insect"), ..W4cAtktrigWho::YOURS };
                 let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(insects));
                 let grow = Effect::LaneW4cAtktrig(W4cAtktrigEffect::TheyGetCounters(1));
@@ -48,7 +48,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "{6}, {T}: Return target artifact card from your graveyard to the battlefield with a finality counter on it. Activate only as a sorcery.",
             ],
             |d, t| {
-                // Right only with lane singles' 5e51e007: until then its finality counter exiles creatures only.
+                // Right only with lane singles' 5e51e007: until then its finality counter exiles creatures only
+                // (tests waiting for that aren't in this lane).
                 let vibranium = Effect::CreateTokensTapped { def: t.grown("vibranium"), n: 2 };
                 on(d, When::Enters, vec![], vec![vibranium]);
                 let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
@@ -129,4 +130,12 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 /// The CMD-pool cards of this lane.
-pub const W4_C_TOKCARDS2_SCRIPTED: &[&str] = &["Wizened Mentor"];
+pub const W4_C_TOKCARDS2_SCRIPTED: &[&str] = &[
+    "Wizened Mentor",
+    "Vrestin, Menoptra Leader",
+    "Shuri's Fabricator",
+    "Dinosaurs on a Spaceship",
+    "Time Beetle",
+    "Transmogrifying Wand",
+    "The Moment",
+];

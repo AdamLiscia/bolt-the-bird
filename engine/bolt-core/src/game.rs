@@ -10589,6 +10589,8 @@ impl Game {
             // Lane PB: "When this enters" abilities that exist only with more than two players.
             let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
             if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
+                // Vrestin, Menoptra Leader (game/w4c_tokcards2.rs)
+                let x = if enters { self.w4tc2_enters_x(id, n) } else { 0 };
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
@@ -10600,7 +10602,7 @@ impl Game {
                     mode: None,
                     amount: 0,
                     alt: false,
-                    x: 0,
+                    x,
                     division: Vec::new(),
                     source_zcc: None,
                     about: None,

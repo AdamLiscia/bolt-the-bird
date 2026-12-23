@@ -291,6 +291,7 @@ fn until_step(g: &mut Game, step: Step) {
 
 #[test]
 fn every_scripted_card_is_supported() {
+    assert_eq!(bolt_cards::scripts::W4_C_TOKCARDS2_SCRIPTED.len(), 7);
     for name in bolt_cards::scripts::W4_C_TOKCARDS2_SCRIPTED {
         supported(name);
     }
@@ -348,6 +349,13 @@ fn wizened_mentor() {
     act(&mut g, Action::ActivateWith(bombs, 0, fodder));
     run(&mut g, pick(vec![Target::Player(3)]));
     assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
+    // A loyalty ability.
+    turn_of(&mut g, 6, 3);
+    let jace = put(&mut g, 3, "Jace, the Mind Sculptor");
+    g.objects[jace.0 as usize].loyalty = 5;
+    answer(&mut g, Action::Loyalty(jace, 1));
+    run(&mut g, first);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 3);
 }
 
 // ---- Vrestin, Menoptra Leader ----
@@ -409,6 +417,48 @@ fn vrestin_brings_insects_and_grows_those_that_attack() {
     settle(&mut g);
     let size = [v, t[0], t[1], t[2], bears].map(|x| pt(&g, x));
     assert_eq!(size, [(4, 4), (2, 2), (2, 2), (1, 1), (2, 2)]);
+}
+
+/// CR 107.3m, 113.7a: X is the spell's, whatever happens to Vrestin once the ability has triggered.
+#[test]
+fn vrestin_brings_insects_though_he_left_first() {
+    for n in [2, 4] {
+        for answer in ["Murder", "Unsummon", "Cloudshift"] {
+            let mut g = multi(n);
+            let v = hand(&mut g, 0, "Vrestin, Menoptra Leader");
+            act(&mut g, Action::CastX(v, 3));
+            resolve_one(&mut g);
+            assert_eq!((pt(&g, v), waiting(&g, v)), ((3, 3), 1));
+            assert!(tokens(&g, 0, "Alien Insect").is_empty());
+            play(&mut g, 0, answer, pick(vec![o(v)]));
+            // Blinked, he is a new object with X = 0: a 0/0 that brings none of his own.
+            assert_ne!(zone(&g, v), Zone::Battlefield, "{answer}");
+            assert_eq!(tokens(&g, 0, "Alien Insect").len(), 3, "{answer}, {n} seats");
+        }
+    }
+}
+
+/// Mirrormind Crown: "you may instead create that many tokens that are copies of equipped creature."
+#[test]
+fn vrestin_asks_about_mirrormind_crown() {
+    for (answer, made) in [(Action::Yes, [3, 0]), (Action::No, [0, 3])] {
+        let mut g = multi(4);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let crown = put(&mut g, 0, "Mirrormind Crown");
+        let zcc = g.obj(bears).zcc;
+        g.objects[crown.0 as usize].attached_to = Some((bears, zcc));
+        let v = hand(&mut g, 0, "Vrestin, Menoptra Leader");
+        act(&mut g, Action::CastX(v, 3));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            assert!(can(g, answer), "{:?}", g.decision);
+            asked += 1;
+            answer
+        });
+        assert_eq!(asked, 1);
+        let count = ["Grizzly Bears", "Alien Insect"].map(|t| tokens(&g, 0, t).len());
+        assert_eq!(count, made);
+    }
 }
 
 #[test]
@@ -512,63 +562,6 @@ fn shuris_fabricator_works_only_as_a_sorcery_and_with_a_target() {
     advance(&mut g, |g| g.pending == Pending::Priority(0));
     assert_eq!(g.active, 2);
     assert!(!g.legal_actions().contains(&ability), "another player's turn");
-}
-
-/// CR 122.1h: "If this permanent would be put into a graveyard from the battlefield, exile it
-/// instead", whatever its types.
-#[test]
-#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
-fn an_artifact_shuris_fabricator_returned_is_exiled_when_destroyed() {
-    let mut g = multi(4);
-    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
-    let ring = graveyard(&mut g, 0, "Sol Ring");
-    let other = put(&mut g, 0, "Sol Ring"); // no counter
-    fabricate(&mut g, 0, fabricator, ring);
-    assert!(!g.types_of(ring).creature);
-    for (c, zone) in [(ring, Zone::Exile), (other, Zone::Graveyard)] {
-        play(&mut g, 0, "Disenchant", pick(vec![Target::Object(c)]));
-        assert_eq!(g.obj(c).zone, zone);
-    }
-    assert!(!g.players[0].graveyard.contains(&ring));
-    // It can't come back a second time.
-    g.objects[fabricator.0 as usize].tapped = false;
-    let back = fabricate(&mut g, 0, fabricator, other);
-    assert!(!back.contains(&ring), "{back:?}");
-}
-
-#[test]
-#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
-fn an_artifact_shuris_fabricator_returned_is_exiled_when_another_player_controls_it() {
-    let mut g = multi(4);
-    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
-    let ring = graveyard(&mut g, 0, "Sol Ring");
-    fabricate(&mut g, 0, fabricator, ring);
-    let memnarch = put(&mut g, 2, "Memnarch");
-    turn_of(&mut g, 5, 2);
-    act(&mut g, Action::Activate(memnarch, 1)); // gain control of target artifact
-    run(&mut g, pick(vec![Target::Object(ring)]));
-    assert_eq!(g.obj(ring).controller, 2);
-    assert!(g.obj(ring).finality, "the counter stays");
-    play(&mut g, 2, "Disenchant", pick(vec![Target::Object(ring)]));
-    assert_eq!(g.obj(ring).zone, Zone::Exile);
-    for q in 0..4 {
-        assert!(!g.players[q].graveyard.contains(&ring), "seat {q}");
-    }
-}
-
-/// Mind Stone's own cost: "{1}, {T}, Sacrifice this artifact: Draw a card."
-#[test]
-#[ignore = "needs core-w4-singles 5e51e007: a finality counter exiles any permanent (CR 122.1h)"]
-fn an_artifact_shuris_fabricator_returned_is_exiled_when_sacrificed() {
-    let mut g = multi(4);
-    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
-    let stone = graveyard(&mut g, 0, "Mind Stone");
-    fabricate(&mut g, 0, fabricator, stone);
-    let cards = g.players[0].hand.len();
-    act(&mut g, Action::Activate(stone, 0));
-    settle(&mut g);
-    assert_eq!(g.obj(stone).zone, Zone::Exile);
-    assert_eq!(g.players[0].hand.len(), cards + 1);
 }
 
 // ---- Time counters ----
@@ -895,6 +888,124 @@ fn the_moment_destroys_by_its_counters_and_is_sacrificed_only_if_still_there() {
             "{n} counters"
         );
     }
+}
+
+/// Seat 0's lands untap, so that the mana always suffices.
+fn untap_lands(g: &mut Game) {
+    for land in g.permanents(0).collect::<Vec<_>>() {
+        if g.types_of(land).land {
+            g.objects[land.0 as usize].tapped = false;
+        }
+    }
+}
+
+/// Uses The Moment's last ability with `n` time counters on it; `before` is done in response.
+fn erase(g: &mut Game, moment: ObjId, n: u8, before: impl FnOnce(&mut Game)) {
+    untap_lands(g);
+    g.objects[moment.0 as usize].time_counters = n;
+    act(g, Action::Activate(moment, 1));
+    assert_eq!(waiting(g, moment), 1);
+    before(g);
+    settle(g);
+}
+
+/// CR 608.2h: if The Moment left, the time counters it last had count.
+#[test]
+fn the_moment_gone_first_destroys_by_its_last_counters() {
+    for n in [2, 4] {
+        for answer in ["Disenchant", "Planar Incision"] {
+            let mut g = multi(n);
+            let moment = put(&mut g, 0, "The Moment");
+            put(&mut g, 0, "Mayhem Devil"); // mana value 3
+            let ring = put(&mut g, 1, "Sol Ring");
+            let bears = put(&mut g, 1, "Grizzly Bears");
+            erase(&mut g, moment, 1, |g| {
+                play(g, 0, answer, pick(vec![o(moment)]));
+            });
+            assert_eq!(zone(&g, ring), Zone::Graveyard, "{answer}, {n} seats");
+            assert!(on_field(&g, bears), "{answer}, {n} seats");
+            // Blinked, it's another object: not the one to sacrifice.
+            assert_eq!(on_field(&g, moment), answer == "Planar Incision");
+            assert_eq!(time(&g, moment), 0);
+            assert_eq!(life(&g), vec![40; n], "nothing was sacrificed");
+        }
+    }
+}
+
+/// Tokens have mana value 0 unless they copy something, and an eternalized one has no mana cost (CR
+/// 702.129a, 202.3a). Vibranium is indestructible.
+#[test]
+fn the_moment_destroys_tokens_but_not_indestructible_ones() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    play(&mut g, 0, "Shuri's Fabricator", first);
+    let v = hand(&mut g, 0, "Vrestin, Menoptra Leader");
+    act(&mut g, Action::CastX(v, 2));
+    settle(&mut g);
+    let wits = graveyard(&mut g, 0, "Champion of Wits");
+    untap_lands(&mut g);
+    activate(&mut g, wits, 0);
+    settle(&mut g);
+    let count = |g: &Game| ["Vibranium", "Alien Insect", "Champion of Wits"].map(|t| tokens(g, 0, t).len());
+    assert_eq!(count(&g), [2, 2, 1]);
+    let printed = put(&mut g, 2, "Champion of Wits"); // mana value 3
+    erase(&mut g, moment, 1, |_| {});
+    assert_eq!(count(&g), [2, 0, 0]);
+    assert!(on_field(&g, printed) && on_field(&g, v));
+}
+
+/// CR 608.2f: all at once. Knight Exemplar: "Other Knight creatures you control ... have indestructible."
+#[test]
+fn the_moment_destroys_all_at_the_same_time() {
+    for exemplar_first in [true, false] {
+        let mut g = multi(4);
+        let moment = put(&mut g, 0, "The Moment");
+        let mut names = ["Knight Exemplar", "Knight of the White Orchid"];
+        if !exemplar_first {
+            names.reverse();
+        }
+        let knights = names.map(|name| put(&mut g, 2, name));
+        erase(&mut g, moment, 3, |_| {});
+        assert_eq!(
+            knights.map(|x| on_field(&g, x)),
+            [!exemplar_first, exemplar_first]
+        );
+    }
+}
+
+/// The Aura is destroyed too, and its creature is saved whichever of them entered first.
+#[test]
+fn the_moment_leaves_a_creature_with_umbra_armor() {
+    for aura_first in [true, false] {
+        let mut g = multi(4);
+        let moment = put(&mut g, 0, "The Moment");
+        let mut names = ["Hyena Umbra", "Grizzly Bears"];
+        if !aura_first {
+            names.reverse();
+        }
+        let mut both = names.map(|name| put(&mut g, 2, name));
+        if !aura_first {
+            both.reverse();
+        }
+        let [umbra, bears] = both;
+        g.objects[umbra.0 as usize].attached_to = Some((bears, g.obj(bears).zcc));
+        erase(&mut g, moment, 2, |_| {});
+        assert_eq!((on_field(&g, umbra), on_field(&g, bears)), (false, true));
+    }
+}
+
+/// CR 400.7: Animate Dead takes its creature along as it leaves; the creature moves once only.
+#[test]
+fn the_moment_moves_each_permanent_once() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    play(&mut g, 0, "Animate Dead", pick(vec![o(bears)]));
+    assert!(on_field(&g, bears));
+    let was = g.obj(bears).zcc;
+    erase(&mut g, moment, 2, |_| {});
+    assert!(named(&g, 0, "Animate Dead").is_empty());
+    assert_eq!((zone(&g, bears), g.obj(bears).zcc), (Zone::Graveyard, was + 1));
 }
 
 #[test]
