@@ -8,9 +8,6 @@ use bolt_core::{LpFEffect, LpPaEffect, LpPbEffect, LpPcEffect, LpPdEffect};
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        "Unwelcome Sprite" => s(&["Whenever you cast a spell during an opponent's turn, surveil 2."], |d, _| {
-            on(d, When::YouCastOnOpponentsTurn, vec![], vec![Effect::Surveil { n: 2 }]);
-        }),
         "Giantfall" => s(
             &[
                 "Choose one —",
@@ -121,12 +118,58 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![card], vec![Effect::Reanimate(0)]);
             },
         ),
+        // Airbend as Avatar's Wrath's lane (`LpPcEffect::AirbendSlot`).
+        "Aang, the Last Airbender" => s(
+            &[
+                "When Aang enters, airbend up to one other target nonland permanent.",
+                "Whenever you cast a Lesson spell, Aang gains lifelink until end of turn.",
+            ],
+            |d, _| {
+                let other = Filter { controller: Controller::Any, other: true, ..OPP_NONLAND };
+                let airbend = Effect::LaneLpPc(LpPcEffect::AirbendSlot(0));
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![airbend]) });
+                on(d, When::YouCastSubtype("Lesson"), vec![], vec![Effect::GrantSelf { keywords: Keywords::LIFELINK }]);
+            },
+        ),
+        "Glider Staff" => s(
+            &[
+                "When this Equipment enters, airbend up to one target creature.",
+                "Equipped creature gets +1/+1 and has flying.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                let airbend = Effect::LaneLpPc(LpPcEffect::AirbendSlot(0));
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![CREATURE], vec![airbend]) });
+                attached(d, false, 1, 1, Keywords::FLYING);
+                equip(d, "{2}");
+            },
+        ),
+        "Mai, Jaded Edge" => s(
+            &["Prowess", "Exhaust — {3}: Put a double strike counter on Mai."],
+            |d, _| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                let n = activated(d, "{3}", false, vec![], vec![Effect::KeywordCounterSelf(Keywords::DOUBLE_STRIKE)]);
+                d.activated[n].exhaust = true;
+            },
+        ),
+        "Avatar Enthusiasts" => s(&["Whenever another Ally you control enters, put a +1/+1 counter on this creature."], |d, _| {
+            on(d, When::AnotherYouControlEntersWithSubtype("Ally"), vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        "Cunning Maneuver" => s(&["Target creature gets +3/+1 until end of turn.", "Create a Clue token."], |d, t| {
+            let effects = vec![
+                Effect::Pump { slot: 0, power: 3, toughness: 1 },
+                Effect::CreateToken { who: Who::You, def: t.clue, n: 1 },
+            ];
+            spell(d, vec![CREATURE], effects);
+        }),
+        "Treetop Freedom Fighters" => s(&["When this creature enters, create a 1/1 white Ally creature token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("ally_1_1_white"), n: 1 }]);
+        }),
         _ => None,
     }
 }
 
 pub const W3_S9_SCRIPTED: &[&str] = &[
-    "Unwelcome Sprite",
     "Giantfall",
     "Warren Torchmaster",
     "Boggart Cursecrafter",
@@ -138,4 +181,10 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Mischievous Sneakling",
     "Earth King's Lieutenant",
     "Sandbender Scavengers",
+    "Aang, the Last Airbender",
+    "Glider Staff",
+    "Mai, Jaded Edge",
+    "Avatar Enthusiasts",
+    "Cunning Maneuver",
+    "Treetop Freedom Fighters",
 ];

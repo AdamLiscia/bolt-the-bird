@@ -241,11 +241,22 @@ fn counters(g: &Game, id: ObjId) -> i32 {
     g.objects[id.0 as usize].counters
 }
 
+/// Plays on (nobody attacks) to the first main phase of turn `turn`, cleanup steps included.
+fn play_to_turn(g: &mut Game, turn: u32) {
+    advance(g, |g| {
+        g.turn == turn
+            && g.step == Step::Main1
+            && g.items.is_empty()
+            && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
 #[test]
 fn every_lane_w3_s9_card_is_supported() {
     // Already supported without a script (no rules text): Tyrox, Saurid Tyrant.
     supported("Tyrox, Saurid Tyrant");
     // Parked, one line per card in list order.
+    // Unwelcome Sprite: needs surveil order choice
     // Nameless Inversion: needs lose creature types until end of turn — the +3/-3 exists, nothing removes all creature types
     // Barbed Bloodletter: needs wither until end of turn — wither is only a printed flag, it can't be granted
     // Brambleback Brute: needs choosing which counter to remove as a cost — the engine picks the kind for "Remove a counter from this creature"
@@ -255,45 +266,23 @@ fn every_lane_w3_s9_card_is_supported() {
     // Foggy Swamp Visions: needs waterbend — no waterbend {X} spell cost
     // Diligent Zookeeper: needs scale by creature types — nothing counts a creature's own types for a static
     // Benevolent River Spirit: needs waterbend — no waterbend spell cost
+    // Master Pakku: needs scale by Lesson cards in your graveyard — no "mill X, X the Lesson cards in your graveyard"
+    // Buzzard-Wasp Colony: needs a dead creature's counters put on the source — `PutDeadCountersOn` only takes a target slot, and its trigger includes the source's own death
+    // Lo and Li, Twin Tutors: needs lifelink for spells you control — a static reaches permanents only, not Lesson spells
+    // Combustion Man: needs "unless its controller has it deal damage to them" — no Decision for the target's controller to take the damage instead
+    // The Boulder, Ready to Rumble: needs earthbend X — earthbend takes a fixed number, not the creatures with power 4 or greater
+    // Leaves from the Vine: needs "a creature or Lesson card in your graveyard" condition — only a creature-card count exists
+    // Bitter Work: needs "whenever you attack a player with a creature with power 4 or greater" trigger — no attack trigger filtered by power
+    // Hermitic Herbalist: needs Lesson-only mana — mana can be limited to creature spells, not to Lesson spells
+    // Uncle Iroh: needs firebending — no mana that lasts until end of combat
+    // Razor Rings: needs life gain equal to excess damage — excess damage is only counted for tokens
+    // Giant Koi: needs waterbend — no waterbend activation cost
+    // Watery Grasp: needs waterbend — no waterbend activation cost; also no "its owner shuffles it into their library" for the enchanted creature
+    // Foggy Swamp Hunters: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
+    // Messenger Hawk: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
     for name in bolt_cards::scripts::W3_S9_SCRIPTED {
         supported(name);
     }
-}
-
-#[test]
-fn unwelcome_sprite_surveils_on_an_opponents_turn_only() {
-    let mut g = game2();
-    put(&mut g, 0, "Unwelcome Sprite");
-    let face = Action::Target(Target::Player(1));
-    let c = hand(&mut g, 0, "Lightning Bolt");
-    let top = g.players[0].library.len();
-    act(&mut g, Action::Cast(c));
-    run(&mut g, |g: &Game| if legal(g, face) { face } else { first(g) });
-    assert_eq!(g.players[0].library.len(), top);
-    assert_eq!(g.players[0].graveyard.len(), 1, "no surveil on your own turn");
-    turn_of(&mut g, 4, 1);
-    act(&mut g, Action::PassPriority);
-    let c = hand(&mut g, 0, "Lightning Bolt");
-    let before = g.players[0].library.len();
-    act(&mut g, Action::Cast(c));
-    let mut asked = 0;
-    run(&mut g, |g: &Game| {
-        if legal(g, face) {
-            return face;
-        }
-        asked += 1;
-        let l = g.legal_actions();
-        l.iter()
-            .copied()
-            .find(|a| matches!(a, Action::Pick(_)))
-            .unwrap_or(l[0])
-    });
-    assert!(asked > 0, "surveil 2 asks");
-    assert_eq!(
-        g.players[0].library.len(),
-        before - 2,
-        "both cards were put into the graveyard"
-    );
 }
 
 #[test]
@@ -497,4 +486,99 @@ fn sandbender_scavengers_grow_and_return_a_creature_within_their_power() {
             assert_eq!(g.obj(bear).zone, Zone::Graveyard);
         }
     }
+}
+
+#[test]
+fn aang_the_last_airbender_airbends_and_gains_lifelink_for_lessons() {
+    let mut g = game2();
+    let m = put(&mut g, 1, "Manalith");
+    let c = hand(&mut g, 0, "Aang, the Last Airbender");
+    let mut offered = vec![];
+    cast_with(&mut g, c, |g: &Game| {
+        offered = object_targets(g);
+        Action::Target(Target::Object(m))
+    });
+    assert_eq!(offered, vec![m], "no lands, not Aang itself");
+    assert_eq!(g.obj(m).zone, Zone::Exile);
+    cast_at(&mut g, "Lightning Bolt", vec![Target::Player(1)]);
+    assert!(!g.keywords(c).has(Keywords::LIFELINK), "not a Lesson");
+    let l = hand(&mut g, 0, "Shared Roots");
+    cast_with(&mut g, l, yes_or_first);
+    assert!(g.keywords(c).has(Keywords::LIFELINK));
+    play_to_turn(&mut g, 4);
+    assert!(!g.keywords(c).has(Keywords::LIFELINK));
+    let tapped = |g: &Game| g.permanents(1).filter(|&x| g.obj(x).tapped).count();
+    assert_eq!(tapped(&g), 0);
+    act(&mut g, Action::Cast(m));
+    settle(&mut g);
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+    assert_eq!(tapped(&g), 2, "its owner casts it for {{2}}");
+}
+
+#[test]
+fn glider_staff_airbends_a_creature_and_gives_flying() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = cast_at(&mut g, "Glider Staff", vec![Target::Object(theirs)]);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    assert_eq!(g.obj(c).attached_to, None);
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+    assert!(g.keywords(b).has(Keywords::FLYING));
+}
+
+#[test]
+fn mai_jaded_edge_has_prowess_and_exhausts_once_for_double_strike() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mai, Jaded Edge");
+    cast_at(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!(g.power(m), 1, "a creature spell");
+    cast_at(&mut g, "Lightning Bolt", vec![Target::Player(1)]);
+    assert_eq!((g.power(m), g.toughness(m)), (2, 4));
+    assert!(!g.keywords(m).has(Keywords::DOUBLE_STRIKE));
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert!(!legal(&g, Action::Activate(m, 0)), "only once");
+    turn_of(&mut g, 5, 0);
+    assert!(g.keywords(m).has(Keywords::DOUBLE_STRIKE), "a counter lasts");
+    assert!(!legal(&g, Action::Activate(m, 0)));
+}
+
+#[test]
+fn avatar_enthusiasts_grow_for_allies() {
+    let mut g = game2();
+    let a = cast_at(&mut g, "Avatar Enthusiasts", vec![]);
+    assert_eq!(counters(&g, a), 0, "another Ally");
+    cast_at(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!(counters(&g, a), 0);
+    cast_at(&mut g, "Avatar Enthusiasts", vec![]);
+    assert_eq!(counters(&g, a), 1);
+}
+
+#[test]
+fn cunning_maneuver_pumps_and_makes_a_clue() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    cast_at(&mut g, "Cunning Maneuver", vec![Target::Object(b)]);
+    assert_eq!((g.power(b), g.toughness(b)), (5, 3));
+    let clue = tokens(&g, 0, "Clue");
+    assert_eq!(clue.len(), 1);
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(clue[0], 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 1);
+}
+
+#[test]
+fn treetop_freedom_fighters_bring_an_ally() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Avatar Enthusiasts");
+    cast_at(&mut g, "Treetop Freedom Fighters", vec![]);
+    let t = tokens(&g, 0, "Ally");
+    assert_eq!(t.len(), 1);
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (1, 1));
+    assert_eq!(g.colors_of(t[0]), [true, false, false, false, false]);
+    assert_eq!(counters(&g, a), 2, "the Fighters and the token are both Allies");
 }
