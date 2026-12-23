@@ -209,8 +209,8 @@ pub mod w3c_a;
 pub mod w3c_c;
 pub mod w4c_c2;
 // Push 4 core, lane ready4: abilities from a colorless source (game/w4c_ready4.rs).
-pub mod w4c_ready4;
 pub mod w4c_copy2;
+pub mod w4c_ready4;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -25432,8 +25432,8 @@ impl Game {
             | Decision::W3cPConvoke { .. }
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
-            Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
-            Decision::LaneW4cGypick(k) => self.w4c_gypick_legal(p, *k), // game/w4c_gypick.rs
+            Decision::LaneW3cG(k) => self.w3cg_legal(k),                               // game/w3c_g.rs
+            Decision::LaneW4cGypick(k) => self.w4c_gypick_legal(p, *k),                // game/w4c_gypick.rs
         }
     }
 
@@ -28798,8 +28798,8 @@ impl Game {
                 self.lppb_decide(p, d, a)
             }
             (Decision::W4cAslAsk { why, .. }, a) => self.asl_decide(p, why, a), // game/w4c_asl.rs
-            (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
-            (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a),            // game/w3c_g.rs
+            (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),               // game/w3c_e.rs
             (Decision::LaneW4cSingles(ask), a) => self.w4c_singles_decide(p, ask, a),
             (Decision::LaneW4cGypick(k), a) => self.w4c_gypick_decide(p, k, a), // game/w4c_gypick.rs
             (Decision::W4cGyreturnHost { card, .. }, a) => self.w4c_gyreturn_host_chosen(p, card, a),
@@ -36695,7 +36695,7 @@ impl Game {
             Effect::LaneW4cBatch(e) => self.w4cbatch_effect(item, e),
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
-            Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e), // game/w4c_gypick.rs
+            Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e),   // game/w4c_gypick.rs
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -38185,9 +38185,9 @@ impl Game {
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
-            Effect::LaneW4cAsl(e) => self.asl_effect(item, legal, e), // game/w4c_asl.rs
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
-            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),  // game/w4c_mana.rs
+            Effect::LaneW4cAsl(e) => self.asl_effect(item, legal, e),           // game/w4c_asl.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
+            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),             // game/w4c_mana.rs
             Effect::LaneW4cGyreturn(e) => self.w4c_gyreturn_effect(item, legal, e), // game/w4c_gyreturn.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -40548,8 +40548,8 @@ impl Game {
                 self.draw(p);
             }
             Effect::LaneW4cP5(e) => self.w4c_p5_effect(item, legal, e), // game/w4c_p5.rs
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),    // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),    // game/w3c_g.rs
             Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
             Effect::LaneW4cBecomes2(e) => self.w4c_becomes2_effect(item, legal, e), // game/w4c_becomes2.rs
         }

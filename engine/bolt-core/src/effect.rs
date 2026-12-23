@@ -4238,6 +4238,14 @@ pub enum Effect {
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
     /// Push 4 core, lane GYRETURN: special returns, cards exiled with a permanent (game/w4c_gyreturn.rs).
     LaneW4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnEffect),
+    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
+    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
+    /// Core lane W4 mana (game/w4c_mana.rs).
+    LaneW4cMana(W4cManaEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4250,14 +4258,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
-    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
-    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
-    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
-    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
-    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
-    /// Core lane W4 mana (game/w4c_mana.rs).
-    LaneW4cMana(W4cManaEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6726,17 +6726,6 @@ pub enum When {
     W4cDrLandCardToYourGraveyard,
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslWhen),
-}
-
-/// Push 4 core, lane ASL's trigger events.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4cAslWhen {
-    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
-    /// Lackey): `about` is the player.
-    DealsDamageToPlayer,
-    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
-    /// creature it's attached to, controlled by that creature's controller (Combat Research).
-    AttachedDealsCombatDamageToPlayer,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
@@ -6816,6 +6805,17 @@ pub enum W4cAslWhen {
     W4cP4YourCreaturesHitPlayer,
     /// Push 4 core, lane GYRETURN: combat damage to a player (game/w4c_gyreturn.rs).
     W4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnWhen),
+}
+
+/// Push 4 core, lane ASL's trigger events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAslWhen {
+    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
+    /// Lackey): `about` is the player.
+    DealsDamageToPlayer,
+    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
+    /// creature it's attached to, controlled by that creature's controller (Combat Research).
+    AttachedDealsCombatDamageToPlayer,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
