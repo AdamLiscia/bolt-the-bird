@@ -433,16 +433,16 @@ impl Game {
 
     /// Whether `p` may cast the modal double-faced card `c` from hand as its back face now: a
     /// nonland permanent back (not an Aura) with no {X}, at its timing (`timing_ok` is sorcery timing
-    /// or flash for everything; a back with flash ignores it), with its mana cost affordable. Offered
+    /// or flash for everything; a back with flash ignores it), with what it costs affordable, taxes
+    /// and reductions included (CR 601.2f). Offered
     /// as `Action::CastModal(c, 1)` (the front has no modes).
     pub(super) fn back_face_castable(&self, p: PlayerId, c: ObjId, timing_ok: bool) -> bool {
         let d = &self.defs[self.obj(c).def];
         let Some(b) = d.back.as_ref() else {
             return false;
         };
-        // Without paying: from another zone too, by a free permission, or with Omniscience.
+        // From another zone only by a permission to cast it without paying.
         let permitted = self.w4fc_ok(c, FreeFace::Back); // game/w4c_freecast.rs
-        let free = || permitted || self.w4fc_back_free_from_hand(p, c);
         d.modal_back
             && d.modes.is_empty()
             && (self.obj(c).zone == Zone::Hand || permitted)
@@ -453,12 +453,7 @@ impl Game {
             && b.cost.x == 0
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
-            && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && (if free() {
-                self.w4fc_back_free(p, c)
-            } else {
-                self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
-            })
+            && self.w4fc_back_castable(p, c)
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand,

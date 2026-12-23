@@ -189,14 +189,14 @@ impl Game {
         {
             v.push(Action::CastOmen(c));
         }
-        if self.w4fc_ok(c, FreeFace::Back) && self.w4fc_back_free(p, c) {
+        if self.w4fc_ok(c, FreeFace::Back) && self.w4fc_back_castable(p, c) {
             v.push(Action::CastModal(c, 1));
         }
     }
 
-    /// Whether `p` could cast the back face of `c` without paying its mana cost (what else it costs
-    /// is checked), its timing aside.
-    pub(super) fn w4fc_back_free(&self, p: PlayerId, c: ObjId) -> bool {
+    /// Whether `p` could cast the back face of `c`, its timing aside, for what it costs them now: nothing
+    /// but what's added if something lets them cast it without paying.
+    pub(super) fn w4fc_back_castable(&self, p: PlayerId, c: ObjId) -> bool {
         let mut h = self.clone();
         h.obj_mut(c).transformed = true; // only that face is evaluated (CR 712.8c)
         let plain = |a: &Action| matches!(*a, Action::Cast(_) | Action::CastX(_, 0));
@@ -204,20 +204,6 @@ impl Game {
             && h.cast_modes(p, c, false)
                 .into_iter()
                 .any(|(a, mode)| plain(&a) && h.mode_can_target(p, c, mode) && h.mode_affordable(p, c, mode))
-    }
-
-    /// Whether something lets `p` cast the back face of `c`, a card in hand, without paying its mana
-    /// cost: Omniscience, Tamiyo's emblem, or Dracogenesis for a Dragon (as `spell_cost` has it).
-    pub(super) fn w4fc_back_free_from_hand(&self, p: PlayerId, c: ObjId) -> bool {
-        let subtypes = self.defs[self.obj(c).def].back.as_ref().map(|b| &b.subtypes);
-        self.obj(c).zone == Zone::Hand
-            && (self.lppa.cast_from_hand_free[p]
-                || self.permanents(p).any(|x| {
-                    let d = self.def_of(x);
-                    d.free_from_hand
-                        || d.free_subtype_spells
-                            .is_some_and(|s| subtypes.is_some_and(|v| v.iter().any(|t| t == s)))
-                }))
     }
 }
 

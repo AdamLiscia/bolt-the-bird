@@ -981,3 +981,46 @@ fn a_prototyped_spell_is_priced_by_its_own_colors() {
         );
     }
 }
+
+/// A seat 0 with only `k` Mountains and `permanents`.
+fn mountains(n: usize, k: usize, permanents: &[&str]) -> Game {
+    let mut g = game_with(n, 0);
+    for _ in 0..k {
+        put(&mut g, 0, "Mountain");
+    }
+    for x in permanents {
+        put(&mut g, 0, x);
+    }
+    g
+}
+
+/// CR 601.2f: Harnfel, {4}{R}, costs {5}{R} with Thalia (a noncreature spell), {3}{R} with Etherium
+/// Sculptor (an artifact spell); it's offered exactly when that can be paid.
+#[test]
+fn a_back_face_is_offered_for_what_it_costs() {
+    for n in [2, 4] {
+        let boards: [(&[&str], usize); 5] = [
+            (&[], 5),
+            (&["Thalia, Guardian of Thraben"], 6),
+            (&["Etherium Sculptor"], 4),
+            (&["Ruby Medallion", "Etherium Sculptor"], 3),
+            (&["Goblin Electromancer"], 5), // not an instant or sorcery spell
+        ];
+        for (permanents, cost) in boards {
+            let mut few = mountains(n, cost - 1, permanents);
+            let birgi = hand(&mut few, 0, BIRGI);
+            assert!(
+                !can(&few, Action::CastModal(birgi, 1)),
+                "{n} seats, {permanents:?}"
+            );
+            let mut g = mountains(n, cost, permanents);
+            let birgi = hand(&mut g, 0, BIRGI);
+            assert!(can(&g, Action::CastModal(birgi, 1)), "{n} seats, {permanents:?}");
+            assert_eq!(lands_to_cast(&g, birgi, Back), cost, "{n} seats, {permanents:?}");
+            act(&mut g, Action::CastModal(birgi, 1));
+            run(&mut g, first);
+            assert_eq!(zone(&g, birgi), Zone::Battlefield, "{n} seats, {permanents:?}");
+            assert_eq!(g.def_of(birgi).name, "Harnfel, Horn of Bounty");
+        }
+    }
+}
