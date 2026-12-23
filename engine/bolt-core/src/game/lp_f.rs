@@ -279,7 +279,10 @@ impl Game {
             return false;
         }
         if self.has_subtype(x, "Equipment") {
-            return self.types_of(to).creature && !self.types_of(x).creature && !self.protected_from(to, x);
+            // An Equipment creature only with reconfigure.
+            let creature =
+                self.types_of(x).creature && (!self.lppa_reconfigured(x) || self.lost_abilities(x));
+            return self.types_of(to).creature && !creature && !self.protected_from(to, x);
         }
         self.has_subtype(x, "Aura") && self.could_enchant(x, to, p)
     }

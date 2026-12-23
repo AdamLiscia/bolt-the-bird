@@ -46,3 +46,5 @@ Galadriel, Light of Valinor	offers every mode again after it left and came back 
 Lita, Little Orphan Amphibian	offers every mode again after it left and came back in the same turn
 Monument to Endurance	offers every mode again after it left and came back in the same turn
 The Vision	offers every mode again after it left and came back in the same turn
+# An Equipment creature with reconfigure can be attached by other cards' effects (CR 301.5c)
+Komainu Battle Armor	other cards' effects can attach it while it's a creature
