@@ -608,6 +608,9 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
+    /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
+    pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
