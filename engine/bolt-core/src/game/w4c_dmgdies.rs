@@ -22,8 +22,9 @@
 use super::*;
 
 /// Trigger numbers for abilities a source's card doesn't have (any more); apart from those of lp_p.rs
-/// (1 << 24), w3c_f.rs (1 << 25) and w4c_p1.rs (1 << 26). `Game::trigger_snapshots` has the ability.
-const KEPT_TRIGGERS: usize = 1 << 27;
+/// (1 << 24), w3c_f.rs (1 << 25), and unmerged lanes (1 << 26 to 1 << 28). It fits an i32 too.
+/// `Game::trigger_snapshots` has the ability.
+const KEPT_TRIGGERS: usize = 1 << 29;
 
 /// The subtypes the lane's triggers ask a permanent that left about.
 const ASKED: [&str; 2] = ["Desert", "Phoenix"];
