@@ -1021,6 +1021,41 @@ fn nobody_is_asked_if_every_slime_died_with_the_creature() {
     }
 }
 
+/// Two Slimes, or a Slime and Gisa, of different players dying together: each is an opponent's creature
+/// for the other, so both are exiled (ruling: "If Ravenous Slime dies at the same time as an
+/// opponent's creatures, the opponent's creatures are exiled"), in either order. A third player's
+/// creature too.
+#[test]
+fn slimes_of_different_players_exile_each_other() {
+    for n in [2, 4] {
+        for other in ["Ravenous Slime", "Gisa, Glorious Resurrector"] {
+            for slime_first in [true, false] {
+                let q = seat(n);
+                let mut g = multi(n);
+                let cards = if slime_first {
+                    [(0, "Ravenous Slime"), (q, other)]
+                } else {
+                    [(q, other), (0, "Ravenous Slime")]
+                };
+                let mut all = cards.map(|(p, c)| put(&mut g, p, c)).to_vec();
+                if n == 4 && other == "Ravenous Slime" {
+                    all.push(put(&mut g, 1, BEARS));
+                }
+                let c = hand(&mut g, 0, "Wrath of God");
+                cast_with(&mut g, c, |g| panic!("asked {:?}", g.decision));
+                for x in all {
+                    assert_eq!(
+                        zone(&g, x),
+                        Zone::Exile,
+                        "{n} seats, {other}, slime first: {slime_first}, {}",
+                        g.def_of(x).name
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// "This creature can't be blocked by creatures with power 2 or less."
 #[test]
 fn small_creatures_cannot_block_ravenous_slime() {
