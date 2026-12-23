@@ -30,15 +30,17 @@ pub struct W4cBugs52State {
 }
 
 /// The effects written inside `e` that name triggers in some card.
-fn inside(e: &Effect) -> &'static [Effect] {
-    match *e {
-        Effect::LaneW3cH(
-            W3cHEffect::MayPayEnergy { then, .. }
-            | W3cHEffect::MayPayAnyEnergy { then }
-            | W3cHEffect::May { then, .. }
-            | W3cHEffect::If { then, .. },
-        ) => then,
-        _ => &[],
+fn inside(e: &Effect) -> [&'static [Effect]; 2] {
+    let Effect::LaneW3cH(e) = *e else {
+        return [&[], &[]];
+    };
+    match e {
+        W3cHEffect::MayPayEnergy { then, .. }
+        | W3cHEffect::MayPayAnyEnergy { then }
+        | W3cHEffect::May { then, .. } => [then, &[]],
+        W3cHEffect::If { then, otherwise, .. } => [then, otherwise],
+        W3cHEffect::With { e, .. } => [std::slice::from_ref(e), &[]],
+        _ => [&[], &[]],
     }
 }
 
@@ -48,7 +50,7 @@ impl Game {
     pub(super) fn w4cb52_trigger(&mut self, id: ObjId, zcc: u32, a: &mut Ability) {
         self.w4cb43_activating(id, true, a);
         let modes = a.modes.iter().flat_map(|m| &m.effects);
-        let nested = a.effects.iter().chain(modes).flat_map(inside);
+        let nested = a.effects.iter().chain(modes).flat_map(inside).flatten();
         for e in nested {
             let mut e = *e;
             let Some(&mut n) = trigger_of(&mut e) else {

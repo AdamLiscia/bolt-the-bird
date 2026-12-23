@@ -571,6 +571,28 @@ fn irma_dying_as_the_balrog_exiles_for_each_opponent() {
     }
 }
 
+/// "When this creature dies, each opponent gets a number of rad counters equal to its power": the rad trigger
+/// is named inside another effect, by a number that's another trigger of Irma's own.
+#[test]
+fn irma_dying_as_feral_ghoul_gives_rad_counters_that_mill() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        supported("Feral Ghoul");
+        let irma = put(&mut g, 0, "Irma, Part-Time Mutant");
+        let ghoul = put(&mut g, 0, "Feral Ghoul");
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        run(&mut g, prefer(vec![aim(ghoul)]));
+        let power = g.power(irma);
+        assert_eq!(power, g.power(ghoul) + 1, "a copy, with a counter");
+        murder(&mut g, irma, vec![]);
+        assert_eq!(zone(&g, irma), Zone::Graveyard);
+        assert_eq!(grave_len(&g, q), 0);
+        turn_of(&mut g, 3 + q as u32, q);
+        assert_eq!(grave_len(&g, q), power as usize);
+    }
+}
+
 // ---- fault 2: Grip of Chaos and entries that have moved ----
 
 /// A game with this seed and Grip of Chaos out.

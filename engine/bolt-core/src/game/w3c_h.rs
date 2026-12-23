@@ -887,7 +887,9 @@ impl Game {
                     amount: n,
                     ..item.clone()
                 };
-                self.run_effect(&item, legal, with_amount(*e, n));
+                for e in self.w4cb52_queued(std::slice::from_ref(e)) {
+                    self.run_effect(&item, legal, with_amount(e, n)); // (game/w4c_bugs52.rs)
+                }
             }
             W3cHEffect::Tokens {
                 count,

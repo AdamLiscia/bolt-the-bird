@@ -1,0 +1,30 @@
+Merge note, core-w4-bugs52 (based on core-w4-bugs43, 6c263658)
+
+1. Stack entries. `self.items.remove(i)` is now `self.w4cb52_take(i)` and `self.items.retain(f)` is
+   `self.w4cb52_retain(f)` everywhere (game/w4c_bugs52.rs): same result, and Grip of Chaos's places stay
+   right. After a merge,
+
+     grep -rnE "items\s*\.(remove|retain)\(" bolt-core/src
+
+   (and once for calls broken over two lines) must show only w4c_bugs52.rs. A lane's own new removal must
+   use them too. If one is missed nothing breaks elsewhere; Grip of Chaos can miss its entry, as before.
+   `items.pop()` as the top resolves and `items.drain(..)` as the turn ends need nothing.
+   Something that puts an entry anywhere but on top would have to move the places up; nothing does here.
+
+2. Leave triggers of copies. A lane that sets a leaving copy's waiting triggers aside with their ability
+   (p1 `w4cp1_leaving`, dmgdies, trig3 `w4c_dmgtrig_leaving` and `w4c_dmgtrig2_leaving`, the copy lanes'
+   `w4c2_leaving`) should pass that ability through this first, while the source is still the copied card:
+
+     self.w4cb52_trigger(id, zcc, &mut ability);
+
+   `zcc` is the one the entry's `source_zcc` gets. Without it "when this dies ... when you do" of such a
+   copy (Spark Double as The Balrog of Moria) stops after its first half. On this base those triggers are
+   lost whole for copies other than lane C's, so there was nothing to change for them here.
+
+3. A trigger number that an effect names is a `usize`. FaramirChoose, PumpPerDiscardDrawOnHit,
+   MayDiscardReflexive and AttackerGetsTwiceRad changed for that. A new effect of this kind belongs in
+   `trigger_of` (w4c_bugs43.rs), and one that holds others as `&'static [Effect]` in `inside`
+   (w4c_bugs52.rs).
+
+4. `Game::w3cp.abilities` holds copies of stack entries. A Grip trigger's `amount` is a fixed number now,
+   so those still match.
