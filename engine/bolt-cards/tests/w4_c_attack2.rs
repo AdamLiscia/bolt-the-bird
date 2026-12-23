@@ -823,6 +823,47 @@ fn jace_casts_a_card_from_each_library() {
     assert_eq!(g.obj(cards[1]).controller, 0);
 }
 
+// Off until the engine keeps triggers no definition lists when a copy leaves: `move_to` drops every
+// waiting trigger of a copied, transformed or melded permanent that leaves (game.rs, twice, and
+// `lpx_left_battlefield`), and Jace's are among them. His +1 outlives him, so its source can be a copy
+// again by then, of anything; and it can die between the attack and the stack, in the state-based
+// actions before players get priority. Here Sword of the Paruns' +0/+2 ends as its creature attacks.
+//
+// #[test]
+// fn jaces_triggers_stay_when_their_source_a_copy_leaves_as_they_wait() {
+//     let mut g = multi(4);
+//     let original = jace(&mut g, 4);
+//     let bears: Vec<ObjId> = (0..2).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+//     let spark = hand(&mut g, 0, "Spark Double");
+//     let copying = |x: ObjId| {
+//         move |g: &Game| {
+//             let l = g.legal_actions();
+//             let a = Action::Pick(x);
+//             if l.contains(&a) { a } else { yes_or_first(g) }
+//         }
+//     };
+//     cast_with(&mut g, spark, copying(original));
+//     act(&mut g, Action::Loyalty(spark, 0));
+//     settle(&mut g);
+//     let back = hand(&mut g, 0, "Boomerang");
+//     cast_with(&mut g, back, pick(vec![at(spark)]));
+//     assert_eq!(zone(&g, spark), Zone::Hand);
+//     cast_with(&mut g, spark, copying(bears[0]));
+//     assert_eq!((g.def_of(spark).name.as_str(), g.toughness(spark)), ("Grizzly Bears", 3));
+//     // Seat 0's Sword on seat 1's creature.
+//     let sword = put(&mut g, 0, "Sword of the Paruns");
+//     let zcc = g.obj(bears[1]).zcc;
+//     g.objects[sword.0 as usize].attached_to = Some((bears[1], zcc));
+//     to_attacks(&mut g, 1);
+//     g.objects[spark.0 as usize].damage = 3;
+//     assert_eq!(g.toughness(spark), 5);
+//     act(&mut g, Action::AttackPlayer(bears[1], 2));
+//     act(&mut g, Action::FinishAttacks);
+//     assert_eq!(zone(&g, spark), Zone::Graveyard, "the Sword's creature is tapped");
+//     settle(&mut g);
+//     assert_eq!(g.power(bears[1]), 1, "the trigger waited and resolved");
+// }
+
 // ---- Sleep ----
 
 #[test]
