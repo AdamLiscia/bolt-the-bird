@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:36. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:39. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -115,6 +115,12 @@ In d4.rs (`subsystem_effect`) the same two lines, with `item.source` for `src` a
 **ap) A script for what git can't see:** `python3 -I trialcheck.py REPO [MERGE]` (next to this file; about 10 seconds, reads only, default HEAD). It compares a merge with both parents and lists functions both sides changed, helpers reached twice, helpers replaced on one side only, lost lines and brackets, trigger numbers and token rows. BAD: wrong, or a line replaced on purpose. LOOK: read it. `--lost` checks lost lines and brackets only and copes with several merge bases. `trialcheck.py REPO WORK OURS THEIRS` checks before you commit. "BAD 0" doesn't prove a merge is right.
 
 ak to ao come from reading the merged code in a trial merge. The merge up to ak's lanes compiled; the fixes themselves weren't compiled yet, and no tests were run.
+
+**aq) lastcopy (d29586ea) with copy6 and with bugs39:** one conflict each, both in `move_to` (game.rs). Trial merges, read only, never compiled.
+- With copy6 (or c2, copy2 to copy5): the two sides are independent, keep all of them, each `if` with its own closing bracket: `if self.w4c_lastpower.on ...`, `if self.w4c_lastcopy.on && from == Zone::Battlefield { self.w4c_lastcopy_leaves(id); }` and `if self.w4c2.on && from == Zone::Battlefield { self.w4c2_leaving(id); }`. Any order.
+- With bugs39: as in aj. Take bugs39's side (the `static_sources` and `recount_ability_loss` lines are gone here, they stand further down now) and keep both blocks, `if self.w4c_lastpower.on ...` and `if self.w4c_lastcopy.on ...`, where the conflict is: directly before `let p = self.power(id)`, so before the leaving card's own static abilities are dropped. Don't keep the old `static_sources` lines as well, or it is done twice.
+- In `resolve`, no conflict with these two, but bugs27 and bugs46 change the next line (see v): `self.w4c_lastcopy_resolves(&mut item, &mut legal);` must stay directly BEFORE `let fizzled = ...`.
+Tests that show a wrong merge: miirym_copies_a_creature_that_was_a_dragon_by_maskwood_nexus; a_creature_that_left_and_came_back_is_copied_as_each_object_was.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -258,8 +264,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last7 | 9ed0a202 | not compiled |
 | rest2 | 6b2035f2 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
-| rest1 | 91f95cb4 | not compiled |
+| rest1 | 08a8a528 | not compiled |
 | cmdhand | 02210178 | not compiled |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | not compiled |
 | skipslots | 6a66abf9 | not compiled |
+| lastcopy | d29586ea | not compiled |
