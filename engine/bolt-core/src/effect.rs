@@ -4176,6 +4176,9 @@ pub enum Effect {
     /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
     /// game/w4c_mass.rs.
     LaneW4cMass(W4cMassEffect),
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
