@@ -538,13 +538,14 @@ fn grishnakh_steals_what_the_amassed_army_can_match() {
         let bears = put(&mut g, q, "Grizzly Bears");
         let maw = put(&mut g, q, "Colossal Dreadmaw");
         let own = put(&mut g, 0, "Llanowar Elves");
+        let legend = put(&mut g, q, "Rhys the Redeemed");
         g.objects[bears.0 as usize].tapped = true;
         let mut offered = Vec::new();
         cast(&mut g, "Grishnákh, Brash Instigator", |g| {
             offered = object_targets(g);
             first(g)
         });
-        assert_eq!(offered, vec![bears], "not {maw:?} or {own:?}");
+        assert_eq!(offered, vec![bears], "not {maw:?}, {own:?} or {legend:?}");
         let army = tokens(&g, 0, "Orc Army");
         assert_eq!((army.len(), g.power(army[0])), (1, 2));
         assert_eq!((o(&g, bears).controller, o(&g, bears).tapped), (0, false));
@@ -636,16 +637,18 @@ fn colfenors_urn_returns_three_tough_creatures() {
 
 #[test]
 fn colfenors_urn_waits_for_a_third_card_and_exiles_only_if_you_want() {
-    let mut g = game2();
-    let urn = put(&mut g, 0, "Colfenor's Urn");
-    let maws: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Colossal Dreadmaw")).collect();
-    kill(&mut g, maws[0], yes_or_first);
-    kill(&mut g, maws[1], yes_or_first);
-    kill(&mut g, maws[2], no_or_first);
-    assert_eq!(zone(&g, maws[2]), Zone::Graveyard);
-    drive(&mut g, Step::End, first);
-    assert_eq!(zone(&g, urn), Zone::Battlefield);
-    assert_eq!(zone(&g, maws[0]), Zone::Exile);
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let urn = put(&mut g, 0, "Colfenor's Urn");
+        let maws: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Colossal Dreadmaw")).collect();
+        kill(&mut g, maws[0], yes_or_first);
+        kill(&mut g, maws[1], yes_or_first);
+        kill(&mut g, maws[2], no_or_first);
+        assert_eq!(zone(&g, maws[2]), Zone::Graveyard);
+        drive(&mut g, Step::End, first);
+        assert_eq!(zone(&g, urn), Zone::Battlefield);
+        assert_eq!(zone(&g, maws[0]), Zone::Exile);
+    }
 }
 
 #[test]
@@ -656,16 +659,21 @@ fn vault_13_returns_two_and_puts_the_rest_on_the_bottom() {
         let want = theirs.iter().map(|&c| obj(c)).collect();
         let vault = cast(&mut g, "Vault 13: Dweller's Journey", pick(want));
         assert!(theirs.iter().all(|&c| zone(&g, c) == Zone::Exile));
+        let back = [theirs[0], theirs[1]];
+        let mut cards = theirs;
+        if n == 2 {
+            cards.push(with_vault(&mut g, vault, 1, "Grizzly Bears")); // a third one
+        }
         let before = g.players[0].life;
         let round = n as u32;
         turn_of(&mut g, 3 + round, 0);
         assert_eq!(g.players[0].life, before + 2);
-        let back = [theirs[0], theirs[1]];
         turn_with(&mut g, 3 + 2 * round, 0, |g| {
             prefer(g, &[Action::Pick(back[0]), Action::Pick(back[1])])
         });
         assert_eq!(zone(&g, vault), Zone::Graveyard);
-        for (p, &c) in theirs.iter().enumerate() {
+        for &c in &cards {
+            let p = o(&g, c).owner;
             if back.contains(&c) {
                 assert_eq!((zone(&g, c), o(&g, c).controller), (Zone::Battlefield, p));
             } else {
@@ -712,12 +720,14 @@ fn calix_exiles_until_your_enchantment_leaves_and_returns_enchantments() {
 
 #[test]
 fn calix_finds_an_enchantment() {
-    let mut g = game2();
-    let ward = library(&mut g, 0, "Propaganda");
-    let calix = cast(&mut g, "Calix, Destiny's Hand", first);
-    act(&mut g, Action::Loyalty(calix, 0));
-    run(&mut g, |g| prefer(g, &[Action::Pick(ward)]));
-    assert_eq!((zone(&g, ward), o(&g, calix).loyalty), (Zone::Hand, 5));
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let ward = library(&mut g, 0, "Propaganda");
+        let calix = cast(&mut g, "Calix, Destiny's Hand", first);
+        act(&mut g, Action::Loyalty(calix, 0));
+        run(&mut g, |g| prefer(g, &[Action::Pick(ward)]));
+        assert_eq!((zone(&g, ward), o(&g, calix).loyalty), (Zone::Hand, 5));
+    }
 }
 
 #[test]
@@ -738,10 +748,12 @@ fn lucius_returns_when_the_chosen_creature_leaves() {
         );
     }
     // Nothing to choose: he stays in the graveyard.
-    let mut g = game2();
-    let lucius = put(&mut g, 0, "Lucius the Eternal");
-    kill(&mut g, lucius, first);
-    assert_eq!(zone(&g, lucius), Zone::Graveyard);
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let lucius = put(&mut g, 0, "Lucius the Eternal");
+        kill(&mut g, lucius, first);
+        assert_eq!(zone(&g, lucius), Zone::Graveyard);
+    }
 }
 
 #[test]
@@ -1715,5 +1727,50 @@ fn colfenors_urn_sees_what_dies_with_it() {
                 [Zone::Graveyard, Zone::Exile, Zone::Graveyard]
             );
         }
+    }
+}
+
+#[test]
+fn glorious_protector_can_be_foretold() {
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = hand(&mut g, 0, "Glorious Protector");
+        let foretell = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(x, _) if *x == angel))
+            .expect("foretell");
+        act(&mut g, foretell);
+        assert_eq!(zone(&g, angel), Zone::Exile);
+        assert!((1..n).all(|q| g.hidden_face_down(q).iter().any(|e| e.0 == angel)));
+        assert!(!can(&g, Action::Cast(angel)), "not this turn");
+        turn_of(&mut g, 3 + n as u32, 0);
+        // {2}{W}: three lands are enough, two aren't.
+        only_basics(&mut g, 0, "Plains");
+        let plains = named(&g, 0, "Plains");
+        for &land in &plains[2..] {
+            g.objects[land.0 as usize].tapped = true;
+        }
+        assert!(!can(&g, Action::Cast(angel)));
+        g.objects[plains[2].0 as usize].tapped = false;
+        act(&mut g, Action::Cast(angel));
+        run(&mut g, |g| prefer(g, &[Action::Pick(bears)]));
+        assert_eq!(
+            [angel, bears].map(|c| zone(&g, c)),
+            [Zone::Battlefield, Zone::Exile]
+        );
+    }
+}
+
+#[test]
+fn devoid_cards_have_no_color() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let attendant = put(&mut g, 0, "Void Attendant");
+        let null = hand(&mut g, q, "Ulamog's Nullifier");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        assert_eq!([attendant, null].map(|c| g.colors_of(c)), [[false; 5]; 2]);
+        assert_ne!(g.colors_of(elves), [false; 5]);
     }
 }
