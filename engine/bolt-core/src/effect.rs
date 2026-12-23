@@ -4175,6 +4175,8 @@ pub enum Effect {
     LaneW3cE(crate::game::w3c_e::W3cEEffect),
     /// Cards push 3, core lane F's effects (keyword triggers): game/w3c_f.rs.
     LaneW3cF(W3cFEffect),
+    /// Push 3 core lane D's effects (cost reductions for this turn): game/w3c_d.rs.
+    LaneW3cD(crate::game::w3c_d::W3cDEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
