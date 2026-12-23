@@ -139,3 +139,12 @@ Owlin Spiralmancer	sees an Adventure, Omen or split half as that half, not as th
 Sevinne, the Chronoclasm	sees an Adventure, Omen or split half as that half, not as the card's other face
 The Sixth Doctor	sees an Adventure, Omen or split half as that half, not as the card's other face
 Zada, Hedron Grinder	sees an Adventure, Omen or split half as that half, not as the card's other face
+# Evolve: no trigger for a creature that isn't bigger; last known power and toughness if it left.
+Dinosaur Egg	evolve only triggers for a bigger creature, and still counts one that left
+Experiment One	evolve only triggers for a bigger creature, and still counts one that left
+Fathom Mage	evolve only triggers for a bigger creature, and still counts one that left
+Gyre Sage	evolve only triggers for a bigger creature, and still counts one that left
+Hulkling, Burgeoning Bruiser	evolve only triggers for a bigger creature, and still counts one that left
+Pollywog Prodigy	evolve only triggers for a bigger creature, and still counts one that left
+Ray Fillet, Wave Warrior	evolve only triggers for a bigger creature, and still counts one that left
+Scurry Oak	evolve only triggers for a bigger creature, and still counts one that left

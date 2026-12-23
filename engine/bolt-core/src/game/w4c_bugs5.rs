@@ -43,4 +43,58 @@ impl Game {
             _ => self.cast_mana_cost(item),
         }
     }
+
+    /// Evolve (CR 702.100a): `c` is bigger than the evolving `src`: greater power and/or toughness.
+    /// `gone`: `c` left the battlefield, so as it last was there (CR 608.2h).
+    fn w4b5_bigger(&self, c: ObjId, src: ObjId, gone: bool) -> bool {
+        let (p, t) = if gone {
+            (self.obj(c).last_power, self.obj(c).last_toughness)
+        } else {
+            (self.power(c), self.toughness(c))
+        };
+        p > self.power(src) || t > self.toughness(src)
+    }
+
+    fn w4b5_evolves(&self, item: &StackItem) -> bool {
+        matches!(item.kind, StackKind::Trigger(_))
+            && self
+                .ability_of(item)
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::Evolve(_)))
+    }
+
+    /// Creature `c` just entered: an evolve ability it isn't big enough for doesn't trigger (CR
+    /// 603.4). The triggers just fired are those from `before`.
+    pub(super) fn w4b5_evolve_triggers(&mut self, before: usize, c: ObjId) {
+        let mut i = before;
+        while i < self.triggered.len() {
+            let t = &self.triggered[i];
+            if self.w4b5_evolves(t) && !self.w4b5_bigger(c, t.source, false) {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Evolve's creature isn't a target: the ability resolves without it (CR 608.2h).
+    pub(super) fn w4b5_not_a_target(&self, item: &StackItem) -> bool {
+        self.w4b5_evolves(item)
+    }
+
+    /// Evolve resolves: the creature is compared again (CR 603.4, 702.100a).
+    pub(super) fn w4b5_evolve(&mut self, item: &StackItem, slot: u8) {
+        let src = item.source;
+        if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
+            return;
+        }
+        let Some(&Chosen::Object(c, zcc)) = item.targets.get(slot as usize) else {
+            return;
+        };
+        let gone = self.obj(c).zone != Zone::Battlefield || self.obj(c).zcc != zcc;
+        if self.w4b5_bigger(c, src, gone) {
+            self.add_counters(src, 1);
+        }
+    }
 }

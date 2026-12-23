@@ -10223,10 +10223,11 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
-                // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
-                // control, if this creature is unpaired, you may pair ..." is an intervening "if"
-                // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
-                // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
+                self.w4b5_evolve_triggers(before, id); // game/w4c_bugs5.rs
+                                                       // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
+                                                       // control, if this creature is unpaired, you may pair ..." is an intervening "if"
+                                                       // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
+                                                       // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
                 let mut i = before;
                 while i < self.triggered.len() {
                     let t = &self.triggered[i];
@@ -21444,6 +21445,9 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
+        if f.triggering && self.w4b5_not_a_target(item) {
+            return true; // evolve's creature may be gone (game/w4c_bugs5.rs)
+        }
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
@@ -35795,13 +35799,7 @@ impl Game {
                 }
             }
             Effect::Evolve(slot) => {
-                if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield
-                        && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
-                    {
-                        self.add_counters(src, 1);
-                    }
-                }
+                self.w4b5_evolve(item, slot); // game/w4c_bugs5.rs
             }
             Effect::KindCounterSelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
