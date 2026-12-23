@@ -2688,7 +2688,8 @@ pub enum LpPbWhy {
     GrPdFriends,
     /// Tivit's council's dilemma: `player` votes `Yes` evidence, `No` bribery.
     GrPdEvidence,
-    /// Tivit: "you may vote an additional time": `Yes` vote again, `No`.
+    /// "While voting, you may vote an additional time" (Tivit, The Valeyard), in any vote: `Yes` vote
+    /// again, `No` (game/w4c_dmgchange.rs).
     GrPdVoteAgain,
     /// Elspeth Resplendent's −3: `Pick` a permanent card with mana value 3 or less from among the
     /// looked-at cards to put onto the battlefield with a shield counter, or `No`.
@@ -27057,50 +27058,15 @@ impl Game {
                 Decision::ExpropriateVote {
                     voter,
                     next,
-                    mut time,
-                    mut money,
+                    time,
+                    money,
                 },
                 a,
             ) => {
-                if self.n_players() > 2 {
-                    // Not `return`: when the last vote asks nothing more (every vote time, or no
-                    // money voter owns a permanent) the spell must go on resolving below, or the
-                    // game is left on a decision that isn't there.
-                    self.mppc_expropriate_voted(voter, next, time, money, a == Action::Yes);
-                } else {
-                    // The asked player is the voter; the spell's controller is the one who asked first.
-                    let caster = if next.is_some() {
-                        voter
-                    } else {
-                        self.prev_seat(voter)
-                    };
-                    self.w4cct_voted(
-                        voter,
-                        SecretChoice::Word(if a == Action::Yes { "time" } else { "money" }),
-                    );
-                    if a == Action::Yes {
-                        time += 1;
-                    } else {
-                        money.push(voter);
-                    }
-                    if let Some(q) = next {
-                        self.ask(
-                            q,
-                            Decision::ExpropriateVote {
-                                voter: q,
-                                next: None,
-                                time,
-                                money,
-                            },
-                        );
-                    } else {
-                        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
-                        for _ in 0..time {
-                            self.extra_turns.push(caster);
-                        }
-                        self.expropriate_next_pick(caster, money);
-                    }
-                }
+                // Not `return`: when the last vote asks nothing more (every vote time, or no
+                // money voter owns a permanent) the spell must go on resolving below, or the
+                // game is left on a decision that isn't there.
+                self.mppc_expropriate_voted(voter, next, time, money, a == Action::Yes);
             }
             (Decision::SylvanDraw, Action::Yes) => {
                 self.draw(p);

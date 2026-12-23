@@ -1014,3 +1014,254 @@ fn loamcrafter_faun_returns_up_to_as_many_as_discarded() {
         }
     }
 }
+
+// ---- The Valeyard: additional votes and villainous choices ----
+
+const VALEYARD: &str = "The Valeyard";
+
+/// Casts `name` for seat 0. The decisions are answered in this order, by these seats; the first legal
+/// answer to any after them.
+fn cast_voting(g: &mut Game, name: &str, answers: &[(usize, Action)]) {
+    let card = hand(g, 0, name);
+    let mut left = answers.iter();
+    cast_with(g, card, |g: &Game| {
+        let Pending::Decide(q) = g.pending else {
+            return first(g);
+        };
+        let Some(&(seat, a)) = left.next() else {
+            return first(g);
+        };
+        assert_eq!(q, seat, "asked {:?}, not {a:?}", g.decision);
+        assert!(g.legal_actions().contains(&a), "{a:?} to {:?}", g.decision);
+        a
+    });
+    assert!(left.next().is_none(), "every answer was asked for");
+}
+
+/// `mine`, then the same answer `a` from each other seat.
+fn then_others(n: usize, mine: &[(usize, Action)], a: Action) -> Vec<(usize, Action)> {
+    let others = (1..n).map(|q| (q, a));
+    mine.iter().cloned().chain(others).collect()
+}
+
+fn extra_turns(g: &Game, p: usize) -> usize {
+    g.extra_turns.iter().filter(|&&q| q == p).count()
+}
+
+fn owned_by(g: &Game, controller: usize, owner: usize) -> usize {
+    g.permanents(controller)
+        .filter(|&x| g.obj(x).owner == owner)
+        .count()
+}
+
+#[test]
+fn the_valeyard_votes_again_for_expropriate() {
+    use Action::{No, Yes};
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        // Time, and time again; the others money.
+        let votes = then_others(n, &[(0, Yes), (0, Yes), (0, Yes)], No);
+        cast_voting(&mut g, "Expropriate", &votes);
+        assert_eq!(extra_turns(&g, 0), 2);
+        for q in 1..n {
+            assert_eq!(owned_by(&g, 0, q), 1);
+        }
+        // "You may": declined.
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        cast_voting(&mut g, "Expropriate", &then_others(n, &[(0, Yes), (0, No)], Yes));
+        assert_eq!(extra_turns(&g, 0), n);
+        // Someone else's: only they vote again, the last voter too.
+        let mut g = multi(n);
+        let q = n - 1;
+        put(&mut g, q, VALEYARD);
+        let mut votes = then_others(n, &[(0, Yes)], No);
+        votes.extend([(q, Yes), (q, No)]);
+        cast_voting(&mut g, "Expropriate", &votes);
+        assert_eq!(extra_turns(&g, 0), 1);
+        assert_eq!(owned_by(&g, 0, q), 2);
+    }
+}
+
+#[test]
+fn the_valeyard_votes_again_for_selvalas_stampede() {
+    use Action::{No, Yes};
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        on_top(&mut g, 0, &["Grizzly Bears"; 7]);
+        // Wild, then free; the others wild.
+        let votes = then_others(n, &[(0, Yes), (0, Yes), (0, No)], Yes);
+        cast_voting(&mut g, "Selvala's Stampede", &votes);
+        assert_eq!(named(&g, 0, "Grizzly Bears").len(), n);
+    }
+}
+
+#[test]
+fn an_additional_vote_decides_a_will_of_the_council() {
+    use Action::{Mode, No, Yes};
+    // The Valeyard's, or Tivit's, which counts in every vote.
+    for (n, who) in SEATS
+        .into_iter()
+        .flat_map(|n| [(n, VALEYARD), (n, "Tivit, Seller of Secrets")])
+    {
+        // Half the votes are for time without the additional one: knowledge wins a tie.
+        let rest: Vec<(usize, Action)> = (1..n).map(|q| (q, Mode(u8::from(q >= n / 2)))).collect();
+        for again in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, who);
+            let mut votes = vec![(0, Mode(0))];
+            if again {
+                votes.extend([(0, Yes), (0, Mode(0))]);
+            } else {
+                votes.push((0, No));
+            }
+            votes.extend(rest.iter().cloned());
+            cast_voting(&mut g, "Plea for Power", &votes);
+            assert_eq!(extra_turns(&g, 0), usize::from(again), "{who} at {n}");
+        }
+    }
+}
+
+#[test]
+fn the_valeyard_votes_again_in_secret() {
+    use Action::{ChoosePlayer, Mode, Pick, Yes};
+    for n in SEATS {
+        // Truth twice, and consequences from the others.
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        let (cards, total) = (hand_len(&g, 0), life(&g).iter().sum::<i32>());
+        let votes = then_others(n, &[(0, Mode(0)), (0, Yes), (0, Mode(0))], Mode(1));
+        cast_voting(&mut g, "Truth or Consequences", &votes);
+        assert_eq!(hand_len(&g, 0), cards + 2);
+        assert_eq!(total - life(&g).iter().sum::<i32>(), 3 * (n as i32 - 1));
+        // Seat 1 votes for itself twice.
+        let mut g = multi(n);
+        put(&mut g, 1, VALEYARD);
+        let cards = hand_len(&g, 1);
+        let mut votes = vec![
+            (0, ChoosePlayer(0)),
+            (1, ChoosePlayer(1)),
+            (1, Yes),
+            (1, ChoosePlayer(1)),
+        ];
+        votes.extend((2..n).map(|q| (q, ChoosePlayer(0))));
+        cast_voting(&mut g, "C\u{ed}rdan the Shipwright", &votes);
+        assert_eq!(hand_len(&g, 1), cards + 2);
+        // Two fellowship votes: a creature for each.
+        let mut g = multi(n);
+        put(&mut g, 1, VALEYARD);
+        let bears = [0; 2].map(|_| put(&mut g, 1, "Grizzly Bears"));
+        let mut votes = vec![(0, Mode(1)), (1, Mode(0)), (1, Yes), (1, Mode(0))];
+        votes.extend((2..n).map(|q| (q, Mode(1))));
+        votes.extend(bears.map(|b| (1, Pick(b))));
+        cast_voting(&mut g, "Elrond of the White Council", &votes);
+        assert!(bears.iter().all(|&b| g.obj(b).controller == 0));
+    }
+}
+
+#[test]
+fn the_valeyard_votes_again_for_mob_verdict() {
+    use Action::{ChoosePlayer, Yes};
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        let (cards, before) = (hand_len(&g, 0), life(&g));
+        let mine = [(0, ChoosePlayer(1)), (0, Yes), (0, ChoosePlayer(1))];
+        cast_voting(&mut g, "Mob Verdict", &then_others(n, &mine, ChoosePlayer(0)));
+        assert_eq!(life(&g)[1], before[1] - 4);
+        assert_eq!(life(&g)[0], before[0]);
+        assert_eq!(hand_len(&g, 0), cards + n - 1);
+    }
+}
+
+#[test]
+fn the_valeyard_votes_again_for_travel_through_caradhras() {
+    use Action::{No, Yes};
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        for _ in 0..3 {
+            graveyard(&mut g, 0, "Shock");
+        }
+        let votes = then_others(n, &[(0, No), (0, Yes), (0, No)], Yes);
+        cast_voting(&mut g, "Travel Through Caradhras", &votes);
+        let hand = &g.players[0].hand;
+        assert_eq!(hand.iter().filter(|&&c| g.def_of(c).name == "Shock").count(), 2);
+    }
+}
+
+#[test]
+fn additional_votes_add_up_in_tivits_vote() {
+    use Action::{No, Yes};
+    for n in SEATS {
+        // Tivit and The Valeyard: three votes for evidence.
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        let votes = then_others(n, &[(0, Yes), (0, Yes), (0, Yes), (0, Yes), (0, Yes)], No);
+        cast_voting(&mut g, "Tivit, Seller of Secrets", &votes);
+        assert_eq!(tokens(&g, 0, "Clue").len(), 3);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), n - 1);
+        // An opponent's Valeyard, and Tivit's own additional vote declined.
+        let mut g = multi(n);
+        put(&mut g, 1, VALEYARD);
+        let mut votes = vec![(0, Yes), (0, No), (1, No), (1, Yes), (1, No)];
+        votes.extend((2..n).map(|q| (q, No)));
+        cast_voting(&mut g, "Tivit, Seller of Secrets", &votes);
+        assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), n);
+    }
+}
+
+#[test]
+fn the_valeyards_opponents_face_sycorax_commanders_choice_twice() {
+    use Action::{No, Yes};
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, VALEYARD);
+        for q in 1..n {
+            for _ in 0..3 {
+                hand(&mut g, q, "Shock");
+            }
+        }
+        let (before, cards) = (life(&g), hand_len(&g, 1));
+        // Discard and draw one fewer, then damage for the cards there are now.
+        let choices: Vec<(usize, Action)> = (1..n).flat_map(|q| [(q, Yes), (q, No)]).collect();
+        cast_voting(&mut g, "Sycorax Commander", &choices);
+        assert_eq!(hand_len(&g, 1), cards - 1);
+        for q in 1..n {
+            assert_eq!(before[q] - life(&g)[q], hand_len(&g, q) as i32);
+        }
+    }
+}
+
+#[test]
+fn the_valeyards_opponents_face_every_villainous_choice_twice() {
+    for n in SEATS {
+        // Yours: each opponent twice.
+        let mut g = multi(n);
+        put(&mut g, 0, "The Dalek Emperor");
+        put(&mut g, 0, VALEYARD);
+        for q in 1..n {
+            for _ in 0..3 {
+                put(&mut g, q, "Grizzly Bears");
+            }
+        }
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        run(&mut g, villain(|q| u8::from(q != 1)));
+        assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1);
+        assert_eq!(tokens(&g, 0, "Dalek").len(), 2 * (n - 2));
+        // Seat 1's: its opponents (not itself) face your choice twice.
+        let mut g = multi(n);
+        put(&mut g, 0, "The Dalek Emperor");
+        put(&mut g, 1, VALEYARD);
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        run(&mut g, villain(|_| 1));
+        assert_eq!(tokens(&g, 0, "Dalek").len(), 1 + 2 * (n - 2));
+    }
+}

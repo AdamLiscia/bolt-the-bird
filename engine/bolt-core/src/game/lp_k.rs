@@ -78,6 +78,31 @@ impl Game {
         mut free: u8,
         wild_vote: bool,
     ) {
+        self.w4cct_voted(voter, SecretChoice::Word(if wild_vote { "wild" } else { "free" }));
+        if wild_vote {
+            wild += 1;
+        } else {
+            free += 1;
+        }
+        let again = Decision::WildOrFreeVote {
+            voter,
+            next,
+            wild,
+            free,
+        };
+        if !self.w4dc_more_votes(voter, again) {
+            self.lpk_wild_or_free_go_on(voter, next, wild, free);
+        }
+    }
+
+    /// `voter` has no more votes to cast.
+    pub(super) fn lpk_wild_or_free_go_on(
+        &mut self,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        wild: u8,
+        free: u8,
+    ) {
         let caster = if self.n_players() > 2 {
             self.chain_start
         } else if next.is_some() {
@@ -85,12 +110,6 @@ impl Game {
         } else {
             self.the_opponent(voter)
         };
-        self.w4cct_voted(voter, SecretChoice::Word(if wild_vote { "wild" } else { "free" }));
-        if wild_vote {
-            wild += 1;
-        } else {
-            free += 1;
-        }
         if let Some(q) = next {
             self.ask(
                 q,

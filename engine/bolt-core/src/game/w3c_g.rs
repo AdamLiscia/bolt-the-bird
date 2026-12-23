@@ -1986,6 +1986,8 @@ impl Game {
                 let consequences = a == Action::Mode(1);
                 let word = if consequences { "consequences" } else { "truth" };
                 self.w4cct_voted(p, SecretChoice::Word(word));
+                // An additional vote (game/w4c_dmgchange.rs).
+                self.w4dc_more_votes(p, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
             }
             W3cGAsk::PayToRepeat => {
                 if a == Action::Yes && self.can_pay_for(p, &W3CG_THREE, None, PayFor::Other) {

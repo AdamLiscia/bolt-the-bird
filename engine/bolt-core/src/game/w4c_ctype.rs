@@ -6,7 +6,7 @@
 //! - **Votes** ([`W4cCtypeVote`], CR 701.38): each player in turn order. A secret council's votes stay
 //!   in [`W4cCtypeState`], never in a decision, and lane MD's `SecretVote` says who has voted
 //!   (game/mp_md.rs); they're revealed together after the last one. "You may vote an additional
-//!   time" (Tivit) still counts only in Tivit's own vote: there's no flag another vote could read.
+//!   time" (Tivit, The Valeyard) is asked after each vote (game/w4c_dmgchange.rs).
 //! - **"Whenever players finish voting"** (Erestor, Model of Unity; [`W4cCtypeExt::finished_voting`]):
 //!   every vote in the engine, this lane's and the older cards', notes who voted for what
 //!   ([`Game::w4cct_voted`]) and says when it's over ([`Game::w4cct_finished`]). The trigger's
@@ -451,6 +451,7 @@ impl Game {
     /// `0..8` of `amount`, and of those who voted for one its controller didn't in bits `8..16`. With
     /// additional votes an opponent can be both.
     pub(super) fn w4cct_finished(&mut self) {
+        self.w4dc_votes_over(); // game/w4c_dmgchange.rs
         if !self.w4cct.on {
             return;
         }
@@ -701,7 +702,9 @@ impl Game {
             W4cCtypeVote::FellowshipOrAid if !b.giving => {
                 // "Starting with the player whose turn it is", one creature per fellowship vote.
                 b.giving = true;
-                b.left = self.apnap().filter(|q| b.words[0].contains(q)).collect();
+                let votes = |q: PlayerId| b.words[0].iter().filter(|&&v| v == q).count();
+                let who = self.apnap();
+                b.left = who.flat_map(|q| std::iter::repeat_n(q, votes(q))).collect();
                 self.w4cct.ballot = Some(b);
                 self.w4cct_continue(item, legal);
             }
@@ -855,9 +858,10 @@ impl Game {
     /// `p` answered one of this lane's decisions (all but `W4cCtypeCardType`).
     pub(super) fn w4cct_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
-            (Decision::W4cCtypeVoteUpToOneCreature { .. }, Action::No) => {
+            (d @ Decision::W4cCtypeVoteUpToOneCreature { .. }, Action::No) => {
                 // No vote for a choice; the others only learn it at the reveal.
                 self.mpmd_voted(p, SecretChoice::Word("no creature"));
+                self.w4dc_more_votes(p, d); // game/w4c_dmgchange.rs
             }
             (Decision::W4cCtypeReturnFromGraveyard { source, left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Hand);
@@ -872,7 +876,7 @@ impl Game {
                     e.yes.push(p);
                 }
             }
-            (_, Action::Pick(c)) => {
+            (d, Action::Pick(c)) => {
                 let zcc = self.obj(c).zcc;
                 let Some(b) = self.w4cct.ballot.as_mut() else {
                     return;
@@ -884,9 +888,10 @@ impl Game {
                     if secret {
                         self.mpmd_voted(p, SecretChoice::Object(c));
                     }
+                    self.w4dc_more_votes(p, d);
                 }
             }
-            (_, Action::Mode(m)) => {
+            (d, Action::Mode(m)) => {
                 let Some(b) = self.w4cct.ballot.as_mut() else {
                     return;
                 };
@@ -896,6 +901,7 @@ impl Game {
                 if secret {
                     self.mpmd_voted(p, SecretChoice::Word(word));
                 }
+                self.w4dc_more_votes(p, d);
             }
             _ => {}
         }
@@ -905,6 +911,7 @@ impl Game {
     /// (CR 800.4a). A secret one closes unrevealed.
     pub(super) fn w4cct_left(&mut self, who: &[PlayerId]) {
         self.w4cct.each.take_if(|e| who.contains(&e.caster));
+        self.w4dc_voting_left(who); // game/w4c_dmgchange.rs
         if let Some(b) = self.w4cct.ballot.take_if(|b| who.contains(&b.caster)) {
             if b.kind.secret() {
                 self.mpmd_close(); // game/mp_md.rs
@@ -935,6 +942,7 @@ impl Game {
                     | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
             )
         );
+        let ours = ours || self.w4dc_question_dropped(self.decision.as_ref());
         if !ours || self.w4cct.ballot.is_some() || self.w4cct.each.is_some() {
             return;
         }

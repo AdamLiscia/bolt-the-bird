@@ -89,7 +89,7 @@ pub struct GrPdAsk {
     /// Master of Ceremonies: (player, 0 money / 1 friends / 2 secrets). Tivit: (voter, 0 evidence /
     /// 1 bribery).
     pub picks: Vec<(PlayerId, u8)>,
-    /// Tivit: the controller may still vote an additional time.
+    /// Round 12's court (game/gr_pd12.rs): the player has started discarding.
     pub extra_vote: bool,
     /// Elspeth's −3: the cards looked at. Transmute Artifact: the card found.
     pub cards: Vec<ObjId>,
@@ -486,7 +486,6 @@ impl Game {
                     .into_iter()
                     .filter(|&q| !self.has_left(q))
                     .collect();
-                a.extra_vote = true;
                 self.grpd.ask = Some(a);
                 self.grpd_next_vote();
             }
@@ -552,6 +551,15 @@ impl Game {
         let q = a.left.remove(0);
         a.picks.push((q, 0));
         self.grpd_ask(q, LpPbWhy::GrPdMoney);
+    }
+
+    /// Tivit's vote: `player` has no more votes to cast, and the next player votes.
+    pub(super) fn grpd_voter_done(&mut self, player: PlayerId) {
+        let Some(g) = self.grpd.ask.as_mut() else { return };
+        if g.left.first() == Some(&player) {
+            g.left.remove(0);
+        }
+        self.grpd_next_vote();
     }
 
     fn grpd_next_vote(&mut self) {
@@ -683,7 +691,7 @@ impl Game {
         }
     }
 
-    pub(super) fn grpd_answer(&mut self, _source: ObjId, player: PlayerId, why: LpPbWhy, a: Action) {
+    pub(super) fn grpd_answer(&mut self, source: ObjId, player: PlayerId, why: LpPbWhy, a: Action) {
         match why {
             w if Self::grpd_why12(w) => self.grpd_answer12(player, w, a), // round 12 (game/gr_pd12.rs)
             LpPbWhy::GrPdAttachAura
@@ -751,24 +759,13 @@ impl Game {
                 self.w4cct_voted_ask(player, why, a);
                 let Some(g) = self.grpd.ask.as_mut() else { return };
                 g.picks.push((player, if a == Action::Yes { 0 } else { 1 }));
-                if player == g.controller && g.extra_vote {
-                    // "While voting, you may vote an additional time."
-                    self.grpd_ask(player, LpPbWhy::GrPdVoteAgain);
-                } else {
-                    if g.left.first() == Some(&player) {
-                        g.left.remove(0);
-                    }
-                    self.grpd_next_vote();
+                // "While voting, you may vote an additional time" (game/w4c_dmgchange.rs).
+                let again = Decision::LpPbAsk { source, player, why };
+                if !self.w4dc_more_votes(player, again) {
+                    self.grpd_voter_done(player);
                 }
             }
-            LpPbWhy::GrPdVoteAgain => {
-                let Some(g) = self.grpd.ask.as_mut() else { return };
-                g.extra_vote = false;
-                if a != Action::Yes && g.left.first() == Some(&player) {
-                    g.left.remove(0);
-                }
-                self.grpd_next_vote();
-            }
+            LpPbWhy::GrPdVoteAgain => self.w4dc_vote_again(player, a), // any vote's
             LpPbWhy::GrPdTransmuteSacrifice => {
                 let Action::Pick(x) = a else { return };
                 let mv = self.def_of(x).cost.mana_value();

@@ -8,12 +8,26 @@
 //!   loss of life, counters and lifelink that come with the damage are other events and don't count.
 //! - Villainous choices (CR 701.55) of each opponent, or about each target, in turn: lane P3's choice
 //!   (game/w4c_p3.rs), asked once for each with the ability "about" that player.
+//! - "While voting, you may vote an additional time" (Tivit, The Valeyard; CR 701.38d), in every vote:
+//!   [`Game::w4dc_additional_votes`] counts them, and each vote calls [`Game::w4dc_more_votes`] once a
+//!   vote is cast. The question is `LpPbWhy::GrPdVoteAgain`, then the same vote is asked again.
+//! - "If an opponent would face a villainous choice, they face that choice an additional time" (The
+//!   Valeyard): the whole choice, its result included, happens again ([`Game::w4dc_villainous`]).
 //! - Steps and phases: a chosen step or phase skipped this turn, "end the combat phase" (CR 724.2), an
 //!   additional upkeep.
 //! - Melee granted to your other creatures of a type, a sweep that exiles what it kills, an exchange of
 //!   power until end of combat, and discards of land or nonland cards.
 use super::w4c_ctype::W4cCtypeDoubler;
 use super::*;
+
+/// What a card's static abilities do, for this lane.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cDmgchangeExt {
+    /// "While voting, you may vote an additional time."
+    pub additional_vote: bool,
+    /// "If an opponent would face a villainous choice, they face that choice an additional time."
+    pub villainous_again: bool,
+}
 
 /// This lane's effects ([`Effect::LaneW4cDmgchange`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +62,8 @@ pub enum W4cDmgchangeEffect {
     About(PlayerId),
     /// ... about the controller of the permanent in the slot (the engine's own).
     AboutControllerOf(u8),
+    /// The villainous choice just made, faced an additional time (the engine's own).
+    VillainousAgain { a: Fx, b: Fx },
     /// You create the token named by `EachOpponentVillainous`.
     VillainToken,
     /// That player exiles cards from the top of their library until they exile a nonland card, then you
@@ -94,6 +110,20 @@ pub(super) struct SetPower {
     set_before: usize,
 }
 
+/// The player voting now, if they have additional votes.
+#[derive(Clone, Debug)]
+struct Voting {
+    /// Whose spell or ability the vote is.
+    caster: PlayerId,
+    voter: PlayerId,
+    /// Additional votes not offered yet.
+    left: u8,
+    /// The vote as it's asked again, while the player is asked whether to vote an additional time.
+    again: Option<Decision>,
+    /// They said yes, and their additional vote isn't cast yet.
+    voting_again: bool,
+}
+
 /// Lane dmgchange's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cDmgchangeState {
@@ -110,6 +140,9 @@ pub struct W4cDmgchangeState {
     skips: Vec<(u32, u8)>,
     /// The combat phase ends once the resolving spell or ability is done.
     pub(super) end_combat: bool,
+    voting: Option<Voting>,
+    /// The villainous choice starting now is an additional one.
+    additional_choice: bool,
 }
 
 impl Game {
@@ -493,6 +526,11 @@ impl Game {
                     self.w4dc_about(q);
                 }
             }
+            W4cDmgchangeEffect::VillainousAgain { a, b } => {
+                self.w4dc.additional_choice = true;
+                self.w4cp3_effect(item, legal, w4c_p3::W4cP3Effect::Villainous { a, b });
+                self.w4dc.additional_choice = false;
+            }
             W4cDmgchangeEffect::VillainToken => {
                 let (who, def) = (Who::You, self.w4dc.token);
                 self.w4dc_queue(vec![Effect::CreateToken { who, def, n: 1 }]);
@@ -557,6 +595,150 @@ impl Game {
             .collect();
         for x in each {
             self.deal_damage(src, Target::Object(x), n);
+        }
+    }
+
+    // ---- additional votes (CR 701.38d) and villainous choices (CR 701.55) ----
+
+    /// How many permanents with an ability of this lane's `f` finds among those `who` accepts.
+    fn w4dc_count(&self, who: impl Fn(PlayerId) -> bool, f: impl Fn(&W4cDmgchangeExt) -> bool) -> usize {
+        self.battlefield
+            .iter()
+            .filter(|&&x| f(&self.def_of(x).lp_pb.w4c_dmgchange))
+            .filter(|&&x| who(self.obj(x).controller) && !self.lost_abilities(x))
+            .count()
+    }
+
+    /// How many additional times `p` may vote while voting: one for each such permanent they control.
+    pub(super) fn w4dc_additional_votes(&self, p: PlayerId) -> u8 {
+        self.w4dc_count(|q| q == p, |e| e.additional_vote).min(250) as u8
+    }
+
+    /// `p` just cast a vote, which is counted. If they may vote an additional time, they're asked
+    /// (true): `Yes` asks `again`, their next vote; `No` goes on as after a last vote
+    /// ([`Game::w4dc_vote_again`]). False: they're done, and the vote goes on.
+    pub(super) fn w4dc_more_votes(&mut self, p: PlayerId, again: Decision) -> bool {
+        let Some((source, caster)) = self
+            .resolving
+            .as_ref()
+            .map(|r| (r.item.source, r.item.controller))
+        else {
+            return false;
+        };
+        if self.w4dc.voting.as_ref().is_none_or(|v| v.voter != p) {
+            let left = self.w4dc_additional_votes(p);
+            self.w4dc.voting = Some(Voting {
+                caster,
+                voter: p,
+                left,
+                again: None,
+                voting_again: false,
+            });
+        }
+        let Some(v) = self.w4dc.voting.as_mut() else {
+            return false;
+        };
+        v.voting_again = false;
+        if v.left == 0 {
+            return false;
+        }
+        v.left -= 1;
+        v.again = Some(again);
+        self.ask(
+            p,
+            Decision::LpPbAsk {
+                source,
+                player: p,
+                why: LpPbWhy::GrPdVoteAgain,
+            },
+        );
+        true
+    }
+
+    /// `p` answered whether to vote an additional time.
+    pub(super) fn w4dc_vote_again(&mut self, p: PlayerId, a: Action) {
+        let Some(v) = self.w4dc.voting.as_mut() else {
+            return;
+        };
+        let Some(again) = v.again.take() else {
+            return;
+        };
+        if a == Action::Yes {
+            v.voting_again = true;
+            return self.ask(p, again);
+        }
+        v.left = 0;
+        match again {
+            Decision::LpPbAsk {
+                why: LpPbWhy::GrPdEvidence,
+                ..
+            } => self.grpd_voter_done(p),
+            Decision::LpPbAsk { why, .. } => self.pdv_ask_next(why),
+            Decision::ExpropriateVote {
+                voter,
+                next,
+                time,
+                money,
+            } => self.mppc_expropriate_go_on(voter, next, time, money),
+            Decision::WildOrFreeVote {
+                voter,
+                next,
+                wild,
+                free,
+            } => self.lpk_wild_or_free_go_on(voter, next, wild, free),
+            _ => {} // the other votes' next step is already waiting among the resolving effects
+        }
+    }
+
+    /// The player whose additional vote is being asked for.
+    pub(super) fn w4dc_voting_again(&self) -> Option<PlayerId> {
+        self.w4dc
+            .voting
+            .as_ref()
+            .filter(|v| v.voting_again)
+            .map(|v| v.voter)
+    }
+
+    /// Players finished voting.
+    pub(super) fn w4dc_votes_over(&mut self) {
+        self.w4dc.voting = None;
+    }
+
+    /// Players left the game: a vote ends with its caster (CR 800.4a), and a voter's votes with them.
+    pub(super) fn w4dc_voting_left(&mut self, who: &[PlayerId]) {
+        self.w4dc
+            .voting
+            .take_if(|v| who.contains(&v.caster) || who.contains(&v.voter));
+    }
+
+    /// Whether `d` asks about an additional vote in a vote that ended with its caster.
+    pub(super) fn w4dc_question_dropped(&self, d: Option<&Decision>) -> bool {
+        let again = matches!(
+            d,
+            Some(Decision::LpPbAsk {
+                why: LpPbWhy::GrPdVoteAgain,
+                ..
+            })
+        );
+        again && self.w4dc.voting.is_none()
+    }
+
+    /// How many additional times `p` faces a villainous choice: one for each such permanent their
+    /// opponents control.
+    pub(super) fn w4dc_additional_choices(&self, p: PlayerId) -> usize {
+        self.w4dc_count(|q| q != p, |e| e.villainous_again)
+    }
+
+    /// The resolving entry's "that player" is about to face the villainous choice `a` or `b`: the
+    /// additional times come right after it and what it does.
+    pub(super) fn w4dc_villainous(&mut self, item: &StackItem, a: Fx, b: Fx) {
+        if self.w4dc.additional_choice {
+            return;
+        }
+        let n = self.w4dc_additional_choices(self.damaged_player(item));
+        if n > 0 {
+            let again = Effect::LaneW4cDmgchange(W4cDmgchangeEffect::VillainousAgain { a, b });
+            self.w4dc_queue(vec![again; n]);
         }
     }
 

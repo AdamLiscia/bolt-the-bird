@@ -42,7 +42,7 @@ impl Game {
         std::iter::once(p).chain(self.opponents(p)).collect()
     }
 
-    fn pdv_ask_next(&mut self, why: LpPbWhy) {
+    pub(super) fn pdv_ask_next(&mut self, why: LpPbWhy) {
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };
@@ -145,7 +145,7 @@ impl Game {
     }
 
     /// `voter` answered `why` for `source`'s vote.
-    pub(super) fn pdv_voted(&mut self, _source: ObjId, voter: PlayerId, why: LpPbWhy, a: Action) {
+    pub(super) fn pdv_voted(&mut self, source: ObjId, voter: PlayerId, why: LpPbWhy, a: Action) {
         self.w4cct_voted_ask(voter, why, a);
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
@@ -159,6 +159,10 @@ impl Game {
             }
             _ => {}
         }
-        self.pdv_ask_next(why);
+        let player = voter;
+        let again = Decision::LpPbAsk { source, player, why };
+        if !self.w4dc_more_votes(voter, again) {
+            self.pdv_ask_next(why);
+        }
     }
 }

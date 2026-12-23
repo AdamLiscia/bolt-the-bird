@@ -387,9 +387,12 @@ fn other_cards_never_switch_the_hooks_on() {
         "Annie Joins Up",
         "Cloud Key",
         "Erestor of the Council",
+        "Felix Five-Boots", // lane dmgchange, as Wayta and Wulfgar
         "Isshin, Two Heavens as One",
         "Model of Unity",
         "Splinter, Radical Rat",
+        "Wayta, Trainer Prodigy",
+        "Wulfgar of Icewind Dale",
     ];
     for d in set("CMD").unwrap().defs.iter() {
         let on = d.lp_pb.w4c_ctype != bolt_core::W4cCtypeExt::default();

@@ -4390,6 +4390,9 @@ pub struct LpPbExt {
     /// Push 4 core, lane ctype: "triggers an additional time" (Isshin, Annie Joins Up), Cloud Key
     /// (game/w4c_ctype.rs).
     pub w4c_ctype: crate::game::w4c_ctype::W4cCtypeExt,
+    /// Push 4 core, lane dmgchange: additional votes and villainous choices (Tivit, The Valeyard;
+    /// game/w4c_dmgchange.rs).
+    pub w4c_dmgchange: crate::game::w4c_dmgchange::W4cDmgchangeExt,
     /// Push 4 core, lane P3 (Shadrix Silverquill): "you may choose" its modal trigger's modes: none is
     /// a choice (`No` to `Decision::ChooseMode`, game/w4c_p3.rs).
     pub w4c_p3_may_decline: bool,

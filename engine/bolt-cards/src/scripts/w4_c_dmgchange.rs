@@ -269,6 +269,16 @@ pub fn script(name: &str) -> Option<Script> {
             &["Into the TARDIS \u{2014} Whenever The Ninth Doctor becomes untapped during your untap step, you get an additional upkeep step after this step."],
             |d, _| on(d, When::W4cBecomesUntappedInYourUntapStep, vec![], vec![dc(Dc::AdditionalUpkeep)]),
         ),
+        "The Valeyard" => s(
+            &[
+                "If an opponent would face a villainous choice, they face that choice an additional time.",
+                "While voting, you may vote an additional time.",
+            ],
+            |d, _| {
+                d.lp_pb.w4c_dmgchange.villainous_again = true;
+                d.lp_pb.w4c_dmgchange.additional_vote = true;
+            },
+        ),
         "Tornado Elemental" => s(
             &[
                 "When this creature enters, it deals 6 damage to each creature with flying.",
@@ -325,6 +335,7 @@ pub const W4_C_DMGCHANGE_SCRIPTED: &[&str] = &[
     "Spiked Corridor // Torture Pit",
     "The Dalek Emperor",
     "The Ninth Doctor",
+    "The Valeyard",
     "Tornado Elemental",
     "Wayta, Trainer Prodigy",
     "Wulfgar of Icewind Dale",

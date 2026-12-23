@@ -939,7 +939,11 @@ impl Game {
                 self.lppb_fury_next(src, p);
             }
             LpPbEffect::VillainousDiscardOrDamage => {
-                self.lppb.villains = self.opponents(p).collect();
+                // Each of them, and again for each Valeyard (game/w4c_dmgchange.rs).
+                let them = self.opponents(p).collect::<Vec<_>>().into_iter();
+                let times = |q| 1 + self.w4dc_additional_choices(q);
+                let villains = them.flat_map(|q| std::iter::repeat_n(q, times(q))).collect();
+                self.lppb.villains = villains;
                 self.lppb_villain_next(src);
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {

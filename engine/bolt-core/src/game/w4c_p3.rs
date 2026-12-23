@@ -337,6 +337,9 @@ impl Game {
             }
             return;
         }
+        if let W4cP3Effect::Villainous { a, b } = e {
+            self.w4dc_villainous(item, a, b); // The Valeyard (game/w4c_dmgchange.rs)
+        }
         let who = match e {
             W4cP3Effect::Continue => {
                 if let Some(r) = self.w4cp3.run.take() {
