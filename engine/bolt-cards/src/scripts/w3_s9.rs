@@ -364,6 +364,93 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.last_mut().expect("just added").ability.min_targets = Some(0);
             },
         ),
+        "Virus Beetle" => s(&["When this creature enters, each opponent discards a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
+        }),
+        "Nebula Dragon" => s(&["When this creature enters, it deals 3 damage to any target."], |d, _| {
+            on(d, When::Enters, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
+        }),
+        "Blooming Stinger" => s(
+            &["When this creature enters, another target creature you control gains deathtouch until end of turn."],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                on(d, When::Enters, vec![another], vec![Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH }]);
+            },
+        ),
+        "Meltstrider's Gear" => s(
+            &["When this Equipment enters, attach it to target creature you control.", "Equipped creature gets +2/+1 and has reach.", "Equip {5}"],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }]);
+                attached(d, false, 2, 1, Keywords::REACH);
+                equip(d, "{5}");
+            },
+        ),
+        // The land with an Adventure as Midgar's.
+        "Jidoor, Aristocratic Capital // Overture" => s(
+            &["This land enters tapped.", "{T}: Add {U}.", "Omen: Target opponent mills half their library, rounded down."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Blue]));
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let mill = bolt_core::LpNEffect::MillHalfLibrary { who: Who::TargetPlayer(0), round_up: false };
+                omen(d, Ability::new(vec![opponent], vec![Effect::LaneLpN(mill)]));
+                d.adventure = true;
+            },
+        ),
+        "Battle Menu" => s(
+            &[
+                "Choose one —",
+                "• Attack — Create a 2/2 white Knight creature token.",
+                "• Ability — Target creature gets +0/+4 until end of turn.",
+                "• Magic — Destroy target creature with power 4 or greater.",
+                "• Item — You gain 4 life.",
+            ],
+            |d, t| {
+                let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_2_2_white"), n: 1 };
+                let big = Filter { creature_min_power: Some(4), ..CREATURE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![knight]),
+                        Ability::new(vec![CREATURE], vec![Effect::Pump { slot: 0, power: 0, toughness: 4 }]),
+                        Ability::new(vec![big], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 4 }]),
+                    ],
+                );
+            },
+        ),
+        // As Adeline's power.
+        "Snow Villiers" => s(&["Snow Villiers's power is equal to the number of creatures you control."], |d, _| {
+            static_on(d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.scale = Some(Scale::PerCreatureYouControl);
+        }),
+        "Travel the Overworld" => s(&["Affinity for Towns", "Draw four cards."], |d, _| {
+            d.reduction = Some(Reduction::PerYouControl("Town"));
+            spell(d, vec![], vec![draw(4)]);
+        }),
+        "Overkill" => s(&["Target creature gets -0/-9999 until end of turn."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 0, toughness: -9999 }]);
+        }),
+        "Choco-Comet" => s(
+            &[
+                "Choco-Comet deals X damage to any target.",
+                "Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+            ],
+            |d, t| {
+                let bird = Effect::CreateToken { who: Who::You, def: t.bird_landfall, n: 1 };
+                spell(d, vec![Filter::ANY], vec![Effect::DamageX { to: Recipient::Target(0) }, bird]);
+            },
+        ),
+        // As Erode's search.
+        "Sandworm" => s(
+            &["When this creature enters, destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                on(d, When::Enters, vec![land], vec![Effect::DestroyControllerMayFetchBasicTapped(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -405,4 +492,15 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Illvoi Light Jammer",
     "Sinister Cryologist",
     "Gravblade Heavy",
+    "Virus Beetle",
+    "Nebula Dragon",
+    "Blooming Stinger",
+    "Meltstrider's Gear",
+    "Jidoor, Aristocratic Capital // Overture",
+    "Battle Menu",
+    "Snow Villiers",
+    "Travel the Overworld",
+    "Overkill",
+    "Choco-Comet",
+    "Sandworm",
 ];

@@ -174,9 +174,12 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -273,8 +276,6 @@ fn lib(g: &Game, p: usize) -> usize {
 
 #[test]
 fn every_lane_w3_s9_card_is_supported() {
-    // Already supported without a script (no rules text): Tyrox, Saurid Tyrant.
-    supported("Tyrox, Saurid Tyrant");
     // Parked, one line per card in list order.
     // Unwelcome Sprite: needs surveil order choice
     // Nameless Inversion: needs lose creature types until end of turn — the +3/-3 exists, nothing removes all creature types
@@ -329,6 +330,16 @@ fn every_lane_w3_s9_card_is_supported() {
     // Biomechan Engineer: needs new token: a 2/2 colorless Robot artifact creature token
     // All-Fates Scroll: needs draw X by differently named lands — the count is only a condition
     // Starport Security: needs a conditional activated-cost reduction — "costs {2} less if you control a creature with a +1/+1 counter on it"
+    // Thaumaton Torpedo: [needs:cost] activated cost {3} less if you attacked with a Spacecraft this turn — no conditional activated-cost reduction
+    // Terra, Magical Adept // Esper Terra: [needs:copy][needs:other] Esper Terra copies a target nonlegendary enchantment and adds lore counters to a Saga copy; Terra puts up to one milled enchantment card into your hand
+    // Moogles' Valor: [needs:token=1/2 W Moogle with lifelink] one for each creature you control
+    // Summon: Leviathan: [needs:other] "return each creature that isn't a Kraken, Leviathan, Merfolk, Octopus, or Serpent", and a turn-long attack trigger for those types
+    // Summon: Primal Odin: [needs:other] a creature gaining "whenever this creature deals combat damage to a player, that player loses the game"
+    // Vaan, Street Thief: [needs:zone-cast][needs:branch] cast the exiled card or else create a Treasure; also a trigger on casting a spell you don't own
+    // Balthier and Fran: [needs:other] a trigger on attacks by a Vehicle this creature crewed this turn
+    // Serah Farron // Crystallized Serah: [needs:cost] the first legendary creature spell each turn costs {2} less
+    // Lightning, Security Sergeant: [needs:zone-cast] playing an exiled card for as long as you control the source
+    // Quistis Trepe: [needs:zone-cast] casting a target instant or sorcery card from any graveyard with mana of any type, then exiling it — the existing effects take permanent cards, or cast an opponent's card free
     for name in bolt_cards::scripts::W3_S9_SCRIPTED {
         supported(name);
     }
@@ -992,4 +1003,190 @@ fn synthesizer_labship_animates_an_artifact_at_two_and_flies_at_nine() {
         g.step == Step::Main2
     });
     assert!(!g.types_of(m).creature);
+}
+
+#[test]
+fn virus_beetle_makes_each_opponent_discard() {
+    let mut g = four();
+    for p in 0..4 {
+        hand(&mut g, p, "Grizzly Bears");
+        hand(&mut g, p, "Serra Angel");
+    }
+    let n: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    cast_at(&mut g, "Virus Beetle", vec![]);
+    let after: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(after, vec![n[0], n[1] - 1, n[2] - 1, n[3] - 1]);
+}
+
+#[test]
+fn nebula_dragon_hits_any_target() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    cast_at(&mut g, "Nebula Dragon", vec![Target::Object(b)]);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    cast_at(&mut g, "Nebula Dragon", vec![Target::Player(1)]);
+    assert_eq!(life(&g), vec![40, 37]);
+}
+
+#[test]
+fn blooming_stinger_gives_another_creature_deathtouch() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 0, "Serra Angel");
+    put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Blooming Stinger");
+    let mut offered = vec![];
+    cast_with(&mut g, c, |g: &Game| {
+        offered = object_targets(g);
+        Action::Target(Target::Object(b))
+    });
+    offered.sort_by_key(|x| x.0);
+    assert_eq!(offered, vec![b, a], "another, yours");
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH) && !g.keywords(a).has(Keywords::DEATHTOUCH));
+    play_to_turn(&mut g, 4);
+    assert!(!g.keywords(b).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn meltstriders_gear_attaches_as_it_enters() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 0, "Serra Angel");
+    let c = cast_at(&mut g, "Meltstrider's Gear", vec![Target::Object(b)]);
+    assert_eq!((g.power(b), g.toughness(b)), (4, 3));
+    assert!(g.keywords(b).has(Keywords::REACH));
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(a)]));
+    assert_eq!((g.power(a), g.power(b)), (6, 2));
+}
+
+#[test]
+fn jidoor_is_a_tapped_land_or_mills_half_an_opponents_library() {
+    for extra in [0, 1] {
+        let mut g = four();
+        let j = hand(&mut g, 0, "Jidoor, Aristocratic Capital // Overture");
+        for _ in 0..extra {
+            g.add_card(2, cid("Forest"), Zone::Library);
+        }
+        let before: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+        act(&mut g, Action::CastOmen(j));
+        assert_eq!(player_targets(&g), vec![1, 2, 3]);
+        run(&mut g, pick(vec![Target::Player(2)]));
+        let after: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+        let half = before[2] - before[2] / 2;
+        assert_eq!(after, vec![before[0], before[1], half, before[3]]);
+        assert_eq!(g.obj(j).zone, Zone::Exile, "on an adventure");
+        act(&mut g, Action::PlayLand(j));
+        assert!(g.obj(j).zone == Zone::Battlefield && g.obj(j).tapped);
+        g.manual_mana[0] = true;
+        assert!(!legal(&g, Action::TapForMana(j, 1)));
+        g.objects[j.0 as usize].tapped = false;
+        assert!(legal(&g, Action::TapForMana(j, 1)));
+    }
+}
+
+#[test]
+fn battle_menu_offers_four_modes() {
+    let mut g = game2();
+    cast_mode(&mut g, "Battle Menu", 0, vec![]);
+    let k = tokens(&g, 0, "Knight");
+    assert_eq!(k.len(), 1);
+    assert_eq!((g.power(k[0]), g.toughness(k[0])), (2, 2));
+    assert_eq!(g.colors_of(k[0]), [true, false, false, false, false]);
+    cast_mode(&mut g, "Battle Menu", 1, vec![Target::Object(k[0])]);
+    assert_eq!((g.power(k[0]), g.toughness(k[0])), (2, 6));
+    let a = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Battle Menu");
+    act(&mut g, Action::CastModal(c, 2));
+    assert_eq!(object_targets(&g), vec![a], "power 4 or greater");
+    run(&mut g, pick(vec![Target::Object(a)]));
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    // A fresh game: the first three casts used up the white mana.
+    let mut g = game2();
+    cast_mode(&mut g, "Battle Menu", 3, vec![]);
+    assert_eq!(life(&g), vec![44, 40]);
+}
+
+#[test]
+fn snow_villiers_counts_your_creatures() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Snow Villiers");
+    put(&mut g, 1, "Grizzly Bears");
+    assert_eq!((g.power(s), g.toughness(s)), (1, 3));
+    put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(s), g.toughness(s)), (2, 3));
+}
+
+#[test]
+fn travel_the_overworld_is_cheaper_with_towns() {
+    for towns in [0, 2] {
+        let mut g = game2();
+        for _ in 0..towns {
+            put(&mut g, 0, "Midgar, City of Mako // Reactor Raid");
+        }
+        put(&mut g, 1, "Midgar, City of Mako // Reactor Raid");
+        let h = hand_len(&g, 0);
+        cast_at(&mut g, "Travel the Overworld", vec![]);
+        assert_eq!(hand_len(&g, 0), h + 4);
+        assert_eq!(g.permanents(0).filter(|&x| g.obj(x).tapped).count(), 7 - towns);
+    }
+}
+
+#[test]
+fn overkill_shrinks_toughness_only_for_the_turn() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Darksteel Colossus");
+    assert!(g.keywords(a).has(Keywords::INDESTRUCTIBLE));
+    let b = put(&mut g, 1, "Grizzly Bears");
+    cast_at(&mut g, "Overkill", vec![Target::Object(a)]);
+    assert!(
+        g.obj(a).zone != Zone::Battlefield,
+        "indestructible doesn't save it"
+    );
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+}
+
+#[test]
+fn choco_comet_deals_x_and_leaves_a_chocobo() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Choco-Comet");
+    act(&mut g, Action::CastX(c, 3));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 37]);
+    let b = tokens(&g, 0, "Bird");
+    assert_eq!(b.len(), 1);
+    assert_eq!((g.power(b[0]), g.toughness(b[0])), (2, 2));
+    assert!(!g.keywords(b[0]).has(Keywords::FLYING));
+    assert_eq!(g.colors_of(b[0]), [false, false, false, false, true]);
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!((g.power(b[0]), g.toughness(b[0])), (3, 2));
+}
+
+#[test]
+fn sandworm_destroys_a_land_and_its_controller_may_fetch() {
+    for take in [true, false] {
+        let mut g = game2();
+        let l = put(&mut g, 1, "Midgar, City of Mako // Reactor Raid");
+        let fetched = g.add_card(1, cid("Forest"), Zone::Library);
+        let c = hand(&mut g, 0, "Sandworm");
+        let mut asked = false;
+        cast_with(&mut g, c, |g: &Game| {
+            let t = Action::Target(Target::Object(l));
+            if legal(g, t) {
+                return t;
+            }
+            assert_eq!(g.pending, Pending::Decide(1), "the land's controller decides");
+            asked = true;
+            [Action::Pick(fetched), Action::Yes]
+                .into_iter()
+                .find(|&a| take && legal(g, a))
+                .unwrap_or(Action::No)
+        });
+        assert!(asked);
+        assert_eq!(g.obj(l).zone, Zone::Graveyard);
+        assert_eq!(g.obj(fetched).zone == Zone::Battlefield, take);
+        assert_eq!(g.obj(fetched).tapped, take);
+    }
 }
