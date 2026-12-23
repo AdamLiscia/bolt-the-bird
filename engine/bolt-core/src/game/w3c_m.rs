@@ -16,6 +16,11 @@
 //!   `Game::s13_ability_cost`, which both the legal-action list and the payment use. That order is
 //!   the best one for the player: Training Grounds' "can't reduce to less than one mana" then
 //!   doesn't cut into it.
+//! - **Hybrid symbols** in the discount or the cost are the player's picks (CR 118.7e, 601.2b). No
+//!   card of this lane needs one with its own mana cost (tests/w3_c_m.rs proves it for each), but a
+//!   creature can have another card's ability (Hazel's Brewmaster with Ygra, Eater of All), so any
+//!   two costs can meet. Where one price allows every payment the others do, that's the price; else
+//!   the player picks among them as they pay (`Decision::W3cMDiscount`).
 //! - Hulk, Gamma Goliath's discount, Wonder Man, Hollywood Hero's additional activation, and Kang
 //!   the Conqueror's extra turn without power-ups.
 //!
@@ -84,13 +89,18 @@ pub struct W3cMState {
     pub next_spell: Vec<(ObjId, usize, PlayerId, u32)>,
     /// `W3cMEffect::NoteTop`'s cards and their zone-change counts.
     pub noted: Vec<(ObjId, u32)>,
+    /// The price picked (`Decision::W3cMDiscount`) for the ability of this object being activated,
+    /// until it's paid.
+    pub price: Option<(ObjId, ManaCost)>,
+    /// The activation waiting on that decision.
+    pub(crate) resume: Option<lp_ec::AbilityResume>,
 }
 
 /// `cost` reduced by the mana cost `by` (CR 118.7).
 ///
 /// A hybrid symbol is one of its halves, the payer's pick, in the cost and in the reduction alike
-/// (CR 118.7e). Every pick that matters is kept open: {R/G} off a cost with both {R} and {G} leaves
-/// {R/G}, payable either way; elsewhere one pick allows every payment the others do.
+/// (CR 118.7e). {R/G} off a cost with both {R} and {G} leaves {R/G}, payable either way; elsewhere
+/// this makes the pick that is usually best. [`discounts`] checks that nothing is lost by it.
 pub fn reduced_by(mut cost: ManaCost, by: &ManaCost) -> ManaCost {
     let mut generic = by.generic as u32;
     for c in 0..5 {
@@ -151,6 +161,72 @@ pub fn reduced_by(mut cost: ManaCost, by: &ManaCost) -> ManaCost {
     cost
 }
 
+/// `cost` with each hybrid symbol as one of its halves, in every way.
+fn halves(cost: &ManaCost) -> Vec<ManaCost> {
+    let mut all = cost.twobrid_options();
+    for (i, &(a, b)) in mana::PAIRS.iter().enumerate() {
+        let n = cost.hybrid[i];
+        if n == 0 {
+            continue;
+        }
+        all = all
+            .into_iter()
+            .flat_map(|c| {
+                (0..=n).map(move |k| {
+                    let mut c = c;
+                    c.hybrid[i] = 0;
+                    c.colored[a] += k;
+                    c.colored[b] += n - k;
+                    c
+                })
+            })
+            .collect();
+    }
+    all
+}
+
+/// Whether any mana that pays `b` also pays `a` (neither has hybrid symbols).
+fn covers(a: &ManaCost, b: &ManaCost) -> bool {
+    a.colored.iter().zip(&b.colored).all(|(x, y)| x <= y)
+        && a.colorless <= b.colorless
+        && a.mana_value() <= b.mana_value()
+}
+
+/// What `cost` can be once reduced by `by`, over the player's picks for the hybrid symbols of both.
+///
+/// One price when it takes exactly the mana that some pick or other would: then no pick is lost, and
+/// a hybrid symbol left in it is paid either way, as in any cost. Otherwise each price that no other
+/// one is at least as good as, cheapest first: {6}{R} less {2/R}{2/W}{2/B} is {R} or {2}.
+pub fn discounts(cost: &ManaCost, by: &ManaCost) -> Vec<ManaCost> {
+    let one = reduced_by(*cost, by);
+    let hybrid = |c: &ManaCost| c.hybrid != [0; 10] || c.twobrid != [0; 5];
+    if !hybrid(cost) && !hybrid(by) {
+        return vec![one];
+    }
+    let mut all: Vec<ManaCost> = Vec::new();
+    for c in halves(cost) {
+        for b in halves(by) {
+            let r = reduced_by(c, &b);
+            if !all.contains(&r) {
+                all.push(r);
+            }
+        }
+    }
+    let mut best: Vec<ManaCost> = all
+        .iter()
+        .copied()
+        .filter(|c| !all.iter().any(|d| d != c && covers(d, c)))
+        .collect();
+    let open = halves(&one);
+    if best.iter().all(|c| open.iter().any(|o| covers(o, c)))
+        && open.iter().all(|o| best.iter().any(|c| covers(c, o)))
+    {
+        return vec![one];
+    }
+    best.sort_by_key(ManaCost::mana_value);
+    best
+}
+
 impl Game {
     // ---- power-up abilities (`Activated::w3c_m_power_up`) ----
 
@@ -185,14 +261,85 @@ impl Game {
         let twin = self.w3cm_twin(id, n, a);
         self.w3cm.used.retain(|u| u.0 != id || u.1 == zcc);
         self.w3cm.used.push((id, zcc, a.clone(), twin));
+        self.w3cm.price = None; // paid
     }
 
-    /// What a power-up ability of `id` that would cost `cost` costs: Hulk's discount, then its own
-    /// mana cost off if it entered this turn (not if it only changed controller).
-    pub(super) fn w3cm_cost(&self, id: ObjId, mut cost: ManaCost) -> ManaCost {
+    /// What a power-up ability of `id` that would cost `cost` costs `p`: the price picked, else the
+    /// first one they can pay (`w3cm_prices`; nearly always there is only one).
+    pub(super) fn w3cm_cost(&self, p: PlayerId, id: ObjId, cost: ManaCost) -> ManaCost {
+        let prices = self.w3cm_prices(id, cost);
+        if prices.len() > 1 {
+            if let Some((source, picked)) = self.w3cm.price {
+                if source == id && prices.contains(&picked) {
+                    return picked;
+                }
+            }
+            if let Some(c) = self.w3cm_payable(p, id, &prices).first() {
+                return *c;
+            }
+        }
+        prices[0]
+    }
+
+    fn w3cm_payable(&self, p: PlayerId, id: ObjId, prices: &[ManaCost]) -> Vec<ManaCost> {
+        prices
+            .iter()
+            .copied()
+            .filter(|c| self.can_pay_for(p, c, None, PayFor::Ability(id)))
+            .collect()
+    }
+
+    /// Before a power-up ability is paid for: asks which price, if the picks for hybrid symbols
+    /// leave more than one that differ and can be paid. True if it asked.
+    pub(super) fn w3cm_ask_price(&mut self, r: &lp_ec::AbilityResume) -> bool {
+        let a = self.activated_of(r.id, r.n);
+        if !a.w3c_m_power_up || self.w3cm.price.is_some_and(|c| c.0 == r.id) {
+            return false;
+        }
+        // Its cost before this lane's discounts.
+        let plain = Activated {
+            w3c_m_power_up: false,
+            ..a.clone()
+        };
+        let cost = self.activation_bill(r.p, r.id, &plain, r.victim, r.x, None).0;
+        let prices = self.w3cm_prices(r.id, cost);
+        if prices.len() < 2 {
+            return false;
+        }
+        let options = self.w3cm_payable(r.p, r.id, &prices);
+        if options.len() < 2 {
+            return false; // the only way
+        }
+        self.w3cm.resume = Some(r.clone());
+        self.ask(
+            r.p,
+            Decision::W3cMDiscount {
+                source: r.id,
+                options,
+            },
+        );
+        true
+    }
+
+    /// `Decision::W3cMDiscount` answered: the activation goes on at that price.
+    pub(super) fn w3cm_price_answer(&mut self, source: ObjId, options: &[ManaCost], a: Action) {
+        let Action::Mode(k) = a else { return };
+        self.w3cm.price = Some((source, options[k as usize]));
+        let r = self
+            .w3cm
+            .resume
+            .take()
+            .expect("an activation waiting on its price");
+        self.w3cm_resume_activation(r); // game/lp_ec.rs
+    }
+
+    /// What a power-up ability of `id` that would cost `cost` can cost ([`discounts`]): Hulk's
+    /// discount, then its own mana cost off if it entered this turn (not if it only changed
+    /// controller).
+    fn w3cm_prices(&self, id: ObjId, mut cost: ManaCost) -> Vec<ManaCost> {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
-            return cost;
+            return vec![cost];
         }
         if self.types_of(id).creature {
             let less: u32 = self
@@ -203,9 +350,9 @@ impl Game {
             cost.generic = (cost.generic as u32).saturating_sub(less) as u8;
         }
         if o.entered_turn == self.turn {
-            cost = reduced_by(cost, &self.def_of(id).cost);
+            return discounts(&cost, &self.def_of(id).cost);
         }
-        cost
+        vec![cost]
     }
 
     /// The activations of power-up ability `n` of `id`, which has {X} in its cost: every X payable
@@ -385,6 +532,7 @@ impl Game {
     pub(super) fn w3cm_answers(&self, d: &Decision) -> Vec<Action> {
         match d {
             Decision::W3cMOddOrEven { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::W3cMDiscount { options, .. } => (0..options.len() as u8).map(Action::Mode).collect(),
             _ => vec![Action::Yes, Action::No],
         }
     }
@@ -461,6 +609,27 @@ mod tests {
         assert_eq!(less("{3}{W}", "{R/G}"), cost("{2}{W}"));
         // {X} in the cost stays.
         assert_eq!(less("{X}{U}{U}", "{U}"), cost("{X}{U}"));
+    }
+
+    #[test]
+    fn the_prices_are_every_pick_that_matters() {
+        let all = |a: &str, b: &str| discounts(&cost(a), &cost(b));
+        let costs = |v: &[&str]| v.iter().map(|s| cost(s)).collect::<Vec<_>>();
+        // Nothing to pick, or one price that allows every payment.
+        assert_eq!(all("{5}{W}{W}", "{3}{W}{W}"), costs(&["{2}"]));
+        assert_eq!(all("{5}{R/G}{R/G}", "{3}{R/G}"), costs(&["{2}{R/G}"]));
+        assert_eq!(all("{6}{R}{G}", "{R/G}"), costs(&["{6}{R/G}"]));
+        assert_eq!(all("{6}{R}{G}", "{R/G}{R/G}"), costs(&["{6}"]));
+        assert_eq!(all("{3}{G}", "{1}{R/G}"), costs(&["{2}"]));
+        assert_eq!(all("{4}{W}", "{2/R}{2/G}"), costs(&["{W}"]));
+        // One less symbol, or two less generic mana.
+        assert_eq!(all("{6}{R}", "{2/R}{2/W}{2/B}"), costs(&["{R}", "{2}"]));
+        // {W/U} and {U/B} take two of the three colors, never the same one twice.
+        let thanos = all("{C}{W}{U}{B}{R}{G}", "{W/U}{U/B}");
+        assert_eq!(thanos.len(), 3);
+        for c in costs(&["{C}{W}{R}{G}", "{C}{U}{R}{G}", "{C}{B}{R}{G}"]) {
+            assert!(thanos.contains(&c), "{c:?}");
+        }
     }
 
     const LAND: usize = 0;

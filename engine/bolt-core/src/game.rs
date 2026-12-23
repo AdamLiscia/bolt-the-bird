@@ -2496,6 +2496,9 @@ pub enum Decision {
     /// Lane M, Nick Fury: transform the double-faced `card` just put onto the battlefield? `Yes` or
     /// `No`.
     W3cMTransform { card: ObjId },
+    /// Lane M: the power-up ability of `source` being activated has hybrid symbols in its cost or its
+    /// discount whose picks leave prices that differ (CR 118.7e): `Mode(k)` pays `options[k]`.
+    W3cMDiscount { source: ObjId, options: Vec<ManaCost> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -24018,7 +24021,8 @@ impl Game {
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             d @ (Decision::W3cMOddOrEven { .. }
             | Decision::W3cMOpeningHand { .. }
-            | Decision::W3cMTransform { .. }) => self.w3cm_answers(d), // game/w3c_m.rs
+            | Decision::W3cMTransform { .. }
+            | Decision::W3cMDiscount { .. }) => self.w3cm_answers(d), // game/w3c_m.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24342,6 +24346,9 @@ impl Game {
         }
         if let Decision::W3cMOpeningHand { card } = d {
             return self.w3cm_opening_hand_answer(card, a); // game/w3c_m.rs
+        }
+        if let Decision::W3cMDiscount { source, options } = &d {
+            return self.w3cm_price_answer(*source, options, a); // game/w3c_m.rs
         }
         if let Decision::MirrormindCopies { player, def, n } = d {
             self.mirrormind_used[player] = self.turn; // the first time this turn, either way

@@ -90,7 +90,7 @@ impl Game {
             cost = Game::s13_colored_as_generic(cost);
         }
         if a.w3c_m_power_up {
-            cost = self.w3cm_cost(source, cost); // lane M (game/w3c_m.rs)
+            cost = self.w3cm_cost(p, source, cost); // lane M (game/w3c_m.rs)
         }
         cost
     }

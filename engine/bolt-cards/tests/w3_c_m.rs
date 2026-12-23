@@ -10,8 +10,11 @@
 mod common;
 
 use bolt_cards::set;
+use bolt_core::game::w3c_m::discounts;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ManaCost, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -1016,4 +1019,127 @@ fn pet_avengers() {
     run(&mut g, pick(t(c)));
     assert_eq!((counters(&g, c), tokens(&g, 0, "Hero").len()), (0, 1));
     assert!(offers(&g, c));
+}
+
+// ---- hybrid symbols and the discount ----
+
+/// No power-up ability of this lane needs a pick for its own card's discount: every payment that any
+/// pick for the hybrid symbols allows is one the engine's single price allows, whatever other effects
+/// did to the generic part first (Hulk, Training Grounds, a tax, {X}).
+#[test]
+fn every_own_discount_has_one_price() {
+    let mut hybrid = Vec::new();
+    for name in bolt_cards::scripts::W3_C_M_SCRIPTED {
+        let d = &set("CMD").unwrap().defs[cid(name)];
+        let mut seen = 0;
+        for a in d.activated.iter().filter(|a| a.w3c_m_power_up) {
+            seen += 1;
+            for generic in 0..=60 {
+                let mut cost = a.mana.with_x(0);
+                cost.generic = generic;
+                let prices = discounts(&cost, &d.cost);
+                assert_eq!(prices.len(), 1, "{name} at {generic}: {prices:?}");
+            }
+            if [a.mana, d.cost]
+                .iter()
+                .any(|c| c.hybrid != [0; 10] || c.twobrid != [0; 5])
+            {
+                hybrid.push(*name);
+                // {5}{R/G}{R/G} less {3}{R/G}: {2} and a symbol the player pays as they like.
+                assert_eq!(
+                    discounts(&a.mana, &d.cost),
+                    [ManaCost::parse("{2}{R/G}").unwrap()]
+                );
+            }
+        }
+        assert_eq!(seen, 1, "{name}");
+    }
+    assert_eq!(
+        hybrid,
+        ["Abomination, Terrifying Titan"],
+        "no other has one at all"
+    );
+}
+
+/// Seat 0 with `name` exiled with Hazel's Brewmaster, Ygra making every other creature a Food, and
+/// `with` cast this turn: it has `name`'s power-up ability, whose number is given.
+fn lent(name: &str, with: &str) -> (Game, ObjId, usize) {
+    for n in [name, with, "Hazel's Brewmaster", "Ygra, Eater of All"] {
+        supported(n);
+    }
+    let mut g = game_with(2, 10);
+    let card = graveyard(&mut g, 0, name);
+    let brew = hand(&mut g, 0, "Hazel's Brewmaster");
+    cast_with(&mut g, brew, pick(t(card)));
+    assert_eq!(g.obj(card).zone, Zone::Exile);
+    put(&mut g, 0, "Ygra, Eater of All");
+    let c = enter(&mut g, 0, with);
+    let n = g
+        .legal_actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Activate(x, n) if x == c && g.activated_of(x, n).w3c_m_power_up => Some(n),
+            _ => None,
+        })
+        .expect("the lent ability");
+    (g, c, n)
+}
+
+#[test]
+fn a_lent_ability_whose_prices_differ_asks_which() {
+    // Human Torch's {6}{R} less Reigning Victor's {2/R}{2/W}{2/B}: {R}, or {2} of any color.
+    let (g, c, n) = lent("Human Torch, Johnny Storm", "Reigning Victor");
+    let price = |s: &str| ManaCost::parse(s).unwrap();
+    let before = tapped_lands(&g, 0);
+    for (k, paid) in [(0, 1), (1, 2)] {
+        let mut g = g.clone();
+        act(&mut g, Action::Activate(c, n));
+        assert_eq!(g.pending, Pending::Decide(0));
+        assert_eq!(
+            g.decision,
+            Some(Decision::W3cMDiscount {
+                source: c,
+                options: vec![price("{R}"), price("{2}")]
+            })
+        );
+        assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
+        act(&mut g, Action::Mode(k));
+        assert_eq!(g.items.len(), 1);
+        settle(&mut g);
+        assert_eq!((tapped_lands(&g, 0) - before, counters(&g, c)), (paid, 3));
+        assert!(!can(&g, Action::Activate(c, n)), "once");
+    }
+    // Without red mana there's one way, and nothing to ask.
+    let mut g = g.clone();
+    for m in named(&g, 0, "Mountain") {
+        g.objects[m.0 as usize].tapped = true;
+    }
+    let before = tapped_lands(&g, 0);
+    act(&mut g, Action::Activate(c, n));
+    assert!(g.decision.is_none() && g.items.len() == 1);
+    settle(&mut g);
+    assert_eq!((tapped_lands(&g, 0) - before, counters(&g, c)), (2, 3));
+}
+
+/// The same with a target: the price is picked after it.
+#[test]
+fn a_lent_ability_with_a_target_asks_after_the_target() {
+    // {5}{R/G}{R/G} less Temur Tawnyback's {2/G}{2/U}{2/R}.
+    let (mut g, c, n) = lent("Abomination, Terrifying Titan", "Temur Tawnyback");
+    let bear = put(&mut g, 1, "Runeclaw Bear");
+    let before = tapped_lands(&g, 0);
+    act(&mut g, Action::Activate(c, n));
+    act(&mut g, Action::Target(Target::Object(bear)));
+    let Some(Decision::W3cMDiscount { options, .. }) = g.decision.clone() else {
+        panic!("{:?}", g.decision)
+    };
+    assert_eq!(options.len(), 3);
+    for s in ["{1}{R}", "{1}{G}", "{3}"] {
+        assert!(options.contains(&ManaCost::parse(s).unwrap()), "{s}: {options:?}");
+    }
+    assert_eq!(options[2], ManaCost::parse("{3}").unwrap(), "cheapest first");
+    act(&mut g, Action::Mode(2));
+    settle(&mut g);
+    assert_eq!((tapped_lands(&g, 0) - before, counters(&g, c)), (3, 1));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
 }

@@ -215,6 +215,9 @@ impl Game {
     /// ones, or a {B} with K'rrik. (A cheap check before `lpec_ask_activation_pips`.)
     pub(super) fn lpec_may_ask(&self, p: PlayerId, id: ObjId, n: usize) -> bool {
         let a = self.activated_of(id, n);
+        if a.w3c_m_power_up {
+            return true; // its price may need a pick (game/w3c_m.rs)
+        }
         a.phyrexian != [0; 5] || (a.mana.colored[2] > 0 && self.lpec_krrik(p))
     }
 
@@ -222,6 +225,9 @@ impl Game {
     /// life, then how many {B} K'rrik pays with life, each when there's more than one way. True if
     /// it asked (the activation resumes once it's answered).
     pub(super) fn lpec_ask_activation_pips(&mut self, r: AbilityResume) -> bool {
+        if self.w3cm_ask_price(&r) {
+            return true; // a power-up ability's price (game/w3c_m.rs)
+        }
         let (p, id, n) = (r.p, r.id, r.n);
         let a = self.activated_of(id, n).clone();
         let pips: u8 = a.phyrexian.iter().sum();
@@ -511,5 +517,12 @@ impl Game {
             }
         }
         v
+    }
+}
+
+impl Game {
+    /// Push 3 core, lane M: goes on with a power-up activation whose price is picked (game/w3c_m.rs).
+    pub(super) fn w3cm_resume_activation(&mut self, r: AbilityResume) {
+        self.lpec_resume_activation(r);
     }
 }
