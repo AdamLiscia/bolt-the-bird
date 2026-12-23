@@ -247,6 +247,10 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                // A required sacrifice they were asked for (Victimize, Tip the Scales) isn't asked
+                // any more: the next `Decision::SacrificeAnother` may be optional.
+                self.lppa.forced_sacrifice = false;
+                self.w4c_count2.asking = false;
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

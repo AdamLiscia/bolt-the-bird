@@ -8381,6 +8381,9 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        // Triggers waiting for an upkeep (Pact of Negation; Vanish into Memory, game/w4c_count2.rs).
+        pinned.extend(self.delayed_next_upkeep.iter().map(|e| e.0));
+        pinned.extend(self.w4c_count2.returns.iter().map(|r| r.source));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
