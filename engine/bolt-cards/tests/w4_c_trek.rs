@@ -1732,7 +1732,12 @@ fn no_other_card_turns_the_hooks_on() {
     let mut g = game2();
     let mut seen = 0;
     for (i, d) in set.defs.iter().enumerate() {
-        if bolt_cards::scripts::W4_C_TREK_SCRIPTED.contains(&d.name.as_str()) {
+        // Lane trek2's cards use the same hooks (tests/w4_c_trek2.rs).
+        let lanes = [
+            bolt_cards::scripts::W4_C_TREK_SCRIPTED,
+            bolt_cards::scripts::W4_C_TREK2_SCRIPTED,
+        ];
+        if lanes.iter().any(|l| l.contains(&d.name.as_str())) {
             continue;
         }
         seen += 1;
