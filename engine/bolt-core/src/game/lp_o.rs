@@ -457,23 +457,7 @@ impl Game {
                     return;
                 }
                 // All silence: 4 to each; all snitch: 8 to each; else 12 to each who chose silence.
-                self.mpmd_reveal();
-                let all = std::mem::take(&mut self.lpo.dilemma);
-                let silent = all.iter().filter(|e| e.1).count();
-                for (q, s) in all.iter().copied() {
-                    let n = if silent == all.len() {
-                        4
-                    } else if silent == 0 {
-                        8
-                    } else if s {
-                        12
-                    } else {
-                        0
-                    };
-                    if n > 0 && !self.has_left(q) {
-                        self.deal_damage(card, Target::Player(q), n);
-                    }
-                }
+                self.w4bugs3_dilemma_count(card); // also after the last voter leaves
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }

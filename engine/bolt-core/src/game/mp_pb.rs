@@ -224,14 +224,14 @@ impl Game {
         }
         let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
         if let Some(q) = self.chosen_player.take() {
-            if let Some(&voter) = order.get(self.mppb.votes.len()) {
+            if let Some(voter) = self.w4bugs3_next_voter(&order) {
                 self.mppb.votes.push((voter, q));
                 self.mpmd_voted(voter, SecretChoice::Player(q));
             }
         } else if self.mppb.votes.is_empty() && !self.mpmd_is_open(src) {
             self.mpmd_open(src, order.clone()); // hidden until revealed together (game/mp_md.rs)
         }
-        if let Some(&voter) = order.get(self.mppb.votes.len()) {
+        if let Some(voter) = self.w4bugs3_next_voter(&order) {
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.push_front(Effect::MpPb(MpPbEffect::MobVerdict));
             }

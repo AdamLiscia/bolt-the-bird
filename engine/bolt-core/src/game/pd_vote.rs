@@ -42,7 +42,7 @@ impl Game {
         std::iter::once(p).chain(self.opponents(p)).collect()
     }
 
-    fn pdv_ask_next(&mut self, why: LpPbWhy) {
+    pub(super) fn pdv_ask_next(&mut self, why: LpPbWhy) {
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };

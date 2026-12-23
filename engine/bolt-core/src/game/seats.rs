@@ -217,7 +217,8 @@ impl Game {
             return;
         }
         self.leave_game(&[p]);
-        if !self.is_over() {
+        // A vote or secret choice being made goes on without them (game/w4c_bugs3.rs).
+        if !self.is_over() && !self.w4bugs3_voter_left(p) {
             self.after_concede();
         }
     }

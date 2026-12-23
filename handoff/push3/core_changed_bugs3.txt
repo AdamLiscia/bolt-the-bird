@@ -24,3 +24,4 @@ Highly Illogical	bugs3 1: X, and the half cast, in that spell's mana value
 Hypnotic Sprite // Mesmeric Glare	bugs3 1: X, and the half cast, in that spell's mana value
 # 1b
 @text	\b[Cc]ascade\b|\b[Dd]iscover(s)? (X|\d)	bugs3 1b: the spell cast by cascade or discover is within the limit
+# 3: more than two players only, when someone concedes during a vote or secret choice: Mob Verdict, Prisoner's Dilemma, Wheel of Misfortune, Círdan the Shipwright, Travel Through Caradhras, Malik. No 1v1 game differs.

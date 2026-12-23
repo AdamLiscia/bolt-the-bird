@@ -1901,7 +1901,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };

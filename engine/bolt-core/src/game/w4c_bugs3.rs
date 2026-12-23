@@ -50,4 +50,123 @@ impl Game {
         };
         self.w4bugs3_item_mv(&item) <= max
     }
+
+    // ---- Item 3: a player leaves while votes or secret choices are being made ----
+
+    /// `p` just left the game. If a vote or a secret choice was being made: when it was the spell
+    /// or ability of `p`, it has left the stack, so nothing more of it happens (CR 800.4a);
+    /// otherwise `p` isn't asked and the others still are. Votes `p` had cast stay votes; what
+    /// `p` had chosen for "each player/opponent chooses" isn't revealed, as `p` is no longer one of
+    /// them. Returns whether the game already goes on (a new question, or the rest of the turn), so
+    /// that `after_concede` has nothing left to do.
+    pub(super) fn w4bugs3_voter_left(&mut self, p: PlayerId) -> bool {
+        let Some(caster) = self.resolving.as_ref().map(|r| r.item.controller) else {
+            return false;
+        };
+        let open = self.mpmd.vote.is_some()
+            || self.lppb.pd_vote.is_some()
+            || self.lppb.numbers.is_some()
+            || !self.lpo.dilemma.is_empty()
+            || !self.mppb.votes.is_empty();
+        if !open {
+            return false;
+        }
+        if caster == p {
+            self.mpmd.vote = None;
+            self.lppb.pd_vote = None;
+            self.lppb.numbers = None;
+            self.lpo.dilemma.clear();
+            self.mppb.votes.clear();
+            self.chosen_player = None;
+            self.decision = None;
+            let (source, kind) = {
+                let r = self.resolving.as_mut().expect("resolving");
+                r.remaining.clear();
+                r.acts = false;
+                (r.item.source, r.item.kind.clone())
+            };
+            if kind == StackKind::Spell && self.obj(source).zone == Zone::Stack {
+                self.move_to(source, Zone::Exile); // another player's card (CR 800.4a)
+            }
+            self.continue_resolving();
+            if self.pending.player().is_some_and(|x| self.has_left(x)) {
+                self.give_priority(p);
+            }
+            return true;
+        }
+        let asked = self.pending == Pending::Decide(p);
+        let was = if asked { self.decision.take() } else { None };
+        let vote = self.lppb.pd_vote.is_some() || !self.mppb.votes.is_empty();
+        if let Some(v) = self.mpmd.vote.as_mut() {
+            // Who has voted stays listed with their vote; who hadn't is no longer waited for.
+            let voted = vote && v.choices.iter().any(|e| e.0 == p);
+            if !voted {
+                v.voters.retain(|&q| q != p);
+                v.choices.retain(|e| e.0 != p);
+            }
+        }
+        if let Some(v) = self.lppb.pd_vote.as_mut() {
+            v.left.retain(|&q| q != p);
+            if let Some(Decision::LpPbAsk { why, .. }) = was {
+                self.pdv_ask_next(why);
+            }
+        } else if let Some(r) = self.lppb.numbers.as_mut() {
+            r.left.retain(|&q| q != p);
+            r.chosen.retain(|e| e.0 != p);
+            if asked {
+                self.lppb_number_next();
+            }
+        } else if let Some(Decision::SecretlyChooseCreature { .. }) = was {
+            self.mpmd_close(); // Malik: the creatures left with their controller
+        } else {
+            self.lpo.dilemma.retain(|e| e.0 != p);
+            if let Some(Decision::LpOSilenceOrSnitch { caster, card }) = was {
+                match self.chain_after(p) {
+                    Some(n) => self.ask(n, Decision::LpOSilenceOrSnitch { caster, card }),
+                    None => self.w4bugs3_dilemma_count(card),
+                }
+            }
+        }
+        // Mob Verdict: the effect runs again (it waits in `remaining`) and asks the next voter.
+        if !asked {
+            // Malik: `p`'s creatures are gone, so there is nothing for the caster to choose.
+            if let Some(Decision::SecretlyChooseCreature { victim, .. }) = self.decision {
+                if victim == p {
+                    self.mpmd_close();
+                    self.decision = None;
+                    self.continue_resolving();
+                }
+            }
+            return true; // the player being asked is still here
+        }
+        self.decision.is_some()
+    }
+
+    /// Mob Verdict: the first player of `order` who hasn't voted.
+    pub(super) fn w4bugs3_next_voter(&self, order: &[PlayerId]) -> Option<PlayerId> {
+        let voted = |q: PlayerId| self.mppb.votes.iter().any(|v| v.0 == q);
+        order.iter().copied().find(|&q| !voted(q))
+    }
+
+    /// Prisoner's Dilemma, more than two players: every choice is made, so they're revealed and
+    /// counted. All silence: 4 to each; all snitch: 8 to each; else 12 to each who chose silence.
+    pub(super) fn w4bugs3_dilemma_count(&mut self, card: ObjId) {
+        self.mpmd_reveal();
+        let all = std::mem::take(&mut self.lpo.dilemma);
+        let silent = all.iter().filter(|e| e.1).count();
+        for (q, s) in all.iter().copied() {
+            let n = if silent == all.len() {
+                4
+            } else if silent == 0 {
+                8
+            } else if s {
+                12
+            } else {
+                0
+            };
+            if n > 0 && !self.has_left(q) {
+                self.deal_damage(card, Target::Player(q), n);
+            }
+        }
+    }
 }
