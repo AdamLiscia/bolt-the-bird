@@ -8,8 +8,9 @@
 //! each effect ends, its choices included (a search for two cards), and
 //! - an effect that does it one after the other says so with [`Game::w4b19_event_over`] in between:
 //!   Primal Surge ("repeat this process"), `Decision::LandTappedDrawRepeat`, Delina (each roll),
-//!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Warp World (creatures and
-//!   lands, enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
+//!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Thieves' Auction (each
+//!   pick), Verdant Mastery (one for an opponent, then two), Warp World (creatures and lands,
+//!   enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
 //! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`];
 //! - outside a resolving effect, a group is put between [`Game::w4b19_new_event`] and
 //!   [`Game::w4b19_event_over`].

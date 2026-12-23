@@ -379,6 +379,7 @@ impl Game {
     /// Thieves' Auction: the chosen Aura `aura` enters tapped attached to `host`.
     pub(super) fn lpl_auction_aura(&mut self, p: PlayerId, aura: ObjId, host: ObjId) {
         let zcc = self.obj(host).zcc;
+        self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
         if self.put_aura_attached(aura, host, zcc, p) {
             self.obj_mut(aura).tapped = true;
         }

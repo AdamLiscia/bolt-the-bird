@@ -1192,6 +1192,7 @@ impl Game {
                 if let Some(c) = card {
                     if self.obj(c).zone == Zone::Library {
                         self.lppd_verdant_put(c, q);
+                        self.w4b19_event_over(); // then "put two of them" (game/w4c_bugs19.rs)
                     }
                 }
                 self.lppd_verdant_next(p, cards, None, 2, mine_left);
