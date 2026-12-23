@@ -34,6 +34,7 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::effect::Trigger;
 
 /// An ability this lane can give.
 #[derive(Clone, Debug, PartialEq)]
@@ -668,7 +669,7 @@ impl Game {
             || (who.other && x == source)
             || (who.attached && self.obj(source).attached_to != Some((x, o.zcc)))
             || !Game::controller_ok(who.controller, p, of)
-            || (who.commander_you_own && !(self.is_commander(x) && o.owner == p))
+            || (who.commander_you_own && (!self.is_commander(x) || o.owner != p))
             || (who.nontoken && self.is_token(x))
         {
             return false;
@@ -800,7 +801,7 @@ impl Game {
         }
         let o = self.obj(id);
         let zcc = o.zcc;
-        if from != Zone::Battlefield || to != Zone::Graveyard || !(o.printed_def.is_some() || o.transformed) {
+        if from != Zone::Battlefield || to != Zone::Graveyard || (o.printed_def.is_none() && !o.transformed) {
             return;
         }
         let Some(Some(c)) = self.w4cp2.changed.get(id.0 as usize) else {
@@ -840,7 +841,7 @@ impl Game {
                 && o.zcc == g.zcc
                 && match g.until {
                     W4cP2Until::EndOfTurn => g.turn == turn,
-                    W4cP2Until::YourNextTurn => !(active == g.by && turn > g.turn),
+                    W4cP2Until::YourNextTurn => active != g.by || turn <= g.turn,
                     W4cP2Until::Forever => true,
                 }
         });
@@ -1253,7 +1254,7 @@ impl Game {
         let before = self.w4cp2.cascades.len();
         self.w4cp2
             .cascades
-            .retain(|c| !(c.0 == p && c.1 == turn && is(c.2)));
+            .retain(|c| c.0 != p || c.1 != turn || !is(c.2));
         let n = before - self.w4cp2.cascades.len();
         if n == 0 {
             return;

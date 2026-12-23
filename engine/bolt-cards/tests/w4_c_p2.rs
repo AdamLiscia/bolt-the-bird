@@ -659,9 +659,8 @@ fn folk_hero_draws_once_each_turn_for_a_shared_type() {
     let mut g = game2();
     put(&mut g, 0, "Folk Hero");
     let c = put(&mut g, 0, "Fire Elemental");
-    let other = put(&mut g, 0, "Fire Elemental");
+    put(&mut g, 0, "Fire Elemental"); // not a commander: it has no such ability
     g.commanders[0] = Some(c);
-    let _ = other; // not a commander: it has no such ability
     let hand_after = |g: &mut Game, name: &str| {
         let before = g.players[0].hand.len();
         let card = hand(g, 0, name);
@@ -670,14 +669,12 @@ fn folk_hero_draws_once_each_turn_for_a_shared_type() {
     };
     assert_eq!(hand_after(&mut g, "Llanowar Elves"), 0, "an Elf Druid");
     assert_eq!(hand_after(&mut g, "Risen Reef"), 1, "an Elemental");
-    let before = g.players[0].hand.len();
     let card = hand(&mut g, 0, "Risen Reef");
     act(&mut g, Action::Cast(card));
     assert!(
         g.triggered.is_empty() && g.items.len() == 1,
         "only once each turn"
     );
-    let _ = before;
 }
 
 #[test]
