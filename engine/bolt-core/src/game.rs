@@ -15229,10 +15229,11 @@ impl Game {
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
-                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+                                                // CR 606.4: a plus cost puts counters on, as a cost: "if an
+                                                // effect would put" (Doubling Season) doesn't apply.
         let cost = if cost > 0 {
-            let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
-            self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
+            let c = cost + self.s16_laezel_plus(controller, id); // Lae'zel
+            self.w4c_doublers_cost_puts(controller, c)
         } else {
             cost
         };

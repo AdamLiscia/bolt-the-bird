@@ -682,6 +682,23 @@ fn a_counter_put_as_a_cost_is_not_doubled_by_doubling_season() {
 }
 
 #[test]
+fn a_plus_loyalty_cost_is_not_doubled_by_doubling_season() {
+    // The ruling is quoted in tests/tier4d.rs. "+1: Put a +1/+1 counter on up to one target creature."
+    check_at(
+        |_| 0,
+        true,
+        |f| f(1),
+        |g| {
+            let ajani = put(g, 0, "Ajani, Caller of the Pride");
+            g.objects[ajani.0 as usize].loyalty = 4;
+            act(g, Action::Loyalty(ajani, 0));
+            run(g, no_or_first);
+            g.obj(ajani).loyalty - 4
+        },
+    );
+}
+
+#[test]
 fn treasure_map_puts_a_landmark_counter() {
     check(1, |g| {
         let map = put(g, 0, "Treasure Map // Treasure Cove");
