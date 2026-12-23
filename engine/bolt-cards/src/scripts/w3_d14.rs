@@ -41,7 +41,6 @@ fn plain_static(scope: Scope) -> Static {
 }
 
 /// Madness (CR 702.35), as lane d1's: discarded, it's exiled and may be cast for `cost`.
-#[allow(dead_code)] // held madness cards return after lane K's fix
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
@@ -107,6 +106,13 @@ pub fn script(name: &str) -> Option<Script> {
                     toughness: 0,
                 };
                 activated(d, "{1}{R}", true, vec![goblin], vec![pump]);
+            },
+        ),
+        "Alchemist's Greeting" => s(
+            &["Alchemist's Greeting deals 4 damage to target creature.", "Madness {1}{R}"],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
+                madness(d, "{1}{R}");
             },
         ),
         "Akiri, Line-Slinger" => s(&["Akiri gets +1/+0 for each artifact you control.", "Partner"], |d, _| {
@@ -236,6 +242,44 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![dinosaur, another], vec![Effect::Bite { from: 0, to: 1 }]);
             },
         ),
+        // The +1/+1 counters it has, or last had if it's gone (CreateTokensPerLastCounters).
+        "Royal Talon Fighter Jet" => s(
+            &[
+                "This Vehicle enters with X +1/+1 counters on it.",
+                "Whenever this Vehicle enters or attacks, create a number of 1/1 white Soldier creature tokens equal to the number of +1/+1 counters on it.",
+                "Crew 2",
+            ],
+            |d, t| {
+                d.enters_with_x_counters = true;
+                let soldiers = vec![Effect::CreateTokensPerLastCounters { def: t.grown("soldier_1_1_white") }];
+                on(d, When::Enters, vec![], soldiers.clone());
+                on(d, When::Attacks, vec![], soldiers);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
+        // Entwine as Goblin War Party's (w2_l1).
+        "One Dozen Eyes" => s(
+            &[
+                "Choose one —",
+                "• Create a 5/5 green Beast creature token.",
+                "• Create five 1/1 green Insect creature tokens.",
+                "Entwine {G}{G}{G}",
+            ],
+            |d, t| {
+                let beast = Effect::CreateToken { who: Who::You, def: t.grown("beast_5_5_green"), n: 1 };
+                let insects = Effect::CreateToken { who: Who::You, def: t.grown("insect_1_1_green"), n: 5 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![beast]),
+                        Ability::new(vec![], vec![insects]),
+                        Ability::new(vec![], vec![beast, insects]), // entwined
+                    ],
+                );
+                d.entwine = ManaCost::parse("{G}{G}{G}");
+            },
+        ),
         _ => None,
     }
 }
@@ -246,6 +290,7 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Grixis Charm",
     "Sinister Sabotage",
     "Goblin Burrows",
+    "Alchemist's Greeting",
     "Akiri, Line-Slinger",
     "Adric, Mathematical Genius",
     "Bristling Backwoods",
@@ -255,4 +300,6 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Jamie McCrimmon",
     "Fireflux Squad",
     "Itzquinth, Firstborn of Gishath",
+    "Royal Talon Fighter Jet",
+    "One Dozen Eyes",
 ];

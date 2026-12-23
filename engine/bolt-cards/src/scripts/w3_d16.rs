@@ -6,7 +6,6 @@ use super::*;
 use bolt_core::{G9Effect, LpPaEffect, LpPbEffect};
 
 /// Madness (CR 702.35), as Markov Baron's (w2_l2).
-#[allow(dead_code)] // held madness cards return after lane K's fix
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
@@ -26,6 +25,11 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{4}{U}{R}", false, vec![], vec![draw(1), discard(1)]);
             },
         ),
+        // Madness as Markov Baron's.
+        "Murderous Compulsion" => s(&["Destroy target tapped creature.", "Madness {1}{B}"], |d, _| {
+            spell(d, vec![Filter { tapped_only: true, ..CREATURE }], vec![Effect::Destroy(0)]);
+            madness(d, "{1}{B}");
+        }),
         // "You may reveal": a yes or no; the draw only when the top card is a creature card, as
         // Domri Rade's +1.
         "Elven Farsight" => s(
@@ -256,12 +260,33 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Undying is a keyword the engine carries out (as Mikaeus grants it): nothing to script.
         "Vorapede" => s(&[], |_, _| {}),
+        // As Henrika: each mode once for this object; returned by the Prime Bead, it's a new one.
+        "Kimoyo Beads" => s(
+            &[
+                "At the beginning of your end step, choose one that hasn't been chosen \u{2014}",
+                "\u{2022} AV Bead \u{2014} Draw a card.",
+                "\u{2022} Communication Bead \u{2014} Create two 1/1 white Soldier creature tokens.",
+                "\u{2022} Prime Bead \u{2014} You gain 3 life. Exile this artifact, then return it to the battlefield under its owner's control.",
+            ],
+            |d, t| {
+                let soldiers = Effect::CreateToken { who: Who::You, def: t.grown("soldier_1_1_white"), n: 2 };
+                let prime = vec![Effect::GainLife { who: Who::You, n: 3 }, Effect::ExileSelfReturn { transformed: false }];
+                let modes = vec![
+                    Ability::new(vec![], vec![draw(1)]),
+                    Ability::new(vec![], vec![soldiers]),
+                    Ability::new(vec![], prime),
+                ];
+                on_modal(d, When::EndStep { your_turn_only: true }, None, modes);
+                d.modes_once_ever = true;
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W3_D16_SCRIPTED: &[&str] = &[
     "Improbable Alliance",
+    "Murderous Compulsion",
     "Elven Farsight",
     "Spiteful Sliver",
     "Two-Headed Sliver",
@@ -287,4 +312,5 @@ pub const W3_D16_SCRIPTED: &[&str] = &[
     "Gift of Paradise",
     "Advanced Reconstruction",
     "Vorapede",
+    "Kimoyo Beads",
 ];
