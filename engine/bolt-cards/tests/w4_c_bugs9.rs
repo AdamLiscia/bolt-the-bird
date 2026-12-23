@@ -1419,3 +1419,17 @@ fn a_changeling_card_in_the_graveyard_is_an_elf_card() {
         assert_eq!(offered(&g, c), want, "{name}");
     }
 }
+
+#[test]
+fn a_changeling_spell_is_a_hero_spell_for_nick_fury() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Director Nick Fury"); // Hero spells cost {1} less
+        let c = hand(&mut g, 0, "Taurean Mauler"); // {2}{R}
+        cast_with(&mut g, c, first);
+        assert_eq!(paid(&g), 2);
+        let bears = hand(&mut g, 0, "Grizzly Bears"); // {1}{G}
+        cast_with(&mut g, bears, first);
+        assert_eq!(paid(&g), 4, "not a Hero spell");
+    }
+}
