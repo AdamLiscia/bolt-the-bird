@@ -393,3 +393,46 @@ fn struggle_for_project_purity_goes_on_as_one_leaves() {
     let h = held(&g);
     assert_eq!((h[0], h[2]), (before[0] + 2, before[2] + 1));
 }
+// ---- Altar of the Wretched: "draw X cards, then mill X cards" ----
+
+const ALTAR: &str = "Altar of the Wretched // Wretched Bonemass";
+
+#[test]
+fn altar_of_the_wretched_mills_after_the_draws() {
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            let bears = put(&mut g, 0, "Grizzly Bears"); // X is 2
+            let top = on_top(&mut g, 0, &["Plains", "Island", "Swamp", "Forest"]);
+            let sacrifice = |g: &Game| or_first(g, Action::Pick(bears));
+            let asked = cast_empty_handed(&mut g, ALTAR, None, how, sacrifice);
+            assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+            assert_eq!(asked, questions(how, 2));
+            let zones: Vec<Zone> = top.iter().rev().map(|&c| g.obj(c).zone).collect();
+            let (h, y) = (Zone::Hand, Zone::Graveyard);
+            let want = if how == Some(true) {
+                [y, y, y, h] // three dredged away, one drawn
+            } else {
+                [h, h, y, y]
+            };
+            assert_eq!(zones, want, "{n} seats, {how:?}");
+        }
+    }
+}
+
+/// An opponent's Alms Collector makes the draws wait too: one card drawn, two milled.
+#[test]
+fn altar_of_the_wretched_with_an_alms_collector() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        put(&mut g, n - 1, "Alms Collector");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let top = on_top(&mut g, 0, &["Plains", "Island", "Swamp", "Forest"]);
+        let sacrifice = |g: &Game| or_first(g, Action::Pick(bears));
+        cast_empty_handed(&mut g, ALTAR, None, None, sacrifice);
+        let zones: Vec<Zone> = top.iter().rev().map(|&c| g.obj(c).zone).collect();
+        let want = [Zone::Hand, Zone::Graveyard, Zone::Graveyard, Zone::Library];
+        assert_eq!(zones, want, "{n} seats");
+        assert_eq!(held(&g)[n - 1], 1);
+    }
+}

@@ -40,6 +40,8 @@ pub enum W4cBugs47Step {
     CountPlayers,
     /// Struggle for Project Purity: `p` draws a card for each card they drew.
     DrawPerCard { p: PlayerId },
+    /// Altar of the Wretched: `p` mills `n` cards.
+    Mill { p: PlayerId, n: usize },
 }
 
 impl Game {
@@ -169,6 +171,9 @@ impl Game {
                         self.deal_damage(src, Target::Player(q), n);
                     }
                 }
+            }
+            W4cBugs47Step::Mill { p, n } => {
+                self.mill(p, n);
             }
             W4cBugs47Step::CountPlayers => {
                 let before = std::mem::take(&mut self.t9.w4c_bugs47_before);

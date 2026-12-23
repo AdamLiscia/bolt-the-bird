@@ -516,7 +516,7 @@ impl Game {
                     for _ in 0..x {
                         self.draw(p);
                     }
-                    self.mill(p, x);
+                    self.w4c_bugs47_after_draws(w4c_bugs47::W4cBugs47Step::Mill { p, n: x });
                 }
                 true
             }
