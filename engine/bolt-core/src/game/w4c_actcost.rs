@@ -347,12 +347,12 @@ impl Game {
             || (w.or_token && self.is_token(x));
         typed
             && (w.subtypes.is_empty() || w.subtypes.iter().any(|s| self.has_subtype(x, s)))
-            && !(w.token && !self.is_token(x))
+            && (!w.token || self.is_token(x))
             && !(w.other && x == src)
-            && !(w.legendary && !t.legendary)
+            && (!w.legendary || t.legendary)
             && !(w.nonland && t.land)
-            && !(w.tapped && !self.obj(x).tapped)
-            && !(w.same_name && d.name != self.def_of(src).name)
+            && (!w.tapped || self.obj(x).tapped)
+            && (!w.same_name || d.name == self.def_of(src).name)
             && w.keyword.is_none_or(|k| self.keywords(x).has(k))
     }
 
@@ -607,7 +607,7 @@ impl Game {
     /// `p`'s untapped artifacts and creatures not in `tapped`, or `None` helping: each pays for {1}.
     fn w4ca_benders(&self, b: &Bill, tapped: &[ObjId]) -> Vec<ObjId> {
         self.permanents(b.p)
-            .filter(|&x| !tapped.contains(&x) && !self.obj(x).tapped && !(b.taps_src && x == b.src))
+            .filter(|&x| !(tapped.contains(&x) || self.obj(x).tapped || b.taps_src && x == b.src))
             .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature)
             .collect()
     }
