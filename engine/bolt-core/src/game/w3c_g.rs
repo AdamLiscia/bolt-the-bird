@@ -243,7 +243,29 @@ pub enum W3cGEffect {
     ClashNext,
     /// Makes "that player" this seat for the effects after it (the engine's own).
     About(u8),
+    /// "Clash with an opponent. If you win, repeat this process" (Hoarder's Greed): `again` is the
+    /// whole process, this effect included, so it refers to itself.
+    ClashRepeat { defending: bool, again: W3cGAgain },
 }
+
+/// The effects a clash repeats when won. They contain the clash itself, so Debug and equality stop
+/// here (by address) instead of recursing forever.
+#[derive(Clone, Copy)]
+pub struct W3cGAgain(pub Fx);
+
+impl std::fmt::Debug for W3cGAgain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "W3cGAgain({} effects)", self.0.len())
+    }
+}
+
+impl PartialEq for W3cGAgain {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
+}
+
+impl Eq for W3cGAgain {}
 
 /// "Whenever ..." about flips, rolls and clashes ([`When::W3cG`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,7 +389,7 @@ struct Clash {
     /// The revealed cards still to be put on the top or bottom, in APNAP order.
     left: Vec<(PlayerId, ObjId)>,
     winner: Option<PlayerId>,
-    you_won: Fx,
+    you_won: W3cGAgain,
 }
 
 /// A creature's attack requirement or restriction for one combat (CR 508.1c-d).
@@ -991,7 +1013,7 @@ impl Game {
 
     /// Clash (CR 701.30): `p` and `q` each reveal the top card of their library, then each puts it
     /// on the top or the bottom, in APNAP order.
-    fn w3cg_clash(&mut self, p: PlayerId, q: PlayerId, you_won: Fx) {
+    fn w3cg_clash(&mut self, p: PlayerId, q: PlayerId, you_won: W3cGAgain) {
         let top = |g: &Game, x: PlayerId| g.players[x].library.last().copied();
         let mv = |g: &Game, c: Option<ObjId>| c.map(|c| g.def_of(c).cost.mana_value());
         let (a, b) = (top(self, p), top(self, q));
@@ -1044,7 +1066,7 @@ impl Game {
         if let Some(w) = k.winner {
             self.w3cg_fire(w, W3cGWhen::YouWinClash);
             if w == item.controller {
-                self.w3cg_push(k.you_won);
+                self.w3cg_push(k.you_won.0);
             }
         }
     }
@@ -1135,7 +1157,12 @@ impl Game {
                 self.w3cg_set_x(rolls[0], rolls[1]);
                 self.w3cg_push(then);
             }
-            W3cGEffect::Clash { defending, win } => {
+            W3cGEffect::Clash { .. } | W3cGEffect::ClashRepeat { .. } => {
+                let (defending, win) = match e {
+                    W3cGEffect::Clash { defending, win } => (defending, W3cGAgain(win)),
+                    W3cGEffect::ClashRepeat { defending, again } => (defending, again),
+                    _ => unreachable!(),
+                };
                 let q = if defending {
                     Some(self.damaged_player(item))
                 } else if self.opponents(p).len() <= 1 {
