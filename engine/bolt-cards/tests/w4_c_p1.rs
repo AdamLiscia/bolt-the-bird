@@ -1271,3 +1271,107 @@ fn boggart_shenanigans_may_ping_for_each_of_your_other_goblins() {
     cast(&mut g, "Disenchant", vec![aim(s), seat(2), Action::Yes]);
     assert_eq!(life(&g), vec![40, 40, 39, 40], "another Goblin");
 }
+
+// ---- the reader's faults (reviews/p1.md) ----
+
+/// The last opponent: seat 1 of 2, seat 2 of 4.
+fn far(g: &Game) -> usize {
+    g.n_players() / 2
+}
+
+/// Each opponent of seat 0 but `not` has `k` Diregraf Ghouls (Zombies).
+fn ghouls(g: &mut Game, k: usize, not: usize) {
+    for q in 1..g.n_players() {
+        for _ in 0..k {
+            if q != not {
+                put(g, q, "Diregraf Ghoul");
+            }
+        }
+    }
+}
+
+/// CR 101.4: "Then the actions happen simultaneously." Vengeful Dead, sacrificed by the active player,
+/// sees the Zombies the others sacrifice, with or without a choice.
+#[test]
+fn each_player_sacrifices_at_once() {
+    for n in [2, 4] {
+        for choices in [false, true] {
+            let mut g = multi(n);
+            let dead = put(&mut g, 0, "Vengeful Dead");
+            ghouls(&mut g, 1 + choices as usize, 0);
+            if choices {
+                cast(&mut g, "Fleshbag Marauder", vec![Action::Pick(dead)]); // one creature each
+            } else {
+                cast(&mut g, "Tergrid's Shadow", vec![]); // two each
+            }
+            assert_eq!(zone(&g, dead), Zone::Graveyard);
+            let mut lives = vec![40 - n as i32; n];
+            lives[0] = 40;
+            assert_eq!(
+                life(&g),
+                lives,
+                "itself and a Zombie of each opponent, choices: {choices}"
+            );
+        }
+    }
+}
+
+/// The same for "each opponent": the first one's Vengeful Dead sees the other opponents' Zombies.
+#[test]
+fn each_opponent_sacrifices_at_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let dead = put(&mut g, 1, "Vengeful Dead");
+        ghouls(&mut g, 1, 1);
+        let portal = hand(&mut g, 0, "Portal to Phyrexia");
+        g.move_card(portal, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(zone(&g, dead), Zone::Graveyard);
+        let mut lives = vec![40 - (n as i32 - 1); n];
+        lives[1] = 40;
+        assert_eq!(life(&g), lives);
+    }
+}
+
+/// Death Cloud: "Each player loses X life, then discards X cards, then sacrifices X creatures of their
+/// choice, then sacrifices X lands of their choice."
+#[test]
+fn death_cloud_sacrifices_at_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Vengeful Dead");
+        ghouls(&mut g, 1, 0);
+        let cloud = hand(&mut g, 0, "Death Cloud");
+        act(&mut g, Action::CastX(cloud, 1));
+        settle(&mut g);
+        let mut lives = vec![40 - 1 - n as i32; n];
+        lives[0] = 39;
+        assert_eq!(life(&g), lives);
+    }
+}
+
+/// Vile Mutilator: "each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a
+/// nontoken creature of their choice": two events. Hateful Eidolon went in the first, so it doesn't see
+/// the enchanted creature of the second.
+#[test]
+fn what_comes_then_is_another_event() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let eidolon = put(&mut g, q, "Hateful Eidolon");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let aura = put(&mut g, q, "Pacifism");
+        attach(&mut g, aura, bear);
+        let before = hand_len(&g, q);
+        let mutilator = hand(&mut g, 0, "Vile Mutilator");
+        g.move_card(mutilator, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        run(&mut g, prefer(vec![Action::Pick(eidolon)]));
+        assert_eq!(
+            (zone(&g, eidolon), zone(&g, bear)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(hand_len(&g, q), before, "{n} seats");
+    }
+}
