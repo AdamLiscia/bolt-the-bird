@@ -555,6 +555,77 @@ fn jeskai_infiltrator_gone_still_manifests_the_top_card() {
     assert_eq!(face_downs(&g, 0), vec![top]);
 }
 
+/// Seat 0's Jeskai Infiltrator, owned by `owner`, hits seat `q` with Serra Angel on top of seat 0's
+/// library; the other random numbers of the game come from `seed`. (The Infiltrator, the Angel.)
+fn hide(n: usize, owner: usize, seed: u64) -> (Game, ObjId, ObjId) {
+    let mut g = multi(n);
+    let monk = stolen(&mut g, owner, 0, "Jeskai Infiltrator");
+    g.determinize(0, seed);
+    let top = library(&mut g, 0, "Serra Angel");
+    fight(&mut g, aim(n), &[monk], &[], first);
+    assert!(g.obj(monk).face_down && g.obj(top).face_down);
+    (g, monk, top)
+}
+
+/// The attacker's id is known, and ids are shown for face-down permanents too: after the shuffle it may
+/// be either card (CR 701.24a).
+#[test]
+fn jeskai_infiltrators_id_doesnt_give_it_away() {
+    let (monk_card, angel_card) = (cid("Jeskai Infiltrator"), cid("Serra Angel"));
+    for n in [2, 4] {
+        let mut stayed = [false; 2];
+        for seed in 1..=16 {
+            let (g, monk, top) = hide(n, 0, seed);
+            let cards = (g.obj(monk).def, g.obj(top).def);
+            assert!([(monk_card, angel_card), (angel_card, monk_card)].contains(&cards));
+            stayed[usize::from(cards.0 == monk_card)] = true;
+        }
+        assert_eq!(stayed, [true; 2], "{n} seats: it's one or the other");
+    }
+}
+
+/// A card someone else owns can be told apart from yours (it goes to its owner's zones), so those two
+/// keep their ids.
+#[test]
+fn a_stolen_jeskai_infiltrator_keeps_its_id() {
+    for n in [2, 4] {
+        for seed in 1..=8 {
+            let (g, monk, top) = hide(n, n - 1, seed);
+            assert_eq!(g.obj(monk).def, cid("Jeskai Infiltrator"));
+            assert_eq!(g.obj(top).def, cid("Serra Angel"));
+            assert_eq!((g.obj(monk).owner, g.obj(top).owner), (n - 1, 0));
+        }
+    }
+}
+
+/// Its trigger copied with Strionic Resonator: the copy resolves first and hides it. The trigger still on
+/// the stack keeps its ability (CR 113.7a), whichever card is behind its source's id by then.
+#[test]
+fn jeskai_infiltrators_second_trigger_still_works() {
+    let mut moved = false;
+    for seed in 1..=8 {
+        let mut g = multi(4);
+        let monk = put(&mut g, 0, "Jeskai Infiltrator");
+        let resonator = put(&mut g, 0, "Strionic Resonator");
+        g.determinize(0, seed);
+        let next = library(&mut g, 0, "Shivan Dragon");
+        let top = library(&mut g, 0, "Serra Angel");
+        declare(&mut g, 2, &[monk]);
+        advance(&mut g, |g| !g.items.is_empty());
+        pass_to(&mut g, 0);
+        act(&mut g, Action::Activate(resonator, 0));
+        settle(&mut g);
+        let mut down = face_downs(&g, 0);
+        down.sort();
+        let mut want = vec![monk, next, top];
+        want.sort();
+        assert_eq!(down, want, "seed {seed}");
+        assert_eq!(g.obj(next).def, cid("Shivan Dragon"), "alone in the second pile");
+        moved |= g.obj(monk).def != cid("Jeskai Infiltrator");
+    }
+    assert!(moved, "it never changed places");
+}
+
 // ---- Demonic Covenant ----
 
 /// "Whenever one or more Demons you control attack a player, you draw a card and lose 1 life", once for
