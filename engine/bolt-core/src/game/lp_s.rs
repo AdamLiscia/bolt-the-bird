@@ -109,7 +109,9 @@ impl Game {
 
     /// Heliod's Punishment: `id` can't attack or block.
     pub(super) fn lps_cant_attack_or_block(&self, id: ObjId) -> bool {
-        self.lps_auras_on(id, |z| z.enchanted_cant_attack_or_block)
+        // Every Aura on the battlefield, not only static sources: the flag alone (Cage of Hands,
+        // game/w3c_k.rs).
+        self.w3ck_enchanted_cant_attack_or_block(id)
     }
 
     /// Sigarda's Aid (Aura and Equipment spells) and Timely Ward (itself, while a commander is on

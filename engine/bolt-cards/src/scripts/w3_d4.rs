@@ -274,6 +274,23 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BeginCombatYourTurn, vec![yours], vec![Effect::Grant { slot: 0, keywords }]);
             },
         ),
+        // Two different players (as Wheel and Deal's targets).
+        "Cybernetica Datasmith" => s(
+            &[
+                "Protection from Robots",
+                "Field Reprogramming \u{2014} {U}, {T}: Target player draws a card. Another target player creates a 4/4 colorless Robot artifact creature token with \"This token can't block.\"",
+            ],
+            |d, t| {
+                d.protection_from_subtype = Some("Robot");
+                d.lp_pb.distinct_player_targets = true;
+                let robot = t.grown("robot_4_4_artifact_cant_block");
+                let effects = vec![
+                    Effect::Draw { who: Who::TargetPlayer(0), n: 1 },
+                    Effect::CreateToken { who: Who::TargetPlayer(1), def: robot, n: 1 },
+                ];
+                activated(d, "{U}", true, vec![Filter::PLAYER, Filter::PLAYER], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -304,4 +321,5 @@ pub const W3_D4_SCRIPTED: &[&str] = &[
     "Schema Thief",
     "Plan for All Outcomes",
     "Kotori, Pilot Prodigy",
+    "Cybernetica Datasmith",
 ];
