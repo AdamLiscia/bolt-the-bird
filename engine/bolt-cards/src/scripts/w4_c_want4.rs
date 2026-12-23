@@ -131,26 +131,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![plant, w4c(W4cWant4Effect::CounterOnEachYour("Plant"))]);
             },
         ),
-        "Innkeeper's Talent" => s(
-            &[
-                "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control.",
-                "{G}: Level 2",
-                "Permanents you control with counters on them have ward {1}.",
-                "{3}{G}: Level 3",
-                "If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.",
-            ],
-            |d, _| {
-                on(d, When::BeginCombatYourTurn, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
-                for (level, cost) in [(2, "{G}"), (3, "{3}{G}")] {
-                    let n = activated(d, cost, false, vec![], vec![Effect::ClassLevelUp(level)]);
-                    d.activated[n].sorcery = true;
-                    d.activated[n].level_up_to = level;
-                }
-                let one = ManaCost::parse("{1}").expect("cost");
-                d.mana_ext.w4c_want4.countered_ward = Some((2, one));
-                d.mana_ext.w4c_want4.doubles_your_counters_at = Some(3);
-            },
-        ),
         _ => None,
     }
 }
@@ -165,5 +145,4 @@ pub const W4_C_WANT4_SCRIPTED: &[&str] = &[
     "Diamond Pick-Axe",
     "Tarrian's Soulcleaver",
     "Insidious Roots",
-    "Innkeeper's Talent",
 ];

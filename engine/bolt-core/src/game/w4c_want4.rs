@@ -10,7 +10,8 @@
 //! - Diamond Pick-Axe: an attack trigger the equipped creature has, so its controller's.
 //! - Tarrian's Soulcleaver: another artifact or creature, anybody's, was put into a graveyard.
 //! - Insidious Roots: one or more creature cards left your graveyard, once for all that left together.
-//! - Innkeeper's Talent: ward for your permanents with counters, and doubled counters.
+//! - Innkeeper's Talent (parked: no script, so nothing here is used for it): ward for your permanents with
+//!   counters, and doubled counters. Level 3 waits for core-w4-bugs93's helper for every kind of counter.
 //!
 //! The hooks that write state or look through the battlefield sit behind [`W4cWant4State::on`], which only
 //! this lane's card definitions set.
