@@ -624,6 +624,54 @@ impl Game {
             .any(|e| e.x == x && e.zcc == zcc && e.ends == ends && e.to == p)
     }
 
+    /// For every game: whether the Aura `a`'s control of `x` for its controller is in the older list
+    /// already. If somebody else has `x` even so, a newer effect gives it to them (CR 613.7).
+    fn w4c_control_aura_listed(&self, a: ObjId, x: ObjId) -> bool {
+        let entry = (x, self.obj(x).zcc, a, self.obj(a).zcc, self.obj(a).controller);
+        self.control_while
+            .iter()
+            .any(|e| (e.0, e.1, e.2, e.3, e.4) == entry)
+    }
+
+    /// Hook of `Game::state_based_actions`, for every game, after `aura_control`: an Aura with "you
+    /// control enchanted ..." that's another player's now (Steal Enchantment, or its end) takes what
+    /// it's on along at once, with nobody else having it in between.
+    pub(super) fn w4c_control_auras_follow(&mut self) {
+        for _ in 0..8 {
+            self.w4c_control_lasting_ends();
+            if self.control_while.is_empty() {
+                return;
+            }
+            // Control of such an Aura that's over: it goes back first.
+            let back = self.control_while.iter().position(|&(x, zcc, src, sz, p, _)| {
+                self.def_of(x).controls_enchanted
+                    && self.w4c_control_here(x, zcc)
+                    && !(self.w4c_control_here(src, sz) && self.obj(src).controller == p)
+            });
+            if let Some(i) = back {
+                let (x, _, _, _, _, before) = self.control_while.remove(i);
+                let turn = self.turn;
+                let o = self.obj_mut(x);
+                o.controller = before;
+                o.since_turn = turn;
+            }
+            let moved = self.control_while.iter().any(|&(x, zcc, src, sz, p, _)| {
+                self.w4c_control_here(x, zcc)
+                    && self.w4c_control_here(src, sz)
+                    && self.obj(src).controller != p
+                    && self.obj(src).attached_to == Some((x, zcc))
+                    && self.def_of(src).controls_enchanted
+                    && !self.lost_abilities(src)
+                    && !self.w4c_control_aura_listed(src, x)
+            });
+            if moved {
+                self.aura_control();
+            } else if back.is_none() {
+                return;
+            }
+        }
+    }
+
     /// Hook at the head of the state-based actions loop: what depends on the board now.
     pub(super) fn w4c_control_watch(&mut self) {
         let here: Vec<bool> = self
@@ -896,6 +944,63 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Hook of `Game::state_based_actions`, for every game, before the older lists' lasting effects
+    /// that are over hand anything back: where another temporary effect is on the same permanent, the
+    /// one that's over is just taken out, and the permanent is whoever's the others say (CR 613.7).
+    /// One alone is left as it is.
+    pub(super) fn w4c_control_lasting_ends(&mut self) {
+        let mut over: Vec<(u8, usize)> = Vec::new();
+        let mut xs: Vec<ObjId> = Vec::new();
+        for (i, &(x, zcc, ..)) in self.control_while_shielded.iter().enumerate() {
+            if self.w4c_control_here(x, zcc) && self.obj(x).shield_counters <= 0 {
+                over.push((1, i));
+                xs.push(x);
+            }
+        }
+        for (i, &(x, zcc, src, sz, p, _)) in self.control_while.iter().enumerate() {
+            let on = self.w4c_control_here(src, sz) && self.obj(src).controller == p;
+            if self.w4c_control_here(x, zcc) && !on {
+                over.push((2, i));
+                xs.push(x);
+            }
+        }
+        for (i, &(x, zcc, src, sz, ..)) in self.lppa.control_while_on_battlefield.iter().enumerate() {
+            if self.w4c_control_here(x, zcc) && !self.w4c_control_here(src, sz) {
+                over.push((0, i));
+                xs.push(x);
+            }
+        }
+        if xs.is_empty() {
+            return;
+        }
+        xs.sort_unstable_by_key(|x| x.0);
+        xs.dedup();
+        let mut out: Vec<(u8, usize)> = Vec::new();
+        for x in xs {
+            let left = self.w4c_control_lists(x);
+            if left.len() < 2 {
+                continue;
+            }
+            let (chain, mut under) = self.w4c_control_chain(x, &left);
+            for (list, at, to) in chain {
+                if over.contains(&(list, at)) {
+                    out.push((list, at));
+                } else {
+                    self.w4c_control_list_before(list, at, under);
+                    under = to;
+                }
+            }
+            if self.obj(x).controller != under {
+                self.w4c_control_out_of_combat(x, under); // CR 506.4
+                let turn = self.turn;
+                let o = self.obj_mut(x);
+                o.controller = under;
+                o.since_turn = turn; // CR 302.6
+            }
+        }
+        self.w4c_control_unlist(out); // last: the places above are from before
     }
 
     /// Hook of `Game::remove_left_players`, for every game, not only those with a card of this lane:

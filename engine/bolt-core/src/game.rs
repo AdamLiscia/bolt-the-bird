@@ -42773,6 +42773,8 @@ impl Game {
                 self.grpd_paragon_watch(); // Serra Paragon (game/gr_pd.rs)
             }
         }
+        // CR 613.7 (game/w4c_control.rs).
+        self.w4c_control_lasting_ends();
         // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
@@ -42796,6 +42798,8 @@ impl Game {
         }
         // Treachery: "You control enchanted creature."
         self.aura_control();
+        // Auras that changed controller themselves (game/w4c_control.rs).
+        self.w4c_control_auras_follow();
         // Roil Elemental: control lasts only as long as you control the source.
         if !self.control_while.is_empty() {
             let mut keep = Vec::new();

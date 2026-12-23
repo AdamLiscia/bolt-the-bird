@@ -119,3 +119,19 @@ The Nipton Lottery	control: two control effects on one permanent at cleanup
 Treasure Nabber	control: two control effects on one permanent at cleanup
 Word of Seizing	control: two control effects on one permanent at cleanup
 Zealous Conscripts	control: two control effects on one permanent at cleanup
+
+# Two-player games too. First difference: the state-based check, in any step, at which one of these stops applying to
+# a permanent another temporary control effect is on as well (CR 613.7), or the cleanup step after it.
+Control Magic	control: a lasting control effect ends under or over another
+Corrupted Conscience	control: a lasting control effect ends under or over another
+Kellogg, Dangerous Mind	control: a lasting control effect ends under or over another
+Master Thief	control: a lasting control effect ends under or over another
+Mind Flayer	control: a lasting control effect ends under or over another
+Olivia Voldaren	control: a lasting control effect ends under or over another
+Pyreswipe Hawk	control: a lasting control effect ends under or over another
+Roil Elemental	control: a lasting control effect ends under or over another
+Shield Broker	control: a lasting control effect ends under or over another
+Sower of Temptation	control: a lasting control effect ends under or over another
+Steal Enchantment	control: a lasting control effect ends under or over another
+Treachery	control: a lasting control effect ends under or over another
+Yuffie, Materia Hunter	control: a lasting control effect ends under or over another
