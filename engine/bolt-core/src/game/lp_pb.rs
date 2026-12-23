@@ -1663,6 +1663,9 @@ impl Game {
             (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.types_of(c).creature
             }
+            (LpPbManaUse::W4cFill7ChosenTypeOrLegendaryCreatureSpell, PayFor::Spell(c)) => {
+                self.w4fill7_crest_pays(src, c) // The Ringhart Crest (game/w4c_fill7.rs)
+            }
             (LpPbManaUse::ElementalOrChandraPlaneswalkerSpell, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Elemental")
                     || (self.types_of(c).planeswalker && self.has_subtype(c, "Chandra"))

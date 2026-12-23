@@ -543,6 +543,27 @@ impl Game {
         self.w4ccond.left.push(left);
     }
 
+    /// The permanent `id` left the battlefield (zone-change count `zcc` there) and was like this as the event
+    /// began, before anything else left in it (CR 608.2h): lane p1's memory, in place of
+    /// `w4c_cond_leaving`'s.
+    pub(super) fn w4c_cond_last_was(&mut self, id: ObjId, zcc: u32, modified: bool, power: i32) {
+        if let Some(l) = self.w4ccond.left.iter_mut().find(|l| l.id == id && l.zcc == zcc) {
+            (l.modified, l.power) = (modified, power);
+        }
+    }
+
+    /// The power `id` has, or had as it last existed, for an object with this zone-change count on the
+    /// battlefield.
+    pub(super) fn w4c_cond_power_or_last(&self, id: ObjId, zcc: Option<u32>) -> Option<i32> {
+        let same = |z: u32| zcc.is_none_or(|w| w == z);
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield && same(o.zcc) {
+            return Some(self.power(id));
+        }
+        let left = self.w4ccond.left.iter().find(|l| l.id == id && same(l.zcc));
+        left.map(|l| l.power)
+    }
+
     /// `p` discarded `card` to pay for its ability `a`: counted if that's cycling (CR 702.29).
     pub(super) fn w4c_cond_discarded_itself(&mut self, p: PlayerId, card: ObjId, a: &Activated) {
         if !W3cDAbilityCost::is_cycling(self.def_of(card), a) {

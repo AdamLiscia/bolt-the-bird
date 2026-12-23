@@ -180,6 +180,7 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 4 core, lane cond: conditions usable everywhere (game/w4c_cond.rs).
 pub mod w4c_cond;
+pub mod w4c_fill7;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -10274,6 +10275,7 @@ impl Game {
                 let controller = self.obj(id).controller;
                 let before = self.triggered.len();
                 self.fire(controller, When::AnotherCreatureYouControlEnters, Some(id));
+                self.w4fill7_creature_entered(before, id); // Shelinda (game/w4c_fill7.rs)
                 self.lppa_creature_entered(controller, id); // Inalla's eminence (game/lp_pa.rs)
                 let turn = self.turn;
                 for (w, src, n, who, t) in self.delayed_this_turn.clone() {
@@ -22548,6 +22550,7 @@ impl Game {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::W4cFill7LegendaryCreature => d.types.creature && d.types.legendary, // Kolvori
         }
     }
 
@@ -35788,6 +35791,7 @@ impl Game {
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cDr(e) => self.w4cdr_effect(item, legal, e),
             Effect::LaneW4cCond(e) => self.w4c_cond_effect(item, legal, e),
+            Effect::LaneW4cFill7(e) => self.w4fill7_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),

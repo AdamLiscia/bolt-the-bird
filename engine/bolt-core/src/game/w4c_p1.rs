@@ -356,6 +356,7 @@ impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w4cp1_note_def(&mut self, def: usize) {
         self.w4p1.on |= self.w4cdr_note_def(def); // game/w4c_dietrig.rs
+        self.w4p1.on |= self.defs[def].mana_ext.w4c_cond.card; // its last-known information (game/w4c_cond.rs)
         let d = &self.defs[def];
         self.w4p1.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             f.triggers
@@ -606,6 +607,9 @@ impl Game {
         else {
             return;
         };
+        if self.w4ccond.on {
+            self.w4c_cond_last_was(id, zcc, v.modified, v.power); // game/w4c_cond.rs
+        }
         if self.w4p1.recording && self.obj(id).zone == Zone::Graveyard && !v.token {
             let gone = W4cP1Gone {
                 id,

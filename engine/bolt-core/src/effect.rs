@@ -4195,6 +4195,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane cond's effects: game/w4c_cond.rs.
     LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
+    /// Push 4 core lane fill7's effects: game/w4c_fill7.rs.
+    LaneW4cFill7(crate::game::w4c_fill7::W4cFill7Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5272,6 +5274,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Lane fill7: a legendary creature card (Kolvori, God of Kinship).
+    W4cFill7LegendaryCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -320,15 +320,14 @@ fn every_lane_w4_c_fill7_card_is_supported() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
-/// Everyone passes until the top of the stack has resolved.
-fn resolve_top(g: &mut Game) {
-    let n = g.items.len();
-    while g.items.len() == n && matches!(g.pending, Pending::Priority(_)) {
+/// Everyone passes until the permanent spell `c` has resolved.
+fn resolve_spell(g: &mut Game, c: ObjId) {
+    while g.obj(c).zone == Zone::Stack {
         act(g, Action::PassPriority);
     }
 }
 
-/// Passes to the active player's priority with a triggered ability on the stack.
+/// Seat 0 has priority with a triggered ability on the stack.
 fn trigger_waits(g: &Game) {
     assert_eq!(g.items.len(), 1, "the trigger is on the stack");
     assert_eq!(g.pending, Pending::Priority(0));
@@ -483,7 +482,7 @@ fn in_response(n: usize, name: &str, spell: &str, her: bool) -> (Game, ObjId, Ob
     let shelinda = put(&mut g, 0, SHELINDA);
     let c = hand(&mut g, 0, name);
     act(&mut g, Action::Cast(c));
-    resolve_top(&mut g);
+    resolve_spell(&mut g, c);
     assert_eq!(g.obj(c).zone, Zone::Battlefield);
     trigger_waits(&g);
     let s = hand(&mut g, 0, spell);

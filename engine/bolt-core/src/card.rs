@@ -4465,6 +4465,8 @@ pub enum LpPbManaUse {
     NoncreatureSpells,
     /// "to cast creature spells or activate abilities of creature sources" (Gwenna, Eyes of Gaea).
     CreatureSpellsOrAbilities,
+    /// "to cast a creature spell of the chosen type or a legendary creature spell" (The Ringhart Crest).
+    W4cFill7ChosenTypeOrLegendaryCreatureSpell,
 }
 
 /// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than
