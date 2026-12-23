@@ -316,6 +316,20 @@ pub fn script(name: &str) -> Option<Script> {
                 suspend(d, 4, "{R}");
             },
         ),
+        // Buyback as Fanning the Flames's: a kicker, and the card returns as it resolves.
+        "Clockspinning" => s(
+            &[
+                "Buyback {3}",
+                "Choose a counter on target permanent or suspended card. Remove that counter from that permanent or card or put another of those counters on it.",
+            ],
+            |d, _| {
+                ext(d);
+                d.kicker = ManaCost::parse("{3}");
+                d.zones.buyback_mana = true;
+                let any = Filter { players: false, any_permanent: true, w4c_suspended_too: true, ..Filter::ANY };
+                spell(d, vec![any], vec![lane(W4cSuspendEffect::ChooseCounter { slot: 0 })]);
+            },
+        ),
         // ---- suspend ----
         "Rousing Refrain" => s(
             &[
@@ -460,6 +474,7 @@ pub const W4_C_SUSPEND_SCRIPTED: &[&str] = &[
     "Sibylline Soothsayer",
     "Sinister Concierge",
     "Ecstatic Beauty",
+    "Clockspinning",
     "Rousing Refrain",
     "Charnel Serenade",
     "Venture Forth",

@@ -867,8 +867,10 @@ fn peter_parker_makes_a_spider_and_turns_into_amazing_spider_man() {
         "not legendary"
     );
     let before = tapped_lands(&g, 0);
+    let life0 = g.players[0].life;
     act(&mut g, Action::CastWith(legend, tapped));
     settle(&mut g);
+    assert_eq!(g.players[0].life, life0, "web-slinging costs no life");
     assert_eq!(g.obj(tapped).zone, Zone::Hand);
     assert_eq!(g.obj(legend).zone, Zone::Battlefield);
     assert_eq!(tapped_lands(&g, 0) - before, 3);

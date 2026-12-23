@@ -122,6 +122,8 @@ pub enum W4cSuspendEffect {
     },
     /// `n` damage to the creature in `slot` and each other creature that shares a creature type with it.
     DamageAllSharingType { slot: u8, n: i32 },
+    /// "Choose a counter on" the permanent or suspended card in `slot`: remove it, or put another.
+    ChooseCounter { slot: u8 },
 }
 
 /// Lane suspend's intervening "if" clauses ([`crate::effect::Condition::W4cSuspend`]).
@@ -156,6 +158,11 @@ pub enum W4cSuspendAsk {
     ReturnCreature,
     /// Casting `source`: `Yes` to pay {0} rather than its mana cost (As Foretold), `No`.
     PayZero,
+    /// `Mode(kind)`: a kind of counter on `on` (`Game::w3ch_counters`' codes). Asked only when there
+    /// are several.
+    CounterKind { on: ObjId },
+    /// `Mode(0)`: remove a counter of this kind from `on`; `Mode(1)`: put another on it.
+    CounterAct { on: ObjId, kind: u8 },
 }
 
 /// A time travel in progress.
@@ -266,7 +273,7 @@ impl Game {
     }
 
     /// In exile with a time counter: every way to put one there also gives suspend (CR 702.62b).
-    fn w4c_suspend_is_suspended(&self, id: ObjId) -> bool {
+    pub(super) fn w4c_suspend_is_suspended(&self, id: ObjId) -> bool {
         self.obj(id).zone == Zone::Exile && self.obj(id).time_counters > 0
     }
 
@@ -329,6 +336,8 @@ impl Game {
             return;
         }
         let (zone, owner, controller) = (self.obj(id).zone, self.obj(id).owner, self.obj(id).controller);
+        // Never for one whose cast or sacrifice is a trigger, whatever took the counter (game/w3c_h.rs).
+        let legacy = legacy && !self.w4c_suspend_stacked(id);
         let ext = self.w4c_suspend_ext(id);
         let mut own = Vec::new();
         let p = match zone {
@@ -778,6 +787,11 @@ impl Game {
             }
             W4cSuspendAsk::SuspendedCard { .. } => picks(self.w4c_suspend_owned(player)),
             W4cSuspendAsk::ReturnCreature => picks(self.w4c_suspend_dead_creatures(player)),
+            W4cSuspendAsk::CounterKind { on } => {
+                let kinds = self.w4c_suspend_kinds(on);
+                kinds.into_iter().map(Action::Mode).collect()
+            }
+            W4cSuspendAsk::CounterAct { .. } => vec![Action::Mode(0), Action::Mode(1)],
         }
     }
 
@@ -798,6 +812,12 @@ impl Game {
                 self.w4c_suspend_take(c, i32::from(n));
             }
             (W4cSuspendAsk::ReturnCreature, Action::Pick(c)) => self.w4c_suspend_return(player, c),
+            (W4cSuspendAsk::CounterKind { on }, Action::Mode(kind)) => {
+                self.w4c_suspend_ask(player, on, W4cSuspendAsk::CounterAct { on, kind });
+            }
+            (W4cSuspendAsk::CounterAct { on, kind }, Action::Mode(m)) => {
+                self.w4c_suspend_counter(player, on, kind, m == 0);
+            }
             _ => {}
         }
     }
@@ -903,6 +923,26 @@ impl Game {
                 Some(&Chosen::Player(q)) if legal[n as usize] => Some(q),
                 _ => None,
             },
+        }
+    }
+
+    /// The kinds of counters on `id`; only time counters matter on a card in exile.
+    fn w4c_suspend_kinds(&self, id: ObjId) -> Vec<u8> {
+        let all = self.w3ch_counters(id).into_iter().map(|(k, _)| k);
+        let there = self.obj(id).zone == Zone::Battlefield;
+        all.filter(|&k| there || k == 11).collect()
+    }
+
+    /// `p` removes a counter of this kind from `id`, or puts another on it.
+    fn w4c_suspend_counter(&mut self, p: PlayerId, id: ObjId, kind: u8, remove: bool) {
+        let time = kind == 11 || (kind == 9 && self.w4c_suspend_in_kind_counters(id));
+        match (time, remove) {
+            (true, true) => self.w4c_suspend_take(id, 1),
+            (true, false) => self.w4c_suspend_add(id, 1, p),
+            (false, true) => {
+                self.w3ch_remove(id, kind, 1);
+            }
+            (false, false) => self.w3ch_put(p, id, kind, 1),
         }
     }
 
@@ -1161,6 +1201,15 @@ impl Game {
                         .collect();
                     for c in hit {
                         self.deal_damage(src, Target::Object(c), n);
+                    }
+                }
+            }
+            W4cSuspendEffect::ChooseCounter { slot } => {
+                if let Some(on) = Game::slot_object(item, legal, slot) {
+                    match self.w4c_suspend_kinds(on)[..] {
+                        [] => {}
+                        [kind] => self.w4c_suspend_ask(p, on, W4cSuspendAsk::CounterAct { on, kind }),
+                        _ => self.w4c_suspend_ask(p, on, W4cSuspendAsk::CounterKind { on }),
                     }
                 }
             }

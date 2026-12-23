@@ -195,7 +195,6 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 fn every_lane_w4_suspend_card_is_supported() {
     // Parked:
     // Time Beetle: [needs:static] skulk, on core-w4-restrict; its time travel is ready here
-    // Clockspinning: [needs:choice] any kind of counter on a permanent or suspended card, core-w3-h's w3ch_counters
     // The Moment: [needs:phasing] phases out until this leaves the battlefield, on core-w4-phases
     // The Girl in the Fireplace: [needs:token=2/2 white Horse creature with "Doctors you control have horsemanship."][needs:static] horsemanship, on core-w4-restrict; the Human Noble is on core-w4-tokens
     // Dinosaurs on a Spaceship: [needs:token=2/2 red and white Dinosaur creature with flying and haste] on core-w4-tokens
@@ -1393,4 +1392,143 @@ fn a_card_that_cant_be_cast_from_suspend_stays_in_exile() {
     advance(&mut g, |g| g.step == Step::Main1);
     assert_eq!((zone(&g, phthisis), time(&g, phthisis)), (Zone::Exile, 0));
     assert!(!g.obj(phthisis).suspend_haste);
+}
+
+#[test]
+fn clockspinning_removes_or_adds_a_counter_on_a_suspended_card_or_a_permanent() {
+    let mut g = multi(4);
+    let vision = hand(&mut g, 0, "Ancestral Vision");
+    let clock = hand(&mut g, 0, "Clockspinning");
+    let bear = put(&mut g, 2, "Runeclaw Bear");
+    let bare = library_top(&mut g, 1, "Divination");
+    suspend_old(&mut g, vision);
+    // With buyback, on a suspended card: one kind, so only what to do is asked.
+    act(&mut g, Action::CastKicked(clock));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&vision) && offered.contains(&bear) && !offered.contains(&bare));
+    answer(&mut g, Action::Target(Target::Object(vision)));
+    resolve_one(&mut g);
+    let act_on = |on, kind| LpPbWhy::W4cSuspend(W4cSuspendAsk::CounterAct { on, kind });
+    assert_eq!(asked(&g), Some((0, vision, act_on(vision, 11))));
+    assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
+    answer(&mut g, Action::Mode(1));
+    settle(&mut g);
+    assert_eq!((time(&g, vision), zone(&g, clock)), (5, Zone::Hand));
+    // Its last counter: the cast is a trigger. Without buyback the card is spent.
+    set_time(&mut g, vision, 1);
+    act(&mut g, Action::Cast(clock));
+    answer(&mut g, Action::Target(Target::Object(vision)));
+    resolve_one(&mut g);
+    answer(&mut g, Action::Mode(0));
+    assert_eq!(
+        (time(&g, vision), g.items.len(), zone(&g, clock)),
+        (0, 1, Zone::Graveyard)
+    );
+    resolve_one(&mut g);
+    assert!(g.pending == Pending::FreeCast(0) && can_cast(&g, vision));
+}
+
+#[test]
+fn clockspinning_asks_which_counter_when_there_are_several() {
+    for (kind, mode, want) in [(0, 0, (1, 2)), (0, 1, (3, 2)), (11, 0, (2, 1)), (11, 1, (2, 3))] {
+        let mut g = game2();
+        let clock = hand(&mut g, 0, "Clockspinning");
+        let wurm = put(&mut g, 1, "Waning Wurm");
+        set_time(&mut g, wurm, 2);
+        g.objects[wurm.0 as usize].counters = 2;
+        act(&mut g, Action::Cast(clock));
+        answer(&mut g, Action::Target(Target::Object(wurm)));
+        resolve_one(&mut g);
+        assert_eq!(
+            asked(&g),
+            Some((
+                0,
+                wurm,
+                LpPbWhy::W4cSuspend(W4cSuspendAsk::CounterKind { on: wurm })
+            ))
+        );
+        assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(11)]);
+        answer(&mut g, Action::Mode(kind));
+        answer(&mut g, Action::Mode(mode));
+        assert_eq!((g.obj(wurm).counters, i32::from(time(&g, wurm))), want);
+        assert_eq!(zone(&g, clock), Zone::Graveyard);
+    }
+    // Nothing on it: nothing to choose.
+    let mut g = game2();
+    let clock = hand(&mut g, 0, "Clockspinning");
+    let bear = put(&mut g, 1, "Runeclaw Bear");
+    act(&mut g, Action::Cast(clock));
+    answer(&mut g, Action::Target(Target::Object(bear)));
+    resolve_one(&mut g);
+    assert!(asked(&g).is_none() && g.items.is_empty());
+}
+
+#[test]
+fn epochrasites_suspend_counts_down_as_before_and_time_travel_sees_it() {
+    let mut g = multi(4);
+    let rasite = put(&mut g, 0, "Epochrasite");
+    g.objects[rasite.0 as usize].counters = 3;
+    let murder = hand(&mut g, 0, "Murder");
+    let trip = hand(&mut g, 0, "Wibbly-wobbly, Timey-wimey");
+    let kate = put(&mut g, 0, "Kate Stewart");
+    act(&mut g, Action::Cast(murder));
+    answer(&mut g, Action::Target(Target::Object(rasite)));
+    settle(&mut g);
+    assert_eq!((zone(&g, rasite), time(&g, rasite)), (Zone::Exile, 3));
+    assert!(
+        tokens(&g, 0, "Soldier").is_empty(),
+        "{kate:?}: a card in exile isn't a permanent"
+    );
+    set_time(&mut g, rasite, 1);
+    act(&mut g, Action::Cast(trip));
+    resolve_one(&mut g);
+    assert_eq!(asked(&g), Some((0, rasite, TRAVEL)));
+    answer(&mut g, REMOVE);
+    assert_eq!(g.items.len(), 1, "the cast is a trigger");
+    resolve_one(&mut g);
+    assert_eq!(g.pending, Pending::FreeCast(0));
+    act(&mut g, Action::Cast(rasite));
+    settle(&mut g);
+    assert_eq!(zone(&g, rasite), Zone::Battlefield);
+    assert_eq!(g.obj(rasite).counters, 3, "not cast from hand");
+}
+
+#[test]
+fn another_lanes_removal_takes_the_last_counter_too() {
+    // Glissa Sunslayer's "remove up to three counters from target permanent" (game/w3c_h.rs).
+    for (name, trigger) in [("Deadwood Treefolk", true), ("Waning Wurm", false)] {
+        let mut g = game2();
+        let glissa = put(&mut g, 0, "Glissa Sunslayer");
+        let foe = put(&mut g, 1, name);
+        set_time(&mut g, foe, 1);
+        if !trigger {
+            hand(&mut g, 1, "Wibbly-wobbly, Timey-wimey"); // this lane is on for both
+        }
+        attack(&mut g, &[(glissa, 1)]);
+        let mut guard = 0;
+        while time(&g, foe) > 0 {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.decision);
+            let want = [
+                Action::Target(Target::Object(foe)),
+                Action::Mode(11),
+                Action::Mode(2),
+            ];
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => want.into_iter().find(|&a| can(&g, a)).unwrap_or(first(&g)),
+            };
+            act(&mut g, a);
+        }
+        if trigger {
+            assert_eq!(
+                (zone(&g, foe), g.items.len()),
+                (Zone::Battlefield, 1),
+                "a trigger"
+            );
+            resolve_one(&mut g);
+        }
+        assert_eq!(zone(&g, foe), Zone::Graveyard, "{name}");
+    }
 }
