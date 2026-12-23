@@ -6641,6 +6641,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever a Desert card is put into your graveyard from anywhere" (Yuma; core lane cmdr2).
+    W4cCmdr2DesertToYourGraveyard,
     /// "Whenever one or more creatures you control become the target of an activated ability. This
     /// ability triggers only once each turn." (Professor Hojo; game/w4c_reduce.rs)
     W4cReduceTargeted,

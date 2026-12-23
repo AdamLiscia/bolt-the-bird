@@ -9244,6 +9244,7 @@ impl Game {
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
             self.fire_opponents_of(owner, When::CardToOpponentsGraveyard, None);
+            self.w4c_cmdr2_card_to_graveyard(id, owner); // Yuma (game/w4c_cmdr2.rs)
             self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
                                             // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
             if from != Zone::Battlefield && from != Zone::Gone && self.def_of(id).types.creature {

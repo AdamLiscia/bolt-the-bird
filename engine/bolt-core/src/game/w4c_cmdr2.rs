@@ -129,6 +129,13 @@ impl Game {
         e.costs.iter().find(|c| c.0 == n).map(|c| c.1)
     }
 
+    /// The card `id` was put into its owner `p`'s graveyard, from anywhere (Yuma).
+    pub(super) fn w4c_cmdr2_card_to_graveyard(&mut self, id: ObjId, p: PlayerId) {
+        if self.def_of(id).subtypes.iter().any(|s| s == "Desert") {
+            self.fire(p, When::W4cCmdr2DesertToYourGraveyard, None);
+        }
+    }
+
     // ---- effects ----
 
     pub(super) fn w4c_cmdr2_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCmdr2Effect) {

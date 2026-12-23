@@ -3,7 +3,7 @@
 
 use super::*;
 use bolt_core::{LpGuCost, MpPaEffect, SubsystemEffect, W3cFEffect, W3cHEffect, W3cHSet};
-use bolt_core::{W4cCmdr2Effect as Op, W4cCmdr2Ext};
+use bolt_core::{W3cDAmount, W3cDCount, W4cCmdr2Effect as Op, W4cCmdr2Ext};
 
 const PLAYER_OR_PLANESWALKER: Filter = Filter {
     creatures: false,
@@ -158,6 +158,21 @@ pub fn script(name: &str) -> Option<Script> {
                 // "can be your commander": a deckbuilding permission; the engine takes any commander.
             },
         ),
+        "Yuma, Proud Protector" => s(
+            &[
+                "This spell costs {1} less to cast for each land card in your graveyard.",
+                "Whenever Yuma enters or attacks, you may sacrifice a land. If you do, draw a card.",
+                "Whenever a Desert card is put into your graveyard from anywhere, create a 4/2 green Plant Warrior creature token with reach.",
+            ],
+            |d, t| {
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(W3cDCount::LandCardsInYourGraveyard, 1));
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![Effect::MaySacrificeLand, draw(1)]);
+                }
+                let plant = Effect::CreateToken { who: Who::You, def: t.grown("plant_warrior_4_2_green_reach"), n: 1 };
+                on(d, When::W4cCmdr2DesertToYourGraveyard, vec![], vec![plant]);
+            },
+        ),
         _ => None,
     }
 }
@@ -172,4 +187,5 @@ pub const W4_C_CMDR2_SCRIPTED: &[&str] = &[
     "Winter, Cynical Opportunist",
     "Estrid, the Masked",
     "Ob Nixilis of the Black Oath",
+    "Yuma, Proud Protector",
 ];

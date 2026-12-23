@@ -2104,6 +2104,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Cards push 4, core lane cmdr2.
     "mask_white_aura",   // Estrid, the Masked: "a white Aura enchantment token named Mask"
     "ob_nixilis_emblem", // Ob Nixilis of the Black Oath's emblem (its ability; never a permanent)
+    "plant_warrior_4_2_green_reach", // Yuma: "a 4/2 green Plant Warrior creature token with reach"
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4722,6 +4723,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.activated[n].amount_from_victim_power = true;
             Some(d)
         }
+        // Yuma: "a 4/2 green Plant Warrior creature token with reach".
+        "plant_warrior_4_2_green_reach" => Some(token(
+            "Plant Warrior",
+            "Plant Warrior",
+            4,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }
