@@ -416,6 +416,54 @@ fn library_and_or_graveyard_asks_whether_the_library_is_searched() {
     }
 }
 
+/// The same Finale of Devastation cast again in one turn: each time only that spell's own choice
+/// counts ("If you search your library this way, shuffle."), whatever was searched the time before.
+#[test]
+fn each_finale_in_a_turn_is_its_own_search() {
+    for seats in [2, 4] {
+        for choices in [&[false, true][..], &[true, false, true], &[true, true]] {
+            let mut g = game_n(seats);
+            let w = seats - 1;
+            put(&mut g, w, "Archivist of Oghma");
+            let finale = hand(&mut g, 0, "Finale of Devastation");
+            for (n, &library) in choices.iter().enumerate() {
+                let at = format!("{seats} seats, {choices:?}, cast {}", n + 1);
+                if n > 0 {
+                    let back = hand(&mut g, 0, "Regrowth");
+                    cast_with(&mut g, back, |g| {
+                        let t = Action::Target(Target::Object(finale));
+                        if can(g, t) {
+                            t
+                        } else {
+                            first(g)
+                        }
+                    });
+                    assert_eq!(zone(&g, finale), Zone::Hand, "{at}");
+                    untap_basics(&mut g);
+                }
+                let dead = graveyard(&mut g, 0, "Grizzly Bears");
+                g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+                let (order, gained) = (g.players[0].library.clone(), g.players[w].life);
+                act(&mut g, Action::CastX(finale, 2));
+                run(&mut g, |g| match g.decision {
+                    Some(Decision::LpPbAsk {
+                        why: LpPbWhy::SearchLibraryToo,
+                        ..
+                    }) if !library => Action::No,
+                    // The one in the graveyard, so only a shuffle changes the library.
+                    _ if can(g, Action::Pick(dead)) => Action::Pick(dead),
+                    _ => yes_or_first(g),
+                });
+                assert_eq!(zone(&g, dead), Zone::Battlefield, "{at}");
+                let searches = g.players[w].life - gained;
+                assert_eq!(searches, i32::from(library), "{at}: searches seen");
+                let shuffled = g.players[0].library != order;
+                assert_eq!(shuffled, library, "{at}: shuffled");
+            }
+        }
+    }
+}
+
 /// CR 701.23: only the graveyard is left to a player who can't search their library.
 #[test]
 fn library_and_or_graveyard_under_stranglehold_is_the_graveyard_alone() {

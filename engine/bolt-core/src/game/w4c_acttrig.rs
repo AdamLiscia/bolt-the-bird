@@ -148,9 +148,19 @@ pub struct W4cActtrigState {
     evolved: Vec<(ObjId, usize, u32)>,
     /// The turn each player last discarded a nonland card.
     discarded: [u32; MAX_SEATS],
-    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard. Once
-    /// `Effect::Explore` moves the card itself, drop this, or it would hide a real mill later in the
-    /// same resolution.
+    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard.
+    ///
+    /// Once lane bugs14 (4c1be118) is in, `Effect::Explore` moves the card itself, and this would hide
+    /// a real mill later in the same resolution. Then:
+    /// - Delete this field, `explored = true` in `w4cacttrig_explores`, the `mem::take` with its
+    ///   `return` in `w4cacttrig_milled`, and `w4cacttrig_resolving` with its call in `Game::resolve`,
+    ///   which only clears this.
+    /// - `Effect::Explore` in game.rs conflicts: take bugs14's side, and call `w4cacttrig_explores(p)`
+    ///   in `w4c_bugs14_explore` once `p` is known, before the top card moves.
+    /// - The cap above about a creature that left goes.
+    /// - Test `merfolk_cave_diver_and_nicanzil_see_your_creatures_explore`: every assertion stays, also
+    ///   that Glowing One sees no mill. Only its doc comment goes. Add an explore by a creature that
+    ///   left, and a mill after an explore in one resolution.
     explored: bool,
 }
 

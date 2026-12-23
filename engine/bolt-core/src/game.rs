@@ -21823,6 +21823,7 @@ impl Game {
         if self.w4cacttrig.on {
             self.w4cacttrig_resolving(); // nothing explored yet (game/w4c_acttrig.rs)
         }
+        self.w4b5_resolution_begins(); // game/w4c_bugs5.rs
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {
             self.resolving = Some(Resolving {

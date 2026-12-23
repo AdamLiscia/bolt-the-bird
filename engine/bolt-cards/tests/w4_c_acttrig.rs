@@ -1536,7 +1536,8 @@ fn explore(g: &mut Game, p: usize, top: &str, f: impl FnMut(&Game) -> Action) ->
 
 /// The only test here that answers Yes to an explore (the first one, "put it into your graveyard").
 /// `Effect::Explore` leaves that to a following `Effect::Mill`, which Path of Discovery's script has
-/// and most others lack, so this may change once the explore moves the card itself.
+/// and most others lack. Lane bugs14 has the explore move the card itself: then this comment goes and
+/// every assertion stays (see `explored` in game/w4c_acttrig.rs).
 #[test]
 fn merfolk_cave_diver_and_nicanzil_see_your_creatures_explore() {
     let mut g = multi(4);
