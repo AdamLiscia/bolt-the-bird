@@ -25,6 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs3;
+mod w4c_bugs72;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3470,6 +3471,9 @@ pub struct Game {
     w4bugs3_deathtouched: Vec<(ObjId, u32)>,
     /// The {B} of the spell being cast paid with 2 life each instead of mana (K'rrik).
     w4bugs3_life_now: u8,
+    /// How much less mana than its mana value paid for the {2/W}-type symbols of the spell being cast
+    /// (game/w4c_bugs72.rs).
+    w4bugs72_saved_now: u32,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
@@ -4040,6 +4044,7 @@ impl Game {
             w4bugs3_convoked_now: Vec::new(),
             w4bugs3_deathtouched: Vec::new(),
             w4bugs3_life_now: 0,
+            w4bugs72_saved_now: 0,
             w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
@@ -14163,6 +14168,7 @@ impl Game {
             let r = self.apply_restricted_mana(p, &mut after_chain, spell);
             self.spend_restricted_mana(&r);
         }
+        self.w4bugs72_pool_paid(cost, &after_chain); // {2/W} with one mana (game/w4c_bugs72.rs)
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
         }
@@ -14238,6 +14244,7 @@ impl Game {
                 for &f in &used {
                     self.become_tapped(f);
                 }
+                self.w4bugs72_paid(&bill, paid.len()); // game/w4c_bugs72.rs
                 // (Not the mana that paid for the Signets themselves: game/w4c_bugs3.rs)
                 let spent = self.w4bugs3_paid_mana_spent((p, spell), cost, (&used, bill), &all, &paid);
                 self.spent_mana_now.0.push(spent);
@@ -14367,6 +14374,7 @@ impl Game {
                 }
             }
         }
+        self.w4bugs72_paid(cost, paid.len()); // game/w4c_bugs72.rs
         // (A Devotee's own {1} isn't spent on the spell: game/w4c_bugs3.rs)
         let ids: Vec<Option<ObjId>> = paid
             .iter()
@@ -20340,6 +20348,7 @@ impl Game {
         self.paid_now.clear();
         self.w4bugs3_convoked_now.clear();
         self.w4bugs3_life_now = 0;
+        self.w4bugs72_saved_now = 0;
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.

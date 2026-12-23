@@ -437,7 +437,9 @@ impl Game {
             by_mana.colored[2] = by_mana.colored[2].saturating_sub(life);
             self.w4bugs3_convoked.push((card, by_mana, convoked));
         }
-        cost.mana_value().saturating_sub(n)
+        // (A {2/W} that one mana paid is one mana: game/w4c_bugs72.rs)
+        let saved = std::mem::take(&mut self.w4bugs72_saved_now);
+        cost.mana_value().saturating_sub(n + saved)
     }
 
     /// `spent_could_include` for a spell that was partly convoked: whether the mana spent on it could
