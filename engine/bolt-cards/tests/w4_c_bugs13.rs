@@ -388,3 +388,289 @@ fn ashroot_animist_come_back_is_another_creature() {
         assert_eq!((g.power(animist), g.power(bears), g.toughness(bears)), (4, 8, 8));
     }
 }
+
+/// Casts `name` at `at` with seat 0's trigger waiting on the stack, and resolves only that spell.
+fn in_response(g: &mut Game, name: &str, at: ObjId) {
+    let waiting = g.items.len();
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(at)));
+    while g.items.len() > waiting {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn ouroboroid_gives_its_last_known_power_once_it_has_left() {
+    for n in [2, 4] {
+        for (spell, back) in [("Murder", false), ("Cloudshift", true)] {
+            let mut g = multi(n);
+            let snake = put(&mut g, 0, "Ouroboroid"); // 1/3, 3/5 with two counters
+            g.objects[snake.0 as usize].counters = 2;
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            advance(&mut g, |g| {
+                g.items.len() == 1 && g.pending == Pending::Priority(0)
+            });
+            in_response(&mut g, spell, snake);
+            assert_eq!(
+                g.obj(bears).counters,
+                0,
+                "{spell}: the trigger is still on the stack"
+            );
+            settle(&mut g);
+            assert_eq!(g.obj(snake).zone == Zone::Battlefield, back);
+            assert_eq!(g.obj(bears).counters, 3, "{spell}");
+        }
+    }
+}
+
+#[test]
+fn eshki_deals_its_last_known_power_once_it_has_left() {
+    for n in [2, 4] {
+        for spell in ["Murder", "Cloudshift"] {
+            let mut g = multi(n);
+            let eshki = put(&mut g, 0, "Eshki, Temur's Roar"); // 2/2, 3/3 with a counter
+            g.objects[eshki.0 as usize].counters = 1;
+            let big = hand(&mut g, 0, "Gigantosaurus"); // power 10
+            act(&mut g, Action::Cast(big));
+            advance(&mut g, |g| {
+                g.items.len() == 2 && g.pending == Pending::Priority(0)
+            });
+            in_response(&mut g, spell, eshki);
+            assert_eq!(
+                life(&g),
+                vec![40; n],
+                "{spell}: the trigger is still on the stack"
+            );
+            settle(&mut g);
+            let mut want = vec![37; n];
+            want[0] = 40;
+            assert_eq!(life(&g), want, "{spell}");
+        }
+    }
+}
+
+#[test]
+fn helga_still_adds_mana_for_her_power() {
+    // Her mana ability doesn't use the stack, so she can't leave before it resolves.
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let helga = put(&mut g, 0, "Helga, Skittish Seer"); // 1/3
+        g.objects[helga.0 as usize].counters = 5;
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw"); // {4}{G}{G}
+        act(&mut g, Action::Activate(helga, 4)); // green
+        settle(&mut g);
+        assert!(g.legal_actions().contains(&Action::Cast(maw)), "{n} seats");
+    }
+}
+
+// ---- 3. Ashroot Animist with negative power (CR 107.1b) ----
+
+#[test]
+fn ashroot_animist_with_negative_power_gives_nothing() {
+    for n in [2, 4] {
+        for gone in [false, true] {
+            let mut g = multi(n);
+            let animist = put(&mut g, 0, "Ashroot Animist");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            attack(&mut g, animist);
+            advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+            act(&mut g, Action::Target(obj(bears)));
+            advance(&mut g, |g| g.pending == Pending::Priority(0));
+            if gone {
+                in_response(&mut g, "Last Gasp", animist);
+                in_response(&mut g, "Last Gasp", animist); // -2/-2 as it died
+                assert_eq!(g.obj(animist).zone, Zone::Graveyard);
+            } else {
+                in_response(&mut g, "Fresh Start", animist); // -5/-0
+                assert_eq!(g.power(animist), -1);
+            }
+            settle(&mut g);
+            assert_eq!((g.power(bears), g.toughness(bears)), (2, 2), "gone: {gone}");
+            assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+        }
+    }
+}
+
+// ---- 4. What happened before the first card that asks was in the game ----
+
+/// Seat 0 casts `name` from hand and it resolves.
+fn cast_now(g: &mut Game, name: &str) -> ObjId {
+    let c = hand(g, 0, name);
+    cast_with(g, c, first);
+    c
+}
+
+#[test]
+fn an_artifact_that_entered_before_sarah_lyons_was_seen_counts() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        assert!(!g.w3cf.on, "no card of that lane is in the game yet");
+        cast_now(&mut g, "Sol Ring");
+        put(&mut g, 0, "Sentinel Sarah Lyons");
+        assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
+        // This turn only, and only under your control.
+        let q = far(n);
+        turn_of(&mut g, 3 + q as u32, q);
+        assert_eq!(g.power(bears), 2);
+        let ring = hand(&mut g, q, "Sol Ring");
+        cast_with(&mut g, ring, first);
+        assert_eq!(g.power(bears), 2);
+    }
+}
+
+#[test]
+fn an_artifact_land_is_an_artifact_that_entered() {
+    for n in [2, 4] {
+        for late in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            if !late {
+                put(&mut g, 0, "Sentinel Sarah Lyons");
+            }
+            let plain = hand(&mut g, 0, "Plains");
+            act(&mut g, Action::PlayLand(plain));
+            assert_eq!(g.power(bears), 2, "a Plains isn't an artifact");
+            g.players[0].lands_played = 0;
+            let citadel = hand(&mut g, 0, "Darksteel Citadel");
+            act(&mut g, Action::PlayLand(citadel));
+            if late {
+                put(&mut g, 0, "Sentinel Sarah Lyons");
+            }
+            assert_eq!((g.power(bears), g.toughness(bears)), (4, 4), "late: {late}");
+        }
+    }
+}
+
+#[test]
+fn celebration_counts_what_entered_before_its_first_card_was_seen() {
+    for n in [2, 4] {
+        for (spells, toughness) in [(&["Sol Ring"][..], 1), (&["Sol Ring", "Grizzly Bears"][..], 3)] {
+            let mut g = multi(n);
+            for name in spells {
+                cast_now(&mut g, name);
+            }
+            // Lands don't count, artifact lands included.
+            let citadel = hand(&mut g, 0, "Darksteel Citadel");
+            act(&mut g, Action::PlayLand(citadel));
+            let mice = put(&mut g, 0, "Armory Mice"); // 3/1
+            assert_eq!(g.toughness(mice), toughness, "{spells:?}");
+        }
+    }
+}
+
+#[test]
+fn revolt_counts_what_left_before_its_first_card_was_seen() {
+    for n in [2, 4] {
+        for owner in [0, far(n)] {
+            let mut g = multi(n);
+            let bears = put(&mut g, owner, "Grizzly Bears");
+            let unsummon = hand(&mut g, 0, "Unsummon");
+            cast_with(&mut g, unsummon, pick(vec![obj(bears)]));
+            assert_eq!(g.obj(bears).zone, Zone::Hand);
+            let recruit = put(&mut g, 0, "Solemn Recruit");
+            advance(&mut g, |g| g.step == Step::End);
+            settle(&mut g);
+            assert_eq!(
+                g.obj(recruit).counters,
+                i32::from(owner == 0),
+                "under your control"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_twelfth_doctor_counts_spells_cast_before_he_was_seen() {
+    for n in [2, 4] {
+        for earlier in [false, true] {
+            let mut g = multi(n);
+            if earlier {
+                let c = graveyard(&mut g, 0, "Think Twice");
+                act(&mut g, Action::CastFlashback(c));
+                settle(&mut g);
+            }
+            cast_now(&mut g, "Shock"); // from hand: doesn't matter
+            let doctor = put(&mut g, 0, "The Twelfth Doctor");
+            let c = graveyard(&mut g, 0, "Think Twice");
+            act(&mut g, Action::CastFlashback(c));
+            run(&mut g, yes_or_first);
+            // He gets a counter for the copy, if the spell had demonstrate.
+            assert_eq!(g.obj(doctor).counters, i32::from(!earlier), "earlier: {earlier}");
+        }
+    }
+}
+
+/// A game with none of the cards that ask, played through every place that notes something. With
+/// `wipe`, the notes are cleared after each action. Returns all that's seen on the way.
+fn without_the_cards(n: usize, wipe: bool) -> Vec<String> {
+    let mut g = multi(n);
+    let bears = put(&mut g, 0, "Grizzly Bears"); // Shock's target
+    let others = put(&mut g, 0, "Grizzly Bears"); // then Unsummon's
+    let twice = graveyard(&mut g, 0, "Think Twice");
+    let cards = ["Darksteel Citadel", "Sol Ring", "Shock", "Unsummon"].map(|c| hand(&mut g, 0, c));
+    let todo = [
+        Action::PlayLand(cards[0]),
+        Action::Cast(cards[1]),
+        Action::CastFlashback(twice),
+        Action::Cast(cards[2]),
+        Action::Cast(cards[3]),
+    ];
+    let mut log = Vec::new();
+    let mut noted = false;
+    let mut step = |g: &mut Game, a: Action| {
+        let events = act(g, a);
+        noted |= g.w3cf.artifact_entered[0] == 3 && g.w3cf.left[0] == 3 && g.w3cf.cast_elsewhere[0] == 3;
+        if wipe {
+            g.w3cf.artifact_entered = Default::default();
+            g.w3cf.entered = Default::default();
+            g.w3cf.left = Default::default();
+            g.w3cf.cast_elsewhere = Default::default();
+        }
+        log.push(format!(
+            "{events:?} {:?} {:?} {:?}",
+            g.pending,
+            life(g),
+            g.legal_actions()
+        ));
+    };
+    for a in todo {
+        step(&mut g, a);
+        while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            let l = g.legal_actions();
+            let next = [
+                Action::Target(obj(bears)),
+                Action::Target(obj(others)),
+                Action::PassPriority,
+            ]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0]);
+            step(&mut g, next);
+        }
+    }
+    while g.turn < 3 + n as u32 {
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        step(&mut g, a);
+    }
+    assert!(!g.w3cf.on, "none of the cards that ask is in the game");
+    assert_eq!(noted, !wipe, "the notes are written all the same");
+    log
+}
+
+#[test]
+fn a_game_without_the_cards_plays_the_same_whatever_was_noted() {
+    for n in [2, 4] {
+        assert_eq!(
+            without_the_cards(n, false),
+            without_the_cards(n, true),
+            "{n} seats"
+        );
+    }
+}
