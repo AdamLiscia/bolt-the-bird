@@ -804,85 +804,163 @@ fn resurrection_orb_destroyed_with_its_creature_still_returns_it() {
 }
 
 #[test]
-fn the_sea_devils_make_salamanders_whose_hits_strike_a_creature() {
-    let mut g = multi(4);
-    let saga = hand(&mut g, 0, "The Sea Devils");
-    cast_with(&mut g, saga, first);
-    let made = tokens(&g, 0, "Alien Salamander");
-    assert_eq!(made.len(), 1);
-    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
-    assert_eq!(g.def_of(made[0]).colors, [false, false, false, false, true]);
-    assert!(g.keywords(made[0]).has(Keywords::ISLANDWALK));
-    let (theirs, others) = (put(&mut g, 2, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
-    turn_of(&mut g, 7, 0);
-    assert_eq!(tokens(&g, 0, "Alien Salamander").len(), 2);
-    // Chapter III; then only the damaged player's creatures are offered.
-    turn_of(&mut g, 11, 0);
-    settle(&mut g);
-    assert_eq!(g.obj(saga).zone, Zone::Graveyard, "sacrificed after III");
-    declare(&mut g, 2, &[made[0]]);
-    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
-    assert_eq!(object_targets(&g), [theirs]);
-    run(&mut g, pick(vec![obj(theirs)]));
-    assert!(!alive(&g, theirs) && alive(&g, others));
+fn resurrection_orb_finds_a_commander_only_in_the_graveyard() {
+    // Its owner may put a commander that died into the command zone (CR 903.9a); then it isn't the
+    // card the Orb would return any more (CR 400.7).
+    for n in [2, 4] {
+        for to_command_zone in [true, false] {
+            let mut g = multi(n);
+            let bello = g.commanders[0].expect("a commander");
+            let orb = put(&mut g, 0, "Resurrection Orb");
+            cast_with(&mut g, bello, first);
+            assert!(alive(&g, bello));
+            equip_to(&mut g, orb, bello);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            let mut asked = 0;
+            cast_with(&mut g, bolt, |g| match g.decision {
+                Some(Decision::CommanderToCommandZone { card }) => {
+                    assert_eq!(card, bello);
+                    asked += 1;
+                    if to_command_zone {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    }
+                }
+                _ => Action::Target(obj(bello)),
+            });
+            assert_eq!(asked, 1);
+            let (now, then) = if to_command_zone {
+                (Zone::Command, Zone::Command)
+            } else {
+                (Zone::Graveyard, Zone::Battlefield)
+            };
+            assert_eq!(g.obj(bello).zone, now);
+            advance(&mut g, |g| g.turn == 4);
+            assert_eq!(g.obj(bello).zone, then, "{n} seats");
+        }
+    }
 }
 
 #[test]
-fn vraska_destroys_what_hits_her_until_your_next_turn() {
-    let mut g = multi(4);
-    let vraska = put(&mut g, 0, "Vraska the Unseen");
-    g.objects[vraska.0 as usize].loyalty = 5;
-    let (one, two) = (put(&mut g, 2, "Grizzly Bears"), put(&mut g, 2, "Grizzly Bears"));
-    act(&mut g, Action::Loyalty(vraska, 0));
-    settle(&mut g);
-    assert_eq!(g.obj(vraska).loyalty, 6);
-    turn_of(&mut g, 5, 2);
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-    act(&mut g, Action::AttackPlaneswalker(one, vraska));
-    act(&mut g, Action::AttackPlayer(two, 0));
-    act(&mut g, Action::FinishAttacks);
-    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
-    assert_eq!(g.obj(vraska).loyalty, 4);
-    assert!(!alive(&g, one) && alive(&g, two), "only what hit Vraska");
-    turn_of(&mut g, 9, 2); // seat 0's turn 7 has begun since: it's over
-    declare_at(&mut g, two, vraska);
-    assert_eq!(g.obj(vraska).loyalty, 2);
-    assert!(alive(&g, two));
+fn the_sea_devils_make_salamanders_whose_hits_strike_a_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let saga = hand(&mut g, 0, "The Sea Devils");
+        cast_with(&mut g, saga, first);
+        let made = tokens(&g, 0, "Alien Salamander");
+        assert_eq!(made.len(), 1);
+        assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+        assert_eq!(g.def_of(made[0]).colors, [false, false, false, false, true]);
+        assert!(g.keywords(made[0]).has(Keywords::ISLANDWALK));
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        // Yours, and at four seats another opponent's: never offered.
+        let mut others = vec![put(&mut g, 0, "Grizzly Bears")];
+        if n > 2 {
+            others.push(put(&mut g, 1, "Grizzly Bears"));
+        }
+        turn_of(&mut g, 3 + n as u32, 0);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Alien Salamander").len(), 2);
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        settle(&mut g);
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard, "sacrificed after III");
+        declare(&mut g, q, &[made[0]]);
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        assert_eq!(object_targets(&g), [theirs], "{n} seats");
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert!(!alive(&g, theirs));
+        assert!(others.iter().all(|&x| alive(&g, x)));
+    }
 }
 
-fn declare_at(g: &mut Game, a: ObjId, w: ObjId) {
+/// Attacks with `a` at planeswalker `w` and with `at_player` at seat 0, on to the second main phase.
+fn attack_walker(g: &mut Game, a: ObjId, w: ObjId, at_player: Option<ObjId>) {
     advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
     act(g, Action::AttackPlaneswalker(a, w));
+    if let Some(b) = at_player {
+        let at = if g.multi_combat {
+            Action::AttackPlayer(b, 0)
+        } else {
+            Action::Attack(b)
+        };
+        act(g, at);
+    }
     act(g, Action::FinishAttacks);
     advance(g, |g| g.step == Step::Main2 && g.items.is_empty());
 }
 
 #[test]
+fn vraska_destroys_what_hits_her_until_your_next_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let vraska = put(&mut g, 0, "Vraska the Unseen");
+        g.objects[vraska.0 as usize].loyalty = 5;
+        let (one, two) = (put(&mut g, q, "Grizzly Bears"), put(&mut g, q, "Grizzly Bears"));
+        act(&mut g, Action::Loyalty(vraska, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(vraska).loyalty, 6);
+        turn_of(&mut g, 3 + q as u32, q);
+        attack_walker(&mut g, one, vraska, Some(two));
+        assert_eq!(g.obj(vraska).loyalty, 4);
+        assert!(!alive(&g, one) && alive(&g, two), "only what hit Vraska");
+        turn_of(&mut g, (3 + q + n) as u32, q); // your next turn has begun since: it's over
+        attack_walker(&mut g, two, vraska, None);
+        assert_eq!(g.obj(vraska).loyalty, 2);
+        assert!(alive(&g, two), "{n} seats");
+    }
+}
+
+#[test]
 fn vraska_destroys_a_nonland_permanent() {
-    let mut g = game2();
-    let vraska = put(&mut g, 0, "Vraska the Unseen");
-    g.objects[vraska.0 as usize].loyalty = 5;
-    let bears = put(&mut g, 1, "Grizzly Bears");
-    act(&mut g, Action::Loyalty(vraska, 1));
-    assert_eq!(object_targets(&g).len(), 2, "she and the Bears, no lands");
-    run(&mut g, pick(vec![obj(bears)]));
-    assert!(!alive(&g, bears));
-    assert_eq!(g.obj(vraska).loyalty, 2);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let vraska = put(&mut g, 0, "Vraska the Unseen");
+        g.objects[vraska.0 as usize].loyalty = 5;
+        let bears: Vec<ObjId> = (1..n).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+        let hit = bears[n / 2 - 1];
+        act(&mut g, Action::Loyalty(vraska, 1));
+        assert_eq!(
+            object_targets(&g).len(),
+            n,
+            "she and each opponent's Bears, no lands"
+        );
+        run(&mut g, pick(vec![obj(hit)]));
+        for x in bears {
+            assert_eq!(alive(&g, x), x != hit, "{n} seats");
+        }
+        assert_eq!(g.obj(vraska).loyalty, 2);
+    }
 }
 
 #[test]
 fn vraskas_assassin_makes_only_the_player_it_hits_lose() {
-    let mut g = multi(4);
-    let vraska = put(&mut g, 0, "Vraska the Unseen");
-    g.objects[vraska.0 as usize].loyalty = 7;
-    act(&mut g, Action::Loyalty(vraska, 2));
-    settle(&mut g);
-    let made = tokens(&g, 0, "Assassin");
-    assert_eq!(made.len(), 3);
-    assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
-    assert_eq!(g.def_of(made[0]).colors, [false, false, true, false, false]);
-    turn_of(&mut g, 7, 0);
-    fight(&mut g, 2, &[made[0]], &[], first);
-    assert!(g.has_left(2) && !g.is_over(), "seat 2 lost and the game goes on");
-    assert!((0..4).all(|q| q == 2 || !g.has_left(q)));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let vraska = put(&mut g, 0, "Vraska the Unseen");
+        g.objects[vraska.0 as usize].loyalty = 7;
+        act(&mut g, Action::Loyalty(vraska, 2));
+        settle(&mut g);
+        let made = tokens(&g, 0, "Assassin");
+        assert_eq!(made.len(), 3);
+        assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
+        assert_eq!(g.def_of(made[0]).colors, [false, false, true, false, false]);
+        turn_of(&mut g, 3 + n as u32, 0);
+        declare(&mut g, q, &[made[0]]);
+        advance(&mut g, |g| {
+            g.is_over() || (g.step == Step::Main2 && g.items.is_empty())
+        });
+        if n == 2 {
+            assert_eq!(g.result, Some(bolt_core::Outcome::Winner(0)));
+        } else {
+            assert!(
+                g.has_left(q) && !g.is_over(),
+                "that seat lost and the game goes on"
+            );
+            assert!((0..n).all(|p| p == q || !g.has_left(p)));
+        }
+    }
 }
