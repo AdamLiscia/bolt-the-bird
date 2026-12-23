@@ -643,3 +643,264 @@ fn primal_surge_goes_on_after_an_aura_and_stops_at_one_that_cant_enter() {
         }
     }
 }
+
+// ---- step 2: "until this leaves the battlefield" and "at the beginning of the next end step" ----
+
+/// Plays on to turn `turn`, answering returning Auras' questions by `plan`; returns them.
+fn play_to(g: &mut Game, turn: u32, plan: &Plan) -> Vec<Asked> {
+    let mut asked = Vec::new();
+    let mut guard = 0;
+    while g.turn < turn {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?} {:?}", g.pending, g.decision);
+        let question = matches!(g.decision, Some(Decision::AuraEntersAttachedTo { .. }));
+        if question || !g.items.is_empty() || !g.triggered.is_empty() {
+            asked.extend(resolve(g, plan));
+        } else {
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(g),
+            };
+            act(g, a);
+        }
+    }
+    asked
+}
+
+/// CR 610.3: the Aura comes back as the enchantment leaves, before anyone gets priority; its owner
+/// chooses what it enchants (CR 303.4f), or it stays in exile (CR 303.4g).
+#[test]
+fn an_aura_exiled_until_something_leaves_comes_back_attached() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        for name in ["Banishing Light", "Conclave Tribunal", "Cast Out"] {
+            for hosts in [true, false] {
+                let mut g = multi(n);
+                let theirs = put(&mut g, foe, "Grizzly Bears");
+                let stride = enchant(&mut g, foe, "Wingspan Stride", theirs);
+                let light = hand(&mut g, 0, name);
+                let mut plan = Plan {
+                    targets: vec![stride],
+                    ..Plan::default()
+                };
+                assert_eq!(cast(&mut g, light, &plan), []);
+                assert_eq!(g.obj(stride).zone, Zone::Exile, "{name}");
+                if !hosts {
+                    let murder = hand(&mut g, 0, "Murder");
+                    plan.targets = vec![theirs];
+                    cast(&mut g, murder, &plan);
+                }
+                let disenchant = hand(&mut g, 0, "Disenchant");
+                act(&mut g, Action::Cast(disenchant));
+                act(&mut g, Action::Target(obj(light)));
+                let mut guard = 0;
+                while g.obj(light).zone == Zone::Battlefield {
+                    guard += 1;
+                    assert!(guard < 20);
+                    act(&mut g, Action::PassPriority);
+                }
+                if hosts {
+                    assert_eq!(g.pending, Pending::Decide(foe), "{name}: nobody can respond");
+                    assert_eq!(g.legal_actions(), [Action::Pick(theirs)]);
+                    act(&mut g, Action::Pick(theirs));
+                    assert!(attached(&g, stride, theirs), "{name}");
+                    assert_eq!(g.obj(stride).controller, foe);
+                } else {
+                    assert_eq!(g.obj(stride).zone, Zone::Exile, "nothing to enchant");
+                }
+                assert_eq!(g.pending, Pending::Priority(0), "{name}");
+            }
+        }
+    }
+}
+
+/// Sheltered by Ghosts leaves as a state-based action, outside any resolution.
+#[test]
+fn an_aura_comes_back_when_its_exiler_leaves_as_a_state_based_action() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, foe, "Grizzly Bears");
+        let stride = enchant(&mut g, foe, "Wingspan Stride", theirs);
+        let ghosts = hand(&mut g, 0, "Sheltered by Ghosts");
+        act(&mut g, Action::Cast(ghosts));
+        act(&mut g, Action::Target(obj(mine)));
+        let mut plan = Plan {
+            targets: vec![stride],
+            host: vec![Action::Pick(theirs)],
+            ..Plan::default()
+        };
+        assert_eq!(resolve(&mut g, &plan), []);
+        assert_eq!(g.obj(stride).zone, Zone::Exile);
+        let murder = hand(&mut g, 0, "Murder");
+        plan.targets = vec![mine];
+        let asked = cast(&mut g, murder, &plan);
+        assert_eq!(g.obj(ghosts).zone, Zone::Graveyard);
+        assert_eq!(asked, [(foe, stride, vec![Action::Pick(theirs)])]);
+        assert!(attached(&g, stride, theirs));
+        assert_eq!(g.pending, Pending::Priority(0), "the active player goes on");
+    }
+}
+
+/// Abdel Adrian's cards come back together, so the Auras can't enchant the creature among them.
+#[test]
+fn auras_cant_enchant_what_comes_back_with_them() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let theirs = put(&mut g, foe, "Grizzly Bears");
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let auras = [
+            enchant(&mut g, 0, "Wingspan Stride", mine),
+            enchant(&mut g, 0, "Pacifism", theirs),
+        ];
+        let abdel = hand(&mut g, 0, "Abdel Adrian, Gorion's Ward");
+        let mut plan = Plan {
+            prefer: [mine, auras[0], auras[1]].map(Action::Pick).to_vec(),
+            host: vec![Action::Pick(theirs)],
+            ..Plan::default()
+        };
+        assert_eq!(cast(&mut g, abdel, &plan), []);
+        for c in [mine, auras[0], auras[1]] {
+            assert_eq!(g.obj(c).zone, Zone::Exile);
+        }
+        let murder = hand(&mut g, 0, "Murder");
+        plan.targets = vec![abdel];
+        let asked = cast(&mut g, murder, &plan);
+        assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+        assert_eq!(asked.len(), 2);
+        for (p, aura, options) in asked {
+            assert_eq!(p, 0);
+            assert!(auras.contains(&aura));
+            assert!(!options.contains(&Action::Pick(mine)), "it returns with them");
+            assert!(attached(&g, aura, theirs));
+        }
+    }
+}
+
+/// Grasp of Fate exiled an Aura of each opponent; `Disenchant` on it at player `active`'s turn.
+fn grasp(active: usize) -> (Game, Vec<ObjId>, Vec<ObjId>) {
+    let mut g = multi(4);
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let auras: Vec<ObjId> = (1..4)
+        .map(|p| enchant(&mut g, p, "Wingspan Stride", bears[p]))
+        .collect();
+    let fate = hand(&mut g, 0, "Grasp of Fate");
+    let plan = Plan {
+        targets: auras.clone(),
+        ..Plan::default()
+    };
+    assert_eq!(cast(&mut g, fate, &plan), []);
+    assert!(auras.iter().all(|&a| g.obj(a).zone == Zone::Exile));
+    let turn = 3 + active as u32;
+    advance(&mut g, |g| {
+        g.turn == turn && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(g.active, active);
+    let disenchant = hand(&mut g, 0, "Disenchant");
+    act(&mut g, Action::Cast(disenchant));
+    act(&mut g, Action::Target(obj(fate)));
+    (g, bears, auras)
+}
+
+/// CR 101.4: several players' Auras return at once: they choose in turn order.
+#[test]
+fn players_choose_for_their_returning_auras_in_turn_order() {
+    for (active, order) in [(0, [1, 2, 3]), (2, [2, 3, 1])] {
+        let (mut g, bears, auras) = grasp(active);
+        let plan = Plan {
+            host: vec![Action::Pick(bears[0])],
+            ..Plan::default()
+        };
+        let asked = resolve(&mut g, &plan);
+        let who: Vec<usize> = asked.iter().map(|a| a.0).collect();
+        assert_eq!(who, order, "player {active}'s turn");
+        for (p, aura, options) in asked {
+            assert_eq!(aura, auras[p - 1]);
+            assert_eq!(options.len(), 4, "the four creatures");
+            assert!(attached(&g, aura, bears[0]));
+            assert_eq!(g.obj(aura).controller, p);
+        }
+        assert_eq!(g.power(bears[0]), 5);
+    }
+}
+
+/// The first player asked leaves the game instead of answering: the others still choose.
+#[test]
+fn the_other_auras_return_when_a_player_leaves_during_the_choices() {
+    let (mut g, bears, auras) = grasp(0);
+    let mut guard = 0;
+    while g.pending != Pending::Decide(1) {
+        guard += 1;
+        assert!(guard < 20);
+        act(&mut g, Action::PassPriority);
+    }
+    g.concede(1);
+    let plan = Plan {
+        host: vec![Action::Pick(bears[0])],
+        ..Plan::default()
+    };
+    let who: Vec<usize> = resolve(&mut g, &plan).iter().map(|a| a.0).collect();
+    assert_eq!(who, [2, 3]);
+    assert_ne!(g.obj(auras[0]).zone, Zone::Battlefield);
+    assert!(attached(&g, auras[1], bears[0]) && attached(&g, auras[2], bears[0]));
+}
+
+/// "At the beginning of the next end step", under its owner's control.
+#[test]
+fn an_aura_comes_back_attached_at_the_next_end_step() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        for owner in [0, foe] {
+            let mut g = multi(n);
+            let bears = put(&mut g, foe, "Grizzly Bears");
+            let stride = enchant(&mut g, owner, "Wingspan Stride", bears);
+            let wisp = hand(&mut g, 0, "Flickerwisp");
+            let plan = Plan {
+                targets: vec![stride],
+                host: vec![Action::Pick(wisp)],
+                ..Plan::default()
+            };
+            assert_eq!(cast(&mut g, wisp, &plan), []);
+            assert_eq!(g.obj(stride).zone, Zone::Exile);
+            let asked = play_to(&mut g, 4, &plan);
+            assert_eq!(asked.len(), 1, "{n} seats");
+            assert_eq!((asked[0].0, asked[0].1), (owner, stride));
+            assert!(asked[0].2.contains(&Action::Pick(bears)));
+            assert!(attached(&g, stride, wisp));
+            assert_eq!(g.obj(stride).controller, owner);
+        }
+    }
+}
+
+/// Two permanents one spell exiled come back together (Temporal Tribulation).
+#[test]
+fn an_aura_cant_enchant_the_creature_flickered_with_it() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        for others in [true, false] {
+            let mut g = multi(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let theirs = others.then(|| put(&mut g, foe, "Grizzly Bears"));
+            let stride = enchant(&mut g, 0, "Wingspan Stride", mine);
+            let spell = hand(&mut g, 0, "Temporal Tribulation");
+            let plan = Plan {
+                targets: vec![mine, stride],
+                host: theirs.into_iter().map(Action::Pick).collect(),
+                ..Plan::default()
+            };
+            assert_eq!(cast(&mut g, spell, &plan), []);
+            assert_eq!(g.obj(mine).zone, Zone::Exile);
+            let asked = play_to(&mut g, 4, &plan);
+            assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+            match theirs {
+                Some(theirs) => {
+                    assert_eq!(asked, [(0, stride, vec![Action::Pick(theirs)])]);
+                    assert!(attached(&g, stride, theirs));
+                }
+                None => {
+                    assert_eq!(asked, []);
+                    assert_eq!(g.obj(stride).zone, Zone::Exile, "nothing to enchant");
+                }
+            }
+        }
+    }
+}
