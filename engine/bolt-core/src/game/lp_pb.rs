@@ -598,9 +598,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
                     .collect();
-                for x in tapped {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(tapped, true);
             }
             LpPbEffect::GrowRevealTopLandTappedElseDraw => {
                 if let Some(&top) = self.players[p].library.last() {
@@ -1243,9 +1241,7 @@ impl Game {
                             }
                         })
                         .collect();
-                    for x in doomed {
-                        self.destroy(x);
-                    }
+                    self.w4bugs18_destroy_all(doomed, true);
                 }
                 LpPbWhy::GrowTalentSacrifice => match a {
                     Action::Pick(c) => {

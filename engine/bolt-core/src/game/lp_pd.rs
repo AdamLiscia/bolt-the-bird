@@ -506,15 +506,11 @@ impl Game {
                             }
                         })
                         .collect();
-                    for y in std::iter::once(x).chain(others) {
-                        if self.obj(y).zone != Zone::Battlefield {
-                            continue;
-                        }
-                        if exile {
-                            self.move_to(y, Zone::Exile);
-                        } else {
-                            self.destroy(y);
-                        }
+                    let all = std::iter::once(x).chain(others).collect();
+                    if exile {
+                        self.w4bugs18_exile_all(all);
+                    } else {
+                        self.w4bugs18_destroy_all(all, true);
                     }
                 }
             }

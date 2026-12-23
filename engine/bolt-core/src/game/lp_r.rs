@@ -45,9 +45,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.power(c) <= n)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             LpREffect::MinusCounterEachNonblack => {
                 let ids: Vec<ObjId> = self

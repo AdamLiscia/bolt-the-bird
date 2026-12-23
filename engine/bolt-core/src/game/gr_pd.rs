@@ -1834,9 +1834,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && Some(x) != keep)
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPbWhy::GrPdEachSacrifice => {
                 if let (Action::Pick(x), Some(g)) = (a, self.grpd.ask.as_mut()) {

@@ -215,9 +215,7 @@ impl Game {
                         .permanents(q)
                         .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() == x)
                         .collect();
-                    for c in all {
-                        self.destroy(c);
-                    }
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
         }

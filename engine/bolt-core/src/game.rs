@@ -30421,9 +30421,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.power(c) >= n)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::PumpOthersAndGrant {
                 power,
@@ -30520,9 +30518,7 @@ impl Game {
                         .copied()
                         .filter(|&c| self.types_of(c).creature)
                         .collect();
-                    for c in all {
-                        self.destroy(c);
-                    }
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
             Effect::UntapAllNonland => {
@@ -30921,13 +30917,7 @@ impl Game {
                         t.artifact || t.enchantment
                     })
                     .collect();
-                let mut n = 0;
-                for x in all {
-                    self.destroy(x);
-                    if self.obj(x).zone != Zone::Battlefield {
-                        n += 1;
-                    }
-                }
+                let n = self.w4bugs18_destroy_all(all, true).len() as i32;
                 self.add_counters(src, n);
             }
             Effect::DrawIfPowerThreeElseTwoCounters(n) => {
@@ -31946,9 +31936,7 @@ impl Game {
                                 && mv <= creature_mv.1 as u32)
                     })
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             Effect::YouGainHexproofEot => self.player_hexproof_turn[item.controller] = self.turn,
             Effect::SearchCreatureBySacrificedMv { plus, exact } => {
@@ -32531,9 +32519,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DefendingPlayerExilesTop(n) => {
                 let d = self.damaged_player(item); // the attacker's defending player
@@ -33258,10 +33244,8 @@ impl Game {
                         .copied()
                         .filter(|&x| x != id && self.def_of(x).name == name)
                         .collect();
-                    self.destroy(id);
-                    for x in others {
-                        self.destroy(x);
-                    }
+                    let all = std::iter::once(id).chain(others).collect();
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
             Effect::DrawX => {
@@ -33412,9 +33396,7 @@ impl Game {
                     .opponents_permanents(item.controller)
                     .filter(|&c| !self.types_of(c).land)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyCreaturesAndEnchantmentsDraw => {
                 let all: Vec<ObjId> = self
@@ -33423,13 +33405,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature || self.types_of(c).enchantment)
                     .collect();
-                let mut destroyed = 0;
-                for c in all {
-                    self.destroy(c);
-                    if self.obj(c).zone != Zone::Battlefield {
-                        destroyed += 1;
-                    }
-                }
+                let destroyed = self.w4bugs18_destroy_all(all, true).len();
                 for _ in 0..destroyed {
                     self.draw(item.controller);
                 }
@@ -33441,9 +33417,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyAllCreaturesNoRegen => {
                 let all: Vec<ObjId> = self
@@ -33452,9 +33426,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                for c in all {
-                    self.destroy_no_regen(c);
-                }
+                self.w4bugs18_destroy_all(all, false);
             }
             Effect::DamageEqualSourcePower(n) => {
                 let power = if self.obj(src).zone == Zone::Battlefield {
@@ -33861,13 +33833,7 @@ impl Game {
                         t.artifact || t.enchantment
                     })
                     .collect();
-                let mut destroyed = 0;
-                for x in all {
-                    self.destroy(x);
-                    if self.obj(x).zone != Zone::Battlefield {
-                        destroyed += 1;
-                    }
-                }
+                let destroyed = self.w4bugs18_destroy_all(all, true).len() as i32;
                 if destroyed > 0 {
                     self.gain_life(item.controller, n * destroyed);
                 }
@@ -35192,13 +35158,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                let mut n = 0;
-                for c in all {
-                    self.destroy_no_regen(c); // "They can't be regenerated."
-                    if self.obj(c).zone != Zone::Battlefield {
-                        n += 1;
-                    }
-                }
+                let n = self.w4bugs18_destroy_all(all, false).len(); // "They can't be regenerated."
                 for _ in 0..n {
                     self.draw(item.controller);
                 }
@@ -35258,11 +35218,11 @@ impl Game {
                 }
             }
             Effect::DestroyOpponentsArtifacts => {
-                for a in self.opponents_permanents(item.controller).collect::<Vec<_>>() {
-                    if self.types_of(a).artifact {
-                        self.destroy(a);
-                    }
-                }
+                let all: Vec<ObjId> = self
+                    .opponents_permanents(item.controller)
+                    .filter(|&a| self.types_of(a).artifact)
+                    .collect();
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::PumpMinusXMinusX(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -36222,9 +36182,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).artifact)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyAllLands => {
                 let all: Vec<ObjId> = self
@@ -36233,9 +36191,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).land)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::TargetDrawsXLosesX(slot) => {
                 for p in self.players_for(item, legal, Who::TargetPlayer(slot)) {
@@ -36641,10 +36597,13 @@ impl Game {
                     .filter(|&x| self.types_of(x).artifact)
                     .collect();
                 let mut gains = [0i32; MAX_SEATS];
-                for x in all {
-                    let (p, mv) = (self.obj(x).controller, self.def_of(x).cost.mana_value() as i32);
-                    self.destroy_no_regen(x);
-                    if self.obj(x).zone != Zone::Battlefield {
+                let values: Vec<(ObjId, PlayerId, i32)> = all
+                    .iter()
+                    .map(|&x| (x, self.obj(x).controller, self.def_of(x).cost.mana_value() as i32))
+                    .collect();
+                let gone = self.w4bugs18_destroy_all(all, false);
+                for (x, p, mv) in values {
+                    if gone.contains(&x) {
                         gains[p] += mv;
                     }
                 }
@@ -38347,9 +38306,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.types_of(c).artifact)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::CountersOnOtherYourSubtype(sub) => {
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
@@ -39006,9 +38963,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::ExileAllNonlandNonlegendary => {
                 for x in self.battlefield.clone() {

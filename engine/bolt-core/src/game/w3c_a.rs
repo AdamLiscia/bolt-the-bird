@@ -1179,13 +1179,9 @@ impl Game {
             W3cAEffect::Destroy(on) => {
                 let hit = self.w3ca_on(on, &at);
                 let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, &at)).collect();
+                let gone = self.w4bugs18_destroy_all(hit, true);
                 for m in notes {
-                    let zcc = self.obj(m.id).zcc;
-                    if self.obj(m.id).zone != Zone::Battlefield {
-                        continue; // an earlier one took it along
-                    }
-                    self.destroy(m.id);
-                    if self.obj(m.id).zcc != zcc {
+                    if gone.contains(&m.id) {
                         self.w3ca.moved.push(m);
                     }
                 }

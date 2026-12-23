@@ -35,9 +35,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_counter(c))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             S15Effect::CreateTokensPerAttackingCreature { def } => {
                 let n = self.combat.as_ref().map_or(0, |c| c.attackers.len());

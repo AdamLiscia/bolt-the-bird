@@ -986,14 +986,9 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        let mut n = 0;
-        for c in all {
-            let nontoken = !self.is_token(c);
-            self.destroy(c);
-            if nontoken && self.obj(c).zone != Zone::Battlefield {
-                n += 1;
-            }
-        }
+        let nontokens: Vec<ObjId> = all.iter().copied().filter(|&c| !self.is_token(c)).collect();
+        let gone = self.w4bugs18_destroy_all(all, true);
+        let n = nontokens.iter().filter(|c| gone.contains(c)).count();
         for _ in 0..n {
             self.create_token(p, def);
             for t in self.last_created.clone() {
@@ -1103,9 +1098,7 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).planeswalker)
             .collect();
-        for c in all {
-            self.destroy(c);
-        }
+        self.w4bugs18_destroy_all(all, true);
     }
 
     /// Final Act: each opponent of `p` (the one opponent) loses all counters: poison and energy,
@@ -1312,9 +1305,7 @@ impl Game {
             .copied()
             .filter(|&c| c != src && !self.types_of(c).land && !self.is_token(c))
             .collect();
-        for c in all {
-            self.destroy(c);
-        }
+        self.w4bugs18_destroy_all(all, true);
     }
 
     /// Arthur, Marigold Knight: `c` onto the battlefield tapped and attacking, back to its owner's
