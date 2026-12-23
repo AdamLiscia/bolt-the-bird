@@ -8281,13 +8281,13 @@ impl Game {
         );
         let one_or_more = self.w4cb6_hearers(id, p, |w, q, _| {
             q == p
-                && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.iter().any(|s| s == sub))
+                && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.iter().any(|s| *s == sub))
         });
         for (x, n, q) in one_or_more {
             self.batch_trigger(x, n, q);
         }
         self.w4cb6_fire(id, p, |w, q, _| {
-            q == p && matches!(w, When::YouSacrificeSubtype(sub) if batch_subs.iter().any(|s| s == sub))
+            q == p && matches!(w, When::YouSacrificeSubtype(sub) if batch_subs.iter().any(|s| *s == sub))
         });
         for any in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(any) {
