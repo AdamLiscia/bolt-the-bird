@@ -264,6 +264,7 @@ impl Game {
         }
         let Action::Pick(x) = a else {
             self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
+            self.w4bugs.granted.retain(|e| e.0 != source); // and a granted cost (game/w4c_bugs.rs)
             self.give_priority(p); // not paid: nothing happened
             return;
         };

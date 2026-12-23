@@ -888,6 +888,20 @@ impl Game {
             || (d.kicker.is_some() && !d.lp_pc.fuse)
             || d.buyback_sacrifice.is_some()
             || self.offspring_cost(p, c).is_some()
+            || d.mana_ext.multikicker.is_some() // replicate and squad too
+            || d.zones.conspire
+            || !self.w4bugs_given_casualty(p, c).is_empty()
+    }
+
+    /// The creatures `p` could sacrifice for the casualty Silverquill gives the nonmodal spell `c`.
+    fn w4bugs_given_casualty(&self, p: PlayerId, c: ObjId) -> Vec<ObjId> {
+        let d = self.def_of(c);
+        let pitch = d.gr_pc.pitch_blue > 0 || d.gr_pc.pitch_mv_is_x;
+        if !self.grpc.on || !d.modes.is_empty() || pitch || d.zones.conspire {
+            return Vec::new();
+        }
+        let ways = self.grpc7_casualty_modes(p, c);
+        ways.into_iter().filter_map(|(_, m)| m.extra).collect()
     }
 
     /// The ways to pay for `c`'s additional costs, cast as `base` otherwise: those it has when it's
@@ -910,9 +924,14 @@ impl Game {
             if d.extra_cost.is_none() || (blights && !last) {
                 v.push(base);
             }
-            for (a, way) in self.cast_modes_base(p, c, false) {
+            let ways = self.cast_modes_base(p, c, false);
+            for (a, way) in self.s16_with_conspire(p, c, ways) {
                 let costs = match a {
-                    Action::Cast(_) | Action::CastWith(..) => d.extra_cost.is_some() && way.mode == base.mode,
+                    Action::Cast(_) => d.extra_cost.is_some() && way.mode == base.mode,
+                    Action::CastWith(..) => {
+                        let named = d.extra_cost.is_some() || d.zones.conspire;
+                        named && !way.alt && way.mode == base.mode
+                    }
                     Action::CastKicked(_) => !d.lp_pc.fuse,
                     Action::CastAlternative(_) => d.gr_pc.life_or_generic.is_some(),
                     _ => false,
@@ -927,24 +946,16 @@ impl Game {
                 }
             }
         }
+        for x in self.w4bugs_given_casualty(p, c) {
+            let extra = Some(x);
+            v.push(CastMode { extra, ..base });
+        }
         v.retain(|&m| self.mode_can_target(p, c, m) && self.mode_affordable(p, c, m));
         v
     }
 
     /// Casts `c` as `base`, once `p` has chosen how to pay its additional costs, if there's a choice.
     pub(super) fn w4bugs_cast_with_extras(&mut self, p: PlayerId, c: ObjId, base: CastMode) {
-        let d = self.def_of(c);
-        if d.mana_ext.pay_x_life || d.gr_pc.x_is_discard_count {
-            // "Pay X life", at most what they have (CR 119.4); "discard X cards".
-            let others = self.players[p].hand.iter().filter(|&&x| x != c).count();
-            let max = if d.mana_ext.pay_x_life {
-                self.players[p].life.clamp(0, 30) as u8
-            } else {
-                others.min(12) as u8
-            };
-            let (card, mode) = (c, base);
-            return self.ask(p, Decision::ChooseCastX { card, mode, max });
-        }
         self.w4bugs.paying = Some((c, base));
         match self.w4bugs_extra_kinds(p)[..] {
             [kind] => self.w4bugs_extra_chosen(p, kind),
@@ -995,7 +1006,7 @@ impl Game {
         }
         if let [way] = ways[..] {
             self.w4bugs.paying = None;
-            return self.cast(p, c, way);
+            return self.w4bugs_extra_settled(p, c, way);
         }
         let cards = ways.iter().filter_map(|w| w.extra).collect();
         let to_hand = false;
@@ -1009,7 +1020,7 @@ impl Game {
         };
         let ways = self.w4bugs_extra_ways(p, c, base);
         if let Some(&way) = ways.iter().find(|w| w.extra == Some(x)) {
-            self.cast(p, c, way);
+            self.w4bugs_extra_settled(p, c, way);
         }
     }
 
@@ -1063,5 +1074,45 @@ impl Game {
             rest: vec![id],
             ..w3c_f::W3cFPick::new(kind, src, p)
         });
+    }
+
+    /// How `c` is cast is chosen but for a number or more objects: asks for those, then casts it.
+    fn w4bugs_extra_settled(&mut self, p: PlayerId, c: ObjId, way: CastMode) {
+        let d = self.def_of(c);
+        if let Some(x) = way.extra {
+            if d.zones.sacrifice_any_number_for_copies {
+                return self.lpw_sacrifice_more(p, c, vec![x]); // Plumb the Forbidden (game/lp_w.rs)
+            }
+            if d.zones.conspire {
+                let d = Decision::PayWithObjects {
+                    source: c,
+                    cost: s16::ObjectsCost::Conspire,
+                    chosen: vec![x],
+                    need: 2,
+                };
+                return self.ask(p, d); // the second creature (game/s16.rs)
+            }
+        }
+        let (card, mode) = (c, way);
+        if self.asks_kick_count(c) {
+            // Comet Storm: its {X} is 0 (CR 107.3b), but it can be kicked.
+            self.kick_counts.retain(|e| e.0 != c);
+            let max = self.max_kicks(p, c, way);
+            if max > 0 {
+                return self.ask(p, Decision::ChooseKickCount { card, mode, max });
+            }
+        }
+        let d = self.def_of(c);
+        let max = if d.mana_ext.pay_x_life {
+            self.players[p].life.clamp(0, 30) as u8 // "pay X life" (CR 119.4)
+        } else if d.gr_pc.x_is_discard_count {
+            let others = self.players[p].hand.iter().filter(|&&x| x != c).count();
+            others.min(12) as u8 // "discard X cards"
+        } else if d.mana_ext.multikicker.is_some() && d.cost.x == 0 {
+            self.max_kicks(p, c, way) // multikicker, replicate, squad: how many times
+        } else {
+            return self.cast(p, c, way);
+        };
+        self.ask(p, Decision::ChooseCastX { card, mode, max });
     }
 }
