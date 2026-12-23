@@ -330,7 +330,7 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(b, 1, Ability::new(vec![], vec![wolf]));
                 // Without a creature to sacrifice the search is skipped.
                 let feed = Effect::LaneLpPa(LpPaEffect::SacrificeCreatureIfYouDo);
-                loyalty(b, -1, Ability::new(vec![], vec![feed, search(SearchFor::Creature, SearchTo::Hand)]));
+                loyalty(b, -1, Ability::new(vec![], vec![feed, search(SearchFor::CreatureMvAtLeast(0), SearchTo::Hand)]));
                 let yours = On::Each(W::You, What::CREATURE);
                 let trample = Count::Grant(yours, Keywords::TRAMPLE).effect();
                 let grow = CountDo::Pump { on: yours, power: 1, toughness: 1 };
