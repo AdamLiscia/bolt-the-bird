@@ -2453,6 +2453,8 @@ pub enum Effect {
     /// a token, create a token that's a copy of this creature" (the token keeps the trigger,
     /// CR 707.9b).
     UpkeepTokenCopyOfSource,
+    /// Lane bugs2: what a `StackKind::W4Bugs2Time` trigger does (game/w4c_bugs2.rs).
+    W4Bugs2TimeTrigger,
     /// Each player who controls an artifact or enchantment creates a token of definition `def`
     /// (Fade from History: a 2/2 green Bear), active player first.
     EachPlayerWithArtifactOrEnchantmentCreatesToken {
