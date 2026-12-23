@@ -1,0 +1,24 @@
+# Push 4 core, lane bugs97 (core-w4-bugs97). Names only.
+# 1. Paying energy for a card with morph casts it face up (CR 118.9a).
+Nissa, Worldsoul Speaker	bugs97: only when it pays for a card with morph
+# 2 and 3. Cast face down: costs and limits look at the 2/2, and from any zone it could be cast from (CR 702.37).
+Akroma, Angel of Fury	bugs97: morph, its costs and from where
+Aphetto Alchemist	bugs97: morph, its costs and from where
+Broodhatch Nantuko	bugs97: morph, its costs and from where
+Exalted Angel	bugs97: morph, its costs and from where
+Grim Haruspex	bugs97: morph, its costs and from where
+Hunted Bonebrute	bugs97: morph, its costs and from where
+Icefeather Aven	bugs97: morph, its costs and from where
+Imperial Hellkite	bugs97: morph, its costs and from where
+Krosan Cloudscraper	bugs97: morph, its costs and from where
+Krosan Colossus	bugs97: morph, its costs and from where
+Master of Pearls	bugs97: morph, its costs and from where
+Nantuko Vigilante	bugs97: morph, its costs and from where
+Nervous Gardener	bugs97: morph, its costs and from where
+Rattleclaw Mystic	bugs97: morph, its costs and from where
+Riptide Survivor	bugs97: morph, its costs and from where
+Root Elemental	bugs97: morph, its costs and from where
+Sagu Mauler	bugs97: morph, its costs and from where
+Skinthinner	bugs97: morph, its costs and from where
+Willbender	bugs97: morph, its costs and from where
+Zoetic Cavern	bugs97: morph, its costs and from where
