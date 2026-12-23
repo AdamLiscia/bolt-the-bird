@@ -373,7 +373,7 @@ fn every_lane_gaps4_card_is_supported() {
 // Known limit: proliferate (CR 701.34a) doesn't see doom counters, nor does anything else that counts
 // or moves counters. They are kept in the lane's state, as Oblivion Stone's fate counters are. Lane
 // bugs2's `Object::kind_counters` (4c6be501) don't fit: that's one number for the kind of counter the
-// permanent's own card uses (a doom counter on a storage land would become a storage counter), and
+// permanent's own card uses (a doom counter on an artifact with charge counters would be a charge counter), and
 // merging that lane conflicts in five files. Doom needs a kind of its own in `Game::counter_kinds_on`.
 
 #[test]
