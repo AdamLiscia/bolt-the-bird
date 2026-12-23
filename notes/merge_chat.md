@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:12. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:13. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -167,6 +167,8 @@ Tests that show a wrong merge: a_creature_that_left_deals_its_last_power_for_its
 
 All points from au) to ba) come from reading a trial merge; that merge is not compiled yet.
 
+**attack2 (398c2ce4) with core-w4-svc 601753a5:** svc gives `Effect::Piles`, `Decision::SplitPiles` and `Decision::ChoosePile` a field `face_down`. attack2 was built without it, so every place where it builds or matches one of the three needs the field: `face_down: false` for Jace, whose cards are revealed. In bolt-py lib.rs there is a conflict: take svc's side for the two pile questions, keep attack2's `cards` for `ChooseOpponent`, and check that `rest` is still shown to whoever splits.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -265,9 +267,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | counters | 45732156 | not compiled |
 | become | 5f383ea4 | not compiled |
 | becomes2 | b990a9f2 | not compiled |
-| singles | df4e7052 | not compiled |
+| singles | df4e7052 | not compiled; reviewed, no faults |
 | singles2 | 8f969d0b | not compiled |
-| types2 | 164e1384 | not compiled |
+| types2 | 164e1384 | HOLD: review faults are being fixed |
 | gypick | 785ad3a9 | HOLD: review faults are being fixed |
 | gyback | 01b73bfc | not compiled |
 | table | 640d6f95 | not compiled |
@@ -308,7 +310,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | dblcount | da195c3f | not compiled |
 | lastpower | 80e313a8 | HOLD: only together with lastknown, see handoff/push3/merge_lastpower.txt |
 | last7 | 9ed0a202 | not compiled |
-| rest2 | 20a7f076 | HOLD: contains scope2, which gets fixes |
+| rest2 | f9f20207 | not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
