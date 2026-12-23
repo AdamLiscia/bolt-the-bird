@@ -9,6 +9,11 @@ Edits to engine files that were there:
 - game/w3c_e.rs: W3cEN::LandNamesYouControl and its match arm (Uhura).
 - game/w4c_trek.rs: default field artifact_creatures_tap_for_artifacts and w4c_trek_artifact_mana (Reactor).
 - game.rs, end of payment_sources: hook behind w4ctrek.on (only a game with a card of lane trek looks).
+- game.rs, pay_mana_for_inner, both ways to pay (with Signets and without): behind w4ctrek.on, w4c_trek_reactor_pays says
+  which creatures pay with the Reactor's {C}; those only tap (w4c_trek_reactor_tapped). Without a Reactor the list is
+  empty and everything is paid as before.
+- game/w3c_e.rs: the count of land names is w4c_trek_land_names now (same result), shared with Commander Spock.
+- game/lp_a.rs, Heirloom Blade: an assimilated creature that died shares only the types it last had.
 - tests/w4_c_trek.rs: no_other_card_turns_the_hooks_on also skips this lane's list.
 
 Fixes to lane gaps1's code (game/w4c_gaps1.rs), each a test in tests/w4_c_trek4.rs:
@@ -20,6 +25,7 @@ Fixes to lane gaps1's code (game/w4c_gaps1.rs), each a test in tests/w4_c_trek4.
   assimilated each answers as before.
 - Commander Spock says w4fc_allow, so a half or back face within his lands is offered; w4c_gaps1_filter measures a back
   face and a split card's left half by their own cost.
+- Commander Spock counts lands with w4c_trek_land_names: a face-down land has no name (CR 708.2a).
 - Neyali says w4fc_allow(FreeLimit::ANY) in both places that make her card playable.
 
 Labels: none new. Chekov asks lane replace's Draw question (Mode 0 draw, 1 land, 2 nonland).
@@ -27,7 +33,10 @@ Labels: none new. Chekov asks lane replace's Draw question (Mode 0 draw, 1 land,
 Limits:
 - Chekov with Abundance: the rest always goes to the bottom in the order you choose.
 - Reactor's mana is used automatically, as other restricted mana here; it isn't a manual mana move.
-- An artifact creature whose own mana ability has a cost or sacrifice pays that also when used for {C}.
+- A creature whose own mana ability costs life, a sacrifice or the like uses the Reactor's {C} whenever that pays, and
+  only taps for it. Nyxbloom Ancient, Kinnan, Forsaken Monument and Leyline of Abundance add to it. Not covered: with
+  one of those, a creature that also has a mana ability of its own offers its own mana only when the engine asks whether
+  a cost can be paid (so a {C} symbol in a cost may not be payable where it should be).
 - One that lost its abilities has no mana ability, even if the Reactor came later.
 - Maskwood Nexus always gives an assimilated creature every type, also when the Nexus was there first (CR 613.7 would
   leave only Borg then).

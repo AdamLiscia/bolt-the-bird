@@ -468,18 +468,20 @@ fn chekov_without_a_card_of_that_kind_draws_nothing() {
 /// The rest really is in a random order: over many seeds both orders come up.
 #[test]
 fn chekovs_rest_is_in_a_random_order() {
-    let mut orders = std::collections::HashSet::new();
-    for seed in 0..40 {
-        let mut g = game_n(2);
-        g.determinize(0, seed); // reseeds the game's random numbers; what follows is put on top after
-        put(&mut g, 0, "Pavel Chekov, First Posting");
-        top(&mut g, 0, "Forest");
-        let lions = top(&mut g, 0, "Savannah Lions");
-        top(&mut g, 0, "Grizzly Bears");
-        two_draws(&mut g, [1, 0]);
-        orders.insert(g.players[0].library[0] == lions);
+    for seats in [2, 4] {
+        let mut orders = std::collections::HashSet::new();
+        for seed in 0..40 {
+            let mut g = game_n(seats);
+            g.determinize(0, seed); // reseeds the game's random numbers; what follows is put on top after
+            put(&mut g, 0, "Pavel Chekov, First Posting");
+            top(&mut g, 0, "Forest");
+            let lions = top(&mut g, 0, "Savannah Lions");
+            top(&mut g, 0, "Grizzly Bears");
+            two_draws(&mut g, [1, 0]);
+            orders.insert(g.players[0].library[0] == lions);
+        }
+        assert_eq!(orders.len(), 2, "{seats} seats");
     }
-    assert_eq!(orders.len(), 2);
 }
 
 /// In the draw step too, and only for its controller.
@@ -647,6 +649,94 @@ fn uhura_finds_nothing_to_cast() {
     }
 }
 
+/// Either half of a split card is an instant or sorcery spell; a modal card with a creature and an
+/// artifact face is neither.
+#[test]
+fn uhura_casts_either_half_of_a_split_card() {
+    for seats in [2, 4] {
+        for half in [false, true] {
+            let mut g = game_n(seats);
+            let q = seats - 1;
+            let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+            let split = top(&mut g, q, "Fire // Ice");
+            let birgi = top(&mut g, q, BIRGI);
+            strange_new_worlds(&mut g, uhura, q);
+            assert_eq!(
+                casts(&g),
+                [Action::Cast(split), Action::CastOmen(split)],
+                "{seats} seats"
+            );
+            let spell = if half {
+                Action::CastOmen(split)
+            } else {
+                Action::Cast(split)
+            };
+            act(&mut g, spell);
+            settle(&mut g);
+            assert!(g.players[q].graveyard.contains(&split), "its owner's graveyard");
+            assert_eq!(zone(&g, birgi), Zone::Library, "{seats} seats");
+            assert!(g.exile.is_empty());
+        }
+    }
+}
+
+/// No land, so X is 0: no card is exiled, and nothing is asked.
+#[test]
+fn uhura_without_lands_looks_at_nothing() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 0);
+        for _ in 0..2 {
+            put(&mut g, 0, "Sol Ring"); // {4}
+        }
+        let q = seats - 1;
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+        let murder = top(&mut g, q, "Murder");
+        let size = g.players[q].library.len();
+        strange_new_worlds(&mut g, uhura, q);
+        assert!(o(&g, uhura).tapped, "{seats} seats");
+        assert!(matches!(g.pending, Pending::Priority(_)));
+        assert_eq!(g.players[q].library.last(), Some(&murder));
+        assert_eq!(g.players[q].library.len(), size);
+        assert!(g.exile.is_empty());
+    }
+}
+
+/// A land put onto the battlefield face down (Yedora's Forest) has no name (CR 708.2a): it adds
+/// nothing to the count, for Uhura or for Commander Spock.
+#[test]
+fn a_face_down_land_has_no_name_to_count() {
+    for seats in [2, 4] {
+        let mut g = multi(seats); // five names
+        let q = seats - 1;
+        put(&mut g, 0, "Yedora, Grave Gardener");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, "Murder", bear, yes_or_first);
+        assert!(
+            o(&g, bear).face_down && g.types_of(bear).land,
+            "{seats} seats: a Forest now"
+        );
+        untap_basics(&mut g);
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+        let sixth = top(&mut g, q, "Divination");
+        for _ in 0..5 {
+            top(&mut g, q, "Grizzly Bears");
+        }
+        let mut h = g.clone();
+        strange_new_worlds(&mut g, uhura, q);
+        assert!(matches!(g.pending, Pending::Priority(_)), "{seats} seats");
+        assert_eq!(g.players[q].library.last(), Some(&sixth));
+        // Spock: a card of mana value 5 may be cast, one of 6 may not.
+        let s = put(&mut h, 0, "Commander Spock");
+        for (card, may) in [("Serra Angel", true), ("Shivan Dragon", false)] {
+            let mut g = h.clone();
+            let c = top(&mut g, 0, card);
+            attack(&mut g, &[(s, q)], first);
+            let offered = g.pending == Pending::FreeCast(0) && casts(&g).contains(&Action::Cast(c));
+            assert_eq!(offered, may, "{seats} seats: {card}");
+        }
+    }
+}
+
 // ---- Ambulatory Reactor ----
 
 const REACTOR: &str = "Ambulatory Reactor";
@@ -769,6 +859,163 @@ fn reactor_leaves_a_mana_creatures_own_ability() {
     }
 }
 
+/// Its {C} costs {T} and nothing else, also from a creature whose own mana ability costs life: "a player
+/// with only 1 life can't pay a cost of 2 life" (CR 118.3) is about that ability only.
+#[test]
+fn reactors_mana_doesnt_cost_the_creatures_life() {
+    const SCULPTOR: &str = "Etherium Sculptor"; // {1}{U}
+    for name in ["Myr Convert", SCULPTOR] {
+        supported(name);
+    }
+    for seats in [2, 4] {
+        for n in [1, 3, 20] {
+            let mut g = game_with(seats, 0);
+            g.players[0].life = n;
+            let convert = put(&mut g, 0, "Myr Convert"); // {T}, Pay 2 life: one mana of any color
+            let reactor = put(&mut g, 0, REACTOR);
+            let signet = hand(&mut g, 0, "Arcane Signet"); // {2}
+            let sculptor = hand(&mut g, 0, SCULPTOR);
+            let at = format!("{seats} seats, {n} life");
+            // {2}: both only tap.
+            let mut free = g.clone();
+            act(&mut free, Action::Cast(signet));
+            settle(&mut free);
+            assert_eq!(zone(&free, signet), Zone::Battlefield, "{at}");
+            assert_eq!(untapped(&free, &[convert, reactor]), 0, "{at}");
+            assert_eq!((free.players[0].life, free.players[0].lost), (n, false), "{at}");
+            // {U} has to come from its own ability.
+            assert_eq!(can(&g, Action::Cast(sculptor)), n > 1, "{at}");
+            if n > 1 {
+                act(&mut g, Action::Cast(sculptor));
+                settle(&mut g);
+                assert_eq!(untapped(&g, &[convert, reactor]), 0, "{at}");
+                assert_eq!(g.players[0].life, n - 2, "{at}");
+            }
+        }
+        // With a Signet's help too: {1} from the creature, then {W}{U} for {1}{U}.
+        let mut g = game_with(seats, 0);
+        g.players[0].life = 1;
+        let convert = put(&mut g, 0, "Myr Convert");
+        let reactor = put(&mut g, 0, REACTOR);
+        g.objects[reactor.0 as usize].tapped = true;
+        let azorius = put(&mut g, 0, "Azorius Signet");
+        let sculptor = hand(&mut g, 0, SCULPTOR);
+        act(&mut g, Action::Cast(sculptor));
+        settle(&mut g);
+        assert_eq!(zone(&g, sculptor), Zone::Battlefield, "{seats} seats");
+        assert_eq!(untapped(&g, &[convert, azorius]), 0);
+        assert_eq!(g.players[0].life, 1, "{seats} seats");
+    }
+}
+
+/// Nor the creature itself: a Treasure that's an artifact creature taps for {C} and stays.
+#[test]
+fn reactors_mana_doesnt_sacrifice_a_treasure_creature() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 1);
+        cast(&mut g, "Strike It Rich", first);
+        let treasure = tokens(&g, 0, "Treasure")[0];
+        g.objects[treasure.0 as usize].since_turn = 0;
+        let brain = put(&mut g, 0, "Living Brain, Mechanical Marvel");
+        let brute = put(&mut g, 0, "Gingerbrute"); // {1}: an ability without {T}
+        let reactor = put(&mut g, 0, REACTOR);
+        let mut guard = 0;
+        while !(g.types_of(treasure).creature && g.pending == Pending::Priority(0)) {
+            guard += 1;
+            assert!(guard < 100, "stuck at {:?} {:?}", g.pending, g.step);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![obj(treasure)])(&g),
+            };
+            act(&mut g, a);
+        }
+        tap_lands(&mut g, 0);
+        for x in [brain, brute, reactor] {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let mut own = g.clone();
+        assert!(can(&g, Action::Activate(brute, 0)), "{seats} seats");
+        act(&mut g, Action::Activate(brute, 0));
+        settle(&mut g);
+        assert_eq!(zone(&g, treasure), Zone::Battlefield, "{seats} seats");
+        assert!(o(&g, treasure).tapped);
+        // For {R} it's still its own ability.
+        act(&mut own, Action::Cast(bolt));
+        run(&mut own, pick(vec![Target::Player(1)]));
+        assert_eq!(own.players[1].life, 37, "{seats} seats");
+        assert!(tokens(&own, 0, "Treasure").is_empty(), "sacrificed");
+    }
+}
+
+/// A creature that lost its abilities has neither mana ability.
+#[test]
+fn reactor_gives_nothing_to_a_creature_without_abilities() {
+    for seats in [2, 4] {
+        for lost in [false, true] {
+            let mut g = game_with(seats, 0);
+            let convert = put(&mut g, 0, "Myr Convert");
+            let reactor = put(&mut g, 0, REACTOR);
+            g.objects[reactor.0 as usize].tapped = true;
+            let ring = hand(&mut g, 0, "Sol Ring"); // {1}
+            if lost {
+                let zcc = o(&g, convert).zcc;
+                let change = bolt_core::game::TypeChange {
+                    zcc,
+                    turn: u32::MAX,
+                    lose_abilities: true,
+                    ..Default::default()
+                };
+                g.objects[convert.0 as usize].type_changes.push(change);
+            }
+            assert_eq!(can(&g, Action::Cast(ring)), !lost, "{seats} seats");
+        }
+    }
+}
+
+/// What adds mana as a permanent or a creature is tapped for mana adds to the Reactor's {C} too, with
+/// one tap.
+#[test]
+fn reactors_mana_is_multiplied_like_any_other() {
+    // The card, and what one tap makes for artifacts with it.
+    let adders = [
+        ("Nyxbloom Ancient", 3),       // three times as much
+        ("Leyline of Abundance", 2),   // an additional {G}
+        ("Kinnan, Bonder Prodigy", 2), // one more of a type it produced
+        ("Forsaken Monument", 2),      // an additional {C}
+        ("Grizzly Bears", 1),
+    ];
+    for seats in [2, 4] {
+        for (name, makes) in adders {
+            supported(name);
+            for mana_creature in [false, true] {
+                let mut g = game_with(seats, 0);
+                g.players[0].life = 1;
+                let reactor = put(&mut g, 0, REACTOR);
+                let convert = put(&mut g, 0, "Myr Convert"); // can't pay its own 2 life
+                let (one, other) = if mana_creature {
+                    (convert, reactor)
+                } else {
+                    (reactor, convert)
+                };
+                g.objects[other.0 as usize].tapped = true;
+                put(&mut g, 0, name);
+                let at = format!("{seats} seats: {name}, {mana_creature}");
+                let cards = ["Sol Ring", "Arcane Signet", "Pilgrim's Eye", "Solemn Simulacrum"];
+                let cards = cards.map(|c| hand(&mut g, 0, c)); // {1}, {2}, {3}, {4}
+                let castable = cards.iter().filter(|&&c| can(&g, Action::Cast(c))).count();
+                assert_eq!(castable, makes, "{at}");
+                act(&mut g, Action::Cast(cards[makes - 1]));
+                settle(&mut g);
+                assert_eq!(zone(&g, cards[makes - 1]), Zone::Battlefield, "{at}");
+                assert!(o(&g, one).tapped, "{at}");
+                let gained = if name == "Forsaken Monument" { 2 } else { 0 }; // a colorless spell
+                assert_eq!(g.players[0].life, 1 + gained, "{at}");
+            }
+        }
+    }
+}
+
 // ---- a changeling assimilated (CR 613.3, 702.73a; game/w4c_gaps1.rs) ----
 
 /// Player 0 assimilates the last opponent's `name` with Gift of Perfection.
@@ -847,6 +1094,46 @@ fn an_assimilated_changeling_dies_as_a_borg() {
                 let after: Vec<i32> = (0..seats).map(|p| before[p] - i32::from(p > 0) * loss).collect();
                 assert_eq!(life(&g), after, "{seats} seats: a Zombie or not");
             }
+        }
+    }
+}
+
+/// Heirloom Blade: "a creature card that shares a creature type with it", as it last existed. An
+/// assimilated Elf or changeling is a Borg only; a changeling that isn't assimilated shares any type.
+#[test]
+fn heirloom_blade_looks_for_a_borg_after_an_assimilated_creature() {
+    const BORG: &str = "Assembly Specialist";
+    for name in ["Heirloom Blade", BORG] {
+        supported(name);
+    }
+    for seats in [2, 4] {
+        for (name, borg) in [
+            ("Llanowar Elves", true),
+            ("Changeling Outcast", true),
+            ("Llanowar Elves", false),
+            ("Changeling Outcast", false),
+        ] {
+            let mut g = multi(seats);
+            let c = if borg {
+                assimilate(&mut g, name)
+            } else {
+                put(&mut g, 0, name)
+            };
+            let blade = put(&mut g, 0, "Heirloom Blade");
+            attach(&mut g, blade, c);
+            let specialist = top(&mut g, 0, BORG);
+            let elf = top(&mut g, 0, "Elvish Archdruid"); // on top
+            zap(&mut g, "Murder", c, yes_or_first);
+            let (found, left) = if borg {
+                (specialist, elf)
+            } else {
+                (elf, specialist)
+            };
+            assert_eq!(
+                (zone(&g, found), zone(&g, left)),
+                (Zone::Hand, Zone::Library),
+                "{seats} seats: {name}, {borg}"
+            );
         }
     }
 }
@@ -1033,5 +1320,26 @@ fn neyalis_card_may_be_cast_as_its_back_face_or_half() {
                 assert_eq!(zone(&g, card), Zone::Exile, "on an adventure");
             }
         }
+    }
+}
+
+/// A modal card whose back is a land may be played as that land, too.
+#[test]
+fn neyalis_card_may_be_played_as_its_land() {
+    const BALA_GED: &str = "Bala Ged Recovery // Bala Ged Sanctuary"; // {2}{G} sorcery, a land
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        put(&mut g, 0, "Neyali, Suns' Vanguard");
+        cast(&mut g, "Dragon Fodder", first);
+        let goblin = tokens(&g, 0, "Goblin")[0];
+        g.objects[goblin.0 as usize].since_turn = 0;
+        let card = top(&mut g, 0, BALA_GED);
+        combat(&mut g, &[(goblin, seats - 1)], first);
+        assert_eq!(zone(&g, card), Zone::Exile, "{seats} seats");
+        assert!(can(&g, Action::PlayLand(card)), "{seats} seats");
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert_eq!(zone(&g, card), Zone::Battlefield);
+        assert!(g.types_of(card).land, "{seats} seats");
     }
 }

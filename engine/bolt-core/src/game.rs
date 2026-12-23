@@ -14358,7 +14358,13 @@ impl Game {
         if !self.can_pay_direct(p, cost, exclude, spell)
             && self.devotee_fix(p, cost, exclude, spell).is_none()
         {
-            if let Some((used, bill, all)) = self.paid_mana_plan(p, cost, exclude, spell) {
+            if let Some((used, bill, mut all)) = self.paid_mana_plan(p, cost, exclude, spell) {
+                // Ambulatory Reactor (game/w4c_trek.rs)
+                let only_tap = if self.w4ctrek.on {
+                    self.w4c_trek_reactor_pays(p, exclude, spell, &bill, &mut all)
+                } else {
+                    Vec::new()
+                };
                 let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
                 let mut paid = mana::pay(&bill, &plain).expect("planned");
                 paid.sort_unstable_by(|a, b| b.cmp(a));
@@ -14384,6 +14390,10 @@ impl Game {
                     if i < pool_len {
                         self.players[p].pool.remove(i);
                     } else if let (Some(id), _) = all[i] {
+                        if only_tap.contains(&id) {
+                            self.w4c_trek_reactor_tapped(p, id, spell); // Ambulatory Reactor
+                            continue;
+                        }
                         if self.types_of(id).snow {
                             self.snow_paid += 1;
                         }
@@ -14429,8 +14439,14 @@ impl Game {
             }
         }
         let cost = &fixed;
-        let sources = self.payment_sources(p, exclude, spell);
+        let mut sources = self.payment_sources(p, exclude, spell);
         let pool = self.players[p].pool.clone();
+        // Ambulatory Reactor (game/w4c_trek.rs)
+        let only_tap = if self.w4ctrek.on {
+            self.w4c_trek_reactor_pays_from(p, exclude, spell, cost, &pool, &mut sources)
+        } else {
+            Vec::new()
+        };
         let all: Vec<ManaSource> = pool.iter().copied().chain(sources.iter().map(|s| s.1)).collect();
         let paid = if self.smart_pay {
             let keep = self.keep_weights(p, &all, spell);
@@ -14525,6 +14541,10 @@ impl Game {
                 continue;
             }
             let id = sources[i - pool.len()].0;
+            if only_tap.contains(&id) {
+                self.w4c_trek_reactor_tapped(p, id, spell); // Ambulatory Reactor
+                continue;
+            }
             if self.types_of(id).snow {
                 self.snow_paid += 1; // {S}: mana from a snow source (CR 107.4h)
             }

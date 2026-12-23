@@ -92,7 +92,17 @@ impl Game {
                     return;
                 };
                 let dead = self.def_of(died);
-                let (types, changeling) = (dead.subtypes.clone(), dead.changeling);
+                let (mut types, mut changeling) = (dead.subtypes.clone(), dead.changeling);
+                if self.w4c_gaps1_was_borg(died, "Borg").is_some() {
+                    // Assimilated: as it last existed (CR 603.10a; game/w4c_gaps1.rs).
+                    types = self
+                        .obj(died)
+                        .last_subtypes
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect();
+                    changeling = false;
+                }
                 let mut revealed = Vec::new();
                 let mut found = None;
                 while let Some(&c) = self.players[p].library.last() {
