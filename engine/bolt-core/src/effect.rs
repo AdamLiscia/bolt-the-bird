@@ -4168,6 +4168,8 @@ pub enum Effect {
     LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
+    /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
+    LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4988,6 +4990,9 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
+    /// (`P5Static`, game/w4c_p5.rs).
+    W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
     /// Push 4 core lane phases: other creatures you control of this color (WUBRG index; Murkfiend
@@ -6626,6 +6631,9 @@ pub enum When {
     /// "Whenever a land card is put into your graveyard from anywhere", once for each
     /// (game/w4c_dietrig.rs).
     W4cDrLandCardToYourGraveyard,
+    /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
+    /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
+    W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

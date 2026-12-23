@@ -176,6 +176,8 @@ pub mod oa;
 pub mod w4c_p1;
 // Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
 pub mod w4c_dietrig;
+// Push 4 lane P5: statics and effects for groups of permanents (game/w4c_p5.rs).
+pub mod w4c_p5;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3656,6 +3658,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     pub w4dr: w4c_dietrig::W4cDrState,
+    /// Push 4 lane P5: group statics (game/w4c_p5.rs).
+    pub w4c_p5: w4c_p5::W4cP5State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4185,6 +4189,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4dr: w4c_dietrig::W4cDrState::default(),
+            w4c_p5: w4c_p5::W4cP5State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4399,6 +4404,7 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4ca_note(def); // game/w4c_actcost.rs
+        self.w4c_p5_note_def(def); // game/w4c_p5.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -5557,6 +5563,7 @@ impl Game {
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
+                            Scope::W4cP5(g) => self.w4c_p5_applies(&g, src, id), // game/w4c_p5.rs
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -6033,6 +6040,9 @@ impl Game {
         }
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
+        }
+        if self.w4c_p5.guards && self.w4c_p5_protected(id, source) {
+            return true; // Feline Sovereign: protection from Dogs (game/w4c_p5.rs)
         }
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
@@ -17941,6 +17951,7 @@ impl Game {
                 && self
                     .permanents(self.obj(blocker).controller)
                     .any(|x| self.types_of(x).land && self.has_subtype(x, "Island")))
+            || (self.w4c_p5.walks && self.w4c_p5_landwalk(attacker, blocker)) // Goblin King (game/w4c_p5.rs)
             || (self.lppa_nonbasic_landwalk(attacker)
                 && self.permanents(self.obj(blocker).controller).any(|x| {
                     let t = self.types_of(x);
@@ -21875,6 +21886,9 @@ impl Game {
                         },
                         ..Game::casting(id, controller)
                     });
+                }
+                if self.w4c_p5.on {
+                    self.w4c_p5_ward(id, item.source); // Flowering of the White Tree (game/w4c_p5.rs)
                 }
                 if let Some(cost) = self.def_of(id).ward {
                     self.triggered.push(StackItem {
@@ -39710,8 +39724,9 @@ impl Game {
                 }
                 self.draw(p);
             }
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cP5(e) => self.w4c_p5_effect(item, legal, e), // game/w4c_p5.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),    // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),    // game/w3c_g.rs
         }
     }
 
@@ -40227,6 +40242,9 @@ impl Game {
 
     /// CR 701.8: destroy moves a permanent to its owner's graveyard, unless it is indestructible.
     fn destroy(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if self.keywords(id).has(Keywords::INDESTRUCTIBLE) {
             return;
         }
@@ -40276,6 +40294,9 @@ impl Game {
 
     /// "Destroy ... It can't be regenerated."
     fn destroy_no_regen(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
@@ -42113,6 +42134,9 @@ impl Game {
                     t.about = q; // "that player" (Angel of Destiny)
                 }
             }
+        }
+        if self.w4c_p5.hits {
+            self.w4c_p5_group_hits(events_before); // Feline Sovereign (game/w4c_p5.rs)
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
