@@ -7,3 +7,4 @@ Tarrian's Journal // The Tomb of Aclazotz	finality counter: exiles noncreatures 
 Emperor of Bones	finality counter: exiles noncreatures too
 Hundred-Battle Veteran	finality counter: exiles noncreatures too, and isn't put on again after a countered cast
 Storied Veteran	finality counter: exiles noncreatures too, and isn't put on again after a countered cast
+# TO DO AT MERGE: Mirko, Obsessive Theorist (lane acttrig) also gives finality counters. He isn't live yet. If acttrig is merged before singles, add him here as an entry: his returned cards are then exiled as noncreatures too.
