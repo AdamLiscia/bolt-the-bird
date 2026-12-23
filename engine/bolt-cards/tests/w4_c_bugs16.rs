@@ -1114,3 +1114,151 @@ fn spelunking_untaps_a_land_put_onto_the_battlefield_tapped() {
         assert!(!found_land_is_tapped(&mut g, "Nature's Lore", c), "{n} seats");
     }
 }
+
+/// Whether the game is asking which of "enters tapped" and "enter untapped" comes last.
+fn asks_untapped(g: &Game) -> bool {
+    format!("{:?}", g.decision).contains("W4Bugs16EntersUntapped")
+}
+
+/// Resolves everything, picking from `want` in order and answering that question with `untapped`.
+/// Gives how often it was asked.
+fn settle_lands(g: &mut Game, want: &[ObjId], untapped: bool) -> usize {
+    let mut asked = 0;
+    run(g, |g| {
+        let l = g.legal_actions();
+        if asks_untapped(g) {
+            asked += 1;
+            assert_eq!(g.pending, Pending::Decide(0), "the land's controller");
+            assert_eq!(l, vec![Action::Yes, Action::No]);
+            return if untapped { Action::Yes } else { Action::No };
+        }
+        want.iter()
+            .map(|&c| Action::Pick(c))
+            .find(|a| l.contains(a))
+            .unwrap_or_else(|| no_or_first(g))
+    });
+    asked
+}
+
+/// A land that would enter tapped by a replacement effect, under "lands you control enter
+/// untapped": its controller orders the two effects (CR 616.1), so they choose.
+#[test]
+fn spelunking_lets_the_player_choose_for_a_land_that_enters_tapped() {
+    for n in [2, 4] {
+        for untapped in [true, false] {
+            for (spell, land) in [
+                ("", "Ketria Triome"),
+                ("", "Breeding Pool"),
+                ("Nature's Lore", "Ketria Triome"),
+                ("Nature's Lore", "Breeding Pool"),
+                ("Farseek", "Ketria Triome"),
+            ] {
+                let mut g = multi(n);
+                put(&mut g, 0, "Spelunking");
+                let c = if spell.is_empty() {
+                    let c = hand(&mut g, 0, land);
+                    act(&mut g, Action::PlayLand(c));
+                    c
+                } else {
+                    let c = library(&mut g, 0, land);
+                    let s = hand(&mut g, 0, spell);
+                    act(&mut g, Action::Cast(s));
+                    c
+                };
+                let asked = settle_lands(&mut g, &[c], untapped);
+                let what = format!("{n} seats: {spell} {land}, {untapped}");
+                assert_eq!(g.obj(c).zone, Zone::Battlefield, "{what}");
+                assert_eq!(asked, 1, "{what}");
+                assert_eq!(g.obj(c).tapped, !untapped, "{what}");
+                assert_eq!(life(&g)[0], 40, "{what}");
+            }
+        }
+    }
+}
+
+/// The same when the other effect is an opponent's (Archon of Emeria), and for Vesuva.
+#[test]
+fn spelunking_lets_the_player_choose_whatever_taps_the_land() {
+    for n in [2, 4] {
+        for untapped in [true, false] {
+            let mut g = multi(n);
+            supported("Archon of Emeria");
+            put(&mut g, 0, "Spelunking");
+            put(&mut g, n - 1, "Archon of Emeria");
+            let c = hand(&mut g, 0, "Command Tower");
+            act(&mut g, Action::PlayLand(c));
+            assert_eq!(settle_lands(&mut g, &[], untapped), 1, "{n} seats");
+            assert_eq!(g.obj(c).tapped, !untapped, "{n} seats");
+
+            let mut g = multi(n);
+            put(&mut g, 0, "Spelunking");
+            let plains = named(&g, 0, "Plains")[0];
+            let c = hand(&mut g, 0, "Vesuva");
+            act(&mut g, Action::PlayLand(c));
+            assert_eq!(settle_lands(&mut g, &[plains], untapped), 1, "{n} seats");
+            assert_eq!(g.def_of(c).name, "Plains", "{n} seats");
+            assert_eq!(g.obj(c).tapped, !untapped, "{n} seats");
+        }
+    }
+}
+
+/// A land an effect puts onto the battlefield tapped, with nothing of its own: that's no
+/// replacement effect, so there's nothing to order. It enters untapped, and nothing is asked.
+#[test]
+fn spelunking_asks_nothing_for_a_land_an_effect_puts_there_tapped() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Spelunking");
+        let c = library(&mut g, 0, "Island");
+        let s = hand(&mut g, 0, "Farseek");
+        act(&mut g, Action::Cast(s));
+        assert_eq!(settle_lands(&mut g, &[c], false), 0, "{n} seats");
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        assert!(!g.obj(c).tapped, "{n} seats");
+    }
+}
+
+/// "Lands you control enter untapped" says nothing about a land that enters at the same time (CR
+/// 614.12), whichever the game moves first.
+#[test]
+fn spelunking_doesnt_untap_a_land_that_enters_together_with_it() {
+    for n in [2, 4] {
+        for land_first in [true, false] {
+            supported("Eerie Ultimatum");
+            let mut g = multi(n);
+            let land = graveyard(&mut g, 0, "Ketria Triome");
+            let spelunking = graveyard(&mut g, 0, "Spelunking");
+            let s = hand(&mut g, 0, "Eerie Ultimatum");
+            let mut want = [land, spelunking];
+            if !land_first {
+                want.reverse();
+            }
+            act(&mut g, Action::Cast(s));
+            assert_eq!(settle_lands(&mut g, &want, true), 0, "{n} seats, {land_first}");
+            assert_eq!(g.obj(land).zone, Zone::Battlefield);
+            assert_eq!(g.obj(spelunking).zone, Zone::Battlefield);
+            assert!(g.obj(land).tapped, "{n} seats, {land_first}");
+            // It does for the next one.
+            let next = hand(&mut g, 0, "Savage Lands");
+            act(&mut g, Action::PlayLand(next));
+            assert_eq!(settle_lands(&mut g, &[], true), 1, "{n} seats");
+            assert!(!g.obj(next).tapped, "{n} seats");
+
+            // Gond Gate returned with another Gate, "tapped".
+            supported("Splendid Reclamation");
+            let mut g = multi(n);
+            let mut gates = ["Gond Gate", "Heap Gate"];
+            if land_first {
+                gates.reverse();
+            }
+            let gates = gates.map(|name| graveyard(&mut g, 0, name));
+            let s = hand(&mut g, 0, "Splendid Reclamation");
+            act(&mut g, Action::Cast(s));
+            assert_eq!(settle_lands(&mut g, &[], true), 0, "{n} seats, {land_first}");
+            for c in gates {
+                assert_eq!(g.obj(c).zone, Zone::Battlefield);
+                assert!(g.obj(c).tapped, "{n} seats, {land_first}: {}", g.def_of(c).name);
+            }
+        }
+    }
+}
