@@ -1350,6 +1350,7 @@ impl Game {
             && (!which.artifact || t.artifact || (died && o.left_as_artifact))
             && (!which.legendary || t.legendary)
             && which.yours.is_none_or(|y| y == (c == p))
+            && (!which.w4c_stronger || self.power(id) > self.power(x)) // game/w4c_actcost2.rs
             && which
                 .subtype
                 .is_none_or(|s| self.has_subtype(id, s) || (died && o.last_subtypes.contains(&s)))

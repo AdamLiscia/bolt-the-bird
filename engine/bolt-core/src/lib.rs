@@ -115,6 +115,13 @@ pub use game::w4c_counters2::{
     w4c_counters2_own_kind, W4cCounters2Ask, W4cCounters2Effect, W4cCounters2Ext, W4cCounters2When,
     W4C_COUNTERS2_BRIBERY, W4C_COUNTERS2_CONTESTED, W4C_COUNTERS2_FEATHER, W4C_COUNTERS2_NAMED,
 };
+pub use game::w4c_actcost::{
+    w4c_actcost2_other_kind, w4c_actcost2_x, W4cActcost2Cost, W4cActcost2Ext, W4cActcost2From, W4cActcost2X,
+};
+pub use game::w4c_actcost::{
+    W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
+    W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

@@ -2515,6 +2515,9 @@ impl Game {
     /// `id` just transformed: Norn's Inquisitor's "whenever a permanent you control transforms into
     /// a Phyrexian, put a +1/+1 counter on it".
     pub(super) fn lppa_transformed(&mut self, id: ObjId) {
+        if self.w4ca.on {
+            self.w4ca2_transformed(id); // game/w4c_actcost2.rs
+        }
         if self.lppa.watch.is_empty()
             || self.obj(id).zone != Zone::Battlefield
             || !self.has_subtype(id, "Phyrexian")
