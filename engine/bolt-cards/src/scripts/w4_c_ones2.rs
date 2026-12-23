@@ -241,6 +241,36 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{3}{W}", true, vec![another], vec![Effect::LaneW4cControl(hold)]);
             },
         ),
+        // Trigger 1 stands for the ability the token gains.
+        "Timothar, Baron of Bats" => s(
+            &[
+                "Ward—Discard a card.",
+                "Whenever another nontoken Vampire you control dies, you may pay {1} and exile it. If you do, create a 1/1 black Bat creature token with flying. It gains \"When this token deals combat damage to a player, sacrifice it and return the exiled card to the battlefield tapped.\"",
+            ],
+            |d, t| {
+                uses(d);
+                d.ward_discard = true;
+                let died = When::W4cOnes2(W4cOnes2When::AnotherNontokenYoursDies("Vampire"));
+                let bat = One::ExileDeadCardCreateReturner { def: t.bat, trigger: 1 };
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                on(d, died, vec![], vec![lane(One::OnlyIfDeadCardIsThere), pay, lane(bat)]);
+                on(d, When::Never, vec![], vec![lane(One::SacrificeReturnerForCard)]);
+            },
+        ),
+        "Inquisitor Eisenhorn" => s(
+            &[
+                "You may reveal the first card you draw each turn as you draw it. Whenever you reveal an instant or sorcery card this way, create Cherubael, a legendary 4/4 black Demon creature token with flying.",
+                "Whenever Inquisitor Eisenhorn deals combat damage to a player, investigate that many times.",
+            ],
+            |d, t| {
+                uses(d);
+                d.mana_ext.w4c_ones2.may_reveal_first_draw = true;
+                let shown = When::W4cOnes2(W4cOnes2When::FirstDrawRevealedInstantOrSorcery);
+                let cherubael = Effect::CreateToken { who: Who::You, def: t.grown("cherubael"), n: 1 };
+                on(d, shown, vec![], vec![cherubael]);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(One::InvestigateAmount(t.clue))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -263,4 +293,6 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Shipbreaker Kraken",
     "Faith's Fetters",
     "Immovable Rod",
+    "Timothar, Baron of Bats",
+    "Inquisitor Eisenhorn",
 ];

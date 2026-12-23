@@ -1219,3 +1219,137 @@ fn immovable_rod() {
         assert!(can(&l, v[1]));
     }
 }
+
+#[test]
+fn timothar() {
+    for n in [2, 4] {
+        let (mut g, v) = table(
+            n,
+            &[
+                (0, "Timothar, Baron of Bats"),
+                (0, "Highborn Vampire"),
+                (0, BEAR),
+                (1, "Highborn Vampire"),
+            ],
+        );
+        // Another player's Vampire and a Bear: nothing.
+        for x in [v[2], v[3]] {
+            cast_new(&mut g, 0, "Murder", pick(vec![obj(x)]));
+            assert!(tokens(&g, 0, "Bat").is_empty());
+        }
+        let pays = |x: ObjId| {
+            move |g: &Game| match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(x)),
+                _ => yes_or_first(g),
+            }
+        };
+        cast_new(&mut g, 0, "Murder", pays(v[1]));
+        assert_eq!(g.obj(v[1]).zone, Zone::Exile);
+        let bat = tokens(&g, 0, "Bat")[0];
+        assert_eq!((g.power(bat), g.toughness(bat)), (1, 1));
+        assert!(g.keywords(bat).has(Keywords::FLYING));
+        // It hits a player: it's sacrificed, and the card is back, tapped.
+        let before = life(&g);
+        attacks_on(&mut g, 3 + n as u32, 0);
+        fight(&mut g, &[hits(n, bat)]);
+        assert_eq!(life(&g)[1], before[1] - 1);
+        assert!(tokens(&g, 0, "Bat").is_empty());
+        assert_eq!((g.obj(v[1]).zone, who(&g, v[1])), (Zone::Battlefield, 0));
+        assert!(g.obj(v[1]).tapped);
+        assert!(g.obj(v[0]).zone == Zone::Battlefield);
+    }
+}
+
+/// `x` attacks seat 1.
+fn hits(n: usize, x: ObjId) -> Action {
+    if n > 2 {
+        Action::AttackPlayer(x, 1)
+    } else {
+        Action::Attack(x)
+    }
+}
+
+#[test]
+fn timothar_not_paying_and_a_card_that_is_gone() {
+    let (mut g, v) = table(2, &[(0, "Timothar, Baron of Bats"), (0, "Highborn Vampire")]);
+    cast_new(&mut g, 0, "Murder", |g| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(obj(v[1])),
+        _ => no_or_first(g),
+    });
+    assert_eq!(g.obj(v[1]).zone, Zone::Graveyard);
+    assert!(tokens(&g, 0, "Bat").is_empty());
+    // Out of the graveyard before the trigger resolves: nothing to exile, nothing asked.
+    let w = put(&mut g, 0, "Highborn Vampire");
+    let c = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(w)));
+    while g.obj(w).zone == Zone::Battlefield {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.items.len(), 1);
+    g.players[0].graveyard.retain(|&x| x != w);
+    g.objects[w.0 as usize].zone = Zone::Exile;
+    run(&mut g, |g| panic!("asked {:?}", g.legal_actions()));
+    assert!(tokens(&g, 0, "Bat").is_empty());
+}
+
+#[test]
+fn inquisitor_eisenhorn() {
+    for n in [2, 4] {
+        let (mut g, _) = table(n, &[(0, "Inquisitor Eisenhorn")]);
+        // An instant revealed; a creature card revealed; an instant kept hidden.
+        let around = n as u32;
+        for (k, (card, reveals, made)) in [("Murder", true, 1), (BEAR, true, 0), ("Murder", false, 0)]
+            .into_iter()
+            .enumerate()
+        {
+            let c = g.add_card(0, cid(card), Zone::Library);
+            let turn = 3 + (k as u32 + 1) * around;
+            on_until(&mut g, |g| {
+                assert!(g.turn <= turn);
+                g.turn == turn && g.pending == Pending::Decide(0)
+            });
+            assert_eq!(g.obj(c).zone, Zone::Hand);
+            assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+            let before = tokens(&g, 0, "Cherubael").len();
+            act(&mut g, if reveals { Action::Yes } else { Action::No });
+            run(&mut g, first);
+            let now = tokens(&g, 0, "Cherubael");
+            assert_eq!(now.len(), before + made, "{card} {reveals}");
+            if made == 1 {
+                assert_eq!((g.power(now[0]), g.toughness(now[0])), (4, 4));
+                assert!(g.keywords(now[0]).has(Keywords::FLYING));
+            }
+            turn_of(&mut g, turn, 0);
+            // The second card of the turn isn't asked about.
+            g.add_card(0, cid("Murder"), Zone::Library);
+            cast_new(&mut g, 0, "Elvish Visionary", |g| {
+                panic!("asked {:?}", g.legal_actions())
+            });
+        }
+    }
+}
+
+#[test]
+fn inquisitor_eisenhorn_on_another_players_turn_and_his_clues() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "Inquisitor Eisenhorn")]);
+        attacks_on(&mut g, 3, 0);
+        fight(&mut g, &[hits(n, v[0])]);
+        assert_eq!(tokens(&g, 0, "Clue").len(), 2); // his power
+                                                    // "Each turn": the first card drawn on seat 1's turn too.
+        turn_of(&mut g, 4, 1);
+        g.add_card(0, cid("Murder"), Zone::Library);
+        act(&mut g, Action::PassPriority);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        let mut asked = 0;
+        cast_new(&mut g, 0, "Hieroglyphic Illumination", |_| {
+            asked += 1;
+            Action::Yes
+        });
+        assert_eq!(asked, 1);
+        assert_eq!(tokens(&g, 0, "Cherubael").len(), 1);
+    }
+}

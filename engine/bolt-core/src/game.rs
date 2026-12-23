@@ -9607,6 +9607,9 @@ impl Game {
             if self.lppb.events_seen {
                 self.lppb_another_died(last_controller, id); // The Great Goblin (game/lp_pb.rs)
             }
+            if self.w4co2.on {
+                self.w4c_ones2_another_died(last_controller, id); // Timothar (game/w4c_ones2.rs)
+            }
             let before = self.triggered.len();
             self.fire_opponents_of(last_controller, When::OpponentCreatureDies, None);
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
@@ -10583,6 +10586,9 @@ impl Game {
                     self.grpd12_drew(p); // Alandra, The Council of Four (game/gr_pd12.rs)
                 }
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
+                if self.w4co2.on {
+                    self.w4c_ones2_drew(p, card); // Inquisitor Eisenhorn (game/w4c_ones2.rs)
+                }
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
                 }
@@ -24867,11 +24873,13 @@ impl Game {
         }
         if let Decision::LpPbAsk {
             source,
-            why: LpPbWhy::W4cOnes2Pick(w4c_ones2::W4cOnes2Ask::TypeNobodyCasts),
+            why: LpPbWhy::W4cOnes2Pick(ask),
             ..
         } = d
         {
-            return self.w4c_ones2_type_chosen(source, a); // game/w4c_ones2.rs
+            if ask.before_priority() {
+                return self.w4c_ones2_answered(source, ask, a); // game/w4c_ones2.rs
+            }
         }
         if let Decision::LpPbAsk {
             source,
@@ -40533,7 +40541,7 @@ impl Game {
             }
         }
         if self.w4co2.on && !self.is_over() && self.w4c_ones2_before_priority(p) {
-            return; // "as this enters, choose a type" (game/w4c_ones2.rs)
+            return; // "as this enters, choose a type", "as you draw it" (game/w4c_ones2.rs)
         }
         // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
         if !self.is_over() && self.lpns_ask_miracle_reveal(p) {

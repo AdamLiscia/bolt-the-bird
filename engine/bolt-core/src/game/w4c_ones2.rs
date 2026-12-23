@@ -32,6 +32,8 @@ pub struct W4cOnes2Ext {
     /// "Enchanted permanent's activated abilities can't be activated unless they're mana abilities."
     /// (Faith's Fetters)
     pub enchanted_only_mana_abilities: bool,
+    /// "You may reveal the first card you draw each turn as you draw it." (Inquisitor Eisenhorn)
+    pub may_reveal_first_draw: bool,
 }
 
 /// This lane's effects ([`Effect::LaneW4cOnes2`]).
@@ -73,6 +75,16 @@ pub enum W4cOnes2Effect {
     LandFromGraveyardOf(u8),
     /// Monstrosity N (CR 701.37), as `LpHEffect::MonstrosityX` with a fixed number.
     Monstrosity(u8),
+    /// "Investigate that many times" (the trigger's amount; the Clue).
+    InvestigateAmount(usize),
+    /// The rest doesn't happen if the card this trigger is about isn't where it went as it died.
+    OnlyIfDeadCardIsThere,
+    /// "... and exile it. If you do, create a [token]. It gains 'When this token deals combat damage to
+    /// a player, sacrifice it and return the exiled card to the battlefield tapped.'" (the token, the
+    /// source's trigger number standing for that ability)
+    ExileDeadCardCreateReturner { def: usize, trigger: usize },
+    /// That ability.
+    SacrificeReturnerForCard,
 }
 
 /// This lane's trigger events (`When::W4cOnes2`).
@@ -86,6 +98,10 @@ pub enum W4cOnes2When {
     /// "Whenever a source an opponent controls deals damage to this creature": the amount is the
     /// trigger's, `StackItem::extra` the source, `StackItem::about` who controlled it.
     DealtDamageByOpponentsSource,
+    /// "Whenever another nontoken [subtype] you control dies".
+    AnotherNontokenYoursDies(&'static str),
+    /// "Whenever you reveal an instant or sorcery card this way" (`may_reveal_first_draw`).
+    FirstDrawRevealedInstantOrSorcery,
 }
 
 /// This lane's questions (`LpPbWhy::W4cOnes2Pick`).
@@ -107,6 +123,15 @@ pub enum W4cOnes2Ask {
     DrawCard,
     /// `Pick`: a land card of this player's graveyard.
     LandFromGraveyardOf(PlayerId),
+    /// `Yes`: reveal this card just drawn.
+    RevealDrawn(ObjId),
+}
+
+impl W4cOnes2Ask {
+    /// Asked before a player gets priority, not while something resolves.
+    pub(super) fn before_priority(self) -> bool {
+        matches!(self, W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn(_))
+    }
 }
 
 /// This lane's state on [`Game`].
@@ -118,13 +143,30 @@ pub struct W4cOnes2State {
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
     /// Permanents that entered since a player last got priority, with their zcc.
     entered: Vec<(ObjId, u32)>,
-    /// Who gets priority after `W4cOnes2Ask::TypeNobodyCasts`.
+    /// First cards of a turn drawn since then: (who may reveal it: the permanent, the card, its zcc).
+    drew: Vec<(ObjId, ObjId, u32)>,
+    /// Timothar's tokens, with the ability each gained.
+    returners: Vec<W4cOnes2Returner>,
+    /// Who gets priority after a question asked before it (`W4cOnes2Ask::before_priority`).
     then: PlayerId,
     /// Permanents that are exiled if they would leave the battlefield, with their zcc.
     exiled_instead: Vec<(ObjId, u32)>,
     /// Explosion of Riches: the players still to be asked, and everyone's draws this turn before it.
     may_draw: Vec<PlayerId>,
     drawn_before: Seats<u32>,
+}
+
+/// A token with "When this token deals combat damage to a player, sacrifice it and return the exiled
+/// card to the battlefield tapped."
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct W4cOnes2Returner {
+    /// The token and its zcc.
+    token: (ObjId, u32),
+    /// The exiled card and its zcc in exile.
+    card: (ObjId, u32),
+    /// The permanent that made it, whose trigger of this number stands for the ability.
+    source: ObjId,
+    trigger: usize,
 }
 
 /// The card types Archon of Valor's Reach names, in `Decision::ChooseCardType`'s numbers: artifact,
@@ -212,13 +254,84 @@ impl Game {
                 return true;
             }
         }
+        while !self.w4co2.drew.is_empty() {
+            let (x, card, zcc) = self.w4co2.drew.remove(0);
+            let o = self.obj(card);
+            if o.zone == Zone::Hand && o.zcc == zcc {
+                self.w4co2.then = then;
+                self.w4c_ones2_ask(self.obj(card).owner, x, W4cOnes2Ask::RevealDrawn(card));
+                return true;
+            }
+        }
         false
     }
 
+    /// Hook of a card drawn: the first of the turn may be revealed. Asked before anyone next gets
+    /// priority, as miracle's reveal is (game/lp_ns.rs).
+    pub(super) fn w4c_ones2_drew(&mut self, p: PlayerId, card: ObjId) {
+        if self.turn == 0 || self.draws_this_turn[p] != 1 {
+            return;
+        }
+        let zcc = self.obj(card).zcc;
+        let by: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.def_of(x).mana_ext.w4c_ones2.may_reveal_first_draw && !self.lost_abilities(x))
+            .collect();
+        self.w4co2.drew.extend(by.into_iter().map(|x| (x, card, zcc)));
+    }
+
+    /// `card` is revealed as `x` allows, and `x` triggers if it's an instant or sorcery card.
+    fn w4c_ones2_revealed(&mut self, x: ObjId, card: ObjId) {
+        // Known to everybody while it's in hand this turn, as a card revealed for miracle.
+        let (zcc, turn, p) = (self.obj(card).zcc, self.turn, self.obj(card).owner);
+        self.lpns.miracle_revealed.retain(|e| e.2 == turn);
+        self.lpns.miracle_revealed.push((card, zcc, turn));
+        let t = self.def_of(card).types;
+        if !(t.instant || t.sorcery) {
+            return;
+        }
+        let when = When::W4cOnes2(W4cOnes2When::FirstDrawRevealedInstantOrSorcery);
+        if let Some(n) = self.def_of(x).triggers.iter().position(|t| t.when == when) {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Hook of a creature that died (`id`, controlled by `p`).
+    pub(super) fn w4c_ones2_another_died(&mut self, p: PlayerId, id: ObjId) {
+        if self.is_token(id) {
+            return;
+        }
+        for x in self.battlefield.clone() {
+            if x == id || self.obj(x).controller != p || self.lost_abilities(x) {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                let When::W4cOnes2(W4cOnes2When::AnotherNontokenYoursDies(sub)) =
+                    self.def_of(x).triggers[n].when
+                else {
+                    continue;
+                };
+                if self.has_subtype(id, sub) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(id),
+                        amount: self.obj(id).zcc as i32,
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
     /// Hook of `Game::decide`: the answer, which isn't part of anything resolving.
-    pub(super) fn w4c_ones2_type_chosen(&mut self, x: ObjId, a: Action) {
-        if let Action::Mode(t) = a {
-            self.obj_mut(x).chosen_card_type = Some(t);
+    pub(super) fn w4c_ones2_answered(&mut self, x: ObjId, ask: W4cOnes2Ask, a: Action) {
+        match (ask, a) {
+            (W4cOnes2Ask::TypeNobodyCasts, Action::Mode(t)) => self.obj_mut(x).chosen_card_type = Some(t),
+            (W4cOnes2Ask::RevealDrawn(card), Action::Yes) => self.w4c_ones2_revealed(x, card),
+            _ => {}
         }
         self.give_priority(self.w4co2.then);
     }
@@ -346,14 +459,26 @@ impl Game {
                 amount,
             } = *e
             {
-                if amount > 0 && self.is_commander(source) && !hit.contains(&source) {
+                if amount > 0 && !hit.contains(&source) {
                     hit.push(source);
                 }
             }
         }
         for c in hit {
-            let owner = self.obj(c).owner;
-            self.w4c_ones2_fire(W4cOnes2When::YourCommanderHitsPlayer, |p| p == owner);
+            if self.is_commander(c) {
+                let owner = self.obj(c).owner;
+                self.w4c_ones2_fire(W4cOnes2When::YourCommanderHitsPlayer, |p| p == owner);
+            }
+            let as_token = (c, self.obj(c).zcc);
+            for r in self.w4co2.returners.clone() {
+                if r.token == as_token && !self.lost_abilities(c) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(r.trigger),
+                        extra: Some(c),
+                        ..Game::casting(r.source, self.obj(c).controller)
+                    });
+                }
+            }
         }
     }
 
@@ -549,6 +674,61 @@ impl Game {
                     });
                 }
             }
+            W4cOnes2Effect::InvestigateAmount(def) => {
+                let n = item.amount.clamp(0, u8::MAX as i32) as u8;
+                self.run_effect(item, legal, Effect::Investigate { def, n });
+            }
+            W4cOnes2Effect::OnlyIfDeadCardIsThere => {
+                if self.w4c_ones2_dead_card(item).is_none() {
+                    self.w4c_ones2_stop();
+                }
+            }
+            W4cOnes2Effect::ExileDeadCardCreateReturner { def, trigger } => {
+                let Some(c) = self.w4c_ones2_dead_card(item) else {
+                    return;
+                };
+                self.move_to(c, Zone::Exile);
+                let left = self.obj(c).zone != Zone::Graveyard;
+                if !left {
+                    return;
+                }
+                let card = (c, self.obj(c).zcc);
+                let before = self.battlefield.clone();
+                self.create_token(p, def);
+                for x in self.battlefield.clone() {
+                    if !before.contains(&x) && self.is_token(x) {
+                        let token = (x, self.obj(x).zcc);
+                        let source = src;
+                        self.w4co2.returners.push(W4cOnes2Returner {
+                            token,
+                            card,
+                            source,
+                            trigger,
+                        });
+                    }
+                }
+            }
+            W4cOnes2Effect::SacrificeReturnerForCard => {
+                let Some(x) = item.extra else {
+                    return;
+                };
+                let made = self.w4co2.returners.iter().rposition(|r| r.token.0 == x);
+                let Some(r) = made.map(|i| self.w4co2.returners.remove(i)) else {
+                    return;
+                };
+                let o = self.obj(x);
+                let yours = (o.zone, o.zcc, o.controller) == (Zone::Battlefield, r.token.1, p);
+                if yours && !self.cant_be_sacrificed(x) {
+                    self.w4c_ones2_sacrifice(p, vec![x]);
+                }
+                let c = r.card.0;
+                if (self.obj(c).zone, self.obj(c).zcc) == (Zone::Exile, r.card.1) {
+                    self.move_to_under(c, p); // CR 110.2a: yours, as nothing else is said
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.obj_mut(c).tapped = true;
+                    }
+                }
+            }
             W4cOnes2Effect::Monstrosity(n) => {
                 let it = StackItem { x: n, ..item.clone() };
                 self.lph_effect(&it, legal, crate::effect::LpHEffect::MonstrosityX);
@@ -568,6 +748,12 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// The card a "dies" trigger is about, if it's still in the graveyard it went to.
+    fn w4c_ones2_dead_card(&self, item: &StackItem) -> Option<ObjId> {
+        item.extra
+            .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount)
     }
 
     /// Trade Secrets' process, once.
@@ -607,6 +793,7 @@ impl Game {
             W4cOnes2Ask::Champion(sub) => self.w4c_ones2_others(player, source, sub),
             W4cOnes2Ask::CreatureFromHandMvAtMost(mv) => self.w4c_ones2_hand_creatures(player, mv),
             W4cOnes2Ask::TypeNobodyCasts => return ARCHON_TYPES.into_iter().map(Action::Mode).collect(),
+            W4cOnes2Ask::RevealDrawn(_) => return vec![Action::Yes, Action::No],
             W4cOnes2Ask::DrawUpTo(n, _) => return (0..=n).map(Action::Amount).collect(),
             W4cOnes2Ask::SacrificeOrLoseLife(_) | W4cOnes2Ask::RepeatTrade(_) | W4cOnes2Ask::DrawCard => {
                 return vec![Action::Yes, Action::No]
@@ -629,7 +816,7 @@ impl Game {
                 self.move_to_under(c, player);
             }
             (W4cOnes2Ask::CreatureFromHandMvAtMost(_), _) => {}
-            (W4cOnes2Ask::TypeNobodyCasts, _) => {} // `w4c_ones2_type_chosen`
+            (W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn(_), _) => {} // `w4c_ones2_answered`
             (W4cOnes2Ask::SacrificeOrLoseLife(n), Action::Yes) => self.sacrifice_permanents(player, n),
             (W4cOnes2Ask::SacrificeOrLoseLife(n), _) => self.lose_life(player, n as i32),
             (W4cOnes2Ask::DrawUpTo(_, q), a) => {

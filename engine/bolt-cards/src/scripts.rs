@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 4, core lane ones2.
+    "cherubael", // Inquisitor Eisenhorn
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3863,13 @@ fn grown_token_def_inner(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // Inquisitor Eisenhorn: "Cherubael, a legendary 4/4 black Demon creature token with flying"
+        "cherubael" => {
+            let colors = [false, false, true, false, false];
+            let mut t = token("Cherubael", "Demon", 4, 4, Keywords::FLYING, colors);
+            t.types.legendary = true;
+            Some(t)
+        }
         _ => None,
     }
 }
