@@ -2091,3 +2091,129 @@ fn delve_of_a_spell_with_one_price_is_as_it_was() {
         assert_eq!(g.legal_actions(), vec![Action::Amount(0), Action::Amount(1)]);
     }
 }
+
+// ---- "Another target" can't be a player already chosen ----
+
+/// Casts Comet Storm with X, kicked `kicks` times.
+fn storm(g: &mut Game, c: ObjId, x: u8, kicks: u8) {
+    act(g, Action::CastX(c, x));
+    act(g, Action::Amount(kicks));
+}
+
+/// The most kicks offered for Comet Storm with X.
+fn most_kicks(g: &Game, c: ObjId, x: u8) -> Option<u8> {
+    let mut h = g.clone();
+    act(&mut h, Action::CastX(c, x));
+    let kicks = h.legal_actions().into_iter().filter_map(|a| match a {
+        Action::Amount(k) => Some(k),
+        _ => None,
+    });
+    kicks.max()
+}
+
+#[test]
+fn comet_storm_takes_different_targets_for_its_kicks() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let (a, b) = (put(&mut g, q, "Serra Angel"), put(&mut g, 0, "Serra Angel"));
+        let c = hand(&mut g, 0, "Comet Storm");
+        let every: Vec<Target> = (0..n).map(Target::Player).chain([obj(b), obj(a)]).collect();
+        for kicks in 1..3u8 {
+            for order in [
+                [Target::Player(q), obj(a), Target::Player(0)],
+                [obj(a), Target::Player(q), obj(b)],
+                [Target::Player(q), Target::Player(0), obj(a)],
+            ] {
+                let mut h = g.clone();
+                leave(&mut h, 0, &[("Mountain", 5), ("Plains", 1)]);
+                storm(&mut h, c, 2, kicks);
+                let picked = &order[..=kicks as usize];
+                for (i, &t) in picked.iter().enumerate() {
+                    let offered = h.legal_actions();
+                    for &e in &every {
+                        let free = !picked[..i].contains(&e);
+                        assert_eq!(offered.contains(&Action::Target(e)), free, "{e:?} after {i} of {order:?}");
+                    }
+                    assert!(!offered.contains(&Action::No), "one target for each kick");
+                    act(&mut h, Action::Target(t));
+                }
+                settle(&mut h);
+                let mut want = vec![40; n];
+                for t in picked {
+                    if let Target::Player(p) = t {
+                        want[*p] = 38;
+                    }
+                }
+                assert_eq!(life(&h), want, "2 to each, once");
+                assert_eq!(h.obj(a).damage, 2 * picked.contains(&obj(a)) as i32);
+                assert_eq!(h.obj(b).damage, 2 * picked.contains(&obj(b)) as i32);
+            }
+        }
+    }
+}
+
+#[test]
+fn comet_storm_isnt_kicked_past_its_targets() {
+    // CR 601.2c: every kick needs a target of its own. With only players there are n - 1 kicks.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Comet Storm");
+        assert_eq!(most_kicks(&g, c, 1), Some(n as u8 - 1));
+        storm(&mut g, c, 1, n as u8 - 1);
+        any_targets(&mut g);
+        settle(&mut g);
+        assert_eq!(life(&g), vec![39; n]);
+        // Its text has no limit, the script's is eight targets.
+        let mut g = multi(n);
+        for _ in 0..12 {
+            put(&mut g, far(n), "Serra Angel");
+        }
+        let c = hand(&mut g, 0, "Comet Storm");
+        assert_eq!(most_kicks(&g, c, 1), Some(7));
+    }
+}
+
+#[test]
+fn comet_storms_kicks_count_only_targets_it_can_pay_for() {
+    // Two players and Charix ({2} more): the second kick needs Charix.
+    let mut g = multi(2);
+    let charix = put(&mut g, 1, "Charix, the Raging Isle");
+    let c = hand(&mut g, 0, "Comet Storm");
+    for (lands, kicks) in [(2, 0), (3, 1), (4, 1), (5, 1), (6, 2), (7, 2)] {
+        let mut h = g.clone();
+        leave(&mut h, 0, &[("Mountain", 2), ("Plains", lands - 2)]);
+        assert_eq!(most_kicks(&h, c, 0), Some(kicks), "{lands} lands");
+        storm(&mut h, c, 0, kicks);
+        assert_eq!(object_targets(&h).contains(&charix), lands >= 6 || (kicks == 1 && lands == 5));
+        any_targets(&mut h);
+        assert_eq!(zone(&h, c), Zone::Stack);
+        let tax = if h.items.iter().any(|i| i.targets.len() == 3) { 2 } else { 0 };
+        assert_eq!(lands_untapped(&h, 0), lands - 2 - kicks as usize - tax);
+    }
+}
+
+#[test]
+fn drakuseths_other_targets_are_different_players() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let d = put(&mut g, 0, "Drakuseth, Maw of Flames");
+        attack(&mut g, &[(d, q)]);
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = first(&g);
+            act(&mut g, a);
+        }
+        act(&mut g, Action::Target(Target::Player(q)));
+        assert!(!can(&g, Action::Target(Target::Player(q))), "other targets");
+        assert!(can(&g, Action::No), "up to two");
+        act(&mut g, Action::Target(Target::Player(0)));
+        assert!(!can(&g, Action::Target(Target::Player(0))));
+        assert!(!can(&g, Action::Target(Target::Player(q))));
+        act(&mut g, Action::Target(obj(d)));
+        let before = life(&g);
+        resolve_all(&mut g, &[]);
+        let after = life(&g);
+        assert_eq!((before[q] - after[q], before[0] - after[0]), (4, 3));
+    }
+}

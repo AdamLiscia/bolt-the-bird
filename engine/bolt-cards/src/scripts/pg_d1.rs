@@ -2020,6 +2020,7 @@ pub fn script(name: &str) -> Option<Script> {
                 );
                 a.min_targets = Some(1);
                 a.targets_one_plus_kicks = true;
+                d.lp_pb.distinct_player_targets = true; // "another target"
                 d.spell = Some(a);
             },
         ),

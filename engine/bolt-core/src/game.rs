@@ -17968,7 +17968,9 @@ impl Game {
             h.kick_counts.retain(|e| e.0 != c);
             h.kick_counts.push((c, zcc, n + 1));
             let cost = h.spell_cost(p, c, mode, &[]);
-            if !h.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
+            if !h.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode))
+                || !h.w3cd_kick_targets(p, c, mode, n as usize + 2)
+            {
                 break;
             }
             n += 1;

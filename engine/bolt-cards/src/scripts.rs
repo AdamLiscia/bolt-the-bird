@@ -6357,6 +6357,7 @@ fn script_core(name: &str) -> Option<Script> {
                 );
                 ability.min_targets = Some(1);
                 d.triggers.push(Trigger { when: When::Attacks, ability });
+                d.lp_pb.distinct_player_targets = true; // "other targets"
             },
         ),
         "Painful Quandary" => s(

@@ -965,6 +965,16 @@ impl Game {
         if !c.cast && self.w3cd.abilities {
             return self.w3cd_ability_target_options(c, options, can_stop);
         }
+        if c.cast && self.ability_of(&c.item).targets_one_plus_kicks {
+            // Comet Storm: only a target that leaves enough others for its kicks.
+            let n = 1 + self.times_kicked(c.item.source) as usize;
+            options.retain(|&t| {
+                let mut so_far = c.item.targets.clone();
+                so_far.push(self.w3cd_chosen(t));
+                self.w3cd_kick_targets_from(&c.item, so_far, n)
+            });
+            return can_stop;
+        }
         let (p, card) = (c.item.controller, c.item.source);
         let delved = c.cast && self.obj(card).delve > 0 && self.w3cd_any_by_target(p, card);
         if !c.cast || !(delved || self.w3cd_priced_by_target(p, card)) {
@@ -1070,6 +1080,97 @@ impl Game {
             .into_iter()
             .filter(|(c, _)| !c.more)
             .fold(own, |sum, (_, n)| sum.saturating_add(n))
+    }
+
+    fn w3cd_chosen(&self, t: Target) -> Chosen {
+        match t {
+            Target::Player(q) => Chosen::Player(q),
+            Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+        }
+    }
+
+    /// Whether `c` (Comet Storm: "another target for each time this spell was kicked"), its kicks
+    /// chosen, has `n` different targets it can be paid for with. Any other spell: true.
+    pub(super) fn w3cd_kick_targets(&self, p: PlayerId, c: ObjId, mode: CastMode, n: usize) -> bool {
+        let item = StackItem {
+            x: mode.x,
+            alt: mode.alt,
+            kicked: mode.kicked,
+            flashback: mode.flashback,
+            extra: mode.extra,
+            mode: mode.mode,
+            ..Game::casting(c, p)
+        };
+        let kicks = self.w3cd_spell_ability(c, mode);
+        !kicks.is_some_and(|a| a.targets_one_plus_kicks) || self.w3cd_kick_targets_from(&item, Vec::new(), n)
+    }
+
+    /// The same with the targets chosen so far. Every target has the same filter and must be different,
+    /// so what's left to choose is only how many and at what cost: from each possible next target, the
+    /// cheapest one after another.
+    fn w3cd_kick_targets_from(&self, item: &StackItem, targets: Vec<Chosen>, n: usize) -> bool {
+        let (p, c) = (item.controller, item.source);
+        let mode = CastMode {
+            x: item.x,
+            alt: item.alt,
+            kicked: item.kicked,
+            flashback: item.flashback,
+            extra: item.extra,
+            mode: item.mode,
+        };
+        let Some(ability) = self.w3cd_spell_ability(c, mode) else {
+            return false;
+        };
+        let Some(filter) = ability.targets.first().filter(|_| n <= ability.targets.len()) else {
+            return false;
+        };
+        let left: Vec<Chosen> = self
+            .candidates(filter, p)
+            .into_iter()
+            .filter(|&t| self.slot_ok(item, filter, t))
+            .filter(|&t| !matches!(t, Target::Player(q) if self.protects_from_chosen_type(q, c)))
+            .map(|t| self.w3cd_chosen(t))
+            .filter(|t| !targets.contains(t))
+            .collect();
+        let need = n.saturating_sub(targets.len());
+        if left.len() < need {
+            return false;
+        }
+        let price = |t: &[Chosen]| self.spell_cost(p, c, mode, t);
+        let pays = |t: &[Chosen]| {
+            self.can_pay_for(p, &price(t), self.harmonize_creature(c, mode), pay_for_spell(c, mode.mode))
+        };
+        if need == 0 || !(self.targeted_tax_possible(p) || self.w3cd_priced_by_target(p, c)) {
+            return pays(&targets);
+        }
+        let mut seen = Vec::new(); // the kinds of next target already tried
+        left.iter().any(|&next| {
+            let mut all = targets.clone();
+            all.push(next);
+            let kind = match next {
+                Chosen::Object(x, _) => Some((self.def_of(x).name.as_str(), self.obj(x).controller)),
+                Chosen::Player(_) => None,
+            };
+            let kind = (price(&all).mana_value(), kind);
+            if seen.contains(&kind) {
+                return false;
+            }
+            seen.push(kind);
+            while all.len() < n {
+                let mut with = all.clone();
+                let best = left.iter().filter(|t| !all.contains(t)).min_by_key(|&&t| {
+                    with.push(t);
+                    let cost = price(&with).mana_value();
+                    with.pop();
+                    cost
+                });
+                let Some(&best) = best else {
+                    return false;
+                };
+                all.push(best);
+            }
+            pays(&all)
+        })
     }
 
     /// Whether an older reduction lowers `c`'s cost for its target, so a tax for another target (Charix,
