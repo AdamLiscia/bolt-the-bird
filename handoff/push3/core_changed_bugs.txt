@@ -288,3 +288,6 @@ Eldrazi Conscription	BUGS: the right defending player once the attacker is gone,
 Kozilek, Butcher of Truth	BUGS: the right defending player once the attacker is gone, at three or more seats
 Neheb, the Eternal	BUGS: the right defending player once the attacker is gone, at three or more seats
 Terisian Mindbreaker	BUGS: the right defending player once the attacker is gone, at three or more seats
+
+# A land card with morph can be cast face down for {3} (CR 702.37c); until now it could only be played.
+Zoetic Cavern	BUGS: may be cast face down with morph

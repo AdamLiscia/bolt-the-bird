@@ -317,6 +317,43 @@ impl Game {
         Some(h)
     }
 
+    /// The land cards with morph in `p`'s hand that `p` may cast face down now (Zoetic Cavern). Face down
+    /// it's a creature spell with no name, no color and mana value 0 (CR 702.37c, 708.2a), so what limits
+    /// spells looks at that, not at the land card.
+    pub(super) fn w4bugs_lands_face_down(&self, p: PlayerId, sorcery_timing: bool) -> Vec<Action> {
+        let mode = CastMode {
+            alt: true,
+            ..CastMode::default()
+        };
+        let mut v = Vec::new();
+        for &c in &self.players[p].hand {
+            let d = self.def_of(c);
+            if !d.types.land || d.omen.is_some() || self.cant_cast_now(p) {
+                continue; // a land with an Adventure isn't skipped where the other cards are
+            }
+            let Some(h) = self.w4bugs_cast_face_down(c, mode) else {
+                continue;
+            };
+            let cast = Action::CastAlternative(c);
+            let colorless_flash = |x| h.def_of(x).mana_ext.colorless_spells_flash && !h.lost_abilities(x);
+            let timing = sorcery_timing
+                || h.flash_all(p)
+                || h.permanents(p).any(colorless_flash)
+                || h.colorless_or_artifact_flash(p, c)
+                || (h.lppb.g9.flash_seen && h.g9_flash(p, c));
+            let locked = h.lppd_cant_cast_creatures(p)
+                || h.even_locked(p)
+                || h.lpx_mv_locked(p, 0)
+                || h.lppb_offer_locked(p, &cast)
+                || h.creature_walker_spell_locked(c)
+                || (h.grpc.on && h.grpc_cast_locked(p, cast));
+            if timing && !locked && self.mode_affordable(p, c, mode) {
+                v.push(cast);
+            }
+        }
+        v
+    }
+
     /// CR 608.2b: whether `item` is stopped as it would resolve, every target it has being illegal.
     /// A slot marked `Filter::acts_without_it` isn't a target: only real targets count, and with none
     /// the ability resolves. "Another" still leaves out the source itself.
