@@ -52,6 +52,10 @@ pub enum W3cJEffect {
     /// value `total` or less from among them onto the battlefield and the rest on the bottom of your
     /// library in a random order." (Michelangelo's Technique)
     TopCreaturesTotalManaValue { look: u8, up_to: u8, total: u32 },
+    /// "If this spell's sneak cost was paid, they enter tapped and attacking": the creatures the effect
+    /// before this one created (The Last Ronin's Technique). You choose what each one attacks (CR
+    /// 508.4).
+    CreatedAttackIfSneaked,
 }
 
 /// Lane J's static pieces on a card (`ZonesExt::w3c_j`).
@@ -96,6 +100,9 @@ pub enum W3cJWhy {
         left: u8,
         total: u32,
     },
+    /// What this creature, which entered attacking, attacks: `ChoosePlayer(q)`, or `Pick` one of
+    /// `cards`, a planeswalker or battle. `chosen` are the creatures asked about next.
+    Attacks(ObjId),
 }
 
 /// What a returned attacker was attacking.
@@ -470,17 +477,7 @@ impl Game {
     /// the spell copies that too (CR 707.10), and its token `id` enters the same way.
     pub(super) fn w3cj_entering(&mut self, item: &StackItem, id: ObjId) -> Option<W3cJAttacked> {
         let real = item.kind == StackKind::Spell;
-        let zcc = if real {
-            Some(self.obj(item.source).zcc)
-        } else {
-            item.source_zcc
-        };
-        let cast = self
-            .w3cj
-            .casts
-            .iter()
-            .find(|e| e.card == item.source && zcc.is_none_or(|z| z == e.zcc))
-            .cloned()?;
+        let cast = self.w3cj_cast_of(item)?;
         if real && cast.finality {
             self.obj_mut(id).enters_with_finality = true;
         }
@@ -492,6 +489,20 @@ impl Game {
             self.w3cj.paid = paid;
         }
         cast.sneaked
+    }
+
+    /// The record of the cast of spell `item`, or of the spell it's a copy of.
+    fn w3cj_cast_of(&self, item: &StackItem) -> Option<W3cJCast> {
+        let zcc = if item.kind == StackKind::Spell {
+            Some(self.obj(item.source).zcc)
+        } else {
+            item.source_zcc
+        };
+        self.w3cj
+            .casts
+            .iter()
+            .find(|e| e.card == item.source && zcc.is_none_or(|z| z == e.zcc))
+            .cloned()
     }
 
     /// The spell `card` has entered as the copy its controller chose (or as itself).
@@ -543,6 +554,59 @@ impl Game {
         }
         if let Some((w, _)) = walker {
             c.at_planeswalker.push((id, w));
+        }
+    }
+
+    /// `p` chooses what each of `left`, creatures that entered attacking, attacks (CR 508.4): one of
+    /// their opponents, or a planeswalker or battle; not asked with one choice. Outside `p`'s own
+    /// combat, or once it's over, they aren't attacking.
+    fn w3cj_next_attack(&mut self, p: PlayerId, mut left: Vec<ObjId>) {
+        if self.combat.is_none() || p != self.active {
+            return;
+        }
+        // Combat-lite: every attacker attacks the combat's one defending player.
+        let players: Vec<PlayerId> = self.w3cj_attackable(p);
+        let cards: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&w| {
+                let t = self.types_of(w);
+                (t.planeswalker || t.battle)
+                    && players.contains(&self.attacked_through(w))
+                    && !self.lpcl_cant_be_attacked(w)
+            })
+            .collect();
+        while !left.is_empty() {
+            let c = left.remove(0);
+            if self.obj(c).zone != Zone::Battlefield || !self.types_of(c).creature {
+                continue;
+            }
+            if players.len() + cards.len() > 1 {
+                let why = W3cJWhy::Attacks(c);
+                self.ask(
+                    p,
+                    Decision::W3cJPick {
+                        why,
+                        cards,
+                        chosen: left,
+                    },
+                );
+                return;
+            }
+            if let Some(&q) = players.first() {
+                self.w3cj_join(c, p, q, None);
+            }
+        }
+    }
+
+    /// The players a creature entering attacking under `p`'s control can attack.
+    fn w3cj_attackable(&self, p: PlayerId) -> Vec<PlayerId> {
+        if self.multi_combat_now() {
+            self.opponents(p).collect()
+        } else {
+            let q = self.defender();
+            (!self.has_left(q)).then_some(q).into_iter().collect()
         }
     }
 
@@ -629,6 +693,15 @@ impl Game {
                     }
                 }
             }
+            W3cJEffect::CreatedAttackIfSneaked => {
+                if self.w3cj_cast_of(item).is_some_and(|e| e.sneaked.is_some()) {
+                    let made = self.last_created.clone();
+                    for &c in &made {
+                        self.obj_mut(c).tapped = true;
+                    }
+                    self.w3cj_next_attack(p, made);
+                }
+            }
             W3cJEffect::CreatureAndOrLandFromHand => self.w3cj_ask_hand(p, W3cJWhy::HandCreature, Vec::new()),
             W3cJEffect::EachMayDiscardHandDraw(n) => {
                 let left = self.apnap().collect();
@@ -711,6 +784,20 @@ impl Game {
     pub(super) fn w3cj_answers(&self, d: &Decision) -> Vec<Action> {
         match d {
             Decision::W3cJCastAs { ways, .. } => (0..ways.len() as u8).map(Action::Mode).collect(),
+            Decision::W3cJPick {
+                why: W3cJWhy::Attacks(_),
+                cards,
+                ..
+            } => {
+                let p = self.active; // only the attacking player is asked
+                let mut v: Vec<Action> = self
+                    .w3cj_attackable(p)
+                    .into_iter()
+                    .map(Action::ChoosePlayer)
+                    .collect();
+                v.extend(cards.iter().copied().map(Action::Pick));
+                v
+            }
             Decision::W3cJPick { why, cards, chosen } => {
                 let mut v: Vec<Action> = cards
                     .iter()
@@ -768,6 +855,24 @@ impl Game {
                 self.w3cj_put_together(p, &chosen);
                 let rest = cards.into_iter().filter(|c| !chosen.contains(c)).collect();
                 self.put_among_rest(p, rest, false);
+            }
+            (
+                Decision::W3cJPick {
+                    why: W3cJWhy::Attacks(c),
+                    chosen,
+                    ..
+                },
+                a,
+            ) => {
+                match a {
+                    Action::ChoosePlayer(q) => self.w3cj_join(c, p, q, None),
+                    Action::Pick(w) => {
+                        let (q, zcc) = (self.attacked_through(w), self.obj(w).zcc);
+                        self.w3cj_join(c, p, q, Some((w, zcc)));
+                    }
+                    _ => {}
+                }
+                self.w3cj_next_attack(p, chosen);
             }
             (Decision::W3cJPick { why, mut chosen, .. }, a) => {
                 if let Action::Pick(c) = a {

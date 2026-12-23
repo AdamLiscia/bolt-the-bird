@@ -202,9 +202,7 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_c_j_card_is_supported() {
-    // Parked, one line per card:
-    // The Last Ronin's Technique: [needs:token=1/1 white Ninja Turtle Spirit creature] also: they enter tapped and attacking if the sneak cost was paid, each attacking a player or planeswalker you choose
-    assert_eq!(bolt_cards::scripts::W3_C_J_SCRIPTED.len(), 23);
+    assert_eq!(bolt_cards::scripts::W3_C_J_SCRIPTED.len(), 24);
     for name in bolt_cards::scripts::W3_C_J_SCRIPTED {
         supported(name);
     }
@@ -1780,4 +1778,119 @@ fn a_sneaked_creature_that_enters_as_a_copy_is_tapped_and_attacking() {
             }
         }
     }
+}
+
+const SPIRIT: &str = "Ninja Turtle Spirit";
+
+#[test]
+fn the_last_ronins_technique_makes_three_attackers_if_sneaked() {
+    let mut g = game2();
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let tech = hand(&mut g, 0, "The Last Ronin's Technique");
+    let plain = hand(&mut g, 0, "The Last Ronin's Technique");
+    // For its mana cost: untapped, and not attacking.
+    let lands = untapped_lands(&g, 0);
+    cast_with(&mut g, plain, first);
+    assert_eq!(untapped_lands(&g, 0), lands - 4, "{{3}}{{W}}");
+    let old = tokens(&g, 0, SPIRIT);
+    assert_eq!(old.len(), 3);
+    for &t in &old {
+        assert!(!g.obj(t).tapped);
+        assert_eq!((g.power(t), g.toughness(t)), (1, 1));
+        assert_eq!(g.def_of(t).colors, [true, false, false, false, false]);
+    }
+    attack(&mut g, &[(elf, 1)], &[]);
+    let lands = untapped_lands(&g, 0);
+    act(&mut g, Action::CastWith(tech, elf));
+    run(&mut g, |g| panic!("one thing to attack: {:?}", g.decision));
+    assert_eq!(untapped_lands(&g, 0), lands - 2, "{{1}}{{W}}");
+    assert_eq!((zone(&g, elf), zone(&g, tech)), (Zone::Hand, Zone::Graveyard));
+    let all = tokens(&g, 0, SPIRIT);
+    assert_eq!(all.len(), 6);
+    for &t in &all {
+        let new = !old.contains(&t);
+        assert_eq!((g.obj(t).tapped, attacking(&g, t)), (new, new));
+    }
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 37]);
+}
+
+#[test]
+fn the_last_ronins_technique_lets_you_choose_what_each_attacks() {
+    // CR 508.4: not only what the returned creature was attacking.
+    let mut g = multi(4);
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let w = ajani(&mut g, 3);
+    let mine = ajani(&mut g, 0);
+    let tech = hand(&mut g, 0, "The Last Ronin's Technique");
+    attack(&mut g, &[(elf, 1)], &[]);
+    let answers = [Action::ChoosePlayer(1), Action::Pick(w), Action::ChoosePlayer(2)];
+    let mut asked = 0;
+    act(&mut g, Action::CastWith(tech, elf));
+    run(&mut g, |g| {
+        assert_eq!(
+            g.legal_actions(),
+            [
+                Action::ChoosePlayer(1),
+                Action::ChoosePlayer(2),
+                Action::ChoosePlayer(3),
+                Action::Pick(w)
+            ],
+            "not your own {mine:?}"
+        );
+        assert!(tokens(g, 0, SPIRIT).iter().all(|&t| g.obj(t).tapped));
+        asked += 1;
+        answers[asked - 1]
+    });
+    assert_eq!(asked, 3);
+    let made = tokens(&g, 0, SPIRIT);
+    assert!(made.iter().all(|&t| attacking(&g, t)));
+    let mut at: Vec<usize> = made.iter().map(|&t| g.defending_player(t)).collect();
+    at.sort_unstable();
+    assert_eq!(at, [1, 2, 3]);
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 39, 39, 40]);
+    assert_eq!(g.obj(w).loyalty, 8);
+}
+
+#[test]
+fn the_last_ronins_technique_can_attack_a_planeswalker_with_two_players() {
+    let mut g = game2();
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let w = ajani(&mut g, 1);
+    let tech = hand(&mut g, 0, "The Last Ronin's Technique");
+    attack(&mut g, &[(elf, 1)], &[]);
+    let mut asked = 0;
+    act(&mut g, Action::CastWith(tech, elf));
+    run(&mut g, |g| {
+        assert_eq!(g.legal_actions(), [Action::ChoosePlayer(1), Action::Pick(w)]);
+        asked += 1;
+        if asked == 1 {
+            Action::ChoosePlayer(1)
+        } else {
+            Action::Pick(w)
+        }
+    });
+    assert_eq!(asked, 3);
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 39]);
+    assert_eq!(g.obj(w).loyalty, 7);
+}
+
+#[test]
+fn a_copy_of_the_last_ronins_technique_counts_as_sneaked() {
+    let mut g = game2();
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let engine = ready(&mut g, 0, "Lithoform Engine");
+    let tech = hand(&mut g, 0, "The Last Ronin's Technique");
+    attack(&mut g, &[(elf, 1)], &[]);
+    act(&mut g, Action::CastWith(tech, elf));
+    // {3}, {T}: Copy target instant or sorcery spell you control.
+    act(&mut g, Action::Activate(engine, 1));
+    run(&mut g, pick(vec![obj(tech)]));
+    let made = tokens(&g, 0, SPIRIT);
+    assert_eq!(made.len(), 6);
+    assert!(made.iter().all(|&t| g.obj(t).tapped && attacking(&g, t)));
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 34]);
 }

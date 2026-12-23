@@ -2018,11 +2018,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
-    "the_tiger_god",                   // White Tiger, Ava Ayala
-    "robot_villain_2_2_artifact",      // Ultron Drone, Age of Ultron
-    "leviathan_6_5_blue_hexproof",     // Atlantis Attacks
-    "ninja_turtle_spirit_1_1_white",   // The Last Ronin's Technique
-    "ox_2_4_white",                    // Transmogrifying Wand
+    "the_tiger_god",        // White Tiger, Ava Ayala
+    "robot_villain_2_2_artifact", // Ultron Drone, Age of Ultron
+    "leviathan_6_5_blue_hexproof", // Atlantis Attacks
+    "ninja_turtle_spirit_1_1_white", // The Last Ronin's Technique
+    "ox_2_4_white",         // Transmogrifying Wand
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).

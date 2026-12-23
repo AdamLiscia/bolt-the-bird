@@ -100,6 +100,19 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![target], lane(W3cJEffect::DestroyLoseLifeIfEnchantment { slot: 0, life: 2 }));
             },
         ),
+        "The Last Ronin's Technique" => s(
+            &[
+                "Sneak {1}{W}",
+                "Create three 1/1 white Ninja Turtle Spirit creature tokens. If this spell's sneak cost was paid, they enter tapped and attacking.",
+            ],
+            |d, t| {
+                sneak(d, "{1}{W}");
+                let def = t.grown("ninja_turtle_spirit_1_1_white");
+                let mut effects = vec![Effect::CreateToken { who: Who::You, def, n: 3 }];
+                effects.extend(lane(W3cJEffect::CreatedAttackIfSneaked));
+                spell(d, vec![], effects);
+            },
+        ),
         // Permanents.
         "Dark Leo & Shredder" => s(
             &[
@@ -333,4 +346,5 @@ pub const W3_C_J_SCRIPTED: &[&str] = &[
     "Splinter, Hamato Yoshi",
     "Turncoat Kunoichi",
     "Dark Leo & Shredder",
+    "The Last Ronin's Technique",
 ];

@@ -2565,7 +2565,8 @@ pub enum Decision {
         attacker: Option<ObjId>,
         ways: Vec<w3c_j::W3cJWay>,
     },
-    /// Lane J: `Pick` one of `cards` to put onto the battlefield with the `chosen` ones, or `No`.
+    /// Lane J: `Pick` one of `cards` to put onto the battlefield with the `chosen` ones, or `No`; or
+    /// what a creature that entered attacking attacks (`W3cJWhy::Attacks`).
     W3cJPick {
         why: w3c_j::W3cJWhy,
         cards: Vec<ObjId>,
