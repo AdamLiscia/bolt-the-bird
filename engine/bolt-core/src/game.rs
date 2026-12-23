@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Cards push 4, core lane oneoff2: more one-off pieces (game/w4c_oneoff2.rs).
+pub mod w4c_oneoff2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Cards push 4, core lane oneoff2: see [`w4c_oneoff2::W4cOneoff2Ask`].
+    W4cOneoff2Pick(w4c_oneoff2::W4cOneoff2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
+    pub w4c_oneoff2: w4c_oneoff2::W4cOneoff2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_oneoff2: w4c_oneoff2::W4cOneoff2State::default(),
         }
     }
 
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_oneoff2_note_def(def); // game/w4c_oneoff2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -15480,6 +15488,7 @@ impl Game {
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
+                self.w4c_oneoff2_paying_for(a.foretell); // Niko's mana (game/w4c_oneoff2.rs)
                 if a.copy_only && n < self.def_of(id).activated.len() {
                     continue; // only a copy that keeps it has it
                 }
@@ -16468,6 +16477,7 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        self.w4c_oneoff2_paying_for(a.foretell); // Niko's mana (game/w4c_oneoff2.rs)
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -35652,6 +35662,7 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
+            Effect::LaneW4cOneoff2(e) => self.w4c_oneoff2_effect(item, legal, e), // game/w4c_oneoff2.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
@@ -39594,6 +39605,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cOneoff2If(c)) => self.w4c_oneoff2_condition(*c, controller, source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -41652,6 +41664,8 @@ impl Game {
         self.equipped_hit_creatures(events_before);
         // The Aetherspark (game/lp_cl.rs).
         self.lpcl_combat_damage(events_before);
+        // Holy Avenger (game/w4c_oneoff2.rs).
+        self.w4c_oneoff2_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
         if !self.lppa.combat_damage_draws.is_empty() {
