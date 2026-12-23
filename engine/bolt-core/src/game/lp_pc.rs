@@ -134,8 +134,7 @@ impl Game {
         match e {
             LpPcEffect::ExileYourCreaturesReturnAtEnd => {
                 let mine: Vec<ObjId> = self.creatures(p).collect();
-                for c in mine {
-                    self.move_to(c, Zone::Exile);
+                for c in self.w4bugs18_exile_all(mine) {
                     let zcc = self.obj(c).zcc;
                     self.delayed_returns.push((c, zcc, 0));
                 }

@@ -28951,9 +28951,7 @@ impl Game {
         }
         let mine: Vec<ObjId> = self.permanents(p).collect();
         if mine.len() <= n as usize {
-            for x in mine {
-                self.move_to(x, Zone::Exile);
-            }
+            self.w4bugs18_exile_all(mine);
         } else {
             self.ask(p, Decision::ExileOwnPermanent { left: n - 1 });
         }
@@ -32717,9 +32715,7 @@ impl Game {
                         self.colors_of(c).iter().any(|&b| b) && self.def_of(c).cost.mana_value() <= x
                     })
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
             }
             Effect::PermanentsFromHandUpTo(n) => {
                 let p = item.controller;
@@ -32936,16 +32932,11 @@ impl Game {
             Effect::ExileSelfAndOpponentsArtifactsCreaturesIfLifeAbove(n) => {
                 let p = item.controller;
                 if self.players[p].life >= self.starting_life + n {
-                    if self.obj(src).zone == Zone::Battlefield {
-                        self.move_to(src, Zone::Exile);
-                    }
-                    let theirs: Vec<ObjId> = self
+                    let theirs = self
                         .opponents_permanents(p)
-                        .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature)
-                        .collect();
-                    for x in theirs {
-                        self.move_to(x, Zone::Exile);
-                    }
+                        .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature);
+                    let all = std::iter::once(src).chain(theirs).collect();
+                    self.w4bugs18_exile_all(all);
                 }
             }
             Effect::ExileIfPowerAtMostExtra(slot) => {
@@ -33015,8 +33006,7 @@ impl Game {
                     .filter(|e| self.obj(e.2).zone == Zone::Battlefield && self.obj(e.2).zcc == e.3)
                     .map(|e| e.2)
                     .collect();
-                for c in crewers {
-                    self.move_to(c, Zone::Exile);
+                for c in self.w4bugs18_exile_all(crewers) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.delayed_returns_tapped.push((c, zcc));
@@ -34816,9 +34806,7 @@ impl Game {
                     .permanents(item.controller)
                     .filter(|&c| !keep.contains(&c) && self.is_token(c) && self.has_subtype(c, sub))
                     .collect();
-                for c in others {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(others);
             }
             Effect::LoyaltySelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
@@ -36216,9 +36204,7 @@ impl Game {
                         }
                     })
                     .collect();
-                for x in all {
-                    self.move_to(x, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
             }
             Effect::UntapNonlandYouControl => {
                 let mine: Vec<ObjId> = self
@@ -36953,16 +36939,14 @@ impl Game {
                 // Winds of Abandon (overloaded): each opponent, in turn order, searches for as
                 // many basics as creatures of theirs were exiled.
                 let mut order: Vec<(PlayerId, u8)> = Vec::new();
-                for q in self.opponents(item.controller) {
-                    let theirs: Vec<ObjId> = self.creatures(q).collect();
-                    let mut n = 0u8;
-                    for x in theirs {
-                        let owner_side = self.obj(x).controller;
-                        self.move_to(x, Zone::Exile);
-                        if self.obj(x).zone == Zone::Exile && owner_side == q {
-                            n = n.saturating_add(1);
-                        }
-                    }
+                let theirs: Vec<(PlayerId, Vec<ObjId>)> = self
+                    .opponents(item.controller)
+                    .map(|q| (q, self.creatures(q).collect()))
+                    .collect();
+                self.w4bugs18_exile_all(theirs.iter().flat_map(|(_, all)| all.clone()).collect());
+                for (q, all) in theirs {
+                    let exiled = all.iter().filter(|&&x| self.obj(x).zone == Zone::Exile).count();
+                    let n = exiled.min(255) as u8;
                     if n > 0 {
                         order.push((q, n));
                     }
@@ -38966,19 +38950,16 @@ impl Game {
                 self.w4bugs18_destroy_all(all, true);
             }
             Effect::ExileAllNonlandNonlegendary => {
-                for x in self.battlefield.clone() {
-                    let t = self.types_of(x);
-                    if self.obj(x).zone == Zone::Battlefield && !t.land && !t.legendary {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| !self.types_of(x).land && !self.types_of(x).legendary)
+                    .collect();
+                self.w4bugs18_exile_all(all);
             }
             Effect::ExileAllPermanents => {
-                for x in self.battlefield.clone() {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                self.w4bugs18_exile_all(self.battlefield.clone());
             }
             Effect::YouDiscardHand => {
                 let p = item.controller;

@@ -298,11 +298,7 @@ impl Game {
             .filter(|&x| !self.is_token(x))
             .collect();
         let mut cards = Vec::new();
-        for x in all {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue;
-            }
-            self.move_to(x, Zone::Exile);
+        for x in self.w4bugs18_exile_all(all) {
             if self.obj(x).zone == Zone::Exile {
                 cards.push(x);
             }

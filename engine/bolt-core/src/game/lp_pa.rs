@@ -1658,8 +1658,8 @@ impl Game {
                 }
             }
             LpPaEffect::ExileYourCreaturesUntilNextCombat => {
-                for c in self.creatures(p).collect::<Vec<_>>() {
-                    self.move_to(c, Zone::Exile);
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                for c in self.w4bugs18_exile_all(mine) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.lppa.legion.push((c, zcc));
@@ -1867,8 +1867,7 @@ impl Game {
                     .filter(|&x| self.types_of(x).creature)
                     .collect();
                 let mut n = 0;
-                for x in all {
-                    self.move_to(x, Zone::Exile);
+                for x in self.w4bugs18_exile_all(all) {
                     if self.obj(x).zone == Zone::Exile || self.is_token(x) {
                         n += 1;
                     }
