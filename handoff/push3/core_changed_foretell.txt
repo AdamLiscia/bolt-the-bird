@@ -27,3 +27,24 @@ Outcaster Trailblazer	plotting doesn't use the stack: nobody can respond, and no
 Pyretic Charge	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
 Railway Brawler	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
 # Rings of Brighthearth, Runic Armasaur, Elrond and Zirda, above: the same for plotting.
+# Mana with "spend this mana only to ... activate abilities ..." doesn't pay for special actions.
+Avengers Tower	its restricted mana no longer pays for foretelling or plotting a card
+Cargo Ship	its restricted mana no longer pays for foretelling or plotting a card
+Castle Garenbrig	its restricted mana no longer pays for foretelling or plotting a card
+Crucible of the Spirit Dragon	its restricted mana no longer pays for foretelling or plotting a card
+Eclipsed Realms	its restricted mana no longer pays for foretelling or plotting a card
+Eldrazi Temple	its restricted mana no longer pays for foretelling or plotting a card
+Flamebraider	its restricted mana no longer pays for foretelling or plotting a card
+Gwenna, Eyes of Gaea	its restricted mana no longer pays for foretelling or plotting a card
+Hargilde, Kindly Runechanter	its restricted mana no longer pays for foretelling or plotting a card
+Isolinear Processor	its restricted mana no longer pays for foretelling or plotting a card
+Ixalli's Lorekeeper	its restricted mana no longer pays for foretelling or plotting a card
+Jasmine Dragon Tea Shop	its restricted mana no longer pays for foretelling or plotting a card
+Oaken Siren	its restricted mana no longer pays for foretelling or plotting a card
+Osgood, Operation Double	its restricted mana no longer pays for foretelling or plotting a card
+Primal Beyond	its restricted mana no longer pays for foretelling or plotting a card
+Redshift, Rocketeer Chief	its restricted mana no longer pays for foretelling or plotting a card
+Secluded Courtyard	its restricted mana no longer pays for foretelling or plotting a card
+Smokebraider	its restricted mana no longer pays for foretelling or plotting a card
+Vedalken Engineer	its restricted mana no longer pays for foretelling or plotting a card
+Villainous Hideout	its restricted mana no longer pays for foretelling or plotting a card

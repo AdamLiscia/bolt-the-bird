@@ -8,4 +8,14 @@ impl Game {
     pub(super) fn w4c_special_action(a: &Activated) -> bool {
         a.foretell || (a.plot && a.ability.effects.is_empty())
     }
+
+    /// What the mana for `a` of `source` is spent on: mana for "abilities" alone can't pay for a
+    /// special action (CR 106.6).
+    pub(super) fn w4c_pay_for(a: &Activated, source: ObjId) -> PayFor {
+        if Game::w4c_special_action(a) {
+            PayFor::Other
+        } else {
+            PayFor::Ability(source)
+        }
+    }
 }

@@ -15665,7 +15665,7 @@ impl Game {
                             true,
                         ), None),
                         uses_self.then_some(id),
-                        PayFor::Ability(id),
+                        Game::w4c_pay_for(a, id), // foretell and plot aren't abilities
                     )
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
@@ -16495,7 +16495,7 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.pay_mana_for(p, &cost, exclude, Game::w4c_pay_for(&a, source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
