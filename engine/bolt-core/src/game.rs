@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane exilecast: casting cards just exiled, one card's lasting permission.
+pub mod w4c_exilecast;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2688,6 +2690,8 @@ pub enum LpPbWhy {
     W4cReplacePick(w4c_replace::W4cReplaceAsk),
     /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
+    /// Core push 4, lane exilecast (game/w4c_exilecast.rs): a card to exile, or yes or no.
+    W4cExilecast(w4c_exilecast::W4cxWhy),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3653,6 +3657,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane zonecast2: game/w4c_zonecast2.rs. Untouched in games without its cards.
     pub w4zc2: w4c_zonecast2::W4cZonecast2State,
+    /// Push 4 core, lane exilecast: game/w4c_exilecast.rs. Untouched in games without its cards.
+    pub w4cx: w4c_exilecast::W4cExilecastState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4168,6 +4174,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
+            w4cx: w4c_exilecast::W4cExilecastState::default(),
         }
     }
 
@@ -4377,6 +4384,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4r_note_def(def); // game/w4c_replace.rs
+        self.w4cx_note_def(def); // game/w4c_exilecast.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9250,6 +9258,9 @@ impl Game {
             if self.w3cf.on {
                 self.w3cf_discarded(owner, id); // Doctor Doom (game/w3c_f.rs)
             }
+            if self.w4cx.on {
+                self.w4cx_discarded(owner, id); // Conspiracy Theorist (game/w4c_exilecast.rs)
+            }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
@@ -9953,6 +9964,9 @@ impl Game {
             }
             if self.w3ce.on {
                 self.w3ce_entered(id, from); // game/w3c_e.rs
+            }
+            if self.w4cx.on {
+                self.w4cx_entered(id); // game/w4c_exilecast.rs
             }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
@@ -18252,6 +18266,10 @@ impl Game {
         if self.ring_evasion_forbids_block(blocker, attacker) {
             return false;
         }
+        // Locke, Treasure Hunter (game/w4c_exilecast.rs).
+        if self.w4cx.on && self.w4cx_block_forbidden(blocker, attacker) {
+            return false;
+        }
         // Shadow (CR 702.28b): blocks and is blocked only by creatures with shadow.
         if self.keywords(attacker).has(Keywords::SHADOW) != self.keywords(blocker).has(Keywords::SHADOW) {
             return false;
@@ -20183,6 +20201,8 @@ impl Game {
         let citadel = self.citadel_top(p, card);
         // Cast free from the top instead (game/w4c_zonecast2.rs).
         let citadel = citadel && !self.w4zc2_window_zone(Zone::Library);
+        // Cast free from the top instead (game/w4c_exilecast.rs).
+        let citadel = citadel && !self.w4cx_offered(card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -20212,6 +20232,8 @@ impl Game {
         if self.w4zc2.on {
             self.w4zc2_window_cast(p, card); // game/w4c_zonecast2.rs
         }
+        // Lane exilecast's offers, and "exile it instead" (game/w4c_exilecast.rs).
+        let any_graveyard = (self.w4cx.on && self.w4cx_cast(p, card, mode.mode)) || any_graveyard;
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -20378,6 +20400,9 @@ impl Game {
         }
         if self.w3ce.on {
             self.w3ce_pay(p, card); // game/w3c_e.rs
+        }
+        if self.w4cx.on {
+            self.w4cx_pay(p, card); // game/w4c_exilecast.rs
         }
         if let Some(before) = arena_red {
             self.lppc_red_spent(p, card, before);
@@ -21332,6 +21357,8 @@ impl Game {
         }
         if self.w4zc2.on {
             self.w4zc2_window_filter(p, &mut v); // game/w4c_zonecast2.rs
+        if self.w4cx.on {
+            self.w4cx_filter(p, &mut v); // game/w4c_exilecast.rs
         }
         v
     }
@@ -21393,6 +21420,8 @@ impl Game {
         }
         if self.w4zc2.on && self.w4zc2_window_closed() {
             return; // the ability goes on (game/w4c_zonecast2.rs)
+        if self.w4cx.on && self.w4cx_window_closed() {
+            return; // the resolution goes on (game/w4c_exilecast.rs)
         }
         self.give_priority(self.active);
     }
@@ -35769,6 +35798,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cReplace(e) => self.w4r_effect(item, legal, e),
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
+            Effect::LaneW4cExilecast(e) => self.w4cx_effect(item, legal, e), // game/w4c_exilecast.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41115,6 +41145,9 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
+                if self.w4cx.on {
+                    self.w4cx_step(false); // "at the beginning of the next end step" (game/w4c_exilecast.rs)
+                }
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
@@ -41321,6 +41354,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                }
+                if self.w4cx.on {
+                    self.w4cx_step(true); // "at the beginning of your next upkeep" (game/w4c_exilecast.rs)
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
@@ -41774,6 +41810,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if self.w4cx.on {
+            self.w4cx_combat_damage(events_before); // game/w4c_exilecast.rs
+        }
         if !self.lppa.combat_damage_draws.is_empty() {
             self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
         }
@@ -42784,6 +42823,9 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        if self.w4cx.on && !self.in_combat_damage {
+            self.w4cx_noncombat_damage(source, target, amount); // Breeches (game/w4c_exilecast.rs)
+        }
         self.events.push(Event::Damage {
             source,
             target,

@@ -91,6 +91,8 @@ pub enum W3cECards {
     MilledThisTurn,
     /// Lane zonecast2's (game/w4c_zonecast2.rs).
     W4zc2(W4zc2Cards),
+    /// Lane exilecast: a card milled by one effect, by its number (`Game::w4cx_in_batch`).
+    W4cBatch(u32),
 }
 
 /// A permission for an exiled card.
@@ -751,6 +753,7 @@ impl Game {
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
             W3cECards::W4zc2(k) => self.w4zc2_matches(k, c), // game/w4c_zonecast2.rs
+            W3cECards::W4cBatch(n) => self.w4cx_in_batch(n, c), // game/w4c_exilecast.rs
         }
     }
 
@@ -838,6 +841,33 @@ impl Game {
                 self.w3ce_sync(e.card);
             }
         }
+    }
+
+    // Lane exilecast (game/w4c_exilecast.rs) uses these.
+
+    pub(super) fn w4cx_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
+        self.w3ce_permit(p, cards, play);
+    }
+
+    pub(super) fn w4cx_exiled_with(&self, src: (ObjId, u32)) -> Vec<ObjId> {
+        self.w3ce_exiled_with(src)
+    }
+
+    pub(super) fn w4cx_link(&mut self, src: (ObjId, u32), c: ObjId) {
+        self.w3ce_link(src, c);
+    }
+
+    /// `p` may cast one of the cards from any graveyard this turn.
+    pub(super) fn w4cx_turn_way(&mut self, p: PlayerId, cards: W3cECards) {
+        self.w3ce.on = true;
+        self.w3ce.turn_way_count += 1;
+        let way = W3cEWay {
+            from: W3cEFrom::AnyGraveyard,
+            cards,
+            ..W3cEWay::NONE
+        };
+        let n = self.w3ce.turn_way_count;
+        self.w3ce.turn_ways.push((p, n, way, true));
     }
 
     /// The beginning of an end step: "until your next end step".
