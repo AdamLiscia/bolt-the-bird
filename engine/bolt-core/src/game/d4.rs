@@ -660,6 +660,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.copy_token = true;
                         o.copy_base_pt = Some((1, 1));
+                        self.w3cc_hide_copy(original, id); // game/w3c_c.rs
                         self.move_to(id, Zone::Battlefield);
                         let o = self.obj_mut(id);
                         o.tapped = true;

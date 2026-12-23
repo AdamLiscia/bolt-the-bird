@@ -792,9 +792,9 @@ impl Game {
                         && self.obj(t).zone == Zone::Battlefield
                         && self.obj(o).zone == Zone::Battlefield
                     {
-                        let (zcc, before, def) = (self.obj(t).zcc, self.obj(t).def, self.obj(o).def);
+                        let (zcc, before) = (self.obj(t).zcc, self.obj(t).def);
                         self.copy_until_eot.push((t, zcc, before));
-                        self.become_copy(t, def);
+                        self.w3cc_become_copy_of(t, o);
                         if artifact {
                             let turn = self.turn;
                             self.add_type_change(

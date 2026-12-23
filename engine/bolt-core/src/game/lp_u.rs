@@ -129,9 +129,9 @@ impl Game {
     /// `src` becomes a copy of `card` until end of turn (as `Effect::BecomeCopyOfSlotUntilEot`);
     /// with `artifact`, it's an artifact in addition to its other types.
     fn lpu_copy_until_eot(&mut self, src: ObjId, card: ObjId, artifact: bool) {
-        let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+        let (zcc, before) = (self.obj(src).zcc, self.obj(src).def);
         self.copy_until_eot.push((src, zcc, before));
-        self.become_copy(src, of);
+        self.w3cc_become_copy_of(src, card);
         if artifact {
             let turn = self.turn;
             self.obj_mut(src).type_changes.push(TypeChange {
