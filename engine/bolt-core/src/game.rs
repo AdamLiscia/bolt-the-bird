@@ -19005,7 +19005,7 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
-                self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
+                self.w4fc_turn_to_back(c); // cast as its back face (CR 712.8b)
                 self.cast(p, c, CastMode::default())
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {

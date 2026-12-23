@@ -73,6 +73,9 @@ pub struct W4fcState {
     /// that when the effect said so. The front isn't measured again: in a bot's search a hidden card may
     /// have become another (`Game::determinize`), and which of those the search casts is its business.
     limits: Vec<(ObjId, u32, FreeLimit, bool)>,
+    /// Cards (with their zone-change count) whose back face is free, though their front isn't: "you may
+    /// cast Equipment spells this way without paying" (Nahiri, Forged in Fury).
+    free_backs: Vec<(ObjId, u32)>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
     pub(super) that_card: bool,
@@ -89,6 +92,27 @@ impl Game {
             (c, self.obj(c).zcc, limit, front)
         }));
         self.w4fc.limits = limits;
+    }
+
+    /// `card`, exiled to be played for its cost, costs nothing as a spell that's one of `what`.
+    pub(super) fn w4fc_free_if(&mut self, card: ObjId, what: W3cECards) {
+        let limit = FreeLimit::spells(what);
+        if self.w4fc_fits(card, FreeFace::Front, limit) {
+            self.obj_mut(card).cast_free = true;
+        } else if self.w4fc_fits(card, FreeFace::Back, limit) {
+            let mut v = std::mem::take(&mut self.w4fc.free_backs);
+            v.retain(|&(c, zcc)| self.obj(c).zcc == zcc);
+            v.push((card, self.obj(card).zcc));
+            self.w4fc.free_backs = v;
+        }
+    }
+
+    /// `c` is about to be cast as its back face.
+    pub(super) fn w4fc_turn_to_back(&mut self, c: ObjId) {
+        let free = self.w4fc.free_backs.contains(&(c, self.obj(c).zcc));
+        let o = self.obj_mut(c);
+        o.transformed = true; // CR 712.8b: before it's put onto the stack
+        o.cast_free |= free;
     }
 
     /// The free-cast window over `cards` closed.
@@ -224,7 +248,7 @@ impl Game {
     /// what it costs `p` there, if anything.
     pub(super) fn w4fc_back_castable(&self, p: PlayerId, c: ObjId) -> bool {
         let mut h = self.clone();
-        h.obj_mut(c).transformed = true; // only that face is evaluated (CR 712.8c)
+        h.w4fc_turn_to_back(c); // only that face is evaluated (CR 712.8c)
         let plain = |a: &Action| matches!(*a, Action::Cast(_) | Action::CastX(_, 0));
         !h.legendary_sorcery_blocked(p, c)
             && !h.creature_walker_spell_locked(c)

@@ -144,12 +144,10 @@ impl Game {
                 if let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
-                        let equipment = self.has_subtype(c, "Equipment");
-                        let o = self.obj_mut(c);
-                        o.playable = Some((p, turn)); // this turn
-                        if equipment {
-                            o.cast_free = true; // "without paying their mana costs"
-                        }
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
+                        self.obj_mut(c).playable = Some((p, turn)); // this turn
+                                                                    // "without paying their mana costs"
+                        self.w4fc_free_if(c, w3c_e::W3cECards::Subtype("Equipment"));
                     }
                 }
             }
