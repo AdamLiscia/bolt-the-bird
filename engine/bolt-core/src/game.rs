@@ -39879,6 +39879,7 @@ impl Game {
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
         let size = self.w4c_scope2.token_size.take(); // "an X/X" (game/w4c_scope2.rs)
+
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.
         if self.mirrormind_crown_creature(p).is_some() {
             self.mirrormind_used[p] = self.turn;
