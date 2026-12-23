@@ -43,8 +43,31 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![op(Op::SacrificeSmallForTokens(angel))]);
             },
         ),
+        "Wreck and Rebuild" => s(
+            &[
+                "Choose one —",
+                "• Destroy target artifact or enchantment.",
+                "• Mill five cards, then you may put a land card from your graveyard onto the battlefield tapped.",
+                "Flashback {3}{R}{G}",
+            ],
+            |d, _| {
+                let mill = Effect::Mill { who: Who::You, n: 5 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![mill, Effect::ReturnLandFromGraveyardTapped]),
+                    ],
+                );
+                d.flashback = ManaCost::parse("{3}{R}{G}");
+            },
+        ),
         _ => None,
     }
 }
 
-pub const W4_C_NFILL1_SCRIPTED: &[&str] = &["Tezzeret, Betrayer of Flesh", "Angelic Aberration"];
+pub const W4_C_NFILL1_SCRIPTED: &[&str] = &[
+    "Tezzeret, Betrayer of Flesh",
+    "Angelic Aberration",
+    "Wreck and Rebuild",
+];

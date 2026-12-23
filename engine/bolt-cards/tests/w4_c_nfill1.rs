@@ -660,3 +660,59 @@ fn angelic_aberration_counts_a_stars_worth_and_may_take_none() {
     run(&mut g, |g| panic!("asked {:?}", g.decision));
     assert_eq!(zone(&g, angel), Zone::Battlefield);
 }
+
+/// Ruling (2024-06-07): "A spell cast using flashback will always be exiled afterward, whether it
+/// resolves, is countered, or leaves the stack in some other way."
+#[test]
+fn wreck_and_rebuild_has_its_mode_chosen_both_times() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let ring = put(&mut g, q, "Sol Ring");
+        let anthem = put(&mut g, q, "Glorious Anthem");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let wreck = hand(&mut g, 0, "Wreck and Rebuild");
+        act(&mut g, Action::CastModal(wreck, 0));
+        let t = object_targets(&g);
+        assert!(t.contains(&ring) && t.contains(&anthem) && !t.contains(&bears));
+        run(&mut g, pick(vec![obj(ring)]));
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+        assert_eq!(zone(&g, wreck), Zone::Graveyard);
+        assert_eq!(tapped_lands(&g, 0), 3);
+        // Its second mode, with flashback.
+        assert!(can(&g, Action::CastModal(wreck, 0)) && can(&g, Action::CastModal(wreck, 1)));
+        assert!(!can(&g, Action::CastFlashback(wreck)), "not without a mode");
+        let tower = graveyard(&mut g, 0, "Command Tower"); // it needn't be a milled card
+        let theirs = graveyard(&mut g, q, "Forest");
+        let library = g.players[0].library.len();
+        act(&mut g, Action::CastModal(wreck, 1));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered = g.legal_actions();
+            Action::Pick(tower)
+        });
+        assert_eq!(
+            tapped_lands(&g, 0),
+            3 + 5 + 1,
+            "{{3}}{{R}}{{G}}, and the land enters tapped"
+        );
+        assert_eq!(g.players[0].library.len(), library - 5);
+        assert!(offered.contains(&Action::No), "you may");
+        assert!(!offered.contains(&Action::Pick(theirs)), "only your graveyard");
+        assert_eq!(zone(&g, tower), Zone::Battlefield);
+        assert!(g.obj(tower).tapped);
+        assert_eq!(zone(&g, wreck), Zone::Exile);
+        assert!(!can(&g, Action::CastModal(wreck, 0)));
+    }
+}
+
+#[test]
+fn wreck_and_rebuild_may_leave_the_lands_in_the_graveyard() {
+    let mut g = game_n(4);
+    let tower = graveyard(&mut g, 0, "Command Tower");
+    let lands = g.permanents(0).count();
+    let wreck = hand(&mut g, 0, "Wreck and Rebuild");
+    act(&mut g, Action::CastModal(wreck, 1));
+    run(&mut g, |_| Action::No);
+    assert_eq!(g.permanents(0).count(), lands);
+    assert_eq!(zone(&g, tower), Zone::Graveyard);
+}
