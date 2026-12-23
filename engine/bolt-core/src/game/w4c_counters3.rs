@@ -359,17 +359,23 @@ impl Game {
         }
     }
 
-    /// `by` gives the player `q` another counter of each kind they have (CR 122.1): poison, energy,
-    /// experience, rad.
+    /// `by` gives the player `q` another counter of each kind they have.
     fn w4c_counters3_another_for_player(&mut self, by: PlayerId, q: PlayerId, src: ObjId) {
         let n = self.vorinclex_scale(by, 1);
-        if n <= 0 {
-            return;
-        }
+        let put = self.w4c_counters3_more_of_each(q, n, Some(src));
+        self.w4c_doublers_report(by, put);
+    }
+
+    /// The player `q` gets `n` more counters (already doubled or halved) of each kind they have (CR
+    /// 122.1): poison, energy, experience, rad. How many that were in all; reports nothing.
+    pub(super) fn w4c_counters3_more_of_each(&mut self, q: PlayerId, n: i32, src: Option<ObjId>) -> i32 {
         let mut put = 0;
+        if n <= 0 {
+            return put;
+        }
         if self.players[q].poison > 0 {
             let had = self.players[q].poison;
-            self.gain_poison(q, n, Some(src));
+            self.gain_poison(q, n, src);
             put += self.players[q].poison - had; // none for a player who can't get them
         }
         if self.players[q].energy > 0 {
@@ -384,7 +390,7 @@ impl Game {
             self.t8.rad[q].0 += n;
             put += n;
         }
-        self.w4c_doublers_report(by, put);
+        put
     }
 
     // ---- the questions ----

@@ -7020,9 +7020,13 @@ impl Game {
             .collect()
     }
 
-    /// Whether player `q` has a counter proliferate can add to (poison, energy).
+    /// Whether player `q` has a counter proliferate can add to: poison, energy, experience or rad, the
+    /// kinds the engine knows on players (CR 122.1, 701.34a).
     pub fn player_has_counters(&self, q: PlayerId) -> bool {
-        self.players[q].poison > 0 || self.players[q].energy > 0
+        self.players[q].poison > 0
+            || self.players[q].energy > 0
+            || self.grpd.experience[q] > 0
+            || self.t8.rad[q].0 > 0
     }
 
     /// The numbered counter kinds on `id` (`Decision::ChooseCounterKind`'s codes): 0 +1/+1, 1
@@ -27737,24 +27741,10 @@ impl Game {
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
                         let src = self.resolving.as_ref().map(|r| r.item.source);
-                        if self.players[q].poison > 0 {
-                            self.gain_poison(q, m, src);
-                        }
-                        let pl = &mut self.players[q];
-                        if pl.energy > 0 {
-                            pl.energy += m.max(0) as u32;
-                        }
-                        if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
-                            // Lae'zel (lane S16): one more of each kind on yourself.
-                            let more = self.s16_laezels(p);
-                            if self.players[q].poison > 0 {
-                                self.gain_poison(q, more, src);
-                            }
-                            let pl = &mut self.players[q];
-                            if pl.energy > 0 {
-                                pl.energy += more.max(0) as u32;
-                            }
-                        }
+                        // Lae'zel (lane S16): one more of each kind on yourself.
+                        let more = if q == p { self.s16_laezels(p) } else { 0 };
+                        let put = self.w4c_counters3_more_of_each(q, m.max(0) + more, src);
+                        self.counters_placed(p, put); // "on a permanent or player"
                     }
                 }
                 if rounds > 1 {

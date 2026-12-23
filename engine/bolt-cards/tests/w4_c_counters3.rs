@@ -982,3 +982,111 @@ fn from_the_catacombs_still_exiles_what_would_leave() {
         assert_eq!(g.obj(bear).zone, Zone::Exile);
     }
 }
+
+// ---- proliferating players (CR 701.34a) ----
+
+/// Seat 0 casts Steady Progress and, once it asks, chooses `who`; the choices it offered.
+fn proliferate(g: &mut Game, q: usize, who: &[Action]) -> Vec<Action> {
+    untap_basics(g);
+    let spell = hand(g, 0, "Steady Progress");
+    act(g, Action::Cast(spell));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::Proliferate { .. })) {
+        guard += 1;
+        assert!(guard < 50, "it never asked: {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    let offered = g.legal_actions();
+    for &a in who {
+        act(g, a);
+    }
+    act(g, Action::Yes);
+    run(g, aim(q, vec![]));
+    offered
+}
+
+/// Seat `p`'s poison, energy, experience and rad counters.
+fn on_player(g: &Game, p: usize) -> [i32; 4] {
+    let pl = &g.players[p];
+    [
+        pl.poison,
+        pl.energy as i32,
+        g.grpd.experience[p] as i32,
+        g.t8.rad[p].0,
+    ]
+}
+
+#[test]
+fn proliferate_gives_a_player_each_kind_they_have() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        g.grpd.experience[0] = 3;
+        g.t8.rad[q].0 = 2;
+        let offered = proliferate(&mut g, q, &[Action::Mode(0), Action::Mode(q as u8)]);
+        assert_eq!(
+            on_player(&g, 0),
+            [0, 0, 4, 0],
+            "{n} seats: experience, and no new kind"
+        );
+        assert_eq!(on_player(&g, q), [0, 0, 0, 3], "{n} seats: rad");
+        let seats = (0..n).filter(|&p| offered.contains(&Action::Mode(p as u8)));
+        assert_eq!(seats.collect::<Vec<_>>(), [0, q], "only players with a counter");
+
+        // One that isn't chosen gets none, and somebody with every kind gets one of each.
+        g.players[q].poison = 1;
+        g.players[q].energy = 1;
+        g.grpd.experience[q] = 1;
+        proliferate(&mut g, q, &[Action::Mode(q as u8)]);
+        assert_eq!(on_player(&g, 0), [0, 0, 4, 0]);
+        assert_eq!(on_player(&g, q), [2, 2, 2, 4]);
+    }
+}
+
+#[test]
+fn proliferating_a_player_is_scaled_and_seen() {
+    // Doubling Season: "on a permanent you control". Vorinclex: "on a permanent or player". All Will Be
+    // One: "whenever you put one or more counters on a permanent or player", once for all the kinds.
+    for (n, q) in TABLES {
+        for (whose, card, each) in [
+            (0, "Grizzly Bears", 1),
+            (0, "Doubling Season", 1),
+            (0, RAIDER, 2),
+            (q, RAIDER, 0),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "All Will Be One");
+            put(&mut g, whose, card);
+            g.players[q].poison = 1;
+            g.players[q].energy = 1;
+            g.grpd.experience[q] = 1;
+            g.t8.rad[q].0 = 1;
+            let before = life(&g)[q];
+            proliferate(&mut g, q, &[Action::Mode(q as u8)]);
+            assert_eq!(
+                on_player(&g, q),
+                [1 + each; 4],
+                "{n} seats, {card} of seat {whose}"
+            );
+            assert_eq!(
+                before - life(&g)[q],
+                4 * each,
+                "{n} seats, {card} of seat {whose}"
+            );
+        }
+    }
+}
+
+#[test]
+fn laezel_adds_one_of_each_kind_on_yourself_only() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lae'zel, Vlaakith's Champion");
+        for p in [0, q] {
+            g.players[p].poison = 1;
+            g.grpd.experience[p] = 1;
+        }
+        proliferate(&mut g, q, &[Action::Mode(0), Action::Mode(q as u8)]);
+        assert_eq!(on_player(&g, 0), [3, 0, 3, 0]);
+        assert_eq!(on_player(&g, q), [2, 0, 2, 0]);
+    }
+}
