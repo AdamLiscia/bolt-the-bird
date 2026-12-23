@@ -542,6 +542,76 @@ fn jean_luc_picard_luminary() {
     assert_eq!(cast(&mut g, "Roar of Endless Song"), (1, 2, 4), "a Saga");
 }
 
+/// Simulacrum Synthesizer's Constructs after player 0 reanimates `name`, which copies `of` as it enters
+/// (`None`: it stays itself).
+fn constructs_for_a_reanimated_clone(setup: &[(usize, &str)], name: &str, of: Option<&str>) -> usize {
+    let mut g = game2();
+    put(&mut g, 0, "Simulacrum Synthesizer");
+    let there: Vec<ObjId> = setup.iter().map(|&(p, n)| put(&mut g, p, n)).collect();
+    let copied = of.map(|n| there[setup.iter().position(|s| s.1 == n).expect("set up")]);
+    let c = graveyard(&mut g, 0, name);
+    let r = hand(&mut g, 0, "Reanimate");
+    let mut asked = 0;
+    cast_with(&mut g, r, |g| {
+        if g.decision == Some(Decision::EnterAsCopy { card: c }) {
+            asked += 1;
+            assert_eq!(tokens(g, 0, "Construct").len(), 0, "not before the choice");
+            return copied.map_or(Action::No, Action::Pick);
+        }
+        pick(obj_target(c))(g)
+    });
+    assert_eq!(asked, 1, "{name}");
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(g.def_of(c).name, of.unwrap_or(name));
+    tokens(&g, 0, "Construct").len()
+}
+
+#[test]
+fn a_reanimated_clone_is_read_as_what_it_copies() {
+    // It enters as the copy (CR 614.12, 707.5), so it never was a mana value 5 artifact here ...
+    let there = [(1, "Grizzly Bears"), (1, "Wurmcoil Engine")];
+    let infiltrator = |of| constructs_for_a_reanimated_clone(&there, "Synth Infiltrator", of);
+    assert_eq!(
+        infiltrator(Some("Grizzly Bears")),
+        0,
+        "an artifact with mana value 2"
+    );
+    assert_eq!(infiltrator(Some("Wurmcoil Engine")), 1);
+    assert_eq!(infiltrator(None), 1, "itself: an artifact with mana value 5");
+    // ... and this one, no artifact of its own, was always the Engine.
+    let impostor = |of| constructs_for_a_reanimated_clone(&there, "Malleable Impostor", of);
+    assert_eq!(impostor(Some("Grizzly Bears")), 0);
+    assert_eq!(impostor(Some("Wurmcoil Engine")), 1);
+    assert_eq!(impostor(None), 0);
+}
+
+#[test]
+fn a_reanimated_clone_has_the_copied_cards_trigger() {
+    // The copy itself entered from a graveyard: the copied "when this creature enters from a graveyard"
+    // triggers (CR 707.5), once.
+    let mut g = game2();
+    let sentinel = put(&mut g, 1, "Canoptek Tomb Sentinel");
+    let stone = put(&mut g, 1, "Mind Stone");
+    let c = graveyard(&mut g, 0, "Synth Infiltrator");
+    let r = hand(&mut g, 0, "Reanimate");
+    let mut exiling = 0;
+    cast_with(&mut g, r, |g| {
+        if g.decision == Some(Decision::EnterAsCopy { card: c }) {
+            return Action::Pick(sentinel);
+        }
+        if g.obj(c).zone == Zone::Battlefield {
+            exiling += 1;
+            return Action::Target(Target::Object(stone));
+        }
+        Action::Target(Target::Object(c))
+    });
+    assert_eq!(exiling, 1);
+    assert_eq!(
+        (g.obj(c).zone, g.obj(stone).zone),
+        (Zone::Battlefield, Zone::Exile)
+    );
+}
+
 #[test]
 fn every_lane_w4_c_enters2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_ENTERS2_SCRIPTED {
