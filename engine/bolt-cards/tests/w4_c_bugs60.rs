@@ -714,3 +714,85 @@ fn a_blinked_pit_of_offerings_has_only_its_own_colors() {
         }
     }
 }
+
+// ---------------------------------------------------------------- 4. the player it chose
+
+/// Seat 0's Stalking Leonin with seat `chosen` chosen; seat 1's Grizzly Bears attacks seat 0, and the
+/// Leonin's ability is on the stack, aimed at it.
+fn leonin(n: usize, chosen: usize) -> (Game, ObjId, ObjId) {
+    supported("Stalking Leonin");
+    let mut g = multi(n);
+    let id = hand(&mut g, 0, "Stalking Leonin");
+    cast_with(&mut g, id, choose(chosen));
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+    let a = if g.multi_combat {
+        Action::AttackPlayer(bear, 0)
+    } else {
+        Action::Attack(bear)
+    };
+    act(&mut g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::FinishAttacks);
+    }
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert_eq!(g.step, Step::DeclareAttackers);
+    act(&mut g, Action::Activate(id, 0));
+    let mut f = aim(vec![bear]);
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = f(&g);
+        act(&mut g, a);
+    }
+    assert_eq!(on_stack(&g, id), 1);
+    (g, id, bear)
+}
+
+/// Seat `q` wherever a player is chosen, else the first legal action.
+fn choose(q: usize) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        let a = Action::ChoosePlayer(q);
+        if l.contains(&a) {
+            a
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// CR 607.2d: "The second ability refers only to a choice made as a result of the first ability." It's
+/// the choice of the object the ability came from, whatever has become of that.
+#[test]
+fn stalking_leonins_ability_knows_the_chosen_player_once_it_has_left() {
+    for n in [2, 4] {
+        for chosen in 1..n {
+            for reply in ["", "Murder", "Scrollshift"] {
+                let (mut g, id, bear) = leonin(n, chosen);
+                // The new one chooses someone else.
+                let other = if chosen == 1 { n - 1 } else { 1 };
+                if !reply.is_empty() {
+                    let (mut target, mut player) = (aim(vec![id]), choose(other));
+                    respond(&mut g, reply, |g| {
+                        if g.legal_actions().contains(&Action::ChoosePlayer(other)) {
+                            player(g)
+                        } else {
+                            target(g)
+                        }
+                    });
+                }
+                run(&mut g, choose(other));
+                let want = if chosen == 1 {
+                    Zone::Exile
+                } else {
+                    Zone::Battlefield
+                };
+                assert_eq!(
+                    g.obj(bear).zone,
+                    want,
+                    "{n} seats, seat {chosen} chosen, {reply:?}"
+                );
+            }
+        }
+    }
+}

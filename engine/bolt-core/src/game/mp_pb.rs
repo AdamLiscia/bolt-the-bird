@@ -168,19 +168,20 @@ impl Game {
                     self.mpmd_close();
                 }
                 let zcc = self.obj(src).zcc;
-                self.mppb.chosen.retain(|x| x.0 != src);
+                // The old object's choice stays, for its ability on the stack (lane bugs60).
+                self.mppb.chosen.retain(|x| (x.0, x.1) != (src, zcc));
                 self.mppb.chosen.push((src, zcc, q));
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
                 // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
+                let zcc = self.w4bugs60_zcc(item); // the Leonin it came from (lane bugs60)
                 if self.n_players() > 2 {
-                    let zcc = self.obj(src).zcc;
                     if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
                         self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
                     }
                 }
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    if self.mppb_leonin_chose(src, x) {
+                    if self.mppb_leonin_chose(src, zcc, x) {
                         self.run_effect(item, legal, Effect::Exile(slot));
                     }
                 }
@@ -262,12 +263,12 @@ impl Game {
     }
 
     /// Stalking Leonin, more than two players: whether `x` is controlled by the opponent chosen
-    /// as `leonin` entered. Two players: always (the only opponent).
-    pub(super) fn mppb_leonin_chose(&self, leonin: ObjId, x: ObjId) -> bool {
+    /// as `leonin`, the object with zone-change count `zcc`, entered. Two players: always (the only
+    /// opponent).
+    pub(super) fn mppb_leonin_chose(&self, leonin: ObjId, zcc: u32, x: ObjId) -> bool {
         if self.n_players() <= 2 {
             return true;
         }
-        let zcc = self.obj(leonin).zcc;
         self.mppb
             .chosen
             .iter()

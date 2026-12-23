@@ -11,6 +11,7 @@
 //! - Linked exiles (CR 607.2a): what Oblivion Ring, Angel of Serenity or Pit of Offerings exiles after
 //!   it has left is linked to nothing, not to the new object; and the ability for leaving finds what
 //!   the object that left had exiled, also once that's back.
+//! - Stalking Leonin's chosen opponent (CR 607.2d) is the one the object its ability came from chose.
 
 use super::*;
 

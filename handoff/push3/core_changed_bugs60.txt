@@ -71,3 +71,4 @@ Angel of Serenity	bugs60: the cards it exiled are those of the object that exile
 Journey to Nowhere	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
 Oblivion Ring	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
 Pit of Offerings	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
+Stalking Leonin	bugs60: more than two players: finds the chosen player also once it has left
