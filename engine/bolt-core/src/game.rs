@@ -8411,22 +8411,23 @@ impl Game {
                 .collect();
             cands.push(slot); // it may be the card it is
             let other = cands[rng.below(cands.len())];
-            let (a, b) = (self.obj(slot).def, self.obj(other).def);
-            self.obj_mut(slot).def = b;
-            self.obj_mut(other).def = a;
-            if self.is_commander(slot) {
-                // Clara Oswald's color goes with her card.
-                let (a, b) = (self.obj(slot).w3cc.form, self.obj(other).w3cc.form);
-                self.obj_mut(slot).w3cc.form = b;
-                self.obj_mut(other).w3cc.form = a;
+            // A card goes with its form (Clara Oswald's color).
+            let card = |g: &Game, c: ObjId| (g.obj(c).def, g.obj(c).w3cc.form);
+            let (a, b) = (card(self, slot), card(self, other));
+            for (c, (def, form)) in [(slot, b), (other, a)] {
+                let o = self.obj_mut(c);
+                (o.def, o.w3cc.form) = (def, form);
             }
         }
         let mut redeal = |g: &mut Game, mut ids: Vec<ObjId>| {
             ids.retain(|c| !pinned.contains(c));
-            let mut defs: Vec<usize> = ids.iter().map(|&c| g.obj(c).def).collect();
-            rng.shuffle(&mut defs);
-            for (c, d) in ids.into_iter().zip(defs) {
-                g.obj_mut(c).def = d;
+            // Each card with its form: Clara Oswald's color, if a face-down Clara was dealt in here.
+            let card = |&c: &ObjId| (g.obj(c).def, g.obj(c).w3cc.form);
+            let mut cards: Vec<(usize, u32)> = ids.iter().map(card).collect();
+            rng.shuffle(&mut cards);
+            for (c, (def, form)) in ids.into_iter().zip(cards) {
+                let o = g.obj_mut(c);
+                (o.def, o.w3cc.form) = (def, form);
             }
         };
         // Each opponent's hand and library, in turn order after `viewer`.
