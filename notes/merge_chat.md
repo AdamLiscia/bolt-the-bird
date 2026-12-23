@@ -323,5 +323,5 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
 | changeling | b1d862e2 | HOLD: three review faults are being fixed |
-| consult | f5ef48e8 | not compiled; not reviewed; changes one answer in a merged test (pg_d2.rs), see its merge note |
+| consult | f5ef48e8 | compiles; being reviewed; changes one answer in a merged test (pg_d2.rs) |
 | ready4 | 3eaaca24 | not compiled; not reviewed; contains dmgmod 66b7c847 |
