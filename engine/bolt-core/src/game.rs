@@ -37313,52 +37313,14 @@ impl Game {
                 }
             }
             Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
-                let p = item.controller;
-                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
-                self.shuffle_library(p);
-                let cards: Vec<ObjId> = self.players[p]
-                    .library
-                    .iter()
-                    .chain(&self.players[p].graveyard)
-                    .copied()
-                    .filter(|&c| self.picks(c, pick))
-                    .collect();
-                if !cards.is_empty() {
-                    self.ask(
-                        p,
-                        Decision::LookPick {
-                            cards,
-                            pick,
-                            to: LookTo::Battlefield,
-                            rest: None,
-                        },
-                    );
-                }
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Battlefield);
+                // game/w4c_bugs5.rs
             }
             Effect::CreatureFromLibraryOrGraveyardMvAtMostX => {
-                let p = item.controller;
-                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::CreatureManaValueAtMost(item.x as u32);
-                self.shuffle_library(p);
-                let cards: Vec<ObjId> = self.players[p]
-                    .library
-                    .iter()
-                    .chain(&self.players[p].graveyard)
-                    .copied()
-                    .filter(|&c| self.picks(c, pick))
-                    .collect();
-                if !cards.is_empty() {
-                    self.ask(
-                        p,
-                        Decision::LookPick {
-                            cards,
-                            pick,
-                            to: LookTo::Battlefield,
-                            rest: None,
-                        },
-                    );
-                }
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Battlefield);
+                // game/w4c_bugs5.rs
             }
             Effect::PumpAllX { who } => {
                 let x = item.x as i32;
@@ -38465,10 +38427,8 @@ impl Game {
                 }
             }
             Effect::SearchLibraryOrGraveyardInstantOrSorcery => {
-                self.ask(
-                    item.controller,
-                    Decision::SearchLibraryOrGraveyardInstantOrSorcery,
-                );
+                let pick = Pick::InstantOrSorcery;
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Hand); // game/w4c_bugs5.rs
             }
             Effect::CreateTokensPerTokenCreatedThisTurn { def } => {
                 let p = item.controller;

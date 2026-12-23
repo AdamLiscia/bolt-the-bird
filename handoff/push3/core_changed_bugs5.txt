@@ -163,3 +163,8 @@ Intuition	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Op
 Praetor's Grasp	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Remembrance	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Transmute Artifact	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+# "Your library and/or graveyard": the player says which zones are searched; the library is only shuffled if searched.
+Finale of Devastation	asks whether the library is searched too
+Invasion of Arcavios // Invocation of the Founders	asks whether the library is searched too
+Invasion of Ikoria // Zilortha, Apex of Ikoria	asks whether the library is searched too
+Sanctum of All	its library search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to

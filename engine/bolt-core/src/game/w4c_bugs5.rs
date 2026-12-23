@@ -15,6 +15,11 @@ pub struct W4cB5State {
     pub search: Option<LibrarySearch>,
     /// "You may [search ...]" was answered yes: the effects left when that search is asked.
     pub may_yes: Option<usize>,
+    /// "Your library and/or graveyard": the cards looked for and where the one found goes, while
+    /// `LpPbWhy::SearchLibraryToo` is asked.
+    pub zones: Option<(Pick, LookTo)>,
+    /// The library search about to be asked is the "and" in "and/or": it's optional.
+    pub library_too: bool,
 }
 
 /// A player searching their own library ([`W4cB5State::search`]).
@@ -283,8 +288,9 @@ impl Game {
         self.w4b5.search = Some(LibrarySearch {
             player: p,
             key,
-            skip_shuffle: locked && self.w4b5_may_was_asked(),
+            skip_shuffle: locked && (self.w4b5_may_was_asked() || self.w4b5.library_too),
         });
+        self.w4b5.library_too = false;
         if !locked {
             self.w4b5_searches(p);
         }
@@ -297,6 +303,12 @@ impl Game {
         }
         if !self.w4b5_cant_search(p) {
             self.w4b5_searches(p);
+        } else if self.w4b5.library_too {
+            self.w4b5.search = Some(LibrarySearch {
+                player: p,
+                key: self.lppd_search_key(p),
+                skip_shuffle: true,
+            });
         }
     }
 
@@ -311,5 +323,66 @@ impl Game {
             self.lppd.arbiter_refused = None; // the next search is a new one
         }
         s.skip_shuffle
+    }
+
+    /// "Search your library and/or graveyard for a [card] ... If you search your library this way,
+    /// shuffle.": `p` says whether the library is searched too, unless they can't search it.
+    pub(super) fn w4b5_ask_zones(&mut self, p: PlayerId, source: ObjId, pick: Pick, to: LookTo) {
+        self.w4b5.zones = Some((pick, to));
+        let locked = self.opponents(p).any(|q| {
+            self.permanents(q)
+                .any(|x| self.def_of(x).gr_pc.opponents_cant_search && !self.lost_abilities(x))
+        });
+        if locked {
+            return self.w4b5_zones_chosen(p, false); // Stranglehold: only the graveyard is left
+        }
+        self.ask(
+            p,
+            Decision::LpPbAsk {
+                source,
+                player: p,
+                why: LpPbWhy::SearchLibraryToo,
+            },
+        );
+    }
+
+    /// The zones are chosen: `p` picks among the cards there.
+    pub(super) fn w4b5_zones_chosen(&mut self, p: PlayerId, library: bool) {
+        let Some((pick, to)) = self.w4b5.zones.take() else {
+            return;
+        };
+        let deep: &[ObjId] = if library { &self.players[p].library } else { &[] };
+        let cards: Vec<ObjId> = deep
+            .iter()
+            .chain(&self.players[p].graveyard)
+            .copied()
+            .filter(|&c| self.picks(c, pick))
+            .collect();
+        if library {
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining
+                    .push_front(Effect::LaneLpPb(crate::effect::LpPbEffect::ShuffleYourLibrary));
+            }
+            self.w4b5_library_too(p, cards.is_empty());
+        }
+        if !cards.is_empty() {
+            let d = Decision::LookPick {
+                cards,
+                pick,
+                to,
+                rest: None,
+            };
+            self.ask(p, d);
+        }
+    }
+
+    /// The library is searched too: the pick asked next is a search (`none`: nothing to pick).
+    pub(super) fn w4b5_library_too(&mut self, p: PlayerId, none: bool) {
+        self.lppd.search_ctx = Some(self.lppd_search_key(p));
+        self.w4b5.library_too = true;
+        if none {
+            self.w4b5_search_finished(p);
+            self.w4b5.library_too = false;
+        }
     }
 }

@@ -4949,6 +4949,7 @@ fn invasion_of_arcavios_tutors_an_instant_is_defeated_in_combat_and_copies_spell
         }
         act(&mut g, Action::PassPriority);
     }
+    act(&mut g, Action::Yes); // the library too, not only the graveyard
     let legal = g.legal_actions();
     assert!(
         legal.contains(&Action::Pick(gy_opt)),
@@ -5110,6 +5111,7 @@ fn invasion_of_ikoria_finds_a_non_human_creature_with_mana_value_x_or_less() {
         }
         act(&mut g, Action::PassPriority);
     }
+    act(&mut g, Action::Yes); // the library too, not only the graveyard
     assert!(has(&g, Action::Pick(lib_lions)), "a non-Human in the library");
     assert!(has(&g, Action::Pick(gy_elves)), "a non-Human in the graveyard");
     assert!(!has(&g, Action::Pick(lib_angel)), "mana value 5 is more than X");

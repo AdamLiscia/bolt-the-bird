@@ -1137,6 +1137,9 @@ impl Game {
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
                 LpPbWhy::W4cB5Exert => {} // answered in `decide` (game/w4c_bugs5.rs)
+                LpPbWhy::SearchLibraryToo if self.w4b5.zones.is_some() => {
+                    self.w4b5_zones_chosen(player, a == Action::Yes) // game/w4c_bugs5.rs
+                }
                 LpPbWhy::SearchLibraryToo => {
                     let subs = self.lppb.search_subs.take().unwrap_or(&[]);
                     let library = a == Action::Yes;
@@ -1165,6 +1168,9 @@ impl Game {
                             r.remaining
                                 .push_front(Effect::LaneLpPb(LpPbEffect::ShuffleYourLibrary));
                         }
+                    }
+                    if library {
+                        self.w4b5_library_too(player, cards.is_empty()); // game/w4c_bugs5.rs
                     }
                     if !cards.is_empty() {
                         let pick = Pick::SubtypesAny(subs);
