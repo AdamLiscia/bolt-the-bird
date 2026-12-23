@@ -794,6 +794,598 @@ fn liliana_destroys_the_rest() {
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
 }
 
+// ---------------------------------------------------------------- Colossus Hammer
+
+/// Casts an Aura that gives flying on `target`.
+fn wings(g: &mut Game, target: ObjId) {
+    zap(g, 0, "Wingspan Stride", obj(target));
+}
+
+#[test]
+fn colossus_hammer() {
+    let mut g = game2();
+    let hammer = put(&mut g, 0, "Colossus Hammer");
+    let birds = put(&mut g, 0, "Birds of Paradise"); // 0/1 flier
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    assert!(g.keywords(birds).has(Keywords::FLYING));
+    activate(&mut g, hammer, 0, vec![obj(birds)]);
+    assert_eq!(pt(&g, birds), (10, 11));
+    assert!(!g.keywords(birds).has(Keywords::FLYING));
+    assert!(
+        g.mana_sources(0).iter().any(|s| s.0 == birds),
+        "only flying is lost"
+    );
+    // Flying from something newer stays (CR 613.7).
+    wings(&mut g, birds);
+    assert!(g.keywords(birds).has(Keywords::FLYING));
+    // One that had it already loses it.
+    wings(&mut g, elf);
+    assert!(g.keywords(elf).has(Keywords::FLYING));
+    let mut later = g.clone();
+    turn_of(&mut later, 7, 0);
+    activate(&mut later, hammer, 0, vec![obj(elf)]);
+    assert_eq!(later.obj(hammer).attached_to.map(|a| a.0), Some(elf));
+    assert!(!later.keywords(elf).has(Keywords::FLYING));
+    assert!(later.keywords(birds).has(Keywords::FLYING), "its own again");
+}
+
+#[test]
+fn colossus_hammer_leaves_and_flying_returns() {
+    let mut g = game2();
+    let hammer = put(&mut g, 0, "Colossus Hammer");
+    let birds = put(&mut g, 0, "Birds of Paradise");
+    activate(&mut g, hammer, 0, vec![obj(birds)]);
+    assert!(!g.keywords(birds).has(Keywords::FLYING));
+    zap(&mut g, 0, "Disenchant", obj(hammer));
+    assert_eq!(g.obj(hammer).zone, Zone::Graveyard);
+    assert!(g.keywords(birds).has(Keywords::FLYING));
+    assert_eq!(pt(&g, birds), (0, 1));
+}
+
+// ---------------------------------------------------------------- Kudo
+
+#[test]
+fn kudo_king_among_bears() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Lord of Extinction"); // */*
+    let kudo = put(&mut g, 0, "Kudo, King Among Bears");
+    g.objects[kudo.0 as usize].counters = 1;
+    g.objects[elf.0 as usize].counters = 1;
+    graveyard(&mut g, 0, "Forest");
+    assert_eq!(pt(&g, elf), (3, 3), "2/2 and its counter");
+    assert_eq!(pt(&g, theirs), (2, 2), "each creature, and not its star too");
+    assert_eq!(pt(&g, kudo), (3, 3), "itself, as printed");
+    for x in [elf, theirs, kudo] {
+        assert!(g.has_subtype(x, "Bear"));
+    }
+    assert!(g.has_subtype(elf, "Elf"), "in addition");
+    assert!(g.mana_sources(0).iter().any(|s| s.0 == elf), "abilities stay");
+    // One that enters after is one too, and noncreatures aren't.
+    let late = put(&mut g, 1, "Birds of Paradise");
+    let ring = put(&mut g, 1, "Sol Ring");
+    assert_eq!(pt(&g, late), (2, 2));
+    assert!(!g.has_subtype(ring, "Bear"));
+    zap(&mut g, 0, "Murder", obj(kudo));
+    assert_eq!(pt(&g, elf), (2, 2));
+    assert_eq!(pt(&g, late), (0, 1));
+    assert!(!g.has_subtype(elf, "Bear"));
+}
+
+#[test]
+fn kudo_follows_timestamps_and_works_without_its_ability() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let kudo = put(&mut g, 1, "Kudo, King Among Bears");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    zap(&mut g, 0, "Polymorphist's Jest", Target::Player(1));
+    assert_eq!(pt(&g, elf), (1, 1), "the newer base (CR 613.7)");
+    assert!(g.has_subtype(elf, "Frog") && !g.has_subtype(elf, "Bear"));
+    // CR 613.6: it began to apply in layer 4, before Kudo lost it in layer 6.
+    assert_eq!(pt(&g, mine), (2, 2));
+    assert!(g.has_subtype(mine, "Bear"));
+    assert_eq!(pt(&g, kudo), (1, 1));
+}
+
+#[test]
+fn kudo_makes_every_star_two_two() {
+    // Every supported creature with `*` (or anything else) for its power and toughness.
+    let t = set("CMD").unwrap();
+    let base = game_with(2, 1);
+    let own = [
+        "Kudo, King Among Bears",
+        "Harbinger of the Seas",
+        "Arixmethes, Slumbering Isle",
+        // Printed 0/0, and "gets +1/+1 for each ...": those come on top (CR 613.4c).
+        "Faeburrow Elder",
+        "Moon-Vigil Adherents",
+        "Shanna, Sisay's Legacy",
+        "Molten Man, Inferno Incarnate",
+    ];
+    // What a card's own other abilities add on top (CR 613.4c) is worked out by comparing it with a
+    // plain creature's: only a star may differ, and it must not.
+    let mut wrong = vec![];
+    for i in (0..t.supported.len()).filter(|&i| t.supported[i]) {
+        let d = &t.defs[i];
+        if !d.types.creature || d.power != 0 || d.toughness != 0 || own.contains(&d.name.as_str()) {
+            continue; // a star is a printed 0 here
+        }
+        let mut g = base.clone();
+        let x = g.add_card(0, i, Zone::Battlefield);
+        let before = pt(&g, x);
+        g.add_card(1, cid("Kudo, King Among Bears"), Zone::Battlefield);
+        let after = pt(&g, x);
+        let bonus = (after.0 - 2, after.1 - 2);
+        if before != (0, 0) && bonus != (0, 0) {
+            wrong.push(format!("{}: {before:?} then {after:?}", d.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn kudo_at_four_seats() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Llanowar Elves")).collect();
+    put(&mut g, 0, "Kudo, King Among Bears");
+    for &e in &elves {
+        assert_eq!(pt(&g, e), (2, 2));
+        assert!(g.has_subtype(e, "Bear"));
+    }
+}
+
+// ---------------------------------------------------------------- Harbinger of the Seas
+
+/// The colors `x` taps for, None if it has no mana ability.
+fn taps_for(g: &Game, x: ObjId) -> Option<[bool; 5]> {
+    let p = g.obj(x).controller;
+    let m = g.mana_sources(p).into_iter().find(|s| s.0 == x)?.1;
+    assert!(!m.colorless);
+    Some(m.colors)
+}
+
+#[test]
+fn harbinger_of_the_seas() {
+    let mut g = game2();
+    let conclave = put(&mut g, 0, "Command Tower");
+    let theirs = put(&mut g, 1, "Strip Mine");
+    let dual = put(&mut g, 1, "Breeding Pool");
+    let harbinger = put(&mut g, 0, "Harbinger of the Seas");
+    for x in [conclave, theirs, dual] {
+        assert!(g.has_subtype(x, "Island") && g.types_of(x).land);
+        assert_eq!(taps_for(&g, x), Some(BLUE));
+    }
+    assert!(!g.has_subtype(dual, "Forest"), "CR 305.7");
+    let basic = named(&g, 0, "Forest")[0];
+    assert!(g.has_subtype(basic, "Forest") && !g.has_subtype(basic, "Island"));
+    assert_eq!(taps_for(&g, basic), Some(GREEN));
+    // Strip Mine has no other ability.
+    turn_of(&mut g, 4, 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(theirs, 0)));
+    turn_of(&mut g, 7, 0);
+    zap(&mut g, 0, "Murder", obj(harbinger));
+    assert!(!g.has_subtype(theirs, "Island"));
+    assert!(g.has_subtype(dual, "Forest"));
+    turn_of(&mut g, 8, 1);
+    assert!(g.legal_actions().contains(&Action::Activate(theirs, 0)));
+}
+
+#[test]
+fn harbinger_of_the_seas_covers_a_land_as_it_enters() {
+    let mut g = game2();
+    put(&mut g, 1, "Harbinger of the Seas");
+    let chamber = hand(&mut g, 0, "Simic Growth Chamber");
+    act(&mut g, Action::PlayLand(chamber));
+    assert!(!g.obj(chamber).tapped, "it has no such ability (CR 614.12)");
+    assert!(g.items.is_empty() && g.triggered.is_empty());
+    assert_eq!(taps_for(&g, chamber), Some(BLUE));
+}
+
+#[test]
+fn harbinger_takes_the_pain_out_of_a_tomb() {
+    // Its amount and its damage are the lost ability's.
+    let mut g = game_with(2, 0);
+    let tomb = put(&mut g, 0, "Ancient Tomb");
+    put(&mut g, 1, "Harbinger of the Seas");
+    assert_eq!(taps_for(&g, tomb), Some(BLUE));
+    let before = life(&g);
+    let ponder = hand(&mut g, 0, "Ponder"); // {U}
+    let ring = hand(&mut g, 0, "Mind Stone"); // {2}
+    assert!(!g.legal_actions().contains(&Action::Cast(ring)));
+    act(&mut g, Action::Cast(ponder));
+    assert!(g.obj(tomb).tapped);
+    assert_eq!(life(&g), before);
+}
+
+#[test]
+fn harbinger_and_blood_moon_follow_timestamps() {
+    // CR 613.7: neither depends on the other, so the newer one says what the lands are.
+    for (order, sub, colors) in [
+        (["Blood Moon", "Harbinger of the Seas"], "Island", BLUE),
+        (["Harbinger of the Seas", "Blood Moon"], "Mountain", RED),
+    ] {
+        let mut g = game2();
+        let tower = put(&mut g, 0, "Command Tower");
+        let first = put(&mut g, 1, order[0]);
+        let second = put(&mut g, 1, order[1]);
+        for name in ["Island", "Mountain"] {
+            assert_eq!(g.has_subtype(tower, name), name == sub, "{order:?} {name}");
+        }
+        assert_eq!(taps_for(&g, tower), Some(colors), "{order:?}");
+        // Without the newer one, the older one's answer.
+        let mut h = g.clone();
+        zap(&mut h, 0, "Vindicate", obj(second));
+        let other = if sub == "Island" { "Mountain" } else { "Island" };
+        assert!(h.has_subtype(tower, other) && !h.has_subtype(tower, sub));
+        zap(&mut g, 0, "Vindicate", obj(first));
+        assert!(g.has_subtype(tower, sub) && !g.has_subtype(tower, other));
+    }
+}
+
+#[test]
+fn urborg_depends_on_harbinger_either_way() {
+    // CR 613.8a: Harbinger takes Urborg's ability away, so it applies first whichever is newer.
+    for order in [
+        ["Urborg, Tomb of Yawgmoth", "Harbinger of the Seas"],
+        ["Harbinger of the Seas", "Urborg, Tomb of Yawgmoth"],
+    ] {
+        let mut g = game2();
+        let forest = named(&g, 0, "Forest")[0];
+        for name in order {
+            put(&mut g, 0, name);
+        }
+        let urborg = named(&g, 0, "Urborg, Tomb of Yawgmoth")[0];
+        assert!(!g.has_subtype(forest, "Swamp"), "{order:?}");
+        assert!(g.has_subtype(urborg, "Island") && !g.has_subtype(urborg, "Swamp"));
+        assert_eq!(taps_for(&g, urborg), Some(BLUE));
+        let harbinger = named(&g, 0, "Harbinger of the Seas")[0];
+        zap(&mut g, 0, "Murder", obj(harbinger));
+        assert!(g.has_subtype(forest, "Swamp") && g.has_subtype(urborg, "Swamp"));
+    }
+}
+
+#[test]
+fn a_newer_dryad_adds_to_harbingers_islands() {
+    for (order, forest) in [
+        (["Harbinger of the Seas", "Dryad of the Ilysian Grove"], true),
+        (["Dryad of the Ilysian Grove", "Harbinger of the Seas"], false),
+    ] {
+        let mut g = game2();
+        let tower = put(&mut g, 0, "Command Tower");
+        let theirs = put(&mut g, 1, "Command Tower");
+        for name in order {
+            put(&mut g, 0, name);
+        }
+        assert!(g.has_subtype(tower, "Island"));
+        assert_eq!(g.has_subtype(tower, "Forest"), forest, "{order:?}");
+        let want = if forest { [true; 5] } else { BLUE };
+        assert_eq!(taps_for(&g, tower), Some(want), "{order:?}");
+        assert_eq!(taps_for(&g, theirs), Some(BLUE), "the Dryad is only for yours");
+    }
+}
+
+#[test]
+fn harbinger_and_song_of_the_dryads() {
+    // On a creature the Song is what makes it a land, so Harbinger's effect depends on it (CR
+    // 613.8a) and applies after it; on a land, the newer one wins.
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let tower = put(&mut g, 1, "Command Tower");
+    put(&mut g, 0, "Harbinger of the Seas");
+    zap(&mut g, 0, "Song of the Dryads", obj(elf));
+    assert!(g.types_of(elf).land && !g.types_of(elf).creature);
+    assert!(g.has_subtype(elf, "Island") && !g.has_subtype(elf, "Forest"));
+    assert_eq!(taps_for(&g, elf), Some(BLUE));
+    zap(&mut g, 0, "Song of the Dryads", obj(tower));
+    assert!(g.has_subtype(tower, "Forest") && !g.has_subtype(tower, "Island"));
+    assert_eq!(taps_for(&g, tower), Some(GREEN));
+}
+
+#[test]
+fn harbinger_loses_its_ability_only_in_layer_four() {
+    // The Jest takes it in layer 6, after it applied (CR 613.6); a Song of the Dryads makes
+    // Harbinger itself a Forest in layer 4, and that ends it (CR 305.7).
+    let mut g = game2();
+    let tower = put(&mut g, 0, "Command Tower");
+    let harbinger = put(&mut g, 1, "Harbinger of the Seas");
+    let mut h = g.clone();
+    zap(&mut g, 0, "Polymorphist's Jest", Target::Player(1));
+    assert!(g.has_subtype(tower, "Island"));
+    zap(&mut h, 0, "Song of the Dryads", obj(harbinger));
+    assert!(!h.has_subtype(tower, "Island"));
+    assert!(h.has_subtype(harbinger, "Forest"));
+}
+
+// ---------------------------------------------------------------- Arixmethes
+
+const ARIXMETHES: &str = "Arixmethes, Slumbering Isle";
+
+#[test]
+fn arixmethes_slumbering_isle() {
+    let mut g = game2();
+    put(&mut g, 0, "Lotus Cobra");
+    let cobra = put(&mut g, 0, "Tatyova, Steward of Tides");
+    let card = hand(&mut g, 0, ARIXMETHES);
+    act(&mut g, Action::Cast(card));
+    assert!(
+        g.types_of(card).creature && !g.types_of(card).land,
+        "a creature spell"
+    );
+    let mut landfall = false;
+    run(&mut g, |g| {
+        landfall |= g.obj(card).zone == Zone::Battlefield;
+        no_or_first(g)
+    });
+    assert!(landfall, "it entered as a land (CR 614.12)");
+    assert_eq!(g.obj(cobra).zone, Zone::Battlefield);
+    assert_eq!(g.obj(card).kind_counters, 5);
+    assert!(g.obj(card).tapped);
+    let t = g.types_of(card);
+    assert!(t.land && !t.creature && t.legendary && !t.basic);
+    // Each spell you cast may take one off.
+    let c = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, c, no_or_first);
+    assert_eq!(g.obj(card).kind_counters, 5, "you may decline");
+    let c = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.obj(card).kind_counters, 4);
+    assert!(g.types_of(card).land && !g.types_of(card).creature);
+    g.objects[card.0 as usize].kind_counters = 1;
+    let c = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, c, yes_or_first);
+    let t = g.types_of(card);
+    assert!(t.creature && !t.land);
+    assert_eq!(pt(&g, card), (12, 12));
+    assert!(g.has_subtype(card, "Kraken"));
+}
+
+#[test]
+fn arixmethes_taps_for_mana_as_a_land_at_once() {
+    let mut g = game_with(2, 0);
+    let isle = put(&mut g, 0, ARIXMETHES);
+    g.objects[isle.0 as usize].kind_counters = 5;
+    g.objects[isle.0 as usize].since_turn = g.turn; // a land has no summoning sickness
+    let oracle = hand(&mut g, 0, "Coiling Oracle"); // {G}{U}
+    act(&mut g, Action::Cast(oracle));
+    assert!(g.obj(isle).tapped);
+}
+
+#[test]
+fn arixmethes_ignores_other_players_spells() {
+    let mut g = game2();
+    let isle = put(&mut g, 1, ARIXMETHES);
+    g.objects[isle.0 as usize].kind_counters = 5;
+    let c = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.obj(isle).kind_counters, 5);
+}
+
+#[test]
+fn arixmethes_under_harbinger_and_blood_moon() {
+    for (name, sub, colors) in [
+        ("Harbinger of the Seas", "Island", BLUE),
+        ("Blood Moon", "Mountain", RED),
+    ] {
+        let mut g = game2();
+        let isle = put(&mut g, 0, ARIXMETHES);
+        g.objects[isle.0 as usize].kind_counters = 5;
+        put(&mut g, 1, name);
+        // It's a nonbasic land, so it's that and has none of its abilities, but what made it a land
+        // had begun to apply (CR 613.6).
+        assert!(g.has_subtype(isle, sub), "{name}");
+        assert!(g.types_of(isle).land && !g.types_of(isle).creature);
+        assert_eq!(taps_for(&g, isle), Some(colors), "{name}");
+        let c = hand(&mut g, 0, "Opt");
+        cast_with(&mut g, c, yes_or_first);
+        assert_eq!(g.obj(isle).kind_counters, 5, "{name}: it never wakes");
+        // Awake, it's no land and they leave it alone.
+        g.objects[isle.0 as usize].kind_counters = 0;
+        let elf = put(&mut g, 0, "Llanowar Elves"); // things settle
+        assert!(g.types_of(isle).creature && g.types_of(elf).creature);
+        assert!(!g.has_subtype(isle, sub), "{name}");
+    }
+}
+
+// ---------------------------------------------------------------- Starfield of Nyx
+
+#[test]
+fn starfield_of_nyx() {
+    let mut g = game2();
+    let starfield = put(&mut g, 0, "Starfield of Nyx");
+    let prison = put(&mut g, 0, "Ghostly Prison"); // {2}{W}
+    let study = put(&mut g, 0, "Rhystic Study"); // {2}{U}
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Ghostly Prison");
+    zap(&mut g, 0, "Pacifism", obj(elf));
+    let aura = named(&g, 0, "Pacifism")[0];
+    assert!(!g.types_of(prison).creature, "four enchantments");
+    let remora = put(&mut g, 0, "Mystic Remora"); // {U}
+    for (x, mv) in [(prison, 3), (study, 3), (remora, 1)] {
+        let t = g.types_of(x);
+        assert!(t.creature && t.enchantment);
+        assert_eq!(pt(&g, x), (mv, mv));
+    }
+    assert!(!g.types_of(starfield).creature, "each other");
+    assert!(!g.types_of(aura).creature, "non-Aura");
+    assert!(!g.types_of(theirs).creature, "you control");
+    assert_eq!(g.obj(aura).attached_to.map(|a| a.0), Some(elf));
+    // Down to four, and they are only enchantments again.
+    zap(&mut g, 0, "Disenchant", obj(study));
+    assert!(!g.types_of(prison).creature);
+}
+
+#[test]
+fn starfield_returns_an_enchantment() {
+    let mut g = game2();
+    put(&mut g, 0, "Starfield of Nyx");
+    let prison = graveyard(&mut g, 0, "Ghostly Prison");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let theirs = graveyard(&mut g, 1, "Ghostly Prison");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(prison).zone, Zone::Graveyard, "your upkeep");
+    advance(&mut g, |g| {
+        g.turn == 7 - 2 && g.active == 0 || matches!(g.pending, Pending::ChooseTarget(0))
+    });
+    assert_eq!(object_targets(&g), vec![prison]);
+    assert!(![ring, theirs].contains(&prison));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(prison).zone, Zone::Battlefield);
+    assert_eq!(g.obj(prison).controller, 0);
+}
+
+#[test]
+fn starfield_returns_an_aura_onto_what_you_choose() {
+    let mut g = game2();
+    put(&mut g, 0, "Starfield of Nyx");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let angel = put(&mut g, 1, "Birds of Paradise");
+    let aura = graveyard(&mut g, 0, "Pacifism");
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
+    let mut offered = vec![];
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(angel)) {
+            offered = l;
+            return Action::Pick(angel);
+        }
+        yes_or_first(g)
+    });
+    assert!(offered.contains(&Action::Pick(elf)), "{offered:?}");
+    assert_eq!(g.obj(aura).attached_to.map(|a| a.0), Some(angel));
+}
+
+#[test]
+fn starfields_creatures_die_together_as_creatures() {
+    // CR 603.10a: all five leave at once, so each was still a creature.
+    let mut g = game2();
+    put(&mut g, 0, "Starfield of Nyx");
+    for name in ["Ghostly Prison", "Rhystic Study", "Mystic Remora", "Propaganda"] {
+        put(&mut g, 0, name);
+    }
+    put(&mut g, 1, "Zulaport Cutthroat");
+    put(&mut g, 0, "Blood Artist");
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Tranquility");
+    cast_with(&mut g, c, pick(vec![Target::Player(1)]));
+    assert_eq!(named(&g, 0, "Ghostly Prison").len(), 0);
+    // Blood Artist sees all four; the Cutthroat only its own side's.
+    assert_eq!(life(&g), vec![before[0] + 4, before[1] - 4]);
+}
+
+#[test]
+fn starfield_and_a_god() {
+    // A newer Starfield makes a god a creature whatever your devotion is; a newer god says it isn't
+    // one (CR 613.7).
+    for (order, creature) in [
+        (["Purphoros, God of the Forge", "Starfield of Nyx"], true),
+        (["Starfield of Nyx", "Purphoros, God of the Forge"], false),
+    ] {
+        let mut g = game2();
+        for name in order {
+            put(&mut g, 0, name);
+        }
+        for name in ["Ghostly Prison", "Mystic Remora", "Propaganda"] {
+            put(&mut g, 0, name);
+        }
+        let god = named(&g, 0, "Purphoros, God of the Forge")[0];
+        assert_eq!(g.types_of(god).creature, creature, "{order:?}");
+        if creature {
+            assert_eq!(pt(&g, god), (4, 4), "its mana value");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Minimus Containment
+
+#[test]
+fn minimus_containment() {
+    let mut g = game2();
+    let artist = put(&mut g, 1, "Blood Artist");
+    let birds = put(&mut g, 1, "Birds of Paradise");
+    let land = named(&g, 1, "Forest")[0];
+    let c = hand(&mut g, 0, "Minimus Containment");
+    act(&mut g, Action::Cast(c));
+    assert!(!object_targets(&g).contains(&land), "nonland");
+    run(&mut g, pick(vec![obj(artist)]));
+    let t = g.types_of(artist);
+    assert!(t.artifact && !t.creature && !t.enchantment);
+    assert!(g.has_subtype(artist, "Treasure") && !g.has_subtype(artist, "Vampire"));
+    assert_eq!(taps_for(&g, artist), Some([true; 5]));
+    assert_eq!(g.colors_of(artist), BLACK, "colors stay");
+    let before = life(&g);
+    zap(&mut g, 0, "Murder", obj(birds));
+    assert_eq!(life(&g), before, "no other abilities");
+    // Without the Aura it is what it was.
+    zap(&mut g, 0, "Disenchant", obj(c));
+    let t = g.types_of(artist);
+    assert!(t.creature && !t.artifact);
+    assert!(g.has_subtype(artist, "Vampire") && !g.has_subtype(artist, "Treasure"));
+}
+
+#[test]
+fn minimus_containments_treasure_is_sacrificed_for_mana() {
+    let mut g = game_with(2, 0);
+    let ring = put(&mut g, 0, "Ghostly Prison");
+    let aura = put(&mut g, 1, "Minimus Containment");
+    g.objects[aura.0 as usize].attached_to = Some((ring, g.obj(ring).zcc));
+    let elf = put(&mut g, 0, "Lord of Extinction"); // things settle
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    let ponder = hand(&mut g, 0, "Ponder"); // {U}
+    act(&mut g, Action::Cast(ponder));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(aura).zone, Zone::Graveyard, "CR 704.5m");
+}
+
+#[test]
+fn minimus_containment_keeps_supertypes_and_newer_abilities() {
+    let mut g = game2();
+    let god = put(&mut g, 1, "Purphoros, God of the Forge");
+    zap(&mut g, 0, "Minimus Containment", obj(god));
+    let t = g.types_of(god);
+    assert!(t.legendary && t.artifact && !t.enchantment && !t.creature);
+    // A commander stays one.
+    let bello = g.commanders[1].expect("a commander");
+    assert_ne!(bello, god);
+}
+
+#[test]
+fn a_contained_harbinger_goes_on() {
+    // Minimus Containment takes its ability in layer 6, after it applied in layer 4 (CR 613.6).
+    for (name, sub) in [("Harbinger of the Seas", "Island"), ("Blood Moon", "Mountain")] {
+        let mut g = game2();
+        let tower = put(&mut g, 0, "Command Tower");
+        let x = put(&mut g, 1, name);
+        zap(&mut g, 0, "Minimus Containment", obj(x));
+        assert!(g.has_subtype(x, "Treasure"));
+        assert!(g.has_subtype(tower, sub), "{name}");
+    }
+}
+
+#[test]
+fn minimus_containment_falls_off_a_land() {
+    // CR 303.4c, 704.5m: the Song makes it a land, which it can't enchant.
+    let mut g = game2();
+    let artist = put(&mut g, 1, "Blood Artist");
+    let c = hand(&mut g, 0, "Minimus Containment");
+    cast_with(&mut g, c, pick(vec![obj(artist)]));
+    assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(artist));
+    zap(&mut g, 0, "Song of the Dryads", obj(artist));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert!(g.types_of(artist).land && g.has_subtype(artist, "Forest"));
+}
+
+#[test]
+fn harbinger_leaves_a_contained_permanent_alone() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    put(&mut g, 0, "Harbinger of the Seas");
+    zap(&mut g, 0, "Minimus Containment", obj(elf));
+    assert!(!g.types_of(elf).land && !g.has_subtype(elf, "Island"));
+    assert_eq!(taps_for(&g, elf), Some([true; 5]));
+}
+
 // ---------------------------------------------------------------- layers and existing cards
 
 #[test]
@@ -866,12 +1458,22 @@ fn existing_cards_are_unchanged_with_the_lane_on() {
         .collect();
     assert!(all.len() > 1000);
     for group in all.chunks(25) {
-        let mut g = base.clone();
-        for (k, &i) in group.iter().enumerate() {
-            g.add_card(k % 2, i, Zone::Battlefield);
-        }
+        // A card in exile sets every gate of the lane's, as each permanent enters.
+        let build = |exiled: &str| {
+            let mut g = base.clone();
+            g.add_card(1, cid(exiled), Zone::Exile);
+            for (k, &i) in group.iter().enumerate() {
+                g.add_card(k % 2, i, Zone::Battlefield);
+            }
+            g
+        };
+        let mut g = build("Birds of Paradise");
+        assert!(!g.w4ty.on);
         let before = facts(&g);
         g.w4ty.on = true;
+        assert_eq!(facts(&g), before);
+        let g = build("Harbinger of the Seas");
+        assert!(g.w4ty.on);
         assert_eq!(facts(&g), before);
     }
 }

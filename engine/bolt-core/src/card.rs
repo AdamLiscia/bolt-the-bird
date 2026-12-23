@@ -1970,6 +1970,8 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Push 4 core, lane type: continuous type changes (game/w4c_type.rs).
+    pub w4c_type: crate::game::w4c_type::W4cTypeExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -5,6 +5,12 @@
 //! turn or for as long as the permanent stays. It's kept as a [`TypeChange`] with the parts that
 //! struct lacks in [`W4cTypeChange`], so everything that reads type changes reads these too.
 //!
+//! [`W4cTypeExt::statics`] are continuous effects, plain data on the card, read live from the
+//! battlefield. Those that take a land's or permanent's own abilities away with its types (a basic
+//! land type, CR 305.7; "is a Treasure artifact") and "it's a land, not a creature" give the object
+//! a changed copy of its definition instead ([`Form`]), which [`Game::def_of`] answers with, so
+//! everything that reads the card sees them. A form changes the definition it's given.
+//!
 //! **Timestamps** (CR 613.7). While [`W4cTypeState::on`], every permanent, type change and
 //! until-end-of-turn creature form has a stamp, given by [`Game::w4ty_tick`] when it's first seen (each
 //! state-based check, and before one of this lane's effects applies). Within a layer the hooks
@@ -16,6 +22,7 @@
 //! among the others isn't this lane's to decide.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use super::*;
 
@@ -52,6 +59,8 @@ pub enum W4cPt {
     /// It gains "This creature's power and toughness are each equal to the number of lands you
     /// control": counted continuously for its controller, and gone if it loses its abilities after.
     LandsYouControl,
+    /// Its own mana value (a continuous effect's).
+    ManaValue,
 }
 
 /// The parts of a [`TypeChange`] this lane adds.
@@ -67,6 +76,48 @@ pub struct W4cTypeChange {
     /// `Fixed` or `LandsYouControl`: the rest are worked out as the effect resolves.
     pub base_pt: Option<W4cPt>,
     pub keywords: Keywords,
+}
+
+/// A continuous effect of a permanent. The card also needs a (neutral) `Static`, which is what
+/// lists it among the engine's static sources.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cTypeStatic {
+    pub of: W4cTypeOf,
+    /// "As long as you control this many enchantments" (0: always).
+    pub enchantments: u8,
+    pub does: W4cTypeDoes,
+}
+
+/// What a [`W4cTypeStatic`] applies to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cTypeOf {
+    This,
+    /// Enchanted permanent, equipped creature.
+    Attached,
+    OtherCreatures,
+    /// Each other non-Aura enchantment you control.
+    OtherYourNonAuraEnchantments,
+    NonbasicLands,
+}
+
+/// What a [`W4cTypeStatic`] does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cTypeDoes {
+    /// Of a [`W4cBecome`]: `creature`, `subtypes` and `base_pt` (`Fixed` or `ManaValue`).
+    Become(W4cBecome),
+    /// They are this basic land type (CR 305.7), with `NonbasicLands`.
+    BasicLand(&'static str),
+    /// As long as it has a counter of its kind on it, it's a land and not a creature, with `This`.
+    SlumberingLand,
+    /// It's a Treasure artifact with that ability, and loses all other abilities, with `Attached`.
+    Treasure,
+    LoseKeywords(Keywords),
+}
+
+/// A card's lane type pieces (`ManaExt::w4c_type`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W4cTypeExt {
+    pub statics: Vec<W4cTypeStatic>,
 }
 
 /// Which permanents change. A group is fixed as the effect resolves (CR 611.2c).
@@ -94,6 +145,9 @@ pub enum W4cTypeEffect {
     /// "Return target ... card to the battlefield [under your control]. It's a ...": it enters as that
     /// already (CR 611.2e).
     ReturnAs { slot: u8, how: W4cBecome },
+    /// "Return target enchantment card from your graveyard to the battlefield": an Aura enters
+    /// attached to what you choose, or stays where it is (CR 303.4f, 303.4g).
+    ReturnEnchantment(u8),
 }
 
 /// A permanent's stamps.
@@ -112,13 +166,20 @@ struct Seen {
     form_stamp: u32,
 }
 
-/// Abilities a resolved effect took from a permanent, for keywords given to it since (CR 613.7).
+/// Abilities an effect took from a permanent, for keywords given to it since (CR 613.7).
 #[derive(Clone, Copy, Debug)]
 struct Loss {
     id: ObjId,
     zcc: u32,
+    /// A resolved effect's: until the end of this turn (`u32::MAX`: for good).
     turn: u32,
+    /// A continuous effect's: its Aura or Equipment, for as long as it has this stamp.
+    by: Option<ObjId>,
     stamp: u32,
+    /// The keywords taken (None: every ability).
+    only: Option<Keywords>,
+    /// The until-end-of-turn effects on it that are older: how many, and of which turn.
+    older: (u32, usize),
     /// The keywords it had just before.
     before: Keywords,
     granted: Keywords,
@@ -135,10 +196,50 @@ struct Leaving {
     lost_abilities: bool,
 }
 
+/// A continuous effect of a permanent that has left since the last tick, so that what leaves with it
+/// still sees it (CR 603.10a, 704.3).
+#[derive(Clone, Copy, Debug)]
+struct Ghost {
+    id: ObjId,
+    controller: PlayerId,
+    attached_to: Option<(ObjId, u32)>,
+    stamp: u32,
+    effect: W4cTypeStatic,
+}
+
+/// What a [`Form`] makes of a definition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Reshape {
+    slumbering: bool,
+    /// Its land types are these basic ones, in WUBRG order (CR 305.7).
+    basic: Option<[bool; 5]>,
+    treasure: bool,
+}
+
+/// A permanent's changed definition.
+#[derive(Clone, Debug)]
+struct Form {
+    /// The object it's for: its zone-change count, card and face.
+    object: (u32, usize, bool, bool),
+    reshape: Reshape,
+    /// The definition it changes, kept to tell when that has changed.
+    given: CardDef,
+    def: Arc<CardDef>,
+}
+
 /// Lane type's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cTypeState {
     pub on: bool,
+    /// Some card in the game has a continuous effect of this lane's.
+    statics: bool,
+    /// Some card in the game has one that needs a `Form`.
+    pub(super) forms_on: bool,
+    /// By object number.
+    forms: Vec<Option<Box<Form>>>,
+    ghosts: Vec<Ghost>,
+    /// The effects whose "as long as you control ... enchantments" holds.
+    enough: Vec<(ObjId, W4cTypeStatic)>,
     clock: u32,
     seen: Vec<Seen>,
     /// The stamps of `lpn.toughness`'s entries, in its order (Tree of Perdition).
@@ -256,12 +357,106 @@ const STARS: [&str; 51] = [
     "Zurgo's Vanguard",
 ];
 
+/// `given` as `r` makes it. `printed` is the card's own definition: what `given` has beyond it was
+/// given to it by something else, which a basic land type doesn't take away (CR 305.7).
+fn reshaped(given: &CardDef, printed: &CardDef, r: Reshape) -> CardDef {
+    let mut d = given.clone();
+    if r.slumbering {
+        d.types.land = true;
+        d.types.creature = false;
+    }
+    if r.basic.is_none() && !r.treasure {
+        return d;
+    }
+    let mut e = CardDef::creature(&d.name, "", d.power, d.toughness, Keywords::NONE);
+    e.cost = d.cost;
+    e.types = d.types;
+    e.subtypes = d.subtypes;
+    e.colors = d.colors;
+    e.color_identity = d.color_identity;
+    e.token = d.token;
+    e.aura = d.aura;
+    e.spell = d.spell; // what an Aura may enchant
+    e.back = d.back;
+    // They keep their places, for one that's on the stack already (CR 113.7a).
+    e.triggers = d.triggers;
+    let kept = if r.treasure {
+        usize::MAX
+    } else {
+        printed.triggers.len()
+    };
+    for t in e.triggers.iter_mut().take(kept) {
+        t.when = When::Never;
+    }
+    e.activated = d.activated; // refused by `Game::w4ty_lost_activated`
+    e.loyalty_abilities = d.loyalty_abilities; // only a planeswalker's
+    if !given.statics.is_empty() {
+        // Still among the static sources, with nothing to say.
+        let kept = given.statics.iter().skip(printed.statics.len()).copied();
+        e.statics = if r.treasure { Vec::new() } else { kept.collect() };
+        e.statics.push(NOTHING_STATIC);
+    }
+    if let Some(basic) = r.basic {
+        let land_type =
+            |s: &String| LAND_TYPES.contains(&s.as_str()) || NONBASIC_LAND_TYPES.contains(&s.as_str());
+        e.subtypes.retain(|s| !land_type(s));
+        let mut m = ManaSource::default();
+        for (i, t) in LAND_TYPES.iter().enumerate().filter(|&(i, _)| basic[i]) {
+            e.subtypes.push(t.to_string());
+            m.colors[i] = true;
+        }
+        e.mana = Some(m);
+    }
+    if r.treasure {
+        // It loses its abilities in layer 6: what they do from layer 4 on goes on (CR 613.6).
+        let own = d.mana_ext.w4c_type.statics.iter().copied();
+        let own = own.filter(|s| !matches!(s.does, W4cTypeDoes::LoseKeywords(_)));
+        e.mana_ext.w4c_type.statics = own.collect();
+        e.nonbasic_lands_are_mountains = d.nonbasic_lands_are_mountains;
+        e.lands_are_swamps = d.lands_are_swamps;
+        e.lands_are_forests = d.lands_are_forests;
+        e.lands_every_basic_type = d.lands_every_basic_type;
+        e.your_creatures_every_creature_type = d.your_creatures_every_creature_type;
+        e.swamps_are_creatures = d.swamps_are_creatures;
+        e.animates_big_noncreatures_your_turn = d.animates_big_noncreatures_your_turn;
+        e.your_nontoken_creatures_are_forest_lands = d.your_nontoken_creatures_are_forest_lands;
+        e.types = Types {
+            artifact: true,
+            legendary: e.types.legendary,
+            basic: e.types.basic,
+            snow: e.types.snow,
+            ..Types::default()
+        };
+        e.subtypes = vec!["Treasure".to_string()];
+        e.aura = false;
+        e.mana = Some(ManaSource::of(&crate::Color::ALL));
+        e.sac_for_mana = true;
+    }
+    e
+}
+
+/// A static ability that does nothing.
+const NOTHING_STATIC: Static = Static {
+    scope: Scope::This,
+    your_turn_only: false,
+    condition: None,
+    subtype: None,
+    lose_abilities: false,
+    base_pt: None,
+    protection: [false; 5],
+    scale: None,
+    power: 0,
+    toughness: 0,
+    keywords: Keywords::NONE,
+    set_colors: None,
+    becomes_land: false,
+};
+
 impl Game {
     // ------------------------------------------------------------------ timestamps
 
     /// Stamps what's new since the last tick, in the battlefield's order.
     pub(super) fn w4ty_tick(&mut self) {
-        let turn = self.turn;
         for i in 0..self.battlefield.len() {
             let id = self.battlefield[i];
             let n = id.0 as usize;
@@ -308,9 +503,378 @@ impl Game {
         }
         if !self.w4ty.losses.is_empty() {
             let mut losses = std::mem::take(&mut self.w4ty.losses);
-            losses.retain(|l| self.obj(l.id).zcc == l.zcc && (l.turn == u32::MAX || l.turn == turn));
+            losses.retain(|l| self.w4ty_loss_applies(l));
             self.w4ty.losses = losses;
         }
+        if self.w4ty.statics {
+            self.w4ty.ghosts.clear();
+            self.w4ty_note_losses();
+        }
+        if self.w4ty.forms_on {
+            self.w4ty_reshape();
+        }
+        if self.w4ty.statics {
+            self.w4ty_count();
+        }
+    }
+
+    /// A card definition is in the game: sets this lane's gates.
+    pub(super) fn w4ty_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let back = d.back.as_ref().map(|b| &b.mana_ext.w4c_type.statics);
+        let mut forms = false;
+        let mut any = false;
+        for s in d
+            .mana_ext
+            .w4c_type
+            .statics
+            .iter()
+            .chain(back.into_iter().flatten())
+        {
+            any = true;
+            forms |= matches!(
+                s.does,
+                W4cTypeDoes::BasicLand(_) | W4cTypeDoes::SlumberingLand | W4cTypeDoes::Treasure
+            );
+        }
+        self.w4ty.on |= any;
+        self.w4ty.statics |= any;
+        self.w4ty.forms_on |= forms;
+    }
+
+    // ------------------------------------------------------------------ continuous effects
+
+    /// This lane's continuous effects now. What takes a source's abilities away in layer 6 doesn't
+    /// stop one that began in layer 4 (CR 613.6), so only a form (layer 4) does, by leaving the
+    /// source's definition without it.
+    fn w4ty_effects(&self) -> impl Iterator<Item = Ghost> + '_ {
+        let here = self.static_sources.iter().flat_map(move |&x| {
+            self.def_of(x)
+                .mana_ext
+                .w4c_type
+                .statics
+                .iter()
+                .map(move |&effect| {
+                    let o = self.obj(x);
+                    Ghost {
+                        id: x,
+                        controller: o.controller,
+                        attached_to: o.attached_to,
+                        stamp: self.w4ty_stamp(x),
+                        effect,
+                    }
+                })
+        });
+        here.chain(self.w4ty.ghosts.iter().copied())
+    }
+
+    /// The `Become` effects that apply to `id`, whose types are `t`, with their stamps.
+    fn w4ty_becomes(&self, id: ObjId, t: Types) -> Vec<(u32, W4cBecome)> {
+        let mut v = Vec::new();
+        if !self.w4ty.statics || self.obj(id).zone != Zone::Battlefield {
+            return v;
+        }
+        let o = self.obj(id);
+        for g in self.w4ty_effects() {
+            let W4cTypeDoes::Become(how) = g.effect.does else {
+                continue;
+            };
+            let applies = match g.effect.of {
+                W4cTypeOf::This => g.id == id,
+                W4cTypeOf::Attached => g.attached_to == Some((id, o.zcc)),
+                W4cTypeOf::OtherCreatures => g.id != id && t.creature,
+                W4cTypeOf::OtherYourNonAuraEnchantments => {
+                    g.id != id
+                        && g.controller == o.controller
+                        && t.enchantment
+                        && !o.bestowed
+                        && !self.def_of(id).subtypes.iter().any(|s| s == "Aura")
+                }
+                W4cTypeOf::NonbasicLands => false,
+            };
+            if applies && self.w4ty_enough(&g) {
+                v.push((g.stamp, how));
+            }
+        }
+        v
+    }
+
+    /// Whether this lane's "enchant nonland permanent" Aura may be attached to a permanent whose types
+    /// are `t` (CR 303.4c).
+    pub(super) fn w4ty_enchants(&self, aura: ObjId, t: Types) -> bool {
+        let d = self.def_of(aura);
+        let nonland = d.spell.as_ref().and_then(|s| s.targets.first());
+        d.aura
+            && !t.land
+            && nonland.is_some_and(|f| f.nonland_permanents)
+            && !d.mana_ext.w4c_type.statics.is_empty()
+    }
+
+    /// "As long as you control five or more enchantments", as last counted.
+    fn w4ty_enough(&self, g: &Ghost) -> bool {
+        g.effect.enchantments == 0 || self.w4ty.enough.contains(&(g.id, g.effect))
+    }
+
+    /// Counts them. It's done as things settle, not live, so enchantments that leave together were
+    /// all still what this made them (CR 603.10a).
+    fn w4ty_count(&mut self) {
+        let enough = self
+            .w4ty_effects()
+            .filter(|g| g.effect.enchantments > 0)
+            .filter(|g| {
+                let theirs = self.permanents(g.controller);
+                let n = theirs.filter(|&x| self.types_of(x).enchantment).count();
+                n >= g.effect.enchantments as usize
+            })
+            .map(|g| (g.id, g.effect))
+            .collect();
+        self.w4ty.enough = enough;
+    }
+
+    /// Records what Auras and Equipment that have become attached take from their permanent.
+    fn w4ty_note_losses(&mut self) {
+        let mut new = Vec::new();
+        for g in self.w4ty_effects() {
+            let only = match g.effect.does {
+                W4cTypeDoes::LoseKeywords(k) => Some(k),
+                W4cTypeDoes::Treasure => None,
+                _ => continue,
+            };
+            let Some((id, zcc)) = g.attached_to else {
+                continue;
+            };
+            let known = |l: &Loss| l.by == Some(g.id) && l.stamp == g.stamp && l.id == id;
+            if self.obj(id).zcc == zcc && !self.w4ty.losses.iter().any(known) {
+                new.push((g.id, g.stamp, id, only));
+            }
+        }
+        for (by, stamp, id, only) in new {
+            let loss = self.w4ty_loss(id, Some(by), only, u32::MAX, stamp);
+            self.w4ty.losses.push(loss);
+        }
+    }
+
+    fn w4ty_loss_applies(&self, l: &Loss) -> bool {
+        let o = self.obj(l.id);
+        o.zcc == l.zcc
+            && o.zone == Zone::Battlefield
+            && (l.turn == u32::MAX || l.turn == self.turn)
+            && l.by.is_none_or(|a| {
+                self.obj(a).attached_to == Some((l.id, l.zcc))
+                    && self.w4ty_stamp(a) == l.stamp
+                    // One keyword: only a layer 6 effect, so it stops with its source's abilities.
+                    && (l.only.is_none() || !self.lost_abilities(a))
+            })
+    }
+
+    // ------------------------------------------------------------------ forms
+
+    /// `id`'s changed definition.
+    #[inline]
+    pub(super) fn w4ty_def(&self, id: ObjId) -> Option<&CardDef> {
+        self.w4ty_form(id).map(|f| &*f.def)
+    }
+
+    #[inline]
+    fn w4ty_form(&self, id: ObjId) -> Option<&Form> {
+        let f = self.w4ty.forms.get(id.0 as usize)?.as_deref()?;
+        let o = &self.objects[id.0 as usize];
+        (o.zone == Zone::Battlefield && f.object == (o.zcc, o.def, o.face_down, o.transformed)).then_some(f)
+    }
+
+    /// Whether `id`'s land types are this lane's to say: Blood Moon's, Urborg's and Dryad of the
+    /// Ilysian Grove's are in the form already, where they apply.
+    pub(super) fn w4ty_basic(&self, id: ObjId) -> bool {
+        self.w4ty_form(id).is_some_and(|f| f.reshape.basic.is_some())
+    }
+
+    /// The mana of a land whose basic land types are this lane's to say, also under the Aura that
+    /// made it a land (Song of the Dryads). None: it's not one, or has lost even that.
+    pub(super) fn w4ty_basic_mana(&self, id: ObjId) -> Option<ManaSource> {
+        let f = self.w4ty_form(id).filter(|f| f.reshape.basic.is_some())?;
+        let lost = self.type_changes(id).any(|c| c.lose_abilities)
+            || self
+                .attached_static(id)
+                .is_some_and(|s| !s.becomes_land && s.lose_abilities);
+        f.def.mana.filter(|_| !lost)
+    }
+
+    /// Whether activated ability `n` of `id` is one it has lost.
+    pub(super) fn w4ty_lost_activated(&self, id: ObjId, n: usize) -> bool {
+        self.w4ty_form(id).is_some_and(|f| {
+            f.reshape.treasure || (f.reshape.basic.is_some() && n < self.w4ty_printed(id).activated.len())
+        })
+    }
+
+    /// The definition of `id`'s card, before anyone's changes.
+    fn w4ty_printed(&self, id: ObjId) -> &CardDef {
+        let o = self.obj(id);
+        let d = &self.defs[o.def];
+        match &d.back {
+            Some(back) if o.transformed => back,
+            _ => d,
+        }
+    }
+
+    /// `id` is entering the battlefield: what it is as it enters (CR 614.12).
+    pub(super) fn w4ty_enters(&mut self, id: ObjId) {
+        if self.w4ty.forms_on {
+            self.w4ty_reshape_these(&[id], true);
+        }
+        if self.w4ty.statics {
+            self.w4ty_count();
+        }
+    }
+
+    /// Works out every permanent's form.
+    fn w4ty_reshape(&mut self) {
+        let ids = self.battlefield.clone();
+        self.w4ty_reshape_these(&ids, false);
+    }
+
+    fn w4ty_reshape_these(&mut self, ids: &[ObjId], entering: bool) {
+        if self.w4ty.forms.len() < self.objects.len() {
+            self.w4ty.forms.resize(self.objects.len(), None);
+        }
+        let slumbers = |g: &Game, x: ObjId| {
+            let printed = g.w4ty_printed(x);
+            let has = |s: &W4cTypeStatic| s.does == W4cTypeDoes::SlumberingLand;
+            printed.mana_ext.w4c_type.statics.iter().any(has)
+                && !g.obj(x).face_down
+                && (g.obj(x).kind_counters > 0 || (entering && printed.zones.enters_with_kind_counters > 0))
+        };
+        // Read with every form off, so that what's there now is worked out from the cards.
+        self.w4ty.forms_on = false;
+        let moon = self
+            .battlefield
+            .iter()
+            .any(|&m| self.def_of(m).nonbasic_lands_are_mountains && self.ability_loss(m).is_none());
+        let nonbasic = |g: &Game, x: ObjId| {
+            let t = g.types_of(x);
+            (t.land || slumbers(g, x)) && !t.basic
+        };
+        // Harbinger of the Seas: not one that is itself a nonbasic land under a Blood Moon, or a
+        // basic land type (Song of the Dryads), which has lost the ability in layer 4 (CR 305.7).
+        let harbingers: Vec<Ghost> = self
+            .w4ty_effects()
+            .filter(|g| matches!(g.effect.does, W4cTypeDoes::BasicLand(_)))
+            .filter(|g| {
+                self.attached_static(g.id)
+                    .is_none_or(|s| !s.becomes_land || s.subtype.is_none())
+                    && !(moon && nonbasic(self, g.id))
+            })
+            .collect();
+        let mut wanted: Vec<(ObjId, Reshape)> = Vec::with_capacity(ids.len());
+        for &x in ids {
+            let mut r = Reshape {
+                slumbering: slumbers(self, x),
+                ..Reshape::default()
+            };
+            r.treasure = self.w4ty_effects().any(|g| {
+                g.effect.does == W4cTypeDoes::Treasure && g.attached_to == Some((x, self.obj(x).zcc))
+            });
+            // It's entering with counters or not yet a land: the land-changers don't apply before
+            // it has them (CR 614.12).
+            let settled = !(entering && r.slumbering);
+            if settled && nonbasic(self, x) && (!harbingers.is_empty() || (moon && r.slumbering)) {
+                r.basic = self.w4ty_basic_types(x, &harbingers, &nonbasic);
+            }
+            wanted.push((x, r));
+        }
+        let mut changed = false;
+        for (x, reshape) in wanted {
+            let n = x.0 as usize;
+            if reshape == Reshape::default() {
+                changed |= self.w4ty.forms[n].take().is_some();
+                continue;
+            }
+            let o = self.obj(x);
+            let object = (o.zcc, o.def, o.face_down, o.transformed);
+            let given = self.def_of(x);
+            let same = self.w4ty.forms[n]
+                .as_ref()
+                .is_some_and(|f| f.object == object && f.reshape == reshape && f.given == *given);
+            if same {
+                continue;
+            }
+            let def = Arc::new(reshaped(given, self.w4ty_printed(x), reshape));
+            let form = Form {
+                object,
+                reshape,
+                given: given.clone(),
+                def,
+            };
+            self.w4ty.forms[n] = Some(Box::new(form));
+            changed = true;
+        }
+        self.w4ty.forms_on = true;
+        if changed {
+            self.recount_ability_loss();
+        }
+    }
+
+    /// The basic land types of the nonbasic land `x` where a Harbinger of the Seas or a Blood Moon
+    /// applies: the newest that sets them (CR 613.7), and what's newer that adds to them. None if
+    /// the engine's own answer stands.
+    fn w4ty_basic_types(
+        &self,
+        x: ObjId,
+        harbingers: &[Ghost],
+        nonbasic: &impl Fn(&Game, ObjId) -> bool,
+    ) -> Option<[bool; 5]> {
+        let index = |s: &str| LAND_TYPES.iter().position(|&t| t == s);
+        let mut set: Option<(u32, usize)> = None;
+        let mut take = |at: u32, i: Option<usize>| {
+            if let Some(i) = i.filter(|_| set.is_none_or(|s| at >= s.0)) {
+                set = Some((at, i));
+            }
+        };
+        for g in harbingers {
+            if let W4cTypeDoes::BasicLand(s) = g.effect.does {
+                take(g.stamp, index(s));
+            }
+        }
+        for &m in &self.battlefield {
+            if m != x && self.def_of(m).nonbasic_lands_are_mountains && self.ability_loss(m).is_none() {
+                take(self.w4ty_stamp(m), index("Mountain"));
+            }
+            // Song of the Dryads on what was a land already. On another permanent it's what makes it
+            // one, so the others depend on it and come after (CR 613.8a).
+            let here = self.obj(m).attached_to == Some((x, self.obj(x).zcc));
+            if here && self.w4ty_printed(x).types.land {
+                for s in self.def_of(m).statics.iter().filter(|s| s.becomes_land) {
+                    take(self.w4ty_stamp(m), s.subtype.and_then(index));
+                }
+            }
+        }
+        let (at, i) = set?;
+        let mut types = [false; 5];
+        types[i] = true;
+        let p = self.obj(x).controller;
+        for &a in &self.battlefield {
+            let d = self.def_of(a);
+            let all = d.lands_every_basic_type && self.obj(a).controller == p;
+            // A nonbasic land that says so (Urborg) has lost it: the newer effect depends on the
+            // older's removing it (CR 613.8a).
+            if !(all || d.lands_are_swamps || d.lands_are_forests)
+                || self.w4ty_stamp(a) <= at
+                || nonbasic(self, a)
+                || self.ability_loss(a).is_some()
+            {
+                continue;
+            }
+            types[2] |= d.lands_are_swamps;
+            types[4] |= d.lands_are_forests;
+            if all {
+                types = [true; 5];
+            }
+        }
+        for c in self.type_changes(x).filter(|c| Game::change_stamp(c) > at) {
+            for i in c.subtypes.iter().filter_map(|s| index(s)) {
+                types[i] = true;
+            }
+        }
+        Some(types)
     }
 
     /// `id` was just given an until-end-of-turn creature form: a new timestamp, even if the form is
@@ -431,6 +995,19 @@ impl Game {
                     o.type_changes.retain(|c| *c != change); // it never entered
                 }
             }
+            W4cTypeEffect::ReturnEnchantment(slot) => {
+                let Some(id) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(id).zone == Zone::Graveyard {
+                    let (auras, others) = if self.def_of(id).aura {
+                        (vec![id], vec![])
+                    } else {
+                        (vec![], vec![id])
+                    };
+                    self.lpt_graveyard_permanents_enter(auras, others, vec![], false);
+                }
+            }
         }
     }
 
@@ -459,6 +1036,7 @@ impl Game {
             }
             pt => pt,
         });
+        debug_assert!(base_pt != Some(W4cPt::ManaValue), "a continuous effect's");
         self.w4ty.clock += 1;
         TypeChange {
             turn: if for_good { u32::MAX } else { self.turn },
@@ -512,19 +1090,32 @@ impl Game {
             .retain(|g| !(g.0 == id && g.1 == zcc && g.2 == now));
         self.infect_until_eot.retain(|g| !(g.0 == id && g.1 == zcc));
         self.toxic_until_eot.retain(|g| !(g.0 == id && g.1 == zcc));
-        let o = self.obj(id);
         let loss = Loss {
+            before,
+            ..self.w4ty_loss(id, None, None, turn, stamp)
+        };
+        self.w4ty.losses.push(loss);
+    }
+
+    /// A loss of `only` (None: every ability) from `id` as it begins.
+    fn w4ty_loss(&self, id: ObjId, by: Option<ObjId>, only: Option<Keywords>, turn: u32, stamp: u32) -> Loss {
+        PLAIN.with(|c| c.set(true));
+        let before = self.keywords(id).without(not_abilities());
+        let o = self.obj(id);
+        Loss {
             id,
-            zcc,
+            zcc: o.zcc,
             turn,
+            by,
             stamp,
+            only,
+            older: (self.turn, self.modifiers(id).count()),
             before,
             granted: o.granted,
             counters: o.keyword_counters,
             next_turn: self.w4ty_next_turn_keywords(id),
             emblems: self.emblems.len(),
-        };
-        self.w4ty.losses.push(loss);
+        }
     }
 
     fn w4ty_next_turn_keywords(&self, id: ObjId) -> Keywords {
@@ -544,6 +1135,32 @@ impl Game {
                 return l.types; // CR 603.10a: as it last was
             }
         }
+        let mut t = t;
+        if self.w4ty.forms_on && self.w4ty_form(id).is_some_and(|f| f.reshape.treasure) {
+            // The older effects that made it a creature are gone with its other types (CR 613.7).
+            let at = self
+                .w4ty_effects()
+                .filter(|g| g.effect.does == W4cTypeDoes::Treasure)
+                .filter(|g| g.attached_to == Some((id, self.obj(id).zcc)))
+                .map(|g| g.stamp)
+                .max()
+                .unwrap_or(0);
+            t.creature = self
+                .type_changes(id)
+                .any(|c| (c.creature || c.creature_form.is_some()) && Game::change_stamp(c) > at)
+                || (self.eot_creature(id).is_some() && self.w4ty_eot_stamp(id) > at)
+                || (self.obj(id).animated.is_some() && self.w4ty_form_stamp(id) > at)
+                || self.bello_animates(id);
+        }
+        if self.w4ty.statics && !t.creature {
+            // A god's or an impending creature's own "isn't a creature" is as old as it is: a newer
+            // effect makes it one, an older one doesn't (CR 613.7).
+            let not_yet = self.def_of(id).types.creature;
+            t.creature = self
+                .w4ty_becomes(id, t)
+                .iter()
+                .any(|(at, how)| how.creature && !(not_yet && self.w4ty_stamp(id) > *at));
+        }
         t
     }
 
@@ -551,7 +1168,30 @@ impl Game {
     /// static abilities are left out (`has_base_subtype`).
     pub(super) fn w4ty_subtype(&self, id: ObjId, s: &str, statics: bool) -> Option<bool> {
         let o = self.obj(id);
-        if o.bestowed || !self.type_changes(id).any(|c| c.w4c_type.mine) {
+        if o.bestowed || o.zone != Zone::Battlefield {
+            return None;
+        }
+        if self.w4ty.forms_on {
+            if let Some(f) = self.w4ty_form(id) {
+                if f.reshape.treasure && !is_creature_type(s) {
+                    return Some(s == "Treasure");
+                }
+                if let Some(basic) = f.reshape.basic {
+                    if let Some(i) = LAND_TYPES.iter().position(|&t| t == s) {
+                        return Some(basic[i]);
+                    }
+                    if NONBASIC_LAND_TYPES.contains(&s) {
+                        return Some(false);
+                    }
+                }
+            }
+        }
+        let continuous = if self.w4ty.statics && is_creature_type(s) {
+            self.w4ty_static_subtype(id, s)
+        } else {
+            None
+        };
+        if continuous.is_none() && !self.w4ty.statics && !self.type_changes(id).any(|c| c.w4c_type.mine) {
             return None;
         }
         if !is_creature_type(s) {
@@ -590,17 +1230,44 @@ impl Game {
                 }
             }
         }
-        let (after, only, mine) = cut?;
-        let added = self
-            .type_changes(id)
-            .any(|c| Game::change_stamp(c) > after && (c.all_creature_types || c.subtypes.contains(&s)))
-            || (self.eot_creature(id).is_some_and(|e| e.3 == s) && self.w4ty_eot_stamp(id) > after)
-            || (statics && self.w4ty_static_type_after(id, s, after));
-        if added || only == Some(s) {
+        if self.w4ty.statics {
+            for g in self.w4ty_effects() {
+                if g.effect.does == W4cTypeDoes::Treasure && g.attached_to == Some((id, o.zcc)) {
+                    take(g.stamp, None, true);
+                }
+            }
+        }
+        if let Some(at) = continuous.filter(|&at| cut.is_none_or(|c| at > c.0)) {
+            debug_assert!(at > 0);
             return Some(true);
         }
-        // An older or equal cut of this lane's under someone else's newer one changes nothing.
-        mine.then_some(false)
+        let (after, only, mine) = cut?;
+        let gives = |c: &&TypeChange| c.all_creature_types || c.subtypes.contains(&s);
+        let ours = continuous.is_some() || self.type_changes(id).any(|c| c.w4c_type.mine && gives(&c));
+        if !mine && !ours {
+            return None; // someone else's cut, and nothing of this lane's to add to it
+        }
+        let added = self
+            .type_changes(id)
+            .filter(gives)
+            .any(|c| Game::change_stamp(c) > after)
+            || (self.eot_creature(id).is_some_and(|e| e.3 == s) && self.w4ty_eot_stamp(id) > after)
+            || (statics && self.w4ty_static_type_after(id, s, after));
+        Some(added || only == Some(s))
+    }
+
+    /// The stamp of the newest of this lane's continuous effects that gives `id` the subtype `s`.
+    fn w4ty_static_subtype(&self, id: ObjId, s: &str) -> Option<u32> {
+        // Asked without its types first: most creature types are nobody's to give.
+        let given = |g: &Ghost| matches!(g.effect.does, W4cTypeDoes::Become(h) if h.subtypes.contains(&s));
+        if !self.w4ty_effects().any(|g| given(&g)) {
+            return None;
+        }
+        self.w4ty_becomes(id, self.types_of(id))
+            .into_iter()
+            .filter(|(_, how)| how.subtypes.contains(&s))
+            .map(|(at, _)| at)
+            .max()
     }
 
     /// Whether a static ability newer than `after` gives `id` the creature type `s`.
@@ -625,6 +1292,9 @@ impl Game {
         for c in self.type_changes(id).filter(|c| c.w4c_type.mine) {
             v.extend(c.subtypes.iter().copied().chain(c.w4c_type.only_creature_type));
         }
+        for (_, how) in self.w4ty_becomes(id, self.types_of(id)) {
+            v.extend(how.subtypes);
+        }
         v.retain(|s| is_creature_type(s) && self.has_base_subtype(id, s));
         v
     }
@@ -648,10 +1318,9 @@ impl Game {
     /// Whether `a` and `b` share a creature type this lane gave one of them.
     pub(super) fn w4ty_share_type(&self, a: ObjId, b: ObjId) -> bool {
         [a, b].into_iter().any(|x| {
-            self.type_changes(x)
-                .filter(|c| c.w4c_type.mine)
-                .flat_map(|c| c.subtypes.iter().copied().chain(c.w4c_type.only_creature_type))
-                .any(|s| is_creature_type(s) && self.has_subtype(a, s) && self.has_subtype(b, s))
+            self.w4ty_creature_types(x, Vec::new())
+                .iter()
+                .any(|s| self.has_subtype(a, s) && self.has_subtype(b, s))
         })
     }
 
@@ -727,6 +1396,11 @@ impl Game {
         let o = self.obj(id);
         self.type_changes(id)
             .any(|c| c.lose_abilities && Game::change_stamp(c) > after)
+            || self
+                .w4ty
+                .losses
+                .iter()
+                .any(|l| l.id == id && l.only.is_none() && l.stamp > after && self.w4ty_loss_applies(l))
             || self.static_sources.iter().any(|&a| {
                 let d = self.def_of(a);
                 self.w4ty_stamp(a) > after
@@ -745,13 +1419,11 @@ impl Game {
         if PLAIN.with(|c| c.replace(false)) {
             return None;
         }
-        let zcc = self.obj(id).zcc;
         let losses = || {
             self.w4ty
                 .losses
                 .iter()
-                .filter(move |l| l.id == id && l.zcc == zcc && (l.turn == self.turn || l.turn == u32::MAX))
-                .filter(|_| self.obj(id).zone == Zone::Battlefield)
+                .filter(move |l| l.id == id && self.w4ty_loss_applies(l))
         };
         let gives = |c: &&TypeChange| c.w4c_type.keywords != Keywords::NONE;
         if losses().next().is_none() && !self.type_changes(id).any(|c| gives(&c)) {
@@ -766,11 +1438,17 @@ impl Game {
                 .fold(l.before.with(self.def_of(id).keywords), |k, s| {
                     k.with(s.keywords.without(not_abilities()))
                 });
-            k = k.without(old.without(newer));
+            let gone = old.without(newer);
+            k = k.without(match l.only {
+                Some(only) => only.without(only.without(gone)),
+                None => gone,
+            });
         }
         for c in self.type_changes(id).filter(gives) {
-            if !self.w4ty_lost_after(id, Game::change_stamp(c)) {
-                k = k.with(c.w4c_type.keywords);
+            let at = Game::change_stamp(c);
+            if !self.w4ty_lost_after(id, at) {
+                let taken = losses().filter(|l| l.stamp > at).filter_map(|l| l.only);
+                k = k.with(taken.fold(c.w4c_type.keywords, |k, only| k.without(only)));
             }
         }
         Some(k)
@@ -784,8 +1462,14 @@ impl Game {
             .without(l.granted)
             .with(o.keyword_counters.without(l.counters))
             .with(self.w4ty_next_turn_keywords(id).without(l.next_turn));
-        // The older ones have none left (`w4ty_lose`), but for "can't block" and the like.
-        k = self.modifiers(id).fold(k, |k, m| k.with(m.keywords));
+        // A resolved loss of every ability has left the older ones none (`w4ty_lose`), but for "can't
+        // block" and the like.
+        let older = if l.by.is_some() && l.older.0 == self.turn {
+            l.older.1
+        } else {
+            0
+        };
+        k = self.modifiers(id).skip(older).fold(k, |k, m| k.with(m.keywords));
         if let Some(e) = self.eot_creature(id) {
             if self.w4ty_eot_stamp(id) > l.stamp {
                 k = k.with(e.4);
@@ -822,14 +1506,31 @@ impl Game {
 
     /// `id` is leaving the battlefield: keeps what it is there, if this lane changed it.
     pub(super) fn w4ty_leaves(&mut self, id: ObjId) {
-        if self.type_changes(id).any(|c| c.w4c_type.mine) {
-            let lost_abilities = self.type_changes(id).any(|c| c.w4c_type.mine && c.lose_abilities);
-            let types = self.types_of(id);
-            self.w4ty.leaving.push(Leaving {
+        if self.w4ty.statics || self.type_changes(id).any(|c| c.w4c_type.mine) {
+            let stripped = |f: &Form| f.reshape.treasure || f.reshape.basic.is_some();
+            let lost_abilities = self.type_changes(id).any(|c| c.w4c_type.mine && c.lose_abilities)
+                || (self.w4ty.forms_on && self.w4ty_form(id).is_some_and(stripped));
+            let o = self.obj(id);
+            let (controller, attached_to, stamp) = (o.controller, o.attached_to, self.w4ty_stamp(id));
+            let statics = self.def_of(id).mana_ext.w4c_type.statics.clone();
+            self.w4ty.ghosts.extend(statics.into_iter().map(|effect| Ghost {
                 id,
-                types,
-                lost_abilities,
-            });
+                controller,
+                attached_to,
+                stamp,
+                effect,
+            }));
+            let types = self.types_of(id);
+            let changed = self.type_changes(id).any(|c| c.w4c_type.mine)
+                || (self.w4ty.forms_on && self.w4ty_form(id).is_some())
+                || !self.w4ty_becomes(id, types).is_empty();
+            if changed {
+                self.w4ty.leaving.push(Leaving {
+                    id,
+                    types,
+                    lost_abilities,
+                });
+            }
         }
     }
 
@@ -861,9 +1562,24 @@ impl Game {
                     let n = self.permanents(p).filter(|&x| self.types_of(x).land).count() as i32;
                     (n, n)
                 }
-                W4cPt::Source | W4cPt::GreatestCommanderManaValue => continue, // never kept
+                W4cPt::Source | W4cPt::GreatestCommanderManaValue | W4cPt::ManaValue => continue, // never kept
             };
             mine = Some((at, pt));
+        }
+        if self.w4ty.statics {
+            for (at, how) in self.w4ty_becomes(id, self.types_of(id)) {
+                let pt = match how.base_pt {
+                    Some(W4cPt::Fixed(p, t)) => (p, t),
+                    Some(W4cPt::ManaValue) => {
+                        let n = self.w4ty_mana_value(id) as i32;
+                        (n, n)
+                    }
+                    _ => continue,
+                };
+                if mine.is_none_or(|m| at >= m.0) {
+                    mine = Some((at, pt));
+                }
+            }
         }
         let (at, (p, t)) = mine?;
         if self.w4ty_others_base_after(id, at) {
@@ -914,6 +1630,20 @@ impl Game {
             .w4ty_attached(id)
             .any(|a| self.w4ty_stamp(a) > after && self.def_of(a).statics.iter().any(|s| s.base_pt.is_some()))
         {
+            return true;
+        }
+        // Its own "has base power and toughness", or a level (CR 711.2), as old as it is.
+        let d = self.def_of(id);
+        let own = d
+            .statics
+            .iter()
+            .filter(|s| s.scope == Scope::This && !s.lose_abilities && s.base_pt.is_some())
+            .any(|s| !s.your_turn_only || self.active == o.controller)
+            || d.mana_ext
+                .level_pt
+                .iter()
+                .any(|e| e.0 > 0 && o.kind_counters >= e.0 as i32);
+        if own && self.w4ty_stamp(id) > after && !self.lost_abilities(id) {
             return true;
         }
         if self.bello_for(id).is_some_and(|b| self.w4ty_stamp(b) > after) {

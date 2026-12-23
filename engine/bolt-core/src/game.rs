@@ -4256,6 +4256,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4ty_note_def(def); // game/w4c_type.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4423,6 +4424,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
+        if self.w4ty.on && zone == Zone::Battlefield {
+            self.w4ty_tick(); // game/w4c_type.rs
+        }
         id
     }
 
@@ -4444,6 +4448,11 @@ impl Game {
 
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
+        if self.w4ty.forms_on {
+            if let Some(d) = self.w4ty_def(id) {
+                return d; // its types changed, and its abilities with them (game/w4c_type.rs)
+            }
+        }
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
@@ -5043,6 +5052,9 @@ impl Game {
     }
 
     fn blood_mooned(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // its form says it all (game/w4c_type.rs)
+        }
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
             return false;
@@ -5058,6 +5070,9 @@ impl Game {
 
     /// Urborg: a land on the battlefield is a Swamp too, while an Urborg with its ability is.
     fn urborged(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // game/w4c_type.rs
+        }
         let o = self.obj(id);
         o.zone == Zone::Battlefield
             && self.types_of(id).land
@@ -5249,6 +5264,9 @@ impl Game {
 
     /// Dryad of the Ilysian Grove: a land on the battlefield whose controller has it.
     fn every_basic_type(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // game/w4c_type.rs
+        }
         let o = self.obj(id);
         o.zone == Zone::Battlefield
             && self.types_of(id).land
@@ -8883,6 +8901,9 @@ impl Game {
         if let (Some(g), Zone::Exile) = (gisa, self.obj(id).zone) {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
+        }
+        if self.w4ty.on && to == Zone::Battlefield {
+            self.w4ty_enters(id); // game/w4c_type.rs
         }
         self.zone_triggers(id, from, to, last_controller);
         if self.w4ty.on && from == Zone::Battlefield {
@@ -15254,6 +15275,9 @@ impl Game {
                 {
                     continue; // Bonders' Enclave: "a creature with power 4 or greater"
                 }
+                if self.w4ty.forms_on && self.w4ty_lost_activated(id, n) {
+                    continue; // game/w4c_type.rs
+                }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
                 }
@@ -16874,6 +16898,11 @@ impl Game {
                 }
                 if lands_black && self.types_of(id).land {
                     return Some((id, ManaSource::of(&[crate::Color::Black]))); // Infernal Darkness
+                }
+                if self.w4ty.forms_on {
+                    if let Some(m) = self.w4ty_basic_mana(id) {
+                        return Some((id, m)); // Harbinger of the Seas (game/w4c_type.rs)
+                    }
                 }
                 if self.blood_mooned(id) {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
@@ -21506,6 +21535,9 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            if self.w4ty.on {
+                self.w4ty_tick(); // game/w4c_type.rs
+            }
             if self.decision.is_some() || self.is_over() {
                 return;
             }
@@ -42304,6 +42336,7 @@ impl Game {
                         }
                         _ => ty.creature,
                     };
+                    let fits = fits || (self.w4ty.on && self.w4ty_enchants(id, ty)); // game/w4c_type.rs
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).

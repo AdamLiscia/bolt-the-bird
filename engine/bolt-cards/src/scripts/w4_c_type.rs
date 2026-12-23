@@ -4,7 +4,9 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{W4cBecome, W4cPt, W4cTypeEffect, W4cTypeWho};
+use bolt_core::{
+    LpPcEffect, W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+};
 
 /// A color and no other, by WUBRG number.
 const fn only(color: usize) -> Option<[bool; 5]> {
@@ -29,6 +31,16 @@ fn become_for_good(who: W4cTypeWho, how: W4cBecome) -> Effect {
         how,
         for_good: true,
     })
+}
+
+/// A continuous type-changing effect of this permanent, listed by a static that says nothing itself.
+fn continuous(d: &mut CardDef, of: W4cTypeOf, does: W4cTypeDoes) {
+    static_on(d, Scope::This, false, Keywords::NONE);
+    d.mana_ext.w4c_type.statics.push(W4cTypeStatic {
+        of,
+        enchantments: 0,
+        does,
+    });
 }
 
 /// The Wisps of Shadowmoor: a color and a keyword until end of turn, and a card.
@@ -198,6 +210,76 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(d, -7, Ability::new(vec![], vec![Effect::DestroyAllCreaturesExceptSubtype("Zombie")]));
             },
         ),
+        // ---- continuous effects ----
+        "Colossus Hammer" => s(&["Equipped creature gets +10/+10 and loses flying.", "Equip {8}"], |d, _| {
+            attached(d, false, 10, 10, Keywords::NONE);
+            continuous(d, W4cTypeOf::Attached, W4cTypeDoes::LoseKeywords(Keywords::FLYING));
+            equip(d, "{8}");
+        }),
+        "Kudo, King Among Bears" => s(
+            &["Other creatures have base power and toughness 2/2 and are Bears in addition to their other types."],
+            |d, _| {
+                let how = W4cBecome {
+                    subtypes: &["Bear"],
+                    base_pt: Some(W4cPt::Fixed(2, 2)),
+                    ..W4cBecome::default()
+                };
+                continuous(d, W4cTypeOf::OtherCreatures, W4cTypeDoes::Become(how));
+            },
+        ),
+        "Harbinger of the Seas" => s(&["Nonbasic lands are Islands."], |d, _| {
+            continuous(d, W4cTypeOf::NonbasicLands, W4cTypeDoes::BasicLand("Island"));
+        }),
+        "Arixmethes, Slumbering Isle" => s(
+            &[
+                "Arixmethes enters tapped with five slumber counters on it.",
+                "As long as Arixmethes has a slumber counter on it, it's a land.",
+                "Whenever you cast a spell, you may remove a slumber counter from Arixmethes.",
+                "{T}: Add {G}{U}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.zones.enters_with_kind_counters = 5;
+                continuous(d, W4cTypeOf::This, W4cTypeDoes::SlumberingLand);
+                may(d, When::YouCast, vec![], vec![Effect::LaneLpPc(LpPcEffect::RemoveKindCounterSelf)]);
+                d.paid_mana = Some((
+                    ManaCost::default(),
+                    [ManaSource::of(&[Color::Green]), ManaSource::of(&[Color::Blue])],
+                ));
+            },
+        ),
+        "Starfield of Nyx" => s(
+            &[
+                "At the beginning of your upkeep, you may return target enchantment card from your graveyard to the battlefield.",
+                "As long as you control five or more enchantments, each other non-Aura enchantment you control is a creature in addition to its other types and has base power and base toughness each equal to its mana value.",
+            ],
+            |d, _| {
+                let card = Filter { lppb_enchantment_cards: true, ..graveyard_cards(false, Controller::You) };
+                let back = Effect::LaneW4cType(W4cTypeEffect::ReturnEnchantment(0));
+                may(d, When::Upkeep { your_turn_only: true }, vec![card], vec![back]);
+                let how = W4cBecome {
+                    creature: true,
+                    base_pt: Some(W4cPt::ManaValue),
+                    ..W4cBecome::default()
+                };
+                continuous(d, W4cTypeOf::OtherYourNonAuraEnchantments, W4cTypeDoes::Become(how));
+                if let Some(s) = d.mana_ext.w4c_type.statics.last_mut() {
+                    s.enchantments = 5;
+                }
+            },
+        ),
+        "Minimus Containment" => s(
+            &[
+                "Enchant nonland permanent",
+                "Enchanted permanent is a Treasure artifact with \"{T}, Sacrifice this artifact: Add one mana of any color,\" and it loses all other abilities.",
+            ],
+            |d, _| {
+                d.aura = true;
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                d.spell = Some(Ability::new(vec![nonland], vec![]));
+                continuous(d, W4cTypeOf::Attached, W4cTypeDoes::Treasure);
+            },
+        ),
         _ => None,
     }
 }
@@ -213,4 +295,10 @@ pub const W4_C_TYPE_SCRIPTED: &[&str] = &[
     "Beorn's Hospitality",
     "Tatyova, Steward of Tides",
     "Liliana, Death's Majesty",
+    "Colossus Hammer",
+    "Kudo, King Among Bears",
+    "Harbinger of the Seas",
+    "Arixmethes, Slumbering Isle",
+    "Starfield of Nyx",
+    "Minimus Containment",
 ];
