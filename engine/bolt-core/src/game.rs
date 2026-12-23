@@ -147,6 +147,7 @@ pub mod grow9;
 pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
+pub mod w3c_h;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2672,6 +2673,9 @@ pub enum LpPbWhy {
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
+    /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
+    /// by `W3cHAsk`; `W3cHState::pick`.
+    W3cHPick(w3c_h::W3cHAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3563,6 +3567,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Core lane H: counter operations (game/w3c_h.rs).
+    pub w3ch: w3c_h::W3cHState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4111,6 +4117,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            w3ch: w3c_h::W3cHState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4338,6 +4345,7 @@ impl Game {
     /// means no object has that card's abilities. Gates are never cleared.
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
+        self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -5478,6 +5486,9 @@ impl Game {
                             // Saryth, Inspirit (pool-grow r9)
                             Scope::G9OtherYourUntappedCreatures => mine && creature && src != id && !o.tapped,
                             Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
+                            Scope::W3cHOtherYourCreaturesWithCounters => {
+                                mine && creature && src != id && !self.w3ch_counters(id).is_empty()
+                            }
                             Scope::G5CreaturesOfChosenType => {
                                 creature
                                     && so
@@ -5665,6 +5676,10 @@ impl Game {
                             s.toughness *= n;
                         }
                         let scaled = match s.scale {
+                            // Core lane H (game/w3c_h.rs)
+                            Some(Scale::W3cHPerCounterOnSource(k)) => {
+                                Some(self.w3ch_count_on(src, k).max(0) as usize)
+                            }
                             // Enigma Drake, Haughty Djinn (pool-grow round 10).
                             Some(Scale::LpPaInstantSorceryInYourGraveyard) => Some(
                                 self.players[so.controller]
@@ -7831,6 +7846,9 @@ impl Game {
             self.lppa_counters_put(id); // Generous Patron (game/lp_pa.rs)
         }
         let p = self.obj(id).controller;
+        if self.w3ch.on {
+            self.w3ch_put_on_creature(self.counter_putter(p), id); // game/w3c_h.rs
+        }
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
             self.obj_mut(id).counters_put_turn = turn;
@@ -8712,6 +8730,9 @@ impl Game {
             self.obj_mut(id).last_power = p;
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
+            if self.w3ch.on && to != Zone::Battlefield {
+                self.w3ch_leaving(id); // game/w3c_h.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9153,6 +9174,9 @@ impl Game {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
+        if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
+        }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
@@ -10090,6 +10114,11 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            let bonus = if def.lp_pb.w3c_h.on {
+                bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
+            } else {
+                bonus
+            };
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -10206,6 +10235,10 @@ impl Game {
                                 !entering_token && subs.iter().any(|s| s == sub)
                             }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
+                            // Core lane H: Ezuri, Overseer of Vault 76.
+                            When::W3cH(crate::effect::W3cHWhen::YourCreatureEntersWithPowerAtMost(p)) => {
+                                entering_power <= p
+                            }
                             When::AnotherCreatureYouControlEntersWithPowerAtLeast(p) => {
                                 any != id && entering_power >= p
                             }
@@ -11227,6 +11260,9 @@ impl Game {
             {
                 return false;
             }
+        }
+        if f.w3ch_counter.is_some_and(|k| self.w3ch_count_on(id, k) == 0) {
+            return false; // game/w3c_h.rs
         }
         if f.nonartifact && self.types_of(id).artifact {
             return false;
@@ -15306,6 +15342,12 @@ impl Game {
 
     /// An effect that adds mana: what makes an activated ability a mana ability (CR 605.1a).
     fn adds_mana(e: &Effect) -> bool {
+        if let Effect::LaneW3cH(
+            crate::effect::W3cHEffect::With { e, .. } | crate::effect::W3cHEffect::Repeat { e, .. },
+        ) = e
+        {
+            return Game::adds_mana(e); // game/w3c_h.rs
+        }
         matches!(
             e,
             Effect::AddMana { .. }
@@ -15488,6 +15530,7 @@ impl Game {
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || self.players[p].energy < a.lppa_energy as u32 // Demon of Dark Schemes
+                    || !self.w3ch_cost_ok(p, id, &a.w3c_h) // game/w3c_h.rs
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.minus_counter_cost && self.cant_pay_minus_counters_on(id)) // Devoted Druid
                     || (a.remove_counters_self as i32 > self.counter_total(id))
@@ -15573,6 +15616,10 @@ impl Game {
                                 let mut c = a.mana;
                                 c.generic = c.generic.saturating_sub(self.lppb_subtype_count(p, sub));
                                 c
+                            } else if a.w3c_h.less_per.is_some() {
+                                let mut c = a.mana;
+                                c.generic = c.generic.saturating_sub(self.w3ch_cost_less(id, &a.w3c_h));
+                                c
                             } else if a.less_per_target_color {
                                 // The best target: the most colors among your creatures.
                                 let best = self
@@ -15591,6 +15638,7 @@ impl Game {
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
+                        && !a.w3c_h.takes_x() // game/w3c_h.rs: checked per X below
                         && (a.mana.x == 0 || a.tap_x_untapped_tokens || a.ability.targets_exactly_x)
                         && !self.trigger_can_target(
                             &StackItem {
@@ -15600,6 +15648,30 @@ impl Game {
                             &a.ability,
                         ))
                 {
+                    continue;
+                }
+                if a.w3c_h.takes_x() {
+                    // X counters removed or energy paid (game/w3c_h.rs): each X with a legal target.
+                    for x in self.w3ch_cost_xs(p, id, n) {
+                        let item = StackItem {
+                            kind: StackKind::Activated(n),
+                            x,
+                            ..Game::casting(id, p)
+                        };
+                        if self.trigger_can_target(&item, &a.ability) {
+                            v.push(Action::ActivateX {
+                                id,
+                                n,
+                                victim: None,
+                                x,
+                            });
+                        }
+                    }
+                    continue;
+                }
+                if a.w3c_h.from_chosen() {
+                    let from = self.w3ch_cost_from(p, id, &a.w3c_h);
+                    v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
                 if a.lpcl_ninjutsu {
@@ -16323,6 +16395,9 @@ impl Game {
         if let Some(sub) = a.lppb_less_per_subtype {
             cost.generic = cost.generic.saturating_sub(self.lppb_subtype_count(p, sub));
         }
+        if a.w3c_h.less_per.is_some() {
+            cost.generic = cost.generic.saturating_sub(self.w3ch_cost_less(id, &a.w3c_h));
+        }
         if a.less_per_target_color {
             cost = a.mana;
             cost.generic = cost.generic.saturating_sub(x);
@@ -16521,6 +16596,8 @@ impl Game {
                 }
             } else if a.lpcl_ninjutsu {
                 self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
+            } else if a.w3c_h.from_chosen() {
+                // Hexavus: `w3ch_pay` takes a counter off it below (game/w3c_h.rs).
             } else if self.obj(v).zone == Zone::Battlefield {
                 self.move_to(v, Zone::Graveyard);
                 self.sacrificed(v, p);
@@ -16578,6 +16655,9 @@ impl Game {
         }
         if a.lppa_energy > 0 {
             self.players[p].energy -= a.lppa_energy as u32; // Demon of Dark Schemes (CR 107.14)
+        }
+        if a.w3c_h != crate::card::W3cHCost::default() {
+            self.w3ch_pay(p, id, &a.w3c_h, victim, x); // game/w3c_h.rs
         }
         if a.life_x && x > 0 {
             self.pay_life(p, x as i32);
@@ -17683,6 +17763,9 @@ impl Game {
         }
         if self.protected_from(attacker, blocker) {
             return false; // CR 702.16f
+        }
+        if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
+            return false; // Nightkin Ambusher (game/w3c_h.rs)
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -18988,6 +19071,10 @@ impl Game {
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
+                if self.activated_of(id, n).w3c_h.from_chosen() =>
+            {
+                self.w3ch_activate_from(p, id, n, victim) // game/w3c_h.rs
+            }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
@@ -19211,6 +19298,9 @@ impl Game {
                     }
                     // Fighter Class (game/lp_cl.rs).
                     self.lpcl_attackers_declared();
+                    if self.w3ch.on {
+                        self.w3ch_attackers_declared(); // game/w3c_h.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -19490,6 +19580,7 @@ impl Game {
             && !a.forage
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
+            && a.w3c_h == crate::card::W3cHCost::default()
     }
 
     /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
@@ -21372,6 +21463,9 @@ impl Game {
             return;
         }
         self.lpq_plus_counters_put(id, n); // Fathom Mage (game/lp_q.rs)
+        if self.w3ch.on {
+            self.w3ch_plus_put(id, n); // game/w3c_h.rs
+        }
         let controller = self.obj(id).controller;
         let before = self.triggered.len();
         self.fire(controller, When::PlusCountersOnYourCreature, None);
@@ -25001,6 +25095,16 @@ impl Game {
                 _ => self.give_priority(p), // cancelled: nothing was sacrificed
             }
             return;
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W3cHPick(_),
+                ..
+            }
+        ) && self.w3ch_paying_cost()
+        {
+            return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -35540,6 +35644,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39476,6 +39581,8 @@ impl Game {
                     .count()
                     >= *n as usize
             }
+            Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -40797,6 +40904,9 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                if self.w3ch.on {
+                    self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
                 self.combat = None;
                 self.give_priority(a);
             }
@@ -42128,6 +42238,9 @@ impl Game {
             if amount > 0 && self.lpq_damage_replaced(id, amount) {
                 return; // Phyrexian Hydra, Sekki (game/lp_q.rs)
             }
+            if amount > 0 && self.w3ch.on && self.w3ch_phantom(id) {
+                return; // Phantom Nishoba (game/w3c_h.rs)
+            }
             if amount > 0 && self.lppa_vindicator_prevents(id, amount) {
                 return; // Phyrexian Vindicator (game/lp_pa.rs)
             }
@@ -42304,6 +42417,9 @@ impl Game {
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;
                 self.counters_placed(by, amount);
+                if self.w3ch.on && amount > 0 {
+                    self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
+                }
             }
             Target::Player(p) => {
                 let turn = self.turn;
