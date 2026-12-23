@@ -98,6 +98,7 @@ pub use game::mp_md::SecretChoice;
 pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
+};
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
     W3cDSpellCost, W3cDSpells, W3cDTurnChange, W3cDWhose,

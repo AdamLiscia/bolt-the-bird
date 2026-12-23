@@ -9058,6 +9058,7 @@ impl Game {
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
+        }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
@@ -10918,6 +10919,8 @@ impl Game {
             let last = k.saturating_sub(usize::from(fight_now) + usize::from(soulbond_now));
             if let Some(a) = self.w3ce_activated(id, n, last) {
                 return a; // granted unearth and scavenge (game/w3c_e.rs)
+            }
+        }
         if self.w3cf.on {
             if let Some(a) = self.w3cf_encore_of(id, n) {
                 return a; // granted encore (game/w3c_f.rs)
@@ -13667,6 +13670,7 @@ impl Game {
         }
         if self.w3ce.on {
             cost = self.w3ce_cost(c, cost); // game/w3c_e.rs
+        }
         if self.w3cf.on {
             let less = self.w3cf_spell_discount(p, c, mode); // Spellbinding Soprano (game/w3c_f.rs)
             cost.generic = cost.generic.saturating_sub(less);
@@ -19071,6 +19075,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
+            (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.activated_of(id, n).w3c_h.from_chosen() =>
             {
                 self.w3ch_activate_from(p, id, n, victim) // game/w3c_h.rs
@@ -21937,6 +21942,7 @@ impl Game {
             self.obj_mut(id).copy_token = true;
             if self.w3cc.on {
                 self.w3cc_spell_copy_resolved(source, id); // game/w3c_c.rs
+            }
             if self.w3cf.on {
                 self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
             }
