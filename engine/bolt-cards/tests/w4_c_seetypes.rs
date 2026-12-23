@@ -207,6 +207,24 @@ fn an_opponents_permanent_has_the_types_it_has_now() {
 }
 
 #[test]
+fn a_permanent_of_your_own_offers_its_printed_types_and_those_it_has_now() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let elf = put(&mut g, 0, "Llanowar Elves"); // Elf Druid
+        g.objects[elf.0 as usize].subtype_override = Some("Elk"); // as Oko leaves it
+        let ghoul = put(&mut g, 0, "Diregraf Ghoul");
+        g.objects[ghoul.0 as usize].extra_subtypes.push("Dragon");
+        assert!(g.has_subtype(elf, "Elk") && !g.has_subtype(elf, "Elf"));
+        let options = offered(&mut g);
+        for t in ["Elk", "Elf", "Druid", "Zombie", "Dragon"] {
+            assert!(has(&options, t), "{n} seats: {t} in {options:?}");
+        }
+        assert_sorted(&options);
+    }
+}
+
+/// The player sees no type that the old list lacked: the old list, in its order.
+#[test]
 fn with_nothing_new_to_see_the_list_is_the_old_one() {
     for n in [2, 4] {
         let mut g = game_n(n);

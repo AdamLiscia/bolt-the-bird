@@ -16786,7 +16786,8 @@ impl Game {
 
     /// Creature types `p` could sensibly name (CR 205.3m), sorted: those of creature cards they own (a
     /// player knows their own deck), of creatures they control and of every other object they can
-    /// see. At most 64: see `nameable_creature_types`. Public for tests and agents.
+    /// see. A permanent counts with the types it has now, one of their own with its printed types
+    /// too. At most 64: see `nameable_creature_types`. Public for tests and agents.
     pub fn creature_types_known_to(&self, p: PlayerId) -> Vec<String> {
         self.nameable_creature_types(p, false)
     }
@@ -16815,6 +16816,13 @@ impl Game {
             {
                 let kindred = any_permanent && o.zone == Zone::Battlefield && o.controller == p;
                 match (creature, kindred) {
+                    (true, _) if o.zone == Zone::Battlefield => {
+                        let mut types = self.current_creature_types(id);
+                        types.extend(printed());
+                        types.sort_unstable();
+                        types.dedup(); // each object once per type
+                        (&mut own, types)
+                    }
                     (true, _) => (&mut own, printed().collect()),
                     (false, true) => (&mut own, printed().filter(is_creature_type).collect()),
                     (false, false) => continue,

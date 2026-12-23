@@ -1,6 +1,7 @@
 # Push 4 core, lane seetypes (core-w4-seetypes): live cards whose choices change on purpose, at any number of
 # players, 2 included: they also offer the creature types of what opponents show, and above 64 types the most
-# common ones. A choice that was skipped because the player had no creature card is now asked too.
+# common ones. The player's own permanents offer the types they have now besides the printed ones.
+# A player who sees no type the old list lacked gets exactly the old list. A choice that was skipped because the player had no creature card is now asked too.
 # Not changed: Dawn-Blessed Pennant and Eclipsed Realms (a printed list), Kindred Dominance and Kindred Judgment (their own list).
 Banner of Kinship	seetypes: offers every creature type the player can see
 Bloodline Bidding	seetypes: offers every creature type the player can see
