@@ -282,3 +282,9 @@ Bloodletter of Aclazotz	BUGS: commander damage is the damage dealt, not the life
 Teferi's Protection	BUGS: commander damage is the damage dealt, not the life lost
 Perch Protection	BUGS: commander damage is the damage dealt, not the life lost
 Angel's Grace	BUGS: commander damage is the damage dealt, not the life lost
+
+# Three or more players: an attacker gone before its trigger resolves still names the player it attacked.
+Eldrazi Conscription	BUGS: the right defending player once the attacker is gone, at three or more seats
+Kozilek, Butcher of Truth	BUGS: the right defending player once the attacker is gone, at three or more seats
+Neheb, the Eternal	BUGS: the right defending player once the attacker is gone, at three or more seats
+Terisian Mindbreaker	BUGS: the right defending player once the attacker is gone, at three or more seats

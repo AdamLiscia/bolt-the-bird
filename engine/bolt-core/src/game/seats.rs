@@ -668,7 +668,7 @@ impl Game {
             return self.defending_player(item.source); // the attacker's own defending player
         }
         if self.combat.is_some() && item.controller == self.active {
-            return self.defender();
+            return self.w4bugs_attacked_by(item.source);
         }
         self.the_opponent(item.controller)
     }

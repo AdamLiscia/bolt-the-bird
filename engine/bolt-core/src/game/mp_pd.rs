@@ -62,7 +62,8 @@ impl Game {
                 }
             }
         }
-        (self.combat.is_some() && item.controller == self.active).then(|| self.defender())
+        (self.combat.is_some() && item.controller == self.active)
+            .then(|| self.w4bugs_attacked_by(item.source))
     }
 
     /// `Who::OpponentThatPlayer` / `Recipient::OpponentThatPlayer`. Two players: the one opponent (exactly

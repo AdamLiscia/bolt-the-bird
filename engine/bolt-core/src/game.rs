@@ -17718,7 +17718,9 @@ impl Game {
             .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
             .collect();
         for e in gear {
+            let before = self.triggered.len();
             self.fire_source(e, When::EquippedAttacks);
+            self.w4bugs_note_defender(before, c); // Eldrazi Conscription, more than two players
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)

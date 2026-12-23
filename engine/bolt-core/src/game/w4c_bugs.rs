@@ -480,4 +480,36 @@ impl Game {
         };
         self.events[from..].iter().map(dealt).sum()
     }
+
+    /// The player `a` attacks or, once it has left combat, attacked this combat (CR 508.5); if it
+    /// never did, this combat's defending player.
+    pub(super) fn w4bugs_attacked_by(&self, a: ObjId) -> PlayerId {
+        let c = self.combat.as_ref();
+        c.and_then(|c| c.attacked.iter().find(|e| e.0 == a))
+            .map_or_else(|| self.defender(), |e| e.1)
+    }
+
+    /// More than two players: the triggers from `before` on, of what's attached to the attacker `c`,
+    /// that make "that player" sacrifice (annihilator) are about the player `c` attacks, even if it's
+    /// gone as they resolve (CR 508.5).
+    pub(super) fn w4bugs_note_defender(&mut self, before: usize, c: ObjId) {
+        if self.n_players() == 2 {
+            return;
+        }
+        let q = self.defending_player(c);
+        for i in before..self.triggered.len() {
+            let about_defender = self.ability_of(&self.triggered[i]).effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::SacrificePermanents {
+                        who: Who::OpponentThatPlayer,
+                        ..
+                    }
+                )
+            });
+            if about_defender {
+                self.triggered[i].about = Some(q);
+            }
+        }
+    }
 }
