@@ -685,3 +685,89 @@ fn an_attacker_that_left_and_returned_is_no_longer_attacking() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "that creature is attacking"
+
+/// Seat 0 attacks `attacked(n)`, or its planeswalker `walker`, with `a` alone; seat 0 has priority
+/// with any attack triggers on the stack.
+fn attack_with(g: &mut Game, a: ObjId, walker: Option<ObjId>) {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    let how = match walker {
+        Some(w) => Action::AttackPlaneswalker(a, w),
+        None if g.n_players() == 2 => Action::Attack(a),
+        None => Action::AttackPlayer(a, attacked(g.n_players())),
+    };
+    act(g, how);
+    act(g, Action::FinishAttacks);
+    assert_eq!(
+        (g.step, g.pending),
+        (Step::DeclareAttackers, Pending::Priority(0))
+    );
+}
+
+/// With priority, seat 0 casts `name` at `target` and only that resolves.
+fn in_response(g: &mut Game, name: &str, target: ObjId) {
+    supported(name);
+    let c = hand(g, 0, name);
+    let under = g.items.len();
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(target)));
+    assert_eq!(g.items.len(), under + 1);
+    while g.items.len() > under {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
+    // CR 608.2h: last known information.
+    supported("Cavalcade of Calamity");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let one_less = |hit: bool| {
+            let mut l = vec![40; n];
+            l[q] -= hit as i32;
+            l
+        };
+        // A player attacked: the attacker killed, or returned as a new object, or still there.
+        for answer in [Some("Murder"), Some("Cloudshift"), None] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Cavalcade of Calamity");
+            let a = put(&mut g, 0, "Memnite"); // 1/1
+            attack_with(&mut g, a, None);
+            assert_eq!(g.items.len(), 1, "Cavalcade's trigger");
+            if let Some(name) = answer {
+                in_response(&mut g, name, a);
+            }
+            settle(&mut g);
+            assert_eq!(g.step, Step::DeclareAttackers);
+            assert_eq!(life(&g), one_less(true), "{answer:?}");
+        }
+        // A planeswalker attacked: it is dealt the damage, not its controller; and if it's gone too,
+        // nothing is.
+        for walker_gone in [false, true] {
+            for attacker_gone in [false, true] {
+                let mut g = multi(n);
+                put(&mut g, 0, "Cavalcade of Calamity");
+                let a = put(&mut g, 0, "Memnite");
+                let jace = put(&mut g, q, "Jace Beleren");
+                g.objects[jace.0 as usize].loyalty = 3;
+                attack_with(&mut g, a, Some(jace));
+                if attacker_gone {
+                    in_response(&mut g, "Murder", a);
+                }
+                if walker_gone {
+                    in_response(&mut g, "Hero's Downfall", jace);
+                }
+                settle(&mut g);
+                assert_eq!(life(&g), one_less(false));
+                assert_eq!(alive(&g, jace), !walker_gone);
+                if !walker_gone {
+                    assert_eq!(g.obj(jace).loyalty, 2, "attacker gone: {attacker_gone}");
+                }
+            }
+        }
+    }
+}

@@ -960,6 +960,9 @@ pub struct Combat {
     /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
     /// (CR 509.1h).
     pub gone_blockers: Vec<ObjId>,
+    /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
+    /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
+    pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
