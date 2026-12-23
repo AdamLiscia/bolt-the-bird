@@ -18,6 +18,11 @@
 //!   move one after another (lane mass has the exact version, game/w4c_mass.rs).
 //! - A copy of Volcanic Offering whose last legal target goes with a player who leaves while its targets
 //!   are chosen is removed from the stack; it could have kept the original's.
+//! - Day of the Moon: only the names of the namer's own creature cards and of creatures and creature
+//!   cards they can see are offered. A creature nobody has shown yet can't be named ahead of time,
+//!   though a later chapter would goad it.
+//! - Neyam Shai Murad: a chosen Aura that enchants a card in a graveyard (Animate Dead) stays where it
+//!   is, as with Retether.
 //!
 //! Conundrum Sphinx: a name that isn't one of the namer's own cards is `No`. It could never match, so
 //! every outcome can be reached.
@@ -97,6 +102,8 @@ pub enum W4cGroupPlayerWhy {
     Faces,
     /// That player and you each get this.
     Shares(W4cGroupShare),
+    /// The opponent who was to choose has left: that player chooses instead (CR 800.4g).
+    ChoosesInstead,
 }
 
 /// Who faces a villainous choice ([`W4cGroupEffect::Villain`]).
@@ -300,6 +307,8 @@ struct Run {
     faced: Option<(PlayerId, u8)>,
     /// How many each player keeps (`EvenOut`).
     keep: usize,
+    /// The opponent who was to choose has left, and another one does it for them (CR 800.4g).
+    instead: bool,
 }
 
 /// Lane group's state on [`Game`].
@@ -321,12 +330,20 @@ impl W4cGroupState {
             .map_or(Vec::new(), |r| r.picks.iter().map(|e| (e.0, e.1)).collect())
     }
 
-    /// Who has said they'll discard a card (public; which card isn't).
+    /// Who will discard a card, by choice or because it's all they have (public; which card isn't).
     pub fn discarding(&self) -> Vec<PlayerId> {
-        self.run
-            .as_ref()
+        let mut v = Vec::new();
+        for e in self
+            .run
+            .iter()
             .filter(|r| r.task.picks_in_hand())
-            .map_or(Vec::new(), |r| r.said.clone())
+            .flat_map(|r| &r.picks)
+        {
+            if !v.contains(&e.0) {
+                v.push(e.0);
+            }
+        }
+        v
     }
 
     /// The card names chosen so far (`None`: a card the namer doesn't own).
@@ -669,8 +686,23 @@ impl Game {
                     .collect(),
                 faced: None,
                 keep,
+                instead: false,
             }),
         );
+    }
+
+    /// The only opponent who was to choose for `you` has left: you choose another one, who does
+    /// (CR 800.4g). Gives the run back if there's no choice of who that is.
+    fn w4cg_another_chooses(&mut self, mut r: Box<Run>, you: PlayerId) -> Option<Box<Run>> {
+        r.instead = true;
+        let from: Vec<PlayerId> = self.opponents(you).collect();
+        if from.len() > 1 {
+            let why = W4cGroupPlayerWhy::ChoosesInstead;
+            self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
+            return None;
+        }
+        r.left = from;
+        Some(r)
     }
 
     /// Goes on with `r`: the next question, or the results.
@@ -683,6 +715,18 @@ impl Game {
         r.picks.retain(|&(_, c, zcc)| self.obj(c).zcc == zcc);
         match r.task {
             W4cGroupEffect::Pick(k) => {
+                // Not for "each player": one who has left isn't one of them.
+                let theirs = matches!(k.from, W4cGroupFrom::PermanentCardOf(_));
+                if theirs
+                    && r.left.is_empty()
+                    && r.picks.is_empty()
+                    && !self.w4cg_options(k.from, you).is_empty()
+                {
+                    let Some(back) = self.w4cg_another_chooses(r, you) else {
+                        return;
+                    };
+                    r = back;
+                }
                 while let Some(&q) = r.left.first() {
                     let from = self.w4cg_options(k.from, q);
                     if from.is_empty() || from.len() == 1 && !k.may {
@@ -722,7 +766,15 @@ impl Game {
                         r.left.remove(0); // nothing to reveal, whatever they name
                         continue;
                     }
-                    return self.w4cg_ask(r, q, Decision::W4cGroupName { creature: false });
+                    let names = self.w4cg_nameable(q, false);
+                    return self.w4cg_ask(
+                        r,
+                        q,
+                        Decision::W4cGroupName {
+                            creature: false,
+                            names,
+                        },
+                    );
                 }
                 self.w4cg_reveal_tops(&r);
             }
@@ -808,7 +860,15 @@ impl Game {
             }
             W4cGroupEffect::NameAndGoad => {
                 if let Some(&q) = r.left.first() {
-                    return self.w4cg_ask(r, q, Decision::W4cGroupName { creature: true });
+                    let names = self.w4cg_nameable(q, true);
+                    return self.w4cg_ask(
+                        r,
+                        q,
+                        Decision::W4cGroupName {
+                            creature: true,
+                            names,
+                        },
+                    );
                 }
                 self.w4cg_goad_named(item, &r);
             }
@@ -836,12 +896,21 @@ impl Game {
                     r.left = from;
                     r.searching = true;
                 }
+                // Whoever faced it has left. In This Is How It Ends both halves are about them, so
+                // there's nothing left to choose.
+                if r.left.is_empty() && r.faced.is_none() && or == W4cGroupOr::YouCopyThatCard {
+                    let Some(back) = self.w4cg_another_chooses(r, you) else {
+                        return;
+                    };
+                    r = back;
+                }
                 if let Some(&q) = r.left.first() {
                     return self.w4cg_ask(r, q, Decision::W4cGroupVillain { life, or });
                 }
                 match (r.faced, or) {
                     (None, _) => {} // they left
                     (Some((q, _)), _) if self.has_left(q) => {}
+                    (Some((_, 0)), _) if r.instead => {} // "they" have left
                     (Some((q, 0)), _) => self.lose_life(q, life),
                     (Some(_), W4cGroupOr::YouCopyThatCard) => {
                         let copy = crate::effect::W3cTokens::of(crate::effect::W3cObjs::Found).effect();
@@ -966,6 +1035,10 @@ impl Game {
             if self.obj(c).zone == Zone::Battlefield && !set.contains(&c) {
                 set.push(c);
             }
+        }
+        if how == W4cGroupThen::Destroy {
+            // As they all are now: what makes another one indestructible may be among them.
+            set.retain(|&c| !self.keywords(c).has(Keywords::INDESTRUCTIBLE));
         }
         set.sort_by_key(|&c| !self.def_of(c).triggers.is_empty());
         for c in set {
@@ -1120,8 +1193,16 @@ impl Game {
                 self.w4cg_leave(cards, then)
             }
             W4cGroupThen::YouPutOntoBattlefield => {
-                for &c in &cards {
+                // An Aura first gets what it will enchant, your choice (CR 303.4f), or stays in the
+                // graveyard if there's nothing (CR 303.4g). They're your cards: owner and controller
+                // are both you.
+                let aura = |c: &ObjId| self.def_of(*c).aura || self.def_of(*c).reanimating_aura;
+                let (auras, others): (Vec<ObjId>, Vec<ObjId>) = cards.into_iter().partition(aura);
+                for c in others {
                     self.move_to_under(c, item.controller);
+                }
+                if !auras.is_empty() {
+                    self.lpt_graveyard_permanents_enter(auras, Vec::new(), Vec::new(), false);
                 }
             }
             W4cGroupThen::ShuffleIn => self.w4cg_shuffle_in(cards),
@@ -1153,9 +1234,11 @@ impl Game {
             let graveyard = &self.players[q].graveyard;
             let kind = r.kind.clone().filter(|e| e.0 == q);
             let Some((_, kind)) = kind else {
-                // Every creature type a card there has; another one would return nothing.
+                // Every creature type a card there has; another one would return nothing. Only
+                // creatures and kindreds have creature types (CR 205.3m).
                 let mut options: Vec<String> = graveyard
                     .iter()
+                    .filter(|&&c| self.def_of(c).types.creature || self.def_of(c).lp_pa.kindred)
                     .flat_map(|&c| self.def_of(c).subtypes.iter().cloned())
                     .filter(|s| !NONCREATURE_SUBTYPES.contains(&s.as_str()))
                     .collect();
@@ -1222,7 +1305,7 @@ impl Game {
     /// are, in alphabetical order. (Not the names left in the library, nor its order: that would tell
     /// them what's there.) With `creature`, creature cards' names only, and those of everyone's cards
     /// that `p` can see: what the name is for may be anyone's.
-    fn w4cg_nameable(&self, p: PlayerId, creature: bool) -> Vec<ObjId> {
+    fn w4cg_nameable(&self, p: PlayerId, creature: bool) -> Vec<(ObjId, String)> {
         let mut v: std::collections::BTreeMap<&str, ObjId> = std::collections::BTreeMap::new();
         for (i, o) in self.objects.iter().enumerate() {
             let id = ObjId(i as u32);
@@ -1243,10 +1326,10 @@ impl Game {
                 v.entry(self.w4cg_name(id)).or_insert(id);
             }
         }
-        v.into_values().collect()
+        v.into_iter().map(|(name, id)| (id, name.to_string())).collect()
     }
 
-    /// The name `Decision::W4cGroupName` means by `id`: its card's, or what it's called now if it's a
+    /// The name `Decision::W4cGroupName` offers for `id`: its card's, or what it's called now if it's a
     /// face-up permanent.
     fn w4cg_name(&self, id: ObjId) -> &str {
         let o = self.obj(id);
@@ -1385,8 +1468,8 @@ impl Game {
                 let v = hand.filter(|c| !taken(c)).map(Action::Discard);
                 v.chain(may.then_some(Action::No)).collect()
             }
-            Decision::W4cGroupName { creature } => {
-                let v = self.w4cg_nameable(p, *creature).into_iter().map(Action::Pick);
+            Decision::W4cGroupName { names, .. } => {
+                let v = names.iter().map(|e| Action::Pick(e.0));
                 v.chain([Action::No]).collect()
             }
             Decision::W4cGroupFromHand { kind } => {
@@ -1409,7 +1492,9 @@ impl Game {
             _ => None,
         };
         let name = match (&d, a) {
-            (Decision::W4cGroupName { .. }, Action::Pick(c)) => Some(self.w4cg_name(c).to_string()),
+            (Decision::W4cGroupName { names, .. }, Action::Pick(c)) => {
+                names.iter().find(|e| e.0 == c).map(|e| e.1.clone())
+            }
             _ => None,
         };
         let Some(r) = self.w4cgroup.run.as_mut() else {
@@ -1499,6 +1584,30 @@ impl Game {
                 self.w4cg_left_while_choosing(active_chooses);
                 return true;
             }
+        }
+        let asked = self.pending.player().filter(|&q| !self.has_left(q));
+        if matches!(
+            self.decision,
+            Some(Decision::GraveyardAuraEntersAttachedTo { .. })
+        ) && asked.is_some()
+            && self.at_dead_end()
+        {
+            // Everything the Aura could enchant went with the player who left: it stays where it is.
+            if let Some(Decision::GraveyardAuraEntersAttachedTo {
+                auras,
+                others,
+                chosen,
+                creatures_only,
+                ..
+            }) = self.decision.take()
+            {
+                self.lpt_graveyard_permanents_enter(auras, others, chosen, creatures_only);
+                self.continue_resolving(); // nothing, if there's another Aura to ask about
+                if self.pending.player().is_some_and(|q| self.has_left(q)) {
+                    self.give_priority(self.active);
+                }
+            }
+            return true;
         }
         if self.w4cgroup.run.is_none() || !matches!(self.pending, Pending::Decide(_)) {
             return false;

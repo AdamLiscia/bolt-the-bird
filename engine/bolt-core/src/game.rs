@@ -2571,8 +2571,12 @@ pub enum Decision {
     W4cGroupDiscard { may: bool },
     /// Lane group: a card name: `Pick(c)` names what `c`, a card this seat owns, is called; `No` names
     /// a card they don't own. With `creature`, a creature card's name, and `c` may also be anyone's
-    /// card this seat can see.
-    W4cGroupName { creature: bool },
+    /// card this seat can see. `names` is what each `Pick` means, fixed as the question is asked:
+    /// which card is which may be guessed anew afterwards (`Game::determinize`).
+    W4cGroupName {
+        creature: bool,
+        names: Vec<(ObjId, String)>,
+    },
     /// Lane group: `Pick` a creature card of type `kind` from hand to put onto the battlefield, or `No`.
     W4cGroupFromHand { kind: &'static str },
     /// Lane group: `ChoosePlayer` one of `from`, what for in `why`.
@@ -8397,7 +8401,9 @@ impl Game {
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
         // legal actions stay exactly as they are.
         let mut shown: Vec<(PlayerId, Zone)> = Vec::new();
-        if self.pending == Pending::Decide(viewer) {
+        // Naming a card shows nobody where it is (lane group; the names are in the decision).
+        let naming = matches!(self.decision, Some(Decision::W4cGroupName { .. }));
+        if self.pending == Pending::Decide(viewer) && !naming {
             for a in self.legal_actions() {
                 if let Action::Pick(c) = a {
                     let o = self.obj(c);

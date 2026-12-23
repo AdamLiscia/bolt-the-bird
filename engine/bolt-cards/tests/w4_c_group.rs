@@ -668,7 +668,10 @@ fn conundrum_sphinx_each_player_names_then_reveals() {
     let c3 = top(&mut g, 3, "Murder");
     let mut order = vec![];
     attack(&mut g, &[(sphinx, 2)], |g| {
-        assert_eq!(g.decision, Some(Decision::W4cGroupName { creature: false }));
+        assert!(matches!(
+            g.decision,
+            Some(Decision::W4cGroupName { creature: false, .. })
+        ));
         order.push(who(g));
         // The names on offer are in alphabetical order, whatever the library's order is.
         let names: Vec<&str> = g
@@ -1358,7 +1361,10 @@ fn day_of_the_moon_goads_every_creature_with_a_name_chosen_so_far() {
             .find(|a| matches!(a, Action::Pick(x) if g.name_of(*x) == n))
     };
     cast_until_asked(&mut g, "Day of the Moon");
-    assert_eq!(g.decision, Some(Decision::W4cGroupName { creature: true }));
+    assert!(matches!(
+        g.decision,
+        Some(Decision::W4cGroupName { creature: true, .. })
+    ));
     assert!(
         name(&g, "Ornithopter").is_none(),
         "in seat 3's hand: not for seat 0 to know"
@@ -1455,6 +1461,9 @@ fn this_is_how_it_ends_the_owner_faces_the_choice() {
     }
 }
 
+/// An open question: whether a chosen permanent that isn't a legal target any more counts (CR 608.2b,
+/// the last two sentences). For now it does.
+///
 /// The lands are counted by the card's exact text, which asks only that a permanent was chosen and is
 /// still there, not that it's still a legal target: "Then if one or more of the chosen permanents are
 /// still on the battlefield, you search your library for up to that many land cards". Scryfall's one
@@ -1759,4 +1768,391 @@ fn ominous_cemetery_does_nothing_to_a_creature_that_died_first() {
         (zone(&g, bears), zone(&g, cemetery)),
         (Zone::Graveyard, Zone::Exile)
     );
+}
+
+// ---- the search's guesses (`Game::determinize`) ----
+
+/// Seat 0's library is just these cards, the last one on top.
+fn library(g: &mut Game, names: &[&str]) -> Vec<ObjId> {
+    for c in std::mem::take(&mut g.players[0].library) {
+        g.objects[c.0 as usize].zone = Zone::Gone;
+    }
+    names.iter().map(|n| top(g, 0, n)).collect()
+}
+
+/// The name of seat 0's top card in 30 guesses, each checked by `check`.
+fn guesses(g: &Game, check: impl Fn(Game)) -> std::collections::BTreeSet<String> {
+    let mut tops = std::collections::BTreeSet::new();
+    for seed in 0..30 {
+        let mut h = g.clone();
+        h.determinize(0, seed);
+        let c = *h.players[0].library.last().unwrap();
+        tops.insert(h.def_of(c).name.clone());
+        assert_eq!(h.legal_actions(), g.legal_actions());
+        check(h);
+    }
+    tops
+}
+
+#[test]
+fn conundrum_sphinx_the_search_doesnt_know_the_namers_top_card() {
+    let mut g = multi(4);
+    let sphinx = put(&mut g, 0, "Conundrum Sphinx");
+    let names = ["Plains", "Unsummon", "Serra Angel", "Grizzly Bears", "Murder"];
+    let murder = library(&mut g, &names)[4];
+    until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(sphinx, 2));
+    act(&mut g, Action::FinishAttacks);
+    until(&mut g, asked);
+    assert_eq!(who(&g), 0);
+    let tops = guesses(&g, |mut h| {
+        let c = *h.players[0].library.last().unwrap();
+        let right = h.def_of(c).name == "Murder";
+        // The answer still means the name it was offered as, whatever that card is guessed to be.
+        act(&mut h, Action::Pick(murder));
+        assert_eq!(h.w4cgroup.names(), vec![(0, Some("Murder".to_string()))]);
+        run(&mut h, no_or_first);
+        assert_eq!(zone(&h, c), if right { Zone::Hand } else { Zone::Library });
+    });
+    assert!(tops.len() > 1, "always {tops:?}");
+}
+
+#[test]
+fn day_of_the_moon_the_search_doesnt_know_the_namers_library() {
+    let mut g = multi(4);
+    let names = [
+        "Murder",
+        "Unsummon",
+        "Serra Angel",
+        "Grizzly Bears",
+        "Llanowar Elves",
+    ];
+    let elves = library(&mut g, &names)[4];
+    let (theirs, bears) = (put(&mut g, 1, "Llanowar Elves"), put(&mut g, 2, "Grizzly Bears"));
+    cast_until_asked(&mut g, "Day of the Moon");
+    assert!(can(&g, Action::Pick(elves)));
+    let tops = guesses(&g, |mut h| {
+        act(&mut h, Action::Pick(elves));
+        run(&mut h, first);
+        assert!(h.is_goaded(theirs) && !h.is_goaded(bears));
+    });
+    assert!(tops.len() > 1, "always {tops:?}");
+}
+
+// ---- the opponent who was to choose leaves (CR 800.4g) ----
+
+/// Plays on, with yes to every "may", until the open question is one `want` accepts.
+fn until_question(g: &mut Game, want: impl Fn(&Decision) -> bool) {
+    let mut guard = 0;
+    while !g.decision.as_ref().is_some_and(&want) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Neyam has hit seat 2, whose Grizzly Bears went back to their hand: they choose from seat 0's
+/// graveyard now.
+fn neyam_hits_seat_2(g: &mut Game) -> ObjId {
+    let neyam = put(g, 0, "Neyam Shai Murad");
+    graveyard(g, 2, "Grizzly Bears");
+    attack(g, &[(neyam, 2)], first);
+    until_question(g, |d| matches!(d, Decision::W4cGroupPick { .. }));
+    assert_eq!(who(g), 2);
+    neyam
+}
+
+#[test]
+fn neyam_shai_murad_another_opponent_chooses_for_one_who_left() {
+    let mut g = multi(4);
+    let (angel, land) = (
+        graveyard(&mut g, 0, "Serra Angel"),
+        graveyard(&mut g, 0, "Wasteland"),
+    );
+    neyam_hits_seat_2(&mut g);
+    g.concede(2);
+    let why = bolt_core::game::w4c_group::W4cGroupPlayerWhy::ChoosesInstead;
+    assert_eq!(
+        (who(&g), g.decision.clone()),
+        (
+            0,
+            Some(Decision::W4cGroupPlayer {
+                from: vec![1, 3],
+                why
+            })
+        )
+    );
+    act(&mut g, Action::ChoosePlayer(3));
+    assert_eq!(who(&g), 3);
+    g.concede(3); // and that one too: only seat 1 is left to choose
+    assert_eq!(
+        (who(&g), g.legal_actions()),
+        (1, vec![Action::Pick(angel), Action::Pick(land)])
+    );
+    act(&mut g, Action::Pick(land));
+    assert_eq!((zone(&g, land), controller(&g, land)), (Zone::Battlefield, 0));
+    assert_eq!(zone(&g, angel), Zone::Graveyard);
+    assert!(!asked(&g));
+}
+
+#[test]
+fn the_master_another_opponent_chooses_for_one_who_left() {
+    for half in [0, 1] {
+        let mut g = multi(4);
+        put(&mut g, 0, "The Master, Gallifrey's End");
+        let memnite = put(&mut g, 0, "Memnite");
+        g.players[2].life = 50;
+        untap_basics(&mut g);
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, Action::Target(obj(memnite)));
+        until_question(&mut g, |d| matches!(d, Decision::W4cGroupVillain { .. }));
+        assert_eq!(who(&g), 2);
+        g.concede(2);
+        assert_eq!(who(&g), 0);
+        act(&mut g, Action::ChoosePlayer(1));
+        assert_eq!((who(&g), g.legal_actions().len()), (1, 2));
+        act(&mut g, Action::Mode(half));
+        run(&mut g, first);
+        // "They lose 4 life" is about the player who left, not the one who chose.
+        assert_eq!([0, 1, 3].map(|q| g.players[q].life), [40; 3]);
+        assert_eq!(tokens(&g, 0, "Memnite").len(), half as usize);
+    }
+}
+
+#[test]
+fn this_is_how_it_ends_asks_nobody_else_once_the_owner_left() {
+    let mut g = multi(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "This Is How It Ends");
+    untap_basics(&mut g);
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(angel)));
+    until_question(&mut g, |d| matches!(d, Decision::W4cGroupVillain { .. }));
+    assert_eq!(who(&g), 2);
+    g.concede(2);
+    assert!(!asked(&g) && g.items.is_empty());
+    assert_eq!([0, 1, 3].map(|q| g.players[q].life), [40; 3]);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, c)),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+// ---- Neyam and an Aura card (CR 303.4f, 303.4g) ----
+
+#[test]
+fn neyam_shai_murad_you_choose_what_an_aura_enchants() {
+    let mut g = multi(4);
+    let pacifism = graveyard(&mut g, 0, "Pacifism");
+    graveyard(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    let neyam = neyam_hits_seat_2(&mut g);
+    act(&mut g, Action::Pick(pacifism));
+    assert_eq!((who(&g), zone(&g, pacifism)), (0, Zone::Graveyard));
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Pick(neyam)) && l.contains(&Action::Pick(bears)));
+    act(&mut g, Action::Pick(bears));
+    assert_eq!(
+        (zone(&g, pacifism), controller(&g, pacifism)),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(o(&g, pacifism).attached_to.map(|e| e.0), Some(bears));
+    assert!(!asked(&g));
+}
+
+#[test]
+fn neyam_shai_murad_an_aura_with_nothing_to_enchant_stays_in_the_graveyard() {
+    let mut g = multi(4);
+    let pacifism = graveyard(&mut g, 0, "Pacifism");
+    graveyard(&mut g, 2, "Grizzly Bears");
+    let neyam = put(&mut g, 0, "Neyam Shai Murad");
+    attack(&mut g, &[(neyam, 2)], first);
+    until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    let a = first(&g);
+    act(&mut g, a);
+    // Neyam, the only creature, dies in response.
+    zap(&mut g, "Murder", neyam, |g| {
+        if !matches!(g.decision, Some(Decision::W4cGroupPick { .. })) {
+            assert!(!matches!(
+                g.decision,
+                Some(Decision::GraveyardAuraEntersAttachedTo { .. })
+            ));
+            return yes_or_first(g);
+        }
+        Action::Pick(pacifism)
+    });
+    assert_eq!(
+        (zone(&g, pacifism), zone(&g, neyam)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn neyam_shai_murad_the_last_thing_an_aura_could_enchant_leaves() {
+    let mut g = multi(4);
+    let pacifism = graveyard(&mut g, 0, "Pacifism");
+    graveyard(&mut g, 2, "Grizzly Bears");
+    put(&mut g, 3, "Grizzly Bears");
+    let neyam = put(&mut g, 0, "Neyam Shai Murad");
+    attack(&mut g, &[(neyam, 2)], first);
+    until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    let a = first(&g);
+    act(&mut g, a);
+    untap_basics(&mut g);
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    act(&mut g, Action::Target(obj(neyam)));
+    until_question(&mut g, |d| matches!(d, Decision::W4cGroupPick { .. }));
+    act(&mut g, Action::Pick(pacifism));
+    assert!(asked(&g) && who(&g) == 0);
+    g.concede(3); // with the only creature
+    assert!(!asked(&g) && !g.is_over());
+    assert_eq!(zone(&g, pacifism), Zone::Graveyard);
+}
+
+// ---- more of the rules ----
+
+#[test]
+fn grave_sifter_only_creatures_and_kindreds_have_creature_types() {
+    let mut g = multi(4);
+    let jace = graveyard(&mut g, 1, "Jace Beleren");
+    let reach = graveyard(&mut g, 1, "Kodama's Reach");
+    let lesson = graveyard(&mut g, 1, "Environmental Sciences");
+    let faerie = graveyard(&mut g, 2, "Bitterblossom");
+    cast_until_asked(&mut g, "Grave Sifter");
+    // Seat 1 has no creature type to choose: seat 2 is asked first.
+    assert_eq!(who(&g), 2);
+    let Some(Decision::W4cGroupType { options }) = g.decision.clone() else {
+        panic!("{:?}", g.decision);
+    };
+    assert_eq!(options, ["Faerie"]);
+    act(&mut g, Action::Mode(0));
+    act(&mut g, Action::Pick(faerie));
+    run(&mut g, first);
+    assert_eq!(zone(&g, faerie), Zone::Hand);
+    assert!([jace, reach, lesson]
+        .iter()
+        .all(|&x| zone(&g, x) == Zone::Graveyard));
+}
+
+#[test]
+fn horus_heresy_iii_what_is_indestructible_stays_though_its_reason_is_destroyed() {
+    let mut g = multi(4);
+    let sephara = put(&mut g, 1, "Sephara, Sky's Blade");
+    let angel = put(&mut g, 1, "Serra Angel");
+    assert!(g.keywords(angel).has(Keywords::INDESTRUCTIBLE));
+    cast(&mut g, "The Horus Heresy", no_or_first);
+    until(&mut g, |g| g.turn == 11 && asked(g));
+    for x in [sephara, angel, sephara, angel] {
+        act(&mut g, Action::Pick(x));
+    }
+    run(&mut g, first);
+    assert_eq!(
+        (zone(&g, sephara), zone(&g, angel)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn cait_a_forced_discard_is_known_to_the_next_player() {
+    let mut g = multi(4);
+    let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let b = hand(&mut g, 2, "Murder");
+    let mut seen = false;
+    attack(&mut g, &[(cait, 2)], |g| {
+        // Seat 0 has only the card it drew: no question.
+        assert_eq!((who(g), g.w4cgroup.discarding()), (2, vec![0]));
+        assert!(g.w4cgroup.choices().is_empty());
+        seen = true;
+        Action::Discard(b)
+    });
+    assert!(seen);
+    assert_eq!((hands(&g), zone(&g, b)), (vec![0, 0, 1, 0], Zone::Graveyard));
+}
+
+// ---- two seats ----
+
+#[test]
+fn two_seats_nihiloor_takes_from_the_one_opponent() {
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let colossus = put(&mut g, 1, "Darksteel Colossus");
+    let nihiloor = cast_until_asked(&mut g, "Nihiloor");
+    act(&mut g, Action::Pick(angel));
+    assert_eq!((who(&g), object_targets(&g)), (0, vec![bears]));
+    act(&mut g, Action::Target(obj(bears)));
+    run(&mut g, first);
+    assert_eq!((controller(&g, bears), controller(&g, colossus)), (0, 1));
+    g.objects[bears.0 as usize].since_turn = 0;
+    attack(&mut g, &[(bears, 1)], first);
+    assert_eq!(life(&g), vec![42, 38]);
+    drive(&mut g, Step::Main2, first);
+    zap(&mut g, "Murder", nihiloor, first);
+    assert_eq!(controller(&g, bears), 1);
+}
+
+#[test]
+fn two_seats_cait_and_the_defending_player_discard() {
+    let mut g = game2();
+    let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let (a, b) = (hand(&mut g, 0, "Serra Angel"), hand(&mut g, 1, "Murder"));
+    let mut order = vec![];
+    attack(&mut g, &[(cait, 1)], |g| {
+        order.push(who(g));
+        Action::Discard(if who(g) == 0 { a } else { b })
+    });
+    assert_eq!(order, vec![0, 1]);
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!((hands(&g), o(&g, cait).counters), (vec![1, 1], 2));
+}
+
+#[test]
+fn two_seats_neyam_the_player_hit_chooses() {
+    let mut g = game2();
+    let neyam = put(&mut g, 0, "Neyam Shai Murad");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    graveyard(&mut g, 0, "Wasteland");
+    let bears = graveyard(&mut g, 1, "Grizzly Bears");
+    let mut chose = false;
+    combat(&mut g, &[(neyam, 1)], |g| {
+        if !matches!(g.decision, Some(Decision::W4cGroupPick { .. })) {
+            return yes_or_first(g);
+        }
+        assert_eq!(who(g), 1);
+        chose = true;
+        Action::Pick(angel)
+    });
+    assert!(chose);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, angel)),
+        (Zone::Hand, Zone::Battlefield)
+    );
+    assert_eq!(controller(&g, angel), 0);
+}
+
+#[test]
+fn two_seats_the_master_the_one_opponent_faces_the_choice() {
+    for half in [0, 1] {
+        let mut g = game2();
+        put(&mut g, 0, "The Master, Gallifrey's End");
+        let memnite = put(&mut g, 0, "Memnite");
+        zap(&mut g, "Murder", memnite, |g| {
+            assert!(!matches!(g.decision, Some(Decision::W4cGroupPlayer { .. })));
+            if matches!(g.decision, Some(Decision::W4cGroupVillain { .. })) {
+                assert_eq!(who(g), 1);
+                return Action::Mode(half);
+            }
+            yes_or_first(g)
+        });
+        assert_eq!(life(&g), vec![40, if half == 0 { 36 } else { 40 }]);
+        assert_eq!(tokens(&g, 0, "Memnite").len(), half as usize);
+    }
 }
