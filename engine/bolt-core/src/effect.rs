@@ -4225,6 +4225,8 @@ pub enum Effect {
     LaneW4cTok(crate::game::w4c_tokpieces::W4cTokEffect),
     /// Push 4, core lane copy2: storm-like copies and copies of cards elsewhere (game/w4c_copy2.rs).
     LaneW4cCopy2(W4cCopy2Effect),
+    /// Push 4 core, lane gypick: picks as an effect resolves, library placement (game/w4c_gypick.rs).
+    LaneW4cGypick(&'static crate::game::w4c_gypick::W4cGypickEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6755,6 +6757,9 @@ pub enum When {
     W4cTokFirstMainFromGraveyard,
     /// Push 4, core lane copy2 (game/w4c_copy2.rs).
     W4cCopy2(W4cCopy2When),
+    /// Push 4 core, lane gypick: "Whenever this or another creature you control dies, if it was enchanted
+    /// or equipped". The creature is the trigger's `extra`.
+    LaneW4cGypickDiedWithAttachments,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

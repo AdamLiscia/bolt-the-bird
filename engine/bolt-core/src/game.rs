@@ -220,6 +220,8 @@ pub mod w4c_batch;
 pub mod w4c_p2;
 // Push 4 core, lane SINGLES: pieces one precon card each was missing.
 pub mod w4c_singles;
+// Push 4 core, lane gypick: picks as an effect resolves, library placement (game/w4c_gypick.rs).
+pub mod w4c_gypick;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2606,6 +2608,9 @@ pub enum Decision {
     LaneW4cSingles(w4c_singles::W4cSinglesAsk),
     /// Push 4, core lane copy2 (game/w4c_copy2.rs): see [`w4c_copy2::W4cCopy2Why`].
     W4cCopy2Ask(Box<w4c_copy2::W4cCopy2Why>),
+    /// Push 4 core, lane gypick (game/w4c_gypick.rs): `Pick` a card or permanent, or `No` where it's
+    /// optional.
+    LaneW4cGypick(w4c_gypick::W4cGypickAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3747,6 +3752,8 @@ pub struct Game {
     pub w4cbatch: w4c_batch::W4cBatchState,
     /// Push 4 core, lane SINGLES (game/w4c_singles.rs).
     pub w4c_singles: w4c_singles::W4cSinglesState,
+    /// Push 4 core, lane gypick (game/w4c_gypick.rs).
+    pub w4c_gypick: w4c_gypick::W4cGypickState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4279,6 +4286,7 @@ impl Game {
             w4ac: w4c_addcost::W4cAddcostState::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
             w4c_singles: w4c_singles::W4cSinglesState::default(),
+            w4c_gypick: w4c_gypick::W4cGypickState::default(),
         }
     }
 
@@ -4502,6 +4510,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4c_tok_note_def(def); // game/w4c_tokpieces.rs
         self.w4copy2_note_def(def); // game/w4c_copy2.rs
+        self.w4c_gypick_note_def(def); // game/w4c_gypick.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9705,6 +9714,9 @@ impl Game {
             }
             self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)
             self.w3ca_creature_died(id, last_controller); // game/w3c_a.rs
+            if self.w4c_gypick.deaths {
+                self.w4c_gypick_creature_died(id, last_controller); // Cass (game/w4c_gypick.rs)
+            }
             for q in self.seats() {
                 self.fire(q, When::AnotherCreatureDies, Some(id));
             }
@@ -25178,6 +25190,7 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW4cGypick(k) => self.w4c_gypick_legal(p, *k), // game/w4c_gypick.rs
         }
     }
 
@@ -28508,6 +28521,7 @@ impl Game {
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
             (Decision::LaneW4cSingles(ask), a) => self.w4c_singles_decide(p, ask, a),
+            (Decision::LaneW4cGypick(k), a) => self.w4c_gypick_decide(p, k, a), // game/w4c_gypick.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -36376,6 +36390,7 @@ impl Game {
             Effect::LaneW4cBatch(e) => self.w4cbatch_effect(item, e),
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
+            Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e), // game/w4c_gypick.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
