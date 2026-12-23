@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Cards push 4, core lane cmdr4: precon commanders (game/w4c_cmdr4.rs).
+    LaneW4cCmdr4(crate::game::w4c_cmdr4::W4cCmdr4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4904,6 +4906,8 @@ pub enum Scope {
     OtherYourArtifactCreatures,
     /// Other enchantments you control (Sterling Grove).
     OtherYourEnchantments,
+    /// Other legendary creatures you control (Esika).
+    W4cOtherYourLegendaryCreatures,
     /// Creatures with flying, printed or until end of turn; anyone's (Gravitational Shift).
     CreaturesWithFlying,
     /// Creatures without flying (printed or until end of turn); anyone's (Gravitational Shift).
@@ -6590,6 +6594,9 @@ pub enum When {
     W3cG(crate::game::w3c_g::W3cGWhen),
     /// Push 3 core, lane E's triggers (game/w3c_e.rs).
     LaneW3cE(crate::game::w3c_e::W3cEWhen),
+    /// "Whenever a creature you control that's enchanted or equipped attacks" (Dogmeat;
+    /// game/w4c_cmdr4.rs).
+    W4cEnchantedOrEquippedCreatureAttacks,
     /// Squad's "When this creature enters, if its squad cost was paid" (CR 702.157a), the times it
     /// was paid as `amount` (game/w3c_f.rs).
     W3cFSquadEnters,

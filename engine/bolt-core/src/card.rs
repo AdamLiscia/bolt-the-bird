@@ -2030,6 +2030,9 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Cards push 4, core lane cmdr4: precon commanders, read in game/w4c_cmdr4.rs. Kept here
+    /// because bolt-cards builds `CardDef` itself field by field.
+    pub w4c_cmdr4: crate::game::w4c_cmdr4::W4cCmdr4Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

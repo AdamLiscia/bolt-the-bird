@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Cards push 4, core lane cmdr4: precon commanders, behind `W4cCmdr4State::on`.
+pub mod w4c_cmdr4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Cards push 4, core lane cmdr4 (game/w4c_cmdr4.rs): the question named by `W4cCmdr4Ask`.
+    W4cCmdr4Pick(w4c_cmdr4::W4cCmdr4Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Cards push 4, core lane cmdr4: precon commanders (game/w4c_cmdr4.rs).
+    pub w4cm: w4c_cmdr4::W4cCmdr4State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cm: w4c_cmdr4::W4cCmdr4State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cm_note_def(def); // game/w4c_cmdr4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5441,6 +5449,10 @@ impl Game {
                             }
                             Scope::YourArtifactCreatures => mine && creature && self.types_of(id).artifact,
                             Scope::OtherYourCreatures => mine && creature && src != id,
+                            // Esika (game/w4c_cmdr4.rs)
+                            Scope::W4cOtherYourLegendaryCreatures => {
+                                mine && creature && src != id && self.types_of(id).legendary
+                            }
                             Scope::EachLand => self.types_of(id).land,
                             Scope::YourLandCreatures => mine && creature && self.types_of(id).land,
                             Scope::OtherYourPermanents => mine && src != id,
@@ -8352,6 +8364,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4cm_pinned()); // chosen (game/w4c_cmdr4.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -17403,6 +17416,10 @@ impl Game {
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
                 }
+                let esika = self.w4cm.on && self.w4cm_taps_any_color(p, id); // game/w4c_cmdr4.rs
+                if d.mana.is_none() && esika {
+                    return Some((id, ManaSource::of(&crate::Color::ALL)));
+                }
                 if d.mana.is_none() && self.grpc.on && self.types_of(id).creature && self.grpc11_mantled(id) {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Paradise Mantle
                 }
@@ -17465,6 +17482,9 @@ impl Game {
                     d.mana
                 };
                 mana.map(|mut m| {
+                    if esika && d.mana_amount <= 1 && d.ferocious_mana_amount == 0 {
+                        m.colors = [true; 5]; // one mana either way: its own ability or Esika's
+                    }
                     if forests {
                         m.colors[crate::Color::Green as usize] = true; // Yavimaya: "{T}: Add {G}"
                     }
@@ -19310,6 +19330,9 @@ impl Game {
                     self.lpcl_attackers_declared();
                     if self.w3ch.on {
                         self.w3ch_attackers_declared(); // game/w3c_h.rs
+                    }
+                    if self.w4cm.on {
+                        self.w4cm_attackers_declared(); // Dogmeat (game/w4c_cmdr4.rs)
                     }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
@@ -35656,6 +35679,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cCmdr4(e) => self.w4cm_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
