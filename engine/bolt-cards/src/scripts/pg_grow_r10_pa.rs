@@ -350,6 +350,7 @@ pub fn script(name: &str) -> Option<Script> {
                     vec![damage(1, Recipient::Target(0)), damage(1, Recipient::Target(1))],
                 );
                 ping.min_targets = Some(1);
+                d.lp_pb.distinct_player_targets = true; // one "target" word (CR 115.3)
                 modes(
                     d,
                     vec![

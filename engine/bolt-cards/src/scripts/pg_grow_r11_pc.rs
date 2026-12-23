@@ -190,6 +190,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // X is chosen as it's cast (one `CastX` per X up to the other cards in hand); "each
                 // of X targets": a slot per possible target, exactly X of them filled.
                 d.gr_pc.x_is_discard_count = true;
+                d.lp_pb.distinct_player_targets = true; // one "target" word (CR 115.3)
                 let mut a = Ability::new(
                     vec![Filter::ANY; 12],
                     (0..12).map(|i| Effect::DamageX { to: Recipient::Target(i) }).collect(),

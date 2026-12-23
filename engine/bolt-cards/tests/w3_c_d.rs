@@ -2235,3 +2235,80 @@ fn boulder_dashes_other_target_is_another_player() {
         assert_eq!(life(&g), want);
     }
 }
+
+/// Chooses players `q` then 0 for the spell being cast; neither can be chosen again.
+fn two_players(g: &mut Game, q: usize) {
+    act(g, Action::Target(Target::Player(q)));
+    assert!(!can(g, Action::Target(Target::Player(q))), "one \"target\" word");
+    act(g, Action::Target(Target::Player(0)));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        assert!(!can(g, Action::Target(Target::Player(q))) && !can(g, Action::Target(Target::Player(0))));
+        act(g, Action::No);
+    }
+    settle(g);
+}
+
+#[test]
+fn prismari_charm_pings_two_different_players() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Prismari Charm");
+        act(&mut g, Action::CastModal(c, 1));
+        two_players(&mut g, q);
+        let mut want = vec![40; n];
+        (want[q], want[0]) = (39, 39);
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn jayas_inferno_burns_different_players() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        put(&mut g, 0, "Doc Aurlock, Grizzled Genius"); // a legendary creature
+        let c = hand(&mut g, 0, "Jaya's Immolating Inferno");
+        act(&mut g, Action::CastX(c, 2));
+        two_players(&mut g, q);
+        let mut want = vec![40; n];
+        (want[q], want[0]) = (38, 38);
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn firestorm_burns_x_different_targets() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        g.players[0].hand.clear();
+        let c = hand(&mut g, 0, "Firestorm");
+        for _ in 0..6 {
+            hand(&mut g, 0, "Plains");
+        }
+        // With only the players to choose, X is at most their number.
+        let most = |g: &Game| {
+            let l = g.legal_actions();
+            let xs = l.iter().filter_map(|a| match a {
+                Action::CastX(x, k) if *x == c => Some(*k as usize),
+                _ => None,
+            });
+            xs.max()
+        };
+        assert_eq!(most(&g), Some(n));
+        let mut h = g.clone();
+        put(&mut h, q, "Serra Angel");
+        assert_eq!(most(&h), Some(n + 1));
+        act(&mut g, Action::CastX(c, 2));
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = first(&g); // the discards
+            act(&mut g, a);
+        }
+        two_players(&mut g, q);
+        let mut want = vec![40; n];
+        (want[q], want[0]) = (38, 38);
+        assert_eq!(life(&g), want);
+        assert_eq!(g.players[0].hand.len(), 4);
+    }
+}

@@ -228,6 +228,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // The legendary sorcery's restriction is the engine's (CR 205.4e).
                 let damage = (0..3).map(|k| Effect::DamageX { to: Recipient::Target(k) }).collect();
                 d.spell = Some(up_to(vec![Filter::ANY; 3], damage));
+                d.lp_pb.distinct_player_targets = true; // one "target" word (CR 115.3)
             },
         ),
         "Land Tax" => s(

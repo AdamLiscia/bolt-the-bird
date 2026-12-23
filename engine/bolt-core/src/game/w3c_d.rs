@@ -965,9 +965,15 @@ impl Game {
         if !c.cast && self.w3cd.abilities {
             return self.w3cd_ability_target_options(c, options, can_stop);
         }
-        if c.cast && self.ability_of(&c.item).targets_one_plus_kicks {
-            // Comet Storm: only a target that leaves enough others for its kicks.
-            let n = 1 + self.times_kicked(c.item.source) as usize;
+        let ability = self.ability_of(&c.item);
+        let exactly_x = ability.targets_exactly_x && self.w3ck_players_must_differ(&c.item);
+        if c.cast && (ability.targets_one_plus_kicks || exactly_x) {
+            // Comet Storm, Firestorm: only a target that leaves enough others for its kicks or its X.
+            let n = if exactly_x {
+                c.item.x as usize
+            } else {
+                1 + self.times_kicked(c.item.source) as usize
+            };
             options.retain(|&t| {
                 let mut so_far = c.item.targets.clone();
                 so_far.push(self.w3cd_chosen(t));
@@ -1103,6 +1109,15 @@ impl Game {
         };
         let kicks = self.w3cd_spell_ability(c, mode);
         !kicks.is_some_and(|a| a.targets_one_plus_kicks) || self.w3cd_kick_targets_from(&item, Vec::new(), n)
+    }
+
+    /// Whether `c` (Firestorm: "each of X targets") has `x` different targets it can be paid for with.
+    pub(super) fn w3cd_x_targets(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
+        let item = StackItem {
+            x,
+            ..Game::casting(c, p)
+        };
+        self.w3cd_kick_targets_from(&item, Vec::new(), x as usize)
     }
 
     /// The same with the targets chosen so far. Every target has the same filter and must be different,

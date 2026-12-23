@@ -475,6 +475,7 @@ impl Game {
             let max = others.min(12) as u8;
             return Some(
                 (0..=max)
+                    .filter(|&x| self.w3cd_x_targets(p, c, x)) // X different targets (game/w3c_d.rs)
                     .map(|x| {
                         (
                             Action::CastX(c, x),
