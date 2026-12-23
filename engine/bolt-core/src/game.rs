@@ -5337,9 +5337,8 @@ impl Game {
     /// Dryad of the Ilysian Grove: a land on the battlefield whose controller has it.
     fn every_basic_type(&self, id: ObjId) -> bool {
         let o = self.obj(id);
-        o.zone == Zone::Battlefield
-            && self.types_of(id).land
-            && self.landtypes_every_basic(id) // game/w4c_landtypes.rs
+        // game/w4c_landtypes.rs
+        o.zone == Zone::Battlefield && self.types_of(id).land && self.landtypes_every_basic(id)
     }
 
     /// Static abilities on the battlefield that apply to `id` right now (CR 604.2, 611.3).
