@@ -171,7 +171,6 @@ pub struct W4cReplaceState {
     /// Surveil: the number so far, and the permanents still to ask about.
     surveil: Option<(u8, u8)>,
     surveil_ready: bool,
-    surveil_cards: Vec<ObjId>,
     stashed: Vec<(PlayerId, Decision)>,
     then: Option<PlayerId>,
 }
@@ -421,8 +420,7 @@ impl Game {
     /// Whether the token is created as a creature: what it's told to be, before anything on the
     /// battlefield changes it.
     fn w4r_creature_token(&self, id: ObjId) -> bool {
-        let o = self.obj(id);
-        self.defs[o.def].types.creature && !o.copy_enchantment_only
+        self.def_of(id).types.creature && !self.obj(id).copy_enchantment_only
     }
 
     /// `zone_triggers`' hook: `id` has just entered. Returns true if it's a token held for a question.
@@ -525,6 +523,13 @@ impl Game {
         o.upkeep_copy_token = None;
         o.shock_pending = false;
         o.land_copy_pending = false;
+        // Its copy exceptions and form were the other token's (game/w3c_c.rs); a copy's own form
+        // comes with `inherit_copy_grants` below.
+        o.w3cc.form = 0;
+        o.transformed = false;
+        o.lost_soulbond = false;
+        o.copy_exceptions = false;
+        o.sacrifice_when_targeted = None;
         self.static_sources.retain(|&x| x != id);
         if statics {
             self.static_sources.push(id);
@@ -688,7 +693,9 @@ impl Game {
                 .any(|x| f(x) && !self.lost_abilities(x))
         };
         let dies = from == Zone::Battlefield && self.types_of(id).creature;
-        let madness = from == Zone::Hand && self.def_of(id).mana_ext.madness.is_some();
+        let madness = from == Zone::Hand
+            && self.def_of(id).mana_ext.madness.is_some()
+            && !self.lost_abilities(id);
         let gisa = dies
             && self
                 .opponents_permanents(o.controller)
@@ -707,6 +714,7 @@ impl Game {
             || (from == Zone::Stack && self.lppa.kess_cast.contains(&id))
             || (self.lppb.lock_seen && self.lppb_exiled_instead(id, owner))
             || (self.grpc.on && self.grpc11_exiled_instead(owner))
+            || (self.w3ce.on && self.w3ce_exiled_instead(id, owner)) // Abandoned Sarcophagus
             || (self.turn > 0 && self.cellar_turn[owner] == self.turn)
             || (from == Zone::Battlefield && (o.unearthed || o.corpse_counter))
             || (dies
@@ -1159,9 +1167,6 @@ impl Game {
     pub(super) fn w4r_ask_surveil(&mut self, p: PlayerId, n: u8) -> bool {
         let library = self.players[p].library.len();
         if std::mem::take(&mut self.w4r.surveil_ready) {
-            // "... and the rest on top of your library in any order" (CR 701.25a).
-            let lib = &self.players[p].library;
-            self.w4r.surveil_cards = lib.iter().rev().take(n as usize).copied().collect();
             return false;
         }
         let with = self.w4r_with(p, |e| e.surveil_two_more);
@@ -1188,16 +1193,6 @@ impl Game {
         self.w4r.surveil_ready = true;
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.push_front(Effect::Surveil { n });
-        }
-    }
-
-    /// The last card of a surveil was answered: the kept ones go on top in any order.
-    pub(super) fn w4r_surveil_done(&mut self, p: PlayerId) {
-        let mut kept = std::mem::take(&mut self.w4r.surveil_cards);
-        kept.retain(|&c| self.obj(c).zone == Zone::Library);
-        if kept.len() > 1 {
-            let placed = Vec::new();
-            self.ask(p, Decision::ScryOrder { kept, placed });
         }
     }
 
