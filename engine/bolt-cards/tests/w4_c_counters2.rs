@@ -537,6 +537,26 @@ fn mizzix_learns_from_bigger_spells_and_discounts_them() {
     assert_eq!(tapped(&g), 5, "a creature spell costs the same");
 }
 
+/// The half of a card cast as a sorcery is a sorcery spell (CR 715.3b); the creature isn't.
+#[test]
+fn mizzix_discounts_the_sorcery_half_of_a_creature_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Mizzix of the Izmagnus");
+        g.grpd.experience[0] = 1;
+        let tapped = |g: &Game| g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+        let giant = hand(&mut g, 0, "Beanstalk Giant // Fertile Footsteps");
+        act(&mut g, Action::CastOmen(giant));
+        assert_eq!(tapped(&g), 2, "{{2}}{{G}}, {{1}} less");
+        settle(&mut g);
+        assert_eq!(g.grpd.experience[0], 2);
+        untap_basics(&mut g);
+        let before = tapped(&g);
+        act(&mut g, Action::Cast(giant));
+        assert_eq!(tapped(&g) - before, 7, "the creature costs the same");
+    }
+}
+
 #[test]
 fn behemoth_pays_a_permanents_mana_value_to_destroy_it() {
     for yes in [true, false] {

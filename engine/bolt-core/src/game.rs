@@ -13752,7 +13752,9 @@ impl Game {
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
-            if (t.instant || t.sorcery) && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience {
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
+                && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience
+            {
                 n += self.grpd.experience[p] as usize; // Mizzix (game/w3c_h.rs)
             }
             if !creature {
