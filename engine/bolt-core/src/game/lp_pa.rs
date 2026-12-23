@@ -353,7 +353,7 @@ impl Game {
             let def = self.def_of(c);
             let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
             if def.types.creature
-                && def.subtypes.iter().any(|s| s == "Dragon")
+                && self.w4b67_card_is(c, "Dragon")
                 && timing
                 && self.mode_affordable(p, c, CastMode::default())
             {
@@ -1366,7 +1366,7 @@ impl Game {
                 let n = self.players[p]
                     .library
                     .iter()
-                    .filter(|&&c| self.def_of(c).subtypes.iter().any(|s| s == sub))
+                    .filter(|&&c| self.w4b67_card_is(c, sub))
                     .count();
                 if let Some(r) = self.resolving.as_mut() {
                     for _ in 0..n {
@@ -1737,7 +1737,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4b67_kind_counters(src, Some(item)).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);
@@ -3751,7 +3751,7 @@ impl Game {
                     .def_of(x)
                     .lp_pa
                     .flash_subtype_and_artifacts
-                    .is_some_and(|sub| d.types.artifact || d.subtypes.iter().any(|s| s == sub))
+                    .is_some_and(|sub| d.types.artifact || self.w4b67_card_is(c, sub))
         })
     }
 

@@ -1,0 +1,167 @@
+# Push 4 core, lane bugs67 (from a3fa55aa): live behaviour that changes on purpose.
+# Format: 'Card<TAB>cause' or '@text<TAB>regex on oracle text<TAB>cause', as core_changed_cards.txt.
+
+# Fault 1: a granted ability's "Activate only as a sorcery" is kept. No live card has one: nothing changes.
+
+# Fault 5: a granted ability is offered only with a legal target (CR 601.2c, 602.2b).
+Footfall Crater	bugs67: the enchanted land's ability needs a creature to target
+Trusty Boomerang	bugs67: the equipped creature's ability needs a legal target and other mana than its own
+
+# Fault 2: a permanent whose {T} is part of the cost doesn't also pay the mana (CR 118.3).
+Thornbite Staff	bugs67: the equipped creature's own mana can't pay the {2} of its "{2}, {T}"
+
+# Fault 4: a permanent's counters of its own kind cease as it leaves (CR 122.2), so it comes back without them; an
+# ability whose source left uses those it last had (CR 608.2h).
+@text	[Cc]umulative upkeep|\bStation\b|[Ll]evel up	bugs67: counters gone as it leaves
+Aether Vial	bugs67: counters of its own kind gone as it leaves
+Armored Scrapgorger	bugs67: counters of its own kind gone as it leaves
+Assemble the Legion	bugs67: counters of its own kind gone as it leaves
+Astral Cornucopia	bugs67: counters of its own kind gone as it leaves
+Atmospheric Greenhouse	bugs67: counters of its own kind gone as it leaves
+Bandit's Haul	bugs67: counters of its own kind gone as it leaves
+Black Market	bugs67: counters of its own kind gone as it leaves
+Blast Zone	bugs67: counters of its own kind gone as it leaves
+Boon of the Spirit Realm	bugs67: counters of its own kind gone as it leaves
+Borg Scout Sphere	bugs67: counters of its own kind gone as it leaves
+Braid of Fire	bugs67: counters of its own kind gone as it leaves
+Call for Unity	bugs67: counters of its own kind gone as it leaves
+Chitterspitter	bugs67: counters of its own kind gone as it leaves
+City of Shadows	bugs67: counters of its own kind gone as it leaves
+Claim the Kingdom	bugs67: counters of its own kind gone as it leaves
+Class-4 Tactical Cube	bugs67: counters of its own kind gone as it leaves
+Coalition Relic	bugs67: counters of its own kind gone as it leaves
+Comforting Counsel	bugs67: counters of its own kind gone as it leaves
+Communal Brewing	bugs67: counters of its own kind gone as it leaves
+Coretapper	bugs67: counters of its own kind gone as it leaves
+Crowded Crypt	bugs67: counters of its own kind gone as it leaves
+Crucible of the Spirit Dragon	bugs67: counters of its own kind gone as it leaves
+D-7 Battle Cruiser	bugs67: counters of its own kind gone as it leaves
+Darksteel Reactor	bugs67: counters of its own kind gone as it leaves
+Dawnsire, Sunstar Dreadnought	bugs67: counters of its own kind gone as it leaves
+Death to Our Enemies	bugs67: counters of its own kind gone as it leaves
+Debris Field Crusher	bugs67: counters of its own kind gone as it leaves
+Deep Space 9	bugs67: counters of its own kind gone as it leaves
+Descent into Avernus	bugs67: counters of its own kind gone as it leaves
+Divine Intervention	bugs67: counters of its own kind gone as it leaves
+Door of Destinies	bugs67: counters of its own kind gone as it leaves
+Dragon's Hoard	bugs67: counters of its own kind gone as it leaves
+Dreadship Reef	bugs67: counters of its own kind gone as it leaves
+Druids' Repository	bugs67: counters of its own kind gone as it leaves
+Echo Mage	bugs67: counters of its own kind gone as it leaves
+Empowered Autogenerator	bugs67: counters of its own kind gone as it leaves
+Enterprise NX-01	bugs67: counters of its own kind gone as it leaves
+Entropic Battlecruiser	bugs67: counters of its own kind gone as it leaves
+Eumidian Hatchery	bugs67: counters of its own kind gone as it leaves
+Evendo, Waking Haven	bugs67: counters of its own kind gone as it leaves
+Everflowing Chalice	bugs67: counters of its own kind gone as it leaves
+Excalibur II	bugs67: counters of its own kind gone as it leaves
+Extinguisher Battleship	bugs67: counters of its own kind gone as it leaves
+Font of Agonies	bugs67: counters of its own kind gone as it leaves
+Galvanizing Sawship	bugs67: counters of its own kind gone as it leaves
+Gardenize	bugs67: counters of its own kind gone as it leaves
+Gemstone Caverns	bugs67: counters of its own kind gone as it leaves
+Glacial Chasm	bugs67: counters of its own kind gone as it leaves
+Glittering Stockpile	bugs67: counters of its own kind gone as it leaves
+Glorious Purpose	bugs67: counters of its own kind gone as it leaves
+Golem Foundry	bugs67: counters of its own kind gone as it leaves
+Guul Draz Assassin	bugs67: counters of its own kind gone as it leaves
+Hearthhull, the Worldseed	bugs67: counters of its own kind gone as it leaves
+Heliod's Punishment	bugs67: counters of its own kind gone as it leaves
+Herald of Leshrac	bugs67: counters of its own kind gone as it leaves
+Hoofprints of the Stag	bugs67: counters of its own kind gone as it leaves
+I.K.S. Negh'Var, Imperial Flagship	bugs67: counters of its own kind gone as it leaves
+Illusions of Grandeur	bugs67: counters of its own kind gone as it leaves
+Infernal Darkness	bugs67: counters of its own kind gone as it leaves
+Insight Engine	bugs67: counters of its own kind gone as it leaves
+Inspirit, Flagship Vessel	bugs67: counters of its own kind gone as it leaves
+Ior Ruin Expedition	bugs67: counters of its own kind gone as it leaves
+Jinxed Choker	bugs67: counters of its own kind gone as it leaves
+Joraga Treespeaker	bugs67: counters of its own kind gone as it leaves
+K'Vort-Class Raider	bugs67: counters of its own kind gone as it leaves
+K't'inga-Class Battle Cruiser	bugs67: counters of its own kind gone as it leaves
+Kavaron, Memorial World	bugs67: counters of its own kind gone as it leaves
+Kazandu Tuskcaller	bugs67: counters of its own kind gone as it leaves
+Khalni Heart Expedition	bugs67: counters of its own kind gone as it leaves
+Lumen-Class Frigate	bugs67: counters of its own kind gone as it leaves
+Lux Cannon	bugs67: counters of its own kind gone as it leaves
+Mace of the Valiant	bugs67: counters of its own kind gone as it leaves
+Mage-Ring Network	bugs67: counters of its own kind gone as it leaves
+Malcolm, Alluring Scoundrel	bugs67: counters of its own kind gone as it leaves
+Maturation Chamber	bugs67: counters of its own kind gone as it leaves
+Mazemind Tome	bugs67: counters of its own kind gone as it leaves
+Midnight Clock	bugs67: counters of its own kind gone as it leaves
+Molten Slagheap	bugs67: counters of its own kind gone as it leaves
+Myojin of Night's Reach	bugs67: counters of its own kind gone as it leaves
+Mystic Remora	bugs67: counters of its own kind gone as it leaves
+Oberth-Class Starship	bugs67: counters of its own kind gone as it leaves
+Ominous Seas	bugs67: counters of its own kind gone as it leaves
+Orochi Hatchery	bugs67: counters of its own kind gone as it leaves
+Otherworld Atlas	bugs67: counters of its own kind gone as it leaves
+Otherworldly Escort	bugs67: counters of its own kind gone as it leaves
+Out of the Tombs	bugs67: counters of its own kind gone as it leaves
+Palantír of Orthanc	bugs67: counters of its own kind gone as it leaves
+Pumpkin Bombs	bugs67: counters of its own kind gone as it leaves
+Peter Parker's Camera	bugs67: counters of its own kind gone as it leaves
+Phyrexian Soulgorger	bugs67: counters of its own kind gone as it leaves
+Pinnacle Kill-Ship	bugs67: counters of its own kind gone as it leaves
+Political Triumph	bugs67: counters of its own kind gone as it leaves
+Reconnaissance Partition	bugs67: counters of its own kind gone as it leaves
+Rimefire Torque	bugs67: counters of its own kind gone as it leaves
+Saltcrusted Steppe	bugs67: counters of its own kind gone as it leaves
+Sawblade Scamp	bugs67: counters of its own kind gone as it leaves
+Shuttlecraft Galileo	bugs67: counters of its own kind gone as it leaves
+Simic Ascendancy	bugs67: counters of its own kind gone as it leaves
+Sledge-Class Seedship	bugs67: counters of its own kind gone as it leaves
+Spawning Pit	bugs67: counters of its own kind gone as it leaves
+Specimen Freighter	bugs67: counters of its own kind gone as it leaves
+Starship Enterprise	bugs67: counters of its own kind gone as it leaves
+Susurian Dirgecraft	bugs67: counters of its own kind gone as it leaves
+Suurok-Class Science Vessel	bugs67: counters of its own kind gone as it leaves
+Synthesizer Labship	bugs67: counters of its own kind gone as it leaves
+Tendo Ice Bridge	bugs67: counters of its own kind gone as it leaves
+The Eternity Elevator	bugs67: counters of its own kind gone as it leaves
+The One Ring	bugs67: counters of its own kind gone as it leaves
+Thought Lash	bugs67: counters of its own kind gone as it leaves
+Titan Forge	bugs67: counters of its own kind gone as it leaves
+Tome of Legends	bugs67: counters of its own kind gone as it leaves
+Twitching Doll	bugs67: counters of its own kind gone as it leaves
+Type-03 Borg Vessel	bugs67: counters of its own kind gone as it leaves
+U.S.S. Cerritos, Following Up	bugs67: counters of its own kind gone as it leaves
+U.S.S. Defiant, Tough Little Ship	bugs67: counters of its own kind gone as it leaves
+U.S.S. Enterprise-A, Free Spirit	bugs67: counters of its own kind gone as it leaves
+U.S.S. Enterprise-C, Time-Tossed	bugs67: counters of its own kind gone as it leaves
+U.S.S. Enterprise-E, Sovereign	bugs67: counters of its own kind gone as it leaves
+U.S.S. Excelsior, Cutting Edge	bugs67: counters of its own kind gone as it leaves
+U.S.S. Prometheus, Prototype	bugs67: counters of its own kind gone as it leaves
+Uthros Research Craft	bugs67: counters of its own kind gone as it leaves
+Uthros Scanship	bugs67: counters of its own kind gone as it leaves
+Vat of Rebirth	bugs67: counters of its own kind gone as it leaves
+War Balloon	bugs67: counters of its own kind gone as it leaves
+Warp Core	bugs67: counters of its own kind gone as it leaves
+Weather Maker	bugs67: counters of its own kind gone as it leaves
+Wedgelight Rammer	bugs67: counters of its own kind gone as it leaves
+Wishclaw Talisman	bugs67: counters of its own kind gone as it leaves
+Woolly Razorback	bugs67: counters of its own kind gone as it leaves
+Yisan, the Wanderer Bard	bugs67: counters of its own kind gone as it leaves
+
+# Fault 6: a changeling spell (or, with Maskwood Nexus, a creature spell) is of every creature type (CR 702.73a):
+# "whenever you cast a [type] spell", casting from the top, discounts, mana for [type] spells only.
+@text	\b[Cc]hangeling\b	bugs67: a changeling is cast, paid for and found as every creature type
+Maskwood Nexus	bugs67: creature spells and cards are every creature type for cast triggers, costs and searches
+
+# Fault 8: a changeling card is a card of every creature type for searches, looks and reveals (the lines of fault 6).
+
+# Fault 7: a permanent that lost its abilities doesn't trigger on "whenever you cast a noncreature spell" (prowess
+# included) or "a [type] spell".
+@text	[Ll]oses? all (other )?abilities	bugs67: cast triggers of a permanent without abilities
+
+# Merge note: faults 6 and 8 ask only about creature types (w4b67_creature_type, game/w4c_bugs67.rs). has_subtype still
+# counts a changeling as Food, Treasure, Vehicle and so on: core-w4-changeling fixes that. When both are merged,
+# w4b67_creature_type should become that lane's one function, and its own list here goes.
+
+# "Enters with a counter" for a creature type: changelings count (CR 614.12, 702.73a), and a permanent that lost its
+# abilities gives none.
+Giada, Font of Hope	bugs67: changelings enter as Angels and count as Angels
+Dragonstorm Globe	bugs67: changelings enter as Dragons
+Grumgully, the Generous	bugs67: a changeling is a Human, so it gets no counter
+Sage of Fables	bugs67: changelings enter as Wizards

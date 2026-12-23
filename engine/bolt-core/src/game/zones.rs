@@ -1015,8 +1015,8 @@ impl Game {
 
     /// Otherworld Atlas: each player, the active player first, draws a card for each of the
     /// source's kind counters.
-    pub(super) fn each_player_draws_per_kind_counter(&mut self, src: ObjId) {
-        let n = self.obj(src).kind_counters.max(0);
+    pub(super) fn each_player_draws_per_kind_counter(&mut self, item: &StackItem) {
+        let n = self.w4b67_kind_counters(item.source, Some(item)).max(0);
         let first = self.active;
         for q in std::iter::once(first).chain(self.opponents(first)) {
             for _ in 0..n {
