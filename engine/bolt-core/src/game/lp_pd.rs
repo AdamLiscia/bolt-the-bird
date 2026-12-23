@@ -2278,6 +2278,7 @@ impl Game {
                 return self.obj(x).controller;
             }
         }
-        item.controller
+        // Magus of the Abyss (game/w4c_gaps4.rs).
+        self.w4c_gaps4_target_chooser(item).unwrap_or(item.controller)
     }
 }

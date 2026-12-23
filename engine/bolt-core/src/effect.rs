@@ -290,6 +290,9 @@ pub struct Filter {
     /// repeats the filter once per possible player (`MAX_SEATS`, or one fewer for opponents) as
     /// the ability's last target slots.
     pub lp_pd_slot: LpPdSlot,
+    /// Cards push 4, core lane gaps4: someone other than the ability's controller chooses this
+    /// target, among what they control (`Game::w4c_gaps4_slot_ok`).
+    pub w4c_gaps4: crate::game::w4c_gaps4::W4cGaps4Slot,
     /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
     pub lppa_one_one: bool,
     /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
@@ -490,6 +493,7 @@ impl Filter {
         lp_pd_pair: 0,
         lp_pd_check: LpPdCheck::None,
         lp_pd_slot: LpPdSlot::None,
+        w4c_gaps4: crate::game::w4c_gaps4::W4cGaps4Slot::Controller,
         lppa_one_one: false,
         lppa_about_controls: false,
         lppa_power_at_most_your_creatures: false,
@@ -4186,6 +4190,8 @@ pub enum Effect {
     LaneW4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2Effect),
     /// Cards push 4, core lane eachpick: "each player chooses" (game/w4c_eachpick.rs).
     LaneW4cEachpick(crate::game::w4c_eachpick::W4cEachpickEffect),
+    /// Cards push 4, core lane gaps4: game/w4c_gaps4.rs.
+    LaneW4cGaps4(crate::game::w4c_gaps4::W4cGaps4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -9558,6 +9564,10 @@ pub struct W3cCast {
     pub targets_artifact_or_land: bool,
     /// Its mana value (X included) is this creature's power.
     pub mana_value_is_power: bool,
+    /// Core lane gaps4: it targets only a single nonland permanent an opponent controls, and another
+    /// opponent controls one it could target (`Game::w4c_gaps4_magmarch`). The trigger's amount is
+    /// the first opponent.
+    pub w4c_gaps4_magmarch: bool,
 }
 
 impl W3cCast {
@@ -9577,6 +9587,7 @@ impl W3cCast {
             historic: false,
             targets_artifact_or_land: false,
             mana_value_is_power: false,
+            w4c_gaps4_magmarch: false,
         }
     }
 }

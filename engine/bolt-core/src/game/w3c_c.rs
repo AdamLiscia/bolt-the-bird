@@ -619,6 +619,10 @@ impl Game {
                 {
                     continue;
                 }
+                let magmarch = which.w4c_gaps4_magmarch.then(|| self.w4c_gaps4_magmarch(item, q));
+                if magmarch == Some(None) {
+                    continue; // game/w4c_gaps4.rs
+                }
                 let any = which.anyone || which.enchanted_player;
                 let fits = |c: &Cast| (any || c.p == q) && w3cc_cast_fits(c, which, x);
                 let earlier = self.w3cc.casts.iter();
@@ -628,7 +632,10 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         extra: Some(card),
                         about: Some(p),
-                        amount: self.obj(card).mana_spent as i32,
+                        amount: match magmarch {
+                            Some(Some(r)) => r as i32,
+                            _ => self.obj(card).mana_spent as i32,
+                        },
                         source_zcc: Some(self.obj(x).zcc),
                         ..Game::casting(x, q)
                     });

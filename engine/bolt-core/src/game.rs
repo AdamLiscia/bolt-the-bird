@@ -194,6 +194,8 @@ pub mod w3c_d;
 pub mod w4c_oneoff2;
 // Cards push 4, core lane eachpick: each player chooses, in turn order (game/w4c_eachpick.rs).
 pub mod w4c_eachpick;
+// Cards push 4, core lane gaps4: the pieces of eight cards (game/w4c_gaps4.rs).
+pub mod w4c_gaps4;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
 // Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
@@ -2698,6 +2700,8 @@ pub enum LpPbWhy {
     W4cOneoff2Pick(w4c_oneoff2::W4cOneoff2Ask),
     /// Cards push 4, core lane eachpick: see [`w4c_eachpick::W4cEachpickAsk`].
     W4cEachpickPick(w4c_eachpick::W4cEachpickAsk),
+    /// Cards push 4, core lane gaps4: see [`w4c_gaps4::W4cGaps4Ask`].
+    W4cGaps4Pick(w4c_gaps4::W4cGaps4Ask),
     /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
     W4cMassOddOrEven,
     /// Push 4 core, lane batch's questions, one value each (game/w4c_batch.rs).
@@ -3669,6 +3673,8 @@ pub struct Game {
     pub w4c_oneoff2: w4c_oneoff2::W4cOneoff2State,
     /// Cards push 4, core lane eachpick: game/w4c_eachpick.rs.
     pub w4c_eachpick: w4c_eachpick::W4cEachpickState,
+    /// Cards push 4, core lane gaps4: game/w4c_gaps4.rs.
+    pub w4c_gaps4: w4c_gaps4::W4cGaps4State,
     /// Push 4, lane bugs11: game/w4c_bugs11.rs.
     pub w4c_bugs11: w4c_bugs11::W4cBugs11State,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
@@ -4191,6 +4197,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4c_oneoff2: w4c_oneoff2::W4cOneoff2State::default(),
             w4c_eachpick: w4c_eachpick::W4cEachpickState::default(),
+            w4c_gaps4: w4c_gaps4::W4cGaps4State::default(),
             w4c_bugs11: w4c_bugs11::W4cBugs11State::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
@@ -11607,6 +11614,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if !self.w4c_gaps4_slot_ok(f, item, x) {
+            return false; // a target someone else chooses among theirs (game/w4c_gaps4.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -21411,6 +21421,8 @@ impl Game {
         let done = self.lppd_target_chosen() || done;
         if done {
             self.finish_choosing();
+        } else {
+            self.w4c_gaps4_opponent_targets(); // "of an opponent's choice" (game/w4c_gaps4.rs)
         }
     }
 
@@ -22324,7 +22336,7 @@ impl Game {
                 fresh.division.clear();
                 let ability = self.ability_of(&fresh).clone();
                 if self.trigger_can_target(&fresh, &ability) {
-                    let p = copy.controller;
+                    let p = self.lppd_target_chooser(&fresh);
                     self.choosing = Some(Choosing {
                         item: fresh,
                         then: self.active,
@@ -24844,6 +24856,16 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let (
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cGaps4Pick(w4c_gaps4::W4cGaps4Ask::ChoosingOpponent),
+                ..
+            },
+            Action::ChoosePlayer(q),
+        ) = (&d, a)
+        {
+            return self.w4c_gaps4_opponent_chosen(q); // targets being chosen (game/w4c_gaps4.rs)
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
@@ -35724,6 +35746,7 @@ impl Game {
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cOneoff2(e) => self.w4c_oneoff2_effect(item, legal, e), // game/w4c_oneoff2.rs
             Effect::LaneW4cEachpick(e) => self.w4c_eachpick_effect(item, legal, e), // game/w4c_eachpick.rs
+            Effect::LaneW4cGaps4(e) => self.w4c_gaps4_effect(item, legal, e), // game/w4c_gaps4.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),

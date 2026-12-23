@@ -5357,6 +5357,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_d::script(name))
         .or_else(|| w4_c_oneoff2::script(name))
         .or_else(|| w4_c_eachpick::script(name))
+        .or_else(|| w4_c_gaps4::script(name))
         .or_else(|| w3_c_e::script(name))
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
@@ -5826,6 +5827,8 @@ mod w4_c_oneoff2;
 pub use w4_c_oneoff2::W4_C_ONEOFF2_SCRIPTED;
 mod w4_c_eachpick;
 pub use w4_c_eachpick::W4_C_EACHPICK_SCRIPTED;
+mod w4_c_gaps4;
+pub use w4_c_gaps4::W4_C_GAPS4_SCRIPTED;
 mod w3_c_e;
 pub use w3_c_e::W3_C_E_SCRIPTED;
 mod w3_c_f;
@@ -9727,6 +9730,7 @@ mod one_script_per_card {
             ("w3_c_d", W3_C_D_SCRIPTED),
             ("w4_c_oneoff2", W4_C_ONEOFF2_SCRIPTED),
             ("w4_c_eachpick", W4_C_EACHPICK_SCRIPTED),
+            ("w4_c_gaps4", W4_C_GAPS4_SCRIPTED),
             ("w3_c_e", W3_C_E_SCRIPTED),
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),

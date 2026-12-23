@@ -230,6 +230,9 @@ impl Game {
         if !self.has_left(q) {
             return;
         }
+        if self.w4c_gaps4_chooser_left(q) {
+            return; // Magus of the Arena (game/w4c_gaps4.rs)
+        }
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {
