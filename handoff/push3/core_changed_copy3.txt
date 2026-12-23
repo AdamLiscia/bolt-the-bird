@@ -16,5 +16,6 @@ Terramorph	copy3: a copy of it no longer exiles the original spell and gives it 
 Transpose	copy3: a copy of it no longer exiles the original spell and gives it rebound
 World at War	copy3: a copy of it no longer exiles the original spell and gives it rebound
 Clever Impersonator	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
-Mirrorform	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
+Mirrorform	copy3: a planeswalker it changes in response to its loyalty ability: the ability still resolves; a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
 Spark Double	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
+Ral, Crackling Wit	copy3: its emblem is an object of its own: it keeps storm when Ral was a copy that left, or becomes a copy of something else

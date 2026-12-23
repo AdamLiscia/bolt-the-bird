@@ -172,7 +172,8 @@ pub struct LpPaState {
     pub rivaz_cast: Vec<(ObjId, u32, ObjId)>,
     /// pool-grow round 10 (Banishing Knack): (creature, its zcc, turn) with the granted bounce ability.
     pub knack: Vec<(ObjId, u32, u32)>,
-    /// pool-grow round 10 (Ral, Crackling Wit's emblem): (player, the Ral whose storm trigger it uses).
+    /// pool-grow round 10 (Ral, Crackling Wit's emblem): (player, the emblem, which
+    /// has the storm trigger; `Game::w4copy3_storm_emblem`).
     pub storm_emblems: Vec<(PlayerId, ObjId)>,
     /// pool-grow round 10 (Veyran): ranges of `Game::triggered` caused by player `p` casting or
     /// copying an instant or sorcery: (from, to, p). Cleared as triggers go on the stack.
@@ -1405,7 +1406,7 @@ impl Game {
                     self.run_effect(item, legal, Effect::CopyExtraSpell);
                 }
             }
-            LpPaEffect::StormEmblem => self.lppa.storm_emblems.push((p, src)),
+            LpPaEffect::StormEmblem => self.w4copy3_storm_emblem(p, src), // game/w4c_copy3.rs
             LpPaEffect::DrawUpToOpponentsHand => {
                 let Some(q) = self.effect_opponent(p, Effect::LaneLpPa(e)) else {
                     return; // asked: this runs again with the answer

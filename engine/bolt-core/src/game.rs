@@ -3334,8 +3334,8 @@ pub struct Game {
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
-    /// Granted loyalty abilities as they were activated: (planeswalker, ability number, the
-    /// ability), so one still resolves if its granter leaves (Ichormoon Gauntlet).
+    /// Loyalty abilities as they were activated last: (planeswalker, ability number, the ability), so
+    /// one still resolves if its granter leaves (Ichormoon Gauntlet) or its source becomes another card.
     pub loyalty_snapshots: Vec<(ObjId, usize, Ability)>,
     /// While one effect creates its tokens: whether Stridehangar Automaton's Thopter has been made
     /// for it ("one or more artifact tokens": once per event), as `xorn_batch`.
@@ -11102,8 +11102,8 @@ impl Game {
             // A transformed planeswalker that left (its −N took the last loyalty) is front face up
             // again; its ability still resolves from the back face it was activated on.
             StackKind::Loyalty(n) => {
-                // As it was activated: a granted one (Ichormoon Gauntlet), or one of a copy, which may
-                // be its own card again (game/w4c_copy3.rs).
+                // As it was activated: its source may be another card's copy since, or its own card again
+                // (game/w4c_copy3.rs), or no longer have it (Ichormoon Gauntlet).
                 let kept = self
                     .loyalty_snapshots
                     .iter()
@@ -15425,10 +15425,8 @@ impl Game {
     fn activate_loyalty_x(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8) {
         let (cost, ability) = self.loyalty_list(id)[n].clone();
         self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
-        let copied = self.w4copy3_loyalty_of_copy(id, n); // game/w4c_copy3.rs
-        if copied || n >= self.def_of(id).loyalty_abilities.len() {
-            self.loyalty_snapshots.push((id, n, ability.clone()));
-        }
+        self.w4copy3_loyalty_activated(id, n); // game/w4c_copy3.rs
+        self.loyalty_snapshots.push((id, n, ability.clone()));
         let cost = if cost == crate::card::LOYALTY_MINUS_X {
             -(x as i32)
         } else {
