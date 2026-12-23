@@ -948,6 +948,68 @@ fn the_choice_of_a_slime_survives_a_concession() {
     assert_eq!(g.obj(slimes[0]).counters, 4);
 }
 
+/// "If Ravenous Slime dies at the same time as an opponent's creatures, the opponent's creatures are
+/// exiled." (ruling), wherever it stands. Tokens too.
+#[test]
+fn ravenous_slime_exiles_what_dies_with_it() {
+    for n in [2, 4] {
+        for early in [true, false] {
+            let q = seat(n);
+            let mut g = multi(n);
+            let first = early.then(|| put(&mut g, 0, "Ravenous Slime"));
+            let theirs = put(&mut g, q, ANGEL);
+            let mine = put(&mut g, 0, BEARS);
+            let slime = first.unwrap_or_else(|| put(&mut g, 0, "Ravenous Slime"));
+            let c = hand(&mut g, 0, "Wrath of God");
+            cast_with(&mut g, c, |g| g.legal_actions()[0]);
+            assert_eq!(
+                [theirs, mine, slime].map(|x| zone(&g, x)),
+                [Zone::Exile, Zone::Graveyard, Zone::Graveyard],
+                "{n} seats, first: {early}"
+            );
+        }
+    }
+}
+
+/// "This creature can't be blocked by creatures with power 2 or less."
+#[test]
+fn small_creatures_cannot_block_ravenous_slime() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let slime = put(&mut g, 0, "Ravenous Slime");
+        let bears = put(&mut g, q, BEARS);
+        let angel = put(&mut g, q, ANGEL);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        let attack = if n > 2 {
+            Action::AttackPlayer(slime, q)
+        } else {
+            Action::Attack(slime)
+        };
+        act(&mut g, attack);
+        act(&mut g, Action::FinishAttacks);
+        while matches!(g.pending, Pending::Priority(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.pending, Pending::DeclareBlockers(q), "{n} seats");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Block(angel, slime)), "{n} seats: {l:?}");
+        assert!(!l.contains(&Action::Block(bears, slime)), "{n} seats");
+    }
+}
+
+/// Both leave at once: the creature is exiled from the graveyard; the enchantment, which left with it,
+/// is another object there (CR 400.7) and stays.
+#[test]
+fn diabolic_servitude_and_its_creature_leave_together() {
+    for n in [2, 4] {
+        let (mut g, c, angel) = servitude(n);
+        let v = hand(&mut g, 0, "Akroma's Vengeance");
+        cast_with(&mut g, v, |g| g.legal_actions()[0]);
+        assert_eq!((zone(&g, angel), zone(&g, c)), (Zone::Exile, Zone::Graveyard));
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
