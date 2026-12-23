@@ -1138,6 +1138,19 @@ fn optimization_annex_adds_one_charge_counter() {
     assert_eq!(kinds(&g, ring), 7);
 }
 
+/// With Annex and one doubler, the affected permanent's controller should choose the order (CR 616.1):
+/// 2n + 2 or 2n + 1. The engine applies "plus one" first, always, as it does for +1/+1 counters: a
+/// known limit, so this pins 2n + 2.
+#[test]
+fn optimization_annex_comes_before_doubling_season() {
+    let mut g = game2();
+    let relic = put(&mut g, 0, "Coalition Relic");
+    put(&mut g, 0, "Doubling Season");
+    put(&mut g, 0, "Optimization Annex");
+    activate(&mut g, relic, 0, first);
+    assert_eq!(kinds(&g, relic), 4);
+}
+
 #[test]
 fn cards_name_their_own_kind_of_counter() {
     let set = set("CMD").unwrap();
@@ -1263,4 +1276,153 @@ fn other_cards_play_as_before() {
     settle(&mut g);
     assert_eq!((g.obj(bear).counters, kinds(&g, ring)), (1, 1));
     assert!(!g.w4cc2.on);
+}
+
+#[test]
+fn titan_of_industry_heals_any_player() {
+    let mut g = multi(4);
+    let ring = put(&mut g, 2, "Sol Ring");
+    let want = vec![
+        Action::Mode(0),
+        Action::Target(obj(ring)),
+        Action::Target(Target::Player(2)),
+    ];
+    let mut total = life(&g);
+    cast(&mut g, "Titan of Industry", answers(want));
+    total[2] += 5;
+    assert_eq!((g.obj(ring).zone, life(&g)), (Zone::Graveyard, total));
+}
+
+// ---- named kinds: feather and contested ----
+
+const FEATHER: u8 = bolt_core::W4C_COUNTERS2_FEATHER;
+const CONTESTED: u8 = bolt_core::W4C_COUNTERS2_CONTESTED;
+
+#[test]
+fn aven_mimeomancer_feathers_last_as_long_as_the_counter() {
+    let mut g = game2();
+    let foe = put(&mut g, 1, "Colossal Dreadmaw");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let grounds = put(&mut g, 0, "Nesting Grounds");
+    put(&mut g, 0, "Aven Mimeomancer");
+    let size = |g: &Game, c: ObjId| {
+        let flies = g.keywords(c).has(Keywords::FLYING);
+        (g.power(c), g.toughness(c), flies)
+    };
+    let mut want = answers(vec![Action::Target(obj(bear)), Action::Yes]);
+    turn_with(&mut g, 5, 0, &mut want);
+    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 1);
+    assert_eq!(size(&g, bear), (3, 1, true));
+    // Not this turn: it lasts, and "you may".
+    let mut want = answers(vec![Action::Target(obj(foe)), Action::No]);
+    turn_with(&mut g, 7, 0, &mut want);
+    assert_eq!(size(&g, bear), (3, 1, true));
+    assert_eq!(size(&g, foe), (6, 6, false));
+    // The counter moves: its effect ends, and a feather counter alone does nothing.
+    act(&mut g, Action::Activate(grounds, 0));
+    act(&mut g, Action::Target(obj(bear)));
+    act(&mut g, Action::Target(obj(foe)));
+    settle(&mut g);
+    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 0);
+    assert_eq!(g.w4c_counters2_named(foe, FEATHER), 1);
+    assert_eq!(size(&g, bear), (2, 2, false));
+    assert_eq!(size(&g, foe), (6, 6, false));
+}
+
+#[test]
+fn named_counters_are_seen_by_proliferate_and_by_kind_questions() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let foe = put(&mut g, 1, "Colossal Dreadmaw");
+    let grounds = put(&mut g, 0, "Nesting Grounds");
+    let clasp = put(&mut g, 0, "Contagion Clasp");
+    put(&mut g, 0, "Aven Mimeomancer");
+    let mut want = answers(vec![Action::Target(obj(bear)), Action::Yes]);
+    turn_with(&mut g, 5, 0, &mut want);
+    act(&mut g, Action::Activate(clasp, 0));
+    let mut want = answers(vec![Action::Pick(bear)]);
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Pick(bear)) {
+            want(g)
+        } else {
+            no_or_first(g)
+        }
+    });
+    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 2);
+    // Two kinds: which one moves is asked by number.
+    plus(&mut g, bear, 1);
+    untap_basics(&mut g);
+    act(&mut g, Action::Activate(grounds, 0));
+    act(&mut g, Action::Target(obj(bear)));
+    act(&mut g, Action::Target(obj(foe)));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered = g.legal_actions();
+        Action::Mode(FEATHER)
+    });
+    assert_eq!(offered, [Action::Mode(0), Action::Mode(FEATHER)]);
+    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 1);
+    assert_eq!(g.w4c_counters2_named(foe, FEATHER), 1);
+    assert_eq!(
+        (g.power(bear), g.toughness(bear)),
+        (4, 2),
+        "3/1 and a +1/+1 counter"
+    );
+}
+
+#[test]
+fn turf_war_contests_a_land_of_each_player() {
+    for n in [2, 4] {
+        let q = if n == 4 { 2 } else { 1 };
+        let mut g = multi(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let foe = put(&mut g, q, "Serra Angel");
+        // A land of each player's for each of two Turf Wars.
+        let lands: Vec<Vec<ObjId>> = ["Forest", "Swamp"]
+            .iter()
+            .map(|l| (0..n).map(|p| named(&g, p, l)[0]).collect())
+            .collect();
+        for set in &lands {
+            let want = set.iter().map(|&x| obj(x)).collect();
+            cast(&mut g, "Turf War", pick(want));
+            for &x in set {
+                assert_eq!(g.w4c_counters2_named(x, CONTESTED), 1);
+            }
+        }
+        let (a, b) = (lands[0][q], lands[1][q]);
+        for x in [a, b] {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        // Two triggers: the first asks, the second has one land left.
+        let mut asks = 0;
+        combat(&mut g, &[(bear, q)], |g| {
+            if asked(g) == Some(W4cCounters2Ask::TakeLand) {
+                asks += 1;
+                let mut l = g.legal_actions();
+                l.sort_by_key(|x| format!("{x:?}"));
+                let mut both = vec![Action::Pick(a), Action::Pick(b)];
+                both.sort_by_key(|x| format!("{x:?}"));
+                assert_eq!(l, both);
+                return Action::Pick(b);
+            }
+            first(g)
+        });
+        assert_eq!(asks, 1);
+        for x in [a, b] {
+            assert_eq!((g.obj(x).controller, g.obj(x).tapped), (0, false));
+            assert_eq!(g.w4c_counters2_named(x, CONTESTED), 1);
+        }
+        // An opponent's creature hits seat 0: that creature's controller chooses and takes.
+        turn_of(&mut g, 3 + q as u32, q);
+        let mut takers = Vec::new();
+        combat(&mut g, &[(foe, 0)], |g| {
+            if let Some(Decision::LpPbAsk { player, .. }) = g.decision {
+                takers.push(player);
+            }
+            first(g)
+        });
+        assert_eq!(takers, [q, q], "four lands, then three");
+        let back = lands.iter().flatten().filter(|&&x| g.obj(x).controller == q);
+        assert_eq!(back.count(), 2);
+    }
 }

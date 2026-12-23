@@ -7,7 +7,7 @@ use super::*;
 use bolt_core::{GrowPdEffect, W3cEFrom, W3cEWay};
 use bolt_core::{
     W3cHCount as Count, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHSet, W3cHWhen,
-    W4cCounters2Effect as Do, W4cCounters2When as Put,
+    W4cCounters2Effect as Do, W4cCounters2When as Put, W4C_COUNTERS2_CONTESTED,
 };
 
 const DRAW: Effect = Effect::Draw { who: Who::You, n: 1 };
@@ -415,6 +415,30 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![DRAW, c2(Do::PutOnYourCreature(Kinds::MINUS))]);
             },
         ),
+        "Aven Mimeomancer" => s(
+            &["At the beginning of your upkeep, you may put a feather counter on target creature. If you do, that creature has base power and toughness 3/1 and has flying for as long as it has a feather counter on it."],
+            |d, _| {
+                counters2(d);
+                may(d, When::Upkeep { your_turn_only: true }, vec![CREATURE], vec![c2(Do::Feather { slot: 0 })]);
+            },
+        ),
+        "Turf War" => s(
+            &[
+                "When this enchantment enters, for each player, put a contested counter on target land that player controls.",
+                "Whenever a creature deals combat damage to a player, if that player controls one or more lands with contested counters on them, that creature's controller gains control of one of those lands of their choice and untaps it.",
+            ],
+            |d, _| {
+                counters2(d);
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                let kind = Kinds::One(W4C_COUNTERS2_CONTESTED);
+                let contest = per_slot(land, |k| h(Op::Put { on: At::Slot(k), kind, n: 1 }));
+                let mut ability = Ability::new(per_player(land, bolt_core::LpPdSlot::Each), contest);
+                ability.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::Enters, ability });
+                let hit = Put::CreatureHitsPlayerWithMarkedLand(W4C_COUNTERS2_CONTESTED);
+                on(d, When::W4cCounters2(hit), vec![], vec![c2(Do::TakeMarkedLand(W4C_COUNTERS2_CONTESTED))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -447,4 +471,6 @@ pub const W4_C_COUNTERS2_SCRIPTED: &[&str] = &[
     "Wickersmith's Tools",
     "Titan of Industry",
     "Sinister Gnarlbark",
+    "Aven Mimeomancer",
+    "Turf War",
 ];
