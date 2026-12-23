@@ -506,3 +506,33 @@ fn serpents_soul_jar_lasts_until_end_of_turn() {
     turn_of(&mut g, 5, 0);
     assert!(!g.legal_actions().contains(&Action::Cast(elf)));
 }
+
+#[test]
+fn fractal_harness_doubles_the_attackers_counters_even_if_it_left_or_moved() {
+    // "It" is the creature that attacked: the Harness destroyed in response, or on
+    // another creature by then.
+    for seats in [2, 4] {
+        for gone in [true, false] {
+            let mut g = multi(seats);
+            let (bear, other) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+            let harness = put(&mut g, 0, "Fractal Harness");
+            wear(&mut g, harness, bear);
+            for x in [bear, other] {
+                g.objects[x.0 as usize].counters = 2;
+            }
+            declare(&mut g, &[bear], seats - 1);
+            assert_eq!(g.items.len(), 1, "one trigger");
+            if gone {
+                let c = hand(&mut g, 0, "Disenchant");
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(at(harness)));
+            } else {
+                wear(&mut g, harness, other);
+            }
+            settle(&mut g);
+            assert_eq!(zone(&g, harness) == Zone::Graveyard, gone);
+            let counters = [bear, other].map(|x| o(&g, x).counters);
+            assert_eq!(counters, [4, 2], "{seats} seats, gone: {gone}");
+        }
+    }
+}

@@ -109,8 +109,9 @@ pub fn script(name: &str) -> Option<Script> {
                 let e: &'static Effect = Box::leak(Box::new(Effect::CreateTokenWithCountersAmount { def }));
                 let with_x = Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::X, e });
                 on(d, When::Enters, vec![], vec![plain, with_x, Effect::AttachToCreated]);
-                let double = run(N::It(Stat::PlusCounters), Do::Counters(On::Host));
-                on(d, When::EquippedAttacks, vec![], vec![double]);
+                let it = Filter { triggering: true, ..CREATURE };
+                let double = run(N::It(Stat::PlusCounters), Do::Counters(On::Slot(0)));
+                on(d, When::EquippedAttacks, vec![it], vec![double]);
                 equip(d, "{2}");
             },
         ),
