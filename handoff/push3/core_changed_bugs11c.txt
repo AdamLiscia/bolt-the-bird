@@ -1,0 +1,2 @@
+# Push 4 core, lane bugs11c (branch core-w4-bugs11c): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+Rakdos, Patron of Chaos	bugs11c: you draw two cards when they don't sacrifice, not one per player
