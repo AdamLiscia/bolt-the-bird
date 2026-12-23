@@ -6,6 +6,7 @@
 use super::*;
 use crate::card::G13Hook;
 use crate::effect::G13Effect;
+use crate::game::w4c_want1::W4cWant1Effect;
 use crate::game::LpPbWhy;
 
 /// `Action::Activate(land, G13_LAND_CC)`: Emrakul, the Exigent Doom's granted "{T}: Add {C}{C}"

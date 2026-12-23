@@ -5,8 +5,8 @@
 //! Chandra, Chill of Compliance's abilities.
 //!
 //! The only question asked is which of several Jace tokens gets the counters: `Decision::LpPbAsk`
-//! with `LpPbWhy::G13Pick` (`G13PickKind::JaceToken`, game/grow13.rs). Every hook looks at state that only this lane's effects set, or at
-//! [`W4cWant1Ext`], so a game without these cards runs as before.
+//! with `LpPbWhy::G13Pick` (`G13PickKind::JaceToken`, game/grow13.rs). Every hook looks at state that
+//! only this lane's effects set, or at [`W4cWant1Ext`], so a game without these cards runs as before.
 
 use super::*;
 use crate::effect::RestrictedManaUse;
