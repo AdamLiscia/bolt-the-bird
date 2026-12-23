@@ -1,0 +1,14 @@
+# Push 4 core, lane lastpower (core-w4-lastpower): live cards whose behaviour changes on purpose.
+# 'That creature' isn't a target: the ability resolves once it has left, with its last known power and toughness (CR 608.2h),
+# also when the card is back as another object (CR 400.7). Before, the ability did nothing then.
+Tribute to the World Tree	lastpower: still draws for a creature that left with power 3 or greater
+Selvala, Heart of the Wilds	lastpower: compares the last known power of a creature that left; its last controller draws
+Trostani, Selesnya's Voice	lastpower: gains life for the last known toughness of a creature that left
+Angelic Chorus	lastpower: gains life for the last known toughness of a creature that left
+Verdant Sun's Avatar	lastpower: gains life for the last known toughness of a creature that left
+Righteous Valkyrie	lastpower: gains life for the last known toughness of a creature that left
+Wolverine Riders	lastpower: gains life for the last known toughness of a creature that left
+Ikra Shidiqi, the Usurper	lastpower: gains life for the last known toughness of a creature that left
+Archon of Redemption	lastpower: gains life for the last known power of a creature that left
+Jaws of Defeat	lastpower: the last known difference of a creature that left
+Eshki, Temur's Roar	lastpower: a spell that left the stack counts with the power it had there (2 for a face-down one)

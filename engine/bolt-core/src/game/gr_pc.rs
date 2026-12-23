@@ -233,7 +233,7 @@ impl Game {
             }
             GrowPcEffect::EshkiCast => {
                 // "That spell's power": the creature spell's, as it is (on the stack) or was last.
-                let power = item.extra.map_or(0, |s| self.power(s));
+                let power = item.extra.map_or(0, |s| self.w4c_lastpower_spell(s));
                 self.run_effect(item, legal, Effect::CountersSelf { n: 1 });
                 if power >= 4 {
                     self.run_effect(item, legal, Effect::Draw { who: Who::You, n: 1 });

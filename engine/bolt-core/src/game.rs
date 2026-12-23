@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
+// Push 4 core, lane lastpower: "that creature" once it has left (game/w4c_lastpower.rs).
+pub mod w4c_lastpower;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -3616,6 +3618,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Push 3 core lane G's state (coins, dice, random picks, clash): game/w3c_g.rs.
     pub w3cg: w3c_g::W3cGState,
+    /// Push 4 core, lane lastpower: what left this turn, as it last was: game/w4c_lastpower.rs.
+    pub w4c_lastpower: w4c_lastpower::W4cLastpowerState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
@@ -4142,6 +4146,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             w3cg: w3c_g::W3cGState::default(),
+            w4c_lastpower: w4c_lastpower::W4cLastpowerState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
@@ -4356,6 +4361,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
+        self.w4c_lastpower_note_def(def); // game/w4c_lastpower.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
@@ -8729,6 +8735,9 @@ impl Game {
         }
         if from == Zone::Battlefield || to == Zone::Battlefield {
             self.recount_ability_loss();
+        }
+        if self.w4c_lastpower.on && matches!(from, Zone::Battlefield | Zone::Stack) {
+            self.w4c_lastpower_leaves(id, from); // game/w4c_lastpower.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -21885,7 +21894,7 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
-        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
+        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b) && !self.w4c_lastpower_resolves(&item);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
@@ -30819,11 +30828,11 @@ impl Game {
                 self.add_counters(src, n);
             }
             Effect::DrawIfPowerThreeElseTwoCounters(n) => {
-                if let Some(c) = Game::slot_object(item, legal, n) {
-                    if self.power(c) >= 3 {
+                if let Some(that) = self.w4c_lastpower_that(item, legal, n) {
+                    if that.power >= 3 {
                         self.draw(item.controller);
-                    } else {
-                        self.add_counters(c, 2);
+                    } else if that.here {
+                        self.add_counters(that.id, 2);
                     }
                 }
             }
@@ -31105,17 +31114,15 @@ impl Game {
                 }
             }
             Effect::DrawIfGreatestPower(slot) => {
-                if let Some(c) = Game::slot_object(item, legal, slot) {
-                    let power = self.power(c);
+                if let Some(that) = self.w4c_lastpower_that(item, legal, slot) {
                     let others = self
                         .battlefield
                         .iter()
                         .copied()
-                        .filter(|&x| x != c && self.types_of(x).creature)
-                        .all(|x| self.power(x) < power);
+                        .filter(|&x| (x != that.id || !that.here) && self.types_of(x).creature)
+                        .all(|x| self.power(x) < that.power);
                     if others {
-                        let q = self.obj(c).controller;
-                        self.draw(q);
+                        self.draw(that.controller);
                     }
                 }
             }
@@ -31462,8 +31469,8 @@ impl Game {
                 }
             }
             Effect::GainLifeEqualSlotToughness(n) => {
-                if let Some(c) = Game::slot_object(item, legal, n) {
-                    let t = self.toughness(c).max(0);
+                if let Some(that) = self.w4c_lastpower_that(item, legal, n) {
+                    let t = that.toughness;
                     if t > 0 {
                         self.gain_life(item.controller, t);
                     }
@@ -37707,12 +37714,8 @@ impl Game {
                 }
             }
             Effect::GainLifeSlotToughness(slot) => {
-                let id = match item.targets.get(slot as usize) {
-                    Some(&Chosen::Object(id, _)) => Some(id),
-                    _ => None,
-                };
-                if let Some(id) = id {
-                    let t = self.toughness(id);
+                if let Some(that) = self.w4c_lastpower_that(item, legal, slot) {
+                    let t = that.toughness;
                     if t > 0 {
                         self.gain_life(item.controller, t);
                     }
@@ -37809,8 +37812,8 @@ impl Game {
                 }
             }
             Effect::GainLifeSlotPower(slot) => {
-                if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let power = self.power(id);
+                if let Some(that) = self.w4c_lastpower_that(item, legal, slot) {
+                    let power = that.power;
                     if power > 0 {
                         self.gain_life(item.controller, power);
                     }

@@ -626,7 +626,7 @@ impl Game {
                 self.lppb.g13.no_legend.push((p, turn));
             }
             G13Effect::LoseLifeDifference { creature, player } => {
-                let Some(c) = Game::slot_object(item, legal, creature) else {
+                let Some(that) = self.w4c_lastpower_that(item, legal, creature) else {
                     return;
                 };
                 let Some(&Chosen::Player(q)) = item.targets.get(player as usize) else {
@@ -636,12 +636,7 @@ impl Game {
                     return;
                 }
                 // As it last existed if it left (CR 608.2h).
-                let (pw, t) = if self.obj(c).zone == Zone::Battlefield {
-                    (self.power(c), self.toughness(c))
-                } else {
-                    (self.obj(c).last_power, self.obj(c).last_toughness)
-                };
-                let x = (pw - t).abs();
+                let x = (that.power - that.toughness).abs();
                 if x > 0 && !self.has_left(q) {
                     self.lose_life(q, x);
                 }
