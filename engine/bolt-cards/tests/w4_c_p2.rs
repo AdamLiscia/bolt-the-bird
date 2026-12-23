@@ -970,6 +970,32 @@ fn a_realm_reborn_gives_every_other_permanent_any_color() {
     assert_eq!(g.players[0].pool.len(), 1);
 }
 
+/// Blood Moon takes a land's own abilities, never one it was given, whichever came first (CR 305.7).
+#[test]
+fn a_realm_reborn_works_on_a_land_under_blood_moon() {
+    for order in [["Blood Moon", "A Realm Reborn"], ["A Realm Reborn", "Blood Moon"]] {
+        let mut g = game2();
+        let land = put(&mut g, 0, "Swarmyard");
+        for name in order {
+            put(&mut g, 0, name);
+        }
+        let red = [false, false, false, true, false];
+        let made: Vec<[bool; 5]> = g
+            .mana_sources(0)
+            .into_iter()
+            .filter(|s| s.0 == land)
+            .map(|s| s.1.colors)
+            .collect();
+        assert_eq!(made, [red], "{order:?}: the Mountain's own");
+        let l = usable(&g, land);
+        assert_eq!(l.len(), 1, "{order:?}: any color, and none of its own");
+        act(&mut g, Action::Activate(land, l[0]));
+        run(&mut g, first);
+        assert!(g.obj(land).tapped);
+        assert_eq!(g.players[0].pool.len(), 1);
+    }
+}
+
 #[test]
 fn strength_of_will_grows_from_damage() {
     let mut g = game2();

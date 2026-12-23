@@ -1006,7 +1006,8 @@ impl Game {
         }
         if !mana.is_empty() {
             let base = self.w4cp2_base(x);
-            let plain = lost || plain_mana(base);
+            // Blood Moon's {R} is all the payer sees of such a land, so what it was given is beside it.
+            let plain = !self.blood_mooned(x) && (lost || plain_mana(base));
             let own = base.mana.filter(|_| !lost);
             let mut now = own.map(|m| (m, base.mana_amount.max(1)));
             for m in mana {
