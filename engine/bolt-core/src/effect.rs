@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane atktrig's effects (game/w4c_atktrig.rs).
     LaneW4cAtktrig(W4cAtktrigEffect),
+    /// Push 4 core, lane become's effects (game/w4c_become.rs).
+    LaneW4cBecome(crate::game::w4c_become::W4cBecomeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4217,6 +4219,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Spells with devoid (Corrupted Crossroads; game/w4c_become.rs).
+    W4cBecomeDevoidSpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -6653,6 +6657,8 @@ pub enum When {
     LaneW4cP1(crate::game::w4c_p1::W4cP1When),
     /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
     W4cAtktrig(W4cAtktrigWhen),
+    /// Push 4 core, lane become's triggers (game/w4c_become.rs).
+    W4cBecome(crate::game::w4c_become::W4cBecomeWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

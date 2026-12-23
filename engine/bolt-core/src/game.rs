@@ -193,6 +193,8 @@ pub mod w4c_p1;
 pub mod w4c_atktrig;
 // Push 4 core, lane p2b: triggers of other lanes that lane p2 gives (game/w4c_p2b.rs).
 pub mod w4c_p2b;
+// Push 4 core, lane become: becoming a creature, or not being one (game/w4c_become.rs).
+pub mod w4c_become;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -642,6 +644,8 @@ pub struct TypeChange {
     pub creature_form: Option<&'static str>,
     /// With `creature_form`: an artifact, and no longer a creature (game/w4c_p1.rs).
     pub w4cp1_only_artifact: bool,
+    /// Push 4 core, lane become: legendary, or not a creature (game/w4c_become.rs).
+    pub w4c_become: w4c_become::W4cBecomeChange,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -997,6 +1001,8 @@ pub struct Combat {
     pub attacked: Vec<(ObjId, PlayerId)>,
     /// Multiplayer: defending players still to declare blockers, in turn order (CR 509.1).
     pub blockers_left: Vec<PlayerId>,
+    /// Lane become: blockers removed from combat; what they blocked stays blocked (CR 509.1h).
+    pub w4c_become_left: Vec<ObjId>,
 }
 
 impl Combat {
@@ -1008,6 +1014,7 @@ impl Combat {
         self.blocks
             .iter()
             .filter(move |&&(_, a)| a == attacker)
+            .filter(move |&&(b, _)| !self.w4c_become_left.contains(&b)) // game/w4c_become.rs
             .map(|&(b, _)| b)
     }
 
@@ -3646,6 +3653,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane become's state (game/w4c_become.rs).
+    pub w4c_become: w4c_become::W4cBecomeState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4175,6 +4184,7 @@ impl Game {
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
+            w4c_become: w4c_become::W4cBecomeState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
@@ -4392,6 +4402,7 @@ impl Game {
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cat_note_def(def); // game/w4c_atktrig.rs
         self.w4cp2b_note_def(def); // game/w4c_p2b.rs
+        self.w4c_become_note_def(def); // game/w4c_become.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4754,6 +4765,9 @@ impl Game {
                 snow: t.snow,
                 ..Types::default()
             };
+        }
+        if self.w4c_become.on {
+            self.w4c_become_types(id, &mut t); // game/w4c_become.rs
         }
         if self.attached_static(id).is_some_and(|s| s.becomes_land) {
             t = Types {
@@ -5314,6 +5328,9 @@ impl Game {
             if creature_type {
                 return false;
             }
+        }
+        if creature_type && self.w4c_become.on && self.w4c_become_isnt_creature(id) {
+            return false; // no creature types either (game/w4c_become.rs)
         }
         if creature_type {
             if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
@@ -15868,6 +15885,9 @@ impl Game {
                     };
                     for victim in victims {
                         for x in 0..=max {
+                            if x == 0 && self.w4c_become.on && Game::w4c_become_x_not_zero(a) {
+                                continue; // "X can't be 0" (game/w4c_become.rs)
+                            }
                             if a.life_x && self.players[p].life < x as i32 {
                                 continue; // "Pay X life"
                             }
@@ -20937,6 +20957,9 @@ impl Game {
         }
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
+        }
+        if self.w4c_become.on && is_creature {
+            self.w4c_become_creature_cast(p); // game/w4c_become.rs
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
@@ -35760,6 +35783,7 @@ impl Game {
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
+            Effect::LaneW4cBecome(e) => self.w4c_become_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41506,6 +41530,9 @@ impl Game {
 
     /// Whether a creature deals damage in this combat damage step (CR 510.4, 702.7b, 702.4b).
     fn deals_damage_now(&self, id: ObjId, first_strike_step: bool) -> bool {
+        if self.w4c_become.on && self.w4c_become_left_combat(id) {
+            return false; // game/w4c_become.rs
+        }
         let k = self.keywords(id);
         let (fs, ds) = (k.has(Keywords::FIRST_STRIKE), k.has(Keywords::DOUBLE_STRIKE));
         if first_strike_step {
@@ -42066,6 +42093,9 @@ impl Game {
                 }
             }
         }
+        if self.w4c_become.on {
+            self.w4c_become_shuffle_hit(); // game/w4c_become.rs
+        }
         self.state_based_actions();
     }
 
@@ -42397,6 +42427,9 @@ impl Game {
             {
                 return;
             }
+        }
+        if self.w4c_become.on && amount > 0 && self.w4c_become_shuffles(source, target) && !unpreventable {
+            return; // Weeping Angel; unpreventable, it's dealt and the creature still goes (CR 615.12)
         }
         let amount = amount * self.damage_doubling(source, target);
         // Rankle and Torbran: "If a source would deal damage to a player ... this turn, it deals

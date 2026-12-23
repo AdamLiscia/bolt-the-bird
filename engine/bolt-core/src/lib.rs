@@ -113,6 +113,9 @@ pub use game::w4c_p1::{
     W4cP1Whose,
 };
 pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
+pub use game::w4c_become::{
+    W4cBecomeEffect, W4cBecomeExt, W4cBecomeForm, W4cBecomePt, W4cBecomeWhen, W4cBecomeWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
