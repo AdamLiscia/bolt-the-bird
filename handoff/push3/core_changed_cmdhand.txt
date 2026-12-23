@@ -4,6 +4,8 @@
 # commander there from the battlefield, graveyard, exile or stack (in games where it never does, nothing changes).
 # Cards that only draw, search or look at a library matter only once one of these has put a commander there.
 # Also: with several commanders in graveyards or exile at once, the active player is asked first (CR 101.4), then turn order.
+# The search's guesses (determinize) keep a commander in a hand or library itself; no card is listed for that: the
+# rules of the game do not change, and with no commander there the same random numbers are drawn as before.
 Abzan Devotee	cmdhand: a commander's owner chooses (card returned to hand)
 Academy Ruins	cmdhand: a commander's owner chooses (card put on or in a library)
 Aerith, Last Ancient	cmdhand: a commander's owner chooses (card returned to hand)
