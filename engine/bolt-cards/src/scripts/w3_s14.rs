@@ -916,6 +916,18 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", true, vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
             d.activated[n].exile_self = true;
         }),
+        "Honored Knight-Captain" => s(
+            &[
+                "When this creature enters, create a 1/1 white Human Soldier creature token.",
+                "{4}{W}{W}, Sacrifice this creature: Search your library for an Equipment card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.grown("human_soldier_1_1_white"), 1)]);
+                let find = search(SearchFor::Subtype("Equipment"), SearchTo::Battlefield { tapped: false });
+                let n = activated(d, "{4}{W}{W}", false, vec![], vec![find]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -1010,4 +1022,5 @@ pub const W3_S14_SCRIPTED: &[&str] = &[
     "Ether",
     "Fang, Fearless l'Cie",
     "Feldon's Cane",
+    "Honored Knight-Captain",
 ];

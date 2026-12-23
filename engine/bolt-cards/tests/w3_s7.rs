@@ -206,7 +206,6 @@ fn every_lane_w3_s7_card_is_supported() {
     // Starfleet Academy: needs mana per creature type — an amount equal to the creature types among non-Borg creatures you control
     // Nyota Uhura, Communications: needs chosen number mana value — OpponentCastsChosenNumber also checks power and toughness
     // The Wrath of Khan: needs delayed gain control — "at the beginning of the next combat this turn, gain control of that creature"
-    // Stable Wormhole: needs token — New Planet, colorless Planet land, "{T}: Add one mana of any color."
     // Kira Nerys, Firebrand: needs enters attacking replacement — creatures you control enter tapped and attacking while you control an attacker
     // Replicator: needs tapped token copy — a tapped token that's a copy of a target token you control
     // Collective Drone: needs artifact creature count — power equal to the number of artifact creatures you control
@@ -216,12 +215,11 @@ fn every_lane_w3_s7_card_is_supported() {
     // Daniels, Temporal Agent: needs bottom from graveyard cost — "put this card from your graveyard on the bottom of your library" as a cost
     // L'Rell, Fierce Visionary: needs sacrifice another artifact or creature — the cost can't leave out the source
     // Combadge: needs copy this permanent spell — copying itself on cast, plus an attack trigger counting other Communicator-equipped creatures
-    // Subspace Anomaly: needs token — New Planet, colorless Planet land, "{T}: Add one mana of any color."
     // Automated Warfare System: needs sacrifice another artifact or creature — MaySacrificeArtifactOrCreature offers the source too
     // Dahar Master: needs sacrifice another permanent — MaySacrificeNonland offers the source too
     // Final Frontier: needs beam me up — casting from the graveyard by returning a creature is new
     // Seasoned Cryomancer: needs reflexive discard count — "when you discard one or more nonland cards this way, tap up to that many target creatures"
-    // Aerid Konstrari: needs token — Heartwood, red and green artifact, "{T}: Add {R} or {G}."
+    // Aerid Konstrari: [needs:count] the {6} ability's +X/+0 until end of turn on itself, X the artifacts you control (the Heartwood token exists now)
     // Chandra, Chill of Compliance: needs conditional surveil — "if you put a noncreature, nonland card into your graveyard this way, put it into your hand"
     // Loyal Tutor: needs planeswalker search — no SearchFor for a planeswalker card
     // Dark Matter Manipulator: needs graveyard count scale — +2/+0 for every seven cards in your graveyard
@@ -232,7 +230,6 @@ fn every_lane_w3_s7_card_is_supported() {
     // Precise Redaction: needs two-color filter — "white or black spell"
     // Violent Echoes: needs excess damage amount — empower Jace by the excess damage dealt
     // Desperate Futurescribe: needs scried or surveilled this turn — a counter instead of +1/+1 if you've scried or surveilled
-    // Stingerquill Charm: needs token — Cadet, colorless Wizard Soldier creature, 2/2, no abilities
     // Teyo, Lightshield Expert: needs loyalty counter on target — a loyalty counter on the target if it's a planeswalker
     // Fblthp, Impossibly Lost: needs opponents dealt combat damage trigger — once per combat damage during your turn, then win with an empty library
     // Yuriko, Hope from the Shadows: needs surveil order choice

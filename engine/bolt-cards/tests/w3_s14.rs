@@ -287,7 +287,6 @@ fn every_lane_w3_s14_card_is_supported() {
     // Moonlit Meditation: needs first-token-creation replacement — tokens that copy the enchanted permanent
     // Terminal Velocity: needs granted leaves-the-battlefield and end-step triggers — on a permanent put in from hand
     // Genemorph Imago: needs "if you control six or more lands" checked only on resolution — a trigger's condition would also stop the 3/3
-    // Honored Knight-Captain: needs token "1/1 white Human Soldier" — the one in the list is colorless
     // Mechan Assembler: needs token "2/2 colorless Robot artifact" — not in the token list
     // Vaultguard Trooper: needs "two or more tapped creatures" condition — and discard-hand-then-draw-two
     // Seedship Impact: needs "if its mana value was 2 or less" check — on the destroyed permanent
@@ -1925,4 +1924,37 @@ fn feldons_cane_shuffles_your_graveyard_away() {
         (Zone::Library, Zone::Library, Zone::Exile)
     );
     assert_eq!(at(&g, theirs), Zone::Graveyard);
+}
+
+#[test]
+fn honored_knight_captain_brings_a_white_human_soldier_and_fetches_an_equipment() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Honored Knight-Captain");
+    cast_with(&mut g, c, first);
+    let s: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(s.len(), 1);
+    assert_eq!(pt(&g, s[0]), (1, 1));
+    assert_eq!(g.colors_of(s[0]), [true, false, false, false, false]);
+    assert!(g.has_subtype(s[0], "Human") && g.has_subtype(s[0], "Soldier"));
+    let bow = top(&mut g, 0, "Bard's Bow");
+    let ring = top(&mut g, 0, "Sol Ring"); // an artifact, not an Equipment
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    assert_eq!(at(&g, c), Zone::Graveyard, "sacrificed as a cost");
+    let mut offered = vec![];
+    run(&mut g, |g: &Game| {
+        let picks: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::Pick(_)))
+            .collect();
+        offered.extend(picks.iter().copied());
+        picks.first().copied().unwrap_or(first(g))
+    });
+    assert_eq!(offered, vec![Action::Pick(bow)], "Equipment cards only");
+    assert_eq!(
+        [bow, ring, bears].map(|x| at(&g, x)),
+        [Zone::Battlefield, Zone::Library, Zone::Library]
+    );
+    assert!(!g.obj(bow).tapped);
 }
