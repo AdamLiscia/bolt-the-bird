@@ -755,8 +755,8 @@ fn unpreventable_damage_hurts_gideon() {
     }
 }
 
-/// CR 400.7: a Gideon that left and came back before the ability resolved is a new object, whose
-/// damage isn't prevented.
+/// CR 400.7: a Gideon that left and came back before the ability resolved is a new object, which
+/// doesn't become a creature and whose damage isn't prevented.
 #[test]
 fn a_blinked_gideon_takes_damage() {
     for n in SEATS {
@@ -772,6 +772,11 @@ fn a_blinked_gideon_takes_damage() {
         settle(&mut g, Some(gideon));
         assert_ne!(g.obj(gideon).zcc, before, "{n} seats: a new object");
         assert_eq!(g.obj(gideon).loyalty, 4, "{n} seats");
+        assert!(!g.types_of(gideon).creature, "{n} seats: not a creature");
+        assert!(
+            !g.keywords(gideon).has(Keywords::INDESTRUCTIBLE),
+            "{n} seats: nor indestructible"
+        );
         // The Kitten's second trigger takes no target ("up to one").
         let shock = hand(&mut g, 0, "Shock");
         act(&mut g, Action::Cast(shock));
