@@ -1,0 +1,21 @@
+Lane want3 (core-w4-want3, from a3fa55aa): notes for the merge.
+
+1. The token "goblin_army" (scripts.rs GROWN_TOKENS and grown_token_def, one row at the end of assets/CMD_oracle_ext.json)
+   is the same as lane tokens' (991bd0c0f): keep one of each.
+
+2. Exile instead of dying, with lane replace and lane gaps6 (Kalitas, Rayami, Ravenous Slime of gaps2). Each lane decides on its
+   own whose exile it was, so with The Darkness Crystal beside one of theirs the first hook in move_to wins and nobody is asked.
+   To join them: in w4r_headed add this lane's exilers as gaps6's are added, and take w4cw3_headed and w4cw3_moved out of
+   move_to. An exiler here is (source, its zcc, controller, life); what comes with it is w4cw3_exiled_by (the link in
+   exiled_with, then the life). Two Crystals are two different answers even for one controller (the link differs), so they
+   must not be taken as one. This lane offers the shuffle of a Colossus as an answer ("No"); lane replace has it as a known cap.
+   Until they are joined: a known gap only for games with both.
+
+3. Unspent mana, with lane mana (w4c_mana.rs, w4cmana_empty): its own pool must keep red for a player for whom
+   w4cw3_keeps_red is true, as it keeps green for Omnath. Mana of several possible colors stays as red.
+
+4. Bugs52: w4cw3_paid pushes a Trigger with its own entry in trigger_snapshots when the source was a copy, like
+   w3cc_left does; with lane bugs52 it can go through w4cb52_trigger instead. Both give the same.
+
+5. Bugs41/bugs43 and other lanes with a hook in continue_resolving or give_priority: this lane's come right before
+   lpjn_ask and lpjn_ask_before_priority; the order among the lanes doesn't matter.

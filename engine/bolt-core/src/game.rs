@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
+// Push 4 core, lane want3: new cards (game/w4c_want3.rs).
+pub mod w4c_want3;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane want3 (game/w4c_want3.rs): the question named by `W4cWant3Ask`.
+    W4cWant3Pick(w4c_want3::W4cWant3Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane want3 (game/w4c_want3.rs). Untouched in games without its cards.
+    pub w4cw3: w4c_want3::W4cWant3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cw3: w4c_want3::W4cWant3State::default(),
         }
     }
 
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cw3_note_def(def); // game/w4c_want3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8602,6 +8610,9 @@ impl Game {
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
+        if self.w4cw3.on {
+            to = self.w4cw3_headed(id, from, to); // The Darkness Crystal (game/w4c_want3.rs)
+        }
         // Dauthi Voidwalker: a card headed for its owner's graveyard while an opponent of that owner
         // controls a Voidwalker is exiled with a void counter instead (tokens aren't cards).
         let void = to == Zone::Graveyard
@@ -8988,6 +8999,9 @@ impl Game {
         if let (Some(g), Zone::Exile) = (gisa, self.obj(id).zone) {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
+        }
+        if self.w4cw3.on {
+            self.w4cw3_moved(id); // game/w4c_want3.rs
         }
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
@@ -11097,6 +11111,7 @@ impl Game {
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
             }
+            Target::Object(id) if f.w4c_want3_exiled_with => self.w4cw3_exiled_creature_card(id),
             // A source with several abilities on the stack: any of them (game/w3c_p.rs).
             Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
@@ -11417,6 +11432,12 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(
+                self.exile
+                    .iter()
+                    .filter(|_| f.w4c_want3_exiled_with)
+                    .map(|&id| Target::Object(id)),
+            )
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11572,6 +11593,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.w4c_want3_exiled_with && !self.w4cw3_linked(item, x) {
+            return false; // The Darkness Crystal (game/w4c_want3.rs)
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
@@ -21928,6 +21952,9 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            if self.w4cw3.on && self.w4cw3_before_effect() {
+                continue; // game/w4c_want3.rs
+            }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
@@ -24607,6 +24634,13 @@ impl Game {
                 _ => self.give_priority(p), // cancelled: nothing was sacrificed
             }
             return;
+        }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cWant3Pick(w4c_want3::W4cWant3Ask::WhoseExile),
+            ..
+        } = d
+        {
+            return self.w4cw3_whose(a); // game/w4c_want3.rs
         }
         if let (Decision::GrowUntapOneNonbasic { .. }, Action::Pick(land)) = (&d, a) {
             // Winter Moon: not part of anything resolving; the turn goes on to the upkeep.
@@ -39502,6 +39536,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cWant3(e) => self.w4cw3_effect(item, legal, e), // game/w4c_want3.rs
         }
     }
 
@@ -40333,6 +40368,9 @@ impl Game {
             }
             self.after_choice = None;
         }
+        if self.w4cw3.on && self.w4cw3_before_priority(p) {
+            return; // before the state-based actions (game/w4c_want3.rs)
+        }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -40341,6 +40379,9 @@ impl Game {
         }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
+        if self.w4cw3.on && self.w4cw3_before_priority(p) {
+            return; // creatures that would have died (game/w4c_want3.rs)
+        }
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
         }
@@ -40654,6 +40695,9 @@ impl Game {
     }
 
     fn enter(&mut self, step: Step) {
+        if self.w4cw3.on {
+            self.w4cw3_restricted_red(step); // Electro (game/w4c_want3.rs)
+        }
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
@@ -40678,6 +40722,11 @@ impl Game {
                     .any(|x| self.def_of(x).mana_ext.unspent_mana_becomes_red && !self.lost_abilities(x))
             })
             .collect();
+        let red = if self.w4cw3.on {
+            self.w4cw3_take_red(&omnath, &kruphix, &ozai) // Electro (game/w4c_want3.rs)
+        } else {
+            Vec::new()
+        };
         let n = self.n_players();
         for (q, pl) in self.players.iter_mut().enumerate().take(n) {
             if ozai[q] {
@@ -40699,6 +40748,7 @@ impl Game {
                 pl.pool.clear();
             }
         }
+        self.w4cw3_put_back(red); // game/w4c_want3.rs
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
@@ -42742,6 +42792,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4cw3.on {
+                self.w4cw3_next_event(); // each check is one event (CR 704.3; game/w4c_want3.rs)
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

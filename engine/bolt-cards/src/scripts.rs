@@ -2018,6 +2018,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    "goblin_army",          // amass Goblins: Azog, Moria's Ruin (the same row as lane tokens')
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2215,6 +2216,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "zombie_army" => Some(token(
             "Zombie Army",
             "Zombie Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Amass Goblins (CR 701.47a): a 0/0 black Goblin Army creature token.
+        "goblin_army" => Some(token(
+            "Goblin Army",
+            "Goblin Army",
             0,
             0,
             Keywords::NONE,
@@ -4488,6 +4498,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w4_c_want3::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4913,6 +4924,8 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w4_c_want3;
+pub use w4_c_want3::W4_C_WANT3_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8783,6 +8796,7 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w4_c_want3", W4_C_WANT3_SCRIPTED),
         ]
     }
 
