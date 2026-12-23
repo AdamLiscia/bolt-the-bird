@@ -2749,7 +2749,8 @@ impl Game {
                         .def_of(x)
                         .lp_pb
                         .another_dies_subtypes
-                        .is_some_and(|subs| subs.iter().any(|s| self.has_subtype(id, s)))
+                        // As it was on the battlefield (CR 603.10a; `w4c_ones2_watched_subtypes`).
+                        .is_some_and(|subs| subs.iter().any(|s| self.obj(id).last_subtypes.contains(s)))
                     && !self.lost_abilities(x)
             })
             .collect();

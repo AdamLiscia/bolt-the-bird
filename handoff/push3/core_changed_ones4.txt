@@ -1,0 +1,9 @@
+# core-w4-ones4: live behaviour that changes on purpose (beside core_changed_control.txt, _restrict2 and _tokens, whose lanes it contains).
+# Format: 'Card<TAB>cause'. Not run against games.
+# "Whenever another [subtype] you control dies" looks back in time (CR 603.10a): a creature that was one only by an effect on the battlefield counts,
+# and one that had lost that type there doesn't. Before, its types were read in the graveyard.
+Boggart Cursecrafter	ones4: the creature types it died with
+Diregraf Captain	ones4: the creature types it died with
+Plague Belcher	ones4: the creature types it died with
+Tegwyll, Duke of Splendor	ones4: the creature types it died with
+The Great Goblin	ones4: the creature types it died with

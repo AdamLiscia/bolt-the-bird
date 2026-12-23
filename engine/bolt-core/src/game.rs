@@ -8999,6 +8999,9 @@ impl Game {
             let mut subs = Vec::new();
             for q in self.seats() {
                 for any in self.permanents(q) {
+                    if self.w4co2.on || self.lppb.events_seen {
+                        self.w4c_ones2_watched_subtypes(any, id, &mut subs);
+                    }
                     for tr in &self.def_of(any).triggers {
                         if let When::SubtypeToGraveyardFromBattlefield(sub) = tr.when {
                             if !subs.contains(&sub) && self.has_subtype(id, sub) {

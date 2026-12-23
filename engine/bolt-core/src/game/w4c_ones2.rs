@@ -616,6 +616,22 @@ impl Game {
         }
     }
 
+    /// `id` is about to die: which of the creature types that `x`'s "whenever another ... dies" looks for
+    /// it has. They look back in time (CR 603.10a), so `Object::last_subtypes` keeps them.
+    pub(super) fn w4c_ones2_watched_subtypes(&self, x: ObjId, id: ObjId, subs: &mut Vec<&'static str>) {
+        let d = self.def_of(x);
+        let listed = d.lp_pb.another_dies_subtypes.unwrap_or(&[]).iter().copied();
+        let own = d.triggers.iter().filter_map(|t| match t.when {
+            When::W4cOnes2(W4cOnes2When::AnotherNontokenYoursDies(sub)) => Some(sub),
+            _ => None,
+        });
+        for sub in listed.chain(own) {
+            if !subs.contains(&sub) && self.has_subtype(id, sub) {
+                subs.push(sub);
+            }
+        }
+    }
+
     /// Hook of a creature that died (`id`, controlled by `p`).
     pub(super) fn w4c_ones2_another_died(&mut self, p: PlayerId, id: ObjId) {
         if self.is_token(id) {
@@ -631,7 +647,7 @@ impl Game {
                 else {
                     continue;
                 };
-                if self.has_subtype(id, sub) {
+                if self.obj(id).last_subtypes.contains(&sub) {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(id),

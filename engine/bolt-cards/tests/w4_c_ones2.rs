@@ -1375,6 +1375,44 @@ fn timothar_not_paying_and_a_card_that_is_gone() {
 }
 
 #[test]
+fn creature_types_as_they_were_on_the_battlefield() {
+    // CR 603.10a: a Bear that was every creature type counts for Curzon Dax and Timothar, an Elvish
+    // Warrior and a Vampire that were only Elks don't.
+    for n in [2, 4] {
+        for (every, card) in [
+            (true, BEAR),
+            (false, "Elvish Warrior"),
+            (false, "Highborn Vampire"),
+        ] {
+            let (mut g, v) = table(
+                n,
+                &[
+                    (0, "Curzon Dax, Bound by Blood"),
+                    (0, "Timothar, Baron of Bats"),
+                    (0, card),
+                ],
+            );
+            if every {
+                put(&mut g, 0, "Maskwood Nexus");
+            } else {
+                cast_new(&mut g, 0, "Kenrith's Transformation", pick(vec![obj(v[2])]));
+                assert!(g.has_subtype(v[2], "Elk"));
+            }
+            let mut want = life(&g);
+            cast_new(&mut g, 0, "Murder", |g| match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(v[2])),
+                _ => yes_or_first(g),
+            });
+            want.iter_mut().skip(1).for_each(|l| *l -= i32::from(every));
+            assert_eq!(life(&g), want, "{card}");
+            assert_eq!(tokens(&g, 0, "Bat").len(), usize::from(every), "{card}");
+            let zone = if every { Zone::Exile } else { Zone::Graveyard };
+            assert_eq!(g.obj(v[2]).zone, zone, "{card}");
+        }
+    }
+}
+
+#[test]
 fn inquisitor_eisenhorn() {
     for n in [2, 4] {
         let (mut g, _) = table(n, &[(0, "Inquisitor Eisenhorn")]);
