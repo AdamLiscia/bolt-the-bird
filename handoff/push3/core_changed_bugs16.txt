@@ -25,3 +25,7 @@ Field of the Dead	bugs16: a face-down land (Yedora) has no name to count
 Seshiro the Anointed	bugs16b: triggers once for each Snake that deals combat damage to a player, not once for all of them
 # "Put a +1/+1 counter on this creature" (CR 400.7): games where it left and came back with that ability on the stack
 @text	[Pp]uts? [^.]{1,40}\+1/\+1 counters? on 	bugs16b: its counter doesn't go to the new object it became after leaving and coming back
+# The condition of a triggered ability on the stack whose source has left (CR 603.4, 608.2h, 113.7a). Only games where the source leaves before it resolves
+@text	if (it|he|she|they) was kicked|if the gift was promised|if you cast (it|him|her|them)\b|was spent to cast (it|this)|[Aa]s [^.]{1,60} enters, choose|\bLevel [23]\b|\bSolved\b|[Hh]arnessed?\b|quest counters? on it	bugs16b: the ability still resolves when its source has left (it was kicked, cast, chosen or levelled up)
+Raging Ravine	bugs16b: its attack trigger still resolves when it has left
+Den of the Bugbear	bugs16b: its attack trigger still makes a Goblin when it has left

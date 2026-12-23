@@ -564,6 +564,8 @@ pub struct Object {
     /// The slime counters it had as it last left the battlefield (last known information, CR
     /// 603.10a: Toxrill's "a creature you don't control with a slime counter on it dies").
     pub last_slime: i32,
+    /// Lane bugs16: `quest` as it last left the battlefield, and the `zcc` it had there.
+    pub w4bugs16_last_quest: (u32, i32),
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
     pub damage_by: (u32, Seats<i32>),
@@ -4512,6 +4514,7 @@ impl Game {
             left_as_artifact: false,
             slime: 0,
             last_slime: 0,
+            w4bugs16_last_quest: (0, 0),
             damage_by: (0, [0; MAX_SEATS]),
             put_by_kodama: false,
             last_toughness: 0,
@@ -8911,6 +8914,7 @@ impl Game {
             o.stun = 0;
             o.skip_untap = false;
             o.time_counters = 0;
+            o.w4bugs16_last_quest = (o.zcc - 1, o.quest);
             o.quest = 0;
             o.finality = false;
             o.eot_creature = None;
@@ -21890,7 +21894,7 @@ impl Game {
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
-            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
+            && !(self.w4bugs16_condition_still_holds(self.ability_of(&item), &item)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });

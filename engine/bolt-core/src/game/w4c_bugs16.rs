@@ -71,6 +71,48 @@ impl Game {
         }
     }
 
+    /// Whether the triggered ability of `item` still passes its condition as it resolves (CR 603.4).
+    /// It passed it as it went on the stack.
+    pub(super) fn w4bugs16_condition_still_holds(&self, ability: &Ability, item: &StackItem) -> bool {
+        match &ability.condition {
+            Some(c) if !self.still_same_source(item) => self.w4bugs16_held_as_it_left(c, item),
+            _ => self.condition_holds(ability, item.controller, item.source),
+        }
+    }
+
+    /// The same once its source has left: what the condition says about the source is about the
+    /// object that was there (CR 400.7, 608.2h), not the card it is now.
+    fn w4bugs16_held_as_it_left(&self, c: &Condition, item: &StackItem) -> bool {
+        match c {
+            Condition::Both(a, b) => {
+                self.w4bugs16_held_as_it_left(a, item) && self.w4bugs16_held_as_it_left(b, item)
+            }
+            // How it was cast and what was chosen as it entered can't have changed since.
+            Condition::Kicked
+            | Condition::CastIt
+            | Condition::CastFromHand
+            | Condition::ManaSpentToCastIncludes(_)
+            | Condition::ChosenMode(_) => true,
+            // Not an "if": the source had the ability as it triggered, which is on the stack
+            // whatever becomes of the source (CR 113.7a).
+            Condition::ClassLevelAtLeast(_)
+            | Condition::CaseSolved
+            | Condition::LpPbHarnessed
+            | Condition::AnimatedByOwnAbility => true,
+            Condition::SourceQuestCountersAtLeast(n) => {
+                let (zcc, quest) = self.obj(item.source).w4bugs16_last_quest;
+                item.source_zcc == Some(zcc) && quest >= *n
+            }
+            _ => {
+                let ability = Ability {
+                    condition: Some(c.clone()),
+                    ..Ability::default()
+                };
+                self.condition_holds(&ability, item.controller, item.source)
+            }
+        }
+    }
+
     /// The ability that's resolving put its own source `src` onto the battlefield: the rest of it
     /// finds the object that became (CR 400.7).
     pub(super) fn w4bugs16_source_moved(&mut self, src: ObjId) {
