@@ -246,6 +246,9 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
+                if self.w4c_attack2.on {
+                    self.w4c_attack2_chooser_left(q); // Jace's piles (game/w4c_attack2.rs)
+                }
                 self.decision = None;
                 if self.resolving.is_some() {
                     self.continue_resolving();
@@ -1009,7 +1012,8 @@ impl Game {
                     && !g.lppb_attack_you_full(q)
                 {
                     for c in g.attack_candidates(p) {
-                        if g.is_goaded(c) && !g.goaders(c).contains(&q) {
+                        let spares = g.w4c_attack2.on && g.w4c_attack2_spares_defender(c); // Xantcha
+                        if g.is_goaded(c) && !g.goaders(c).contains(&q) && !spares {
                             goad_ok.push((c, q));
                         }
                     }
@@ -1034,13 +1038,15 @@ impl Game {
                         continue;
                     }
                     let goad_player = goad_ok.iter().any(|e| e.0 == c);
-                    if at_player {
+                    // Xantcha: battles only (game/w4c_attack2.rs).
+                    let spares = g.w4c_attack2.on && g.w4c_attack2_spares_defender(c);
+                    if at_player && !spares {
                         v.push(Action::AttackPlayer(c, q));
                     }
                     if goad_player {
                         continue; // attacking a planeswalker or battle isn't attacking a player
                     }
-                    if at_walker {
+                    if at_walker && !spares {
                         v.extend(walkers.iter().map(|&w| Action::AttackPlaneswalker(c, w)));
                     }
                     v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));

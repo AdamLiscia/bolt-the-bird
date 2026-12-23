@@ -5930,6 +5930,11 @@ impl Game {
         if self.w4c_attack2.on && self.w4c_attack2_protected(id, source) {
             return true; // True-Name Nemesis (game/w4c_attack2.rs)
         }
+        self.protected_from_quality(id, source, spare)
+    }
+
+    /// `protected_from_but`, apart from protection from a player.
+    fn protected_from_quality(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -10683,10 +10688,12 @@ impl Game {
                 // Crawlspace (game/lp_pb.rs): no third attacker at its controller (CR 508.1c).
                 let crawl = self.lppb_attack_you_full(self.defender());
                 for c in self.attack_candidates(p) {
-                    if at_player && !crawl {
+                    // Xantcha: battles only (game/w4c_attack2.rs).
+                    let spares = self.w4c_attack2.on && self.w4c_attack2_spares_defender(c);
+                    if at_player && !crawl && !spares {
                         v.push(Action::Attack(c));
                     }
-                    if at_walker {
+                    if at_walker && !spares {
                         v.extend(walkers.iter().map(|&w| Action::AttackPlaneswalker(c, w)));
                     }
                     v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));
@@ -11597,7 +11604,10 @@ impl Game {
         {
             return false; // Beguiler of Wills, Spawnbroker (game/lp_pa.rs)
         }
-        if self.protected_from(x, item.source) {
+        if self.w4c_attack2.on && self.w4c_attack2_protected_from(x, item.controller) {
+            return false; // True-Name Nemesis: whoever controls the spell or ability (CR 702.16k)
+        }
+        if self.protected_from_quality(x, item.source, false) {
             return false; // CR 702.16c
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
@@ -18380,12 +18390,13 @@ impl Game {
                     && (self.block_resets_this_step() < MAX_BLOCK_RESETS
                         || self.block_completable(p, combat, blocker, attacker))
             }
-            (Pending::DeclareAttackers(_), Action::Attack(_))
+            (Pending::DeclareAttackers(_), Action::Attack(c))
                 if self.w4c_attack2.on
                     && !self.attacking_planeswalker
-                    && self.lppb_attack_you_full(self.defender()) =>
+                    && (self.lppb_attack_you_full(self.defender())
+                        || self.w4c_attack2_spares_defender(c)) =>
             {
-                false // Blazing Archon (game/w4c_attack2.rs)
+                false // Blazing Archon, Xantcha (game/w4c_attack2.rs)
             }
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
@@ -19222,7 +19233,7 @@ impl Game {
                     && self
                         .decision
                         .as_ref()
-                        .is_some_and(|d| self.lppb_censor_search(p, d));
+                        .is_some_and(|d| self.lppb_censored_library(p, d).is_some());
                 self.lppb.censor_continuing = searching;
                 let oa = self.oa_begin_answer(p, a); // Opposition Agent (game/oa.rs)
                 self.decide(p, a);
@@ -22684,8 +22695,10 @@ impl Game {
         if self.lppd.seen2 & lp_pd::SEEN2_ARBITER != 0 && self.lppd_arbiter_stashes(p, &d) {
             return; // asked once Leonin Arbiter's {2} is answered (game/lp_pd.rs)
         }
-        if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
-            self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
+        if self.lppb.lock_seen {
+            if let Some(q) = self.lppb_censored_library(p, &d) {
+                self.lppb_search_asked(p, q); // Aven Mindcensor's top four (game/lp_pb.rs)
+            }
         }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
@@ -22841,13 +22854,11 @@ impl Game {
                 .unwrap_or_else(|| self.decision_answers(p)), // round 7 (game/gr_pc7.rs)
             None => self.decision_answers(p),
         };
-        if self.lppb.lock_seen
-            && self
-                .decision
-                .as_ref()
-                .is_some_and(|d| self.lppb_censor_search(p, d))
-        {
-            self.lppb_mindcensor(p, &mut v); // Aven Mindcensor (game/lp_pb.rs)
+        if self.lppb.lock_seen {
+            let d = self.decision.as_ref();
+            if let Some(q) = d.and_then(|d| self.lppb_censored_library(p, d)) {
+                self.lppb_mindcensor(p, q, &mut v); // Aven Mindcensor (game/lp_pb.rs)
+            }
         }
         // Panglacial Wurm: "While you're searching your library, you may cast this card from your
         // library."
@@ -22859,12 +22870,23 @@ impl Game {
 
     /// Whether answering `d` is its player searching their own library (CR 701.19), which
     /// Panglacial Wurm can be cast during. Looking at the top cards isn't a search.
-    /// Aven Mindcensor (game/lp_pb.rs): `d`, asked of `p`, searches `p`'s own library: every
+    /// Opposition Agent (game/oa.rs): `d`, asked of `p`, searches `p`'s own library: every
     /// library-search decision, including the ones lane PD's Leonin Arbiter recognizes
     /// (`lppd_searched_library`: tutors with their own decisions, and a `LookPick` marked as a search).
     #[cold]
     fn lppb_censor_search(&self, p: PlayerId, d: &Decision) -> bool {
-        Game::is_library_search(d) || self.lppd_searched_library(p, d) == Some(p)
+        self.lppb_censored_library(p, d) == Some(p)
+    }
+
+    /// Aven Mindcensor (game/lp_pb.rs): whose library `d`, asked of `p`, searches: their own, or
+    /// another player's (Bribery, Jace).
+    #[cold]
+    fn lppb_censored_library(&self, p: PlayerId, d: &Decision) -> Option<PlayerId> {
+        if Game::is_library_search(d) {
+            Some(p)
+        } else {
+            self.lppd_searched_library(p, d)
+        }
     }
 
     fn is_library_search(d: &Decision) -> bool {
@@ -25655,6 +25677,15 @@ impl Game {
                 for c in cards {
                     self.move_to(c, Zone::Graveyard);
                 }
+            }
+            // Jace, Architect of Thought (game/w4c_attack2.rs): an opponent separates the owner's cards,
+            // and the owner chooses.
+            (Decision::SplitPiles { rest, a, b, owner }, answer) if owner != p => {
+                self.w4c_attack2_split(p, owner, rest, [a, b], answer)
+            }
+            (Decision::ChoosePile { a, b, owner }, answer) if owner == p => {
+                let (take, bottom) = if answer == Action::Yes { (a, b) } else { (b, a) };
+                self.w4c_attack2_take_pile(p, take, bottom)
             }
             (
                 Decision::SplitPiles {
@@ -40765,7 +40796,8 @@ impl Game {
                     self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
                 }
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
-                if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
+                let skipped = savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap());
+                if skipped {
                     for id in self.permanents(a).collect::<Vec<_>>() {
                         self.obj_mut(id).skip_untap = true;
                     }
@@ -40817,6 +40849,8 @@ impl Game {
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                         // "It doesn't untap during its controller's next untap step."
+                    } else if self.w4c_attack2.on && self.w4c_attack2_held(id, a) {
+                        // Sleep: "during that player's next untap step" (game/w4c_attack2.rs)
                     } else if self.w3cc.on && self.w3cc_held(id) {
                         // Wall of Stolen Identity (game/w3c_c.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
@@ -40850,6 +40884,9 @@ impl Game {
                             }
                         }
                     }
+                }
+                if self.w4c_attack2.on && !skipped {
+                    self.w4c_attack2_untapped(a); // Sleep: that was the step (game/w4c_attack2.rs)
                 }
                 self.players[a].lands_played = 0;
                 if moon_lands.len() > 1 {

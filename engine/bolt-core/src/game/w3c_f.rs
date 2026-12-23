@@ -1687,6 +1687,7 @@ impl Game {
                     && g.attack_tax(q, false) == 0
                     && g.lptax_attack_pips(p, false) == 0
                     && !g.lppb_attack_you_full(q)
+                    && !(g.w4c_attack2.on && g.w4c_attack2_spares_defender(c)) // Xantcha
             };
             let (free, at) = if multi {
                 (self.as_defender(q, free), Action::AttackPlayer(c, q))

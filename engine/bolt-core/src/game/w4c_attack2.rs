@@ -8,7 +8,9 @@
 //!   it weren't blocked." (Siege Behemoth): `Decision::AssignAsThoughUnblocked`, as Zilortha.
 //! - "Creatures can't block unless their controller pays {X} for each" this turn (War Cadence):
 //!   added to the block tax (game/lp_tax.rs).
-//! - "Can't attack its owner or planeswalkers its owner controls." (Xantcha)
+//! - "Can't attack its owner or planeswalkers its owner controls." (Xantcha): battles they protect can
+//!   be attacked.
+//! - "Don't untap during that player's next untap step." (Sleep): held for that player only.
 //! - "As this creature enters, choose a player", however it enters, and protection from that player
 //!   (True-Name Nemesis, CR 702.16).
 //! - "Choose left or right" as a triggered ability resolves (Mystic Barrier); the restriction is
@@ -16,7 +18,9 @@
 //! - Jace, Architect of Thought: attackers watched until your next turn, two piles made by an
 //!   opponent, and a search of each player's library.
 //!
-//! Choices are `Decision::LpPbAsk` with `LpPbWhy::W4cAttack2Pick`.
+//! Choices are `Decision::LpPbAsk` with `LpPbWhy::W4cAttack2Pick`; Jace's piles are
+//! `Decision::SplitPiles` and `ChoosePile`, asked the other way round than their first card does: the
+//! owner of the cards isn't the one who splits them, and is the one who chooses.
 
 use super::*;
 
@@ -94,11 +98,6 @@ pub enum W4cAttack2Ask {
     LeftOrRight,
     /// `Pick` a card in hand to discard, or a permanent to sacrifice.
     DiscardOrSacrifice,
-    /// `Yes`: this revealed card goes into the first pile; `No`: into the second.
-    PileFor(ObjId),
-    /// `Yes`: the first pile goes to hand; `No`: the second. Bit i set: the i-th card revealed is
-    /// in the first pile.
-    TakePile(u8),
     /// `Pick` a nonland card in this player's library, or `No`: none found.
     SearchLibraryOf(u8),
 }
@@ -112,8 +111,9 @@ pub struct W4cAttack2State {
     chosen: Vec<(ObjId, u32, PlayerId)>,
     /// (one of the lane's cards, its zcc, whether it was kicked), as it entered.
     kicked: Vec<(ObjId, u32, bool)>,
-    /// (one of the lane's cards, who controlled it as it last left the battlefield).
-    left_under: Vec<(ObjId, PlayerId)>,
+    /// (card, its zcc since, who controlled it as it last left the battlefield): the lane's cards, and
+    /// any that someone other than its owner controlled.
+    left_under: Vec<(ObjId, u32, PlayerId)>,
     /// (turn, the {X} per blocker of every War Cadence this turn).
     block_tax: (u32, u32),
     /// Read the Runes: cards its controller had drawn this turn before it drew.
@@ -122,10 +122,8 @@ pub struct W4cAttack2State {
     to_pay: usize,
     /// Jace's +1: (Jace, its zcc, whose next turn ends it).
     watches: Vec<(ObjId, u32, PlayerId)>,
-    /// Jace's −2: the cards revealed, how many are in a pile, the first pile's bits.
-    revealed: Vec<ObjId>,
-    placed: usize,
-    first_pile: u8,
+    /// Sleep: (creature, its zcc, the player in whose next untap step it doesn't untap).
+    held: Vec<(ObjId, u32, PlayerId)>,
     /// Jace's −8: the players whose libraries are still to be searched, and the cards exiled.
     to_search: Vec<PlayerId>,
     found: Vec<(ObjId, u32)>,
@@ -147,14 +145,15 @@ impl Game {
     /// `id` moved (`zone_triggers`): whether one of the lane's cards entered kicked, and who
     /// controlled it as it left, for an ability that resolves after it's gone (CR 608.2h).
     pub(super) fn w4c_attack2_moved(&mut self, id: ObjId, from: Zone, to: Zone, controller: PlayerId) {
-        if !self.w4c_attack2_ext(id).on {
-            return;
-        }
+        let ours = self.w4c_attack2_ext(id).on;
         if from == Zone::Battlefield {
             self.w4c_attack2.left_under.retain(|e| e.0 != id);
-            self.w4c_attack2.left_under.push((id, controller));
+            if ours || controller != self.obj(id).owner {
+                let zcc = self.obj(id).zcc;
+                self.w4c_attack2.left_under.push((id, zcc, controller));
+            }
         }
-        if to == Zone::Battlefield {
+        if ours && to == Zone::Battlefield {
             let o = self.obj(id);
             let entry = (id, o.zcc, o.kicked);
             self.w4c_attack2.kicked.push(entry);
@@ -170,10 +169,22 @@ impl Game {
     }
 
     /// Xantcha: `id` can't attack the defending player, who owns it, or their planeswalkers.
-    pub(super) fn w4c_attack2_cant_attack(&self, id: ObjId) -> bool {
+    pub(super) fn w4c_attack2_spares_defender(&self, id: ObjId) -> bool {
         self.w4c_attack2_ext(id).cant_attack_owner
             && self.obj(id).owner == self.defender()
             && !self.lost_abilities(id)
+    }
+
+    /// Nor is there a battle it could attack instead (`attack_candidates`).
+    pub(super) fn w4c_attack2_cant_attack(&self, id: ObjId) -> bool {
+        self.w4c_attack2_spares_defender(id) && {
+            let (p, multi) = (self.obj(id).controller, self.multi_combat_now());
+            !self.battlefield.iter().any(|&b| {
+                let protector = self.battle_protector(b);
+                protector.is_some_and(|q| q != p && (!multi || q == self.defender()))
+                    && !self.lppd_battle_barred(p, b)
+            })
+        }
     }
 
     /// War Cadence: what each blocking creature costs its controller this turn.
@@ -214,12 +225,44 @@ impl Game {
     }
 
     /// True-Name Nemesis: `source` is controlled by the player `id` has protection from (or owned
-    /// by them, where nobody controls it: `Object::controller` is the owner there), CR 702.16j.
+    /// by them, where nobody controls it), CR 702.16k. Targeting asks `w4c_attack2_protected_from`.
     pub(super) fn w4c_attack2_protected(&self, id: ObjId, source: ObjId) -> bool {
         self.w4c_attack2_ext(id).protection_from_chosen_player
+            && self.w4c_attack2_protected_from(id, self.w4c_attack2_source_controller(source))
+    }
+
+    /// True-Name Nemesis: `id` has protection from player `q`, so it "can't be targeted by spells or
+    /// abilities the specified player controls", whoever their source belongs to (CR 702.16k).
+    pub(super) fn w4c_attack2_protected_from(&self, id: ObjId, q: PlayerId) -> bool {
+        self.w4c_attack2_ext(id).protection_from_chosen_player
             && self.obj(id).zone == Zone::Battlefield
-            && self.w4c_attack2_chosen(id) == Some(self.obj(source).controller)
+            && self.w4c_attack2_chosen(id) == Some(q)
             && !self.lost_abilities(id)
+    }
+
+    /// Who controls `source` as it deals damage: the controller of a copied spell, and the last one of
+    /// a permanent that has left (CR 608.2h).
+    fn w4c_attack2_source_controller(&self, source: ObjId) -> PlayerId {
+        let o = self.obj(source);
+        let resolving = self.resolving.as_ref().map(|r| &r.item);
+        let Some(item) = resolving.filter(|i| i.source == source) else {
+            return o.controller;
+        };
+        match item.kind {
+            StackKind::Spell | StackKind::SpellCopy => item.controller,
+            _ => match item.source_zcc {
+                // It was a permanent as the ability went on the stack, and has left since.
+                Some(z) if z != o.zcc => {
+                    let left = &self.w4c_attack2.left_under;
+                    let last = left.iter().find(|e| (e.0, e.1) == (source, z + 1));
+                    last.map_or(o.owner, |e| e.2)
+                }
+                // Gone before that (sacrificed as a cost, or this is its dies trigger), or a card that
+                // works from another zone: the ability is its last controller's, or its owner's.
+                _ if o.zone != Zone::Battlefield => item.controller,
+                _ => o.controller,
+            },
+        }
     }
 
     /// The player chosen as `id` entered.
@@ -254,9 +297,7 @@ impl Game {
     pub(super) fn w4c_attack2_legal(&self, player: PlayerId, ask: W4cAttack2Ask) -> Vec<Action> {
         match ask {
             W4cAttack2Ask::ProtectionFrom => self.seats().map(Action::ChoosePlayer).collect(),
-            W4cAttack2Ask::LeftOrRight | W4cAttack2Ask::PileFor(_) | W4cAttack2Ask::TakePile(_) => {
-                vec![Action::Yes, Action::No]
-            }
+            W4cAttack2Ask::LeftOrRight => vec![Action::Yes, Action::No],
             W4cAttack2Ask::DiscardOrSacrifice => self
                 .w4c_attack2_discard_or_sacrifice(player)
                 .into_iter()
@@ -311,25 +352,6 @@ impl Game {
                 }
                 self.w4c_attack2.to_pay = self.w4c_attack2.to_pay.saturating_sub(1);
                 self.w4c_attack2_next_payment(source, player);
-            }
-            W4cAttack2Ask::PileFor(_) => {
-                if a == Action::Yes {
-                    self.w4c_attack2.first_pile |= 1 << self.w4c_attack2.placed;
-                }
-                self.w4c_attack2.placed += 1;
-                self.w4c_attack2_next_pile(source, player);
-            }
-            W4cAttack2Ask::TakePile(first) => {
-                let cards = std::mem::take(&mut self.w4c_attack2.revealed);
-                let mut bottom = Vec::new();
-                for (i, c) in cards.into_iter().enumerate() {
-                    if (((first >> i) & 1) == 1) == (a == Action::Yes) {
-                        self.move_to(c, Zone::Hand);
-                    } else {
-                        bottom.push(c);
-                    }
-                }
-                self.bottom_in_order(player, bottom);
             }
             W4cAttack2Ask::SearchLibraryOf(q) => {
                 if let Action::Pick(c) = a {
@@ -399,17 +421,68 @@ impl Game {
         }
     }
 
-    /// Jace's −2: `opponent` puts the next revealed card into a pile; with all of them in one,
-    /// Jace's controller (the cards' owner) takes a pile.
-    fn w4c_attack2_next_pile(&mut self, source: ObjId, opponent: PlayerId) {
-        let s = &self.w4c_attack2;
-        if let Some(&c) = s.revealed.get(s.placed) {
-            return self.w4c_attack2_ask(source, opponent, W4cAttack2Ask::PileFor(c));
+    /// The top three cards of `p`'s library, which Jace's −2 reveals, from the top.
+    fn w4c_attack2_top_three(&self, p: PlayerId) -> Vec<ObjId> {
+        self.players[p].library.iter().rev().take(3).copied().collect()
+    }
+
+    /// The cards revealed (public) while Jace's controller chooses which opponent separates them; none
+    /// at any other time. Once chosen, `Decision::SplitPiles` has them.
+    pub fn w4c_attack2_revealed(&self) -> Vec<ObjId> {
+        let next = self
+            .resolving
+            .as_ref()
+            .map(|r| (r.item.controller, r.remaining.front()));
+        match (&self.decision, next) {
+            (
+                Some(Decision::ChooseOpponent { .. }),
+                Some((p, Some(Effect::LaneW4cAttack2(W4cAttack2Effect::RevealThreeOpponentPiles)))),
+            ) => self.w4c_attack2_top_three(p),
+            _ => Vec::new(),
         }
-        let first = s.first_pile;
-        if let Some(&c) = s.revealed.first() {
-            let p = self.obj(c).owner;
-            self.w4c_attack2_ask(source, p, W4cAttack2Ask::TakePile(first));
+    }
+
+    /// Jace's −2: `opponent` puts the first of `rest` into pile `a` (`Yes`) or `b`; with all of them in
+    /// one, their owner chooses a pile.
+    pub(super) fn w4c_attack2_split(
+        &mut self,
+        opponent: PlayerId,
+        owner: PlayerId,
+        mut rest: Vec<ObjId>,
+        mut piles: [Vec<ObjId>; 2],
+        answer: Action,
+    ) {
+        if !rest.is_empty() {
+            piles[(answer != Action::Yes) as usize].push(rest.remove(0));
+        }
+        let [a, b] = piles;
+        if rest.is_empty() {
+            self.ask(owner, Decision::ChoosePile { a, b, owner });
+        } else {
+            self.ask(opponent, Decision::SplitPiles { rest, a, b, owner });
+        }
+    }
+
+    /// Jace's −2: `p` takes a pile, and puts the other on the bottom in any order.
+    pub(super) fn w4c_attack2_take_pile(&mut self, p: PlayerId, take: Vec<ObjId>, bottom: Vec<ObjId>) {
+        for c in take {
+            self.move_to(c, Zone::Hand);
+        }
+        self.bottom_in_order(p, bottom);
+    }
+
+    /// `q`, who was to answer the pending decision, has left the game. If they were separating Jace's
+    /// cards, his controller "chooses another opponent" for that (CR 800.4g), who starts afresh.
+    pub(super) fn w4c_attack2_chooser_left(&mut self, q: PlayerId) {
+        let Some(Decision::SplitPiles { owner, .. }) = self.decision else {
+            return;
+        };
+        if owner == q || self.has_left(owner) {
+            return;
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            let again = W4cAttack2Effect::RevealThreeOpponentPiles;
+            r.remaining.push_front(Effect::LaneW4cAttack2(again));
         }
     }
 
@@ -418,6 +491,8 @@ impl Game {
         while !self.w4c_attack2.to_search.is_empty() {
             let q = self.w4c_attack2.to_search.remove(0);
             if !self.has_left(q) {
+                // Another library is another search: Leonin Arbiter's {2} may be paid for it.
+                self.lppd.arbiter_refused = None;
                 return self.w4c_attack2_ask(source, p, W4cAttack2Ask::SearchLibraryOf(q as u8));
             }
         }
@@ -437,6 +512,17 @@ impl Game {
             self.become_tapped(c);
             self.obj_mut(c).skip_untap = true;
         }
+    }
+
+    /// Whether `id` doesn't untap in the untap step of `a` that's happening (Sleep).
+    pub(super) fn w4c_attack2_held(&self, id: ObjId, a: PlayerId) -> bool {
+        let entry = (id, self.obj(id).zcc, a);
+        self.w4c_attack2.held.contains(&entry)
+    }
+
+    /// `a`'s untap step has happened: what was held for it no longer is, whoever controls it now.
+    pub(super) fn w4c_attack2_untapped(&mut self, a: PlayerId) {
+        self.w4c_attack2.held.retain(|e| e.2 != a);
     }
 
     /// The lane's effects, from `run_effect`.
@@ -490,8 +576,12 @@ impl Game {
             }
             W4cAttack2Effect::TapAndHoldCreaturesOf(slot) => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let creatures = self.creatures(q).collect();
-                    self.w4c_attack2_tap_and_hold(creatures);
+                    // That player's next untap step, not the next one of whoever controls it then.
+                    for c in self.creatures(q).collect::<Vec<_>>() {
+                        self.become_tapped(c);
+                        let entry = (c, self.obj(c).zcc, q);
+                        self.w4c_attack2.held.push(entry);
+                    }
                 }
             }
             W4cAttack2Effect::BlockTaxXThisTurn => {
@@ -523,7 +613,7 @@ impl Game {
                     o.controller
                 } else {
                     let left = self.w4c_attack2.left_under.iter().find(|e| e.0 == src);
-                    left.map_or(o.controller, |e| e.1)
+                    left.map_or(o.controller, |e| e.2)
                 };
                 if !self.has_left(q) {
                     self.lose_life(q, n);
@@ -555,18 +645,16 @@ impl Game {
                 }
             }
             W4cAttack2Effect::RevealThreeOpponentPiles => {
-                if self.players[p].library.is_empty() {
+                let rest = self.w4c_attack2_top_three(p);
+                if rest.is_empty() {
                     return;
                 }
+                // They're revealed first: `w4c_attack2_revealed` while the opponent is chosen.
                 let Some(q) = self.effect_opponent(p, Effect::LaneW4cAttack2(e)) else {
                     return;
                 };
-                let library = &self.players[p].library;
-                let revealed: Vec<ObjId> = library.iter().rev().take(3).copied().collect();
-                self.w4c_attack2.revealed = revealed;
-                self.w4c_attack2.placed = 0;
-                self.w4c_attack2.first_pile = 0;
-                self.w4c_attack2_next_pile(src, q);
+                let (a, b, owner) = (Vec::new(), Vec::new(), p);
+                self.ask(q, Decision::SplitPiles { rest, a, b, owner });
             }
             W4cAttack2Effect::SearchEachLibraryCastFree => {
                 self.w4c_attack2.to_search = std::iter::once(p).chain(self.opponents(p)).collect();

@@ -132,9 +132,9 @@ pub struct LpPbState {
     pub spent: Vec<(ObjId, ObjId)>,
     /// Chocobo Camp: (player, turn, +1/+1 counters) for their next Bird creature spell this turn.
     pub next_bird: Vec<(PlayerId, u32, i32)>,
-    /// Aven Mindcensor: the searching player and the top four cards of their library as the search
-    /// began (CR 701.19: the search is one action, so the set is fixed for all of its picks).
-    pub censor_top: Option<(PlayerId, Vec<ObjId>)>,
+    /// Aven Mindcensor: the searching player, whose library they search, and its top four cards as the
+    /// search began (CR 701.23: the search is one action, so the set is fixed for all of its picks).
+    pub censor_top: Option<(PlayerId, PlayerId, Vec<ObjId>)>,
     /// Set while a library-search decision is being answered, so a re-ask of the same search keeps
     /// `censor_top`.
     pub censor_continuing: bool,
@@ -2930,16 +2930,16 @@ impl Game {
     }
 
     /// Aven Mindcensor: `p`, an opponent of a Mindcensor's controller, searching a library picks
-    /// only among the top four cards of it as the search began (`censor_top`; the library being
-    /// searched is `p`'s own: every engine search is). Picks of cards outside the library are
+    /// only among the top four cards of it as the search began (`censor_top`). The library is `of`'s:
+    /// usually `p`'s own, another player's for Bribery and Jace. Picks of cards outside a library are
     /// untouched.
-    pub(super) fn lppb_mindcensor(&self, p: PlayerId, v: &mut Vec<Action>) {
+    pub(super) fn lppb_mindcensor(&self, p: PlayerId, of: PlayerId, v: &mut Vec<Action>) {
         if !self.lppb_censored(p) {
             return;
         }
         let top: Vec<ObjId> = match &self.lppb.censor_top {
-            Some((q, top)) if *q == p => top.clone(),
-            _ => self.players[p].library.iter().rev().take(4).copied().collect(),
+            Some((q, l, top)) if (*q, *l) == (p, of) => top.clone(),
+            _ => self.players[of].library.iter().rev().take(4).copied().collect(),
         };
         v.retain(|a| match *a {
             Action::Pick(c) => self.obj(c).zone != Zone::Library || top.contains(&c),
@@ -2953,16 +2953,17 @@ impl Game {
             .any(|(_, q)| q != p)
     }
 
-    /// Aven Mindcensor: a library search starts for `p` (`ask`): note its top four, unless this
-    /// is the same search asking for its next pick.
+    /// Aven Mindcensor: a search of `of`'s library starts for `p` (`ask`): note its top four, unless
+    /// this is the same search asking for its next pick.
     #[cold]
-    pub(super) fn lppb_search_asked(&mut self, p: PlayerId) {
-        if self.lppb.censor_continuing && self.lppb.censor_top.as_ref().is_some_and(|(q, _)| *q == p) {
+    pub(super) fn lppb_search_asked(&mut self, p: PlayerId, of: PlayerId) {
+        let same = |t: &(PlayerId, PlayerId, Vec<ObjId>)| (t.0, t.1) == (p, of);
+        if self.lppb.censor_continuing && self.lppb.censor_top.as_ref().is_some_and(same) {
             return;
         }
         self.lppb.censor_top = self.lppb_censored(p).then(|| {
-            let top = self.players[p].library.iter().rev().take(4).copied().collect();
-            (p, top)
+            let top = self.players[of].library.iter().rev().take(4).copied().collect();
+            (p, of, top)
         });
     }
 

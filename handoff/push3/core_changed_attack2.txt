@@ -1,0 +1,2 @@
+# Push 4 core, lane attack2 (core-w4-attack2): behaviour of live cards that changes on purpose.
+@needs	Aven Mindcensor	attack2: a search of another player's library is held to the top four cards of that library	Bribery
