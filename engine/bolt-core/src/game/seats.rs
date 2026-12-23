@@ -235,6 +235,12 @@ impl Game {
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {
+                if q != self.active && !self.has_left(self.active) {
+                    // Master Warcraft's player left: the declaration goes on (game/w4c_ones2.rs).
+                    let next = self.w4c_ones2_attack_declarer(self.active);
+                    self.pending = Pending::DeclareAttackers(next);
+                    return;
+                }
                 // CR 800.4j: no attackers; the turn goes on (CR 508.8: on to end of combat).
                 self.combat = Some(Combat::default());
                 self.give_priority(q);
@@ -603,7 +609,7 @@ impl Game {
             PlayerPurpose::AttackTarget => {
                 self.attack_target = q;
                 if self.attack_candidates(p).next().is_some() {
-                    self.pending = Pending::DeclareAttackers(p);
+                    self.pending = Pending::DeclareAttackers(self.w4c_ones2_attack_declarer(p));
                 } else {
                     self.give_priority(p);
                 }

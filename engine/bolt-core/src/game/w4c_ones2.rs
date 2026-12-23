@@ -35,6 +35,8 @@ pub struct W4cOnes2Ext {
     pub enchanted_only_mana_abilities: bool,
     /// "You may reveal the first card you draw each turn as you draw it." (Inquisitor Eisenhorn)
     pub may_reveal_first_draw: bool,
+    /// "Cast this spell only before attackers are declared." (Master Warcraft)
+    pub cast_before_attackers: bool,
     /// Daybound (CR 702.145b), on the front face.
     pub daybound: bool,
     /// Nightbound (CR 702.145e), on the back face.
@@ -165,6 +167,11 @@ pub struct W4cOnes2State {
     drew: Vec<(ObjId, ObjId, u32)>,
     /// Timothar's tokens, with the ability each gained.
     returners: Vec<W4cOnes2Returner>,
+    /// Master Warcraft: the creature its player just chose, while the active player says what it
+    /// attacks.
+    chosen_attacker: Option<ObjId>,
+    /// Chosen creatures whose attack cost the active player didn't pay: (it, the turn, the combat).
+    unpaid_attackers: Vec<(ObjId, u32, u8)>,
     /// What `BecomeAuraOnManifested` made an Aura, with its zcc.
     auras: Vec<(ObjId, u32)>,
     /// `CreaturesFlashAndEnterBigger`: whose, and the turn it ends as.
@@ -340,6 +347,124 @@ impl Game {
             self.resync_static_source(x);
             self.fire_source(x, When::TransformsIntoThisFace);
             self.lppa_transformed(x);
+        }
+    }
+
+    // ---- another player chooses which creatures attack (Master Warcraft) ----
+    //
+    // Only the first part of declaring attackers (CR 508.1a) is that player's. They're asked with
+    // `Pending::DeclareAttackers(them)` and answer `Attack(creature)` or `FinishAttacks`; the active
+    // player then says which player, planeswalker or battle the creature attacks (CR 508.1b) with
+    // `Pending::DeclareAttackers(active)`, if there's a choice, and pays for it (CR 508.1h). Nobody has
+    // to pay (CR 508.1d): with a cost on every way to attack they may answer `No`.
+
+    /// Who chooses the attackers, if it isn't the active player.
+    fn w4c_ones2_warcraft(&self) -> Option<PlayerId> {
+        if !self.w4rs.on {
+            return None;
+        }
+        self.w4rs_attack_chooser().filter(|&c| c != self.active)
+    }
+
+    /// Who is asked for active player `a`'s attackers now that they're to be declared.
+    pub(super) fn w4c_ones2_attack_declarer(&mut self, a: PlayerId) -> PlayerId {
+        self.w4co2.chosen_attacker = None;
+        self.w4c_ones2_warcraft().unwrap_or(a)
+    }
+
+    /// Hook of `legal_actions`: attacks are listed for the player whose creatures attack.
+    pub(super) fn w4c_ones2_attack_side(&self, pending: Pending) -> Pending {
+        match pending {
+            Pending::DeclareAttackers(p) if self.w4rs.on && p != self.active => {
+                Pending::DeclareAttackers(self.active)
+            }
+            other => other,
+        }
+    }
+
+    /// Whether the player who chooses the attackers is to answer now.
+    pub(super) fn w4c_ones2_choosing_attackers(&self) -> bool {
+        self.w4rs.on && matches!(self.pending, Pending::DeclareAttackers(p) if p != self.active)
+    }
+
+    /// Whether `Attack(c)` has to be looked up in the filtered list.
+    pub(super) fn w4c_ones2_attacker_chosen_for(&self, c: ObjId) -> bool {
+        self.w4c_ones2_choosing_attackers() || self.w4co2.chosen_attacker.is_some_and(|x| x != c)
+    }
+
+    /// Hook of `legal_actions` on the attacks of the active player's creatures.
+    pub(super) fn w4c_ones2_attack_filter(&self, v: &mut Vec<Action>) {
+        if self.w4c_ones2_choosing_attackers() {
+            let mut creatures: Vec<ObjId> = Vec::new();
+            for c in v.iter().filter_map(attacker_of) {
+                let unpaid = (c, self.turn, self.combats_this_turn);
+                if !creatures.contains(&c) && !self.w4co2.unpaid_attackers.contains(&unpaid) {
+                    creatures.push(c);
+                }
+            }
+            let done = v.contains(&Action::FinishAttacks) || creatures.is_empty();
+            *v = creatures.into_iter().map(Action::Attack).collect();
+            if done {
+                v.push(Action::FinishAttacks);
+            }
+        } else if let Some(c) = self.w4co2.chosen_attacker {
+            v.retain(|a| attacker_of(a) == Some(c));
+            if !v.iter().any(|&a| self.w4c_ones2_attack_is_free(a)) {
+                v.push(Action::No);
+            }
+        }
+    }
+
+    /// Whether this attack costs nothing.
+    fn w4c_ones2_attack_is_free(&self, a: Action) -> bool {
+        let free = |g: &Game, walker: bool| {
+            g.attack_tax(g.defender(), walker) == 0
+                && g.lptax_attack_pips(g.active, walker) == 0
+                && g.g5_life_tax() == 0
+        };
+        match a {
+            Action::Attack(_) => free(self, false),
+            Action::AttackPlayer(_, q) => self.as_defender(q, |g| free(g, false)),
+            Action::AttackPlaneswalker(_, w) if self.multi_combat_now() => {
+                self.as_defender(self.attacked_through(w), |g| free(g, true))
+            }
+            Action::AttackPlaneswalker(..) => free(self, true),
+            _ => false,
+        }
+    }
+
+    /// `c` was chosen: the active player says what it attacks. With one way, that costs nothing, it's
+    /// returned instead.
+    pub(super) fn w4c_ones2_attacker_chosen(&mut self, c: ObjId) -> Option<Action> {
+        self.w4co2.chosen_attacker = Some(c);
+        self.pending = Pending::DeclareAttackers(self.active);
+        let ways = self.legal_actions();
+        (ways.len() == 1).then(|| ways[0])
+    }
+
+    /// The active player didn't pay for the chosen creature: it doesn't attack this combat.
+    pub(super) fn w4c_ones2_attack_declined(&mut self) {
+        if let Some(c) = self.w4co2.chosen_attacker {
+            let now = (self.turn, self.combats_this_turn);
+            self.w4co2.unpaid_attackers.retain(|e| (e.1, e.2) == now);
+            self.w4co2.unpaid_attackers.push((c, now.0, now.1));
+        }
+        self.pending = Pending::DeclareAttackers(self.w4c_ones2_attack_declarer(self.active));
+    }
+
+    /// Hook of `declare_attacker`: the next choice.
+    pub(super) fn w4c_ones2_attacker_declared(&mut self, c: ObjId) {
+        if self.w4co2.chosen_attacker == Some(c) {
+            self.pending = Pending::DeclareAttackers(self.w4c_ones2_attack_declarer(self.active));
+        }
+    }
+
+    /// "Only before attackers are declared": before the turn's first declare attackers step.
+    pub(super) fn w4c_ones2_before_attackers(&self) -> bool {
+        match self.step {
+            Step::Untap | Step::Upkeep | Step::Draw | Step::Main1 => self.combats_this_turn == 0,
+            Step::BeginCombat => self.combats_this_turn <= 1,
+            _ => false,
         }
     }
 
@@ -1016,5 +1141,13 @@ impl Game {
             }
             (W4cOnes2Ask::LandFromGraveyardOf(_), _) => {}
         }
+    }
+}
+
+/// The creature this action declares as an attacker.
+fn attacker_of(a: &Action) -> Option<ObjId> {
+    match *a {
+        Action::Attack(c) | Action::AttackPlayer(c, _) | Action::AttackPlaneswalker(c, _) => Some(c),
+        _ => None,
     }
 }

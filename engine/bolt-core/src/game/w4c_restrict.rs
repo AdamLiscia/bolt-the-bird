@@ -160,6 +160,10 @@ pub enum W4cRestrictRule {
     MustBlock(W4cRestrictWho),
     /// "You choose how your opponents' creatures block." (Brutal Hordechief)
     YouChooseOpponentsBlocks,
+    /// "You choose which creatures block and how those creatures block." (Master Warcraft)
+    YouChooseBlocks,
+    /// "You choose which creatures attack." (Master Warcraft; game/w4c_ones2.rs)
+    YouChooseAttackers,
     BlocksExtra(W4cRestrictWho, u8),
     DrawAtMost(W4cRestrictPlayers, u32),
     CantCast(W4cRestrictPlayers, W4cRestrictSpells),
@@ -1221,6 +1225,14 @@ impl Game {
             .is_empty()
     }
 
+    /// Who chooses which creatures attack: the newest `YouChooseAttackers` (CR 613.7).
+    pub(super) fn w4rs_attack_chooser(&self) -> Option<PlayerId> {
+        self.w4rs_rules(|r| r == W4cRestrictRule::YouChooseAttackers)
+            .into_iter()
+            .rfind(|r| !self.has_left(r.p))
+            .map(|r| r.p)
+    }
+
     /// `Game::lppa_block_declarer`'s hook: who chooses how defending player `d`'s creatures block.
     /// The newest such effect decides (CR 613.7), so Odric's choice for this combat stands unless
     /// this one came after it.
@@ -1231,9 +1243,15 @@ impl Game {
             .block_chooser
             .is_some_and(|(_, turn, k)| (turn, k) == now);
         let r = self
-            .w4rs_rules(|r| r == W4cRestrictRule::YouChooseOpponentsBlocks)
+            .w4rs_rules(|r| {
+                matches!(
+                    r,
+                    W4cRestrictRule::YouChooseOpponentsBlocks | W4cRestrictRule::YouChooseBlocks
+                )
+            })
             .into_iter()
-            .rfind(|r| r.p != d && !self.has_left(r.p))?;
+            .rfind(|r| (r.p != d || r.rule == W4cRestrictRule::YouChooseBlocks) && !self.has_left(r.p))
+            .filter(|r| r.p != d)?; // Master Warcraft's own player: as usual
         (!odric || r.after_odric == Some(now)).then_some(r.p)
     }
 

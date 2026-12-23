@@ -410,6 +410,21 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(a);
             },
         ),
+        "Master Warcraft" => s(
+            &[
+                "Cast this spell only before attackers are declared.",
+                "You choose which creatures attack this turn.",
+                "You choose which creatures block this turn and how those creatures block.",
+            ],
+            |d, _| {
+                uses(d);
+                d.mana_ext.w4c_ones2.cast_before_attackers = true;
+                let this_turn = |r| rule(r, W4cRestrictOn::Nothing, W4cRestrictUntil::EndOfTurn);
+                let attacks = this_turn(W4cRestrictRule::YouChooseAttackers);
+                let blocks = this_turn(W4cRestrictRule::YouChooseBlocks);
+                spell(d, vec![], vec![attacks, blocks]);
+            },
+        ),
         _ => None,
     }
 }
@@ -441,4 +456,5 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Assimilate the Wounded",
     "The Akroan War",
     "Domineering Will",
+    "Master Warcraft",
 ];

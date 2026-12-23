@@ -10768,6 +10768,9 @@ impl Game {
         if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
             self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
         }
+        if self.w4rs.on && matches!(self.pending, Pending::DeclareAttackers(_)) {
+            self.w4c_ones2_attack_filter(&mut v); // Master Warcraft (game/w4c_ones2.rs)
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -10787,7 +10790,7 @@ impl Game {
     }
 
     fn legal_actions_unfiltered(&self) -> Vec<Action> {
-        match self.pending {
+        match self.w4c_ones2_attack_side(self.pending) {
             Pending::GameOver => Vec::new(),
             Pending::Mulligan(p) => {
                 let mut v = vec![Action::Keep];
@@ -12288,6 +12291,9 @@ impl Game {
             }
             if def.lp_o.cast_only_during_opponents_combat && !(p != self.active && in_combat) {
                 continue; // Take the Bait
+            }
+            if def.mana_ext.w4c_ones2.cast_before_attackers && !self.w4c_ones2_before_attackers() {
+                continue; // Master Warcraft
             }
             if def.lp_pd.cast_only_during_combat && !in_combat {
                 continue; // Cauldron Dance
@@ -17801,6 +17807,9 @@ impl Game {
             self.become_tapped(c);
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
+        if self.w4rs.on {
+            self.w4c_ones2_attacker_declared(c); // Master Warcraft (game/w4c_ones2.rs)
+        }
         self.attacked_this_turn[self.active] = true;
         if self.grpd.on {
             self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
@@ -18605,6 +18614,9 @@ impl Game {
     /// paths for declarations, whose full lists can run to hundreds of thousands of actions.
     fn is_legal(&self, action: Action) -> bool {
         match (self.pending, action) {
+            (Pending::DeclareAttackers(_), Action::Attack(c)) if self.w4c_ones2_attacker_chosen_for(c) => {
+                self.legal_actions().contains(&action) // Master Warcraft (game/w4c_ones2.rs)
+            }
             (Pending::DeclareBlockers(_), Action::Block { .. })
                 if self.w4rs.on && self.w4rs_steers_blocks() =>
             {
@@ -19179,6 +19191,12 @@ impl Game {
                 self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
+            (Pending::DeclareAttackers(_), Action::Attack(c)) if self.w4c_ones2_choosing_attackers() => {
+                if let Some(only) = self.w4c_ones2_attacker_chosen(c) {
+                    return self.apply(only); // Master Warcraft (game/w4c_ones2.rs)
+                }
+            }
+            (Pending::DeclareAttackers(_), Action::No) => self.w4c_ones2_attack_declined(),
             (Pending::DeclareAttackers(_), Action::AttackPlayer(c, q)) => {
                 self.multi_declare(c, q, None).expect("the attacker is legal");
                 return Ok(self.take_events());
@@ -41295,7 +41313,7 @@ impl Game {
                     // Each attacker chooses its defending player (`Action::AttackPlayer`).
                     self.attack_target = self.next_seat(a);
                     if self.can_attack_anyone(a) {
-                        self.pending = Pending::DeclareAttackers(a);
+                        self.pending = Pending::DeclareAttackers(self.w4c_ones2_attack_declarer(a));
                     } else {
                         self.give_priority(a);
                     }
@@ -41313,7 +41331,7 @@ impl Game {
                     }
                 }
                 if self.attack_candidates(a).next().is_some() {
-                    self.pending = Pending::DeclareAttackers(a);
+                    self.pending = Pending::DeclareAttackers(self.w4c_ones2_attack_declarer(a));
                 } else {
                     self.give_priority(a);
                 }

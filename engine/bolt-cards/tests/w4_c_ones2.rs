@@ -1729,3 +1729,205 @@ fn domineering_will_for_another_player_and_no_creatures() {
     );
     assert_eq!(who(&g, v[0]), 1);
 }
+
+/// Seat 0 casts Master Warcraft in seat 1's first main phase of turn 4.
+fn warcraft_on_seat_ones_turn(g: &mut Game) {
+    turn_of(g, 4, 1);
+    advance(g, |g| g.pending == Pending::Priority(0));
+    assert_eq!(g.step, Step::Main1);
+    cast_new(g, 0, "Master Warcraft", first);
+}
+
+fn attack_list(creatures: &[ObjId], finish: bool) -> Vec<Action> {
+    let mut l: Vec<Action> = creatures.iter().map(|&c| Action::Attack(c)).collect();
+    if finish {
+        l.push(Action::FinishAttacks);
+    }
+    l
+}
+
+fn same(mut a: Vec<Action>, mut b: Vec<Action>) {
+    a.sort_unstable_by_key(|x| format!("{x:?}"));
+    b.sort_unstable_by_key(|x| format!("{x:?}"));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn master_warcraft() {
+    for n in [2, 4] {
+        // Seat 1's Juggernaut attacks each combat if able. The last seat has a blocker.
+        let board = [
+            (1, BEAR),
+            (1, "Juggernaut"),
+            (1, DRAGON),
+            (0, "Savannah Lions"),
+            (n - 1, BEAR),
+        ];
+        let (mut g, v) = table(n, &board[..if n == 2 { 4 } else { 5 }]);
+        warcraft_on_seat_ones_turn(&mut g);
+        // Seat 0 chooses; not attacking with the Juggernaut isn't legal (CR 508.1d).
+        attacks_on(&mut g, 4, 0);
+        assert_eq!(g.active, 1);
+        same(g.legal_actions(), attack_list(&v[..3], false));
+        act(&mut g, Action::Attack(v[0]));
+        if n == 4 {
+            // Which player it attacks is up to seat 1 (CR 508.1b).
+            assert_eq!(g.pending, Pending::DeclareAttackers(1));
+            same(
+                g.legal_actions(),
+                [0, 2, 3].map(|q| Action::AttackPlayer(v[0], q)).to_vec(),
+            );
+            act(&mut g, Action::AttackPlayer(v[0], 0));
+        }
+        assert_eq!(g.pending, Pending::DeclareAttackers(0));
+        same(g.legal_actions(), attack_list(&v[1..3], false));
+        act(&mut g, Action::Attack(v[1]));
+        if n == 4 {
+            act(&mut g, Action::AttackPlayer(v[1], 3));
+        }
+        // The Dragon stays home.
+        same(g.legal_actions(), attack_list(&v[2..3], true));
+        act(&mut g, Action::FinishAttacks);
+        assert_eq!(g.combat.as_ref().unwrap().attackers, [v[0], v[1]]);
+        assert!(g.obj(v[0]).tapped && !g.obj(v[2]).tapped);
+        // Seat 0 declares every defending player's blocks.
+        let mut sides = Vec::new();
+        for _ in 0..n / 2 {
+            advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+            assert_eq!(g.pending, Pending::DeclareBlockers(0));
+            let side = g.block_side(0);
+            sides.push(side);
+            if side == 3 {
+                let (blocker, attacker) = (v[4], v[1]);
+                act(&mut g, Action::Block { blocker, attacker });
+            }
+            act(&mut g, Action::FinishBlocks);
+        }
+        sides.sort_unstable();
+        assert_eq!(sides, if n == 2 { vec![0] } else { vec![0, 3] });
+        // This turn only.
+        turn_of(&mut g, 4 + n as u32, 1);
+        if n == 4 {
+            assert_eq!(g.obj(v[4]).zone, Zone::Graveyard);
+        }
+        attacks_on(&mut g, 4 + n as u32, 1);
+        assert_eq!(g.active, 1);
+    }
+}
+
+#[test]
+fn master_warcraft_on_your_own_turn() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, BEAR), (0, DRAGON), (1, BEAR), (1, "Savannah Lions")]);
+        cast_new(&mut g, 0, "Master Warcraft", first);
+        // Your attackers as usual, then the other player's blocks.
+        let l = attacks_on(&mut g, 3, 0);
+        assert!(can(&l, v[0]) && can(&l, v[1]) && l.contains(&Action::FinishAttacks));
+        act(&mut g, hits(n, v[0]));
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        assert_eq!((g.pending, g.block_side(0)), (Pending::DeclareBlockers(0), 1));
+        let (blocker, attacker) = (v[3], v[0]);
+        act(&mut g, Action::Block { blocker, attacker });
+        act(&mut g, Action::FinishBlocks);
+        on_until(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.obj(v[3]).zone, Zone::Graveyard);
+        assert_eq!(g.obj(v[2]).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn master_warcraft_doesnt_make_anybody_pay_to_attack() {
+    for n in [2, 4] {
+        // In the four-player game every opponent of seat 1 has a Ghostly Prison.
+        let mut board = vec![(1, BEAR), (1, "Juggernaut")];
+        board.extend((0..n).filter(|&q| q != 1).map(|q| (q, "Ghostly Prison")));
+        let (mut g, v) = table(n, &board);
+        warcraft_on_seat_ones_turn(&mut g);
+        attacks_on(&mut g, 4, 0);
+        same(g.legal_actions(), attack_list(&v[..2], true));
+        act(&mut g, Action::Attack(v[0]));
+        assert_eq!(g.pending, Pending::DeclareAttackers(1));
+        assert!(g.legal_actions().contains(&Action::No));
+        assert_eq!(g.legal_actions().len(), n);
+        act(&mut g, Action::No);
+        // Not paid for: it isn't offered again.
+        assert_eq!(g.pending, Pending::DeclareAttackers(0));
+        same(g.legal_actions(), attack_list(&v[1..2], true));
+        act(&mut g, Action::Attack(v[1]));
+        let at = if n == 2 {
+            Action::Attack(v[1])
+        } else {
+            Action::AttackPlayer(v[1], 0)
+        };
+        act(&mut g, at);
+        act(&mut g, Action::FinishAttacks);
+        assert_eq!(g.combat.as_ref().unwrap().attackers, [v[1]]);
+        assert_eq!(
+            g.permanents(1)
+                .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+                .count(),
+            2
+        );
+    }
+}
+
+#[test]
+fn master_warcraft_only_before_attackers_and_the_newest_one() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(1, BEAR), (0, BEAR)]);
+        let c = hand(&mut g, 0, "Master Warcraft");
+        assert!(g.legal_actions().contains(&Action::Cast(c)));
+        attacks_on(&mut g, 3, 0);
+        act(&mut g, hits(n, v[1]));
+        act(&mut g, Action::FinishAttacks);
+        while g.step != Step::Main2 {
+            if g.pending == Pending::Priority(0) {
+                assert!(!g.legal_actions().contains(&Action::Cast(c)), "{:?}", g.step);
+            }
+            let a = if matches!(g.pending, Pending::DeclareBlockers(_)) {
+                Action::FinishBlocks
+            } else {
+                Action::PassPriority
+            };
+            act(&mut g, a);
+        }
+        assert!(!g.legal_actions().contains(&Action::Cast(c)));
+        // Seat 1 answers seat 0's with one of their own: the newest counts.
+        turn_of(&mut g, 4, 1);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        cast_with(&mut g, c, first);
+        cast_new(&mut g, 1, "Master Warcraft", first);
+        attacks_on(&mut g, 4, 1);
+        act(
+            &mut g,
+            if n == 2 {
+                Action::Attack(v[0])
+            } else {
+                Action::AttackPlayer(v[0], 0)
+            },
+        );
+        act(&mut g, Action::FinishAttacks);
+        // Seat 0's Bear is tapped from its own attack, so seat 0 gets another blocker.
+        let lions = put(&mut g, 0, "Savannah Lions");
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        assert_eq!((g.pending, g.block_side(1)), (Pending::DeclareBlockers(1), 0));
+        let (blocker, attacker) = (lions, v[0]);
+        act(&mut g, Action::Block { blocker, attacker });
+    }
+}
+
+#[test]
+fn master_warcrafts_player_leaves_while_choosing() {
+    let (mut g, v) = table(4, &[(1, BEAR), (1, DRAGON)]);
+    warcraft_on_seat_ones_turn(&mut g);
+    attacks_on(&mut g, 4, 0);
+    act(&mut g, Action::Attack(v[0]));
+    act(&mut g, Action::AttackPlayer(v[0], 2));
+    g.concede(0);
+    // The active player goes on with what's declared.
+    assert_eq!(g.pending, Pending::DeclareAttackers(1));
+    assert!(can(&g.legal_actions(), v[1]) && g.legal_actions().contains(&Action::FinishAttacks));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!(g.combat.as_ref().unwrap().attackers, [v[0]]);
+}
