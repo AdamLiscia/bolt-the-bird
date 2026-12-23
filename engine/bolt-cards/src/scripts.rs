@@ -1922,6 +1922,18 @@ pub const GROWN_TOKENS: &[&str] = &[
     "cat_warrior_2_2_green_forestwalk", // Jedit Ojanen of Efrava: "a 2/2 green Cat Warrior creature token with forestwalk"
     "wizard_1_1_blue_counters", // Mage's Attendant: the 1/1 blue Wizard that counters a noncreature spell unless {1} is paid
     "goblin_rogue_1_1_black",   // Marsh Flitter: "1/1 black Goblin Rogue creature tokens"
+    // Cards push 3, lane T3.
+    "tyranid_gargoyle_1_1_blue_flying", // Tyranid Harridan: "a 1/1 blue Tyranid Gargoyle creature token with flying"
+    "sand_warrior_1_1_red_green_white", // Sand Scout: "a 1/1 red, green, and white Sand Warrior creature token"
+    "pirate_2_2_black_menace", // Fathom Fleet Captain: "a 2/2 black Pirate creature token with menace"
+    "stoneforged_blade", // Nahiri, the Lithomancer: the indestructible Equipment, +5/+5 and double strike, equip {0}
+    "eldrazi_angel_4_4_flying_vigilance", // Angelic Aberration: "4/4 colorless Eldrazi Angel creature tokens with flying and vigilance"
+    "royal_role",                         // Gylwain: the Royal Role, +1/+1 and ward {1}
+    "beast_5_5_green",                    // One Dozen Eyes: "a 5/5 green Beast creature token"
+    "robot_2_2_artifact", // Melded Moxite, Wedgelight Rammer, Biomechan Engineer: "a 2/2 colorless Robot artifact creature token"
+    "human_citizen_1_1_green_white", // Friendly Neighborhood, Spider-Girl: "1/1 green and white Human Citizen creature tokens"
+    "moogle_1_2_white_lifelink",     // Moogles' Valor: "a 1/2 white Moogle creature token with lifelink"
+    "merfolk_1_1_white_blue",        // Merrow Skyswimmer: "a 1/1 white and blue Merfolk creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3422,6 +3434,117 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [false, false, true, false, false],
+        )),
+        // Tyranid Harridan: "a 1/1 blue Tyranid Gargoyle creature token with flying".
+        "tyranid_gargoyle_1_1_blue_flying" => Some(token(
+            "Tyranid Gargoyle",
+            "Tyranid Gargoyle",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Sand Scout: "a 1/1 red, green, and white Sand Warrior creature token".
+        "sand_warrior_1_1_red_green_white" => Some(token(
+            "Sand Warrior",
+            "Sand Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, true, true],
+        )),
+        // Fathom Fleet Captain: "a 2/2 black Pirate creature token with menace".
+        "pirate_2_2_black_menace" => Some(token(
+            "Pirate",
+            "Pirate",
+            2,
+            2,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // Nahiri, the Lithomancer: the indestructible Equipment, +5/+5 and double strike, equip {0}.
+        "stoneforged_blade" => {
+            let mut d = artifact_token("Stoneforged Blade");
+            d.subtypes = vec!["Equipment".to_string()];
+            d.keywords = Keywords::INDESTRUCTIBLE;
+            attached(&mut d, false, 5, 5, Keywords::DOUBLE_STRIKE);
+            equip(&mut d, "{0}");
+            Some(d)
+        }
+        // Angelic Aberration: "4/4 colorless Eldrazi Angel creature tokens with flying and vigilance".
+        "eldrazi_angel_4_4_flying_vigilance" => Some(token(
+            "Eldrazi Angel",
+            "Eldrazi Angel",
+            4,
+            4,
+            Keywords::FLYING.with(Keywords::VIGILANCE),
+            [false, false, false, false, false],
+        )),
+        // Gylwain: the Royal Role, +1/+1 and ward {1}.
+        "royal_role" => {
+            let mut d = CardDef {
+                name: "Royal Role".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string(), "Role".to_string()],
+                token: true,
+                aura: true,
+                enchanted_ward: ManaCost::parse("{1}"),
+                ..CardDef::default()
+            };
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            Some(d)
+        }
+        // One Dozen Eyes: "a 5/5 green Beast creature token".
+        "beast_5_5_green" => Some(token(
+            "Beast",
+            "Beast",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Melded Moxite, Wedgelight Rammer, Biomechan Engineer: "a 2/2 colorless Robot artifact creature token".
+        "robot_2_2_artifact" => {
+            let mut t = token(
+                "Robot",
+                "Robot",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Friendly Neighborhood, Spider-Girl: "1/1 green and white Human Citizen creature tokens".
+        "human_citizen_1_1_green_white" => Some(token(
+            "Human Citizen",
+            "Human Citizen",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, true],
+        )),
+        // Moogles' Valor: "a 1/2 white Moogle creature token with lifelink".
+        "moogle_1_2_white_lifelink" => Some(token(
+            "Moogle",
+            "Moogle",
+            1,
+            2,
+            Keywords::LIFELINK,
+            [true, false, false, false, false],
+        )),
+        // Merrow Skyswimmer: "a 1/1 white and blue Merfolk creature token".
+        "merfolk_1_1_white_blue" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::NONE,
+            [true, true, false, false, false],
         )),
         _ => None,
     }

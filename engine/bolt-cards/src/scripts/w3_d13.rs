@@ -199,6 +199,31 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![spawn]);
             },
         ),
+        // Harridan is a Tyranid itself, so its own hits are the subtype trigger's too.
+        "Tyranid Harridan" => s(
+            &[
+                "Flying, ward {4}",
+                "Shrieking Gargoyles — Whenever this creature or another Tyranid you control deals combat damage to a player, create a 1/1 blue Tyranid Gargoyle creature token with flying.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{4}");
+                let gargoyle = Effect::CreateToken { who: Who::You, def: t.grown("tyranid_gargoyle_1_1_blue_flying"), n: 1 };
+                on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Tyranid"), vec![], vec![gargoyle]);
+            },
+        ),
+        "Sand Scout" => s(
+            &[
+                "When this creature enters, if an opponent controls more lands than you, search your library for a Desert card, put it onto the battlefield tapped, then shuffle.",
+                "Whenever one or more land cards are put into your graveyard from anywhere, create a 1/1 red, green, and white Sand Warrior creature token. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                let desert = search(SearchFor::AnySubtype(&["Desert"]), SearchTo::Battlefield { tapped: true });
+                conditional(d, When::Enters, Condition::OpponentControlsMoreLands, vec![], vec![desert]);
+                let warrior = Effect::CreateToken { who: Who::You, def: t.grown("sand_warrior_1_1_red_green_white"), n: 1 };
+                on(d, When::LandCardsToYourGraveyard, vec![], vec![Effect::OnlyOnceEachTurn, warrior]);
+            },
+        ),
         _ => None,
     }
 }
@@ -224,4 +249,6 @@ pub const W3_D13_SCRIPTED: &[&str] = &[
     "Everything Pizza",
     "Raffine's Guidance",
     "Tervigon",
+    "Tyranid Harridan",
+    "Sand Scout",
 ];

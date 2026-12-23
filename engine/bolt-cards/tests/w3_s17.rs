@@ -241,7 +241,6 @@ fn every_lane_w3_s17_card_is_supported() {
     // Explosive Prodigy: [needs:count] needs vivid damage — damage by the colors among your permanents
     // Thoughtweft Charge: [needs:other] "if a creature entered under your control this turn" condition
     // Auntie's Sentence: [needs:choice] choose a nonland permanent card from a revealed hand — no such choice
-    // Merrow Skyswimmer: [needs:token=1/1 WU Merfolk] a 1/1 white and blue Merfolk creature token, no abilities
     // The Legend of Kuruk // Avatar Kuruk: [needs:cost][needs:token=1/1 colorless Spirit with "This token can't block or be blocked by non-Spirit creatures."] exhaust with a waterbend {20} cost
     // The Legend of Kyoshi // Avatar Kyoshi: [needs:count] earthbend X by cards in hand; the land also becomes an Island
     // Avatar Destiny: [needs:count] mill by the enchanted creature's last power, then put a milled creature card onto the battlefield
@@ -259,7 +258,6 @@ fn every_lane_w3_s17_card_is_supported() {
     // Bumi Bash: [needs:count] damage equal to the lands you control to a target creature
     // Rough Rhino Cavalry: [needs:other] needs firebending — mana that lasts until end of combat
     // Gwen Stacy // Ghost-Spider: [needs:zone-cast] play the exiled card for as long as you control the source; also a two-counter cost on the back
-    // Friendly Neighborhood: [needs:token=1/1 GW Human Citizen] a 1/1 green and white Human Citizen creature token, no abilities
     // Lady Octopus, Inspired Inventor: [needs:zone-cast] cast an artifact from hand free by its counters; also a first-or-second-draw trigger
     // Villainous Wrath: [needs:count] target opponent loses life equal to the creatures they control
     // Radioactive Spider: [needs:other] search for a card that's both a Spider and a Hero
@@ -269,6 +267,9 @@ fn every_lane_w3_s17_card_is_supported() {
     // Sandman's Quicksand: [needs:branch] another effect if the mayhem cost was paid
     // Shocker, Unshakable: [needs:other] 2 damage to a target creature's controller without destroying it
     // Terrific Team-Up: [needs:cost] {2} less if you control a permanent with mana value 4 or greater
+    // Friendly Neighborhood: [needs:other] an ability granted to an enchanted land ignores "Activate only as a sorcery" (human_citizen_1_1_green_white exists)
+    // Air Nomad Legacy: [needs:choice] its +1/+1 ignores flying granted by other static abilities
+    // Mudbutton Cursetosser: [needs:choice] the engine picks which Goblin is beheld instead of the player
     for name in bolt_cards::scripts::W3_S17_SCRIPTED {
         supported(name);
     }
@@ -725,50 +726,6 @@ fn tanufel_draws_for_big_spells() {
 }
 
 #[test]
-fn mudbutton_cursetosser_beholds_or_pays_and_curses() {
-    // One Swamp: only by beholding a Goblin.
-    let mut g = game_with(2, 0);
-    put(&mut g, 0, "Swamp");
-    let c = hand(&mut g, 0, "Mudbutton Cursetosser");
-    assert!(!can(&g, Action::Cast(c)) && !can(&g, Action::CastKicked(c)));
-    hand(&mut g, 0, "Gristle Glutton");
-    assert!(!can(&g, Action::Cast(c)), "{{2}} more without beholding");
-    act(&mut g, Action::CastKicked(c));
-    settle(&mut g);
-    assert_eq!(zone(&g, c), Zone::Battlefield);
-    // Or pay {2}.
-    let mut g = game2();
-    let n = untapped_lands(&g, 0);
-    let c = hand(&mut g, 0, "Mudbutton Cursetosser");
-    act(&mut g, Action::Cast(c));
-    settle(&mut g);
-    assert_eq!(untapped_lands(&g, 0), n - 3);
-    let small = put(&mut g, 1, "Grizzly Bears");
-    let big = put(&mut g, 1, "Angler Turtle");
-    let mine = put(&mut g, 0, "Birds of Paradise");
-    let mut offered = vec![];
-    murder(&mut g, c, |g| {
-        offered.extend(object_targets(g));
-        at(small)
-    });
-    assert_eq!(offered, vec![small]);
-    assert_eq!(zone(&g, small), Zone::Graveyard);
-    assert!(zone(&g, big) == Zone::Battlefield && zone(&g, mine) == Zone::Battlefield);
-}
-
-#[test]
-fn mudbutton_cursetosser_cant_block() {
-    let mut g = game2();
-    let a = put(&mut g, 0, "Grizzly Bears");
-    let m = put(&mut g, 1, "Mudbutton Cursetosser");
-    let b = put(&mut g, 1, "Grizzly Bears");
-    attack(&mut g, &[a]);
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
-    let block = |blocker| Action::Block { blocker, attacker: a };
-    assert!(can(&g, block(b)) && !can(&g, block(m)));
-}
-
-#[test]
 fn four_players_sting_slinger_blights_and_burns_each_opponent() {
     let mut g = game_n(4);
     let s = put(&mut g, 0, "Sting-Slinger");
@@ -1115,20 +1072,6 @@ fn allies_at_last_adds_up_and_costs_less_per_ally() {
 }
 
 #[test]
-fn air_nomad_legacy_lifts_your_fliers() {
-    let mut g = game2();
-    let mine = put(&mut g, 0, "Buzz Bots");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Buzz Bots");
-    let c = hand(&mut g, 0, "Air Nomad Legacy");
-    act(&mut g, Action::Cast(c));
-    settle(&mut g);
-    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
-    assert_eq!(pt(&g, mine), (2, 2));
-    assert_eq!((pt(&g, bear), pt(&g, theirs)), ((2, 2), (1, 1)));
-}
-
-#[test]
 fn tolls_of_war_pays_once_each_of_your_turns() {
     let mut g = game2();
     let c = hand(&mut g, 0, "Tolls of War");
@@ -1282,4 +1225,25 @@ fn four_players_web_shooters_reach_any_opponent() {
     });
     let tapped: Vec<bool> = b.iter().map(|&x| g.obj(x).tapped).collect();
     assert_eq!(tapped, vec![false, false, true]);
+}
+
+#[test]
+fn merrow_skyswimmer_convokes_and_brings_a_merfolk() {
+    // Four lands: the fifth mana is a creature's.
+    let mut g = game_with(2, 0);
+    for land in ["Plains", "Plains", "Swamp", "Island"] {
+        put(&mut g, 0, land);
+    }
+    let c = hand(&mut g, 0, "Merrow Skyswimmer");
+    assert!(!can(&g, Action::Cast(c)));
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert!(g.obj(bear).tapped && zone(&g, c) == Zone::Battlefield);
+    let k = g.keywords(c);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::VIGILANCE));
+    let m = tokens(&g, 0, "Merfolk");
+    assert_eq!(m.len(), 1);
+    assert_eq!(pt(&g, m[0]), (1, 1));
+    assert_eq!(g.def_of(m[0]).colors, [true, true, false, false, false]);
 }

@@ -186,21 +186,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Tanufel Rimespeaker" => s(&["Whenever you cast a spell with mana value 4 or greater, draw a card."], |d, _| {
             on(d, When::LpPbYouCastMvAtLeast(4), vec![], vec![draw(1)]);
         }),
-        // Behold as Caustic Exhale: the player chooses to behold or pay, not which Goblin is shown.
-        "Mudbutton Cursetosser" => s(
-            &[
-                "As an additional cost to cast this spell, behold a Goblin or pay {2}.",
-                "This creature can't block.",
-                "When this creature dies, destroy target creature an opponent controls with power 2 or less.",
-            ],
-            |d, _| {
-                d.behold = Behold::OrPay(ManaCost::parse("{2}").expect("cost"));
-                d.mana_ext.behold_subtype = Some("Goblin");
-                d.cant_block = true;
-                let small = Filter { creature_max_power: Some(2), ..OPP_CREATURE };
-                on(d, When::Dies, vec![small], vec![Effect::Destroy(0)]);
-            },
-        ),
         "Sting-Slinger" => s(&["{1}{R}, {T}, Blight 1: This creature deals 2 damage to each opponent."], |d, _| {
             let n = activated(d, "{1}{R}", true, vec![], vec![damage(2, Recipient::EachOpponent)]);
             d.activated[n].blight = 1;
@@ -320,13 +305,6 @@ pub fn script(name: &str) -> Option<Script> {
             a.min_targets = Some(1);
             d.spell = Some(a);
         }),
-        "Air Nomad Legacy" => s(&["When this enchantment enters, create a Clue token.", "Creatures you control with flying get +1/+1."], |d, t| {
-            on(d, When::Enters, vec![], vec![token(t.clue, 1)]);
-            static_on(d, Scope::OtherYourFliers, false, Keywords::NONE);
-            let st = d.statics.last_mut().expect("just added");
-            st.power = 1;
-            st.toughness = 1;
-        }),
         "Tolls of War" => s(
             &[
                 "When this enchantment enters, create a Clue token.",
@@ -374,6 +352,10 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        "Merrow Skyswimmer" => s(&["Convoke", "When this creature enters, create a 1/1 white and blue Merfolk creature token."], |d, t| {
+            d.mana_ext.convoke = true;
+            on(d, When::Enters, vec![], vec![token(t.grown("merfolk_1_1_white_blue"), 1)]);
+        }),
         _ => None,
     }
 }
@@ -401,7 +383,6 @@ pub const W3_S17_SCRIPTED: &[&str] = &[
     "Dimension X",
     "Flock Impostor",
     "Tanufel Rimespeaker",
-    "Mudbutton Cursetosser",
     "Sting-Slinger",
     "Noggle Robber",
     "Goldmeadow Nomad",
@@ -416,7 +397,6 @@ pub const W3_S17_SCRIPTED: &[&str] = &[
     "The Cave of Two Lovers",
     "Jet's Brainwashing",
     "Allies at Last",
-    "Air Nomad Legacy",
     "Tolls of War",
     "Airbending Lesson",
     "Rabaroo Troop",
@@ -425,4 +405,5 @@ pub const W3_S17_SCRIPTED: &[&str] = &[
     "Airship Engine Room",
     "Serpent's Pass",
     "Web-Shooters",
+    "Merrow Skyswimmer",
 ];

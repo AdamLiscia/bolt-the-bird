@@ -285,7 +285,6 @@ fn every_lane_w3_d14_card_is_supported() {
     // Shelob, Dread Weaver: needs cards exiled with the source as a cost and a target — also exiling an opponent's dying nontoken creature with it
     // Vitality Hunter: needs "up to X targets" in a trigger — X is the monstrous trigger's amount, as Death Kiss
     // Cutthroat Negotiator: needs parley with Treasures — the only parley effect is Selvala's
-    // One Dozen Eyes: [needs:token=5/5 green Beast] the Insect exists (insect_1_1_green)
     // Baron Strucker, HYDRA Overlord: needs a chosen creature connives — only the source connives, or a target connives X by attackers or deaths
     // Ecstatic Beauty: needs time counters on exiled suspend cards — four on each of the three that has suspend
     // Survivor's Med Kit: needs unchosen modes on an activated ability — also losing all rad counters
@@ -790,4 +789,24 @@ fn royal_talon_fighter_jet_for_zero_brings_nobody() {
     settle(&mut g);
     assert_eq!(g.obj(jet).zone, Zone::Battlefield, "a Vehicle, not a creature");
     assert!(tokens(&g, 0, "Soldier").is_empty());
+}
+
+#[test]
+fn one_dozen_eyes_makes_a_beast_or_insects_or_both_entwined() {
+    // (mode, Beasts, Insects, lands tapped)
+    for (mode, beasts, insects, mana) in [(0, 1, 0, 6), (1, 0, 5, 6), (2, 1, 5, 9)] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, "One Dozen Eyes");
+        act(&mut g, Action::CastModal(c, mode));
+        settle(&mut g);
+        let (b, i) = (tokens(&g, 0, "Beast"), tokens(&g, 0, "Insect"));
+        assert_eq!((b.len(), i.len()), (beasts, insects));
+        assert!(b.iter().all(|&x| pt(&g, x) == (5, 5)));
+        assert!(i.iter().all(|&x| pt(&g, x) == (1, 1)));
+        for &x in b.iter().chain(&i) {
+            assert_eq!(g.def_of(x).colors, [false, false, false, false, true]);
+        }
+        let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+        assert_eq!(tapped, mana);
+    }
 }

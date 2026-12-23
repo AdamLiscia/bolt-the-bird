@@ -552,6 +552,18 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        "Wedgelight Rammer" => s(
+            &[
+                "When this Spacecraft enters, create a 2/2 colorless Robot artifact creature token.",
+                "Station",
+                "9+ | Flying, first strike",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.grown("robot_2_2_artifact"))]);
+                station(d, 9);
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+            },
+        ),
         _ => None,
     }
 }
@@ -613,4 +625,5 @@ pub const W3_S16_SCRIPTED: &[&str] = &[
     "Untamed Hunger",
     "Skyraker Giant",
     "Pirate's Cutlass",
+    "Wedgelight Rammer",
 ];

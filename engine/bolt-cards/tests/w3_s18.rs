@@ -206,9 +206,9 @@ fn every_lane_w3_s18_card_is_supported() {
     // Pumpkin Bombardment: [needs:cost] additional cost: discard a card or pay {2}
     // Quantum Riddler: [needs:other] draw replacement: with one or fewer cards in hand, draw that many plus one
     // The Endstone: [needs:count] your life total becomes half your starting life total, rounded up
-    // Pinnacle Starcage: [needs:other][needs:token=2/2 colorless Robot artifact creature] exile all artifacts and creatures with mana value 2 or less until this leaves, then put those cards into graveyards
+    // Pinnacle Starcage: [needs:other] exile all artifacts and creatures with mana value 2 or less until this leaves, then put those cards into graveyards (robot_2_2_artifact exists)
     // Zero Point Ballad: [needs:branch] destroy all creatures with toughness X or less; if X is 6 or more, return a creature card put into a graveyard this way
-    // Weapons Manufacturing: [needs:token=colorless artifact named Munitions, "When this token leaves the battlefield, it deals 2 damage to any target."] everything else exists
+    // Weapons Manufacturing: [needs:token=colorless artifact named Munitions, "When this token leaves the battlefield, it deals 2 damage to any target."] the leaves trigger goes to the token's owner instead of its last controller (When::LeavesBattlefield)
     // Mutinous Massacre: [needs:branch] choose odd or even, destroy each creature with mana value of that quality, then gain control of all creatures until end of turn
     // Rayblade Trooper: [needs:token=1/1 white Human Soldier][needs:counters] trigger: a nontoken creature you control with a +1/+1 counter on it dies
     // Mouth of the Storm: [needs:multiplayer] creatures your opponents control get -3/-0 until your next turn (only one target creature can)
@@ -220,7 +220,6 @@ fn every_lane_w3_s18_card_is_supported() {
     // Selfcraft Mechan: [needs:branch] you may sacrifice an artifact; when you do
     // Embrace Oblivion: [needs:other] filter: target creature or Spacecraft
     // Temporal Intervention: [needs:cost] void: {2} less if a nonland permanent left the battlefield or a spell was warped this turn
-    // Melded Moxite: [needs:token=2/2 colorless Robot artifact creature, tapped] everything else exists
     // Kefka, Court Mage // Kefka, Ruler of Ruin: [needs:count] draw a card for each card type among the cards discarded this way
     // Memories Returning: [needs:choice] you and a chosen opponent alternately take cards from your revealed top five
     // Ninja's Blades: [needs:count] the damaged player loses life equal to the discarded card's mana value, in the same granted ability
@@ -1523,4 +1522,33 @@ fn viashino_pyromancer_burns_a_player_or_planeswalker_at_four_seats() {
     let v = hand(&mut g, 0, "Viashino Pyromancer");
     cast_with(&mut g, v, pick(t(jace)));
     assert_eq!(g.obj(jace).loyalty, 1);
+}
+
+#[test]
+fn melded_moxite_may_rummage_then_becomes_a_tapped_robot() {
+    for discards in [true, false] {
+        let mut g = game2();
+        let x = hand(&mut g, 0, "Island");
+        let m = hand(&mut g, 0, "Melded Moxite");
+        let before = hand_len(&g, 0);
+        cast_with(&mut g, m, |g| {
+            assert!(can(g, Action::Discard(x)) && can(g, Action::No), "may");
+            if discards {
+                Action::Discard(x)
+            } else {
+                Action::No
+            }
+        });
+        // The Moxite left; then discard one and draw two, or nothing.
+        let after = before - 1 + usize::from(discards);
+        assert_eq!(hand_len(&g, 0), after);
+        assert_eq!(g.obj(x).zone == Zone::Graveyard, discards);
+        act(&mut g, Action::Activate(m, 0));
+        assert_eq!(g.obj(m).zone, Zone::Graveyard, "a cost");
+        settle(&mut g);
+        let r = tokens(&g, 0, "Robot");
+        assert_eq!(r.len(), 1);
+        assert!(g.obj(r[0]).tapped && g.types_of(r[0]).artifact);
+        assert_eq!(pt(&g, r[0]), (2, 2));
+    }
 }

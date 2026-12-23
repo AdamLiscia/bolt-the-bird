@@ -206,15 +206,14 @@ fn every_lane_w3_s16_card_is_supported() {
     // The Dominion Bracelet: [needs:other][needs:cost] control target opponent during their next turn, for {X} less by the equipped creature's power
     // Xu-Ifit, Osteoharmonist: [needs:other] reanimate as a Skeleton in addition to its other types with no abilities
     // Warmaker Gunship: [needs:count] damage to a target equal to the number of artifacts you control
-    // Infinite Guideline Station: [needs:token=2/2 colorless Robot artifact creature][needs:count] for each multicolored permanent you control
-    // Secluded Starforge: [needs:token=2/2 colorless Robot artifact creature][needs:cost] tap X untapped artifacts you control
+    // Infinite Guideline Station: [needs:count] for each multicolored permanent you control (robot_2_2_artifact exists)
+    // Secluded Starforge: [needs:cost] tap X untapped artifacts you control (robot_2_2_artifact exists)
     // Pulsar Squadron Ace: [needs:branch] a counter if no card was taken, with the rest on the bottom at random — LookRest::GraveyardElseCounter only bins the rest
-    // Wedgelight Rammer: [needs:token=2/2 colorless Robot artifact creature] the token
     // Monoist Circuit-Feeder: [needs:count] target gets +X/+0 and another -0/-X, X the number of artifacts you control
     // Cut Propulsion: [needs:other][needs:branch] a creature deals damage equal to its power to itself, twice that with flying
     // Hemosymbic Mite: [needs:other] last-known power once the source has left — PumpBySourcePower reads its printed power then
     // Tapestry Warden: [needs:other] creatures with toughness greater than power assign combat damage, and station, by toughness
-    // Station Monitor: [needs:token=1/1 colorless Drone artifact creature, flying, "This token can block only creatures with flying."] the token
+    // Station Monitor: [needs:token=1/1 colorless Drone artifact creature, flying, "This token can block only creatures with flying."] no such blocking restriction in the engine
     // Brightspear Zealot: [needs:other] a static condition — as long as you've cast two or more spells this turn
     // Divert Disaster: [needs:branch] a Lander for you if they pay the {2}
     // Nanoform Sentinel: [needs:other] a becomes-tapped trigger that triggers only once each turn
@@ -1526,4 +1525,23 @@ fn pirates_cutlass_attaches_to_a_pirate() {
     let c2 = enter(&mut g, "Pirate's Cutlass", first);
     assert_eq!(attached_to(&g, c2), Some(spy));
     assert_eq!(stats(&g, spy), (4, 3));
+}
+
+#[test]
+fn wedgelight_rammer_brings_a_robot_and_flies_at_nine() {
+    let mut g = game2();
+    let s = enter(&mut g, "Wedgelight Rammer", first);
+    let robots = tokens(&g, 0, "Robot");
+    assert_eq!(robots.len(), 1);
+    assert_eq!(stats(&g, robots[0]), (2, 2));
+    assert!(g.types_of(robots[0]).artifact && g.types_of(robots[0]).creature);
+    let big = put(&mut g, 0, "Colossal Dreadmaw");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    station_with(&mut g, s, &[big, robots[0]]);
+    assert!(!g.types_of(s).creature, "eight counters");
+    station_with(&mut g, s, &[bear]);
+    let k = g.keywords(s);
+    assert!(g.types_of(s).creature && g.types_of(s).artifact);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::FIRST_STRIKE));
+    assert_eq!(stats(&g, s), (3, 4));
 }
