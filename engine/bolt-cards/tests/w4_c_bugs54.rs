@@ -794,3 +794,82 @@ fn taigams_copy_has_ward_to_pay() {
         }
     }
 }
+
+// ---- 3. Kira, Great Glass-Spinner ----
+
+/// Kira counters the copy that targeted her creature, not the original or the copy above it.
+#[test]
+fn kira_counters_the_copy_it_triggered_on() {
+    for n in [2, 4] {
+        for elves_first in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, q, "Kira, Great Glass-Spinner");
+            let elves = put(&mut g, q, "Llanowar Elves");
+            let angel = put(&mut g, 0, "Serra Angel");
+            let at = if elves_first {
+                [elves, angel]
+            } else {
+                [angel, elves]
+            };
+            storm_at(&mut g, &at);
+            settle(&mut g);
+            assert_eq!(zone(&g, elves), Zone::Battlefield, "{n} seats, {elves_first}");
+            assert_eq!((g.obj(angel).damage, life(&g)[q]), (1, 40 - 6 - 1));
+        }
+    }
+}
+
+/// "For the first time each turn": the first copy is countered, the second isn't.
+#[test]
+fn kira_counters_only_the_first_of_two() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, q, "Kira, Great Glass-Spinner");
+        let angel = put(&mut g, q, "Serra Angel");
+        storm_at(&mut g, &[angel, angel]);
+        settle(&mut g);
+        assert_eq!((g.obj(angel).damage, life(&g)[q]), (1, 40 - 6 - 1), "{n} seats");
+    }
+}
+
+/// The copy was countered in response: there's nothing left for Kira's trigger.
+#[test]
+fn kira_leaves_the_others_alone_when_its_copy_is_gone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, q, "Kira, Great Glass-Spinner");
+        let elves = put(&mut g, q, "Llanowar Elves");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let shot = storm_at(&mut g, &[angel, elves]);
+        cast_at_one(&mut g, q, "Counterspell", shot, true); // the topmost copy, the one at the Elves
+        settle(&mut g);
+        assert_eq!(zone(&g, elves), Zone::Battlefield);
+        assert_eq!((g.obj(angel).damage, life(&g)[q]), (1, 40 - 6 - 1), "{n} seats");
+    }
+}
+
+/// A spell alone, and one turned on her creature.
+#[test]
+fn kira_and_a_spell_without_copies() {
+    for n in [2, 4] {
+        for bend in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, q, "Kira, Great Glass-Spinner");
+            let angel = put(&mut g, q, "Serra Angel");
+            let bolt = bolt_at(&mut g, if bend { seat(q) } else { aim(angel) });
+            if bend {
+                respond(&mut g, 0, "Bolt Bend", bolt);
+            }
+            run(&mut g, prefer(vec![aim(angel)]));
+            assert_eq!((g.obj(angel).damage, life(&g)[q]), (0, 40), "{n} seats");
+            assert_eq!(zone(&g, bolt), Zone::Graveyard);
+            // The second time this turn is let through.
+            cast(&mut g, "Lightning Bolt", vec![aim(angel)]);
+            assert_eq!(g.obj(angel).damage, 3);
+        }
+    }
+}
