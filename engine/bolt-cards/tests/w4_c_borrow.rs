@@ -532,6 +532,67 @@ fn mairsil_uses_each_caged_ability_once_each_turn() {
     }
 }
 
+/// Mairsil, there since before this turn, with `cards` caged as its triggers would have.
+fn mairsil_with(g: &mut Game, cards: &[&str]) -> ObjId {
+    for c in cards {
+        let c = g.add_card(0, cid(c), Zone::Exile);
+        let zcc = g.obj(c).zcc;
+        g.w4cb.counters.push((c, zcc, "cage"));
+    }
+    put(g, 0, "Mairsil, the Pretender")
+}
+
+#[test]
+fn mairsil_uses_a_caged_mana_ability_once_each_turn() {
+    for n in [2, 4] {
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Llanowar Elves"]);
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 1, "{{T}}: Add {{G}}");
+        act(&mut g, Action::Activate(m, k[0]));
+        assert_eq!((pool(&g), g.obj(m).tapped), ((1, 0), true));
+        // Untapped, it still can't: not by itself, nor to pay for a spell.
+        g.objects[m.0 as usize].tapped = false;
+        g.players[0].pool.clear();
+        settle(&mut g);
+        assert!(usable(&g, m).is_empty());
+        let elf = hand(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(elf)));
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(usable(&g, m), k, "a new turn");
+    }
+}
+
+#[test]
+fn a_caged_ability_for_one_of_several_colors_has_one_limit() {
+    for n in [2, 4] {
+        // Gilded Lotus: "{T}: Add three mana of any one color."
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Gilded Lotus", "Llanowar Elves", "Llanowar Elves"]);
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 7, "five colors, and two Elves");
+        act(&mut g, Action::Activate(m, k[1]));
+        assert_eq!(pool(&g), (3, 0));
+        g.objects[m.0 as usize].tapped = false;
+        settle(&mut g);
+        let left = usable(&g, m);
+        assert_eq!(
+            left,
+            k[5..],
+            "the Lotus is used up in every color, the Elves aren't"
+        );
+        act(&mut g, Action::Activate(m, left[0]));
+        g.objects[m.0 as usize].tapped = false;
+        settle(&mut g);
+        assert_eq!(
+            usable(&g, m),
+            left[1..],
+            "each Elves card's ability is another one"
+        );
+    }
+}
+
 #[test]
 fn mairsil_may_exile_nothing() {
     for n in [2, 4] {

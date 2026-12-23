@@ -488,7 +488,7 @@ fn join_mana(a: (ManaSource, u8), b: (ManaSource, u8)) -> Option<(ManaSource, u8
 
 /// The same "{T}: Add ..." as activated abilities, for an object whose own mana ability it can't be
 /// joined with.
-fn mana_as_activated(source: ManaSource, amount: u8) -> Vec<Arc<W4cP2Gives>> {
+pub(super) fn mana_as_activated(source: ManaSource, amount: u8) -> Vec<Arc<W4cP2Gives>> {
     let tap = |e: Effect| {
         W4cP2Gives::activated(Activated {
             tap: true,
