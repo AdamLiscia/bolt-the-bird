@@ -2066,6 +2066,8 @@ pub struct ManaExt {
     pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
     /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
     pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
+    /// Core lane W4 mana (game/w4c_mana.rs).
+    pub w4c_mana: W4cManaExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -5044,4 +5046,23 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// Core lane W4 mana: a card's restricted and additional mana ([`ManaExt::w4c_mana`],
+/// game/w4c_mana.rs).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W4cManaExt {
+    /// The restriction on all of [`CardDef::mana`] (Freya Crescent).
+    pub use_: Option<crate::effect::W4cManaUse>,
+    /// A second ability, "{T}: Add one mana of any color. Spend this mana only to ..." beside an
+    /// unrestricted [`CardDef::mana`] (Turtle Lair). `ManaExt::colored_life_cost` if it costs 1 life.
+    pub any_color_for: Option<crate::effect::W4cManaUse>,
+    /// "Whenever enchanted land is tapped for mana, its controller adds an additional ...": the
+    /// mana and how many (Overgrowth, Dawn's Reflection).
+    pub land_aura: Option<(ManaSource, u8)>,
+    /// "If you tap a permanent for mana, it produces twice as much of that mana instead." (Mana
+    /// Reflection)
+    pub doubles_mana: bool,
+    /// The rider on [`CardDef::paid_mana`] when an automatic payment uses it (Study Hall).
+    pub paid_rider: Option<crate::effect::W4cManaRider>,
 }

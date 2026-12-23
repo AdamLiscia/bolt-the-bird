@@ -1187,6 +1187,7 @@ impl Game {
         targets: Option<Vec<Chosen>>,
     ) -> bool {
         let a = self.activated_of(id, n);
+        self.w4cmana_ability(id, n); // which ability is paid for (game/w4c_mana.rs)
         let bill = |g: &Game| {
             let (cost, exclude, source, life) = g.activation_bill(p, id, a, victim, x, None);
             g.players[p].life >= life && g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
