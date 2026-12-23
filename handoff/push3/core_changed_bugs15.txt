@@ -62,3 +62,5 @@ Surreal Memoir	bugs15 7: a resolving copy does not rebound and no longer exiles 
 Terramorph	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
 Transpose	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
 World at War	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+# 8: a resolving copy no longer exiles the original spell (G13Effect::PairODice, CR 704.5e)
+Pair o' Dice Lost	bugs15 8: a resolving copy no longer exiles the original spell
