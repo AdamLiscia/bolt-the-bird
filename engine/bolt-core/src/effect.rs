@@ -329,6 +329,9 @@ pub struct Filter {
     pub w4c_set3_other_planeswalker: bool,
     /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
     pub w4c_facedown: bool,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -523,6 +526,7 @@ impl Filter {
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_phases_swap: 0,
         w4c_facedown: false,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4236,6 +4240,8 @@ pub enum Effect {
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
     /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

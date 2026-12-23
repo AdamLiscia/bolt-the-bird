@@ -218,6 +218,8 @@ pub mod w4c_atktrig;
 pub mod w4c_facedown;
 // Push 4 core, lane restrict: rules on attacking, blocking, casting and drawing.
 pub mod w4c_restrict;
+// Push 4 core, lane targets: target lists (game/w4c_targets.rs).
+pub mod w4c_targets;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3734,6 +3736,8 @@ pub struct Game {
     pub w4cfd: w4c_facedown::W4cFacedownState,
     /// Push 4 core lane restrict's rules and state: game/w4c_restrict.rs.
     pub w4rs: w4c_restrict::W4cRestrictState,
+    /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
+    pub w4ct: w4c_targets::W4cTargetsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4262,6 +4266,7 @@ impl Game {
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
             w4rs: w4c_restrict::W4cRestrictState::default(),
+            w4ct: w4c_targets::W4cTargetsState::default(),
         }
     }
 
@@ -4488,6 +4493,7 @@ impl Game {
         self.w4cat_note_def(def); // game/w4c_atktrig.rs
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
         self.w4rs_note_def(def); // game/w4c_restrict.rs
+        self.w4ct_note_def(def); // game/w4c_targets.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7800,6 +7806,11 @@ impl Game {
 
     /// The amount a divided ability divides: fixed, or the lands its controller controls.
     fn divide_total(&self, item: &StackItem) -> u8 {
+        if self.w4ct.on {
+            if let Some(n) = self.w4ct_divide(item) {
+                return n; // Fire Covenant's X (game/w4c_targets.rs)
+            }
+        }
         if self.grpc.on
             && self.def_of(item.source).gr_pc.divide_x_doubled_at_six
             && item.kind == StackKind::Spell
@@ -10198,6 +10209,9 @@ impl Game {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
+            if self.w4ct.on {
+                self.w4ct_entered(id); // its X and kicks (game/w4c_targets.rs)
+            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
@@ -11178,6 +11192,9 @@ impl Game {
                 if self.w4ac.on {
                     self.w4ac_target_options(c, &mut options); // strive (game/w4c_addcost.rs)
                 }
+                if self.w4ct.on {
+                    self.w4ct_options(c, &mut options); // target lists (game/w4c_targets.rs)
+                }
                 let mut v: Vec<Action> = options.into_iter().map(Action::Target).collect();
                 if can_stop {
                     v.push(Action::No); // "up to": stop choosing
@@ -11484,6 +11501,9 @@ impl Game {
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
+                if f.w4c.exiled_with_source {
+                    return self.w4ct_exiled_ok(id); // Bronzebeak Foragers (game/w4c_targets.rs)
+                }
                 if o.zone != Zone::Battlefield {
                     return false;
                 }
@@ -11705,6 +11725,7 @@ impl Game {
                 .take(it.targets.len())
                 .filter(|t| !t.triggering)
                 .count();
+            let real = real - self.w4ct_skipped(it); // game/w4c_targets.rs
             if real != 1 {
                 return false;
             }
@@ -11733,6 +11754,7 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4ct_exiled(f)) // game/w4c_targets.rs
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11791,6 +11813,7 @@ impl Game {
             .filter(|&t| self.slot_ok(it, &f, t))
             .filter(|&t| !it.targets.contains(&chosen(t)))
             .filter(|&t| t != Target::Object(it.source))
+            .filter(|&t| self.w4ct_new_target_ok(it, slot, t)) // game/w4c_targets.rs
             .collect()
     }
 
@@ -11911,6 +11934,10 @@ impl Game {
         }
         if self.w4c_dmgtrig2.on && self.w4c_dmgtrig2_not_other(item, f, x) {
             return false; // Pain for All, Self-Destruct: "any other target" (game/w4c_dmgtrig2.rs)
+        }
+        if (f.w4c.exiled_with_source || f.w4c.creature_or_planeswalker_card) && !self.w4ct_card_ok(item, f, x)
+        {
+            return false; // Bronzebeak Foragers, Yawgmoth's Vile Offering (game/w4c_targets.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -12162,6 +12189,9 @@ impl Game {
     }
 
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
+        if self.w4ct.on && !self.w4ct_can_choose(item, ability) {
+            return false; // "another target" (game/w4c_targets.rs)
+        }
         let required = ability.min_targets.unwrap_or(ability.targets.len());
         // A "target" word with N slots (the same filter repeated) needs N different objects (CR
         // 115.3), so casting never leaves a target with no legal choice.
@@ -19703,6 +19733,8 @@ impl Game {
                 }
             }
             (Pending::ChooseTarget(_), Action::Target(target)) => self.choose_target(target),
+            // "Up to one target A ... up to one target B": on to B (game/w4c_targets.rs).
+            (Pending::ChooseTarget(_), Action::No) if self.w4ct.on && self.w4ct_next_word() => {}
             (Pending::ChooseTarget(_), Action::No) => {
                 if !self.lppa_next_target_word() {
                     self.finish_choosing(); // (Filigree Vector: the next word first, game/lp_pa.rs)
@@ -36346,6 +36378,7 @@ impl Game {
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::LaneW4cFacedown(e) => self.w4cfd_effect(item, legal, e),
             Effect::LaneW4cRestrict(e) => self.w4rs_effect(item, legal, e),
+            Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -43801,6 +43834,9 @@ impl Game {
             }
             for id in dies {
                 self.move_to(id, Zone::Graveyard);
+            }
+            if self.w4ct.on {
+                self.w4ct_control_ends(); // The Super Hero Civil War (game/w4c_targets.rs)
             }
         }
     }
