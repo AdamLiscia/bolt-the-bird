@@ -1153,7 +1153,12 @@ impl Game {
         }
         let price = |t: &[Chosen]| self.spell_cost(p, c, mode, t);
         let pays = |t: &[Chosen]| {
-            self.can_pay_for(p, &price(t), self.harmonize_creature(c, mode), pay_for_spell(c, mode.mode))
+            self.can_pay_for(
+                p,
+                &price(t),
+                self.harmonize_creature(c, mode),
+                pay_for_spell(c, mode.mode),
+            )
         };
         if need == 0 || !(self.targeted_tax_possible(p) || self.w3cd_priced_by_target(p, c)) {
             return pays(&targets);
@@ -1204,7 +1209,10 @@ impl Game {
     /// Whether anything makes what `c` costs depend on its targets.
     pub(super) fn w3cd_any_by_target(&self, p: PlayerId, c: ObjId) -> bool {
         self.w3cd_older_by_target(c)
-            || matches!(self.def_of(c).reduction, Some(Reduction::MoreIfTargetsSubtype(..)))
+            || matches!(
+                self.def_of(c).reduction,
+                Some(Reduction::MoreIfTargetsSubtype(..))
+            )
             || self.w3cd_priced_by_target(p, c)
             || self.targeted_tax_possible(p)
     }
@@ -1245,7 +1253,8 @@ impl Game {
         fewer.obj_mut(c).delve = n.saturating_sub(1);
         let price = |t: &[Chosen]| with.spell_cost(p, c, mode, t);
         let fits = |t: &[Chosen]| {
-            n == 0 || fewer.spell_cost(p, c, mode, t).mana_value() > with.spell_cost(p, c, mode, t).mana_value()
+            n == 0
+                || fewer.spell_cost(p, c, mode, t).mana_value() > with.spell_cost(p, c, mode, t).mana_value()
         };
         let exclude = with.harmonize_creature(c, mode);
         let pays = |cost: &ManaCost| with.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));

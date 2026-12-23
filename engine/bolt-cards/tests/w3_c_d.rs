@@ -1820,7 +1820,11 @@ fn a_tax_on_one_target_doesnt_hide_a_discount_for_another() {
             let with = |g: &Game, k: usize| targets_with(g, 0, c, &[("Plains", k)]);
             assert_eq!(with(&g, 1), vec![], "{taxer}");
             for k in 2..5 {
-                assert_eq!(with(&g, k), vec![tapped], "{taxer}, {k} lands: only the cheap one");
+                assert_eq!(
+                    with(&g, k),
+                    vec![tapped],
+                    "{taxer}, {k} lands: only the cheap one"
+                );
             }
             assert_eq!(with(&g, 5), vec![tapped, whole], "{taxer}");
             // Tapped, the taxed one costs 4.
@@ -1859,7 +1863,11 @@ fn mystical_dispute_is_cheap_against_blue_beside_charix() {
             }
             assert_eq!(targets_with(&g, 0, c, &[]), vec![]);
             for k in 1..3 {
-                assert_eq!(targets_with(&g, 0, c, &[("Island", k)]), vec![blue], "{taxer}, {k}");
+                assert_eq!(
+                    targets_with(&g, 0, c, &[("Island", k)]),
+                    vec![blue],
+                    "{taxer}, {k}"
+                );
                 assert_eq!(targets_with(&only_red, 0, c, &[("Island", k)]), vec![]);
             }
             let mut both = vec![blue, red];
@@ -1878,7 +1886,10 @@ fn not_of_this_world_is_free_for_a_big_creature_beside_charix() {
             let q = far(n);
             let mut g = multi(n);
             put(&mut g, q, taxer);
-            let (big, small) = (put(&mut g, 0, "Ghalta, Primal Hunger"), put(&mut g, 0, "Serra Angel"));
+            let (big, small) = (
+                put(&mut g, 0, "Ghalta, Primal Hunger"),
+                put(&mut g, 0, "Serra Angel"),
+            );
             let (a, b) = (hand(&mut g, q, "Murder"), hand(&mut g, q, "Murder"));
             let c = hand(&mut g, 0, "Not of This World");
             turn_of(&mut g, q);
@@ -1984,7 +1995,10 @@ fn a_spell_priced_by_its_target_can_be_cast_with_delve() {
                 .iter()
                 .map(|&t| paid(&g, 0, Action::Cast(c), &[t]))
                 .collect();
-            assert!(prices.iter().any(|&p| p != prices[1]), "{name}, {board}: {prices:?}");
+            assert!(
+                prices.iter().any(|&p| p != prices[1]),
+                "{name}, {board}: {prices:?}"
+            );
             for cards in 0..4 {
                 let mut g = g.clone();
                 for _ in 0..cards {
@@ -2133,7 +2147,11 @@ fn comet_storm_takes_different_targets_for_its_kicks() {
                     let offered = h.legal_actions();
                     for &e in &every {
                         let free = !picked[..i].contains(&e);
-                        assert_eq!(offered.contains(&Action::Target(e)), free, "{e:?} after {i} of {order:?}");
+                        assert_eq!(
+                            offered.contains(&Action::Target(e)),
+                            free,
+                            "{e:?} after {i} of {order:?}"
+                        );
                     }
                     assert!(!offered.contains(&Action::No), "one target for each kick");
                     act(&mut h, Action::Target(t));
@@ -2185,10 +2203,17 @@ fn comet_storms_kicks_count_only_targets_it_can_pay_for() {
         leave(&mut h, 0, &[("Mountain", 2), ("Plains", lands - 2)]);
         assert_eq!(most_kicks(&h, c, 0), Some(kicks), "{lands} lands");
         storm(&mut h, c, 0, kicks);
-        assert_eq!(object_targets(&h).contains(&charix), lands >= 6 || (kicks == 1 && lands == 5));
+        assert_eq!(
+            object_targets(&h).contains(&charix),
+            lands >= 6 || (kicks == 1 && lands == 5)
+        );
         any_targets(&mut h);
         assert_eq!(zone(&h, c), Zone::Stack);
-        let tax = if h.items.iter().any(|i| i.targets.len() == 3) { 2 } else { 0 };
+        let tax = if h.items.iter().any(|i| i.targets.len() == 3) {
+            2
+        } else {
+            0
+        };
         assert_eq!(lands_untapped(&h, 0), lands - 2 - kicks as usize - tax);
     }
 }
@@ -2401,5 +2426,36 @@ fn reductions_cover_lane_ds_increases() {
             costs(&g, 0, c, &[("Plains", 4 - sculptors)]);
             put(&mut g, 0, "Etherium Sculptor");
         }
+    }
+}
+
+#[test]
+fn only_cycling_counts_as_a_cycling_ability() {
+    // Channel, transmute and the like discard their card too, but aren't cycling.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let land = graveyard(&mut g, 0, "Tranquil Thicket");
+        for name in [
+            "Otawara, Soaring City",
+            "Tolaria West",
+            "Greater Tanuki",
+            "The Masters of Evil",
+        ] {
+            let c = graveyard(&mut g, 0, name);
+            assert!(g
+                .def_of(c)
+                .activated
+                .iter()
+                .any(|a| a.from_hand_discard && !a.cycling));
+        }
+        let typed = graveyard(&mut g, 0, "Ash Barrens"); // basic landcycling
+        let moloch = hand(&mut g, 0, "Rooting Moloch");
+        act(&mut g, Action::Cast(moloch));
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        let mut offered = object_targets(&g);
+        offered.sort();
+        assert_eq!(offered, vec![land, typed]);
     }
 }
