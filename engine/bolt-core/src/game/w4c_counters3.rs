@@ -483,7 +483,11 @@ impl Game {
         if let Action::Mode(i) = a {
             if let Some(k) = kinds.get(i as usize).and_then(|k| k.code()) {
                 let p = self.obj(id).controller;
-                self.w3ch_put(p, id, k, 1);
+                if k == 0 {
+                    self.enter_add_counters(id, 1); // one event with its other ones (CR 122.6)
+                } else {
+                    self.w3ch_put(p, id, k, 1);
+                }
             }
         }
         if self.end_turn {
