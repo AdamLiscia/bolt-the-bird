@@ -369,3 +369,92 @@ fn harmonized_crescendo_still_offers_the_types_of_kindred_permanents() {
     let options = cast_to_choice(&mut g, "Harmonized Crescendo", None);
     assert!(has(&options, "Faerie") && has(&options, "Vampire"), "{options:?}");
 }
+
+// ---- Only creature types, whole, and Kindred cards' too (CR 205.3) ----
+
+/// The player's own cards and what opponents show: artifact, enchantment and land types aren't creature
+/// types (CR 205.3g to 205.3i).
+#[test]
+fn other_subtypes_of_creatures_are_not_offered() {
+    for n in [2, 4] {
+        for owner in [0, n - 1] {
+            let mut g = game_n(n);
+            put(&mut g, owner, "Goldhound"); // Treasure Dog
+            put(&mut g, owner, "Komainu Battle Armor"); // Equipment Dog
+            put(&mut g, owner, "Go-Shintai of Shared Purpose"); // Shrine
+            add(&mut g, owner, "Summon: Bahamut", Zone::Graveyard); // Saga Dragon
+            let ship = put(&mut g, owner, "Hearthhull, the Worldseed"); // Spacecraft
+            g.objects[ship.0 as usize].kind_counters = 20;
+            assert!(g.types_of(ship).creature, "stationed");
+            let options = offered(&mut g);
+            assert!(has(&options, "Dog") && has(&options, "Dragon"), "{options:?}");
+            for t in ["Treasure", "Equipment", "Shrine", "Saga", "Spacecraft"] {
+                assert!(
+                    !has(&options, t),
+                    "{n} seats, player {owner}'s: {t} in {options:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The player's deck counts without being seen, and not with its other subtypes.
+#[test]
+fn other_subtypes_of_cards_in_your_deck_are_not_offered() {
+    let mut g = game_n(4);
+    add(&mut g, 0, "Goldhound", Zone::Library);
+    add(&mut g, 0, "Go-Shintai of Shared Purpose", Zone::Hand);
+    let options = offered(&mut g);
+    assert!(has(&options, "Dog"), "{options:?}");
+    assert!(
+        !has(&options, "Treasure") && !has(&options, "Shrine"),
+        "{options:?}"
+    );
+}
+
+/// "One creature type is two words long: Time Lord." (CR 205.3m)
+#[test]
+fn time_lord_is_one_type() {
+    for owner in [0, 3] {
+        let mut g = game_n(4);
+        let doctor = put(&mut g, owner, "The Second Doctor");
+        assert!(g.has_subtype(doctor, "Time Lord") && g.has_subtype(doctor, "Doctor"));
+        assert!(!g.has_subtype(doctor, "Time") && !g.has_subtype(doctor, "Lord"));
+        let options = offered(&mut g);
+        assert!(
+            has(&options, "Time Lord") && has(&options, "Doctor"),
+            "{options:?}"
+        );
+        assert!(!has(&options, "Time") && !has(&options, "Lord"), "{options:?}");
+    }
+}
+
+/// "Creatures and kindreds share their lists of subtypes" (CR 205.3m): for "a spell of the chosen type".
+#[test]
+fn types_only_kindred_cards_have_are_offered_where_they_count() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 10);
+        add(&mut g, 0, "All Is Dust", Zone::Library); // Kindred Sorcery, Eldrazi
+        put(&mut g, n - 1, "Bitterblossom"); // Kindred Enchantment, Faerie
+        add(&mut g, n - 1, "Boggart Mischief", Zone::Hand); // Kindred Enchantment, Goblin: not seen
+        let options = cast_to_choice(&mut g, "Reflections of Littjara", None);
+        assert!(has(&options, "Eldrazi") && has(&options, "Faerie"), "{options:?}");
+        assert!(!has(&options, "Goblin"), "{options:?}");
+        assert_sorted(&options);
+        let i = options.iter().position(|t| t == "Eldrazi").unwrap();
+        act(&mut g, Action::Mode(i as u8));
+        let littjara = g
+            .permanents(0)
+            .find(|&x| g.def_of(x).name == "Reflections of Littjara")
+            .unwrap();
+        assert_eq!(g.obj(littjara).chosen_type.as_deref(), Some("Eldrazi"));
+    }
+}
+
+/// Lands that only look at creatures don't offer them.
+#[test]
+fn kindred_types_are_not_offered_where_only_creatures_count() {
+    let mut g = game_n(4);
+    add(&mut g, 0, "All Is Dust", Zone::Library);
+    assert!(!has(&offered(&mut g), "Eldrazi"));
+}
