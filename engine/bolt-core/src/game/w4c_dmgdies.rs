@@ -650,7 +650,7 @@ impl Game {
                     .map(|x| x.ability.clone()),
                 _ => None,
             };
-            let kept = matches!(t.kind, StackKind::Trigger(n) if n >= KEPT_TRIGGERS && t.source == id);
+            let kept = matches!(t.kind, StackKind::Trigger(n) if t.source == id && (KEPT_TRIGGERS..KEPT_TRIGGERS << 1).contains(&n));
             if let Some(ability) = ability {
                 t.kind = StackKind::Trigger(self.w4cdd_keep(id, zcc, ability));
                 t.source_zcc = Some(zcc);
