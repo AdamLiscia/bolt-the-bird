@@ -6623,9 +6623,6 @@ impl Game {
         if let Some(pt) = self.w3ca_cda(id) {
             return pt; // `*` (game/w3c_a.rs)
         }
-        if let Some(pt) = self.w4cx_cda(id) {
-            return pt; // Living Lore (game/w4c_exilecast.rs)
-        }
         (1..=o.stage as usize)
             .rev()
             .find_map(|s| d.stages[s - 1].base_pt)
@@ -24819,13 +24816,6 @@ impl Game {
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
         }
-        if let Decision::LpPbAsk {
-            why: LpPbWhy::W4cExilecast(w4c_exilecast::W4cxWhy::AsEnters),
-            ..
-        } = d
-        {
-            return self.w4cx_as_enters_answered(a); // before priority (game/w4c_exilecast.rs)
-        }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
             let (card, mode) = (*card, *mode);
@@ -40380,9 +40370,6 @@ impl Game {
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
-        }
-        if self.w4cx.on && self.w4cx_before_priority(p) {
-            return; // Living Lore's card (game/w4c_exilecast.rs)
         }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)

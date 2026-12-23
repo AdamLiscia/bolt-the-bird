@@ -377,11 +377,7 @@ fn only_library(g: &mut Game, p: usize, names: &[&str]) -> Vec<ObjId> {
 
 #[test]
 fn every_lane_exilecast_card_is_supported() {
-    // Parked and waiting, one line per card:
-    // Blightwing Bandit: [needs:zone-cast] exiles the card face down; waits for the fix that keeps face-down exiled cards hidden
-    // Abstract Performance: [needs:zone-cast] a face-down pile an opponent chooses from; waits for the same fix
-    // Summons of Saruman: [needs:cost] flashback cost "Exile X cards from your graveyard" (lane addcost); the mill and the cast are `W4cxFind::Mill` and an `Offer` here
-    // Rod of Absorption: [needs:zone-cast] the exile as it resolves (lane zonecast2), with the spell's controller choosing which Rod, and "whenever a player casts an instant or sorcery spell" (lane casttrig); the last ability is `W4cxFind::ExiledWithSource` and an `Offer` with `W4cxMax::TotalX` here
+    // Living Lore: [needs:choice] exile choice must be made as it enters (614.12)
     for name in bolt_cards::scripts::W4_C_EXILECAST_SCRIPTED {
         supported(name);
     }
@@ -816,65 +812,6 @@ fn augusta_untaps_the_team_then_taps_any_number() {
     assert_eq!(life(&g)[2], 37);
 }
 
-/// Rulings: "it will enter the battlefield as a 0/0 creature and be put into its owner's graveyard due
-/// to having 0 toughness"; "You may cast a sorcery this way even if it's not your turn."
-#[test]
-fn living_lore_is_as_big_as_its_card_and_casts_it() {
-    let mut g = multi(4);
-    let lore = hand(&mut g, 0, "Living Lore");
-    let mut empty = g.clone();
-    cast_with(&mut empty, lore, first);
-    assert_eq!(zone(&empty, lore), Zone::Graveyard);
-    let div = graveyard(&mut g, 0, "Divination");
-    let warp = graveyard(&mut g, 0, "Time Warp");
-    graveyard(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::Cast(lore));
-    drive(&mut g, |g| mine(g).is_some(), first);
-    asked(&g, W4cxWhy::AsEnters, &[Action::Pick(div), Action::Pick(warp)]);
-    act(&mut g, Action::Pick(warp));
-    assert_eq!(g.pending, Pending::Priority(0));
-    assert_eq!(
-        (g.power(lore), g.toughness(lore), zone(&g, warp)),
-        (5, 5, Zone::Exile)
-    );
-    g.objects[lore.0 as usize].since_turn = 0;
-    attack(&mut g, lore, 2);
-    drive(&mut g, |g| mine(g).is_some(), first);
-    asked(&g, W4cxWhy::May, &[Action::Yes, Action::No]);
-    assert_eq!(life(&g)[2], 35);
-    let mut no = g.clone();
-    act(&mut no, Action::No);
-    advance(&mut no, main2);
-    assert_eq!(
-        (zone(&no, lore), zone(&no, warp)),
-        (Zone::Battlefield, Zone::Exile)
-    );
-    let taps = tapped_lands(&g, 0);
-    act(&mut g, Action::Yes);
-    assert_eq!((zone(&g, lore), window(&g)), (Zone::Graveyard, true));
-    act(&mut g, Action::Cast(warp));
-    run(&mut g, target_player(0));
-    assert_eq!((zone(&g, warp), tapped_lands(&g, 0)), (Zone::Graveyard, taps));
-    advance(&mut g, |g| g.turn == 4);
-    assert_eq!(g.active, 0, "the extra turn");
-}
-
-/// Ruling: "If an instant or sorcery spell puts Living Lore onto the battlefield, that spell is still
-/// on the stack while you choose a card to exile. You can't exile it with Living Lore."
-#[test]
-fn living_lore_cant_exile_the_spell_that_returned_it() {
-    let mut g = multi(4);
-    let lore = graveyard(&mut g, 0, "Living Lore");
-    let div = graveyard(&mut g, 0, "Divination");
-    let reanimate = hand(&mut g, 0, "Reanimate");
-    cast_with(&mut g, reanimate, pick(vec![Target::Object(lore)]));
-    assert_eq!(
-        (zone(&g, div), zone(&g, reanimate)),
-        (Zone::Exile, Zone::Graveyard)
-    );
-    assert_eq!((g.power(lore), g.toughness(lore)), (3, 3));
-}
-
 // ----- A lasting permission -----
 
 /// Ruling: "The card exiled by the second ability is exiled face up. Casting it follows the normal rules
@@ -1091,6 +1028,61 @@ fn breeches_takes_a_card_from_each_opponent_hit() {
     act(&mut g, Action::Cast(div));
     settle(&mut g);
     assert_eq!((g.obj(land).controller, hand_len(&g, 0)), (0, 2));
+}
+
+/// Damage dealt at once outside combat makes one trigger, about each opponent it was dealt to.
+#[test]
+fn breeches_triggers_once_for_a_pirates_damage_to_each_opponent() {
+    let mut g = multi(4);
+    let breeches = put(&mut g, 0, "Breeches, Brazen Plunderer");
+    let goblin = put(&mut g, 0, "Swab Goblin");
+    let tops: Vec<ObjId> = (0..4).map(|p| library(&mut g, p, "Divination")).collect();
+    let ignition = hand(&mut g, 0, "Chandra's Ignition");
+    act(&mut g, Action::Cast(ignition));
+    let mut f = pick(vec![Target::Object(goblin)]);
+    // To the moment the spell has resolved.
+    let hit = |g: &Game| life(g)[1..] == [38, 38, 38];
+    drive(&mut g, hit, &mut f);
+    let of_breeches = |g: &Game| {
+        let all = g.items.iter().chain(&g.triggered);
+        all.filter(|i| i.source == breeches).count()
+    };
+    assert_eq!(of_breeches(&g), 1, "one trigger for the three opponents");
+    run(&mut g, f);
+    let mut exiled = g.exile.clone();
+    exiled.sort();
+    assert_eq!(exiled, tops[1..], "one card from each");
+    assert!(tops[1..].iter().all(|&c| castable(&g, c)));
+    assert_eq!(life(&g)[0], 40);
+}
+
+/// Two abilities that resolve one after the other deal damage twice; an opponent's Pirate and a source
+/// that isn't a Pirate don't count.
+#[test]
+fn breeches_triggers_again_for_other_damage_by_your_pirates_only() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Breeches, Brazen Plunderer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let mut not = g.clone();
+    let ignition = hand(&mut not, 0, "Chandra's Ignition");
+    cast_with(&mut not, ignition, pick(vec![Target::Object(bears)]));
+    assert_eq!(life(&not), [40, 38, 38, 38]);
+    assert!(not.exile.is_empty(), "no Pirate");
+    put(&mut g, 0, "Glint-Horn Buccaneer");
+    let looting = hand(&mut g, 0, "Faithless Looting");
+    let mut theirs = g.clone();
+    cast_with(&mut g, looting, first); // two discards: 1 damage to each opponent, twice
+    assert_eq!(life(&g), [40, 38, 38, 38]);
+    assert_eq!(g.exile.len(), 6, "two triggers");
+    for x in named(&theirs, 0, "Glint-Horn Buccaneer") {
+        theirs.objects[x.0 as usize].controller = 2; // stolen: seat 2's Pirate
+    }
+    let looting = hand(&mut theirs, 2, "Faithless Looting");
+    turn_of(&mut theirs, 5, 2);
+    let before = theirs.exile.len();
+    cast_with(&mut theirs, looting, first);
+    assert_eq!(life(&theirs)[1], 38);
+    assert_eq!(theirs.exile.len(), before);
 }
 
 /// Ruling: "For each graveyard, you may exile a creature or planeswalker card that was just milled or

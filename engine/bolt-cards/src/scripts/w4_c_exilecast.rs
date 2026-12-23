@@ -210,18 +210,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::YouAttack, vec![], vec![lane(X::UntapAllThenTapAny)]);
             },
         ),
-        "Living Lore" => s(
-            &[
-                "As this creature enters, exile an instant or sorcery card from your graveyard.",
-                "Living Lore's power and toughness are each equal to the exiled card's mana value.",
-                "Whenever this creature deals combat damage, you may sacrifice it. If you do, you may cast the exiled card without paying its mana cost.",
-            ],
-            |d, _| {
-                d.mana_ext.w4c_exilecast = W4cxHas::Lore(d.triggers.len() as u8);
-                let effects = vec![lane(X::MaySacrificeSource), find(Find::ExiledWithSource), offer(FREE)];
-                on(d, When::Never, vec![], effects);
-            },
-        ),
         // ----- A lasting permission for the cards exiled -----
         "Conspiracy Theorist" => s(
             &[
@@ -388,7 +376,6 @@ pub const W4_C_EXILECAST_SCRIPTED: &[&str] = &[
     "Rashmi and Ragavan",
     "Muse Vortex",
     "Plargg, Dean of Chaos",
-    "Living Lore",
     "Conspiracy Theorist",
     "Heaven Sent",
     "Kheru Spellsnatcher",

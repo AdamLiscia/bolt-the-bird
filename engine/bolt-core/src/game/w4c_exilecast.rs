@@ -30,9 +30,6 @@ pub enum W4cxHas {
     /// Trigger `n`: "Whenever one or more Pirates you control deal damage to your opponents".
     /// (Breeches, Brazen Plunderer)
     PirateDamageTrigger(u8),
-    /// Living Lore: as it enters, exile an instant or sorcery card from your graveyard; its power and
-    /// toughness are that card's mana value. Trigger `n`: "Whenever this deals combat damage".
-    Lore(u8),
     /// "Can't be blocked by creatures with greater power." (Locke, Treasure Hunter)
     NotBlockedByGreaterPower,
 }
@@ -178,8 +175,6 @@ pub enum W4cExilecastEffect {
     MayExileFromGraveyardOf(u8),
     /// "If an opponent has 0 or less life, draw seven cards. Otherwise," these. (Heaven Sent)
     DrawSevenIfOpponentDeadElse(&'static [Effect]),
-    /// "You may sacrifice it. If you do," the rest.
-    MaySacrificeSource,
     /// Each player who owns a spell cast this way loses life equal to its mana value. (Kefka)
     OwnersLoseManaValue,
     /// Each player mills a card; a Treasure (`treasure`) if a land card was milled; you may cast one
@@ -208,8 +203,6 @@ pub enum W4cxWhy {
     May,
     /// `Pick` a card or permanent, or (unless it must be done) `No`.
     Pick,
-    /// Living Lore: the card to exile as it enters, asked before anyone gets priority.
-    AsEnters,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -219,12 +212,10 @@ enum Then {
         no: &'static [Effect],
     },
     Dance,
-    Sacrifice,
     ExileDiscarded,
     ExileWithSource,
     ChooseFound,
     TapAny,
-    Lore,
 }
 
 /// The question in progress.
@@ -281,8 +272,6 @@ struct Delayed {
 #[derive(Clone, Debug, Default)]
 pub struct W4cExilecastState {
     pub on: bool,
-    /// Living Lore is in the game.
-    lore: bool,
     found: Vec<(ObjId, u32)>,
     pool: Vec<(ObjId, u32)>,
     offer: Option<Offer>,
@@ -299,12 +288,6 @@ pub struct W4cExilecastState {
     /// Milled cards one of which may be cast this turn: (the batch, the turn, the card, its count).
     batches: Vec<(u32, u32, ObjId, u32)>,
     batch: u32,
-    /// The permanents there as anyone last got priority.
-    seen: Vec<(ObjId, u32)>,
-    /// Living Lores that entered, with the cards in the graveyard as they did.
-    entering: Vec<(ObjId, u32, Vec<(ObjId, u32)>)>,
-    /// Who gets priority after `W4cxWhy::AsEnters`.
-    then: PlayerId,
     /// The effect that last made a Pirate's damage trigger: (its source, the effects left after it).
     last_hit: Option<(ObjId, usize)>,
 }
@@ -315,7 +298,6 @@ impl Game {
         for f in std::iter::once(d).chain(d.back.as_deref()) {
             let has = f.mana_ext.w4c_exilecast;
             self.w4cx.on |= has != W4cxHas::Nothing;
-            self.w4cx.lore |= matches!(has, W4cxHas::Lore(_));
         }
     }
 
@@ -732,8 +714,7 @@ impl Game {
         then: Then,
     ) {
         let why = match then {
-            Then::MayElse { .. } | Then::Dance | Then::Sacrifice => W4cxWhy::May,
-            Then::Lore => W4cxWhy::AsEnters,
+            Then::MayElse { .. } | Then::Dance => W4cxWhy::May,
             _ => W4cxWhy::Pick,
         };
         self.w4cx.ask = Some(Ask {
@@ -756,7 +737,7 @@ impl Game {
     /// The legal answers to the lane's question.
     pub(super) fn w4cx_legal(&self, why: W4cxWhy) -> Vec<Action> {
         match (&self.w4cx.ask, why) {
-            (Some(k), W4cxWhy::Pick | W4cxWhy::AsEnters) => {
+            (Some(k), W4cxWhy::Pick) => {
                 let picks = k.options.iter().copied().map(Action::Pick);
                 picks.chain(k.optional.then_some(Action::No)).collect()
             }
@@ -779,21 +760,12 @@ impl Game {
                 self.w4cx_queue(&[Effect::LaneW4cExilecast(W4cExilecastEffect::DanceOn)]);
             }
             (Then::Dance, _) => self.w4cx_dance_done(),
-            (Then::Sacrifice, Action::Yes) => {
-                self.move_to(source.0, Zone::Graveyard);
-                self.sacrificed(source.0, p);
-            }
-            (Then::Sacrifice, _) => {
-                if let Some(r) = self.resolving.as_mut() {
-                    r.remaining.clear();
-                }
-            }
             (Then::ExileDiscarded, Action::Pick(c)) => {
                 if self.w4cx_exile(c).is_some() {
                     self.w4cx_permit(p, &[c], W3cEPlay::cast(W3cEUntil::EndOfTurn));
                 }
             }
-            (Then::ExileWithSource | Then::Lore, Action::Pick(c)) => {
+            (Then::ExileWithSource, Action::Pick(c)) => {
                 if self.w4cx_exile(c).is_some() {
                     self.w4cx_link(source, c);
                 }
@@ -918,15 +890,6 @@ impl Game {
                     self.w4cx_queue(&[Effect::Draw { who: Who::You, n: 7 }]);
                 } else {
                     self.w4cx_queue(otherwise);
-                }
-            }
-            W4cExilecastEffect::MaySacrificeSource => {
-                let o = self.obj(source.0);
-                let yours = o.zone == Zone::Battlefield && o.zcc == source.1 && o.controller == p;
-                if yours && !self.cant_be_sacrificed(source.0) {
-                    self.w4cx_ask(p, source, Vec::new(), true, Then::Sacrifice);
-                } else if let Some(r) = self.resolving.as_mut() {
-                    r.remaining.clear();
                 }
             }
             W4cExilecastEffect::OwnersLoseManaValue => {
@@ -1118,7 +1081,6 @@ impl Game {
     /// A combat damage step's damage was dealt.
     pub(super) fn w4cx_combat_damage(&mut self, events_before: usize) {
         let mut hits = Vec::new();
-        let mut lores: Vec<ObjId> = Vec::new();
         for e in &self.events[events_before..] {
             let Event::Damage {
                 source,
@@ -1130,17 +1092,6 @@ impl Game {
             };
             if let Target::Player(q) = target {
                 hits.push((source, q));
-            }
-            if matches!(self.w4cx_has(source), W4cxHas::Lore(_)) && !lores.contains(&source) {
-                lores.push(source);
-            }
-        }
-        for x in lores {
-            if let (W4cxHas::Lore(n), Zone::Battlefield) = (self.w4cx_has(x), self.obj(x).zone) {
-                self.triggered.push(StackItem {
-                    kind: StackKind::Trigger(n as usize),
-                    ..Game::casting(x, self.obj(x).controller)
-                });
             }
         }
         self.w4cx_pirate_hits(&hits, None);
@@ -1174,82 +1125,6 @@ impl Game {
             o.granted = o.granted.with(Keywords::HASTE);
             o.sacrifice_at_end = true;
         }
-        if self.w4cx.lore && matches!(self.w4cx_has(id), W4cxHas::Lore(_)) {
-            let p = self.obj(id).controller;
-            let there = self.players[p]
-                .graveyard
-                .iter()
-                .map(|&c| self.w4cx_id(c))
-                .collect();
-            self.w4cx.entering.push((id, zcc, there));
-        }
-    }
-
-    /// Before state-based actions and priority: each Living Lore that entered since exiles its card.
-    /// True if its controller is asked which.
-    pub(super) fn w4cx_before_priority(&mut self, then: PlayerId) -> bool {
-        if !self.w4cx.lore || self.is_over() {
-            return false;
-        }
-        for x in self.battlefield.clone() {
-            let id = self.w4cx_id(x);
-            if self.w4cx.seen.contains(&id) || !matches!(self.w4cx_has(x), W4cxHas::Lore(_)) {
-                continue;
-            }
-            self.w4cx.seen.push(id);
-            let p = self.obj(x).controller;
-            // The cards that were there as it entered, not the spell that put it onto the battlefield.
-            let entering = self.w4cx.entering.iter().find(|e| (e.0, e.1) == id);
-            let mut cards = match entering {
-                Some(e) => self.w4cx_still(&e.2, Zone::Graveyard),
-                None => self.players[p].graveyard.clone(),
-            };
-            cards.retain(|&c| self.w4cx_instant_or_sorcery(c));
-            match cards[..] {
-                [] => {}
-                [c] => {
-                    if self.w4cx_exile(c).is_some() {
-                        self.w4cx_link(id, c);
-                    }
-                }
-                _ => {
-                    self.w4cx.then = then;
-                    self.w4cx_ask(p, id, cards, false, Then::Lore);
-                    if self.decision.is_some() {
-                        return true;
-                    }
-                }
-            }
-        }
-        self.w4cx.entering.clear();
-        self.w4cx.seen = self.battlefield.iter().map(|&x| self.w4cx_id(x)).collect();
-        false
-    }
-
-    /// `W4cxWhy::AsEnters` answered: priority to whoever was to get it.
-    pub(super) fn w4cx_as_enters_answered(&mut self, a: Action) {
-        self.w4cx_decide(a);
-        let then = self.w4cx.then;
-        self.give_priority(then);
-    }
-
-    /// Living Lore's power and toughness: the exiled card's mana value, 0 without one or anywhere but
-    /// on the battlefield.
-    pub(super) fn w4cx_cda(&self, id: ObjId) -> Option<(i32, i32)> {
-        let d = self.def_of(id);
-        if !self.w4cx.lore || !matches!(d.mana_ext.w4c_exilecast, W4cxHas::Lore(_)) {
-            return None;
-        }
-        let o = self.obj(id);
-        if o.copy_base_pt.is_some() || d.stages[..o.stage as usize].iter().any(|s| s.base_pt.is_some()) {
-            return None;
-        }
-        if o.zone != Zone::Battlefield || self.lost_abilities(id) {
-            return Some((0, 0));
-        }
-        let card = self.w4cx_exiled_with((id, o.zcc)).first().copied();
-        let n = card.map_or(0, |c| self.def_of(c).cost.mana_value() as i32);
-        Some((n, n))
     }
 
     /// "Can't be blocked by creatures with greater power."
