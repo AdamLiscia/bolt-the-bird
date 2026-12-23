@@ -2398,9 +2398,9 @@ impl Game {
     }
 
     /// A spell `card` cast by `p`: if it was exiled with a Maralen this turn, that Maralen's "once
-    /// each turn" is used.
-    pub(super) fn lppa_spell_cast(&mut self, p: PlayerId, card: ObjId) {
-        if !self.has_subtype(card, "Phyrexian") {
+    /// each turn" is used. `half`: it was cast as its Adventure or Omen, without the card's subtypes.
+    pub(super) fn lppa_spell_cast(&mut self, p: PlayerId, card: ObjId, half: bool) {
+        if half || !self.has_subtype(card, "Phyrexian") {
             self.lppa.nonphyrexian_cast_turn[p] = self.turn; // Phyrexian Censor
         }
         self.lppa_card_played(p, card); // Rendmaw

@@ -1551,9 +1551,10 @@ impl Game {
 
     /// Spells `p` casts: Vial Smasher's "Whenever you cast your first spell each turn" (the spell's
     /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
-    /// value 4 or greater" and Lullmage's Familiar's "a kicked spell".
-    pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
-        if self.lppb.lock_seen && !self.def_of(card).types.creature {
+    /// value 4 or greater" and Lullmage's Familiar's "a kicked spell". `creature`: the half or face that
+    /// was cast is a creature spell.
+    pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32, creature: bool) {
+        if self.lppb.lock_seen && !creature {
             let turn = self.turn;
             let e = &mut self.lppb.noncreature_cast[p];
             *e = if e.0 == turn { (turn, e.1 + 1) } else { (turn, 1) };

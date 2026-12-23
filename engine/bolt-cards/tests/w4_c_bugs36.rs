@@ -8,7 +8,7 @@
 //! - 712.8c "Only the face that will be face up on the stack is evaluated to determine if it can be cast."
 //! - 716.3a "When casting an adventurer card as an Adventure, only the alternative characteristics are
 //!   evaluated to see if it can be cast." (721.3a says the same of an Omen.)
-//! - 702.102c: a fused split spell has both halves' characteristics.
+//! - 702.102b: a fused split spell has both halves' characteristics.
 //! - 202.3e: on the stack, {X} is the number chosen for it.
 //! - 708.4: a card cast face down is a 2/2 creature spell with no mana cost.
 //! - 101.2: "can't" wins.
@@ -408,7 +408,7 @@ fn sanctum_prelate_looks_at_the_half_or_face_being_cast() {
                 &[
                     (WEAR, Front, false),
                     (WEAR, Half, true),
-                    (WEAR, Fused, true), // 3 (CR 702.102c)
+                    (WEAR, Fused, true), // 3 (CR 702.102b)
                     (BOOM, Front, false),
                     (BOOM, Half, true),
                     (FIRE, Front, false),
@@ -676,7 +676,7 @@ fn brisela_looks_at_the_half_or_face_being_cast() {
     }
 }
 
-/// CR 708.4: a face-down spell has no mana cost, so its mana value is 0. CR 718.3b: a prototyped spell
+/// CR 708.4: a face-down spell has no mana cost, so its mana value is 0. CR 719.3a: a prototyped spell
 /// has its prototype's mana cost.
 #[test]
 fn void_winnower_looks_at_a_face_down_or_prototyped_spell() {
@@ -743,5 +743,44 @@ fn a_card_of_one_part_is_judged_as_before() {
                 ],
             );
         }
+    }
+}
+
+/// What was cast counts as the half it was cast as: Profane Insight is the turn's noncreature spell.
+#[test]
+fn deafening_silence_counts_the_half_that_was_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, foe(n), "Deafening Silence");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let knights = [hand(&mut g, 0, KNIGHT), hand(&mut g, 0, KNIGHT)];
+        let mut front = g.clone();
+        act(&mut g, Action::CastOmen(knights[0]));
+        run(&mut g, first);
+        assert!(!can(&g, Action::Cast(ring)), "{n} seats");
+        assert!(can(&g, Action::Cast(knights[1])) && !can(&g, Action::CastOmen(knights[1])));
+        // Cast as the creature it doesn't count.
+        cast_with(&mut front, knights[0], first);
+        assert!(can(&front, Action::Cast(ring)) && can(&front, Action::CastOmen(knights[1])));
+        cast_with(&mut front, ring, first);
+        assert!(!can(&front, Action::CastOmen(knights[1])), "{n} seats");
+    }
+}
+
+#[test]
+fn ethersworn_canonist_counts_the_half_that_was_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, foe(n), "Ethersworn Canonist");
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let manual = hand(&mut g, 0, MANUAL);
+        let mut front = g.clone();
+        act(&mut g, Action::CastOmen(manual)); // a sorcery
+        run(&mut g, first);
+        assert!(!can(&g, Action::Cast(elves)), "{n} seats");
+        assert!(can(&g, Action::Cast(ring)), "{n} seats");
+        cast_with(&mut front, manual, first); // an artifact
+        assert!(can(&front, Action::Cast(elves)), "{n} seats");
     }
 }

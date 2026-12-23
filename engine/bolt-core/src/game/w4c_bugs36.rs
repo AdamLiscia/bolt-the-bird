@@ -95,7 +95,7 @@ impl Game {
     }
 
     /// The mana cost of one half of a card, cast in `mode`; `None` if the whole card is cast (fused,
-    /// CR 702.102c, or no such card).
+    /// CR 702.102b, or no such card).
     fn w4b36_half_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
         let d = self.def_of(c);
         match self.w4b36_half(c, mode) {
@@ -122,7 +122,7 @@ impl Game {
         }
         let cost = match (self.w4b36_half_cost(c, mode), d.mana_ext.prototype) {
             (Some(half), _) => half,
-            (None, Some(p)) if own_alt => p.0, // CR 718.3b
+            (None, Some(p)) if own_alt => p.0, // CR 719.3a
             _ => d.cost,
         };
         W4b36Spell {

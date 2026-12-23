@@ -380,9 +380,10 @@ impl Game {
         }
     }
 
-    /// The cast path's hook: `p` cast `card`; a nonartifact spell is remembered for this turn.
-    pub(super) fn lpgu_spell_cast(&mut self, p: PlayerId, card: ObjId) {
-        if !self.types_of(card).artifact {
+    /// The cast path's hook: `p` cast `card`; a nonartifact spell is remembered for this turn
+    /// (`t`: the types of the half or face that was cast).
+    pub(super) fn lpgu_spell_cast(&mut self, p: PlayerId, t: Types) {
+        if !t.artifact {
             self.lpgu.nonartifact_cast_turn[p] = self.turn;
         }
     }

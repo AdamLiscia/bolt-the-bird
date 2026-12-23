@@ -20620,8 +20620,9 @@ impl Game {
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
-        self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
-        self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
+        let cast_types = self.w3ck_cast_types(card, cast_mode); // of the half that was cast
+        self.lpgu_spell_cast(p, cast_types); // Ethersworn Canonist's count (game/lp_gu.rs)
+        self.lppa_spell_cast(p, card, cast_mode == Some(OMEN_MODE)); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
             self.fire_opponents_of(p, When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
@@ -20800,8 +20801,8 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
-        self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
-                                                 // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        self.lppb_spell_cast(p, card, spell_mv, cast_types.creature); // lane PB: Vial Smasher
+                                                                      // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
