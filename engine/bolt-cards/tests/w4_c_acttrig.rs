@@ -383,6 +383,57 @@ fn mirko_grows_and_returns_a_smaller_creature_with_a_finality_counter() {
     assert_eq!(g.obj(small).zone, Zone::Graveyard);
 }
 
+/// CR 122.6, 122.6a: the creature enters with a counter that Mirko's controller puts on it. That
+/// triggers what looks for it, once, beside what looks for it entering. All Will Be One deals as much
+/// damage as counters were put; an opponent's Vorinclex makes it none.
+#[test]
+fn mirkos_finality_counter_is_a_counter_you_put_on_the_creature() {
+    let cases = [
+        (
+            vec!["Impact Tremors", "All Will Be One"],
+            None,
+            true,
+            [40, 39, 38, 39],
+        ),
+        (
+            vec!["Impact Tremors", "The Great Goblin"],
+            None,
+            true,
+            [40, 39, 37, 39],
+        ),
+        (
+            vec!["All Will Be One", "Doubling Season"],
+            None,
+            true,
+            [40, 40, 38, 40],
+        ),
+        (
+            vec!["All Will Be One", "The Great Goblin"],
+            Some("Vorinclex, Monstrous Raider"),
+            false,
+            [40; 4],
+        ),
+    ];
+    for (mine, theirs, finality, lives) in cases {
+        let mut g = multi(4);
+        let mirko = put(&mut g, 2, "Mirko, Obsessive Theorist"); // borrowed
+        g.objects[mirko.0 as usize].controller = 0;
+        g.objects[mirko.0 as usize].counters = 3;
+        for name in &mine {
+            put(&mut g, 0, name);
+        }
+        if let Some(name) = theirs {
+            put(&mut g, 1, name);
+        }
+        let goblin = graveyard(&mut g, 0, "Goblin Piledriver");
+        advance(&mut g, |g| g.step == Step::End);
+        run(&mut g, yes_and(vec![Target::Object(goblin), Target::Player(2)]));
+        assert_eq!(g.obj(goblin).zone, Zone::Battlefield, "{mine:?}, {theirs:?}");
+        assert_eq!(g.obj(goblin).finality, finality, "{mine:?}, {theirs:?}");
+        assert_eq!(life(&g), lives, "{mine:?}, {theirs:?}");
+    }
+}
+
 // ---- River Song ----
 
 #[test]

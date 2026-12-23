@@ -542,9 +542,16 @@ impl Game {
                 if self.obj(c).zone != Zone::Graveyard {
                     return;
                 }
+                // `p` puts it on (CR 122.6a), as many as Vorinclex and Doubling Season make it, as things
+                // are before it enters (CR 614.12). Finality is a flag: any number is one.
+                let n = self.vorinclex_scale(p, 1).saturating_mul(self.doubling(p));
                 self.move_to_under(c, p);
-                if self.obj(c).zone == Zone::Battlefield {
+                if n > 0 && self.obj(c).zone == Zone::Battlefield {
                     self.obj_mut(c).finality = true;
+                    // Entering with a counter is having one put on it (CR 122.6). These triggers wait
+                    // with those for its entering, and go on the stack together.
+                    self.counters_placed(p, n);
+                    self.counter_put_on(c);
                 }
             }
             W4cActtrigEffect::ReflexiveEnergyPaid(n) => {
