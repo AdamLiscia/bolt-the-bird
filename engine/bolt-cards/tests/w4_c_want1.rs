@@ -775,3 +775,86 @@ fn a_changeling_gets_no_loyalty() {
         assert_eq!(loyalty(&g, tokens(&g, 0, "Jace")[0]), 8, "{seats}");
     }
 }
+
+/// The older cards that empower Jace, with their N.
+const OLDER: [(&str, i32); 4] = [
+    ("Keeper of the Quiet Hour", 2),
+    ("Theorist's Proxy", 3),
+    ("Mindseeker Oculus", 4),
+    ("Way of the Healer", 5),
+];
+
+/// Seat 0 casts `card` with `other` on seat `p`'s battlefield: the loyalty of seat 0's Jace tokens,
+/// and how often seat 0 was asked.
+fn empowered_with(seats: usize, card: &str, p: usize, other: &str) -> (Vec<i32>, i32) {
+    supported(card);
+    let mut g = game_n(seats);
+    put(&mut g, p, other);
+    let c = hand(&mut g, 0, card);
+    let mut asked = 0;
+    cast_with(&mut g, c, |g| {
+        assert_eq!(g.pending, Pending::Decide(0), "{card}");
+        asked += 1;
+        first(g)
+    });
+    let jaces = tokens(&g, 0, "Jace");
+    (jaces.iter().map(|&j| loyalty(&g, j)).collect(), asked)
+}
+
+#[test]
+fn older_empower_jace_cards_know_doubling_season() {
+    // Two Jace tokens are created; the one you choose gets twice the counters, the other goes.
+    for seats in [2, 4] {
+        for (card, n) in OLDER {
+            let got = empowered_with(seats, card, 0, "Doubling Season");
+            assert_eq!(got, (vec![2 * n], 1), "{seats}: {card}");
+            let got = empowered_with(seats, card, far(seats), "Doubling Season");
+            assert_eq!(got, (vec![n], 0), "{seats}: {card}, an opponent's");
+        }
+    }
+}
+
+#[test]
+fn older_empower_jace_cards_know_laezel() {
+    for seats in [2, 4] {
+        for (card, n) in OLDER {
+            let got = empowered_with(seats, card, 0, "Lae'zel, Vlaakith's Champion");
+            assert_eq!(got, (vec![n + 1], 0), "{seats}: {card}");
+            let got = empowered_with(seats, card, far(seats), "Lae'zel, Vlaakith's Champion");
+            assert_eq!(got, (vec![n], 0), "{seats}: {card}, an opponent's");
+        }
+    }
+}
+
+#[test]
+fn older_empower_jace_cards_know_vorinclex() {
+    for seats in [2, 4] {
+        for (card, n) in OLDER {
+            let got = empowered_with(seats, card, 0, "Vorinclex, Monstrous Raider");
+            assert_eq!(got, (vec![2 * n], 0), "{seats}: {card}");
+            // Half, rounded down.
+            let got = empowered_with(seats, card, far(seats), "Vorinclex, Monstrous Raider");
+            assert_eq!(got, (vec![n / 2], 0), "{seats}: {card}, an opponent's");
+        }
+    }
+}
+
+#[test]
+fn an_older_card_empowers_jace_before_its_next_line() {
+    // Protege's Awakening: "Empower Jace 6." and then "Draw a card."
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Doubling Season");
+        let card = hand(&mut g, 0, "Protege's Awakening");
+        let before = g.players[0].hand.len() - 1;
+        let mut asked = 0;
+        cast_with(&mut g, card, |g| {
+            assert_eq!(g.players[0].hand.len(), before, "{seats}: nothing drawn yet");
+            asked += 1;
+            first(g)
+        });
+        assert_eq!(asked, 1, "{seats}");
+        assert_eq!(g.players[0].hand.len(), before + 1, "{seats}");
+        assert_eq!(loyalty(&g, tokens(&g, 0, "Jace")[0]), 12, "{seats}");
+    }
+}
