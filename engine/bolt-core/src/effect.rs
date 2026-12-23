@@ -4254,6 +4254,8 @@ pub enum Effect {
     LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
     /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
     LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
+    /// Core lane W4 mana (game/w4c_mana.rs).
+    LaneW4cMana(W4cManaEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
