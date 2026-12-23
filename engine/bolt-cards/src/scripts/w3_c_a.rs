@@ -1087,9 +1087,8 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Gul Dukat, Colonial Prefect" => s(&["At the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way."], |d, _| {
             on(d, When::EndStep { your_turn_only: false }, vec![], vec![
-                keep(N::LifeLost(W::Opponents)),
                 run(N::LifeLost(W::Each), Do::LoseLife(W::Opponents)),
-                run(N::Kept, Do::GainLife(W::You)),
+                run(N::LifeLostThisWay, Do::GainLife(W::You)),
             ]);
         }),
         "Borrowed Knowledge" => s(&["Choose one —", "• Discard your hand, then draw cards equal to the number of cards in target opponent's hand.", "• Discard your hand, then draw cards equal to the number of cards discarded this way."], |d, _| {

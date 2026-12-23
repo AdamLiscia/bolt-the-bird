@@ -71,13 +71,27 @@ impl Game {
         }
     }
 
+    /// Each of `p`'s opponents loses `n` life and `p` gains the life really lost this way: nothing for a
+    /// player whose life can't change, twice as much with Bloodletter of Aclazotz (`lose_life`).
+    pub(super) fn drain_opponents(&mut self, p: PlayerId, n: i32) {
+        let mut lost = 0;
+        for q in self.opponents(p) {
+            let before = self.players[q].life;
+            self.lose_life(q, n);
+            lost += (before - self.players[q].life).max(0);
+        }
+        if lost > 0 {
+            self.gain_life(p, lost);
+        }
+    }
+
     /// Lane PA's effects, from `run_effect`.
     pub(super) fn mppa_effect(&mut self, item: &StackItem, legal: &[bool], e: MpPaEffect) {
         let p = item.controller;
         match e {
+            MpPaEffect::DrainEachOpponent(n) => self.drain_opponents(p, n),
             MpPaEffect::GainLifeLostByEachOpponent(n) => {
-                // Kokusho: each opponent just lost `n` (no life-loss replacements exist), so the
-                // life lost this way is `n` for each of them. Two players: `n`.
+                // `n` for each opponent, whatever they really lost. Two players: `n`.
                 let k = self.opponents(p).len() as i32;
                 self.run_effect(
                     item,

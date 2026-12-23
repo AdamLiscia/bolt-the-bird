@@ -1293,11 +1293,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Kokusho, the Evening Star" => s(
             &["When Kokusho dies, each opponent loses 5 life. You gain life equal to the life lost this way."],
             |d, _| {
-                // The engine has no life-loss replacement effects: the life lost is 5 for each
-                // opponent (game/mp_pa.rs).
-                let gain = bolt_core::MpPaEffect::GainLifeLostByEachOpponent(5);
-                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 5 }, Effect::LaneMpPa(gain)];
-                on(d, When::Dies, vec![], drain);
+                on(d, When::Dies, vec![], vec![Effect::LaneMpPa(bolt_core::MpPaEffect::DrainEachOpponent(5))]);
             },
         ),
         // ---- Korvold, Fae-Cursed King ----

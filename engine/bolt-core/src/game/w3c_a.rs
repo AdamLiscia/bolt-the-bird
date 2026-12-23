@@ -318,6 +318,8 @@ pub enum W3cACount {
     ThisWay(W3cAWho, W3cAWhat),
     /// The damage this resolution's [`W3cADo::Damage`] and `DamageBy` really dealt so far.
     DamageDealtThisWay,
+    /// The life this resolution's [`W3cADo::LoseLife`] really made players lose so far.
+    LifeLostThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
 }
@@ -505,6 +507,8 @@ pub struct W3cAState {
     pub deaths: bool,
     /// The damage this resolution dealt so far.
     pub dealt: i32,
+    /// The life this resolution made players lose so far.
+    pub lost: i32,
     /// What this resolution moved so far.
     pub moved: Vec<W3cAMoved>,
     /// Which resolution `kept` and `moved` belong to (`Game::resolutions_this_turn`, turn).
@@ -1074,6 +1078,7 @@ impl Game {
                     .count() as i32
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
+            W3cACount::LifeLostThisWay => self.w3ca.lost,
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca
@@ -1155,6 +1160,7 @@ impl Game {
             self.w3ca.resolution = now;
             self.w3ca.kept = 0;
             self.w3ca.dealt = 0;
+            self.w3ca.lost = 0;
             self.w3ca.moved.clear();
         }
     }
@@ -1345,7 +1351,9 @@ impl Game {
             }
             W3cADo::LoseLife(who) => {
                 for (q, n) in players(self, who) {
+                    let before = self.players[q].life;
                     self.lose_life(q, n);
+                    self.w3ca.lost += (before - self.players[q].life).max(0);
                 }
             }
             W3cADo::Mill(who) => {

@@ -4632,8 +4632,10 @@ pub enum LpPaCount {
 /// two players each does exactly what the effects it replaced did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MpPaEffect {
-    /// "You gain life equal to the life lost this way" after each opponent lost `n` (Kokusho):
-    /// `n` for each opponent who lost it.
+    /// "Each opponent loses N life. You gain life equal to the life lost this way." (Kokusho)
+    DrainEachOpponent(i32),
+    /// Gain `n` for each opponent, after each lost `n`. Wrong if a player's life can't change or the
+    /// loss is doubled: use `DrainEachOpponent`, which does both halves.
     GainLifeLostByEachOpponent(i32),
     /// "Choose an opponent. You and that player each draw N cards." (Intellectual Offering): the
     /// chosen opponent draws (yours is a separate `Draw`).
@@ -7860,7 +7862,7 @@ pub enum MpPbEffect {
     /// chosen player." Two players: exiles the target (the chosen player is the only opponent).
     ExileSlotIfChosenPlayers(u8),
     /// Extort (CR 702.101a): each opponent loses 1 life and you gain life equal to the total life
-    /// lost this way; replaces the two-player drain that follows it. Two players: does nothing.
+    /// lost this way; replaces the plain drain (two effects) that follows it.
     ExtortDrain,
     /// Mob Verdict (secret council, CR 701.38 [CR?]): each player votes for another player, then
     /// 2 damage to each opponent and each creature they control per vote they got, and a card per

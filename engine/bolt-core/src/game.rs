@@ -34689,12 +34689,7 @@ impl Game {
                 // Exsanguinate: each opponent loses X; you gain the life lost this way.
                 let x = item.x as i32;
                 if x > 0 {
-                    let opps = self.opponents(item.controller);
-                    let n = opps.len() as i32;
-                    for opp in opps {
-                        self.lose_life(opp, x);
-                    }
-                    self.gain_life(item.controller, x * n);
+                    self.drain_opponents(item.controller, x);
                 }
             }
             Effect::DamageXExcessTokens { slot, def } => {
@@ -35946,12 +35941,7 @@ impl Game {
                 let x = self.devotion(p, colors) as i32;
                 if x > 0 {
                     // Gray Merchant: each opponent loses X; you gain the life lost this way.
-                    let opps = self.opponents(p);
-                    let n = opps.len() as i32;
-                    for q in opps {
-                        self.lose_life(q, x);
-                    }
-                    self.gain_life(p, x * n);
+                    self.drain_opponents(p, x);
                 }
             }
             Effect::AddManaDevotion(color) => {

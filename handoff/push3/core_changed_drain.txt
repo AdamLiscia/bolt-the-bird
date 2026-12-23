@@ -1,0 +1,9 @@
+Exsanguinate	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Stensian Sanguinist // Exsanguinate	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Gray Merchant of Asphodel	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Malakir Bloodwitch	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Kokusho, the Evening Star	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Gul Dukat, Colonial Prefect	drain: you gain the life your opponents really lost (none if their life cannot change, double with Bloodletter of Aclazotz), at any number of players
+Blind Obedience	extort with two players: you gain the life your opponent really lost (none if it cannot change, double with Bloodletter of Aclazotz)
+Tithe Drinker	extort with two players: you gain the life your opponent really lost (none if it cannot change, double with Bloodletter of Aclazotz)
+Syndicate Heavy	extort with two players: you gain the life your opponent really lost (none if it cannot change, double with Bloodletter of Aclazotz)
