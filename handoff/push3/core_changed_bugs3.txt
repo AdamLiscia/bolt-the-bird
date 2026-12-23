@@ -99,3 +99,6 @@ K'rrik, Son of Yawgmoth	bugs3 B: {B} paid with life isn't mana spent
 @text	\b[Ii]nfect\b|\b[Ww]ither\b	bugs3 18: deathtouch kills through infect and wither
 # 19: infect damage to a player is damage dealt to them
 @text	\b[Ii]nfect\b	bugs3 19: infect damage to a player is damage dealt to them
+# 20: a skipped untap step untaps nothing of anyone
+Stasis	bugs3 20: a skipped untap step untaps nothing of anyone
+Savor the Moment	bugs3 20: a skipped untap step untaps nothing of anyone

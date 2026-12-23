@@ -40790,7 +40790,8 @@ impl Game {
                     self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
                 }
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
-                if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
+                let skipped = savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap());
+                if skipped {
                     for id in self.permanents(a).collect::<Vec<_>>() {
                         self.obj_mut(id).skip_untap = true;
                     }
@@ -40799,7 +40800,8 @@ impl Game {
                 // together, once (CR 502.3, 122.1d).
                 let mut stunned: Vec<ObjId> = Vec::new();
                 // Drumbellower: "Untap all creatures you control during each other player's untap step."
-                for o in self.opponents(a) {
+                // (Not during a step that's skipped: CR 614.10.)
+                for o in self.opponents(a).into_iter().filter(|_| !skipped) {
                     if self
                         .permanents(o)
                         .any(|x| self.def_of(x).creatures_untap_on_others_untap && !self.lost_abilities(x))
