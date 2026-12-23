@@ -202,7 +202,7 @@ impl Game {
             }
             LpOEffect::ReturnAsSpiritDetective => {
                 let o = self.obj(src);
-                if o.zone != Zone::Graveyard || o.last_subtypes.contains(&"Spirit") {
+                if o.zone != Zone::Graveyard || self.w4c_bugs9_was(src, "Spirit") {
                     return;
                 }
                 let owner = o.owner;

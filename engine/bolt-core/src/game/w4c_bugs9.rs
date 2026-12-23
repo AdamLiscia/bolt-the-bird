@@ -166,11 +166,16 @@ pub(super) fn w4c_bugs9_creature_type(s: &str) -> bool {
     !W4C_BUGS9_OTHER_SUBTYPES.contains(&s)
 }
 
+/// A creature type no card names: only what is every creature type has it.
+const W4C_BUGS9_ANY: &str = "any creature type";
+
 /// What `Game::w4c_bugs9_is` looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum W4cBugs9As {
     /// A permanent, or a card in any other zone.
     Card,
+    /// A permanent put into a graveyard from the battlefield, as it last existed there (CR 603.10a).
+    LastExisted,
     /// A spell cast, or being cast, by a player in a mode (`OMEN_MODE`: its Omen or Adventure).
     Spell { by: PlayerId, mode: Option<u8> },
 }
@@ -180,6 +185,8 @@ pub(super) enum W4cBugs9As {
 pub struct W4cBugs9State {
     /// The cast starting now has had its chance to conspire.
     pub conspire_settled: bool,
+    /// What was every creature type when it was last put into a graveyard from the battlefield.
+    pub died_every: Vec<ObjId>,
     /// Lands (with their zone-change counts) whose last "becomes a creature" made them Elementals
     /// only: `Object::animated` alone means all creature types (Soulstone Sanctuary).
     pub elementals: Vec<(ObjId, u32)>,
@@ -303,12 +310,17 @@ impl Game {
 
     /// Whether `c` has subtype `sub` where it is now: printed, or as every creature type, which
     /// changeling gives in every zone (CR 702.73a), and Maskwood Nexus gives its controller's
-    /// creature spells and the creature cards its controller owns. For what left the battlefield,
-    /// "as it last existed" is `Object::last_subtypes`.
+    /// creature spells and the creature cards its controller owns.
     pub(super) fn w4c_bugs9_is(&self, c: ObjId, what: W4cBugs9As, sub: &str) -> bool {
         let (o, d) = (self.obj(c), self.def_of(c));
         let (changeling, creature, player) = match what {
             W4cBugs9As::Card if o.zone == Zone::Battlefield => return self.has_subtype(c, sub),
+            W4cBugs9As::LastExisted => {
+                if o.last_subtypes.iter().any(|&s| s == sub) {
+                    return true;
+                }
+                (self.w4c_bugs9.died_every.contains(&c), false, o.owner)
+            }
             W4cBugs9As::Card => (d.changeling, d.types.creature, o.owner),
             W4cBugs9As::Spell { by, mode } => {
                 let creature = self.w3ck_cast_types(c, mode).creature;
@@ -349,5 +361,20 @@ impl Game {
     /// `w4c_bugs9_is` for a permanent, or a card that isn't a spell.
     pub(super) fn w4c_bugs9_card(&self, c: ObjId, sub: &str) -> bool {
         self.w4c_bugs9_is(c, W4cBugs9As::Card, sub)
+    }
+
+    /// `id` is about to be put into a graveyard from the battlefield: notes whether it's every
+    /// creature type there (`W4cBugs9As::LastExisted`).
+    pub(super) fn w4c_bugs9_dying(&mut self, id: ObjId) {
+        let every = self.has_subtype(id, W4C_BUGS9_ANY);
+        self.w4c_bugs9.died_every.retain(|&x| x != id);
+        if every {
+            self.w4c_bugs9.died_every.push(id);
+        }
+    }
+
+    /// `w4c_bugs9_is` for what died, as it last existed.
+    pub(super) fn w4c_bugs9_was(&self, id: ObjId, sub: &str) -> bool {
+        self.w4c_bugs9_is(id, W4cBugs9As::LastExisted, sub)
     }
 }

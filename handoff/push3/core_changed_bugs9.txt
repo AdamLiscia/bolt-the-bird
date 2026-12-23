@@ -117,3 +117,22 @@ Sage of Fables	bugs9: a changeling entering has every creature type
 Banner of Kinship	bugs9: a changeling entering has every creature type
 Grumgully, the Generous	bugs9: a changeling entering has every creature type
 Kellan, Planar Trailblazer	bugs9: a changeling entering has every creature type
+
+# 9B. What died was every creature type, if it was a changeling or under Maskwood Nexus
+Archghoul of Thraben	bugs9: a changeling that died had every creature type
+Atla Palani, Nest Tender	bugs9: a changeling that died had every creature type
+Bishop of Wings	bugs9: a changeling that died had every creature type
+Boggart Mischief	bugs9: a changeling that died had every creature type
+Kalastria Highborn	bugs9: a changeling that died had every creature type
+Minn, Wily Illusionist	bugs9: a changeling that died had every creature type
+Omnath, Locus of Rage	bugs9: a changeling that died had every creature type
+Pashalik Mons	bugs9: a changeling that died had every creature type
+Rundvelt Hordemaster	bugs9: a changeling that died had every creature type
+Titania, Nature's Force	bugs9: a changeling that died had every creature type
+Undead Augur	bugs9: a changeling that died had every creature type
+Xathrid Necromancer	bugs9: a changeling that died had every creature type
+Valkyrie's Call	bugs9: a changeling that died had every creature type
+Species Specialist	bugs9: a changeling that died had every creature type
+Polukranos, Engine of Ruin	bugs9: a changeling that died had every creature type
+Otherworldly Escort	bugs9: a changeling that died had every creature type
+Infernal Vessel	bugs9: a changeling that died had every creature type

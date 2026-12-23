@@ -8757,6 +8757,7 @@ impl Game {
         // 603.10a): the subtypes it had on the battlefield, statics included (Ygra's "other creatures
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
         if from == Zone::Battlefield && to == Zone::Graveyard {
+            self.w4c_bugs9_dying(id); // game/w4c_bugs9.rs
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
@@ -9495,7 +9496,6 @@ impl Game {
                 });
             }
             // "Whenever a creature of the chosen type dies", as it last existed.
-            let last = self.obj(id).last_subtypes.clone();
             for q in self.seats() {
                 for any in self.permanents(q).collect::<Vec<_>>() {
                     if self.lost_abilities(any) {
@@ -9504,10 +9504,7 @@ impl Game {
                     let Some(chosen) = self.obj(any).chosen_type.clone() else {
                         continue;
                     };
-                    let had = self.def_of(id).subtypes.contains(&chosen)
-                        || last.iter().any(|s| *s == chosen)
-                        || self.def_of(id).changeling;
-                    if !had {
+                    if !self.w4c_bugs9_was(id, &chosen) {
                         continue;
                     }
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
@@ -9589,9 +9586,6 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
-            let last_subs = self.obj(id).last_subtypes.clone();
-            let had =
-                |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
             for any in self.permanents(last_controller).collect::<Vec<_>>() {
                 if self.lost_abilities(any) {
                     continue;
@@ -9599,7 +9593,7 @@ impl Game {
                 let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if let When::ThisOrAnotherYouControlDiesWithSubtype(sub) = w {
-                        if had(self, sub) {
+                        if self.w4c_bugs9_was(id, sub) {
                             self.triggered.push(StackItem {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(any, last_controller)
@@ -9652,15 +9646,12 @@ impl Game {
                 }
             }
             if !self.is_token(id) {
-                let was = |g: &Game, s: &str| {
-                    g.def_of(id).subtypes.iter().any(|x| x == s) || g.obj(id).last_subtypes.contains(&s)
-                };
                 let now = self.obj(id).zcc;
                 for any in self.permanents(last_controller).collect::<Vec<_>>() {
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::YourNontokenCreatureDiesWithout(sub) = w {
-                            if !was(self, sub) {
+                            if !self.w4c_bugs9_was(id, sub) {
                                 self.triggered.push(StackItem {
                                     source: any,
                                     controller: last_controller,
@@ -39545,10 +39536,7 @@ impl Game {
                 self.opponents(controller).any(|q| self.life_lost_this_turn[q])
             }
             Some(Condition::HadRevival) => self.obj(source).last_revival > 0,
-            Some(Condition::SourceWasNot(sub)) => {
-                let o = self.obj(source);
-                !self.def_of(source).subtypes.iter().any(|x| x == sub) && !o.last_subtypes.contains(sub)
-            }
+            Some(Condition::SourceWasNot(sub)) => !self.w4c_bugs9_was(source, sub),
             Some(Condition::Threshold) => self.players[controller].graveyard.len() >= 7,
             Some(Condition::ClassLevelAtLeast(n)) => self.class_level(source) >= *n,
             Some(Condition::ControlAnother(sub)) => self
