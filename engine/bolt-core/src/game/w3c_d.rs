@@ -313,6 +313,9 @@ impl W3cDState {
     }
 }
 
+/// What a whole choice of targets needs besides a payable cost.
+type W3cDFits<'a> = &'a dyn Fn(&[Chosen]) -> bool;
+
 /// A search through the targets an ability can still be given, for one whose cost depends on them. It
 /// looks at every combination, except those that can't cost less than what's asked for or found.
 struct W3cDSearch<'a> {
@@ -331,7 +334,7 @@ struct W3cDSearch<'a> {
     enough: Option<&'a dyn Fn(&ManaCost) -> bool>,
     /// What else a whole combination needs. Nothing is skipped for it, so such a search ends after
     /// `left` steps.
-    fits: Option<&'a dyn Fn(&[Chosen]) -> bool>,
+    fits: Option<W3cDFits<'a>>,
     left: u32,
     best: Option<(u32, Vec<Chosen>)>,
 }
@@ -1007,7 +1010,7 @@ impl Game {
         price: &dyn Fn(&[Chosen]) -> ManaCost,
         less: &dyn Fn(&[Chosen]) -> u32,
         enough: Option<&dyn Fn(&ManaCost) -> bool>,
-        fits: Option<&dyn Fn(&[Chosen]) -> bool>,
+        fits: Option<W3cDFits>,
     ) -> Option<Vec<Chosen>> {
         let slots = &ability.targets;
         let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
