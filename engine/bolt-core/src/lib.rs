@@ -113,6 +113,11 @@ pub use game::w4c_batch::{
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
 pub use game::w4c_gaps1::{W4cGaps1Ask, W4cGaps1Effect, W4cGaps1If, W4cGaps1When};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
+pub use game::w4c_restrict::{
+    W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
+    W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
+    W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

@@ -9,7 +9,8 @@ use bolt_core::effect::{
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat, W3cAWhat, W3cAWho};
 use bolt_core::{
     W3cDAmount, W3cDCount, W3cDSpellCost, W3cDSpells, W3cHCount, W3cHEffect, W4cBatchGroup, W4cBatchWhen,
-    W4cGaps1Effect as E, W4cGaps1If as If, W4cGaps1When as On,
+    W4cGaps1Effect as E, W4cGaps1If as If, W4cGaps1When as On, W4cRestrictRule, W4cRestrictWhen,
+    W4cRestrictWho,
 };
 
 fn g1(e: E) -> Effect {
@@ -379,6 +380,15 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: BEGIN, ability: up_to(vec![YOUR_CREATURE], effects) });
             },
         ),
+        // Horsemanship is lane restrict's rule (bolt-core/src/game/w4c_restrict.rs).
+        "Lu Xun, Scholar General" => s(
+            &["Horsemanship", "Whenever Lu Xun deals damage to an opponent, you may draw a card."],
+            |d, _| {
+                let riders = W4cRestrictRule::Horsemanship(W4cRestrictWho::THIS);
+                d.mana_ext.w4c_restrict.rules.push((W4cRestrictWhen::Always, riders));
+                on(d, When::DealsDamageToOpponent, vec![], vec![Effect::MayContinue, draw(1)]);
+            },
+        ),
         // ---- spells ----
         "Scrap Mastery" => s(
             &["Each player exiles all artifact cards from their graveyard, then sacrifices all artifacts they control, then puts all cards they exiled this way onto the battlefield."],
@@ -434,6 +444,7 @@ pub const W4_C_GAPS1_SCRIPTED: &[&str] = &[
     "Osgir, the Reconstructor",
     "Ghired, Conclave Exile",
     "Leinore, Autumn Sovereign",
+    "Lu Xun, Scholar General",
     "Scrap Mastery",
     "Grip of Phyresis",
     "Ancient Excavation",

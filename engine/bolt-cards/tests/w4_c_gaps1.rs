@@ -1194,6 +1194,28 @@ fn leinore_draws_with_three_different_powers() {
     }
 }
 
+#[test]
+fn lu_xun_rides_past_those_on_foot_and_may_draw() {
+    for n in [2, 4] {
+        for draws in [true, false] {
+            let q = n - 1;
+            let mut g = multi(n);
+            let lu = put(&mut g, 0, "Lu Xun, Scholar General");
+            let bear = put(&mut g, q, "Grizzly Bears");
+            let rider = put(&mut g, q, "Herald of Hoofbeats");
+            attack(&mut g, &[lu], q, first);
+            advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+            let block = |blocker| Action::Block {
+                blocker,
+                attacker: lu,
+            };
+            assert!(!can(&g, block(bear)) && can(&g, block(rider)));
+            to_main2(&mut g, &[], if draws { yes_or_first } else { no_or_first });
+            assert_eq!((life(&g)[q], cards(&g, 0)), (39, usize::from(draws)));
+        }
+    }
+}
+
 // ---------------------------------------------------------------- spells
 
 #[test]
