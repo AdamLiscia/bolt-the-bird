@@ -971,7 +971,7 @@ impl Game {
     pub(super) fn enter_with_plus_counter(&mut self, c: ObjId) {
         self.move_to(c, Zone::Battlefield);
         if self.obj(c).zone == Zone::Battlefield {
-            self.add_counters(c, 1);
+            self.enter_add_counters(c, 1);
         }
     }
 
@@ -1752,7 +1752,7 @@ impl Game {
         self.obj_mut(card).not_legendary = true;
         let t = self.types_of(card);
         if t.creature {
-            self.add_counters(card, 1);
+            self.enter_add_counters(card, 1);
         }
         if t.planeswalker {
             self.obj_mut(card).loyalty += 1;

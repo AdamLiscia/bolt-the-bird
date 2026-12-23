@@ -82,7 +82,7 @@ impl Game {
                         self.move_to_under(c, owner);
                         if self.obj(c).zone == Zone::Battlefield {
                             self.obj_mut(c).tapped = true;
-                            self.add_counters(c, 1);
+                            self.enter_add_counters(c, 1);
                         }
                     }
                 }
@@ -1171,7 +1171,7 @@ impl Game {
             })
             .sum();
         if x > 0 {
-            self.add_counters(id, x);
+            self.enter_add_counters(id, x);
         }
     }
 }

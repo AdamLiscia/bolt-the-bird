@@ -9,7 +9,8 @@
 //! (Hydras, Walking Ballista), `enters_counters` (Ghave, Reyhan, graft), the additional counters
 //! (Master Biomancer, Custodi Soulbinders, Arwen, Giada, Dragonstorm Globe, Grumgully, Metallic
 //! Mimic, Communal Brewing), escape, Gluttonous Hellkite, Prime Speaker Zegana, the greatest exiled
-//! mana value and endure's Spirit token. Counters put on a permanent already on the battlefield
+//! mana value, endure's Spirit token, and the paths core lane scales added (bloodthirst, devour,
+//! riot, unleash, undying, Spark Double ...). Counters put on a permanent already on the battlefield
 //! (`Game::add_counters`) use [`Game::plus_counter_replacements`] too, so both apply them in the
 //! same order.
 
@@ -18,10 +19,9 @@ use super::*;
 /// Lane HS's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct LpHsState {
-    /// The entering permanent (object, zone-change count) whose "that many plus one" replacements
-    /// were already applied to counters it enters with. However many enter-with effects add to it,
-    /// it enters with counters once (one event), so each "plus one" applies once.
-    pub enter_plus_applied: Option<(ObjId, u32)>,
+    /// The permanents entering now and the +1/+1 counters they were given so far
+    /// (game/w4c_scales.rs). Empty whenever a player has priority.
+    pub entries: Vec<w4c_scales::EnterCounters>,
 }
 
 impl Game {
@@ -69,19 +69,13 @@ impl Game {
     }
 
     /// The +1/+1 counters `id` enters with, `n` of them from one enter-with effect, after every
-    /// counter replacement (`plus_counter_replacements`). Its controller puts them. The first call
-    /// for this entry applies the "plus one" replacements; a later one for the same entry (another
-    /// enter-with effect adding to the same event) applies only the doublers, so Master Biomancer's
-    /// counters on a Hydra under Hardened Scales are X+bonus+1, not X+bonus+2. (Halving for an
-    /// opponent's Vorinclex rounds each part down.)
+    /// counter replacement (`plus_counter_replacements`). Its controller puts them. However many
+    /// effects add to one entry, it's one event: Master Biomancer's counters on a Hydra under
+    /// Hardened Scales are X+bonus+1, not X+bonus+2 (the running total in game/w4c_scales.rs).
     pub(super) fn enter_plus_counters(&mut self, id: ObjId, n: i32) -> i32 {
         if n <= 0 {
             return n;
         }
-        let key = (id, self.obj(id).zcc);
-        let first = self.lphs.enter_plus_applied != Some(key);
-        self.lphs.enter_plus_applied = Some(key);
-        let controller = self.obj(id).controller;
-        self.plus_counter_replacements(id, n, controller, first)
+        self.w4c_enter_counters(id, n)
     }
 }

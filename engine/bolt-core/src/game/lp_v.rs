@@ -260,7 +260,7 @@ impl Game {
             };
             if self.opponents(p).any(hurt) {
                 for n in instances {
-                    self.add_counters(id, n as i32);
+                    self.enter_add_counters(id, n as i32);
                 }
             }
         }

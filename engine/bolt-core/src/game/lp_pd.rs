@@ -488,7 +488,7 @@ impl Game {
                         let owner = self.obj(x).owner;
                         self.move_to_under(x, owner);
                         if self.obj(x).zone == Zone::Battlefield {
-                            self.add_counters(x, 1);
+                            self.enter_add_counters(x, 1);
                         }
                     }
                 }

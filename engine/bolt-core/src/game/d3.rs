@@ -920,7 +920,7 @@ impl Game {
                 self.obj_mut(c).loyalty += 1;
             }
             if self.types_of(c).creature {
-                self.add_counters(c, 1);
+                self.enter_add_counters(c, 1);
             }
         }
     }

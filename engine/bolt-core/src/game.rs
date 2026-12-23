@@ -158,6 +158,8 @@ pub mod gr_pd;
 // Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
 pub mod gr_pc11;
 pub mod gr_pd12;
+// Core lane scales: the +1/+1 counters a permanent enters with are one event (game/w4c_scales.rs).
+pub mod w4c_scales;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -24206,7 +24208,7 @@ impl Game {
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
                 if extra > 0 {
-                    self.add_counters(card, extra); // The Mimeoplasm: the other card's power
+                    self.enter_add_counters(card, extra); // The Mimeoplasm: the other card's power
                 }
                 // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
@@ -24270,7 +24272,7 @@ impl Game {
         }
         if let Decision::Unleash { card } = d {
             if a == Action::Yes {
-                self.add_counters(card, 1);
+                self.enter_add_counters(card, 1);
             }
             if self.end_turn {
                 self.end_the_turn();
@@ -24773,7 +24775,7 @@ impl Game {
         }
         if let (Decision::Riot { card }, Action::Mode(m)) = (&d, a) {
             if m == 0 {
-                self.add_counters(*card, 1);
+                self.enter_add_counters(*card, 1);
             } else {
                 self.obj_mut(*card).suspend_haste = true; // haste, as Hall of the Bandit Lord gives
             }
@@ -24835,7 +24837,7 @@ impl Game {
                     self.move_to(x, Zone::Graveyard);
                     self.sacrificed(x, p);
                     if self.obj(card).zone == Zone::Battlefield {
-                        self.add_counters(card, n as i32);
+                        self.enter_add_counters(card, n as i32);
                     }
                 }
                 if self.obj(card).zone == Zone::Battlefield && self.devour_options(card) {
@@ -25205,7 +25207,7 @@ impl Game {
                         LookTo::Battlefield => self.move_to(c, Zone::Battlefield),
                         LookTo::BattlefieldTwoCounters => {
                             self.move_to(c, Zone::Battlefield);
-                            self.add_counters(c, 2);
+                            self.enter_add_counters(c, 2);
                         }
                         LookTo::BattlefieldTapped => {
                             self.move_to(c, Zone::Battlefield);
@@ -25235,7 +25237,7 @@ impl Game {
                             let small = self.def_of(c).cost.mana_value() <= 3;
                             self.move_to(c, Zone::Battlefield);
                             if small {
-                                self.add_counters(c, 3);
+                                self.enter_add_counters(c, 3);
                             }
                         }
                         LookTo::Top if self.obj(c).zone != Zone::Library => {
@@ -28101,7 +28103,7 @@ impl Game {
         if let Some(c) = pick {
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                self.add_counters(c, counters as i32);
+                self.enter_add_counters(c, counters as i32);
                 let zcc = self.obj(c).zcc;
                 self.until_your_next_turn.push((c, zcc, keywords, p));
             }
@@ -33688,7 +33690,7 @@ impl Game {
                     let o = self.obj_mut(c);
                     o.extra_subtypes.extend(subtype);
                     o.granted = o.granted.with(keywords);
-                    self.add_counters(c, counters);
+                    self.enter_add_counters(c, counters);
                 }
             }
             Effect::BecomeSubtype(s) => {
@@ -35359,7 +35361,7 @@ impl Game {
                     self.move_to_under(src, owner);
                     if self.obj(src).zone == Zone::Battlefield {
                         if undying {
-                            self.add_counters(src, 1);
+                            self.enter_add_counters(src, 1);
                         } else {
                             let n = self.minus_counters_for(src, 1); // Vizier of Remedies
                             self.obj_mut(src).counters -= n;
@@ -39825,6 +39827,8 @@ impl Game {
                 }
             }
         }
+        // The questions above were the last about permanents that entered (game/w4c_scales.rs).
+        self.w4c_entries_over();
         // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
         if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
             return;

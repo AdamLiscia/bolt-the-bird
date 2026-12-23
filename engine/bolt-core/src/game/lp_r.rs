@@ -133,7 +133,7 @@ impl Game {
             if self.obj(c).zone != Zone::Battlefield {
                 continue;
             }
-            self.add_counters(c, 1); // its replacements (Hardened Scales, doublers) apply
+            self.enter_add_counters(c, 1); // its replacements (Hardened Scales, doublers) apply
             let mut colors = self.colors_of(c);
             colors[2] = true;
             let change = TypeChange {
