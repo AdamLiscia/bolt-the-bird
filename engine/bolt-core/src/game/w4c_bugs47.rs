@@ -40,6 +40,9 @@ pub enum W4cBugs47Step {
     CountPlayers,
     /// Struggle for Project Purity: `p` draws a card for each card they drew.
     DrawPerCard { p: PlayerId },
+    /// Betor, Kin to All: untaps `p`'s creatures with total toughness 20 or greater, and halves the
+    /// opponents' life with 40 or greater.
+    BetorToughness { p: PlayerId },
     /// Kwain, Itinerant Meddler: `q` may draw a card.
     MayDraw { q: PlayerId },
     /// Kwain: each player who said yes and drew a card gains 1 life.
@@ -227,6 +230,21 @@ impl Game {
                 for (q, n) in before {
                     if self.draws_this_turn[q] > n && !self.has_left(q) {
                         self.gain_life(q, 1);
+                    }
+                }
+            }
+            W4cBugs47Step::BetorToughness { p } => {
+                if self.total_toughness(p) >= 20 {
+                    for c in self.creatures(p).collect::<Vec<_>>() {
+                        self.untap_by_effect(c);
+                    }
+                }
+                if self.total_toughness(p) >= 40 {
+                    for opp in self.opponents(p) {
+                        let life = self.players[opp].life;
+                        if life > 0 {
+                            self.lose_life(opp, (life + 1) / 2);
+                        }
                     }
                 }
             }

@@ -581,3 +581,52 @@ fn kwain_asks_the_others_as_a_player_leaves() {
         }
     }
 }
+// ---- Betor, Kin to All: "draw a card. Then if creatures you control have total toughness 20 or greater" ----
+
+/// Body of Knowledge's toughness is the number of cards in hand: 7 + 12, and 20 with the card drawn.
+#[test]
+fn betor_counts_toughness_after_the_draw() {
+    supported("Betor, Kin to All");
+    supported("Body of Knowledge");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            put(&mut g, 0, "Betor, Kin to All");
+            let body = put(&mut g, 0, "Body of Knowledge");
+            for _ in 0..12 {
+                hand(&mut g, 0, "Plains");
+            }
+            if how.is_some() {
+                loam(&mut g, 0);
+            }
+            g.objects[body.0 as usize].tapped = true;
+            advance(&mut g, |g| g.step == Step::End);
+            assert!(g.obj(body).tapped);
+            let asked = drive(&mut g, settled, |_, _| how == Some(true), first);
+            assert_eq!(asked[0], questions(how, 1));
+            assert_eq!(held(&g)[0], 13);
+            assert!(!g.obj(body).tapped, "{n} seats, {how:?}");
+        }
+    }
+}
+
+/// Out of the Tombs returns a creature instead of the draw: 7 + 12, and 21 with it.
+#[test]
+fn betor_counts_the_creature_out_of_the_tombs_returned() {
+    supported("Out of the Tombs");
+    for n in [2, 4] {
+        let mut g = table(n);
+        put(&mut g, 0, "Betor, Kin to All");
+        put(&mut g, 0, "Out of the Tombs");
+        let bears: Vec<ObjId> = (0..6).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+        let back = graveyard(&mut g, 0, "Grizzly Bears");
+        g.objects[bears[0].0 as usize].tapped = true;
+        for c in g.players[0].library.clone() {
+            g.move_card(c, Zone::Exile);
+        }
+        advance(&mut g, |g| g.step == Step::End);
+        drive(&mut g, settled, |_, _| false, first);
+        assert_eq!(g.obj(back).zone, Zone::Battlefield);
+        assert!(!g.obj(bears[0]).tapped, "{n} seats");
+    }
+}

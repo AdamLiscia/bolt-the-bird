@@ -7,3 +7,4 @@ Altar of the Wretched // Wretched Bonemass	bugs47b: mills after its draws, not w
 Trade Route Envoy	bugs47b: gets its counter also when the draw was replaced (dredge, Notion Thief) or can't happen (Narset)
 Mr. Foxglove	bugs47b: offers the creature card also when every draw was replaced (dredge, Notion Thief) or can't happen (Narset)
 Kwain, Itinerant Meddler	bugs47b: life after the last player was asked, and only for those who drew (not dredge, Notion Thief, Narset); a player who leaves no longer ends the round
+Betor, Kin to All	bugs47b: counts the toughness after its draw, not while it still waits (dredge, Out of the Tombs, two Notion Thieves)

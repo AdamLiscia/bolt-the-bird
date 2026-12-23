@@ -33634,19 +33634,7 @@ impl Game {
             Effect::BetorEndStep => {
                 let p = item.controller;
                 self.draw(p);
-                if self.total_toughness(p) >= 20 {
-                    for c in self.creatures(p).collect::<Vec<_>>() {
-                        self.untap_by_effect(c);
-                    }
-                }
-                if self.total_toughness(p) >= 40 {
-                    for opp in self.opponents(p) {
-                        let life = self.players[opp].life;
-                        if life > 0 {
-                            self.lose_life(opp, (life + 1) / 2);
-                        }
-                    }
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::BetorToughness { p });
             }
             Effect::DestroyOpponentsNonland => {
                 let all: Vec<ObjId> = self
