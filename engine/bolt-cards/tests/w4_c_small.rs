@@ -1062,34 +1062,95 @@ fn the_toymakers_guesser_leaving_has_another_opponent_guess() {
     assert_eq!(g.obj(trap).zone, Zone::Battlefield);
 }
 
-/// CR 800.4a: "... if that player controlled any objects on the stack not represented by cards, those
-/// objects cease to exist."
+/// CR 608.2m: "If an instant spell, sorcery spell, or ability that can legally resolve leaves the stack
+/// once it starts to resolve, it will continue to resolve fully."
 #[test]
-fn a_guess_ends_when_whoever_chose_the_secret_leaves() {
-    let (mut g, _) = trap();
-    act(&mut g, Action::Mode(3));
-    act(&mut g, Action::ChoosePlayer(2));
-    g.concede(0);
-    let gone = |g: &Game| {
+fn a_guess_goes_on_when_whoever_chose_the_secret_leaves() {
+    // The game goes on without seat 0, with nothing left of the guess.
+    let over = |g: &mut Game| {
         assert!(!g.is_over());
         assert_eq!(why(g), None);
         assert!(g.mpmd.vote.is_none());
         assert!(g.pending.player().is_some_and(|p| p != 0), "{:?}", g.pending);
-        assert_eq!(life(g)[1..], [40, 40, 40]);
+        act(g, Action::PassPriority);
+        assert_eq!(why(g), None);
     };
-    gone(&g);
-    act(&mut g, Action::PassPriority); // the game goes on
-    assert_eq!(why(&g), None);
+    for guess in [5, 3] {
+        let (mut g, _) = trap();
+        act(&mut g, Action::Mode(3));
+        act(&mut g, Action::ChoosePlayer(2));
+        g.concede(0);
+        assert_eq!((g.pending, why(&g)), (Pending::Decide(2), Some(Ask::GuessNumber)));
+        let before = hands(&g);
+        let events = act(&mut g, Action::Mode(guess));
+        assert_eq!(revealed(&events), vec![SecretChoice::Number(3)]);
+        let lost = if guess == 3 { 0 } else { 5 };
+        assert_eq!(life(&g)[1..], [40, 40 - lost, 40]);
+        assert_eq!(hands(&g), before); // nobody draws
+        over(&mut g);
+    }
 
-    // The Seventh Doctor, seat 1's, under seat 0.
+    // The Seventh Doctor, seat 1's, under seat 0: guessed wrong, but nobody casts or investigates.
     let (mut g, doctor, cards) = doctor(&["Colossal Dreadmaw"]);
     to_ask(&mut g);
     act(&mut g, Action::Pick(cards[0]));
-    assert_eq!(g.pending, Pending::Decide(2));
     g.concede(0);
-    gone(&g);
+    assert_eq!(
+        (g.pending, why(&g)),
+        (Pending::Decide(2), Some(Ask::GuessGreater))
+    );
+    act(&mut g, Action::No);
     assert_eq!(o(&g, doctor).controller, 1);
-    assert_eq!(clues(&g), 0);
+    assert!((0..4).all(|p| tokens(&g, p, "Clue").is_empty()));
+    assert_eq!(life(&g)[1..], [40, 40, 40]);
+    over(&mut g);
+}
+
+/// Then the guesser leaves too. CR 800.4h: "If a rule requires a player who has left the game to make a
+/// choice, the next player in turn order makes that choice." Here the choice CR 800.4g gives seat 0.
+#[test]
+fn the_next_player_names_who_guesses_once_the_controller_has_left_too() {
+    // Seat 0 leaves while seat 2 is to guess, or while seat 0 is to name another opponent.
+    for controller_first in [true, false] {
+        let (mut g, _) = trap();
+        act(&mut g, Action::Mode(3));
+        act(&mut g, Action::ChoosePlayer(2));
+        for p in if controller_first { [0, 2] } else { [2, 0] } {
+            g.concede(p);
+        }
+        assert_eq!((g.pending, why(&g)), (Pending::Decide(1), Some(Ask::WhoGuesses)));
+        assert_eq!(g.legal_actions(), [1, 3].map(Action::ChoosePlayer).to_vec());
+        act(&mut g, Action::ChoosePlayer(3));
+        assert_eq!((g.pending, why(&g)), (Pending::Decide(3), Some(Ask::GuessNumber)));
+        act(&mut g, Action::Mode(5));
+        assert_eq!((g.players[1].life, g.players[3].life), (40, 35));
+        assert_eq!(why(&g), None);
+        assert!(g.mpmd.vote.is_none());
+    }
+}
+
+/// Seat 0 leaves before choosing the secret, or while asked about casting the card: nothing is left to
+/// guess or cast.
+#[test]
+fn a_guess_is_over_if_its_controller_leaves_before_or_after_it() {
+    let (mut number, _) = trap();
+    number.concede(0);
+    let (mut card, _, _) = doctor(&["Colossal Dreadmaw"]);
+    to_ask(&mut card);
+    card.concede(0);
+    let (mut cast, _, cards) = doctor(&["Colossal Dreadmaw"]);
+    to_ask(&mut cast);
+    act(&mut cast, Action::Pick(cards[0]));
+    act(&mut cast, Action::No);
+    assert_eq!(why(&cast), Some(Ask::CastGuessed));
+    cast.concede(0);
+    for mut g in [number, card, cast] {
+        assert_eq!(why(&g), None);
+        assert!(g.mpmd.vote.is_none());
+        assert_eq!(life(&g)[1..], [40, 40, 40]);
+        act(&mut g, Action::PassPriority);
+        assert!(!g.is_over());
+    }
 }
 
 /// The Seventh Doctor (owned by seat 1) attacks seat 2 with two artifacts and these cards in hand.

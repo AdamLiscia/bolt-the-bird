@@ -40,7 +40,9 @@
 //!
 //! If the guesser leaves the game before guessing, whoever chose the secret names another opponent,
 //! who guesses instead (CR 800.4g, as in lane P3); so too for a defending player who left before the
-//! ability resolved. If whoever chose it leaves, the ability is gone (CR 800.4a) and nobody guesses.
+//! ability resolved. If whoever chose it leaves, the ability still finishes resolving (CR 608.2m): the
+//! guess is made and has its effect, except on the player who left. Should the guesser leave after
+//! them, the next player in turn order names the opponent in their place (CR 800.4h).
 //!
 //! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cSmall`, answered with existing actions.
 //! Every hook is behind [`W4cSmallState::on`], which only the lane's own cards set.
@@ -342,7 +344,11 @@ impl Game {
                 .collect(),
             W4cSmallAsk::ReadAhead(saga) => (1..=self.final_chapter(saga)).map(Action::Mode).collect(),
             W4cSmallAsk::SecretNumber => self.w4cs_numbers_left().into_iter().map(Action::Mode).collect(),
-            W4cSmallAsk::WhoGuesses => self.opponents(p).map(Action::ChoosePlayer).collect(),
+            W4cSmallAsk::WhoGuesses => {
+                // The ability's controller's opponents, whoever names one (CR 800.4h).
+                let whose = self.w4cs.guess.as_ref().map_or(p, |g| g.player);
+                self.opponents(whose).map(Action::ChoosePlayer).collect()
+            }
             W4cSmallAsk::GuessNumber => NUMBERS.map(Action::Mode).collect(),
             W4cSmallAsk::SecretCard => self.players[p].hand.iter().copied().map(Action::Pick).collect(),
             W4cSmallAsk::RemoveLore => self
@@ -425,34 +431,18 @@ impl Game {
         if self.w4cs.window.is_some_and(|w| w.2 == q) {
             self.w4cs.window = None;
         }
-        if self.w4cs.guess.is_some() && self.resolving.is_some() {
-            self.w4cs_ask_guesser(); // `q` was to guess: another opponent does
+        if let (Some(g), true) = (&self.w4cs.guess, self.resolving.is_some()) {
+            if g.secret == Secret::None || g.said.is_some() {
+                self.w4cs.guess = None; // `q` was to choose the secret, or to cast the card
+                self.mpmd_close();
+            } else {
+                self.w4cs_ask_guesser(); // `q` was to guess, or to name who does
+            }
         }
         if self.w4cs.sacrifice.is_some() && self.resolving.is_some() {
             let source = self.resolving.as_ref().map(|r| r.item.source);
             self.w4cs_sacrifice_next(source.expect("resolving"));
         }
-    }
-
-    /// Someone left the game: if it was whoever chose the secret of the guess in progress, that
-    /// ability is gone (CR 800.4a), whoever was being asked. False if there's no such guess.
-    pub(super) fn w4cs_guess_ends(&mut self) -> bool {
-        let theirs = |g: &Guess| self.has_left(g.player);
-        if !self.w4cs.guess.as_ref().is_some_and(theirs) {
-            return false;
-        }
-        self.w4cs.guess = None;
-        self.mpmd_close();
-        let Some(r) = self.resolving.as_mut() else {
-            return false;
-        };
-        r.remaining.clear();
-        self.decision = None;
-        self.continue_resolving();
-        if self.pending.player().is_some_and(|x| self.has_left(x)) {
-            self.give_priority(self.active);
-        }
-        true
     }
 
     // ---------------------------------------------------------------- life and toughness
@@ -870,7 +860,8 @@ impl Game {
     }
 
     /// The secret is chosen: asks whoever guesses. If that's nobody yet, or a player who has left (CR
-    /// 800.4g), whoever chose it names an opponent first, unless there's only one.
+    /// 800.4g), whoever chose it names an opponent first, unless there's only one. If they have left
+    /// too, the next player in turn order names one of that player's opponents (CR 800.4h).
     fn w4cs_ask_guesser(&mut self) {
         let Some(g) = self.w4cs.guess.clone() else {
             return;
@@ -894,7 +885,11 @@ impl Game {
                 }
                 self.w4cs_ask(q, g.source, guess);
             }
-            _ => self.w4cs_ask(g.player, g.source, W4cSmallAsk::WhoGuesses),
+            _ => {
+                let gone = self.has_left(g.player);
+                let by = if gone { self.next_seat(g.player) } else { g.player };
+                self.w4cs_ask(by, g.source, W4cSmallAsk::WhoGuesses);
+            }
         }
     }
 
@@ -912,7 +907,9 @@ impl Game {
             if let Some(q) = g.guesser {
                 self.lose_life(q, said as i32);
             }
-            self.draw(g.player);
+            if !self.has_left(g.player) {
+                self.draw(g.player);
+            }
         } else if self.obj(g.source).zcc == g.zcc {
             self.sacrifice_chosen(g.player, &[g.source]);
         }
@@ -986,6 +983,10 @@ impl Game {
         };
         g.said = Some(greater);
         let (source, p) = (g.source, g.player);
+        if self.has_left(p) {
+            self.w4cs.guess = None; // they cast nothing, and get no Clue
+            return;
+        }
         self.w4cs_ask(p, source, W4cSmallAsk::CastGuessed);
     }
 
