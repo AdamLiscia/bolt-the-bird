@@ -2366,7 +2366,7 @@ pub fn script(name: &str) -> Option<Script> {
                 st.power = 1;
                 st.scale = Some(Scale::PerCreatureYouControl);
                 // One Human for each opponent, attacking them (game/mp_pa.rs; 1v1: one).
-                let humans = bolt_core::MpPaEffect::TokenAttackingEachOpponent(t.human);
+                let humans = bolt_core::MpPaEffect::TokenAttackingEachOpponentOrWalker(t.human);
                 on(d, When::YouAttack, vec![], vec![Effect::LaneMpPa(humans)]);
             },
         ),

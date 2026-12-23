@@ -4652,8 +4652,11 @@ pub enum MpPaEffect {
     /// that player controls." (Intellectual Offering)
     UntapNonlandYoursAndChosenOpponents,
     /// "For each opponent, create a [def] token that's tapped and attacking that player"
-    /// (Adeline, Resplendent Cathar).
+    /// (Ainok Strike Leader).
     TokenAttackingEachOpponent(usize),
+    /// The same, "attacking that player or a planeswalker they control" (Adeline): its controller
+    /// chooses.
+    TokenAttackingEachOpponentOrWalker(usize),
     /// "It deals that much damage to each other opponent" (Kediss): the creature in the slot deals
     /// the trigger's amount to each opponent other than the one it's about.
     SlotDealsAmountToEachOtherOpponent(u8),
@@ -9190,6 +9193,9 @@ pub enum W3cCEffect {
     /// More than two players: this token was created attacking; its controller chooses which
     /// opponent (CR 508.4). Queued by `Tokens`.
     ChooseAttacked(crate::game::ObjId),
+    /// This token was created attacking "that player or a planeswalker they control": its controller
+    /// chooses which, for that player (game/w4c_bugs.rs).
+    ChooseAttackedOf(crate::game::ObjId, crate::game::PlayerId),
     /// Copy a spell on the stack `n` times; you may choose new targets for each copy (CR 707.10). A
     /// copy of a permanent spell becomes a token (CR 707.10f), and it alone takes these: `rider` is
     /// what it's "except" and `gains` what it gains, which a copy of it won't have.

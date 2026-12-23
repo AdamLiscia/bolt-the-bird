@@ -408,3 +408,6 @@ Voice of Victory	BUGS: its controller chooses what the creature created or put i
 War Effort	BUGS: its controller chooses what the creature created or put in attacking attacks
 Zurgo's Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
 Zurgo, Thunder's Decree	BUGS: its controller chooses what the creature created or put in attacking attacks
+
+# "Attacking that player or a planeswalker they control".
+Adeline, Resplendent Cathar	BUGS: her controller chooses whether the token attacks the player or a planeswalker

@@ -1776,6 +1776,7 @@ impl Game {
                 }
             }
             W3cCEffect::ChooseAttacked(id) => self.w4bugs_choose_attacked(id), // game/w4c_bugs.rs
+            W3cCEffect::ChooseAttackedOf(id, q) => self.w4bugs_choose_attacked_of(id, q),
             W3cCEffect::Become {
                 who,
                 of,

@@ -133,6 +133,7 @@ impl Game {
                     }
                 }
             }
+            MpPaEffect::TokenAttackingEachOpponentOrWalker(def) => self.w4bugs_attackers_for_each(p, def),
             MpPaEffect::BreenaDrawAndCounters => {
                 let Some(q) = item.about else { return };
                 if !self.mppa_breena_holds(p, q) {

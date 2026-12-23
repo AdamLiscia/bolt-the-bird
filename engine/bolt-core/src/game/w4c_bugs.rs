@@ -1012,4 +1012,56 @@ impl Game {
             self.cast(p, c, way);
         }
     }
+
+    // ---- "attacking that player or a planeswalker they control" (Adeline) ----
+
+    /// For each opponent, `p` creates a `def` token tapped and attacking that player or a planeswalker
+    /// they control: `p`'s choice, asked in turn order right after this effect. Combat-lite: the
+    /// one defending player, as every attacker.
+    pub(super) fn w4bugs_attackers_for_each(&mut self, p: PlayerId, def: usize) {
+        let mut made = Vec::new();
+        for q in self.opponents(p).collect::<Vec<_>>() {
+            self.create_token(p, def);
+            for id in self.last_created.clone() {
+                self.mppa_put_attacking(id, q);
+                made.push((id, q));
+            }
+        }
+        if self.n_players() > 2 && !self.multi_combat {
+            return;
+        }
+        for (id, q) in made.into_iter().rev() {
+            let choice = !self.w4bugs_walkers_of(p, q).is_empty();
+            if let (true, Some(r)) = (choice, self.resolving.as_mut()) {
+                let choose = W3cCEffect::ChooseAttackedOf(id, q);
+                r.remaining.push_front(Effect::LaneW3cC(choose));
+            }
+        }
+    }
+
+    /// The planeswalkers `q` controls that `p`'s creatures could attack.
+    fn w4bugs_walkers_of(&self, p: PlayerId, q: PlayerId) -> Vec<ObjId> {
+        let mut v = self.w3cf_attackable(p).1;
+        v.retain(|&w| self.types_of(w).planeswalker && self.obj(w).controller == q);
+        v
+    }
+
+    /// `W3cCEffect::ChooseAttackedOf`: `q` or one of their planeswalkers (lane W3F's question).
+    pub(super) fn w4bugs_choose_attacked_of(&mut self, id: ObjId, q: PlayerId) {
+        let p = self.obj(id).controller;
+        let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id));
+        let cards = self.w4bugs_walkers_of(p, q);
+        if !attacking || cards.is_empty() || self.has_left(q) {
+            return;
+        }
+        let src = self.resolving.as_ref().map_or(id, |r| r.item.source);
+        let kind = w3c_f::W3cFPickKind::AttackWhat;
+        self.w3cf_ask(w3c_f::W3cFPick {
+            cards,
+            players: vec![q],
+            no: false,
+            rest: vec![id],
+            ..w3c_f::W3cFPick::new(kind, src, p)
+        });
+    }
 }
