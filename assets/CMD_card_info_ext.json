@@ -67214,5 +67214,37 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Infest",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Archangel",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ever After",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Blink",
+  "color": "UB",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
  }
 ]
