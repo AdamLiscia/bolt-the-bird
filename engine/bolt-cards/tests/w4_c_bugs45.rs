@@ -436,8 +436,8 @@ fn to_commander_question(g: &mut Game) {
     }
 }
 
-/// CR 716.3a: "When casting an adventurer card, a player chooses whether to play the card normally or as an
-/// Adventure", from the command zone too (903.8), each cast there adding {2} to the next.
+/// CR 716.3: "As a player plays an adventurer card, the player chooses whether they play the card normally or
+/// as an Adventure." From the command zone too, each cast there adding {2} to the next (CR 903.8).
 #[test]
 fn a_commander_is_cast_as_its_adventure() {
     supported(KELLAN);

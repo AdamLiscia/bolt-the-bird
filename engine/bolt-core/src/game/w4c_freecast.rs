@@ -128,10 +128,11 @@ impl Game {
         self.w4fc_limit(c).is_some()
     }
 
-    /// The free-cast window over `cards` closed.
-    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) {
-        self.w4fc.faces = None;
+    /// The free-cast window over `cards` closed. Whether it only asked for the half or face of a spell
+    /// cast from priority.
+    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) -> bool {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
+        self.w4fc.faces.take().is_some()
     }
 
     /// Whether some way of casting `c` from where it is fits `limit`.

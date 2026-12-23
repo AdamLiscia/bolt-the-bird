@@ -43,8 +43,9 @@ impl Game {
                 let used = &self.graveyard_types_used[p];
                 tags.extend([0u8, 1, 2, 4].into_iter().filter(|&t| !used[t as usize]));
             }
-            let karador =
-                |x| self.def_of(x).mana_ext.creature_from_graveyard_once_each_turn && !self.lost_abilities(x);
+            let karador = |x: ObjId| {
+                self.def_of(x).mana_ext.creature_from_graveyard_once_each_turn && !self.lost_abilities(x)
+            };
             if self.karador_turn[p] != self.turn && self.permanents(p).any(karador) {
                 tags.push(KARADOR_CAST);
             }

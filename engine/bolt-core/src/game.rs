@@ -21410,7 +21410,7 @@ impl Game {
             }
         }
         let offered = std::mem::take(&mut self.free_casts);
-        self.w4fc_closed(&offered);
+        let from_priority = self.w4fc_closed(&offered);
         for c in offered {
             self.obj_mut(c).cast_free = false;
             if self.obj(c).zone == Zone::Exile {
@@ -21431,6 +21431,9 @@ impl Game {
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
+        }
+        if from_priority {
+            return self.give_priority(self.free_caster); // so was this (CR 117.3c; game/w4c_bugs45.rs)
         }
         self.give_priority(self.active);
     }
