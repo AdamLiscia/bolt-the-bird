@@ -344,3 +344,80 @@ fn wizened_mentor() {
     run(&mut g, pick(vec![Target::Player(3)]));
     assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
 }
+
+// ---- Vrestin, Menoptra Leader ----
+
+/// What a creature attacks.
+#[derive(Clone, Copy)]
+enum At {
+    P(usize),
+    W(ObjId),
+}
+
+/// `declare`, at players and planeswalkers (a game with more than two seats).
+fn declare_at(g: &mut Game, attackers: &[(ObjId, At)]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &(a, at) in attackers {
+        let action = match at {
+            At::P(q) => Action::AttackPlayer(a, q),
+            At::W(w) => Action::AttackPlaneswalker(a, w),
+        };
+        act(g, action);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// `src`'s triggers on the stack.
+fn waiting(g: &Game, src: ObjId) -> usize {
+    g.items.iter().filter(|i| i.source == src).count()
+}
+
+#[test]
+fn vrestin_brings_insects_and_grows_those_that_attack() {
+    let mut g = multi(4);
+    let v = hand(&mut g, 0, "Vrestin, Menoptra Leader");
+    act(&mut g, Action::CastX(v, 3));
+    settle(&mut g);
+    assert_eq!(pt(&g, v), (3, 3));
+    let t = tokens(&g, 0, "Alien Insect");
+    assert_eq!(t.len(), 3);
+    assert!(t
+        .iter()
+        .all(|&x| pt(&g, x) == (1, 1) && g.keywords(x).has(Keywords::FLYING)));
+    assert_eq!(g.colors_of(t[0]), [true, false, false, false, true]);
+    assert!((1..4).all(|q| tokens(&g, q, "Alien Insect").is_empty()));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let w = put(&mut g, 3, "Jace, the Mind Sculptor");
+    g.objects[w.0 as usize].loyalty = 5;
+    turn_of(&mut g, 7, 0);
+    // Different defenders, a planeswalker among them: one trigger, a counter on each Insect.
+    declare_at(
+        &mut g,
+        &[
+            (v, At::P(1)),
+            (t[0], At::P(2)),
+            (t[1], At::W(w)),
+            (bears, At::P(2)),
+        ],
+    );
+    assert_eq!(waiting(&g, v), 1);
+    settle(&mut g);
+    let size = [v, t[0], t[1], t[2], bears].map(|x| pt(&g, x));
+    assert_eq!(size, [(4, 4), (2, 2), (2, 2), (1, 1), (2, 2)]);
+}
+
+#[test]
+fn vrestin_ignores_other_attackers_and_other_players_insects() {
+    let mut g = multi(4);
+    let v = put(&mut g, 0, "Vrestin, Menoptra Leader");
+    g.objects[v.0 as usize].counters = 2;
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare_at(&mut g, &[(bears, At::P(2))]);
+    assert_eq!(waiting(&g, v), 0, "no Insect attacks");
+    let theirs = put(&mut g, 2, "Virus Beetle");
+    turn_of(&mut g, 5, 2);
+    declare_at(&mut g, &[(theirs, At::P(3))]);
+    assert_eq!(waiting(&g, v), 0, "you don't attack");
+    settle(&mut g);
+    assert_eq!((counters(&g, v), counters(&g, theirs)), (2, 0));
+}
