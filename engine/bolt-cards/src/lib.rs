@@ -741,6 +741,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         gr_pd: Default::default(),
         mp_mb: Default::default(),
     };
+    let star = |s: &Option<String>| s.as_deref().is_some_and(|v| v.contains('*'));
+    def.subsystems.star = (star(&o.power), star(&o.toughness)); // CR 604.3 (`w3c_set_pt`)
     def.color_identity = color_identity(o);
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");

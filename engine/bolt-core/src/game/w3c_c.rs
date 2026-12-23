@@ -1878,13 +1878,17 @@ pub fn w3c_only_creature_type(d: &mut CardDef, s: &str) {
 /// This power and toughness. A copied characteristic-defining ability that sets them isn't copied
 /// (CR 707.9d).
 pub fn w3c_set_pt(d: &mut CardDef, power: i32, toughness: i32) {
-    if d.power == 0 && d.toughness == 0 {
-        // "*/*": a printed 0/0 whose own static counts something.
-        d.statics
-            .retain(|s| !(s.scope == Scope::This && s.scale.is_some() && s.condition.is_none()));
-    }
+    // What counts a printed "*". "Gets +1/+1 for each ..." isn't characteristic-defining: it stays.
+    let star = std::mem::take(&mut d.subsystems.star);
+    d.statics.retain(|s| {
+        let counts = (star.0 && s.power != 0) || (star.1 && s.toughness != 0);
+        !(counts && s.scope == Scope::This && s.scale.is_some() && s.condition.is_none())
+    });
+    d.subsystems.w3c_a.cda = None;
+    d.lp_q.pt_controller_life = false;
+    d.lp_v.power_one_plus_opponents_graveyard_types = false;
+    d.gr_pd.pt_card_types_in_graveyards = false;
     d.pt_opponents_graveyards = false;
-    d.pt_per_graveyard_creature = false;
     d.pt_hand_size = false;
     d.pt_lands = false;
     d.pt_half_highest_opponent_life = false;

@@ -1575,6 +1575,10 @@ pub struct SubsystemExt {
     /// A split card's left half's own mana cost, which casting it pays; `cost` is both halves'
     /// together, its mana value off the stack (CR 709.4).
     pub left_cost: Option<ManaCost>,
+    /// Whether the printed power and toughness have a "*" (set where cards are read): what counts it
+    /// is characteristic-defining (CR 604.3), so an exception that sets power and toughness drops it
+    /// from the copy (`w3c_set_pt`, CR 707.9d).
+    pub star: (bool, bool),
     /// A Saga's chapter grants (Urza's Saga: "II — This Saga gains \"{2}, {T}: ...\""): (chapter,
     /// index into `activated`) for each activated ability it has only once that chapter's
     /// `SubsystemEffect::GainChapterAbilities` has resolved (see `Game::lacks_chapter_activated`).

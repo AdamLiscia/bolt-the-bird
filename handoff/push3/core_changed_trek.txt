@@ -17,3 +17,7 @@ Horizon Stone	trek: restricted mana is kept as colorless mana with its restricti
 # "You gain protection from everything" is now built: no targeting, no damage, no Auras
 Teferi's Protection	trek: gives its caster protection from everything until their next turn
 Perch Protection	trek: with the gift, gives its caster protection from everything until their next turn
+
+# A copy whose power and toughness are set by an exception (w3c_set_pt, game/w3c_c.rs): exactly the characteristic-defining
+# ability that counts a printed "*" is dropped (CR 604.3, 707.9d); "gets +1/+1 for each ..." is copied
+@text	[Cc]op(y|ies)[^.]*except [^.]*\b\d+/\d+	trek: the copy drops what counts a "*", also beside a printed number, and keeps "gets +N/+N for each"

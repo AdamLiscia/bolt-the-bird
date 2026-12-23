@@ -503,6 +503,75 @@ fn clone_master_doesnt_copy_another_cards_star() {
     assert_eq!((g.power(c), g.toughness(c)), (5, 5), "CR 707.9d");
 }
 
+/// The same for a "*" over a printed toughness or beside a printed power, and for "1+*" (CR 707.9d).
+#[test]
+fn clone_master_drops_only_what_counts_a_star() {
+    for n in [2, 4] {
+        for (name, power, toughness) in [
+            ("Adeline, Resplendent Cathar", 1, 4),
+            ("Wintermoor Commander", 2, 1),
+            ("Lhurgoyf", 1, 2),
+            ("Nighthawk Scavenger", 2, 3),
+            ("Crackling Drake", 0, 4),
+        ] {
+            let mut g = multi(n);
+            graveyard(&mut g, n - 1, "Savannah Lions");
+            let of = put(&mut g, 0, name);
+            assert_eq!((g.power(of), g.toughness(of)), (power, toughness), "{name}");
+            let c = cast(&mut g, "Colossal Clone Master", copy_of(of));
+            assert_eq!(g.def_of(c).name, name);
+            assert_eq!((g.power(c), g.toughness(c)), (5, 5), "{n} seats: {name}");
+        }
+    }
+}
+
+/// "Gets +1/+1 for each ..." isn't characteristic-defining: the copy has it on top.
+#[test]
+fn clone_master_keeps_a_bonus_that_counts() {
+    for n in [2, 4] {
+        // A 0/0 Construct: "This token gets +1/+1 for each artifact you control."
+        let mut g = multi(n);
+        cast(&mut g, "Urza, Lord High Artificer", first);
+        let construct = tokens(&g, 0, "Construct")[0];
+        assert_eq!(g.power(construct), 1);
+        let c = cast(&mut g, "Colossal Clone Master", copy_of(construct));
+        assert_eq!((g.power(c), g.toughness(c)), (7, 7), "{n} seats: two artifacts");
+        assert_eq!((g.power(construct), g.toughness(construct)), (2, 2));
+        // "This creature gets +1/+1 for each poison counter your opponents have."
+        let mut g = multi(n);
+        g.players[n - 1].poison = 3;
+        let fiend = put(&mut g, 0, "Mycosynth Fiend");
+        let c = cast(&mut g, "Colossal Clone Master", copy_of(fiend));
+        assert_eq!((g.power(c), g.toughness(c)), (8, 8), "{n} seats");
+        // "This creature gets +1/+1 for each creature card in your graveyard."
+        let mut g = multi(n);
+        graveyard(&mut g, 0, "Savannah Lions");
+        let artisan = put(&mut g, 0, "Fiend Artisan");
+        let c = cast(&mut g, "Colossal Clone Master", copy_of(artisan));
+        assert_eq!((g.power(c), g.toughness(c)), (6, 6), "{n} seats");
+    }
+}
+
+/// Live cards whose copies have a set power and toughness use the same helper.
+#[test]
+fn applied_geometrys_fractal_is_a_0_0_whatever_it_copies() {
+    for n in [2, 4] {
+        for (name, bonus) in [("Haughty Djinn", 0), ("Mycosynth Fiend", 3)] {
+            let mut g = multi(n);
+            g.players[n - 1].poison = 3;
+            graveyard(&mut g, 0, "Lightning Bolt"); // the Djinn's power counts it
+            let of = put(&mut g, 0, name);
+            zap(&mut g, "Applied Geometry", of, first);
+            let t = tokens(&g, 0, name)[0];
+            assert_eq!(
+                (g.power(t), g.toughness(t)),
+                (6 + bonus, 6 + bonus),
+                "{n} seats: {name}"
+            );
+        }
+    }
+}
+
 #[test]
 fn beacon_adds_a_mana_for_each_opponent_attacked_at_four_seats() {
     let mut g = multi(4);
