@@ -815,9 +815,16 @@ fn a_manifested_bane_turns_up_for_either_cost() {
     assert_eq!(h.obj(bears).zone, Zone::Graveyard);
 }
 
-/// `bare(n)` with `k` of a land for seat 0.
+/// `bare(n)` with `k` of a land for seat 0. The hands go to the bottom of the libraries, so nobody
+/// discards at the end of a turn.
 fn with_lands(n: usize, k: usize, land: &str) -> Game {
     let mut g = bare(n);
+    for p in 0..n {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
     for _ in 0..k {
         put(&mut g, 0, land);
     }
@@ -955,8 +962,7 @@ fn elementalists_palette_makes_mana_for_costs_with_x() {
         act(&mut g, Action::CastX(spring, 1));
         settle(&mut g);
         assert_eq!(g.obj(palette).kind_counters, 2);
-        put(&mut g, 0, "Island"); // two untapped Islands, or one and the Palette
-        put(&mut g, 0, "Island");
+        put(&mut g, 0, "Island"); // two or three are untapped, with the Palette's {T} or without
         g.objects[palette.0 as usize].tapped = false;
         act(&mut g, Action::Activate(palette, 0));
         assert_eq!(floating(&g), (0, 2));
@@ -1138,7 +1144,7 @@ fn phyrexian_processor_makes_minions_of_the_life_paid() {
 fn jotun_grunt_eats_two_cards_of_one_graveyard() {
     for n in [2, 4] {
         let q = far(n);
-        let mut g = bare(n);
+        let mut g = with_lands(n, 0, "Plains");
         let grunt = put(&mut g, 0, "Jötun Grunt");
         graveyard(&mut g, 0, "Opt"); // alone: no pair
         let theirs = [
