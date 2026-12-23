@@ -152,6 +152,8 @@ pub mod w3c_g;
 pub mod w3c_h;
 // Push 4 core, lane attack2: attacking, blocking and tapping (game/w4c_attack2.rs).
 pub mod w4c_attack2;
+// Push 4 core, lane last1: Hostility (game/w4c_last1.rs).
+pub mod w4c_last1;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -3586,6 +3588,8 @@ pub struct Game {
     pub w3ch: w3c_h::W3cHState,
     /// Push 4 core, lane attack2's state (game/w4c_attack2.rs).
     pub w4c_attack2: w4c_attack2::W4cAttack2State,
+    /// Push 4 core, lane last1 (game/w4c_last1.rs).
+    pub w4c_last1: w4c_last1::W4cLast1State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4140,6 +4144,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
             w4c_attack2: w4c_attack2::W4cAttack2State::default(),
+            w4c_last1: w4c_last1::W4cLast1State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4371,6 +4376,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.w4c_attack2_note_def(def); // game/w4c_attack2.rs
+        self.w4c_last1_note_def(def); // game/w4c_last1.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -39664,9 +39670,9 @@ impl Game {
                 self.draw(p);
             }
             Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),      // game/w3c_k.rs
             Effect::LaneW4cAttack2(e) => self.w4c_attack2_effect(item, legal, e), // game/w4c_attack2.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),      // game/w3c_g.rs
         }
     }
 
@@ -42463,6 +42469,11 @@ impl Game {
                     .any(|b| b != id && self.def_of(b).prevent_noncombat_to_others)
             {
                 return;
+            }
+        }
+        if let (true, false, Target::Player(q)) = (self.w4c_last1.on, unpreventable, target) {
+            if self.w4c_last1_prevents(source, q, amount) {
+                return; // Hostility (game/w4c_last1.rs)
             }
         }
         let amount = amount * self.damage_doubling(source, target);

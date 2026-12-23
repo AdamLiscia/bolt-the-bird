@@ -144,23 +144,7 @@ pub fn script(name: &str) -> Option<Script> {
 
 // Parked.
 //
-// Noble Quarry: ready once merged: lane restrict (`W4cRestrictRule::AllMustBlock`). Claim kept.
-//   "Noble Quarry" => s(
-//       &["Bestow {5}{G}", "All creatures able to block this creature or enchanted creature do so.", "Enchanted creature gets +1/+1."],
-//       |d, _| {
-//           d.alt_cost = Some((ManaCost::parse("{5}{G}").expect("cost"), 0));
-//           d.overload_spell = Some(Ability::new(vec![CREATURE], vec![]));
-//           d.mana_ext.bestow = true;
-//           attached(d, false, 1, 1, Keywords::NONE);
-//           for these in [W4cRestrictWho::THIS, W4cRestrictWho::all(W4cRestrictWhose::Attached)] {
-//               d.mana_ext.w4c_restrict.rules.push((W4cRestrictWhen::Always, W4cRestrictRule::AllMustBlock(these)));
-//           }
-//       },
-//   ),
-//
-// Hostility: needs a 3/1 red Elemental Shaman token with haste, and "if a spell you control would deal
-// damage to an opponent, prevent that damage" with a token for each 1 prevented (for lane prevent2). Its
-// pool row is in. Claim kept.
+// Noble Quarry and Hostility: lane last1 (scripts/w4_c_last1.rs).
 //
 // Master Warcraft: missing piece: another player declares the attacks, and every defending player's
 // blocks, for a turn (`Pending::DeclareAttackers`/`DeclareBlockers` answered by a chosen player). Lane

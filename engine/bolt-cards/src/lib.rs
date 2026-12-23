@@ -1430,6 +1430,7 @@ mod tests {
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
             scripts::W4_C_ATTACK2_SCRIPTED,
+            scripts::W4_C_LAST1_SCRIPTED,
             scripts::W4_C_P11_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {

@@ -104,6 +104,7 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_attack2::{W4cAttack2Ask, W4cAttack2Effect, W4cAttack2Ext};
+pub use game::w4c_last1::W4cLast1Ext;
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{

@@ -1600,6 +1600,8 @@ pub struct ManaExt {
     /// Push 4 core, lane attack2's rules on attacking, blocking and protection, read in
     /// game/w4c_attack2.rs.
     pub w4c_attack2: crate::game::w4c_attack2::W4cAttack2Ext,
+    /// Push 4 core, lane last1: a spell's damage to opponents becomes tokens (game/w4c_last1.rs).
+    pub w4c_last1: crate::game::w4c_last1::W4cLast1Ext,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,
