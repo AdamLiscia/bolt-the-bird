@@ -4199,6 +4199,8 @@ pub enum W3cKEffect {
     /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
     /// game/w4c_mass.rs.
     LaneW4cMass(W4cMassEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6639,6 +6641,11 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     W4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2When),
+    /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
+    /// relatives (game/w4c_batch.rs).
+    W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
+    /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
+    W4cBatchYouAttackWithCommanderFromGraveyard,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

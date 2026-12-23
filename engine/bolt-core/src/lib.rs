@@ -107,6 +107,10 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
+pub use game::w4c_batch::{
+    W4cBatchAsk, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchPer, W4cBatchTo, W4cBatchWhen,
+    W4cBatchWhose,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

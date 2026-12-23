@@ -608,6 +608,9 @@ pub struct Activated {
     /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
     /// as many as it has (`Action::ActivateX`).
     pub w4c_mass_remove_x_kind_counters: bool,
+    /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
+    /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
+    pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
