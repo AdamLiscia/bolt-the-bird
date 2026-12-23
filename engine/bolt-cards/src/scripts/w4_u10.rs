@@ -76,13 +76,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(up_to(vec![graveyard_cards(true, Controller::You); ANY_NUMBER as usize], effects));
             },
         ),
-        // The damage as Cavalcade of Calamity's: none if the attacker has left combat as it resolves.
-        "Hellrider" => s(
-            &["Whenever a creature you control attacks, this creature deals 1 damage to the player or planeswalker it's attacking."],
-            |d, _| {
-                on(d, When::LpClCreatureYouControlAttacksExtra, vec![], vec![Effect::LaneLpPa(LpPaEffect::DamageWhatExtraAttacks(1))]);
-            },
-        ),
         // Combat damage to a planeswalker isn't seen (as Grateful Apparition): players only.
         "Psychic Frog" => s(
             &[
@@ -112,6 +105,5 @@ pub const W4_U10_SCRIPTED: &[&str] = &[
     "Merchant of Venom",
     "Invisible Force Field",
     "Footbottom Feast",
-    "Hellrider",
     "Psychic Frog",
 ];

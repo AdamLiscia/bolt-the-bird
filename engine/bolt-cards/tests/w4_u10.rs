@@ -319,6 +319,7 @@ fn every_lane_w4_u10_card_is_supported() {
     // Infesting Radroach: [needs:multiplayer][needs:count] that many rad counters on the damaged player; an opponent mills a nonland card, from the graveyard
     // Ulalek, Fused Atrocity: [needs:copy] copy all spells you control, then all other abilities
     // Rhet-Tomb Mystic: [needs:other] creature cards in your hand have cycling {1}{U}
+    // Hellrider: [needs:other] damage from an attack trigger once the attacker has left combat (same gap as Cavalcade of Calamity; lane bugs)
     // Elsewhere.
     // Midnight Clock: already scripted on core-h
     // Doc Aurlock, Grizzled Genius: already scripted on core-d
@@ -583,40 +584,6 @@ fn footbottom_feast_stacks_the_chosen_creatures_and_draws_the_last() {
     cast_with(&mut g, c, only(vec![]));
     assert_eq!(hand_len(&g, 0), n, "one cast, one drawn");
     assert_eq!(g.obj(a).zone, Zone::Hand);
-}
-
-#[test]
-fn hellrider_burns_whoever_each_attacker_attacks() {
-    let mut g = multi(4);
-    let rider = put(&mut g, 0, "Hellrider");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let stays = put(&mut g, 0, "Llanowar Elves");
-    assert!(g.keywords(rider).has(Keywords::HASTE));
-    let before = life(&g);
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-    act(&mut g, Action::AttackPlayer(rider, 2));
-    act(&mut g, Action::AttackPlayer(bear, 3));
-    act(&mut g, Action::FinishAttacks);
-    settle(&mut g);
-    assert_eq!(life(&g), [before[0], before[1], before[2] - 1, before[3] - 1]);
-    assert!(!g.obj(stays).tapped);
-}
-
-#[test]
-fn hellrider_burns_the_planeswalker_attacked() {
-    let mut g = game2();
-    put(&mut g, 0, "Hellrider");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let pw = put(&mut g, 1, "Professor Onyx");
-    g.objects[pw.0 as usize].loyalty = 5;
-    let before = life(&g);
-    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-    let l = g.legal_actions();
-    act(&mut g, Action::AttackPlaneswalker(bear, pw));
-    act(&mut g, Action::FinishAttacks);
-    settle(&mut g);
-    assert_eq!(g.obj(pw).loyalty, 4, "{l:?}");
-    assert_eq!(life(&g), before);
 }
 
 #[test]
