@@ -1303,3 +1303,28 @@ fn a_scouring_swarm_that_left_is_still_copied() {
         }
     }
 }
+
+/// Promise of Bunrei: "sacrifice this enchantment. If you do": the new object can't be sacrificed
+/// for the old one's ability (CR 400.7), so there are no Spirits; nor can one that has left.
+#[test]
+fn a_blinked_promise_of_bunrei_isnt_sacrificed_for_spirits() {
+    for n in [2, 4] {
+        for (reply, spirits) in [("", 4), ("Scrollshift", 0), ("Disenchant", 0)] {
+            supported("Promise of Bunrei");
+            let mut g = multi(n);
+            let promise = put(&mut g, 0, "Promise of Bunrei");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            respond(&mut g, "Hero's Downfall", answer(vec![bears]));
+            until_there(&mut g, promise);
+            match reply {
+                "" => {}
+                "Scrollshift" => blink(&mut g, promise, Blink::Scrollshift),
+                _ => respond(&mut g, reply, answer(vec![promise])),
+            }
+            settle(&mut g);
+            assert_eq!(tokens(&g, 0, "Spirit").len(), spirits, "{n} seats, {reply}");
+            let there = g.obj(promise).zone == Zone::Battlefield;
+            assert_eq!(there, reply == "Scrollshift", "{n} seats, {reply}");
+        }
+    }
+}
