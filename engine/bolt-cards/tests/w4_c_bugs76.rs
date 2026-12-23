@@ -416,3 +416,37 @@ fn an_auras_own_attach_ability_still_moves_it() {
         assert_eq!(holder(&g, umbra), Some(bears), "{seats} seats");
     }
 }
+
+// ---- Ajani's Chosen ----
+
+fn can_say_yes(g: &Game) -> bool {
+    g.legal_actions().contains(&Action::Yes)
+}
+
+#[test]
+fn ajanis_chosen_offers_the_cat_only_an_aura_that_can_enchant_it() {
+    // CR 303.4j.
+    for seats in [2, 4] {
+        for (card, on_land) in [("Wild Growth", true), ("Rancor", false)] {
+            let mut g = game_with(seats, 8);
+            put(&mut g, 0, "Ajani's Chosen");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let host = if on_land { named(&g, 0, "Forest")[0] } else { bears };
+            let aura = hand(&mut g, 0, card);
+            let mut asked = 0;
+            cast_with(&mut g, aura, |g| {
+                if can_say_yes(g) {
+                    asked += 1;
+                    return Action::Yes;
+                }
+                pick(vec![obj(host)])(g)
+            });
+            let cats = tokens(&g, 0, "Cat");
+            assert_eq!(cats.len(), 1, "{card}, {seats} seats");
+            assert_eq!(asked, usize::from(!on_land), "{card}, {seats} seats");
+            let want = if on_land { host } else { cats[0] };
+            assert_eq!(holder(&g, aura), Some(want), "{card}, {seats} seats");
+            assert_eq!(g.obj(aura).zone, Zone::Battlefield, "{card}, {seats} seats");
+        }
+    }
+}
