@@ -882,6 +882,159 @@ fn a_blinked_slivers_old_trigger_exiles_nothing() {
     }
 }
 
+/// Seat 0's Power Fist on its creature `at`.
+fn fisted(g: &mut Game, at: ObjId) {
+    let fist = put(g, 0, "Power Fist");
+    let l = usable(g, fist);
+    act(g, Action::Activate(fist, l[0]));
+    run(g, pick(vec![obj(at)]));
+    assert_eq!(g.obj(fist).attached_to.map(|a| a.0), Some(at));
+}
+
+/// bugs60 63a97f09 (game/w4c_bugs28.rs) does this for every card with `Effect::CountersSelfAmount`.
+#[test]
+#[ignore = "needs bugs60"]
+fn power_fist_puts_no_counters_on_a_creature_that_was_blinked() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        fisted(&mut g, bears);
+        attack(&mut g, &[(bears, far(n))]);
+        until_triggered(&mut g, first);
+        assert_eq!(life(&g)[far(n)], 38);
+        blink(&mut g, bears, first);
+        assert_eq!(g.obj(bears).counters, 0);
+    }
+}
+
+/// bugs60 63a97f09 (game/w4c_bugs28.rs) does this for every card with `Effect::RegenerateSelf`.
+#[test]
+#[ignore = "needs bugs60"]
+fn clot_sliver_doesnt_shield_a_sliver_that_was_blinked() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Clot Sliver");
+        let other = put(&mut g, 0, "Galerider Sliver");
+        let l = usable(&g, other);
+        act(&mut g, Action::Activate(other, l[0]));
+        until_triggered(&mut g, first);
+        blink(&mut g, other, first);
+        cast_at(&mut g, 0, "Lightning Bolt", &[other]);
+        assert_eq!(g.obj(other).zone, Zone::Graveyard);
+    }
+}
+
+// ---- What the other tests leave open ----
+
+/// Afflict with the attacker killed in response: still the player it was attacking (CR 508.5).
+fn afflict_after_the_attacker_died(n: usize) {
+    let q = far(n);
+    for (giver, name, lost) in [
+        ("Cyberman Patrol", "Memnite", 3),
+        ("Lazotep Sliver", "Galerider Sliver", 2),
+    ] {
+        let mut g = multi(n);
+        put(&mut g, 0, giver);
+        let a = put(&mut g, 0, name);
+        let wall = put(&mut g, q, "Fire Elemental");
+        attack(&mut g, &[(a, q)]);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: wall,
+                attacker: a,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        until_triggered(&mut g, first);
+        cast_at(&mut g, 0, "Lightning Bolt", &[a]);
+        assert_eq!(g.obj(a).zone, Zone::Graveyard);
+        let mut want = vec![40; n];
+        want[q] -= lost;
+        assert_eq!(life(&g), want, "{giver}");
+    }
+}
+
+#[test]
+fn afflict_after_the_attacker_died_with_two_players() {
+    afflict_after_the_attacker_died(2);
+}
+
+/// bugs102 notes the attacked player on every "becomes blocked" trigger.
+#[test]
+#[ignore = "needs bugs102"]
+fn afflict_after_the_attacker_died_with_four_players() {
+    afflict_after_the_attacker_died(4);
+}
+
+#[test]
+fn ironwill_forger_checks_for_the_commander_again_as_it_resolves() {
+    for n in [2, 4] {
+        for dies in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Ironwill Forger");
+            let chief = put(&mut g, 0, "Adriana, Captain of the Guard");
+            g.commanders[0] = Some(chief);
+            let fire = put(&mut g, 0, "Fire Elemental");
+            until_triggered(&mut g, pick(vec![obj(fire)]));
+            if dies {
+                cast_at(&mut g, 0, "Murder", &[chief]);
+                assert_ne!(g.obj(chief).zone, Zone::Battlefield);
+            } else {
+                settle(&mut g);
+            }
+            // CR 603.4: "if you control your commander" is checked again.
+            assert_eq!(g.def_of(fire).mana_ext.myriad, u8::from(!dies));
+        }
+    }
+}
+
+#[test]
+fn power_fist_counts_only_the_damage_that_tramples_over() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let fire = put(&mut g, 0, "Fire Elemental");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        fisted(&mut g, fire);
+        attack_blocked(&mut g, fire, q, bears);
+        finish_combat(&mut g);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert_eq!(
+            (life(&g)[q], g.obj(fire).counters),
+            (37, 3),
+            "5, less the 2 for the Bears"
+        );
+    }
+}
+
+#[test]
+fn lavabelly_sliver_can_hit_a_planeswalker_but_no_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lavabelly Sliver");
+        let bears = put(&mut g, far(n), "Grizzly Bears");
+        let jace = put(&mut g, far(n), "Jace Beleren");
+        g.objects[jace.0 as usize].loyalty = 3;
+        let c = hand(&mut g, 0, "Galerider Sliver");
+        let mut offered = Vec::new();
+        cast_with(&mut g, c, |g: &Game| {
+            offered = object_targets(g);
+            assert!(!offered.contains(&bears) && !offered.contains(&c));
+            for p in 0..n {
+                assert!(can(g, Action::Target(Target::Player(p))), "any player");
+            }
+            Action::Target(obj(jace))
+        });
+        assert_eq!(offered, vec![jace]);
+        assert_eq!(g.obj(jace).loyalty, 2);
+        let mut want = vec![40; n];
+        want[0] += 1;
+        assert_eq!(life(&g), want);
+    }
+}
+
 // ---- Without these cards ----
 
 #[test]
