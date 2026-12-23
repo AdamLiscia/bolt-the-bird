@@ -9,6 +9,7 @@ use bolt_core::effect::{
     StaticCondition, Trigger, When, Who,
 };
 use bolt_core::effect::{EmblemKind, Scale};
+use bolt_core::game::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
 use bolt_core::{
     Activated, Behold, CardDef, Color, ExtraCost, Keywords, LookRest, LookTo, ManaCost, ManaSource, Pick,
     Reduction, Stage, Types,
@@ -1145,6 +1146,11 @@ const RETINT: &[(usize, &str, [bool; 5])] = &[
     (68, "Elf Druid", [false, false, false, false, true]), // elf_druid: green
     (69, "Frog", [false, false, false, false, true]),  // frog: green
     (76, "Goat", [true, false, false, false, false]),  // goat: white
+    // Cards push 4, lane tokens (handoff/push4/core_changed_cards_retint2.txt): green, as Wrenn and
+    // Seven, Awaken the Woods and Staff of Titania, and Nissa, Sage Animist print them.
+    (55, "Treefolk", [false, false, false, false, true]),
+    (57, "Forest Dryad", [false, false, false, false, true]),
+    (58, "Ashaya, the Awoken World", [false, false, false, false, true]),
 ];
 
 /// The Wicked Role (CR 111.10j): an Aura token, "Enchanted creature gets +1/+1. When this Aura is put
@@ -1781,8 +1787,18 @@ impl Tokens {
     }
 }
 
+/// Shared tokens recoloured in one set, where every card that makes one prints that colour:
+/// (set, token number among `token_defs`, its name, the colours WUBRG).
+pub const SET_RETINT: &[(&str, usize, &str, [bool; 5])] = &[
+    ("FDN", 0, "Insect", [false, false, true, false, true]), // Infestation Sage: black and green
+    ("FDN", 22, "Cat", [true, false, false, false, false]),  // Ajani, Caller of the Pride: white
+    ("CMD", 0, "Insect", [false, false, true, false, true]), // Infestation Sage: black and green
+    ("CMD", 22, "Cat", [false, false, false, false, true]),  // Jolrael, Esika's Chariot: green
+    ("BLC", 22, "Cat", [false, false, false, false, true]),  // Jolrael, Esika's Chariot: green
+];
+
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 256;
+pub const MAX_GROWN_TOKENS: usize = 512;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
@@ -2018,7 +2034,109 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Push 4 core, lane restrict2.
+    "pirate_1_1_red_cant_block_yours_attack", // Pursued Whale
+    // Cards push 4, lane tokens (texts at `grown_token_def`).
+    "sword",                                   // Blacksmith's Talent
+    "kraken_9_9_blue",                         // Spawning Kraken
+    "merfolk_1_1_blue",                        // Emperor Mihail II
+    "monk_1_1_red_prowess",                    // Crescent Island Temple
+    "dinosaur_dragon_4_4_red_flying",          // Draconautics Engineer
+    "robot_1_1_artifact_flying",               // Robotics Mastery
+    "avacyn",                                  // Battle at the Helvault
+    "munitions",                               // Weapons Manufacturing
+    "beast_5_5_green_trample",                 // Spawning Grounds
+    "spirit_3_3_white_flying",                 // Oyobi, Who Split the Heavens
+    "elemental_green_white_your_creatures",    // Voice of Resurgence
+    "bird_3_3_white_flying_attack",            // Gwaihir, Greatest of the Eagles
+    "elemental_1_1_red_haste",                 // Elemental Mastery (lane phases)
+    "dragon_illusion_x_red_flying_haste",      // Manaform Hellkite (lane phases)
+    "spacecraft_illusion_4_3_artifact_flying", // U.S.S. Stargazer, Here and There (lane trek)
+    // The precon lanes' tokens (pieces/tokens_wanted.md).
+    "mercenary_1_1_red_pump",                // Angelic Sell-Sword
+    "triskelavite_1_1_artifact_flying",      // Triskelavus
+    "plant_0_2_green_defender",              // Dowsing Dagger
+    "drake_2_2_green_blue_flying",           // Leafdrake Roost
+    "ooze_1_1_green",                        // Mitotic Slime
+    "ooze_2_2_green_dies_oozes",             // Mitotic Slime
+    "whale_6_6_blue_dies_kraken",            // Reef Worm
+    "fish_3_3_blue_dies_whale",              // Reef Worm
+    "human_noble_1_1_white_vanishing_3",     // The Girl in the Fireplace (lane suspend)
+    "dinosaur_2_2_red_white_flying_haste",   // Dinosaurs on a Spaceship (lane suspend)
+    "demon_6_6_black_flying",                // Unholy Annex // Ritual Chamber (lane oneoff)
+    "nalaar_aetherjet",                      // Pia Nalaar, Chief Mechanic
+    "wall_1_3_white_defender",               // Rampart Architect
+    "beast_3_3_black_deathtouch",            // Garruk, Apex Predator
+    "alien_2_2_white",                       // Adipose Offspring
+    "human_1_1_white_ward_2",                // Fugitive of the Judoon
+    "alien_rhino_4_4_white",                 // Fugitive of the Judoon
+    "alien_salamander_2_2_green_islandwalk", // The Sea Devils
+    "human_1_1_red",                         // Saint Traft and Rem Karolus; also Hanweir Garrison
+    "spirit_1_1_blue_flying",                // Saint Traft and Rem Karolus
+    "zombie_x_blue",                         // Stitcher Geralf
+    "elemental_3_1_red_haste",               // Chandra, Flamecaller
+    "goblin_warrior_1_1_red_green",          // Wort, the Raidmother
+    "soldier_1_1_red_haste",                 // Frontline Heroism
+    "rat_1_1_black_deathtouch",              // Hungry Lynx
+    "sculpture_per_sculpture",               // Doomed Artisan
+    "thopter_1_1_blue_artifact_flying", // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying"
+    "elf_warrior_1_1_green_white", // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token"
+    // Cards push 4, lane tokens, after the merge.
+    "the_blackjack",               // Setzer, Wandering Gambler
+    "salamander_warrior_4_3_blue", // Amphin Mutineer
+    "feather",                     // Everquill Phoenix (nygaard)
+    // Cards push 4, lane tokens: the second wanted list.
+    "shapeshifter_x_changeling_deathtouch",    // Formless Genesis
+    "gremlin_1_1_red",                         // Scurry of Gremlins
+    "alien_insect_1_1_green_white_flying",     // Vrestin, Menoptra Leader
+    "human_1_1_white_doctors_cost_less",       // The Eleventh Hour
+    "mark_of_the_rani",                        // The Rani
+    "mutant_3_3_green_deathtouch",             // The Curse of Fenric
+    "horror_2_2_black_enchantment",            // Phenomenon Investigators
+    "aetherborn_x_black",                      // Aether Refinery
+    "marit_lage",                              // Dark Depths
+    "tarmogoyf",                               // Tarmogoyf Nest, Disa the Restless
+    "human_knight_2_2_white_artifact_entered", // The Prydwen, Steel Flagship
+    "ooze_x_green_trample",                    // Printlifter Ooze
+    "vampire_demon_4_3_white_black_flying",    // March of the Canonized, Clavileño
+    "skeleton_pirate_2_2_black",               // Skeleton Crew
+    "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
+    "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
+    "construct_1_1_artifact",                  // Oni-Cult Anvil
+    "plant_warrior_4_2_green_reach",           // Vengeful Regrowth
+    "assassin_1_1_black_deathtouch_haste",     // Queen Marchesa
+    "human_monk_1_1_green_mana",               // Careful Cultivation
+    "pirate_4_2_red_cant_block",               // Nettling Nuisance
+    "wall_0_4_white_defender_flying",          // Teyo, Geometric Tactician
+    "construct_4_4_flying_haste",              // The Fantasticar (nygaard)
+    "goblin_army", // amass Goblins: Fearsome Goblin Pair, Goblin-town Flunkies, Misty Mountains Raider, Gathering of Darkness, Rage into the Valley
+    // Cards push 4, lane tokens: the third wanted list.
+    "replicated_ring",                 // Replicating Ring
+    "tyranid_5_5_green",               // Old One Eye
+    "eldrazi_horror_3_2",              // Wharf Infiltrator
+    "kor_warrior_1_1_white",           // Squad Commander
+    "first_mate_ragavan",              // Baral and Kari Zev
+    "horror_x_artifact_not_phyrexian", // Profane Transfusion
+    "primo_the_indivisible",           // Zimone, All-Questioning
+    "survivor_1_1_red",                // Varchild, Betrayer of Kjeldor
+    "assassin_1_1_black_lose",         // Vraska the Unseen
+    "elemental_shaman_3_1_red_haste",  // Hostility
+    "samurai_2_2_white_double_strike", // The Eternal Wanderer
 ];
+
+/// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
+/// `CardSet::load` adds the trigger, since a definition can't name another token's number.
+pub const GROWN_DIES_INTO: &[(&str, &str, u8)] = &[
+    ("ooze_2_2_green_dies_oozes", "ooze_1_1_green", 2), // Mitotic Slime
+    ("fish_3_3_blue_dies_whale", "whale_6_6_blue_dies_kraken", 1), // Reef Worm
+    ("whale_6_6_blue_dies_kraken", "kraken_9_9_blue", 1),
+];
+
+/// "This token's power and toughness are each equal to the number of [these] you control" (CR 604.3).
+fn equal_to_your(what: W3cAWhat) -> (Option<W3cACount>, Option<W3cACount>) {
+    let n = Some(W3cACount::Permanents(W3cAWho::You, what));
+    (n, n)
+}
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
 pub fn grown_token_def(key: &str) -> Option<CardDef> {
@@ -3130,6 +3248,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, false, false, false, true],
         )),
         // Automated Assembly Line: "a tapped 3/3 colorless Robot artifact creature token".
+        // Pursued Whale: "a 1/1 red Pirate creature token with \"This token can't block\" and \"Creatures
+        // you control attack each combat if able.\""
+        "pirate_1_1_red_cant_block_yours_attack" => {
+            use bolt_core::{
+                W4cRestrictGoal as Goal, W4cRestrictRule as Rule, W4cRestrictWhen as When,
+                W4cRestrictWho as Who, W4cRestrictWhom as Whom,
+            };
+            let mut t = token(
+                "Pirate",
+                "Pirate",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.mana_ext.w4c_restrict.rules = vec![
+                (When::Always, Rule::CantBlock(Who::THIS, Whom::Anyone)),
+                (When::Always, Rule::MustAttack(Who::YOURS, Goal::Any)),
+            ];
+            Some(t)
+        }
         "robot_3_3_artifact" => {
             let mut t = token("Robot", "Robot", 3, 3, Keywords::NONE, [false; 5]);
             t.types.artifact = true;
@@ -3861,11 +4000,914 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // Blacksmith's Talent: 'a colorless Equipment artifact token named Sword with "Equipped creature
+        // gets +1/+1" and equip {2}'.
+        "sword" => {
+            let mut d = artifact_token("Sword");
+            d.subtypes = vec!["Equipment".to_string()];
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            equip(&mut d, "{2}");
+            Some(d)
+        }
+        // Spawning Kraken: "a 9/9 blue Kraken creature token".
+        "kraken_9_9_blue" => Some(token(
+            "Kraken",
+            "Kraken",
+            9,
+            9,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Emperor Mihail II: "a 1/1 blue Merfolk creature token".
+        "merfolk_1_1_blue" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Crescent Island Temple: "a 1/1 red Monk creature token with prowess".
+        "monk_1_1_red_prowess" => {
+            let mut t = token(
+                "Monk",
+                "Monk",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            let grow = Effect::PumpSelf {
+                power: 1,
+                toughness: 1,
+            };
+            on(&mut t, When::YouCastNoncreature, vec![], vec![grow]);
+            Some(t)
+        }
+        // Draconautics Engineer: "a 4/4 red Dinosaur Dragon creature token with flying".
+        "dinosaur_dragon_4_4_red_flying" => Some(token(
+            "Dinosaur Dragon",
+            "Dinosaur Dragon",
+            4,
+            4,
+            Keywords::FLYING,
+            [false, false, false, true, false],
+        )),
+        // Robotics Mastery: "two 1/1 colorless Robot artifact creature tokens with flying".
+        "robot_1_1_artifact_flying" => {
+            let mut t = token(
+                "Robot",
+                "Robot",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, false, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Battle at the Helvault: "Avacyn, a legendary 8/8 white Angel creature token with flying,
+        // vigilance, and indestructible".
+        "avacyn" => {
+            let kw = Keywords::FLYING
+                .with(Keywords::VIGILANCE)
+                .with(Keywords::INDESTRUCTIBLE);
+            let mut t = token("Avacyn", "Angel", 8, 8, kw, [true, false, false, false, false]);
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Weapons Manufacturing: 'a colorless artifact token named Munitions with "When this token leaves
+        // the battlefield, it deals 2 damage to any target."'.
+        "munitions" => {
+            let mut d = artifact_token("Munitions");
+            d.subtypes.clear();
+            let boom = vec![damage(2, Recipient::Target(0))];
+            on(&mut d, When::LeavesBattlefield, vec![Filter::ANY], boom);
+            Some(d)
+        }
+        // Spawning Grounds: "a 5/5 green Beast creature token with trample".
+        "beast_5_5_green_trample" => Some(token(
+            "Beast",
+            "Beast",
+            5,
+            5,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Oyobi, Who Split the Heavens: "a 3/3 white Spirit creature token with flying".
+        "spirit_3_3_white_flying" => Some(token(
+            "Spirit",
+            "Spirit",
+            3,
+            3,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Voice of Resurgence: 'a green and white Elemental creature token with "This token's power and
+        // toughness are each equal to the number of creatures you control."'.
+        "elemental_green_white_your_creatures" => {
+            let mut t = token(
+                "Elemental",
+                "Elemental",
+                0,
+                0,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            t.subsystems.w3c_a.cda = Some(equal_to_your(W3cAWhat::CREATURE));
+            Some(t)
+        }
+        // Gwaihir, Greatest of the Eagles: 'a 3/3 white Bird creature token with flying and "Whenever this
+        // token attacks, target attacking creature gains flying until end of turn."'.
+        "bird_3_3_white_flying_attack" => {
+            let mut t = token(
+                "Bird",
+                "Bird",
+                3,
+                3,
+                Keywords::FLYING,
+                [true, false, false, false, false],
+            );
+            let attacker = Filter {
+                attacking: true,
+                ..Filter::CREATURE
+            };
+            let fly = Effect::Grant {
+                slot: 0,
+                keywords: Keywords::FLYING,
+            };
+            on(&mut t, When::Attacks, vec![attacker], vec![fly]);
+            Some(t)
+        }
+        // Elemental Mastery: "1/1 red Elemental creature tokens with haste".
+        "elemental_1_1_red_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Manaform Hellkite: "an X/X red Dragon Illusion creature token with flying and haste" (0/0 here:
+        // the effect that makes it sets X, as for `shark_x_flying`).
+        "dragon_illusion_x_red_flying_haste" => Some(token(
+            "Dragon Illusion",
+            "Dragon Illusion",
+            0,
+            0,
+            Keywords::FLYING.with(Keywords::HASTE),
+            [false, false, false, true, false],
+        )),
+        // U.S.S. Stargazer, Here and There: "a tapped and attacking 4/3 colorless Spacecraft Illusion
+        // artifact creature token with flying". How it enters and its exile are the card's.
+        "spacecraft_illusion_4_3_artifact_flying" => {
+            let mut t = token(
+                "Spacecraft Illusion",
+                "Spacecraft Illusion",
+                4,
+                3,
+                Keywords::FLYING,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Angelic Sell-Sword: a 1/1 red Mercenary creature token with "{T}: Target creature you control
+        // gets +1/+0 until end of turn. Activate only as a sorcery.".
+        "mercenary_1_1_red_pump" => {
+            let mut t = token(
+                "Mercenary",
+                "Mercenary",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            let pump = Effect::Pump {
+                slot: 0,
+                power: 1,
+                toughness: 0,
+            };
+            let n = activated(&mut t, "", true, vec![YOUR_CREATURE], vec![pump]);
+            t.activated[n].sorcery = true;
+            Some(t)
+        }
+        // Triskelavus: a 1/1 colorless Triskelavite artifact creature token with flying. It has "Sacrifice
+        // this token: This token deals 1 damage to any target.".
+        "triskelavite_1_1_artifact_flying" => {
+            let mut t = token("Triskelavite", "Triskelavite", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            let n = activated(
+                &mut t,
+                "",
+                false,
+                vec![Filter::ANY],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            t.activated[n].sacrifice_self = true;
+            Some(t)
+        }
+        // Dowsing Dagger: two 0/2 green Plant creature tokens with defender.
+        "plant_0_2_green_defender" => Some(token(
+            "Plant",
+            "Plant",
+            0,
+            2,
+            Keywords::DEFENDER,
+            [false, false, false, false, true],
+        )),
+        // Leafdrake Roost: a 2/2 green and blue Drake creature token with flying.
+        "drake_2_2_green_blue_flying" => Some(token(
+            "Drake",
+            "Drake",
+            2,
+            2,
+            Keywords::FLYING,
+            [false, true, false, false, true],
+        )),
+        // Mitotic Slime: two 1/1 green Ooze creature tokens.
+        "ooze_1_1_green" => Some(token(
+            "Ooze",
+            "Ooze",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Mitotic Slime: two 2/2 green Ooze creature tokens. They have "When this token dies, create two
+        // 1/1 green Ooze creature tokens." (the ability: `GROWN_DIES_INTO`).
+        "ooze_2_2_green_dies_oozes" => Some(token(
+            "Ooze",
+            "Ooze",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Reef Worm: a 6/6 blue Whale creature token with 'When this token dies, create a 9/9 blue Kraken
+        // creature token.' (the ability: `GROWN_DIES_INTO`).
+        "whale_6_6_blue_dies_kraken" => Some(token(
+            "Whale",
+            "Whale",
+            6,
+            6,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Reef Worm: a 3/3 blue Fish creature token with "When this token dies, create a 6/6 blue Whale
+        // creature token with ..." (the ability: `GROWN_DIES_INTO`).
+        "fish_3_3_blue_dies_whale" => Some(token(
+            "Fish",
+            "Fish",
+            3,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // The Girl in the Fireplace (lane suspend): a 1/1 white Human Noble creature token with vanishing 3
+        // and "Prevent all damage that would be dealt to this token.".
+        "human_noble_1_1_white_vanishing_3" => {
+            let mut t = token(
+                "Human Noble",
+                "Human Noble",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.vanishing = 3;
+            let upkeep = When::Upkeep { your_turn_only: true };
+            on(&mut t, upkeep, vec![], vec![Effect::VanishingTick]);
+            t.gr_pd.prevent_all_damage_to_self = true;
+            Some(t)
+        }
+        // Dinosaurs on a Spaceship (lane suspend): a 2/2 red and white Dinosaur creature token with flying
+        // and haste.
+        "dinosaur_2_2_red_white_flying_haste" => Some(token(
+            "Dinosaur",
+            "Dinosaur",
+            2,
+            2,
+            Keywords::FLYING.with(Keywords::HASTE),
+            [true, false, false, true, false],
+        )),
+        // Unholy Annex // Ritual Chamber (lane oneoff): a 6/6 black Demon creature token with flying.
+        "demon_6_6_black_flying" => Some(token(
+            "Demon",
+            "Demon",
+            6,
+            6,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
+        // Pia Nalaar, Chief Mechanic: an X/X colorless Vehicle artifact token named Nalaar Aetherjet with
+        // flying and crew 2 (0/0 here: the effect that makes it sets X).
+        "nalaar_aetherjet" => {
+            let mut d = artifact_token("Nalaar Aetherjet");
+            d.subtypes = vec!["Vehicle".to_string()];
+            d.keywords = Keywords::FLYING;
+            let n = activated(&mut d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+            Some(d)
+        }
+        // Rampart Architect: a 1/3 white Wall creature token with defender.
+        "wall_1_3_white_defender" => Some(token(
+            "Wall",
+            "Wall",
+            1,
+            3,
+            Keywords::DEFENDER,
+            [true, false, false, false, false],
+        )),
+        // Garruk, Apex Predator: a 3/3 black Beast creature token with deathtouch.
+        "beast_3_3_black_deathtouch" => Some(token(
+            "Beast",
+            "Beast",
+            3,
+            3,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
+        // Adipose Offspring: a 2/2 white Alien creature token.
+        "alien_2_2_white" => Some(token(
+            "Alien",
+            "Alien",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Fugitive of the Judoon: a 1/1 white Human creature token with ward {2}.
+        "human_1_1_white_ward_2" => {
+            let mut t = token(
+                "Human",
+                "Human",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.ward = ManaCost::parse("{2}");
+            Some(t)
+        }
+        // Fugitive of the Judoon: a 4/4 white Alien Rhino creature token.
+        "alien_rhino_4_4_white" => Some(token(
+            "Alien Rhino",
+            "Alien Rhino",
+            4,
+            4,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // The Sea Devils: a 2/2 green Alien Salamander creature token with islandwalk.
+        "alien_salamander_2_2_green_islandwalk" => Some(token(
+            "Alien Salamander",
+            "Alien Salamander",
+            2,
+            2,
+            Keywords::ISLANDWALK,
+            [false, false, false, false, true],
+        )),
+        // Saint Traft and Rem Karolus; also Hanweir Garrison: a 1/1 red Human creature token.
+        "human_1_1_red" => Some(token(
+            "Human",
+            "Human",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Saint Traft and Rem Karolus: a 1/1 blue Spirit creature token with flying.
+        "spirit_1_1_blue_flying" => Some(token(
+            "Spirit",
+            "Spirit",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Stitcher Geralf: an X/X blue Zombie creature token (0/0 here: the effect that makes it sets X).
+        "zombie_x_blue" => Some(token(
+            "Zombie",
+            "Zombie",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Chandra, Flamecaller: two 3/1 red Elemental creature tokens with haste.
+        "elemental_3_1_red_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Wort, the Raidmother: two 1/1 red and green Goblin Warrior creature tokens.
+        "goblin_warrior_1_1_red_green" => Some(token(
+            "Goblin Warrior",
+            "Goblin Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, true],
+        )),
+        // Frontline Heroism: a 1/1 red Soldier creature token with haste.
+        "soldier_1_1_red_haste" => Some(token(
+            "Soldier",
+            "Soldier",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Hungry Lynx: a 1/1 black Rat creature token with deathtouch.
+        "rat_1_1_black_deathtouch" => Some(token(
+            "Rat",
+            "Rat",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
+        // Doomed Artisan: a colorless Sculpture artifact creature token with "This token's power and
+        // toughness are each equal to the number of Sculptures you control.".
+        "sculpture_per_sculpture" => {
+            let mut t = token("Sculpture", "Sculpture", 0, 0, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            t.subsystems.w3c_a.cda = Some(equal_to_your(W3cAWhat::sub(&["Sculpture"])));
+            Some(t)
+        }
+        // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying".
+        "thopter_1_1_blue_artifact_flying" => {
+            let mut t = token(
+                "Thopter",
+                "Thopter",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, true, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token".
+        "elf_warrior_1_1_green_white" => Some(token(
+            "Elf Warrior",
+            "Elf Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, true],
+        )),
+        // Setzer, Wandering Gambler: "The Blackjack, a legendary 3/3 colorless Vehicle artifact token with
+        // flying and crew 2".
+        "the_blackjack" => {
+            let mut d = artifact_token("The Blackjack");
+            d.subtypes = vec!["Vehicle".to_string()];
+            d.types.legendary = true;
+            (d.power, d.toughness) = (3, 3);
+            d.keywords = Keywords::FLYING;
+            let n = activated(&mut d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+            Some(d)
+        }
+        // Amphin Mutineer: "a 4/3 blue Salamander Warrior creature token".
+        "salamander_warrior_4_3_blue" => Some(token(
+            "Salamander Warrior",
+            "Salamander Warrior",
+            4,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Everquill Phoenix: 'a red artifact token named Feather with "{1}, Sacrifice this token: Return
+        // target Phoenix card from your graveyard to the battlefield tapped."'
+        "feather" => {
+            let mut d = artifact_token("Feather");
+            d.subtypes.clear();
+            d.colors = [false, false, false, true, false];
+            let phoenix = Filter {
+                subtype: Some("Phoenix"),
+                ..graveyard_cards(false, Controller::You)
+            };
+            let n = activated(
+                &mut d,
+                "{1}",
+                false,
+                vec![phoenix],
+                vec![Effect::ReanimateTapped(0)],
+            );
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
+        // Formless Genesis: an X/X colorless Shapeshifter creature token with changeling and deathtouch.
+        "shapeshifter_x_changeling_deathtouch" => {
+            let mut d = token(
+                "Shapeshifter",
+                "Shapeshifter",
+                0,
+                0,
+                Keywords::DEATHTOUCH,
+                [false, false, false, false, false],
+            );
+            d.changeling = true;
+            Some(d)
+        }
+        // Scurry of Gremlins: 1/1 red Gremlin creature tokens.
+        "gremlin_1_1_red" => Some(token(
+            "Gremlin",
+            "Gremlin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Vrestin, Menoptra Leader: 1/1 green and white Alien Insect creature tokens with flying.
+        "alien_insect_1_1_green_white_flying" => Some(token(
+            "Alien Insect",
+            "Alien Insect",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, true],
+        )),
+        // The Eleventh Hour: 'a 1/1 white Human creature token with "Doctor spells you cast cost {1} less
+        // to cast."'
+        "human_1_1_white_doctors_cost_less" => {
+            let mut d = token(
+                "Human",
+                "Human",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            let less = bolt_core::W3cDSpellCost::less(
+                bolt_core::W3cDSpells::Subtype("Doctor"),
+                bolt_core::W3cDAmount::Flat(1),
+            );
+            d.mana_ext.w3c_d.spell_costs.push(less);
+            Some(d)
+        }
+        // The Rani: 'a red Aura enchantment token named Mark of the Rani ... enchant creature and
+        // "Enchanted creature gets +2/+2 and is goaded."'
+        "mark_of_the_rani" => {
+            let mut d = CardDef {
+                name: "Mark of the Rani".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string()],
+                colors: [false, false, false, true, false],
+                token: true,
+                aura: true,
+                goads_enchanted: true,
+                spell: Some(Ability::new(vec![CREATURE], vec![])),
+                ..CardDef::default()
+            };
+            attached(&mut d, false, 2, 2, Keywords::NONE);
+            Some(d)
+        }
+        // The Curse of Fenric: a 3/3 green Mutant creature token with deathtouch.
+        "mutant_3_3_green_deathtouch" => Some(token(
+            "Mutant",
+            "Mutant",
+            3,
+            3,
+            Keywords::DEATHTOUCH,
+            [false, false, false, false, true],
+        )),
+        // Phenomenon Investigators: a 2/2 black Horror enchantment creature token.
+        "horror_2_2_black_enchantment" => {
+            let mut d = token(
+                "Horror",
+                "Horror",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            d.types.enchantment = true;
+            Some(d)
+        }
+        // Aether Refinery: an X/X black Aetherborn creature token.
+        "aetherborn_x_black" => Some(token(
+            "Aetherborn",
+            "Aetherborn",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Dark Depths: Marit Lage, a legendary 20/20 black Avatar creature token with flying and
+        // indestructible.
+        "marit_lage" => {
+            let mut d = token(
+                "Avatar",
+                "Avatar",
+                20,
+                20,
+                Keywords::FLYING.with(Keywords::INDESTRUCTIBLE),
+                [false, false, true, false, false],
+            );
+            d.types.legendary = true;
+            d.name = "Marit Lage".to_string();
+            Some(d)
+        }
+        // Tarmogoyf Nest, Disa the Restless: a Tarmogoyf token (a {1}{G} Lhurgoyf creature with the card's
+        // */1+*, as w3_s6.rs scripts it).
+        "tarmogoyf" => {
+            let mut d = CardDef::creature("Tarmogoyf", "{1}{G}", 0, 1, Keywords::NONE);
+            d.subtypes = vec!["Lhurgoyf".to_string()];
+            d.colors = [false, false, false, false, true];
+            d.token = true;
+            d.gr_pd.pt_card_types_in_graveyards = true;
+            Some(d)
+        }
+        // The Prydwen, Steel Flagship: 'a 2/2 white Human Knight creature token with "This token gets
+        // +2/+2 as long as an artifact entered the battlefield under your control this turn."'
+        "human_knight_2_2_white_artifact_entered" => {
+            let mut d = token(
+                "Human Knight",
+                "Human Knight",
+                2,
+                2,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            static_on(&mut d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 2);
+            st.condition = Some(StaticCondition::W3cFArtifactEntered);
+            Some(d)
+        }
+        // Printlifter Ooze: a 0/0 green Ooze creature token with trample.
+        "ooze_x_green_trample" => Some(token(
+            "Ooze",
+            "Ooze",
+            0,
+            0,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // March of the Canonized, Clavileño: a 4/3 white and black Vampire Demon creature token with
+        // flying.
+        "vampire_demon_4_3_white_black_flying" => Some(token(
+            "Vampire Demon",
+            "Vampire Demon",
+            4,
+            3,
+            Keywords::FLYING,
+            [true, false, true, false, false],
+        )),
+        // Skeleton Crew: a 2/2 black Skeleton Pirate creature token.
+        "skeleton_pirate_2_2_black" => Some(token(
+            "Skeleton Pirate",
+            "Skeleton Pirate",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // On Wings of Gold, Wizened Mentor: a 1/1 white Zombie creature token.
+        "zombie_1_1_white" => Some(token(
+            "Zombie",
+            "Zombie",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Sorin, Lord of Innistrad: a 1/1 black Vampire creature token with lifelink.
+        "vampire_1_1_black_lifelink" => Some(token(
+            "Vampire",
+            "Vampire",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [false, false, true, false, false],
+        )),
+        // Oni-Cult Anvil: a 1/1 colorless Construct artifact creature token.
+        "construct_1_1_artifact" => {
+            let mut d = token(
+                "Construct",
+                "Construct",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, false],
+            );
+            d.types.artifact = true;
+            Some(d)
+        }
+        // Vengeful Regrowth: 4/2 green Plant Warrior creature tokens with reach.
+        "plant_warrior_4_2_green_reach" => Some(token(
+            "Plant Warrior",
+            "Plant Warrior",
+            4,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Queen Marchesa: a 1/1 black Assassin creature token with deathtouch and haste.
+        "assassin_1_1_black_deathtouch_haste" => Some(token(
+            "Assassin",
+            "Assassin",
+            1,
+            1,
+            Keywords::DEATHTOUCH.with(Keywords::HASTE),
+            [false, false, true, false, false],
+        )),
+        // Careful Cultivation: 'a 1/1 green Human Monk creature token with "{T}: Add {G}."'.
+        "human_monk_1_1_green_mana" => {
+            let mut d = token(
+                "Human Monk",
+                "Human Monk",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            d.mana = Some(ManaSource::of(&[Color::Green]));
+            Some(d)
+        }
+        // Nettling Nuisance: 'a 4/2 red Pirate creature token with "This token can't block."'.
+        "pirate_4_2_red_cant_block" => {
+            let mut d = token(
+                "Pirate",
+                "Pirate",
+                4,
+                2,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            d.cant_block = true;
+            Some(d)
+        }
+        // Teyo, Geometric Tactician: a 0/4 white Wall creature token with defender and flying.
+        "wall_0_4_white_defender_flying" => Some(token(
+            "Wall",
+            "Wall",
+            0,
+            4,
+            Keywords::DEFENDER.with(Keywords::FLYING),
+            [true, false, false, false, false],
+        )),
+        // The Fantasticar: a 4/4 colorless Construct artifact creature token with flying and haste.
+        "construct_4_4_flying_haste" => {
+            let mut d = token(
+                "Construct",
+                "Construct",
+                4,
+                4,
+                Keywords::FLYING.with(Keywords::HASTE),
+                [false; 5],
+            );
+            d.types.artifact = true;
+            Some(d)
+        }
+        // Amass Goblins (CR 701.47a): a 0/0 black Goblin Army creature token.
+        "goblin_army" => Some(token(
+            "Goblin Army",
+            "Goblin Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Replicating Ring: a colorless snow artifact token named Replicated Ring with "{T}: Add one mana
+        // of any color."
+        "replicated_ring" => {
+            let mut d = artifact_token("Replicated Ring");
+            d.subtypes.clear();
+            d.types.snow = true;
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            Some(d)
+        }
+        // Old One Eye: a 5/5 green Tyranid creature token.
+        "tyranid_5_5_green" => Some(token(
+            "Tyranid",
+            "Tyranid",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Wharf Infiltrator: a 3/2 colorless Eldrazi Horror creature token.
+        "eldrazi_horror_3_2" => Some(token(
+            "Eldrazi Horror",
+            "Eldrazi Horror",
+            3,
+            2,
+            Keywords::NONE,
+            [false; 5],
+        )),
+        // Squad Commander: a 1/1 white Kor Warrior creature token.
+        "kor_warrior_1_1_white" => Some(token(
+            "Kor Warrior",
+            "Kor Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Baral and Kari Zev: First Mate Ragavan, a legendary 2/1 red Monkey Pirate creature token.
+        "first_mate_ragavan" => {
+            let mut d = token(
+                "First Mate Ragavan",
+                "Monkey Pirate",
+                2,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            d.types.legendary = true;
+            Some(d)
+        }
+        // Profane Transfusion: an X/X colorless Horror artifact creature token (0/0 here: the effect that
+        // makes it sets X). `horror_x_artifact_colorless` is a Phyrexian Horror.
+        "horror_x_artifact_not_phyrexian" => {
+            let mut d = token("Horror", "Horror", 0, 0, Keywords::NONE, [false; 5]);
+            d.types.artifact = true;
+            Some(d)
+        }
+        // Zimone, All-Questioning: Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature
+        // token.
+        "primo_the_indivisible" => {
+            let mut d = token(
+                "Primo, the Indivisible",
+                "Fractal",
+                0,
+                0,
+                Keywords::NONE,
+                [false, true, false, false, true],
+            );
+            d.types.legendary = true;
+            Some(d)
+        }
+        // Varchild, Betrayer of Kjeldor: 1/1 red Survivor creature tokens.
+        "survivor_1_1_red" => Some(token(
+            "Survivor",
+            "Survivor",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Vraska the Unseen: '1/1 black Assassin creature tokens with "Whenever this token deals combat
+        // damage to a player, that player loses the game."'
+        "assassin_1_1_black_lose" => {
+            let mut d = token(
+                "Assassin",
+                "Assassin",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            let lose = Effect::LaneW3cH(bolt_core::W3cHEffect::ThatPlayerLoses);
+            on(&mut d, When::DealsCombatDamageToPlayer, vec![], vec![lose]);
+            Some(d)
+        }
+        // Hostility: 3/1 red Elemental Shaman creature tokens with haste.
+        "elemental_shaman_3_1_red_haste" => Some(token(
+            "Elemental Shaman",
+            "Elemental Shaman",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // The Eternal Wanderer: a 2/2 white Samurai creature token with double strike.
+        "samurai_2_2_white_double_strike" => Some(token(
+            "Samurai",
+            "Samurai",
+            2,
+            2,
+            Keywords::DOUBLE_STRIKE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }
 
 impl Tokens {
+    /// The grown token `key` where the set lists it, else the shared token `base`. For cards of a base
+    /// oracle, whose set can also load without the extension (`CardSet::load`).
+    pub fn grown_or(&self, key: &str, base: usize) -> usize {
+        let slot = GROWN_TOKENS
+            .iter()
+            .position(|&k| k == key)
+            .unwrap_or_else(|| panic!("{key} is not in GROWN_TOKENS"));
+        match self.grown[slot] {
+            usize::MAX => base,
+            n => n,
+        }
+    }
+
     /// The card number of the grown token `key`; panics if the set doesn't list it (a script using it
     /// needs its `{"token": key}` row first).
     pub fn grown(&self, key: &str) -> usize {
@@ -4477,6 +5519,29 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s22::script(name))
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
+        .or_else(|| w4_u1::script(name))
+        .or_else(|| w4_u2::script(name))
+        .or_else(|| w4_u3::script(name))
+        .or_else(|| w4_u4::script(name))
+        .or_else(|| w4_u5::script(name))
+        .or_else(|| w4_u6::script(name))
+        .or_else(|| w4_u7::script(name))
+        .or_else(|| w4_u8::script(name))
+        .or_else(|| w4_u9::script(name))
+        .or_else(|| w4_u10::script(name))
+        .or_else(|| w4_u11::script(name))
+        .or_else(|| w4_u12::script(name))
+        .or_else(|| w4_u13::script(name))
+        .or_else(|| w4_u14::script(name))
+        .or_else(|| w4_u15::script(name))
+        .or_else(|| w4_u16::script(name))
+        .or_else(|| w4_u17::script(name))
+        .or_else(|| w4_u18::script(name))
+        .or_else(|| w4_u19::script(name))
+        .or_else(|| w4_u20::script(name))
+        .or_else(|| w4_c_restrict::script(name))
+        .or_else(|| w4_c_restrict2::script(name))
+        .or_else(|| w4_c_tokens::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4489,6 +5554,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_becomes2::script(name))
+        .or_else(|| w4_c_p11::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4892,6 +5958,52 @@ mod w3_s23;
 pub use w3_s23::W3_S23_SCRIPTED;
 mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
+mod w4_u1;
+pub use w4_u1::W4_U1_SCRIPTED;
+mod w4_u2;
+pub use w4_u2::W4_U2_SCRIPTED;
+mod w4_u3;
+pub use w4_u3::W4_U3_SCRIPTED;
+mod w4_u4;
+pub use w4_u4::W4_U4_SCRIPTED;
+mod w4_u5;
+pub use w4_u5::W4_U5_SCRIPTED;
+mod w4_u6;
+pub use w4_u6::W4_U6_SCRIPTED;
+mod w4_u7;
+pub use w4_u7::W4_U7_SCRIPTED;
+mod w4_u8;
+pub use w4_u8::W4_U8_SCRIPTED;
+mod w4_u9;
+pub use w4_u9::W4_U9_SCRIPTED;
+mod w4_u10;
+pub use w4_u10::W4_U10_SCRIPTED;
+mod w4_u11;
+pub use w4_u11::W4_U11_SCRIPTED;
+mod w4_u12;
+pub use w4_u12::W4_U12_SCRIPTED;
+mod w4_u13;
+pub use w4_u13::W4_U13_SCRIPTED;
+mod w4_u14;
+pub use w4_u14::W4_U14_SCRIPTED;
+mod w4_u15;
+pub use w4_u15::W4_U15_SCRIPTED;
+mod w4_u16;
+pub use w4_u16::W4_U16_SCRIPTED;
+mod w4_u17;
+pub use w4_u17::W4_U17_SCRIPTED;
+mod w4_u18;
+pub use w4_u18::W4_U18_SCRIPTED;
+mod w4_u19;
+pub use w4_u19::W4_U19_SCRIPTED;
+mod w4_u20;
+pub use w4_u20::W4_U20_SCRIPTED;
+mod w4_c_restrict;
+pub use w4_c_restrict::W4_C_RESTRICT_SCRIPTED;
+mod w4_c_restrict2;
+pub use w4_c_restrict2::W4_C_RESTRICT2_SCRIPTED;
+mod w4_c_tokens;
+pub use w4_c_tokens::W4_C_TOKENS_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -4916,6 +6028,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_becomes2;
 pub use w4_c_becomes2::W4_C_BECOMES2_SCRIPTED;
+mod w4_c_p11;
+pub use w4_c_p11::W4_C_P11_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7128,7 +8242,7 @@ fn script_core(name: &str) -> Option<Script> {
                     -3,
                     Ability::new(vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING.with(Keywords::DOUBLE_STRIKE) }]),
                 );
-                loyalty(d, -8, Ability::new(vec![], vec![Effect::CreateTokensPerLife { def: t.cat_2 }]));
+                loyalty(d, -8, Ability::new(vec![], vec![Effect::CreateTokensPerLife { def: t.grown_or("cat_2_2_white", t.cat_2) }]));
             },
         ),
         "Chandra, Flameshaper" => s(
@@ -8775,6 +9889,29 @@ mod one_script_per_card {
             ("w3_s22", W3_S22_SCRIPTED),
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
+            ("w4_u1", W4_U1_SCRIPTED),
+            ("w4_u2", W4_U2_SCRIPTED),
+            ("w4_u3", W4_U3_SCRIPTED),
+            ("w4_u4", W4_U4_SCRIPTED),
+            ("w4_u5", W4_U5_SCRIPTED),
+            ("w4_u6", W4_U6_SCRIPTED),
+            ("w4_u7", W4_U7_SCRIPTED),
+            ("w4_u8", W4_U8_SCRIPTED),
+            ("w4_u9", W4_U9_SCRIPTED),
+            ("w4_u10", W4_U10_SCRIPTED),
+            ("w4_u11", W4_U11_SCRIPTED),
+            ("w4_u12", W4_U12_SCRIPTED),
+            ("w4_u13", W4_U13_SCRIPTED),
+            ("w4_u14", W4_U14_SCRIPTED),
+            ("w4_u15", W4_U15_SCRIPTED),
+            ("w4_u16", W4_U16_SCRIPTED),
+            ("w4_u17", W4_U17_SCRIPTED),
+            ("w4_u18", W4_U18_SCRIPTED),
+            ("w4_u19", W4_U19_SCRIPTED),
+            ("w4_u20", W4_U20_SCRIPTED),
+            ("w4_c_restrict", W4_C_RESTRICT_SCRIPTED),
+            ("w4_c_restrict2", W4_C_RESTRICT2_SCRIPTED),
+            ("w4_c_tokens", W4_C_TOKENS_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
@@ -8787,6 +9924,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_becomes2", W4_C_BECOMES2_SCRIPTED),
+            ("w4_c_p11", W4_C_P11_SCRIPTED),
         ]
     }
 
