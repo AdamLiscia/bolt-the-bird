@@ -976,7 +976,8 @@ impl Game {
                     cards.push(x);
                     cards.extend(other);
                 }
-                cards.retain(|&c| self.obj(c).zone == Zone::Exile);
+                // A token stays in exile until it ceases to exist (CR 111.8).
+                cards.retain(|&c| self.obj(c).zone == Zone::Exile && !self.is_token(c));
                 for &c in &cards {
                     self.move_to(c, Zone::Battlefield);
                 }

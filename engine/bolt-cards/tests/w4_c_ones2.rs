@@ -2062,3 +2062,43 @@ fn the_best_of_both_worlds_without_the_saga_or_the_borg() {
         assert_eq!(g.obj(v[0]).zone, Zone::Graveyard);
     }
 }
+
+#[test]
+fn the_best_of_both_worlds_doesnt_return_a_token() {
+    // CR 111.8: a token that left the battlefield can't come back.
+    for n in [2, 4] {
+        let (last, around) = (n - 1, n as u32);
+        let (mut g, _) = table(n, &[]);
+        let is_zombie =
+            |d: &bolt_core::CardDef| d.token && d.name == "Zombie" && d.types.creature && !d.types.artifact;
+        let def = g.defs.iter().position(is_zombie).expect("a Zombie token");
+        let zombie = g.add_card(last, def, Zone::Battlefield);
+        let saga = cast_new(&mut g, 0, WORLDS, pick(vec![obj(zombie)]));
+        assert!(who(&g, zombie) == 0 && is_a_borg(&g, zombie));
+        turn_of_no(&mut g, 3 + 2 * around, 0);
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard);
+        assert!(!g.battlefield.contains(&zombie), "{n} seats");
+        assert!(!g.exile.contains(&zombie), "{n} seats");
+        assert!(named(&g, 0, "Zombie").is_empty() && named(&g, last, "Zombie").is_empty());
+    }
+}
+
+#[test]
+fn alexios_can_attack_his_owners_planeswalkers() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, ALEXIOS), (0, "Jace Beleren")]);
+        let (a, jace) = (v[0], v[1]);
+        g.objects[jace.0 as usize].loyalty = 4;
+        let l = attacks_on(&mut g, 4, 1);
+        assert_eq!(who(&g, a), 1);
+        let at_jace = Action::AttackPlaneswalker(a, jace);
+        assert!(l.contains(&at_jace), "{n} seats");
+        assert!(!l.contains(&Action::Attack(a)) && !whom(&l, a).contains(&0));
+        assert_eq!(whom(&l, a), (2..n).collect::<Vec<_>>());
+        // With only that to attack, he has to.
+        assert!(!l.contains(&Action::FinishAttacks));
+        fight(&mut g, &[at_jace]);
+        assert_eq!(g.obj(jace).zone, Zone::Graveyard);
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
