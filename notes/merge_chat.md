@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:11. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:12. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -253,9 +253,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | copy3 | 93e001a5 | not compiled; contains copy2 868ec13a and bugs21 34b466e1 |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
 | copy5 | 930f67b6 | HOLD: fixes from a review are being written |
-| count2 | da2bb453 | HOLD: two wrong tests and three faults are being fixed |
+| count2 | b8138e13 | not compiled |
 | count3 | b0691030 | not compiled |
-| count4 | 366db82f | HOLD: review faults are being fixed |
+| count4 | 6e7f2a6e | not compiled; contains count2 b8138e13 |
 | scope | 63ba822b | not compiled; contains p5 feb7d7f8 |
 | scope2 | 7b3c8eec | not compiled; contains p5 feb7d7f8 and scope 63ba822b |
 | seetypes | e08a6639 | not compiled |
@@ -271,7 +271,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | gypick | 785ad3a9 | HOLD: review faults are being fixed |
 | gyback | 01b73bfc | not compiled |
 | table | 640d6f95 | not compiled |
-| toplib | c86ede75 | HOLD: needs the new looks2, a new hash is coming |
+| toplib | cb89a692 | not compiled; contains looks2 ca91c716 |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 398c2ce4 | not compiled; adds approved lines in bolt-py lib.rs |
@@ -303,16 +303,16 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last2 | 71070dba | not compiled |
 | last6 | d5324dd7 | not compiled; not reviewed |
 | copy6 | 536c79da | HOLD: fixes from a review are being written |
-| count5 | a1210be8 | HOLD: review faults are being fixed |
+| count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
-| lastpower | b7ca0cd6 | HOLD: only together with lastknown (reviews: damage from a creature that has left) |
+| lastpower | 80e313a8 | HOLD: only together with lastknown, see handoff/push3/merge_lastpower.txt |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | 20a7f076 | HOLD: contains scope2, which gets fixes |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
-| staysblocked | da0ec7bf | not compiled |
+| staysblocked | d022220a | not compiled; being reviewed; same code as da0ec7bf |
 | rest3 | 880f008c | HOLD: contains the old gypick and gyreturn |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
