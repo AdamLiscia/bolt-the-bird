@@ -202,35 +202,34 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w4_pc2_card_is_supported() {
+    supported("Alpha Deathclaw");
+    supported("Connive // Concoct");
+    supported("Dream-Thief's Bandana");
+    supported("Drown in Dreams");
+    supported("Jolted Awake");
+    supported("Radical Idea");
+    supported("T-45 Power Armor");
     supported("Turntimber Sower");
+    supported("Vile Redeemer");
 
-    // Parked, ready once merged (claims kept).
-    //
-    // Alpha Deathclaw: [needs:counters] "Monstrosity 4": a fixed number; the base has only
-    //   `LpHEffect::MonstrosityX`. Ready once merged: lane H (`W3cHEffect::With` a fixed 4).
-    // Drown in Dreams: [needs:count] "Target player mills twice X cards" in one event.
-    //   Ready once merged: lane A (`W3cACount::Times(2, X)` with `W3cADo::Mill`).
-    // Dream-Thief's Bandana: [needs:zone-cast] "exile it face down. For as long as it remains exiled,
-    //   you may play it, and mana of any type can be spent": the damaged player's top card.
-    //   Ready once merged: lane E (`W3cEEffect::ExileTop` from `W3cEWho::DamagedPlayer`).
-    // Jolted Awake: [needs:cost] "you may pay an amount of {E} equal to that card's mana value".
-    //   Ready once merged: lane H (`W3cHEffect::MayPayEnergy`, `W3cHCount::ManaValueOfSlot`).
-    // Radical Idea: [needs:zone-cast] "Jump-start". Ready once merged: lane E (`W3cEWay::JUMP_START`).
-    // T-45 Power Armor: [needs:cost][needs:counters] "you may pay {E}. If you do, untap equipped
-    //   creature, then put your choice of a menace, trample, or lifelink counter on it".
-    //   Ready once merged: lane H (`W3cHEffect::MayPayEnergy`, `W3cHEffect::PutChoice`).
-    // Vile Redeemer: [needs:count] "for each nontoken creature that died under your control this turn"
-    //   (the base counts every player's). Ready once merged: lane A (`W3cACount::CreaturesDied`).
-    //
-    // Parked (claims released).
+    // Parked. Some belong to engine lanes now (actcost2: Lazotep Quarry, Sunken Palace, Hostile
+    // Desert; acttrig: Brotherhood Scribe, Watchful Radstag, Thoughtbound Phantasm; atktrig:
+    // Acquired Mutation, Animal Friend; borrow: Rex, Cyber-Hound; castcost: Elder Deep-Fiend,
+    // Marshland Bloodcaster; casttrig: Kozilek's Return, Dogged Detective; cond: Angelic
+    // Sell-Sword, Descend upon the Sinful, Ian the Reckless; copy2: March from Velis Vel, Crackling
+    // Spellslinger, Follow the Bodies; count2: Jyoti, Moag Ancient, Cataclysmic Prospecting; delay:
+    // Predators' Hour; reduce: Pteramander, Rumbleweed; restrict2: Silhana Ledgewalker; reveal:
+    // Telling Time; scope: Dune Chanter, Kirri, Talented Sprout, Vihaan, Goldwaker, General's
+    // Enforcer, Duskana, the Rage Mother; zonecast2: Amped Raptor, Coram, the Undertaker, Cunning
+    // Rhetoric, Eye of Duskmantle).
     //
     // Acquired Mutation: [needs:multiplayer] "Whenever enchanted creature attacks, defending player gets
     //   two rad counters": `When::EnchantedAttacks` doesn't store the player attacked, so with the Aura
     //   on an opponent's creature `Who::DefendingPlayer` names the wrong player, at two seats too.
     // Amped Raptor: [needs:zone-cast] "exile cards from the top of your library until you exile a nonland
     //   card. You may cast that card by paying an amount of {E} equal to its mana value".
-    // Angelic Sell-Sword: [needs:token=1/1 red Mercenary with "{T}: Target creature you control gets +1/+0
-    //   until end of turn. Activate only as a sorcery."]
+    // Angelic Sell-Sword: [needs:token=mercenary_1_1_red_pump] the 1/1 red Mercenary with a pump ability, on
+    //   branch core-w4-tokens.
     // Animal Friend: [needs:keyword-trigger][needs:count] a granted "Whenever this creature attacks", with a
     //   counter "for each Aura and Equipment attached to this creature other than Animal Friend".
     // Aradesh, the Founder: [needs:keyword-trigger] "Enlist", and "if it enlisted a creature this combat".
@@ -240,8 +239,6 @@ fn every_lane_w4_pc2_card_is_supported() {
     //   any number of other spells and/or abilities".
     // Brotherhood Scribe: [needs:keyword-trigger] "Whenever you get one or more {E} during your turn".
     // Cataclysmic Prospecting: [needs:count] "For each mana from a Desert spent to cast this spell".
-    // Connive // Concoct: [needs:choice] Concoct's "Surveil 3, then return a creature card from your
-    //   graveyard to the battlefield": the kept cards' order, and an untargeted pick as it resolves.
     // Coram, the Undertaker: [needs:zone-cast][needs:count] "play a land and cast a spell from among cards in
     //   graveyards that were put there from libraries this turn"; "the greatest power among creature
     //   cards in all graveyards".
@@ -268,9 +265,9 @@ fn every_lane_w4_pc2_card_is_supported() {
     // Felix Five-Boots: [needs:keyword-trigger] combat damage causes a trigger: "that ability triggers an
     //   additional time".
     // Follow the Bodies: [needs:copy] "Gravestorm": the permanents put into graveyards this turn.
-    // Garruk, Apex Predator: [needs:token=3/3 black Beast with deathtouch]; [needs:other] the emblem "Whenever a
+    // Garruk, Apex Predator: [needs:token=beast_3_3_black_deathtouch], on branch core-w4-tokens; [needs:other] the emblem "Whenever a
     //   creature attacks you, it gets +5/+5 and gains trample until end of turn".
-    // General's Enforcer: [needs:token=1/1 W Human Soldier]; [needs:other] "Legendary Humans you control have
+    // General's Enforcer: [needs:other] "Legendary Humans you control have
     //   indestructible"; [needs:branch] "If it was a creature card".
     // Harold and Bob, First Numens: [needs:other] it returns as an Aura that isn't a creature, "with enchant
     //   Forest you control", granting a mana ability that also gives rad counters.
@@ -296,7 +293,7 @@ fn every_lane_w4_pc2_card_is_supported() {
     // Obscuring Aether: [needs:cost] "Face-down creature spells you cast cost {1} less"; [needs:other] "Turn this
     //   enchantment face down" (lane facedown).
     // Overencumbered: [needs:cost] "that player may pay {1} for each artifact they control. If they don't,
-    //   creatures can't attack this combat"; [needs:token=Junk].
+    //   creatures can't attack this combat".
     // Panoptic Projektor: [needs:cost] "The next face-down creature spell you cast this turn costs {3} less";
     //   [needs:keyword-trigger] turning face up: "that ability triggers an additional time" (lane facedown).
     // Port of Karfell: [needs:choice] "return a creature card from your graveyard to the battlefield tapped",
@@ -316,7 +313,7 @@ fn every_lane_w4_pc2_card_is_supported() {
     //   for artifact and creature cards only.
     // Telling Time: [needs:choice] "Put one of those cards into your hand, one on top of your library, and one on
     //   the bottom of your library" (lane p4).
-    // Thelonite Hermit: [needs:other] "Morph" (lane facedown), "All Saprolings get +1/+1"; [needs:token=1/1 G Saproling].
+    // Thelonite Hermit: [needs:other] "Morph" (lane facedown), "All Saprolings get +1/+1".
     // Thoughtbound Phantasm: [needs:keyword-trigger] "Whenever you surveil" (the base has only "scry or surveil").
     // Ulamog's Nullifier: [needs:cost] "you may put two cards your opponents own from exile into their owners'
     //   graveyards. If you do".
@@ -386,4 +383,323 @@ fn turntimber_sower_makes_plants_and_trades_three_creatures_for_a_land_card() {
     );
     assert_eq!(g.obj(keep).zone, Zone::Battlefield);
     assert_eq!(g.obj(island).zone, Zone::Hand);
+}
+
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// `yes_or_first`, but the first target is `t`.
+fn at(t: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        if can(g, Action::Target(obj(t))) {
+            Action::Target(obj(t))
+        } else {
+            yes_or_first(g)
+        }
+    }
+}
+
+/// `c` attacks seat `q` alone, unblocked, to the second main phase.
+fn combat(g: &mut Game, c: ObjId, q: usize) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    let a = if g.multi_combat {
+        Action::AttackPlayer(c, q)
+    } else {
+        Action::Attack(c)
+    };
+    act(g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    advance(g, |g| g.step == Step::Main2 && g.items.is_empty());
+}
+
+#[test]
+fn alpha_deathclaw_destroys_as_it_enters_and_as_it_becomes_monstrous() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let claw = hand(&mut g, 0, "Alpha Deathclaw");
+    cast_with(&mut g, claw, at(ring));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard, "any permanent");
+    act(&mut g, Action::Activate(claw, 0));
+    run(&mut g, at(bears));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(
+        (g.obj(claw).counters, g.power(claw), g.toughness(claw)),
+        (4, 10, 10)
+    );
+    act(&mut g, Action::Activate(claw, 0));
+    run(&mut g, at(lions));
+    assert_eq!(g.obj(claw).counters, 4, "already monstrous");
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+}
+
+#[test]
+fn connive_takes_a_small_creature() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Connive // Concoct");
+    act(&mut g, Action::Cast(c));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered.extend(object_targets(g));
+        Action::Target(obj(bears))
+    });
+    assert!(
+        offered.contains(&bears) && !offered.contains(&angel),
+        "power 2 or less"
+    );
+    assert_eq!((g.obj(bears).controller, g.obj(angel).controller), (0, 1));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(bears).controller, 0, "no duration");
+}
+
+#[test]
+fn concoct_returns_a_creature_card_it_just_surveilled() {
+    let mut g = game2();
+    let ring = library(&mut g, 0, "Sol Ring");
+    let angel = library(&mut g, 0, "Serra Angel");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Savannah Lions");
+    let c = hand(&mut g, 0, "Connive // Concoct");
+    act(&mut g, Action::CastOmen(c));
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Surveil { .. })) {
+            return Action::Yes; // all three to the graveyard
+        }
+        offered = g.legal_actions();
+        Action::Pick(angel)
+    });
+    assert!(offered.contains(&Action::Pick(bears)), "your choice");
+    assert!(!offered.contains(&Action::Pick(ring)) && !offered.contains(&Action::Pick(theirs)));
+    assert!(!offered.contains(&Action::No), "not optional");
+    assert_eq!(
+        (g.obj(angel).zone, g.obj(angel).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+}
+
+#[test]
+fn dream_thiefs_bandana_takes_the_damaged_players_top_card() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_with(n, 0);
+        g.multi_combat = n > 2;
+        for _ in 0..3 {
+            put(&mut g, 0, "Swamp");
+        }
+        let gear = put(&mut g, 0, "Dream-Thief's Bandana");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let tops: Vec<ObjId> = (0..n).map(|p| library(&mut g, p, "Grizzly Bears")).collect();
+        act(&mut g, Action::Activate(gear, 0));
+        run(&mut g, at(lions));
+        combat(&mut g, lions, q);
+        for p in 0..n {
+            let want = if p == q { Zone::Exile } else { Zone::Library };
+            assert_eq!(g.obj(tops[p]).zone, want, "seat {p} of {n}");
+        }
+        // {1}{G} from two Swamps, and still there once the turn has ended.
+        turn_of(&mut g, 3 + n as u32, 0);
+        act(&mut g, Action::Cast(tops[q]));
+        settle(&mut g);
+        assert_eq!(
+            (g.obj(tops[q]).zone, g.obj(tops[q]).controller),
+            (Zone::Battlefield, 0)
+        );
+    }
+}
+
+/// Seat 0 casts Drown in Dreams with X = 2 in `mode`, naming `who` in order.
+fn drown(g: &mut Game, c: ObjId, mode: u8, who: &[usize]) {
+    act(g, Action::CastModal(c, mode));
+    let mut who = who.iter();
+    run(g, |g| {
+        if matches!(g.decision, Some(Decision::ChooseCastX { .. })) {
+            return Action::Amount(2);
+        }
+        Action::Target(Target::Player(*who.next().expect("one more target")))
+    });
+}
+
+#[test]
+fn drown_in_dreams_draws_or_mills_and_with_a_commander_both() {
+    let sizes = |g: &Game| -> Vec<(usize, usize, usize)> {
+        g.players
+            .iter()
+            .map(|p| (p.hand.len(), p.library.len(), p.graveyard.len()))
+            .collect()
+    };
+    for (n, q) in [(2, 1), (4, 2)] {
+        for mode in 0..3u8 {
+            let mut g = multi(n);
+            let c = hand(&mut g, 0, "Drown in Dreams");
+            assert!(!can(&g, Action::CastModal(c, 2)), "no commander: one mode");
+            if mode == 2 {
+                let leader = (0..g.objects.len() as u32)
+                    .map(ObjId)
+                    .find(|&x| g.is_commander(x) && g.obj(x).owner == 0)
+                    .expect("a commander");
+                act(&mut g, Action::Cast(leader));
+                settle(&mut g);
+            }
+            let mut want = sizes(&g);
+            want[0].0 -= 1;
+            want[0].2 += 1; // the spell itself
+            let (draws, mills) = match mode {
+                0 => (Some(q), None),
+                1 => (None, Some(q)),
+                _ => (Some(0), Some(q)),
+            };
+            if let Some(p) = draws {
+                want[p].0 += 2;
+                want[p].1 -= 2;
+            }
+            if let Some(p) = mills {
+                want[p].1 -= 4;
+                want[p].2 += 4;
+            }
+            let who: Vec<usize> = draws.into_iter().chain(mills).collect();
+            drown(&mut g, c, mode, &who);
+            assert_eq!(sizes(&g), want, "{n} seats, mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn jolted_awake_returns_a_card_you_can_pay_energy_for() {
+    for (name, pay, back) in [
+        ("Sol Ring", true, true),
+        ("Sol Ring", false, false),
+        ("Serra Angel", true, false),
+    ] {
+        let mut g = game2();
+        let card = graveyard(&mut g, 0, name);
+        let spell = graveyard(&mut g, 0, "Thought Scour");
+        let theirs = graveyard(&mut g, 1, "Sol Ring");
+        let s = hand(&mut g, 0, "Jolted Awake");
+        act(&mut g, Action::Cast(s));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered.extend(object_targets(g));
+            if can(g, Action::Target(obj(card))) {
+                Action::Target(obj(card))
+            } else if pay {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert!(!offered.contains(&spell) && !offered.contains(&theirs));
+        assert_eq!(g.players[0].energy, if back { 1 } else { 2 }, "{name}");
+        let want = if back { Zone::Battlefield } else { Zone::Graveyard };
+        assert_eq!(g.obj(card).zone, want, "{name}");
+    }
+    // Up to one: with no target, just the energy.
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Jolted Awake");
+    cast_with(&mut g, s, no_or_first);
+    assert_eq!(g.players[0].energy, 2);
+    // Cycling.
+    let s = hand(&mut g, 0, "Jolted Awake");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before, "discarded, then drew");
+}
+
+#[test]
+fn radical_idea_jump_starts_once() {
+    let mut g = game2();
+    let idea = hand(&mut g, 0, "Radical Idea");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::Cast(idea));
+    settle(&mut g);
+    assert_eq!(g.obj(idea).zone, Zone::Graveyard);
+    let way = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, _) if x == idea))
+        .expect("jump-start");
+    act(&mut g, way);
+    if matches!(g.decision, Some(Decision::W3cE { .. })) {
+        act(&mut g, Action::Pick(bears));
+    }
+    act(&mut g, Action::Cast(idea));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "discarded");
+    assert_eq!(g.obj(idea).zone, Zone::Exile);
+    assert_eq!(lib - g.players[0].library.len(), 2, "one card each time");
+}
+
+#[test]
+fn t45_power_armor_untaps_its_creature_for_energy() {
+    let mut g = game2();
+    let armor = hand(&mut g, 0, "T-45 Power Armor");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, armor, first);
+    assert_eq!(g.players[0].energy, 2);
+    act(&mut g, Action::Activate(armor, 0));
+    run(&mut g, at(bears));
+    assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+    g.objects[bears.0 as usize].tapped = true;
+    advance(&mut g, |g| g.turn == 5 && matches!(g.pending, Pending::Decide(0)));
+    assert!(g.obj(bears).tapped, "it doesn't untap in the untap step");
+    let mut no = g.clone();
+    act(&mut no, Action::No);
+    settle(&mut no);
+    assert!(no.obj(bears).tapped);
+    assert_eq!(no.players[0].energy, 2);
+    act(&mut g, Action::Yes);
+    let kinds = g.legal_actions();
+    assert_eq!(kinds, [Action::Mode(0), Action::Mode(1), Action::Mode(2)]);
+    act(&mut g, Action::Mode(1));
+    settle(&mut g);
+    assert!(!g.obj(bears).tapped);
+    assert_eq!(g.obj(bears).keyword_counters, Keywords::TRAMPLE);
+    assert_eq!(g.players[0].energy, 1);
+}
+
+#[test]
+fn vile_redeemer_counts_your_nontoken_dead() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let redeemer = hand(&mut g, 0, "Vile Redeemer");
+        for _ in 0..2 {
+            put(&mut g, 0, "Sol Ring");
+        }
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        for x in [mine, theirs] {
+            let murder = hand(&mut g, 0, "Murder");
+            act(&mut g, Action::Cast(murder));
+            run(&mut g, at(x));
+            assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        }
+        for ring in named(&g, 0, "Sol Ring") {
+            g.objects[ring.0 as usize].tapped = false; // {C} for the trigger
+        }
+        act(&mut g, Action::Cast(redeemer));
+        run(&mut g, if pay { yes_or_first } else { no_or_first });
+        assert_eq!(g.obj(redeemer).zone, Zone::Battlefield);
+        assert_eq!(g.colors_of(redeemer), [false; 5], "devoid");
+        let scions = tokens(&g, 0, "Eldrazi Scion").len();
+        assert_eq!(scions, usize::from(pay), "only yours");
+    }
 }
