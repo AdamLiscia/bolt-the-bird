@@ -36603,7 +36603,11 @@ impl Game {
                 }
             }
             Effect::StopUnlessCondition => {
-                if !self.condition_holds(self.ability_of(item), item.controller, src) {
+                let ability = self.ability_of(item);
+                // Adamant: no mana was spent on a copy (Desecrate Reality's ruling, 2023-07-28).
+                let unpaid = item.kind == StackKind::SpellCopy
+                    && matches!(ability.condition, Some(Condition::ColorlessSpentAtLeast(_)));
+                if unpaid || !self.condition_holds(ability, item.controller, src) {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
@@ -36675,7 +36679,8 @@ impl Game {
             }
             Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent(extra) => {
                 let first = self.active;
-                if self.spent_could_include(src, extra) {
+                // No mana was spent on a copy (Mythos of Snapdax's ruling, 2020-04-17).
+                if item.kind != StackKind::SpellCopy && self.spent_could_include(src, extra) {
                     self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
                 } else {
                     self.next_keep_nonland(first, 0, Vec::new(), false);

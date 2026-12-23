@@ -690,7 +690,9 @@ impl Game {
                 }
             }
             LpPdEffect::ConvergeSearchCreatureInstantSorcery => {
-                let n = self.lppd_converge(src) as u32;
+                // No mana was spent on a copy (the card's ruling, 2015-08-25).
+                let copy = item.kind == StackKind::SpellCopy;
+                let n = if copy { 0 } else { self.lppd_converge(src) as u32 };
                 let what = SearchFor::LpPdCreatureInstantSorceryMvAtMost(n);
                 self.lppd_searching(p);
                 self.ask(

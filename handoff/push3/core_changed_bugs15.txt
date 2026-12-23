@@ -68,3 +68,9 @@ Pair o' Dice Lost	bugs15 8: a resolving copy no longer exiles the original spell
 Dragon's Approach	bugs15 9: a copy exiles itself and four cards from the graveyard, not the original, and may do so after the original has left the stack
 # 10: a countered spell cast with jump-start or one of the flashback ways of w3c_e.rs is exiled, not returned to hand (GrowPcEffect::CounterToHand, CR 702.133a)
 Remand	bugs15 10: a countered spell cast with jump-start or one of the flashback ways of w3c_e.rs is exiled, not returned to hand
+# 11: no mana was spent on a copy, so it counts none, not what was spent on the original (CR 707.10, and the rulings of the first four)
+Painful Truths	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
+Bring to Light	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
+Mythos of Snapdax	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
+Desecrate Reality	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
+Wurmquake	bugs15 11: no mana was spent on a copy, so it counts none, not what was spent on the original
