@@ -1728,3 +1728,176 @@ fn time_lord_is_one_creature_type() {
         assert!(!has("Time") && !has("Lord"), "{n} seats: {offered:?}");
     }
 }
+// ---------------------------------------------------------------- B, K'rrik: life isn't mana
+
+#[test]
+fn life_paid_for_krriks_black_isnt_mana_spent() {
+    // "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+    for name in [
+        "K'rrik, Son of Yawgmoth",
+        "Phyrexian Arena",
+        "Uncover the Moon-Letters",
+    ] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "K'rrik, Son of Yawgmoth");
+        put(&mut g, 0, "Uncover the Moon-Letters");
+        only_mana(&mut g, 0, &["Mountain"]);
+        let library = g.players[0].library.len();
+        let arena = hand(&mut g, 0, "Phyrexian Arena"); // {1}{B}{B}
+        act(&mut g, Action::Cast(arena));
+        run(&mut g, yes_or_first);
+        assert_eq!(g.obj(arena).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, 36, "{n} seats: {{B}}{{B}} was life");
+        assert_eq!(
+            library - g.players[0].library.len(),
+            1,
+            "{n} seats: one mana was spent"
+        );
+    }
+}
+
+// ---------------------------------------------------------------- 18. deathtouch with -1/-1 counters
+
+/// `name` (seat 0's, wearing a Basilisk Collar) fights a 10/10 of seat `q`'s; whether that one died.
+fn deathtouch_fight(n: usize, name: &str) -> bool {
+    for c in [name, "Basilisk Collar", "Clash of Titans"] {
+        supported(c);
+    }
+    let q = seat(n);
+    let mut g = game_n(n);
+    let mine = put(&mut g, 0, name);
+    let collar = put(&mut g, 0, "Basilisk Collar");
+    let zcc = g.obj(mine).zcc;
+    g.objects[collar.0 as usize].attached_to = Some((mine, zcc));
+    let dragon = put(&mut g, q, "Shivan Dragon"); // 5/5
+    set_counters(&mut g, dragon, 5, 0);
+    let clash = hand(&mut g, 0, "Clash of Titans");
+    cast_with(
+        &mut g,
+        clash,
+        pick(vec![Target::Object(mine), Target::Object(dragon)]),
+    );
+    g.obj(dragon).zone == Zone::Graveyard
+}
+
+#[test]
+fn deathtouch_kills_through_infect_and_wither() {
+    // CR 702.2b, 704.5h: it's enough that it was dealt damage; none has to be marked on it.
+    for n in [2, 4] {
+        assert!(deathtouch_fight(n, "Plague Stinger"), "{n} seats: infect");
+        assert!(deathtouch_fight(n, "Midnight Banshee"), "{n} seats: wither");
+    }
+}
+
+// ---------------------------------------------------------------- 19. infect damage to a player
+
+#[test]
+fn infect_damage_to_a_player_is_damage_dealt_to_them() {
+    // CR 120.3b: poison counters are what the damage does; it's dealt all the same.
+    for name in ["Plague Stinger", "Curiosity"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let stinger = put(&mut g, 0, "Plague Stinger");
+        let curiosity = hand(&mut g, 0, "Curiosity");
+        cast_with(&mut g, curiosity, pick(vec![Target::Object(stinger)]));
+        attack_with(&mut g, &[stinger], q);
+        let h = hand_size(&g, 0);
+        let mut guard = 0;
+        while g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 200, "{:?}", g.pending);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                _ => yes_or_first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.players[q].poison, 1);
+        assert_eq!(life(&g), vec![40; n], "poison counters, not life");
+        assert_eq!(hand_size(&g, 0), h + 1, "{n} seats: Curiosity");
+    }
+}
+
+// ---------------------------------------------------------------- 20 to 22. other players' untap steps
+
+#[test]
+fn a_skipped_untap_step_untaps_nothing_of_anyone() {
+    // CR 614.10: to skip a step is to do nothing instead of it, so there's no "during each other
+    // player's untap step".
+    for name in ["Stasis", "Seedborn Muse", "Drumbellower", "Bender's Waterskin"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        for untapper in ["Seedborn Muse", "Drumbellower"] {
+            for stasis in [false, true] {
+                let mut g = game_n(n);
+                put(&mut g, 0, untapper);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                let skin = put(&mut g, 0, "Bender's Waterskin");
+                if stasis {
+                    put(&mut g, 0, "Stasis");
+                }
+                tap(&mut g, bears);
+                tap(&mut g, skin);
+                turn_of(&mut g, 4, 1);
+                assert_eq!(g.obj(bears).tapped, stasis, "{n} seats, {untapper}");
+                assert_eq!(g.obj(skin).tapped, stasis, "{n} seats, Bender's Waterskin");
+            }
+        }
+    }
+}
+
+#[test]
+fn savor_the_moments_turn_has_no_untap_step_for_seedborn_muse() {
+    supported("Savor the Moment");
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        put(&mut g, q, "Seedborn Muse");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        tap(&mut g, bears);
+        let savor = hand(&mut g, 0, "Savor the Moment");
+        cast_with(&mut g, savor, first);
+        turn_of(&mut g, 4, 0);
+        assert!(g.obj(bears).tapped, "{n} seats: skipped");
+    }
+}
+
+#[test]
+fn benders_waterskin_loses_one_stun_counter_instead() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let skin = put(&mut g, 0, "Bender's Waterskin");
+        tap(&mut g, skin);
+        set_counters(&mut g, skin, 0, 2);
+        turn_of(&mut g, 4, 1);
+        assert!(g.obj(skin).tapped, "{n} seats (CR 122.1d)");
+        assert_eq!(g.obj(skin).stun, 1, "{n} seats: one untap step, one counter");
+    }
+}
+
+#[test]
+fn drumbellower_and_waterskin_make_things_become_untapped() {
+    // Mesmeric Orb: "Whenever a permanent becomes untapped, that permanent's controller mills a card."
+    supported("Mesmeric Orb");
+    for n in [2, 4] {
+        let q = seat(n);
+        for name in ["Drumbellower", "Bender's Waterskin"] {
+            let mut g = game_n(n);
+            put(&mut g, q, "Mesmeric Orb");
+            let x = put(&mut g, 0, name);
+            tap(&mut g, x);
+            let library = g.players[0].library.len();
+            turn_of(&mut g, 4, 1);
+            assert!(!g.obj(x).tapped);
+            assert_eq!(library - g.players[0].library.len(), 1, "{n} seats, {name}");
+        }
+    }
+}
