@@ -263,6 +263,17 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 4, up_to(per_player(OPP_CREATURE, LpPdSlot::EachUpTo), effects));
             },
         ),
+        "Jedit Ojanen of Efrava" => s(
+            &[
+                "Whenever Jedit Ojanen attacks or blocks, create a 2/2 green Cat Warrior creature token with forestwalk.",
+            ],
+            |d, t| {
+                let cat = Effect::CreateToken { who: Who::You, def: t.grown("cat_warrior_2_2_green_forestwalk"), n: 1 };
+                for when in [When::Attacks, When::Blocks] {
+                    on(d, when, vec![], vec![cat]);
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -293,4 +304,5 @@ pub const W3_D7_SCRIPTED: &[&str] = &[
     "Diabolic Vision",
     "Junktown",
     "In the Darkness Bind Them",
+    "Jedit Ojanen of Efrava",
 ];

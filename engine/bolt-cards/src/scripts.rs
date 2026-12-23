@@ -1907,6 +1907,21 @@ pub const GROWN_TOKENS: &[&str] = &[
     "mutagen", // Splinter: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.'
     "goblin_1_1_red_haste", // Ardoz: "a 1/1 red Goblin creature token with haste"
     "plant_1_1_green", // Grismold: "a 1/1 green Plant creature token"
+    // Cards push 3, lane T2.
+    "devil_1_1_red_dies_damage", // Spiked Corridor: the 1/1 red Devil that deals 1 damage when it dies
+    "robot_4_4_artifact_cant_block", // Cybernetica Datasmith: the 4/4 colorless Robot that can't block
+    "spider_1_2_green_reach",    // Ishkanah: "1/2 green Spider creature tokens with reach"
+    "golem_x_artifact_haste", // Vulshok Factory: "an X/X colorless Golem artifact creature token with haste"
+    "kor_ally_1_1_white",     // Retreat to Emeria: "a 1/1 white Kor Ally creature token"
+    "snake_1_1_green_deathtouch", // Hapatra: "a 1/1 green Snake creature token with deathtouch"
+    "tyranid_warrior_3_3_green_trample", // Tyranid Invasion: "3/3 green Tyranid Warrior creature tokens with trample"
+    "insect_1_1_black_green",            // Izoni: "a 1/1 black and green Insect creature token"
+    "drake_2_2_blue_flying",             // Talrand's Invocation: "2/2 blue Drake creature tokens with flying"
+    "insect_2_1_white_flying", // Overlord of the Mistmoors: "2/1 white Insect creature tokens with flying"
+    "snake_1_1_green_blue",    // Patagia Viper: "1/1 green and blue Snake creature tokens"
+    "cat_warrior_2_2_green_forestwalk", // Jedit Ojanen of Efrava: "a 2/2 green Cat Warrior creature token with forestwalk"
+    "wizard_1_1_blue_counters", // Mage's Attendant: the 1/1 blue Wizard that counters a noncreature spell unless {1} is paid
+    "goblin_rogue_1_1_black",   // Marsh Flitter: "1/1 black Goblin Rogue creature tokens"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3258,6 +3273,155 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [false, false, false, false, true],
+        )),
+        // Spiked Corridor: '1/1 red Devil creature tokens with "When this token dies, it deals 1 damage
+        // to any target."'
+        "devil_1_1_red_dies_damage" => {
+            let mut t = token(
+                "Devil",
+                "Devil",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            on(
+                &mut t,
+                When::Dies,
+                vec![Filter::ANY],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            Some(t)
+        }
+        // Cybernetica Datasmith: 'a 4/4 colorless Robot artifact creature token with "This token can't
+        // block."'
+        "robot_4_4_artifact_cant_block" => {
+            let mut t = token("Robot", "Robot", 4, 4, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            t.cant_block = true;
+            Some(t)
+        }
+        // Ishkanah: "1/2 green Spider creature tokens with reach".
+        "spider_1_2_green_reach" => Some(token(
+            "Spider",
+            "Spider",
+            1,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Vulshok Factory: "an X/X colorless Golem artifact creature token with haste" (0/0, P/T set
+        // from X as it's created).
+        "golem_x_artifact_haste" => {
+            let mut t = token("Golem", "Golem", 0, 0, Keywords::HASTE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Retreat to Emeria: "a 1/1 white Kor Ally creature token".
+        "kor_ally_1_1_white" => Some(token(
+            "Kor Ally",
+            "Kor Ally",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Hapatra: "a 1/1 green Snake creature token with deathtouch".
+        "snake_1_1_green_deathtouch" => Some(token(
+            "Snake",
+            "Snake",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, false, false, true],
+        )),
+        // Tyranid Invasion: "3/3 green Tyranid Warrior creature tokens with trample".
+        "tyranid_warrior_3_3_green_trample" => Some(token(
+            "Tyranid Warrior",
+            "Tyranid Warrior",
+            3,
+            3,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Izoni: "a 1/1 black and green Insect creature token".
+        "insect_1_1_black_green" => Some(token(
+            "Insect",
+            "Insect",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, true],
+        )),
+        // Talrand's Invocation: "2/2 blue Drake creature tokens with flying".
+        "drake_2_2_blue_flying" => Some(token(
+            "Drake",
+            "Drake",
+            2,
+            2,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Overlord of the Mistmoors: "2/1 white Insect creature tokens with flying".
+        "insect_2_1_white_flying" => Some(token(
+            "Insect",
+            "Insect",
+            2,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Patagia Viper: "1/1 green and blue Snake creature tokens".
+        "snake_1_1_green_blue" => Some(token(
+            "Snake",
+            "Snake",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, true],
+        )),
+        // Jedit Ojanen of Efrava: "a 2/2 green Cat Warrior creature token with forestwalk".
+        "cat_warrior_2_2_green_forestwalk" => Some(token(
+            "Cat Warrior",
+            "Cat Warrior",
+            2,
+            2,
+            Keywords::FORESTWALK,
+            [false, false, false, false, true],
+        )),
+        // Mage's Attendant: 'a 1/1 blue Wizard creature token with "{1}, Sacrifice this token: Counter
+        // target noncreature spell unless its controller pays {1}."'
+        "wizard_1_1_blue_counters" => {
+            let mut t = token(
+                "Wizard",
+                "Wizard",
+                1,
+                1,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
+            let noncreature = Filter {
+                spell_creature: Some(false),
+                ..SPELL
+            };
+            let n = activated(
+                &mut t,
+                "{1}",
+                false,
+                vec![noncreature],
+                vec![Effect::CounterUnlessPays(0, 1, 1)],
+            );
+            t.activated[n].sacrifice_self = true;
+            Some(t)
+        }
+        // Marsh Flitter: "1/1 black Goblin Rogue creature tokens".
+        "goblin_rogue_1_1_black" => Some(token(
+            "Goblin Rogue",
+            "Goblin Rogue",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
         )),
         _ => None,
     }

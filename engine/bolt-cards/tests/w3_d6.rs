@@ -271,7 +271,6 @@ fn every_lane_w3_d6_card_is_supported() {
     // Jurati, Cordial Queen: needs a combat damage trigger that fires once per player hit — it fires once per combat damage step
     // Deluxe Dragster: needs "can't be blocked except by Vehicles" — no such static
     // Feasting Hobbit: needs devour of a subtype — only "sacrifice any number of creatures" exists, not Foods
-    // Tyranid Invasion: needs a token — Tyranid Warrior, green, 3/3 creature, trample
     // Eldrazi Displacer: needs a tapped blink — the immediate return is always untapped
     // Ensnared by the Mara: needs villainous choice — no choice between exile-and-free-cast and exile-four-and-damage
     // Windswift Slice: needs excess-damage tokens from a bite — no count of the excess a creature dealt
@@ -286,7 +285,6 @@ fn every_lane_w3_d6_card_is_supported() {
     // Song of Inspiration: needs a d20 plus total mana value of two targets — no such roll
     // Aurora Shifter: needs a reflexive "pay {E}{E}" — also no copy that keeps both abilities
     // Cephalid Facetaker: needs a 1/4 unblockable copy exception — until-end-of-turn copies take no such exception
-    // Izoni, Thousand-Eyed: needs a token — Insect, black and green, 1/1 creature
     // Arlinn Kord: needs an emblem — "creatures you control have haste and a tap: damage ability"
     // Model of Unity: needs a "players finish voting" trigger — not fired
     // Kangee, Sky Warden: needs a pump for attacking or blocking creatures with flying — no such scope
@@ -303,7 +301,6 @@ fn every_lane_w3_d6_card_is_supported() {
     // Vastwood Hydra: needs distributing the dead creature's counter count — only the spell's X can be distributed
     // Run for Your Life: needs "can't be blocked except by creatures with haste" — also escape's exiled cards are picked by the engine
     // Tyranid Prime: needs granted evolve — evolve exists only as the card's own trigger
-    // Talrand's Invocation: needs a token — Drake, blue, 2/2 creature, flying (the shared Drake is colourless)
     // Junk Jet: [needs:other] no doubling of the equipped creature's power, only of a target's or the source's (Junk grown).
     // Sticky Fingers: needs an Aura-granted damage trigger — the Treasure would go to the Aura's controller, not the creature's
     // Wave of Rats: needs a "dealt combat damage to a player this turn" condition on the source — not kept
@@ -316,7 +313,6 @@ fn every_lane_w3_d6_card_is_supported() {
     // Berserker's Frenzy: needs "choose any number of creatures; they block" — also no choosing how creatures block
     // Saheeli, Radiant Creator: needs a reflexive "pay {E}{E}{E}" — also no 5/5 artifact creature copy exception
     // Flawless Forgery: needs a new target for a casualty copy — the copy keeps the first target, so it would do nothing
-    // Overlord of the Mistmoors: needs a token — Insect, white, 2/1 creature, flying
     // Ant-Man, Elusive Avenger: needs "can't be blocked by creatures with greater power" — only the opposite exists
     // Territorial Aetherkite: needs "pay one or more {E}; when you do, that much damage" — no variable energy payment
     // Sentinel's Eyes: needs escape exile choice — the engine picks the two exiled cards
@@ -325,10 +321,10 @@ fn every_lane_w3_d6_card_is_supported() {
     // Yuna's Whistle: needs the revealed card's mana value as the counter count — not passed on
     // Niko Defies Destiny: needs a foretold-card count — also foretell-only mana and a foretell card target
     // U.S.S. Defiant, Mirror Migrant: needs "this permanent phases out" — only a target can phase out
-    // Voice of Resurgence: needs a token — Elemental, green and white, creature, power and toughness equal to the creatures you control
+    // Voice of Resurgence: [needs:token=green and white Elemental with "This token's power and toughness are each equal to the number of creatures you control."][needs:count] the only such static adds to a 0/0 base instead of setting it, so an effect that sets base power and toughness would come out too big; token not grown.
     // Surreal Memoir: needs a random instant card — the random return also takes sorceries
     // Bottle-Cap Blast: needs excess-damage tapped Treasures — no such count from an any-target spell
-    // Patagia Viper: needs a token — Snake, green and blue, 1/1 creature
+    // Patagia Viper: [needs:branch] no "sacrifice it unless {U} was spent to cast it" (only a positive "if it was spent", which reads what the lands could have made) (Snake token grown).
     // Eiganjo Dynastorian: needs Replenish with the player's Aura choices — the engine leaves Auras in the graveyard
     // Ferrafor, Young Yew: needs tokens per counter among a player's creatures — no such count
     // Soul Foundry: needs imprint of a creature card — also no copy token with X its mana value
@@ -847,4 +843,112 @@ fn devout_chaplain_taps_itself_and_two_other_humans_to_exile() {
     assert_eq!(zone(&g, rock), Zone::Exile);
     assert!(g.obj(c).tapped && g.obj(a).tapped && g.obj(b).tapped);
     assert!(!g.obj(extra).tapped, "the player's picks");
+}
+
+#[test]
+fn tyranid_invasion_makes_a_warrior_per_opponent() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Tyranid Invasion");
+        cast_with(&mut g, c, first);
+        let w = tokens(&g, 0, "Tyranid Warrior");
+        assert_eq!(w.len(), n - 1, "{n} seats");
+        for x in w {
+            assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+            assert_eq!(g.colors_of(x), [false, false, false, false, true]);
+            assert!(g.keywords(x).has(Keywords::TRAMPLE));
+            assert!(g.has_subtype(x, "Tyranid") && g.has_subtype(x, "Warrior"));
+        }
+        for q in 1..n {
+            assert!(tokens(&g, q, "Tyranid Warrior").is_empty());
+        }
+    }
+}
+
+#[test]
+fn izoni_hatches_the_graveyards_creatures_and_eats_another() {
+    let mut g = game2();
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    graveyard(&mut g, 0, "Lightning Bolt");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Izoni, Thousand-Eyed");
+    cast_with(&mut g, c, first);
+    let i = tokens(&g, 0, "Insect");
+    assert_eq!(i.len(), 3, "creature cards in your graveyard");
+    assert_eq!(
+        (g.power(i[0]), g.toughness(i[0]), g.colors_of(i[0])),
+        (1, 1, [false, false, true, false, true])
+    );
+    let (h, l) = (hand_len(&g, 0), g.players[0].life);
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(c, 0, c)),
+        "another creature"
+    );
+    act(&mut g, Action::ActivateWith(c, 0, i[1]));
+    settle(&mut g);
+    let left = tokens(&g, 0, "Insect");
+    assert!(left.len() == 2 && !left.contains(&i[1]), "the one named");
+    assert_eq!((hand_len(&g, 0), g.players[0].life), (h + 1, l + 1));
+}
+
+#[test]
+fn talrands_invocation_makes_two_blue_drakes() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Talrand's Invocation");
+    cast_with(&mut g, c, first);
+    let d = tokens(&g, 0, "Drake");
+    assert_eq!(d.len(), 2);
+    for x in d {
+        assert_eq!(
+            (g.power(x), g.toughness(x), g.colors_of(x)),
+            (2, 2, [false, true, false, false, false])
+        );
+        assert!(g.keywords(x).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn overlord_of_the_mistmoors_waits_four_turns_when_impending() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Overlord of the Mistmoors");
+    let lands = untapped_lands(&g, 0);
+    act(&mut g, Action::CastAlternative(o));
+    settle(&mut g);
+    assert_eq!(untapped_lands(&g, 0), lands - 4, "{{2}}{{W}}{{W}}");
+    assert_eq!((zone(&g, o), g.obj(o).time_counters), (Zone::Battlefield, 4));
+    assert!(!g.types_of(o).creature && g.types_of(o).enchantment);
+    let i = tokens(&g, 0, "Insect");
+    assert_eq!(i.len(), 2, "enters");
+    assert_eq!(
+        (g.power(i[0]), g.toughness(i[0]), g.colors_of(i[0])),
+        (2, 1, [true, false, false, false, false])
+    );
+    assert!(g.keywords(i[0]).has(Keywords::FLYING));
+    // One counter goes at each of your end steps, none at the opponent's.
+    for left in [3, 2, 1] {
+        advance(&mut g, |g| g.active == 1);
+        assert_eq!(g.obj(o).time_counters, left);
+        assert!(!g.types_of(o).creature);
+        advance(&mut g, |g| g.active == 0 && g.step == Step::Main1);
+        assert_eq!(g.obj(o).time_counters, left);
+    }
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(g.obj(o).time_counters, 0);
+    assert!(g.types_of(o).creature, "the last one removed");
+    assert_eq!((g.power(o), g.toughness(o)), (6, 6));
+}
+
+#[test]
+fn overlord_of_the_mistmoors_cast_for_seven_attacks_for_more_insects() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Overlord of the Mistmoors");
+    cast_with(&mut g, o, first);
+    assert!(g.types_of(o).creature && g.obj(o).time_counters == 0);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 2);
+    g.objects[o.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[o], first);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 4);
+    assert_eq!(g.players[1].life, 34);
 }

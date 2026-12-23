@@ -207,7 +207,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // Firkraag, Cunning Instigator: needs had to attack — no "that creature had to attack" trigger, nor one for Dragons attacking an opponent
     // Constricting Sliver: needs granted enters trigger — no granted "exile until this creature leaves" linked to the entering Sliver
     // Galea, Kindler of Hope: needs cast from library top by subtype — no Aura and Equipment casting from the top with the granted attach trigger
-    // The Prydwen, Steel Flagship: needs token — 2/2 white Human Knight with "+2/+2 as long as an artifact entered under your control this turn"
+    // The Prydwen, Steel Flagship: [needs:token=2/2 white Human Knight with "This token gets +2/+2 as long as an artifact entered the battlefield under your control this turn."][needs:other] no static condition "an artifact entered under your control this turn", so the token isn't grown.
     // Millicent, Restless Revenant: needs nontoken Spirit triggers — no dies-or-deals-combat-damage trigger for nontoken Spirits, no affinity for Spirits
     // Robobrain War Mind: needs power equal to hand size — only power and toughness together, not power alone
     // Biomantic Mastery: needs draw per target's creatures — no draw for each creature a target player controls
@@ -217,7 +217,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // Thraben Doomsayer: [needs:other] no static condition for having 5 or less life (white Human grown).
     // Celestial Judgment: needs one per power — no choice of one creature for each different power
     // Mayael the Anima: needs look pick by power — no pick of a creature card with power 5 or greater
-    // Ishkanah, Grafwidow: needs token — 1/2 green Spider with reach
+    // Ishkanah, Grafwidow: [needs:other][needs:count] no delirium intervening "if" on a trigger (only a static one); no life loss for a target per Spider you control (Spider token grown).
     // Roadside Reliquary: needs separate conditional draws — no two independent "if you control" draws in one ability
     // Legolas Greenleaf: needs legendary creature enters — no such trigger; the Hero's Blade idiom fizzles if that creature has left
     // Loki, the Deceiver: needs attacking copy with an added type — no tapped and attacking copy that adds Illusion
@@ -248,10 +248,9 @@ fn every_lane_w3_d5_card_is_supported() {
     // Gatta and Luzzu: needs prevention shield — no prevent-damage-and-add-that-many-counters shield
     // Prossh, Skyraider of Kher: needs mana spent — no token count from the mana spent in a cast trigger
     // Printlifter Ooze: needs token — 0/0 green Ooze with trample; also no trigger for your creatures being turned face up
-    // Vulshok Factory: needs token — X/X colorless Golem artifact creature with haste
+    // Vulshok Factory: [needs:count] no X/X token with X the source's charge counters as it was sacrificed (Golem token grown).
     // Carmen, Cruel Skymarcher: needs a sacrifice trigger that sees its own sacrifice — sacrificing Carmen itself doesn't trigger it
     // H.E.R.B.I.E., Lovable Robot: needs noncreature spell cast this turn — no such trigger condition
-    // Retreat to Emeria: needs token — 1/1 white Kor Ally
     // Love Song of Night and Day: needs read ahead — no choice of starting chapter
     // Sporocyst: needs search for X — no search for up to X basic lands with the source's X
     // The Spear of Bashenga: needs monarch conditions — no "if there is no monarch" and no equipped-creature-attacks-the-monarch trigger
@@ -261,7 +260,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // Archon of Coronation: needs damage without life loss — no static making damage not cause life loss
     // Abyssal Persecutor: needs can't win or lose — no "you can't win and your opponents can't lose"
     // Sevinne, the Chronoclasm: needs first spell from graveyard — no first-instant-or-sorcery-cast-from-your-graveyard trigger
-    // Hapatra, Vizier of Poisons: needs token — 1/1 green Snake with deathtouch
+    // Hapatra, Vizier of Poisons: [needs:keyword-trigger] no "whenever you put one or more -1/-1 counters on a creature" (the counter trigger fires for every kind) (Snake token grown).
     // Nimble Obstructionist: needs choice among a source's abilities — with several abilities of one source on the stack the engine takes the topmost, not the player's choice
     // Tanazir Quandrix: needs base power and toughness — no setting others' base power and toughness to the source's
     // Killian, Decisive Mentor: needs enchanted attackers — no trigger for creatures enchanted by your Auras attacking
@@ -851,4 +850,46 @@ fn sire_of_the_storm_may_draw_for_spirits_and_arcane() {
         cast_with(&mut g, c, if answer { yes_or_first } else { no_or_first });
         assert_eq!(hand_len(&g, 0) as i32 - before as i32, change, "{name} {answer}");
     }
+}
+
+#[test]
+fn retreat_to_emeria_makes_an_ally_or_pumps_on_each_land() {
+    let mut g = game2();
+    put(&mut g, 0, "Retreat to Emeria");
+    let land = |g: &mut Game, p: usize| {
+        let f = hand(g, p, "Forest");
+        g.players[p].lands_played = 0;
+        act(g, Action::PlayLand(f));
+    };
+    let mode = |k: u8| {
+        move |g: &Game| {
+            let l = g.legal_actions();
+            assert!(
+                l.contains(&Action::Mode(0)) && l.contains(&Action::Mode(1)),
+                "{l:?}"
+            );
+            Action::Mode(k)
+        }
+    };
+    land(&mut g, 0);
+    run(&mut g, mode(0));
+    let a = tokens(&g, 0, "Kor Ally");
+    assert_eq!(a.len(), 1);
+    let a = a[0];
+    assert!(g.has_subtype(a, "Kor") && g.has_subtype(a, "Ally"));
+    assert_eq!(
+        (g.power(a), g.toughness(a), g.colors_of(a)),
+        (1, 1, [true, false, false, false, false])
+    );
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    land(&mut g, 0);
+    run(&mut g, mode(1));
+    assert_eq!(tokens(&g, 0, "Kor Ally").len(), 1, "one mode only");
+    assert_eq!((g.power(a), g.toughness(a)), (2, 2));
+    assert_eq!(g.power(theirs), 2, "creatures you control");
+    next_turn(&mut g);
+    assert_eq!((g.power(a), g.toughness(a)), (1, 1), "until end of turn");
+    // An opponent's land doesn't trigger it.
+    land(&mut g, 1);
+    assert!(g.triggered.is_empty() && g.items.is_empty());
 }

@@ -276,7 +276,7 @@ fn every_lane_w3_d4_card_is_supported() {
     // Shuri's Fabricator: needs returning an artifact card from your graveyard to the battlefield with a finality counter
     // Ezuri, Claw of Progress: needs X +1/+1 counters, X your experience counters
     // Heidegger, Shinra Executive: needs the token Soldier, white, creature, 1/1, and a token count of opponents who control more creatures than you
-    // Spiked Corridor // Torture Pit: needs the token Devil, red, creature, 1/1, "When this token dies, it deals 1 damage to any target."
+    // Spiked Corridor // Torture Pit: [needs:other] Torture Pit, a right door: noncombat damage from your sources to an opponent is dealt plus 2 (Devil token grown).
     // First Family: needs X counted from colors among your permanents and spells you've cast this turn
     // Falkenrath Exterminator: needs damage to a target creature equal to the +1/+1 counters on the source
     // Otharri, Suns' Glory: needs attacking tokens equal to your experience counters, and tapping an untapped Rebel as a cost from the graveyard
@@ -299,7 +299,6 @@ fn every_lane_w3_d4_card_is_supported() {
     // Crisis of Conscience: needs an effect that destroys all tokens
     // Old One Eye: needs the token Tyranid, green, creature, 5/5, and a first main phase trigger from the graveyard with "discard two cards"
     // Guinan, Ancient Advisor: needs a counter on each creature you control that entered this turn, then a draw if two or more were put
-    // Cybernetica Datasmith: needs the token Robot, colorless, artifact creature, 4/4, "This token can't block."
     // Elderfang Venom: needs deathtouch for attacking Elves you control (no attacking-subtype scope)
     // Jace, Multiverse Architect: needs an opponent's {2} payment at their combat to attack Jaces, and a reveal until a creature or planeswalker card
     // Kamiz, Obscura Oculus: needs a target creature conniving, then a choice of another attacking creature with lesser power
@@ -858,4 +857,86 @@ fn kotori_gives_your_vehicles_crew_two() {
     assert_eq!(object_targets(&g), vec![v], "an artifact creature you control");
     run(&mut g, pick(vec![Target::Object(v)]));
     assert!(g.keywords(v).has(Keywords::LIFELINK) && g.keywords(v).has(Keywords::VIGILANCE));
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, every step before it played.
+fn play_to_turn(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+#[test]
+fn cybernetica_datasmith_draws_for_one_player_and_builds_for_another() {
+    // Four seats: seat 2 draws, seat 3 gets the Robot.
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Cybernetica Datasmith");
+    let hands: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Action::Target(Target::Player(2)));
+    let l = g.legal_actions();
+    assert!(
+        !l.contains(&Action::Target(Target::Player(2))),
+        "another target player"
+    );
+    for p in [0, 1, 3] {
+        assert!(l.contains(&Action::Target(Target::Player(p))), "seat {p}");
+    }
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert!(g.obj(c).tapped);
+    for p in 0..4 {
+        assert_eq!(hand_len(&g, p), hands[p] + usize::from(p == 2), "seat {p}");
+        assert_eq!(tokens(&g, p, "Robot").len(), usize::from(p == 3), "seat {p}");
+    }
+    let r = tokens(&g, 3, "Robot")[0];
+    let t = g.types_of(r);
+    assert!(t.artifact && t.creature);
+    assert_eq!((g.power(r), g.toughness(r), g.colors_of(r)), (4, 4, [false; 5]));
+}
+
+#[test]
+fn cybernetica_datasmith_blocks_robots_unharmed_and_robots_never_block() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cybernetica Datasmith");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    let r = tokens(&g, 1, "Robot")[0];
+    let own = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[bear]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let block = |blocker| Action::Block {
+        blocker,
+        attacker: bear,
+    };
+    assert!(g.legal_actions().contains(&block(own)));
+    assert!(!g.legal_actions().contains(&block(r)), "This token can't block.");
+    act(&mut g, Action::FinishBlocks);
+    // Seat 1's turn: the Robot attacks into the 0/1 Datasmith (untapped here to block).
+    play_to_turn(&mut g, 4, 1);
+    g.objects[c.0 as usize].tapped = false;
+    attack(&mut g, &[r]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: c,
+            attacker: r,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    finish_combat(&mut g);
+    assert_eq!(zone(&g, c), Zone::Battlefield, "protection from Robots");
+    assert_eq!(g.players[0].life, 40, "blocked");
 }
