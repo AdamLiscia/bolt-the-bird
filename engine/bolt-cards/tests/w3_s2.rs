@@ -334,27 +334,6 @@ const P1: Target = Target::Player(1);
 const P2: Target = Target::Player(2);
 
 #[test]
-fn deanna_troi_adds_a_counter_to_your_other_creatures_only() {
-    let mut g = game2();
-    let troi = cast(&mut g, "Deanna Troi, Psychic Counsel", first);
-    assert_eq!(g.obj(troi).counters, 0, "not herself");
-    let bears = cast(&mut g, "Grizzly Bears", first);
-    assert_eq!(g.obj(bears).counters, 1);
-    let changeling = cast(&mut g, "Changeling Outcast", first);
-    assert_eq!(
-        g.obj(changeling).counters,
-        1,
-        "every creature type, still a creature"
-    );
-    let rock = cast(&mut g, "Sol Ring", first);
-    assert_eq!(g.obj(rock).counters, 0, "not a creature");
-    turn_of(&mut g, 4, 1);
-    let theirs = hand(&mut g, 1, "Grizzly Bears");
-    cast_with(&mut g, theirs, first);
-    assert_eq!(g.obj(theirs).counters, 0, "you control");
-}
-
-#[test]
 fn wesley_crusher_counters_and_bounces() {
     let mut g = game2();
     let bears = put(&mut g, 1, "Grizzly Bears");
@@ -682,23 +661,6 @@ fn diviner_of_victory_bounces_surveils_and_grows() {
     run(&mut g, aim_at(vec![obj(bears)]));
     assert_eq!(g.obj(bears).zone, Zone::Hand);
     assert_eq!((g.power(d), g.toughness(d)), (2, 2), "the surveil");
-}
-
-#[test]
-fn hunters_axe_gives_the_attacker_the_chosen_keyword() {
-    for (m, has, hasnt) in [
-        (0, Keywords::TRAMPLE, Keywords::DEATHTOUCH),
-        (1, Keywords::DEATHTOUCH, Keywords::TRAMPLE),
-    ] {
-        let mut g = game2();
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        let axe = put(&mut g, 0, "Hunter's Axe");
-        use_ability(&mut g, axe, 0, aim_at(vec![obj(bears)]));
-        assert_eq!((g.power(bears), g.toughness(bears)), (4, 2));
-        assert!(!g.keywords(bears).has(has));
-        attack(&mut g, &[bears], aim(Some(m), vec![], true));
-        assert!(g.keywords(bears).has(has) && !g.keywords(bears).has(hasnt));
-    }
 }
 
 #[test]
@@ -1075,16 +1037,6 @@ fn atlantean_cavalry_grows_on_the_second_draw() {
     cast(&mut g, "Divination", first);
     assert_eq!(g.obj(c).counters, 1, "only the second card");
     assert!(g.keywords(c).has(Keywords::VIGILANCE));
-}
-
-#[test]
-fn ant_mans_army_makes_a_food_or_a_treasure() {
-    for (m, food, treasure) in [(0, 1, 0), (1, 0, 1)] {
-        let mut g = game2();
-        cast(&mut g, "Ant-Man's Army", aim(Some(m), vec![], true));
-        assert_eq!(tokens(&g, 0, "Food").len(), food);
-        assert_eq!(tokens(&g, 0, "Treasure").len(), treasure);
-    }
 }
 
 #[test]
@@ -1640,6 +1592,9 @@ fn every_lane_w3_s2_card_is_supported() {
     // Celestial Reunion: [needs:cost] needs behold two creatures of a chosen type — an optional additional cost
     // Champion of the Path: [needs:other] needs entering creature deals damage equal to its power to each opponent
     // Kithkeeper: [needs:count] needs vivid tokens — X tokens for the colors among your permanents
+    // Ant-Man's Army: [needs:choice] Food-or-Treasure choice on resolution — the engine makes it when the trigger goes on the stack
+    // Hunter's Axe: [needs:choice] keyword choice on resolution — the engine makes it when the trigger goes on the stack
+    // Deanna Troi, Psychic Counsel: [needs:counters] other creatures you control enter with an additional +1/+1 counter — only the "non-[subtype]" form exists (other_non_subtype_enters_with_counter)
     for name in bolt_cards::scripts::W3_S2_SCRIPTED {
         supported(name);
     }

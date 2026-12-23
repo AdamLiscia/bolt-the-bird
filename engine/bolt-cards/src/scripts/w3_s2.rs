@@ -75,12 +75,6 @@ fn at_least(min: usize, targets: Vec<Filter>, effects: Vec<Effect>) -> Ability {
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        // "Other creatures you control": Grumgully's non-Human counter with a subtype no creature
-        // has (a Class is never a creature, and changelings don't have noncreature subtypes).
-        "Deanna Troi, Psychic Counsel" => s(
-            &["Other creatures you control enter with an additional +1/+1 counter on them."],
-            |d, _| d.other_non_subtype_enters_with_counter = Some("Class"),
-        ),
         "Wesley Crusher, Starfleet Cadet" => s(
             &[
                 "When Wesley Crusher enters, choose two —",
@@ -325,22 +319,6 @@ pub fn script(name: &str) -> Option<Script> {
                     toughness: 1,
                 };
                 on(d, When::YouScryOrSurveil, vec![], vec![pump]);
-            },
-        ),
-        "Hunter's Axe" => s(
-            &[
-                "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"",
-                "Equip {2}",
-            ],
-            |d, _| {
-                attached(d, false, 2, 0, Keywords::NONE);
-                // The choice as modes of the trigger, as Tireless Provisioner's "a Food or a Treasure".
-                let modes = [Keywords::TRAMPLE, Keywords::DEATHTOUCH]
-                    .into_iter()
-                    .map(|k| Ability::new(vec![], vec![Effect::GrantAttached(k)]))
-                    .collect();
-                on_modal(d, When::EquippedAttacks, None, modes);
-                equip(d, "{2}");
             },
         ),
         "Mind Meanderer" => s(
@@ -611,11 +589,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever you draw your second card each turn, put a +1/+1 counter on this creature."],
             |d, _| on(d, When::YouDrawSecond, vec![], vec![Effect::CountersSelf { n: 1 }]),
         ),
-        // As Tireless Provisioner's Food or Treasure.
-        "Ant-Man's Army" => s(&["When this creature enters, create a Food token or a Treasure token."], |d, t| {
-            let make = |def| Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
-            on_modal(d, When::Enters, None, vec![make(t.food), make(t.treasure)]);
-        }),
         "Restorative Technique" => s(
             &["Target player gains 2 life, then searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles. Put a +1/+1 counter on up to one target creature."],
             |d, _| {
@@ -936,7 +909,6 @@ pub fn script(name: &str) -> Option<Script> {
 
 /// The cards scripted here.
 pub const W3_S2_SCRIPTED: &[&str] = &[
-    "Deanna Troi, Psychic Counsel",
     "Wesley Crusher, Starfleet Cadet",
     "Ni'Var Science Academy",
     "De-evolve",
@@ -954,7 +926,6 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Tea, Earl Grey, Hot",
     "Qo'noS",
     "Diviner of Victory // Unwind History",
-    "Hunter's Axe",
     "Mind Meanderer",
     "Twisted Fates",
     "Ruric Thar, Biomagus",
@@ -977,7 +948,6 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Thor Odinson",
     "Agents of S.H.I.E.L.D.",
     "Atlantean Cavalry",
-    "Ant-Man's Army",
     "Restorative Technique",
     "H.E.R.B.I.E. Scout Unit",
     "The Dawning Archaic",
