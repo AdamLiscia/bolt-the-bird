@@ -760,10 +760,10 @@ impl Game {
     /// A permanent just entered: Spider-Punk's riot, for itself and other Spiders its controller
     /// controls (CR 702.136, asked at the next priority as Rhythm of the Wild's is).
     pub(super) fn grpc11_entered(&mut self, id: ObjId) {
-        let d = self.def_of(id);
-        if !d.types.creature {
+        if !self.w4b71_enters_as(id).creature {
             return;
         }
+        let d = self.def_of(id);
         let zcc = self.obj(id).zcc;
         let c = self.obj(id).controller;
         if d.gr_pc.riot {

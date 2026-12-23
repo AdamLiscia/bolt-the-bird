@@ -357,8 +357,6 @@ fn from_source(g: &Game, c: ObjId) -> usize {
         .count()
 }
 
-// ---------------------------------------------------------------- Evolve
-
 /// Seat 0 casts `name` from hand and it enters; what that triggers is on the stack, unresolved.
 fn enters(g: &mut Game, name: &str) -> ObjId {
     untap_basics(g);
@@ -393,7 +391,7 @@ fn seen(g: &Game) -> (i32, i32) {
 }
 
 /// Casts `name` from seat 0's hand.
-fn cast(g: &mut Game, name: &str) -> ObjId {
+fn cast_it(g: &mut Game, name: &str) -> ObjId {
     let c = hand(g, 0, name);
     cast_with(g, c, first);
     assert_eq!(o(g, c).zone, Zone::Battlefield, "{name}");
@@ -404,9 +402,9 @@ fn cast(g: &mut Game, name: &str) -> ObjId {
 fn creatures_and_other_permanents_enter_as_before() {
     for n in [2, 4] {
         let mut g = watched(n);
-        let fire = cast(&mut g, "Fire Elemental");
+        let fire = cast_it(&mut g, "Fire Elemental");
         assert_eq!((seen(&g), o(&g, fire).tapped), ((1, 1), true));
-        let ring = cast(&mut g, "Sol Ring");
+        let ring = cast_it(&mut g, "Sol Ring");
         assert_eq!((seen(&g), o(&g, ring).tapped), ((1, 1), false));
     }
 }
@@ -426,7 +424,7 @@ fn a_god_enters_as_a_creature_only_with_enough_devotion() {
             for _ in 0..fires {
                 put(&mut g, 0, "Fire Elemental");
             }
-            let god = cast(&mut g, "Purphoros, God of the Forge");
+            let god = cast_it(&mut g, "Purphoros, God of the Forge");
             let what = format!("{n} seats, {fires} Fire Elementals");
             assert_eq!(g.types_of(god).creature, creature, "{what}");
             assert_eq!(seen(&g), (creature as i32, creature as i32), "{what}");
@@ -444,7 +442,7 @@ fn a_god_that_isnt_a_creature_gets_no_riot() {
             for _ in 0..fires {
                 put(&mut g, 0, "Fire Elemental");
             }
-            let god = cast(&mut g, "Purphoros, God of the Forge");
+            let god = cast_it(&mut g, "Purphoros, God of the Forge");
             let got = o(&g, god).counters > 0 || g.keywords(god).has(Keywords::HASTE);
             assert_eq!(got, riot, "{n} seats, {fires} Fire Elementals");
         }
@@ -566,11 +564,11 @@ fn displaced_dinosaurs_artifact_enters_as_a_creature() {
     for n in [2, 4] {
         let mut g = watched(n);
         put(&mut g, 0, "Displaced Dinosaurs");
-        let ring = cast(&mut g, "Sol Ring");
+        let ring = cast_it(&mut g, "Sol Ring");
         assert!(g.types_of(ring).creature && g.power(ring) == 7);
         assert_eq!((seen(&g), o(&g, ring).tapped), ((1, 1), true), "{n} seats");
         // Not historic.
-        let tremors = cast(&mut g, "Impact Tremors");
+        let tremors = cast_it(&mut g, "Impact Tremors");
         assert_eq!((seen(&g), o(&g, tremors).tapped), ((1, 1), false), "{n} seats");
     }
 }
@@ -585,7 +583,7 @@ fn ashayas_creatures_are_lands_entering() {
             if ashaya {
                 put(&mut g, 0, "Ashaya, Soul of the Wild");
             }
-            cast(&mut g, "Llanowar Elves");
+            cast_it(&mut g, "Llanowar Elves");
             assert_eq!(g.players[0].pool.len(), ashaya as usize, "{n} seats");
         }
     }

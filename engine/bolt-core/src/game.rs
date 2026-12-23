@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs71: what a permanent is as it enters: game/w4c_bugs71.rs.
+mod w4c_bugs71;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3492,6 +3494,9 @@ pub struct Game {
     /// The player the next `move_to` onto the battlefield puts the object under (`move_to_under`),
     /// set before anything sees it enter (CR 110.2a).
     enter_under: Option<PlayerId>,
+    /// The permanent whose "as it enters" replacement effects are being worked out: its own mana cost
+    /// isn't in its controller's devotion yet (game/w4c_bugs71.rs).
+    w4b71_entering: Option<ObjId>,
     /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
     /// their madness cost is offered.
     pub madness_casts: Vec<ObjId>,
@@ -4070,6 +4075,7 @@ impl Game {
             entered_escaped: Vec::new(),
             madness_exiling: None,
             enter_under: None,
+            w4b71_entering: None,
             madness_casts: Vec::new(),
 
             tokens_created_count: [(0, 0); MAX_SEATS],
@@ -4669,6 +4675,9 @@ impl Game {
         }
         if !self.lppa.impending.is_empty() && self.lppa_impending_now(id) {
             t.creature = false; // impending (CR 702.176a; game/lp_pa.rs)
+        }
+        if !self.lppa.impending_cast.is_empty() && self.w4b71_entering_impending(id) {
+            t.creature = false; // entering with its time counters (game/w4c_bugs71.rs)
         }
         // The common case: nothing on the battlefield changes types.
         if self.bello_animates(id) {
@@ -6130,6 +6139,7 @@ impl Game {
     pub fn devotion(&self, p: PlayerId, colors: [bool; 5]) -> u32 {
         self.permanents(p)
             .filter(|&x| !self.obj(x).eternalized) // no mana cost
+            .filter(|&x| self.w4b71_entering != Some(x)) // not there yet
             .map(|x| {
                 let c = self.def_of(x).cost;
                 let mono: u32 = (0..5)
@@ -9048,6 +9058,7 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            self.w4b71_dinosaurs(id); // before anything looks at its types (game/w4c_bugs71.rs)
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
@@ -9805,11 +9816,15 @@ impl Game {
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
-            let opponent_forces_tapped = (def.types.creature
+            // What it is as it enters, for replacement effects (CR 614.12); what it is once it has
+            // entered, for triggers (CR 603.6a). Never its printed types (game/w4c_bugs71.rs).
+            let enters_as = self.w4b71_enters_as(id);
+            let entered_as = self.types_of(id);
+            let opponent_forces_tapped = (enters_as.creature
                 && self
                     .opponents_permanents(controller_now)
                     .any(|c| self.def_of(c).opponents_creatures_enter_tapped))
-                || (def.types.artifact
+                || (enters_as.artifact
                     && self.opponents_permanents(controller_now).any(|c| {
                         self.def_of(c).mana_ext.opponents_artifacts_enter_tapped && !self.lost_abilities(c)
                     }));
@@ -9841,7 +9856,7 @@ impl Game {
                 || self.mana_ext_enters_tapped(id, controller_now)
                 || self.lppd_enters_tapped(id, controller_now) // the Annexes and Commons (game/lp_pd.rs)
                 || self.lpf_enters_tapped(id, controller_now)
-                || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
+                || (enters_as.creature && !self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
             // Phyrexian Censor
                 || self.lppb_enters_tapped(id, controller_now)
             // Archon of Emeria (game/lp_pb.rs)
@@ -9856,7 +9871,7 @@ impl Game {
                 self.obj_mut(id).tapped = true;
             }
             // Horizon Explorer: "Lands you control enter untapped."
-            let untapped = def.types.land
+            let untapped = enters_as.land
                 && self
                     .permanents(controller_now)
                     .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
@@ -9873,7 +9888,7 @@ impl Game {
             if def.gr_pc.w3c_c.enter.is_some() && from != Zone::Stack {
                 self.w3cc_note_entered(id); // game/w3c_c.rs
             }
-            if def.types.creature {
+            if entered_as.creature {
                 let before = self.triggered.len();
                 self.fire_opponents_of(controller_now, When::CreatureOpponentControlsEnters, None);
                 self.fill_triggering(before, id); // "that creature" (Faerie Artisans, lane S16)
@@ -9970,7 +9985,7 @@ impl Game {
                 self.enter_add_counters(id, n);
             }
             // Metallic Mimic: another creature of its chosen type enters with an additional counter.
-            if def.types.creature {
+            if enters_as.creature {
                 let mimics: Vec<ObjId> = self
                     .permanents(self.obj(id).controller)
                     .filter(|&x| x != id && self.def_of(x).others_of_chosen_type_enter_with_counter)
@@ -9991,7 +10006,7 @@ impl Game {
             }
             // Rhythm of the Wild: riot for a nontoken creature entering under its controller, however
             // it enters; the choice is asked at the next priority (`give_priority`).
-            if def.types.creature
+            if enters_as.creature
                 && !self.is_token(id)
                 && self
                     .permanents(self.obj(id).controller)
@@ -10048,17 +10063,6 @@ impl Game {
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
             }
-            // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
-            let historic =
-                def.types.artifact || def.types.legendary || def.subtypes.iter().any(|s| s == "Saga");
-            let controller = self.obj(id).controller;
-            if historic
-                && self
-                    .permanents(controller)
-                    .any(|x| x != id && self.def_of(x).historic_become_dinosaurs && !self.lost_abilities(x))
-            {
-                self.obj_mut(id).eot_creature = Some((u32::MAX, 7, 7, "Dinosaur", Keywords::NONE));
-            }
             if def.enters_counters_greatest_exiled_mv {
                 let mv = self
                     .exile
@@ -10090,7 +10094,7 @@ impl Game {
                 .count() as i32;
             // Grumgully: "Each other non-Human creature you control enters with an additional +1/+1
             // counter on it."
-            let non = if self.types_of(id).creature {
+            let non = if enters_as.creature {
                 self.permanents(controller)
                     .filter(|&x| x != id)
                     .filter_map(|x| self.def_of(x).other_non_subtype_enters_with_counter)
@@ -10114,12 +10118,14 @@ impl Game {
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
+            self.w4b71_entering = Some(id); // these ask `types_of` whether it's a creature (CR 614.12)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            self.w4b71_entering = None;
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
@@ -10163,7 +10169,7 @@ impl Game {
                     self.plus_counters_on_your_creature(id, n);
                 }
             }
-            if def.types.land {
+            if entered_as.land {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
                 if self.grpc.on {
@@ -10173,12 +10179,13 @@ impl Game {
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
                 self.lppa_land_entered(controller, id); // Necklace of Girion (game/lp_pa.rs)
                 self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
-                if self.resolving.is_some() {
-                    // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
+                if self.resolving.is_some() && from != Zone::Stack {
+                    // Deep Gnome Terramancer: put onto the battlefield by a spell or ability (not a
+                    // creature spell that's a land with Ashaya: it was cast, so played).
                     self.fire_opponents_of(controller, When::LandEntersUnderOpponentNotPlayed, None);
                 }
             }
-            if def.types.creature {
+            if entered_as.creature {
                 let controller = self.obj(id).controller;
                 let before = self.triggered.len();
                 self.fire(controller, When::AnotherCreatureYouControlEnters, Some(id));
@@ -10230,7 +10237,6 @@ impl Game {
                         i += 1;
                     }
                 }
-                let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
@@ -10238,7 +10244,7 @@ impl Game {
                     for (n, w) in whens.into_iter().enumerate() {
                         let hit = match w {
                             When::NontokenYouControlEntersWithSubtype(sub) => {
-                                !entering_token && subs.iter().any(|s| s == sub)
+                                !entering_token && self.has_subtype(id, sub)
                             }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
                             // Core lane H: Ezuri, Overseer of Vault 76.
@@ -10307,7 +10313,7 @@ impl Game {
                     let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::AnotherYouControlEntersWithSubtype(sub) = w {
-                            if subs.iter().any(|s| s == sub) {
+                            if self.has_subtype(id, sub) {
                                 // "that creature": a first `triggering` slot (Be'lakor; lane K).
                                 let targets = self.w3ck_triggering_slot(other, n, id);
                                 self.triggered.push(StackItem {
@@ -37509,11 +37515,7 @@ impl Game {
                     .filter(|&c| self.def_of(c).types.creature)
                     .collect();
                 for &c in &cards {
-                    self.move_to_under(c, p);
-                    if self.obj(c).zone == Zone::Battlefield {
-                        let o = self.obj_mut(c);
-                        o.eot_creature = Some((u32::MAX, power, toughness, subtype, keywords));
-                    }
+                    self.w4b71_enter_animated(c, p, (u32::MAX, power, toughness, subtype, keywords));
                 }
                 self.entered_together(&cards);
             }

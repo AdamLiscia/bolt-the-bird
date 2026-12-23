@@ -891,10 +891,11 @@ impl Game {
                     if self.obj(c).zone != Zone::Graveyard {
                         continue;
                     }
-                    self.move_to_under(c, p);
-                    if item.x >= min_x && self.obj(c).zone == Zone::Battlefield {
-                        // CR 205.1b: a 4/4 creature in addition to its other types.
-                        self.obj_mut(c).eot_creature = Some((u32::MAX, 4, 4, "", crate::Keywords::NONE));
+                    if item.x >= min_x {
+                        // CR 205.1b: a 4/4 creature in addition to its other types, as it enters.
+                        self.w4b71_enter_animated(c, p, (u32::MAX, 4, 4, "", crate::Keywords::NONE));
+                    } else {
+                        self.move_to_under(c, p);
                     }
                 }
                 self.entered_together(&cards);

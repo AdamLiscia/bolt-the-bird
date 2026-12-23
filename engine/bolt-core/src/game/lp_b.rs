@@ -263,16 +263,17 @@ impl Game {
             })
     }
 
-    /// Containment Priest: `id`, about to be put onto the battlefield, is a nontoken creature card
-    /// that isn't a resolving spell (it wasn't cast), while a Priest is on the battlefield.
+    /// Containment Priest: `id`, about to be put onto the battlefield, is a nontoken card that would be a
+    /// creature there (CR 614.12) and isn't a resolving spell (it wasn't cast), while a Priest is on the
+    /// battlefield.
     pub(super) fn lpb_contained(&self, id: ObjId) -> bool {
         self.obj(id).zone != Zone::Stack
             && !self.is_token(id)
-            && self.def_of(id).types.creature
             && self
                 .battlefield
                 .iter()
                 .any(|&x| self.def_of(x).lp_b.exiles_uncast_creatures && !self.lost_abilities(x))
+            && self.w4b71_would_be_creature(id)
     }
 
     /// Gauntlets of Light: an Aura with `enchanted_assigns_by_toughness` is attached to `a`.
