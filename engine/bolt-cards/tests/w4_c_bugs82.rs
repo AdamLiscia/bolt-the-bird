@@ -292,3 +292,48 @@ fn a_token_copy_triggers_for_itself() {
         assert_eq!(token_count(&g, 0), 1 + (n - 1), "{n} seats");
     }
 }
+
+// ---- Faults 5 and 6: "whenever a [subtype] you control enters" ----
+
+#[test]
+fn an_angel_that_isnt_a_creature_enters() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Seraph Sanctuary"); // you gain 1 life
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!(life(&g)[0], 41, "{n} seats");
+        cast(&mut g, "Firdoch Core", first);
+        assert_eq!(life(&g)[0], 42, "a changeling artifact is an Angel");
+        cast(&mut g, "Bitterblossom", first);
+        assert_eq!(life(&g)[0], 42, "a Faerie isn't");
+        assert_eq!(life(&g)[1..], vec![40; n - 1]);
+    }
+}
+
+#[test]
+fn a_permanent_without_abilities_doesnt_see_an_angel() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let bishop = put(&mut g, 0, "Bishop of Wings"); // you gain 4 life
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!(life(&g)[0], 44, "{n} seats");
+        zap(&mut g, "Reprobation", bishop, first);
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!(life(&g)[0], 44);
+    }
+}
+
+// ---- Fault 7: "whenever another nontoken [subtype] you control enters" ----
+
+#[test]
+fn lathliss_without_abilities_makes_no_dragon() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let lathliss = put(&mut g, 0, "Lathliss, Dragon Queen");
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!(token_count(&g, 0), 1, "{n} seats");
+        zap(&mut g, "Reprobation", lathliss, first);
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!(token_count(&g, 0), 1);
+    }
+}
