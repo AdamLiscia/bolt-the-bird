@@ -38014,7 +38014,8 @@ impl Game {
             }
             Effect::LandmarkTransformTreasures { def } => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1;
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).kind_counters += n;
                     if self.obj(src).kind_counters >= 3 && self.defs[self.obj(src).def].back.is_some() {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;

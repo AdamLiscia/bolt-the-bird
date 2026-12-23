@@ -425,7 +425,7 @@ impl Game {
     /// Mazemind Tome's cost: "Put a page counter on this artifact."
     pub(super) fn lpa_put_kind_counter(&mut self, id: ObjId) {
         let controller = self.obj(id).controller;
-        let n = self.doubling(controller);
+        let n = self.w4c_doublers_cost_puts(controller, 1);
         let before = self.obj(id).kind_counters;
         self.obj_mut(id).kind_counters += n;
         self.counters_placed(controller, n);
