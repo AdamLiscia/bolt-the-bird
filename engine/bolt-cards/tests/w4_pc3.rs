@@ -325,7 +325,11 @@ fn llanowar_reborn_sees_seat_twos_creature_on_that_seats_turn() {
     turn_of(&mut g, 5, 2);
     let b = hand(&mut g, 2, "Grizzly Bears");
     cast_with(&mut g, b, yes_or_first);
-    assert_eq!((g.obj(land).counters, pt(&g, b)), (0, (3, 3)), "whenever a creature enters");
+    assert_eq!(
+        (g.obj(land).counters, pt(&g, b)),
+        (0, (3, 3)),
+        "whenever a creature enters"
+    );
 }
 
 #[test]
@@ -333,7 +337,10 @@ fn llanowar_reborn_makes_green_once_untapped() {
     let mut g = game_with(2, 0);
     let land = play_reborn(&mut g);
     let elves = hand(&mut g, 0, "Llanowar Elves");
-    assert!(!g.legal_actions().contains(&Action::Cast(elves)), "it entered tapped");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(elves)),
+        "it entered tapped"
+    );
     turn_of(&mut g, 5, 0);
     let elves = hand(&mut g, 0, "Llanowar Elves");
     cast_with(&mut g, elves, no_or_first);
@@ -518,7 +525,11 @@ fn coralhelm_commander_levels_up_and_loses_its_levels_when_bounced() {
     assert_eq!((g.obj(c).zone, pt(&g, other)), (Zone::Hand, (1, 3)));
     turn_of(&mut g, 5, 0);
     cast_with(&mut g, c, first);
-    assert_eq!((pt(&g, c), flies(&g)), ((2, 2), false), "a new object, no level counters");
+    assert_eq!(
+        (pt(&g, c), flies(&g)),
+        ((2, 2), false),
+        "a new object, no level counters"
+    );
 }
 
 #[test]
@@ -529,7 +540,10 @@ fn deathgorge_scavenger_gains_life_or_grows_by_the_card_exiled() {
     let c = hand(&mut g, 0, "Deathgorge Scavenger");
     let mut no = g.clone();
     cast_with(&mut no, c, no_or_first);
-    assert_eq!((no.obj(bears).zone, no.obj(bolt).zone), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!(
+        (no.obj(bears).zone, no.obj(bolt).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
     assert_eq!((no.players[0].life, pt(&no, c)), (40, (3, 2)));
     cast_with(&mut g, c, yes_and_pick(vec![obj(bears)]));
     assert_eq!(g.obj(bears).zone, Zone::Exile);
@@ -561,15 +575,24 @@ fn ramirez_exiles_one_card_of_each_player_the_pirates_hit() {
     declare(&mut g, &[(ram, 2), (a, 2), (b, 3)]);
     to_main2(&mut g, first);
     let zones = |g: &Game| [elves, bears, under, safe].map(|c| g.obj(c).zone);
-    assert_eq!(zones(&g), [Zone::Exile, Zone::Exile, Zone::Library, Zone::Library]);
+    assert_eq!(
+        zones(&g),
+        [Zone::Exile, Zone::Exile, Zone::Library, Zone::Library]
+    );
     act(&mut g, Action::Cast(elves));
     settle(&mut g);
-    assert_eq!((g.obj(elves).zone, g.obj(elves).controller), (Zone::Battlefield, 0));
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(elves).controller),
+        (Zone::Battlefield, 0)
+    );
     // The other one stays castable while it's exiled.
     turn_of(&mut g, 11, 0);
     act(&mut g, Action::Cast(bears));
     settle(&mut g);
-    assert_eq!((g.obj(bears).zone, g.obj(bears).controller), (Zone::Battlefield, 0));
+    assert_eq!(
+        (g.obj(bears).zone, g.obj(bears).controller),
+        (Zone::Battlefield, 0)
+    );
 }
 
 #[test]
@@ -580,11 +603,18 @@ fn confession_dial_surveils_and_gives_a_legend_escape_this_turn() {
     let three = ["Grizzly Bears", "Serra Angel", "Shock"].map(|n| library(&mut g, 0, n));
     let dial = hand(&mut g, 0, "Confession Dial");
     cast_with(&mut g, dial, yes_or_first);
-    assert!(three.iter().all(|&c| g.obj(c).zone == Zone::Graveyard), "surveil 3");
+    assert!(
+        three.iter().all(|&c| g.obj(c).zone == Zone::Graveyard),
+        "surveil 3"
+    );
     assert!(way(&g, legend).is_none());
     act(&mut g, Action::Activate(dial, 0));
     run(&mut g, |g| {
-        assert_eq!(object_targets(g), vec![legend], "not {theirs:?}, not a nonlegendary card");
+        assert_eq!(
+            object_targets(g),
+            vec![legend],
+            "not {theirs:?}, not a nonlegendary card"
+        );
         first(g)
     });
     let mut late = g.clone();
@@ -639,7 +669,10 @@ fn start_the_tardis_surveils_draws_and_jump_starts() {
     run(&mut g, no_or_first);
     assert_eq!(g.obj(c).zone, Zone::Exile);
     let zones = two.map(|c| g.obj(c).zone);
-    assert!(zones.contains(&Zone::Hand) && zones.contains(&Zone::Library), "{zones:?}");
+    assert!(
+        zones.contains(&Zone::Hand) && zones.contains(&Zone::Library),
+        "{zones:?}"
+    );
 }
 
 #[test]
@@ -671,7 +704,10 @@ fn the_fugitive_doctor_trades_a_clue_for_flashback() {
     act(&mut g, Action::Cast(spell));
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(g.players[1].life, 37);
-    assert_eq!((tapped_lands(&g, 0), g.obj(spell).zone), (before + 4, Zone::Exile));
+    assert_eq!(
+        (tapped_lands(&g, 0), g.obj(spell).zone),
+        (before + 4, Zone::Exile)
+    );
 }
 
 #[test]

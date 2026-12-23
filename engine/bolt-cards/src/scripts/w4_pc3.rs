@@ -8,7 +8,10 @@ use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAStat, W3cATo};
 use bolt_core::{S13Effect, W3cHEffect, W3cHSet};
 use bolt_core::{W3cEEffect, W3cEGrant, W3cEN, W3cEPlay, W3cEUntil, W3cEWay, W3cEWho};
 
-const OTHER_YOURS: Filter = Filter { other: true, ..YOUR_CREATURE };
+const OTHER_YOURS: Filter = Filter {
+    other: true,
+    ..YOUR_CREATURE
+};
 
 fn investigate(clue: usize) -> Effect {
     Effect::Investigate { def: clue, n: 1 }
