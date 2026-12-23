@@ -1195,16 +1195,25 @@ fn dowsing_dagger_may_stay_an_equipment() {
 #[test]
 fn leafdrake_roost_gives_the_land_a_drake_maker() {
     let mut g = game2();
-    let swamp = named(&g, 0, "Swamp")[0];
+    let forest = named(&g, 0, "Forest")[0];
     let roost = hand(&mut g, 0, "Leafdrake Roost");
     act(&mut g, Action::Cast(roost));
-    run(&mut g, pick(vec![obj(swamp)]));
+    run(&mut g, pick(vec![obj(forest)]));
     turn_of(&mut g, 5, 0);
+    // The land taps for the cost, so it can't make the {G} as well (CR 118.3).
+    let mut other = g.clone();
+    let island = named(&g, 0, "Island")[0];
+    for x in g.permanents(0).filter(|&x| g.types_of(x).land) {
+        other.objects[x.0 as usize].tapped = x != forest && x != island;
+    }
+    assert!(!other.legal_actions().contains(&Action::Activate(roost, 0)));
+    other.objects[named(&g, 0, "Forest")[1].0 as usize].tapped = false;
+    assert!(other.legal_actions().contains(&Action::Activate(roost, 0)));
     let untapped = |g: &Game| g.permanents(0).filter(|&x| !g.obj(x).tapped).count();
     let before = untapped(&g);
     act(&mut g, Action::Activate(roost, 0));
     settle(&mut g);
-    assert!(g.obj(swamp).tapped, "the land taps");
+    assert!(g.obj(forest).tapped, "the land taps");
     let made = tokens(&g, 0, "Drake");
     assert_eq!(made.len(), 1);
     assert_eq!(
@@ -1650,6 +1659,7 @@ fn friendly_neighborhood_gives_the_land_a_pump() {
     turn_of(&mut g, 6, 1);
     advance(&mut g, |g| g.pending == Pending::Priority(0));
     assert_eq!(g.power(made[0]), 1, "until end of turn");
+    g.objects[forest.0 as usize].tapped = false; // so that only the timing is in the way
     assert!(
         !g.legal_actions().contains(&Action::Activate(aura, 0)),
         "only as a sorcery"
@@ -1770,9 +1780,20 @@ fn tarmogoyf_nest_makes_a_tarmogoyf() {
     graveyard(&mut g, 1, "Shock");
     // The Forest itself taps for the ability, so it mustn't be one of the lands that paid for the Nest.
     g.objects[forest.0 as usize].tapped = false;
+    let untapped = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    let before = untapped(&g);
     act(&mut g, Action::Activate(nest, 0));
     settle(&mut g);
     assert!(g.obj(forest).tapped);
+    assert_eq!(
+        before - untapped(&g),
+        3,
+        "the land, and {{1}}{{G}} from two others"
+    );
     let goyf = tokens(&g, 0, "Tarmogoyf");
     assert_eq!(goyf.len(), 1);
     let goyf = goyf[0];
