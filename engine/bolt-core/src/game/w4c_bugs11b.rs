@@ -163,6 +163,8 @@ impl Game {
                     self.create_token(you, def);
                 }
             }
+            // Malik: a secret choice nobody finishes is over, unrevealed (game/mp_md.rs).
+            Decision::SecretlyChooseCreature { .. } => self.mpmd_close(),
             Decision::LpJnTokensInstead { tokens, .. } => self.w4c_bugs11b_tokens_gone(&tokens),
             // Not done. What waited for the answer mustn't take the next one for it.
             d @ (Decision::May | Decision::MayPay { .. } | Decision::MayPayLife { .. }) => {
