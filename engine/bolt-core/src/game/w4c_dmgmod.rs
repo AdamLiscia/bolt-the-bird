@@ -443,6 +443,12 @@ impl Game {
         (left > 0).then_some(left)
     }
 
+    /// Pieces dmgtrig and trig3 (game/w4c_dmgtrig.rs, game/w4c_trig3.rs) read sources the same way. The
+    /// memory of those that left is kept only while the gate is on.
+    pub(super) fn w4c_dmgtrig_source(&self, source: ObjId) -> LastSource {
+        self.w4c_dmgmod_source(source)
+    }
+
     fn w4c_dmgmod_lasts(&self, e: &WhileSource) -> bool {
         let (s, z) = e.source;
         self.obj(s).zone == Zone::Battlefield && self.obj(s).zcc == z
