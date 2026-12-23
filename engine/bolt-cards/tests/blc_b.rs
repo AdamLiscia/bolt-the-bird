@@ -2854,7 +2854,7 @@ fn shield_broker_steals_while_the_shield_lasts() {
     assert_eq!(g.obj(ghalta).shield_counters, 1);
     // Damage removes the shield instead, and control goes back.
     let c = hand(&mut g, 0, "Calamity of Cinders");
-    play(&mut g, c, false, &[], &[]);
+    play(&mut g, c, false, &[], &[Action::Yes]); // no convoke
     assert_eq!(g.obj(ghalta).damage, 0, "the shield took it");
     assert_eq!(g.obj(ghalta).shield_counters, 0);
     assert_eq!(g.obj(ghalta).controller, 1);
