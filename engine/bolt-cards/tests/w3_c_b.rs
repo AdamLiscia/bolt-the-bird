@@ -249,7 +249,20 @@ fn bare(n: usize, lands: &[&str]) -> Game {
 
 #[test]
 fn every_lane_w3_c_b_card_is_supported() {
-    // Parked (each needs more than lane B's branches; see the report):
+    // Scripted here: the 18 in W3_C_B_SCRIPTED. Branch-themed parks left parked (each needs more
+    // than lane B's branches):
+    // Tomb Blade: [needs:count] no "loses life equal to the number of creatures they control".
+    // Enchanter's Bane: [needs:other] no damage dealt by the target enchantment to its controller.
+    // Lightning Rift: [needs:keyword-trigger] no "whenever a player cycles a card" trigger.
+    // Grave Peril: [needs:keyword-trigger] no "a nonblack creature enters" trigger.
+    // Wilhelt, the Rotcleaver: [needs:other] no "if it didn't have decayed" dying-creature condition.
+    // Hordewing Skaab: [needs:count] no count of opponents dealt damage.
+    // Daretti, Scrap Savant: [needs:other] no artifact-return emblem.
+    // Thirst for Meaning, Compulsive Research: [needs:choice] no "discard two unless you discard a <type> card".
+    // Isolation Cell: [needs:keyword-trigger] no opponent-casts-a-creature trigger.
+    // Planar Genesis: [needs:choice] no "land onto the battlefield, else a card to hand" look.
+    // Mask of Griselbrand: [needs:count] no pay-X-life by the dying creature's power.
+    // Dire Tactics: [needs:other] no life loss by the exiled creature's toughness.
     for name in bolt_cards::scripts::W3_C_B_SCRIPTED {
         supported(name);
     }
@@ -668,5 +681,24 @@ fn erratic_portal_bounces_unless_the_controller_pays_one_at_four_seats() {
         assert_eq!(asked, Some(2));
         let zone = if pay { Zone::Battlefield } else { Zone::Hand };
         assert_eq!(g.obj(bear).zone, zone, "paid: {pay}");
+    }
+}
+
+#[test]
+fn withering_curse_shrinks_or_with_infusion_destroys_all() {
+    for (gained, big_dies) in [(0, false), (1, true)] {
+        let mut g = multi(4);
+        let small = put(&mut g, 2, "Grizzly Bears");
+        let big = put(&mut g, 0, "Indulgent Tormentor"); // 5/3
+        g.life_gained_this_turn[0] = gained;
+        let c = hand(&mut g, 0, "Withering Curse");
+        cast_with(&mut g, c, first);
+        assert_eq!(g.obj(small).zone, Zone::Graveyard);
+        let zone = if big_dies {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(g.obj(big).zone, zone, "gained {gained}");
     }
 }

@@ -147,6 +147,20 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![when(lessons, vec![top, top, top], vec![look])]);
             },
         ),
+        "Withering Curse" => s(
+            &[
+                "All creatures get -2/-2 until end of turn.",
+                "Infusion — If you gained life this turn, destroy all creatures instead.",
+            ],
+            |d, _| {
+                let shrink = vec![
+                    Effect::PumpAll { who: Who::You, power: -2, toughness: -2 },
+                    Effect::PumpAll { who: Who::EachOpponent, power: -2, toughness: -2 },
+                ];
+                let gained = W3cBCond::Holds(Condition::YouGainedLifeThisTurn);
+                spell(d, vec![], vec![when(gained, vec![Effect::DestroyAllCreatures], shrink)]);
+            },
+        ),
         // ---- precons and the rest ----
         "Court of Ire" => s(
             &[
@@ -298,6 +312,7 @@ pub const W3_C_B_SCRIPTED: &[&str] = &[
     "Archghoul of Thraben",
     "Repulsive Mutation",
     "Accumulate Wisdom",
+    "Withering Curse",
     "Court of Ire",
     "Grey Knight Paragon",
     "Misfortune Teller",
