@@ -258,6 +258,19 @@ impl Game {
             .fold(0, i32::saturating_add)
     }
 
+    /// Whether `id` has the subtype `sub` by name: for one that isn't a creature type (Treasure), "every
+    /// creature type" doesn't count (CR 205.3g, 702.73a).
+    fn w4cw5_really(&self, id: ObjId, sub: &'static str) -> bool {
+        let o = self.obj(id);
+        self.has_subtype(id, sub)
+            && (!NONCREATURE_SUBTYPES.contains(&sub)
+                || self.def_of(id).subtypes.iter().any(|s| s == sub)
+                || o.extra_subtypes.contains(&sub)
+                || o.subtype_override == Some(sub)
+                || (sub == "Treasure" && self.treasure_form(id))
+                || self.statics_on_giving(id, Some(sub)).next().is_some())
+    }
+
     // ------------------------------------------------------------ effects
 
     /// Whether `item`'s source is still the permanent it came from.
@@ -327,7 +340,7 @@ impl Game {
                 }
             }
             W4cWant5Effect::SacrificeThisForToken { sub, n, def } => {
-                let have = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
+                let have = self.permanents(p).filter(|&x| self.w4cw5_really(x, sub)).count();
                 if have < n as usize
                     || !self.w4cw5_source_here(item)
                     || self.obj(src).controller != p
