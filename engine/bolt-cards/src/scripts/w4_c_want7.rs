@@ -62,7 +62,11 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 station(d);
                 let yours = Filter { controller: Controller::You, ..ARTIFACT_OR_ENCHANTMENT };
                 let copy = W3cTokens { rider: Some(W3cRider(legendary)), ..W3cTokens::of(W3cObjs::Slot(0)) };
-                let n = activated(d, "{3}{W}", true, vec![yours], vec![copy.effect()]);
+                let n = activated(d, "{3}{W}", true, vec![yours], vec![
+                    lane(Fx::AuraCopyNeedsHost),
+                    copy.effect(),
+                    lane(Fx::AttachAuraCopies),
+                ]);
                 d.activated[n].sorcery = true;
                 d.activated[n].min_kind_counters = 12;
             },

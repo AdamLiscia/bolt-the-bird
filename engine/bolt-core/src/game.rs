@@ -2685,6 +2685,9 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Push 4 core, lane want7 (game/w4c_want7.rs): `Mode(0..5)`, the color of this much mana.
     W4cWant7Color(u8),
+    /// Lane want7: what the Aura token `source`, just created, enchants: `Pick` a permanent or
+    /// `ChoosePlayer`.
+    W4cWant7Host,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,

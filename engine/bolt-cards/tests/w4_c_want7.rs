@@ -358,6 +358,88 @@ fn adagia_copies_your_artifact_or_enchantment_as_a_legend_at_twelve() {
     }
 }
 
+/// Adagia at twelve counters copies `aura`; the stack resolves up to the first question.
+fn adagia_copies(g: &mut Game, aura: ObjId) {
+    let adagia = put(g, 0, "Adagia, Windswept Bastion");
+    set_charge(g, adagia, 12);
+    act(g, Action::Activate(adagia, 1));
+    act(g, Action::Target(obj(aura)));
+    while !g.items.is_empty() && matches!(g.pending, Pending::Priority(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn adagias_copy_of_an_aura_enchants_what_you_choose() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        let growth = hand(&mut g, 0, "Hydra's Growth");
+        cast_with(&mut g, growth, pick(vec![obj(bears)]));
+        adagia_copies(&mut g, growth);
+        assert_eq!(g.pending, Pending::Decide(0), "{n} seats");
+        assert_eq!(sorted(picks(&g)), sorted(vec![bears, theirs]));
+        assert_eq!(g.legal_actions().len(), 2, "creatures only, and one of them");
+        act(&mut g, Action::Pick(theirs));
+        settle(&mut g);
+        let copy = tokens(&g, 0, "Hydra's Growth")[0];
+        assert_eq!(g.obj(copy).attached_to.map(|a| a.0), Some(theirs));
+        assert_eq!(g.obj(growth).attached_to.map(|a| a.0), Some(bears));
+        assert_eq!(g.obj(theirs).counters, 1, "its own enters trigger");
+        assert_eq!(g.obj(bears).counters, 1);
+    }
+}
+
+#[test]
+fn adagias_two_copies_of_an_aura_are_attached_one_by_one() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Anointed Procession");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        let growth = hand(&mut g, 0, "Hydra's Growth");
+        cast_with(&mut g, growth, pick(vec![obj(bears)]));
+        adagia_copies(&mut g, growth);
+        act(&mut g, Action::Pick(theirs));
+        assert_eq!(g.pending, Pending::Decide(0), "{n} seats: the second one");
+        act(&mut g, Action::Pick(bears));
+        // Both are legendary with one name: one of them stays (CR 704.5j).
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Hydra's Growth").len(), 1);
+    }
+}
+
+#[test]
+fn an_aura_with_nothing_to_enchant_isnt_copied() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        // Its own host is gone, as if by an effect that hasn't let it go to the graveyard yet.
+        let growth = put(&mut g, 0, "Hydra's Growth");
+        adagia_copies(&mut g, growth);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Hydra's Growth").is_empty(), "{n} seats: CR 303.4g");
+    }
+}
+
+#[test]
+fn adagias_copy_of_a_curse_enchants_a_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Grizzly Bears");
+        let hex = hand(&mut g, 0, "Maddening Hex");
+        cast_with(&mut g, hex, pick(vec![Target::Player(1)]));
+        assert_eq!(g.obj(hex).enchanted_player, Some(1));
+        adagia_copies(&mut g, hex);
+        let all: Vec<Action> = (0..n).map(Action::ChoosePlayer).collect();
+        assert_eq!(g.legal_actions(), all, "{n} seats");
+        act(&mut g, Action::ChoosePlayer(n - 1));
+        settle(&mut g);
+        let copy = tokens(&g, 0, "Maddening Hex")[0];
+        assert_eq!(g.obj(copy).enchanted_player, Some(n - 1));
+    }
+}
+
 #[test]
 fn adagia_copies_only_as_a_sorcery() {
     let mut g = multi(4);

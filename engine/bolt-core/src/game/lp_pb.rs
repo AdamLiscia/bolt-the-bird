@@ -1223,6 +1223,7 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cWant7Color(n) => self.w4c7_color_chosen(player, n, a), // game/w4c_want7.rs
+                LpPbWhy::W4cWant7Host => self.w4c7_host_chosen(source, player, a), // game/w4c_want7.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1367,6 +1368,12 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cWant7Color(_) => (0..5).map(Action::Mode).collect(),
+                LpPbWhy::W4cWant7Host => {
+                    let Decision::LpPbAsk { source, .. } = d else {
+                        unreachable!()
+                    };
+                    self.w4c7_aura_hosts(*source, *player)
+                }
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

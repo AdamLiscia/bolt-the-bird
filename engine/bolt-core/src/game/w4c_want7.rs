@@ -31,6 +31,11 @@ pub enum W4cWant7Effect {
     /// "Until end of turn, this creature's base power becomes equal to the number of [subtype]s you
     /// control", counted as it resolves (CR 608.2h).
     BasePowerPerSubtype(&'static str),
+    /// Before "create a token that's a copy of target ...": if the target is an Aura that nothing could
+    /// be enchanted by, the token isn't created (CR 303.4g) and the rest of the ability does nothing.
+    AuraCopyNeedsHost,
+    /// After it: for each Aura among the tokens, their controller chooses what it enchants (CR 303.4f).
+    AttachAuraCopies,
 }
 
 /// A card's pieces ([`crate::card::ManaExt::w4c_want7`]).
@@ -129,7 +134,87 @@ impl Game {
                 self.w4c7.base_power.retain(|e| e.0 != src && e.2 == turn);
                 self.w4c7.base_power.push((src, zcc, turn, n, set));
             }
+            W4cWant7Effect::AuraCopyNeedsHost => {
+                let aura = match item.targets.first() {
+                    Some(&Chosen::Object(x, _)) => x,
+                    _ => return,
+                };
+                if self.w4c7_needs_host(aura) && self.w4c7_aura_hosts(aura, p).is_empty() {
+                    let r = self.resolving.as_mut().expect("resolving");
+                    r.remaining.clear();
+                }
+            }
+            W4cWant7Effect::AttachAuraCopies => self.w4c7_next_aura_copy(p),
         }
+    }
+
+    // ----- A token copy of an Aura enters attached (CR 303.4f) -----
+
+    /// An Aura that enters attached; Animate Dead and the like find their creature on their own.
+    fn w4c7_needs_host(&self, x: ObjId) -> bool {
+        let d = self.def_of(x);
+        d.aura && !d.reanimating_aura
+    }
+
+    /// What a copy of `aura` (or `aura` itself, just created) could enchant under `p`'s control: a
+    /// `Pick` for each permanent, a `ChoosePlayer` for each player.
+    pub(super) fn w4c7_aura_hosts(&self, aura: ObjId, p: PlayerId) -> Vec<Action> {
+        let mut v: Vec<Action> = self.aura_hosts(aura, p).into_iter().map(Action::Pick).collect();
+        let filter = self.def_of(aura).spell.as_ref().and_then(|s| s.targets.first());
+        if let Some(&f) = filter {
+            // It isn't targeted, so shroud and hexproof don't matter.
+            let f = Filter {
+                triggering: true,
+                ..f
+            };
+            // The copy could enchant the Aura it copies (Steal Enchantment).
+            if !self.last_created.contains(&aura)
+                && !self.protected_from(aura, aura)
+                && self.target_ok(&f, p, Target::Object(aura))
+            {
+                v.push(Action::Pick(aura));
+            }
+            v.extend(
+                self.seats()
+                    .filter(|&q| self.target_ok(&f, p, Target::Player(q)))
+                    .map(Action::ChoosePlayer),
+            );
+        }
+        v
+    }
+
+    /// Asks what the next unattached Aura among the tokens just created enchants.
+    fn w4c7_next_aura_copy(&mut self, p: PlayerId) {
+        let next = self.last_created.iter().copied().find(|&x| {
+            let o = self.obj(x);
+            o.zone == Zone::Battlefield
+                && o.attached_to.is_none()
+                && o.enchanted_player.is_none()
+                && self.w4c7_needs_host(x)
+                && !self.w4c7_aura_hosts(x, p).is_empty()
+        });
+        if let Some(source) = next {
+            self.ask(
+                p,
+                Decision::LpPbAsk {
+                    source,
+                    player: p,
+                    why: LpPbWhy::W4cWant7Host,
+                },
+            );
+        }
+    }
+
+    pub(super) fn w4c7_host_chosen(&mut self, aura: ObjId, p: PlayerId, a: Action) {
+        match a {
+            Action::Pick(x) => {
+                let zcc = self.obj(x).zcc;
+                self.obj_mut(aura).attached_to = Some((x, zcc));
+            }
+            Action::ChoosePlayer(q) => self.obj_mut(aura).enchanted_player = Some(q),
+            _ => return,
+        }
+        self.w4c7_next_aura_copy(p);
     }
 
     // ----- "Add N mana of any one color. Spend this mana only to cast instant and sorcery spells." -----
