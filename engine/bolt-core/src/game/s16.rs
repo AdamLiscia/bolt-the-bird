@@ -35,6 +35,9 @@ pub enum ObjectsCost {
     /// Pool-grow round 2 (lane PC): the artifacts and creatures tapped to help pay the Unagi's
     /// ward—waterbend, each paying {1} (game/gr_pc.rs).
     GrPcWaterbend,
+    /// Lane bugs9: conspire's two creatures for a cast in this mode that isn't the plain one
+    /// (game/w4c_bugs9.rs). `No` casts it without conspire.
+    W4cBugs9Conspire(CastMode),
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -199,6 +202,7 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
             ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
+            ObjectsCost::W4cBugs9Conspire(mode) => self.w4c_bugs9_conspire_options(p, source, mode, chosen),
         }
     }
 
@@ -262,6 +266,9 @@ impl Game {
             }
             return;
         }
+        if let ObjectsCost::W4cBugs9Conspire(mode) = cost {
+            return self.w4c_bugs9_conspire_answered(p, source, mode, chosen, a);
+        }
         let Action::Pick(x) = a else {
             self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
             self.give_priority(p); // not paid: nothing happened
@@ -296,6 +303,7 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
             ObjectsCost::GrPcWaterbend => {} // answered in game/gr_pc.rs
+            ObjectsCost::W4cBugs9Conspire(_) => {} // answered above
         }
     }
 

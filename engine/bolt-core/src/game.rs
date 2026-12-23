@@ -3577,6 +3577,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane bugs9's state: game/w4c_bugs9.rs.
+    pub w4c_bugs9: w4c_bugs9::W4cBugs9State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4126,6 +4128,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_bugs9: w4c_bugs9::W4cBugs9State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -18702,6 +18705,13 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::Cast(c))
+                if self.s16_conspires(c) && !matches!(self.pending, Pending::FreeCast(_)) =>
+            {
+                // Conspire was the other offer, `Action::CastWith` (game/w4c_bugs9.rs).
+                self.w4c_bugs9.conspire_settled = true;
+                self.cast(p, c, CastMode::default());
+            }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
                 // Dawnhand Dissident: the player picks the counters, then it's cast.
@@ -19892,6 +19902,9 @@ impl Game {
         }
         if self.w3cp_asks_escape(p, card, mode) {
             return; // which cards its escape exiles (game/w3c_p.rs)
+        }
+        if self.w4c_bugs9_asks_conspire(p, card, mode) {
+            return; // conspire (game/w4c_bugs9.rs)
         }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {

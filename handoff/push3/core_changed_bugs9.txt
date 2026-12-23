@@ -10,3 +10,6 @@ Eye of the Storm	bugs9: cards exiled with it stay exiled
 
 # 3. Planar Nexus is a Planet too
 Planar Nexus	bugs9: it is a Planet (CR 205.3i)
+
+# 4. Conspire on any cast, not only the plain one from hand
+Rally the Galadhrim	bugs9: conspire offered for every way to cast
