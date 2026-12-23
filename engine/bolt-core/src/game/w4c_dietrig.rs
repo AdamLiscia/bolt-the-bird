@@ -174,8 +174,21 @@ impl Game {
         self.w4cdr_named(id) - had
     }
 
-    /// The card `id` was put into its owner's graveyard from anywhere (`Game::move_to`).
-    pub(super) fn w4cdr_card_to_graveyard(&mut self, id: ObjId) {
+    /// The card `id` was put into its owner's graveyard from anywhere (`Game::move_to`, before `id`'s
+    /// zone changes).
+    pub(super) fn w4cdr_card_to_graveyard(&mut self, id: ObjId, from: Zone) {
+        use crate::card::Suppression::CreaturesEnteringOrDying;
+        // Hushbringer: "Creatures entering or dying don't cause abilities to trigger."
+        // (`Game::suppress_zone_triggers` can't see a trigger that waits for the event's end.)
+        let hushed = from == Zone::Battlefield
+            && self.types_of(id).creature
+            && self.battlefield.iter().any(|&x| {
+                self.def_of(x).suppresses_triggers == Some(CreaturesEnteringOrDying)
+                    && !self.lost_abilities(x)
+            });
+        if hushed {
+            return;
+        }
         let there = self
             .permanents(self.obj(id).owner)
             .filter(|&x| {

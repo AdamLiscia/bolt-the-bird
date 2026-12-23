@@ -8888,7 +8888,7 @@ impl Game {
             }
         }
         if self.w4dr.on && to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
-            self.w4cdr_card_to_graveyard(id); // game/w4c_dietrig.rs
+            self.w4cdr_card_to_graveyard(id, from); // game/w4c_dietrig.rs
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
