@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Ability, Action, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Ability, Action, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -199,6 +201,7 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
             .find(|a| l.contains(a))
             .unwrap_or(l[0])
     }
+}
 
 /// The seat pointed at: the only opponent, or seat 2 of four.
 fn seat(n: usize) -> usize {
@@ -299,7 +302,11 @@ fn palantir_starts_over_after_a_real_bounce() {
         act(&mut g, Action::Cast(pal));
         settle(&mut g);
         assert_eq!(g.obj(pal).zone, Zone::Battlefield);
-        assert_eq!(g.obj(pal).kind_counters, 0, "a new object has no counters (CR 400.7)");
+        assert_eq!(
+            g.obj(pal).kind_counters,
+            0,
+            "a new object has no counters (CR 400.7)"
+        );
         // Two Serra-sized cards on top: only one is milled.
         let deep = g.add_card(0, cid("Sun Titan"), Zone::Library);
         let top = g.add_card(0, cid("Sun Titan"), Zone::Library);
@@ -352,9 +359,18 @@ fn an_ability_of_the_old_palantir_reads_its_last_known_counters() {
         g.objects[pal.0 as usize].kind_counters = 2;
         palantir_trigger(&mut g, q);
         respond_only(&mut g, 0, "Ghostly Flicker", vec![at(pal), at(bear)]);
-        assert_eq!((g.obj(pal).zone, g.obj(pal).kind_counters), (Zone::Battlefield, 0));
+        assert_eq!(
+            (g.obj(pal).zone, g.obj(pal).kind_counters),
+            (Zone::Battlefield, 0)
+        );
         let grave = g.players[0].graveyard.len();
-        run(&mut g, |g: &Game| if g.pending == Pending::Decide(q) { Action::No } else { first(g) });
+        run(&mut g, |g: &Game| {
+            if g.pending == Pending::Decide(q) {
+                Action::No
+            } else {
+                first(g)
+            }
+        });
         assert_eq!(g.obj(pal).kind_counters, 0, "the new one gets no counter");
         assert_eq!(g.players[0].graveyard.len(), grave + 2, "the old one had two");
     }
@@ -405,7 +421,14 @@ fn doubling_plus_counters_leaves_stun_counters_alone() {
         while !matches!(g.pending, Pending::DeclareAttackers(_)) {
             act(&mut g, Action::PassPriority);
         }
-        act(&mut g, if n == 2 { Action::Attack(sazh) } else { Action::AttackPlayer(sazh, q) });
+        act(
+            &mut g,
+            if n == 2 {
+                Action::Attack(sazh)
+            } else {
+                Action::AttackPlayer(sazh, q)
+            },
+        );
         act(&mut g, Action::FinishAttacks);
         run(&mut g, pick(vec![obj(b)]));
         assert_eq!((g.obj(b).counters, g.obj(b).stun), (4, 1));
@@ -489,7 +512,11 @@ fn populating_with_no_creature_token_forgets_the_older_tokens() {
             assert!(!g.keywords(t).has(Keywords::HASTE));
         }
         turn_of(&mut g, 4, 1);
-        assert_eq!(tokens(&g, 0, "Treasure").len(), 2, "nothing was created to sacrifice");
+        assert_eq!(
+            tokens(&g, 0, "Treasure").len(),
+            2,
+            "nothing was created to sacrifice"
+        );
         // With a creature token, only the new one goes.
         let mut g = populate_game(n);
         let c = hand(&mut g, 0, "Heroic Reinforcements");
@@ -542,7 +569,11 @@ fn subtype_discounts_count_changelings() {
                 // The changeling wasn't the turn's first non-Lemur flier.
                 let c = hand(&mut g, 0, "Silent Observer");
                 cast_with(&mut g, c, first);
-                assert_eq!(tapped_lands(&g, 0), 5 + 3, "Silent Observer ({{3}}{{U}}) costs one less");
+                assert_eq!(
+                    tapped_lands(&g, 0),
+                    5 + 3,
+                    "Silent Observer ({{3}}{{U}}) costs one less"
+                );
             }
         }
     }
@@ -594,7 +625,11 @@ fn an_aura_that_could_enchant_nothing_stays_in_the_graveyard() {
             let aura = graveyard(&mut g, 0, "Nurgle's Rot");
             let bear = put(&mut g, if creature { seat(n) } else { 0 }, "Grizzly Bears");
             let titan = hand(&mut g, 0, "Sun Titan");
-            cast_with(&mut g, titan, want(vec![at(aura), Action::Yes, Action::Pick(bear)]));
+            cast_with(
+                &mut g,
+                titan,
+                want(vec![at(aura), Action::Yes, Action::Pick(bear)]),
+            );
             if creature {
                 assert_eq!(g.obj(aura).attached_to, Some((bear, g.obj(bear).zcc)));
             } else {
@@ -678,7 +713,9 @@ fn probe_9_the_last_vanishing_counter_leaves_a_trigger() {
     let mut g = game2();
     let w = put(&mut g, 0, "Waning Wurm");
     g.objects[w.0 as usize].time_counters = 1;
-    advance(&mut g, |g| g.turn == 5 && g.step == Step::Upkeep && g.pending == Pending::Priority(0));
+    advance(&mut g, |g| {
+        g.turn == 5 && g.step == Step::Upkeep && g.pending == Pending::Priority(0)
+    });
     assert_eq!(g.items.len(), 1);
     act(&mut g, Action::PassPriority);
     act(&mut g, Action::PassPriority);
@@ -694,12 +731,20 @@ fn probe_9_suspend_uses_the_stack() {
     let s = g.add_card(0, cid("Search for Tomorrow"), Zone::Exile);
     g.objects[s.0 as usize].time_counters = 1;
     advance(&mut g, |g| g.turn == 5 && g.step == Step::Upkeep);
-    assert_eq!((g.obj(s).time_counters, g.items.len()), (1, 1), "removing it is a trigger");
+    assert_eq!(
+        (g.obj(s).time_counters, g.items.len()),
+        (1, 1),
+        "removing it is a trigger"
+    );
 }
 
 #[test]
 fn probe_10_a_doubled_once_each_turn_ability_works_twice() {
-    for (doubler, first_n) in [(Some("Panharmonicon"), 2), (Some("Delney, Streetwise Lookout"), 2), (None, 1)] {
+    for (doubler, first_n) in [
+        (Some("Panharmonicon"), 2),
+        (Some("Delney, Streetwise Lookout"), 2),
+        (None, 1),
+    ] {
         let mut g = game2();
         put(&mut g, 0, "Elvish Warmaster");
         if let Some(d) = doubler {
@@ -710,6 +755,10 @@ fn probe_10_a_doubled_once_each_turn_ability_works_twice() {
         assert_eq!(tokens(&g, 0, "Elf Warrior").len(), first_n, "{doubler:?}");
         let v = hand(&mut g, 0, "Elvish Visionary");
         cast_with(&mut g, v, first);
-        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), first_n, "not again: {doubler:?}");
+        assert_eq!(
+            tokens(&g, 0, "Elf Warrior").len(),
+            first_n,
+            "not again: {doubler:?}"
+        );
     }
 }
