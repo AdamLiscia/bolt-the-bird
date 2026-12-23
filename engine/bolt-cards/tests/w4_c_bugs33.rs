@@ -523,3 +523,38 @@ fn karmic_justice_doesnt_trigger_for_your_own_spell_or_without_abilities() {
         assert_eq!(zone(&g, karmic), Zone::Graveyard);
     }
 }
+
+/// Exiled instead of put into the graveyard, it has been destroyed all the same. Ruling on Fumigate,
+/// 2024-11-08: "Creatures destroyed this way count toward the life gained even if they're put into a
+/// zone other than a graveyard."
+#[test]
+fn karmic_justice_counts_what_is_destroyed_but_exiled() {
+    supported("Rest in Peace");
+    for n in [2, 4] {
+        let q = seat(n);
+        let (mut g, karmic, ring) = justice(n, true);
+        put(&mut g, q, "Rest in Peace");
+        assert_eq!(destroyed_back(&mut g, q, "Disenchant", ring), 1);
+        assert_eq!(
+            (zone(&g, karmic), zone(&g, ring)),
+            (Zone::Battlefield, Zone::Exile)
+        );
+        assert_eq!(destroyed_back(&mut g, q, "Disenchant", karmic), 1, "itself");
+        assert_eq!(zone(&g, karmic), Zone::Exile);
+        for early in [true, false] {
+            let (mut g, karmic, ring) = justice(n, early);
+            put(&mut g, q, "Rest in Peace");
+            assert_eq!(
+                destroyed_back(&mut g, q, "Akroma's Vengeance", karmic),
+                2,
+                "{early}"
+            );
+            assert_eq!((zone(&g, karmic), zone(&g, ring)), (Zone::Exile, Zone::Exile));
+        }
+        // What can't be destroyed hasn't been.
+        let (mut g, _, _) = justice(n, true);
+        let citadel = put(&mut g, 0, "Darksteel Citadel");
+        assert_eq!(destroyed_back(&mut g, q, "Vindicate", citadel), 0);
+        assert!(on(&g, &[citadel]));
+    }
+}
