@@ -5229,7 +5229,11 @@ impl Game {
         if let Some(only) = o.subtype_override {
             return only == s;
         }
-        if o.animated.is_some() && o.zone == Zone::Battlefield && w4c_bugs9::w4c_bugs9_creature_type(s) {
+        if o.animated.is_some()
+            && o.zone == Zone::Battlefield
+            && w4c_bugs9::w4c_bugs9_creature_type(s)
+            && !self.w4c_bugs9_only_elemental(id)
+        {
             return true; // "all creature types"
         }
         if o.stage > 0 {
@@ -31734,6 +31738,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.add_counters(id, 3);
                         self.untap_by_effect(id);
+                        self.w4c_bugs9_animated(id, true);
                         let o = self.obj_mut(id);
                         o.animated = Some((0, 0));
                         o.granted = o.granted.with(Keywords::VIGILANCE).with(Keywords::HASTE);
@@ -34387,6 +34392,7 @@ impl Game {
             Effect::BecomeCreatureSelf { power, toughness } => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).animated = Some((power, toughness));
+                    self.w4c_bugs9_animated(src, false);
                 }
             }
             Effect::ExileTopOfEachCastFree => {

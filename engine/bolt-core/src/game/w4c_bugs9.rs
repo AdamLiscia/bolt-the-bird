@@ -180,6 +180,9 @@ pub(super) enum W4cBugs9As {
 pub struct W4cBugs9State {
     /// The cast starting now has had its chance to conspire.
     pub conspire_settled: bool,
+    /// Lands (with their zone-change counts) whose last "becomes a creature" made them Elementals
+    /// only: `Object::animated` alone means all creature types (Soulstone Sanctuary).
+    pub elementals: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -320,5 +323,20 @@ impl Game {
                     }))
         };
         d.subtypes.iter().any(|s| s == sub) || (w4c_bugs9_creature_type(sub) && every())
+    }
+
+    /// `id` just became a creature by an effect that doesn't end: an Elemental and nothing else
+    /// (`only`), or every creature type.
+    pub(super) fn w4c_bugs9_animated(&mut self, id: ObjId, only: bool) {
+        let key = (id, self.obj(id).zcc);
+        self.w4c_bugs9.elementals.retain(|&(x, _)| x != id);
+        if only {
+            self.w4c_bugs9.elementals.push(key);
+        }
+    }
+
+    /// Whether `id` was animated as an Elemental only.
+    pub(super) fn w4c_bugs9_only_elemental(&self, id: ObjId) -> bool {
+        self.w4c_bugs9.elementals.contains(&(id, self.obj(id).zcc))
     }
 }
