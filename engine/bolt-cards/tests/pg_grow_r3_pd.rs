@@ -848,6 +848,12 @@ fn peter_parker_makes_a_spider_and_turns_into_amazing_spider_man() {
     act(&mut g, Action::Activate(peter, 0));
     settle(&mut g);
     assert_eq!(g.def_of(peter).name, "Amazing Spider-Man");
+    // Expected 2, the front's mana value, until lane bugs35. CR 202.3b: "The mana value of the back
+    // face of a nonmodal double-faced permanent or spell's back face is calculated as though it had
+    // the mana cost of its front face." This card's layout is `modal_dfc`, so that doesn't apply: its
+    // back has its own mana cost, {1}{G}{W}{U}. CR 712.6e: "While a modal double-faced spell is on the
+    // stack or a modal double-faced permanent is on the battlefield, it has only the characteristics
+    // of the face that's up."
     assert_eq!(
         g.def_of(peter).cost.mana_value(),
         4,
