@@ -386,7 +386,7 @@ fn cast(g: &mut Game, p: usize, name: &str, targets: Vec<Target>) -> ObjId {
     card
 }
 
-/// The ability the Aura `aura` on `host` gives it.
+/// The ability the Aura `aura` on `host` gives it: a host without an activated ability of its own.
 fn granted(g: &Game, aura: ObjId, host: ObjId) -> Option<Action> {
     let mine = |a: &Action| matches!(a, Action::Activate(x, _) if *x == aura || *x == host);
     g.legal_actions().into_iter().find(mine)
@@ -463,25 +463,25 @@ fn manaform_hellkite_doesnt_count_convoked_mana() {
 fn elemental_mastery_makes_the_creatures_power_in_elementals() {
     for n in [2, 4] {
         let mut g = multi(n);
-        let dragon = put(&mut g, 0, "Shivan Dragon");
+        let angel = put(&mut g, 0, "Serra Angel");
         let aura = hand(&mut g, 0, "Elemental Mastery");
-        cast_with(&mut g, aura, pick(vec![on(dragon)]));
-        let a = granted(&g, aura, dragon).expect("the granted ability");
+        cast_with(&mut g, aura, pick(vec![on(angel)]));
+        let a = granted(&g, aura, angel).expect("the granted ability");
         act(&mut g, a);
         settle(&mut g);
-        assert!(g.obj(dragon).tapped);
+        assert!(g.obj(angel).tapped);
         let t = tokens(&g, 0, "Elemental");
-        assert_eq!(t.len(), 5);
+        assert_eq!(t.len(), 4);
         for &x in &t {
             assert_eq!((size(&g, x), g.colors_of(x)), ((1, 1), RED));
             assert!(g.keywords(x).has(Keywords::HASTE));
         }
-        assert_eq!(granted(&g, aura, dragon), None, "it's tapped");
+        assert_eq!(granted(&g, aura, angel), None, "it's tapped");
         to_step(&mut g, 3, Step::Main2);
-        assert_eq!(tokens(&g, 0, "Elemental").len(), 5);
+        assert_eq!(tokens(&g, 0, "Elemental").len(), 4);
         to_step(&mut g, 3, Step::End);
         assert!(tokens(&g, 0, "Elemental").is_empty());
-        assert!(alive(&g, dragon) && alive(&g, aura));
+        assert!(alive(&g, angel) && alive(&g, aura));
     }
 }
 
@@ -509,19 +509,19 @@ fn elemental_mastery_belongs_to_the_enchanted_creatures_controller() {
 #[test]
 fn elemental_mastery_uses_the_last_power_and_haste_matters() {
     let mut g = game2();
-    let dragon = put(&mut g, 0, "Shivan Dragon");
-    let aura = put_on(&mut g, 0, "Elemental Mastery", dragon);
+    let angel = put(&mut g, 0, "Serra Angel");
+    let aura = put_on(&mut g, 0, "Elemental Mastery", angel);
     // Summoning sick: {T} can't be paid.
-    g.objects[dragon.0 as usize].since_turn = g.turn;
-    assert_eq!(granted(&g, aura, dragon), None);
-    g.objects[dragon.0 as usize].since_turn = 0;
-    let a = granted(&g, aura, dragon).expect("the granted ability");
+    g.objects[angel.0 as usize].since_turn = g.turn;
+    assert_eq!(granted(&g, aura, angel), None);
+    g.objects[angel.0 as usize].since_turn = 0;
+    let a = granted(&g, aura, angel).expect("the granted ability");
     act(&mut g, a);
     let murder = hand(&mut g, 0, "Murder");
     act(&mut g, Action::Cast(murder));
-    run(&mut g, pick(vec![on(dragon)]));
-    assert!(!alive(&g, dragon) && !alive(&g, aura));
-    assert_eq!(tokens(&g, 0, "Elemental").len(), 5, "as it last existed");
+    run(&mut g, pick(vec![on(angel)]));
+    assert!(!alive(&g, angel) && !alive(&g, aura));
+    assert_eq!(tokens(&g, 0, "Elemental").len(), 4, "as it last existed");
     to_step(&mut g, 3, Step::End);
     assert!(
         tokens(&g, 0, "Elemental").is_empty(),
