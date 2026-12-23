@@ -223,7 +223,7 @@ def test_only_the_chooser_sees_the_creature_types_it_may_name():
     # sees only that a type is being chosen, and for which card.
     names = be.card_names("CMD")
     idx = {n: i for i, n in reversed(list(enumerate(names)))}
-    deck = [idx["Cavern of Souls"]] * 40 + [idx["Llanowar Elves"]] * 30 + [idx["Goblin Guide"]] * 29
+    deck = [idx["Cavern of Souls"]] * 40 + [idx["Llanowar Elves"]] * 30 + [idx["Grizzly Bears"]] * 29
     g = be.Game.commander(deck, deck, [idx["Atraxa, Praetors' Voice"]], [idx["Atraxa, Praetors' Voice"]], 3, 0)
     seen = 0
     for _ in range(3000):

@@ -1186,3 +1186,11 @@ def test_multiplayer_myriad_attack_names_the_player_or_planeswalker():
     dec = {"kind": "MaMyriadAttack", "source": [7, 1], "player": 2}
     assert label(dec, "ChoosePlayer", 2) == "Thriving Heath: the myriad copy attacks player 3"
     assert sv._decision_label(dec, "Pick", 0, "Ajani Goldmane") == "The myriad copy attacks Ajani Goldmane"
+
+
+def test_the_legend_rule_names_the_legend_you_keep():
+    keep = {"kind": "LpPbAsk", "player": 0, "why": "W4Legend"}
+    assert (
+        sv._decision_label(keep, "Pick", 0, "Isshin, Two Heavens as One")
+        == "Keep (legend rule): Isshin, Two Heavens as One"
+    )

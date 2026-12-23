@@ -536,6 +536,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GrowTalentSacrifice": "Sacrifice (Scavenger's Talent):",
                 "GrowTalentReturn": "Return (with a finality counter):",
                 "GrowCounterOnto": "Put a +1/+1 counter on",
+                "W4Legend": "Keep (legend rule):",  # core-w4-legend: the legend you keep, not one you sacrifice
                 "G5Pick": {  # pool-grow round 5: what the pick is for (`g5`)
                     "LibraryToBattlefield": "Put onto the battlefield:",
                     "HandToBattlefield": "Put onto the battlefield:",
