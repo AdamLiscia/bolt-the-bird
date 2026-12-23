@@ -14,12 +14,24 @@ pub struct W4cB10State {
     /// `Object::sacrifice_end_combat`): (permanent, its zone-change count, the player told to: the one
     /// who controlled it as the effect was made). `None`: whoever controls it then.
     delayed: Vec<(ObjId, u32, Option<PlayerId>)>,
+    /// Tokens with their own "At the beginning of the end step, sacrifice this token", and their
+    /// zone-change counts: that's a trigger, on the stack.
+    own_ability: Vec<(ObjId, u32)>,
 }
 
 impl Game {
     /// `id`'s controller sacrifices it.
     pub(super) fn w4cb10_sacrifice(&mut self, id: ObjId) {
         self.w4cb10_sacrifice_all(&[id]);
+    }
+
+    /// `item`'s "sacrifice this": its controller does, if the source is still the same permanent and
+    /// theirs. A player can't sacrifice a permanent they don't control (CR 701.21a).
+    pub(super) fn w4cb10_sacrifice_this(&mut self, item: &StackItem) {
+        let o = self.obj(item.source);
+        if o.controller == item.controller && item.source_zcc.is_none_or(|z| z == o.zcc) {
+            self.w4cb10_sacrifice(item.source);
+        }
     }
 
     /// Each of `ids` is sacrificed by its controller, all at once: they all leave the battlefield,
@@ -71,14 +83,16 @@ impl Game {
         self.w4cb10.delayed.push((c, zcc, None));
     }
 
-    /// A token with "At the beginning of the end step, sacrifice this token": its own ability, so its
-    /// controller's. The other cards that share the effect say "Sacrifice it" themselves.
+    /// A token with "At the beginning of the end step, sacrifice this token": its own ability, which
+    /// its controller at the time controls. The other cards that share the effect say "Sacrifice it" themselves.
     pub(super) fn w4cb10_token_ability(&mut self, token: ObjId, src: ObjId) {
         if matches!(
             self.def_of(src).name.as_str(),
             "Electroduplicate" | "Chandra, Flameshaper"
         ) {
             self.w4cb10_by_its_controller(token);
+            let zcc = self.obj(token).zcc;
+            self.w4cb10.own_ability.push((token, zcc));
         }
     }
 
@@ -103,6 +117,16 @@ impl Game {
             }
         }
         doomed.retain(|c| !taken.contains(c));
+        // A token's own ability triggers instead, at every end step it's there for.
+        let own = |g: &Game, c: ObjId| g.w4cb10.own_ability.contains(&(c, g.obj(c).zcc));
+        let (triggers, doomed): (Vec<ObjId>, Vec<ObjId>) = doomed.into_iter().partition(|&c| own(self, c));
+        for c in triggers {
+            let (p, zcc) = (self.obj(c).controller, self.obj(c).zcc);
+            self.triggered.push(StackItem {
+                kind: StackKind::SacrificeWhenTargeted { zcc },
+                ..Game::casting(c, p)
+            });
+        }
         doomed
     }
 }

@@ -32121,7 +32121,7 @@ impl Game {
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
                 } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -36037,7 +36037,7 @@ impl Game {
                     && !self.entered_escaped.contains(&(src, zcc))
                     && !self.cant_be_sacrificed(src)
                 {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
@@ -36220,7 +36220,7 @@ impl Game {
                 let o = self.obj(src);
                 let evoked = self.evoked.contains(&(src, o.zcc));
                 if evoked && o.zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::DrawPerCreatureYouControlOfColor(color) => {
@@ -36596,7 +36596,7 @@ impl Game {
             }
             Effect::SacrificeSource => {
                 if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::StopUnlessCondition => {
@@ -37889,9 +37889,7 @@ impl Game {
                 let same =
                     matches!(item.kind, StackKind::SacrificeWhenTargeted { zcc } if zcc == self.obj(src).zcc);
                 if same && self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    let p = self.obj(src).controller;
-                    self.move_to(src, Zone::Graveyard);
-                    self.sacrificed(src, p);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::TokenCopyOfSourceArtifactIfNontoken => {
