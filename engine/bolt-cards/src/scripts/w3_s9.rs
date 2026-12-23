@@ -5,6 +5,14 @@
 use super::*;
 use bolt_core::{LpFEffect, LpPaEffect, LpPbEffect, LpPcEffect, LpPdEffect};
 
+/// "This land enters tapped." "{T}: Add {A} or {B}." "{4}, {T}, Sacrifice this land: Draw a card."
+fn tapped_dual_that_draws(d: &mut CardDef, a: Color, b: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[a, b]));
+    let n = activated(d, "{4}", true, vec![], vec![draw(1)]);
+    d.activated[n].sacrifice_self = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -165,6 +173,51 @@ pub fn script(name: &str) -> Option<Script> {
         "Treetop Freedom Fighters" => s(&["When this creature enters, create a 1/1 white Ally creature token."], |d, t| {
             on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("ally_1_1_white"), n: 1 }]);
         }),
+        // As Quarrel.
+        "Rocky Rebuke" => s(
+            &["Target creature you control deals damage equal to its power to target creature an opponent controls."],
+            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bite { from: 0, to: 1 }]),
+        ),
+        // As Meditation Pools.
+        "Boiling Rock Prison" => s(
+            &["This land enters tapped.", "{T}: Add {B} or {R}.", "{4}, {T}, Sacrifice this land: Draw a card."],
+            |d, _| tapped_dual_that_draws(d, Color::Black, Color::Red),
+        ),
+        "Sun-Blessed Peak" => s(
+            &["This land enters tapped.", "{T}: Add {R} or {W}.", "{4}, {T}, Sacrifice this land: Draw a card."],
+            |d, _| tapped_dual_that_draws(d, Color::Red, Color::White),
+        ),
+        "Sandman, Shifting Scoundrel" => s(
+            &[
+                "Sandman's power and toughness are each equal to the number of lands you control.",
+                "Sandman can't be blocked by creatures with power 2 or less.",
+                "{3}{G}{G}: Return this card and target land card from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                d.pt_lands = true;
+                d.not_blocked_by_power_at_most = Some(2);
+                let land = Filter { land_cards: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{3}{G}{G}", false, vec![land], vec![Effect::ReturnSelfTapped, Effect::ReturnTapped(0)]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
+        "Flying Octobot" => s(
+            &["Whenever another Villain you control enters, put a +1/+1 counter on this creature. This ability triggers only once each turn."],
+            |d, _| {
+                let effects = vec![Effect::OnlyOnceEachTurn, Effect::CountersSelf { n: 1 }];
+                on(d, When::AnotherYouControlEntersWithSubtype("Villain"), vec![], effects);
+            },
+        ),
+        "Spider-Suit" => s(
+            &["Equipped creature gets +2/+2 and is a Spider Hero in addition to its other types.", "Equip {3}"],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").subtype = Some("Spider");
+                attached(d, false, 0, 0, Keywords::NONE);
+                d.statics.last_mut().expect("just added").subtype = Some("Hero");
+                equip(d, "{3}");
+            },
+        ),
         _ => None,
     }
 }
@@ -187,4 +240,10 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Avatar Enthusiasts",
     "Cunning Maneuver",
     "Treetop Freedom Fighters",
+    "Rocky Rebuke",
+    "Boiling Rock Prison",
+    "Sun-Blessed Peak",
+    "Sandman, Shifting Scoundrel",
+    "Flying Octobot",
+    "Spider-Suit",
 ];

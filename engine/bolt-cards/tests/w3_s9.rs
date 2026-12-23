@@ -280,6 +280,19 @@ fn every_lane_w3_s9_card_is_supported() {
     // Watery Grasp: needs waterbend — no waterbend activation cost; also no "its owner shuffles it into their library" for the enchanted creature
     // Foggy Swamp Hunters: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
     // Messenger Hawk: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
+    // Spider-Verse: needs a copy of a permanent spell you cast from outside your hand — no such trigger-and-copy, and the legend rule is off only for all your permanents, not for Spiders
+    // Origin of Spider-Man: needs a permanent type change on a target ("becomes a legendary Spider Hero") — chapter II
+    // Mysterio, Master of Illusion: needs new token: a 3/3 blue Illusion Villain creature token — also needs exiling those tokens when the source leaves
+    // Electro, Assaulting Battery: needs unspent red mana kept between steps — only green can be kept; also no "you may pay {X}. When you do" on leaving
+    // Kraven the Hunter: needs "a creature with the greatest power among its controller's dies" trigger — no dies trigger compares power
+    // Symbiote Spider-Man: needs giving a target this card's other abilities for good — Find New Host
+    // Urban Retreat: needs "return a tapped creature you control" as an activation cost — also no "put this card from your hand onto the battlefield"
+    // Scorpion, Seething Striker: needs a target creature connives — only the source connives, or a target by a count
+    // Superior Foes of Spider-Man: needs playable until you exile another card with the source — exiled cards are playable for fixed durations only
+    // Wall Crawl: needs "can't be blocked by creatures with defender" — no evasion against a keyword
+    // Spider-Girl, Legacy Hero: needs new token: a 1/1 green and white Human Citizen creature token
+    // Thwip!: needs "if the target has a creature type" rider — no life gain gated by the target's subtype
+    // Skyward Spider: needs "as long as it's modified" static condition — modified is only a scope for your creatures
     for name in bolt_cards::scripts::W3_S9_SCRIPTED {
         supported(name);
     }
@@ -581,4 +594,109 @@ fn treetop_freedom_fighters_bring_an_ally() {
     assert_eq!((g.power(t[0]), g.toughness(t[0])), (1, 1));
     assert_eq!(g.colors_of(t[0]), [true, false, false, false, false]);
     assert_eq!(counters(&g, a), 2, "the Fighters and the token are both Allies");
+}
+
+#[test]
+fn rocky_rebuke_is_one_sided() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Serra Angel");
+    let theirs = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Rocky Rebuke");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(object_targets(&g), vec![mine]);
+    run(&mut g, pick(vec![Target::Object(mine), Target::Object(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+}
+
+fn tapped_dual_draws(name: &str, colors: [bool; 5]) {
+    let mut g = game2();
+    let l = hand(&mut g, 0, name);
+    act(&mut g, Action::PlayLand(l));
+    assert!(g.obj(l).tapped);
+    play_to_turn(&mut g, 5);
+    g.manual_mana[0] = true;
+    for c in 0..5u8 {
+        assert_eq!(
+            legal(&g, Action::TapForMana(l, c)),
+            colors[c as usize],
+            "color {c}"
+        );
+    }
+    g.manual_mana[0] = false;
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), h + 1);
+}
+
+#[test]
+fn boiling_rock_prison_enters_tapped_and_cashes_in() {
+    tapped_dual_draws("Boiling Rock Prison", [false, false, true, true, false]);
+}
+
+#[test]
+fn sun_blessed_peak_enters_tapped_and_cashes_in() {
+    tapped_dual_draws("Sun-Blessed Peak", [true, false, false, true, false]);
+}
+
+#[test]
+fn sandman_counts_lands_evades_the_small_and_returns_with_a_land() {
+    let mut g = game2();
+    let small = put(&mut g, 1, "Grizzly Bears");
+    let big = put(&mut g, 1, "Serra Angel");
+    let s = put(&mut g, 0, "Sandman, Shifting Scoundrel");
+    assert_eq!((g.power(s), g.toughness(s)), (25, 25));
+    attack(&mut g, &[s]);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    let blocks = |b: ObjId| {
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Block { blocker, .. } if *blocker == b))
+    };
+    assert!(!blocks(small) && blocks(big));
+    let mut g = game2();
+    let s = graveyard(&mut g, 0, "Sandman, Shifting Scoundrel");
+    assert!(
+        !legal(&g, Action::Activate(s, 0)),
+        "it needs a land card to target"
+    );
+    let l = graveyard(&mut g, 0, "Forest");
+    let b = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 0));
+    assert!(!object_targets(&g).contains(&b));
+    run(&mut g, pick(vec![Target::Object(l)]));
+    assert!(g.obj(s).zone == Zone::Battlefield && g.obj(s).tapped);
+    assert!(g.obj(l).zone == Zone::Battlefield && g.obj(l).tapped);
+    assert_eq!(g.power(s), 26);
+}
+
+#[test]
+fn flying_octobot_grows_once_each_turn_for_villains() {
+    let mut g = game2();
+    let o = cast_at(&mut g, "Flying Octobot", vec![]);
+    cast_at(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!(counters(&g, o), 0);
+    cast_at(&mut g, "Lurking Lizards", vec![]);
+    assert_eq!(counters(&g, o), 1);
+    cast_at(&mut g, "Lurking Lizards", vec![]);
+    assert_eq!(counters(&g, o), 1, "once each turn");
+    play_to_turn(&mut g, 5);
+    cast_at(&mut g, "Lurking Lizards", vec![]);
+    assert_eq!(counters(&g, o), 2);
+}
+
+#[test]
+fn spider_suit_makes_a_spider_hero() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Spider-Suit");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (4, 4));
+    for t in ["Spider", "Hero", "Bear"] {
+        assert!(g.has_subtype(b, t), "{t}");
+    }
+    assert!(!g.has_subtype(s, "Spider"));
 }
