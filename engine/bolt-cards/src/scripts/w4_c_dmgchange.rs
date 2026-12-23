@@ -132,7 +132,9 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 d.zones.room = true;
                 omen(d, Ability::new(vec![], vec![]));
-                on(d, When::UnlockThisDoor(0), vec![], vec![make(t.grown("devil_1_1_red_dies_damage"), 3)]);
+                let def = t.grown("devil_1_1_red_dies_damage");
+                let devils = Effect::CreateToken { who: Who::You, def, n: 3 };
+                on(d, When::UnlockThisDoor(0), vec![], vec![devils]);
                 d.zones.w4c_dmgmod.mods = TORTURE_PIT;
             },
         ),
@@ -148,7 +150,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Wayta, Trainer Prodigy" => s(
             &[
-                "Haste",
                 "{2}{G}, {T}: Target creature you control fights another target creature. This ability costs {2} less to activate if it targets two creatures you control.",
                 "If a creature you control being dealt damage causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
             ],
