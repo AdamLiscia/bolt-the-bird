@@ -790,3 +790,136 @@ fn lightkeeper_of_emeria_copies() {
     assert_eq!(named(&g, 0, "Lightkeeper of Emeria").len(), 3);
     assert_eq!(life(&g)[0], 48);
 }
+
+// ---- Lane castx2: "if it was kicked", once the permanent has left (CR 603.10, 608.2h) ----
+
+/// Casts `card` with `how` and passes until it's on the battlefield, its triggers are on the stack
+/// (targets chosen with `f`) and seat 0 has priority.
+fn enter(g: &mut Game, card: ObjId, how: Action, mut f: impl FnMut(&Game) -> Action) {
+    act(g, how);
+    let mut guard = 0;
+    while zone(g, card) != Zone::Battlefield || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// `n` seats, with two Grizzly Bears for the last one.
+fn with_bears(n: usize) -> (Game, usize) {
+    let mut g = game_with(n, 6);
+    for _ in 0..2 {
+        put(&mut g, n - 1, "Grizzly Bears");
+    }
+    (g, n - 1)
+}
+
+#[test]
+fn a_kicked_gatekeeper_killed_in_response_still_makes_them_sacrifice() {
+    for n in [2, 4] {
+        let (mut g, last) = with_bears(n);
+        let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+        enter(
+            &mut g,
+            gate,
+            Action::CastKicked(gate),
+            pick(vec![Target::Player(last)]),
+        );
+        assert!(!g.items.is_empty(), "its enters ability is on the stack");
+        cast_at(&mut g, "Murder", gate, first);
+        assert_eq!(zone(&g, gate), Zone::Graveyard);
+        assert_eq!(named(&g, last, "Grizzly Bears").len(), 1, "{n} seats");
+    }
+}
+
+#[test]
+fn a_kicked_gatekeeper_dead_before_its_trigger_is_on_the_stack() {
+    // Elesh Norn: it enters as a 0/0 and is gone before the ability is put onto the stack (CR 603.3b).
+    for n in [2, 4] {
+        for (kicked, left) in [(true, 1), (false, 2)] {
+            let (mut g, last) = with_bears(n);
+            put(&mut g, last, "Elesh Norn, Grand Cenobite");
+            let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+            let how = if kicked {
+                Action::CastKicked(gate)
+            } else {
+                Action::Cast(gate)
+            };
+            act(&mut g, how);
+            let bears = named(&g, last, "Grizzly Bears");
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                let want = [Action::Target(Target::Player(last)), Action::Pick(bears[0])];
+                want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+            });
+            assert_eq!(zone(&g, gate), Zone::Graveyard);
+            assert_eq!(named(&g, last, "Grizzly Bears").len(), left, "kicked: {kicked}");
+        }
+    }
+}
+
+#[test]
+fn a_kicked_gatekeeper_blinked_in_response_makes_them_sacrifice_once() {
+    // The ability of the one that left; the one that came back wasn't kicked.
+    for n in [2, 4] {
+        let (mut g, last) = with_bears(n);
+        let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+        let at_last = || pick(vec![Target::Player(last)]);
+        enter(&mut g, gate, Action::CastKicked(gate), at_last());
+        cast_at(&mut g, "Cloudshift", gate, at_last());
+        assert_eq!(zone(&g, gate), Zone::Battlefield);
+        assert_eq!(named(&g, last, "Grizzly Bears").len(), 1);
+    }
+}
+
+#[test]
+fn an_unkicked_gatekeeper_does_nothing_dead_or_alive() {
+    for n in [2, 4] {
+        let (mut g, last) = with_bears(n);
+        let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+        enter(&mut g, gate, Action::Cast(gate), first);
+        assert!(g.items.is_empty(), "no ability triggered");
+        cast_at(&mut g, "Murder", gate, first);
+        assert_eq!(named(&g, last, "Grizzly Bears").len(), 2);
+    }
+}
+
+#[test]
+fn a_kicked_bushwhacker_killed_in_response_still_pumps() {
+    for n in [2, 4] {
+        let (mut g, last) = with_bears(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let goblin = hand(&mut g, 0, "Goblin Bushwhacker");
+        enter(&mut g, goblin, Action::CastKicked(goblin), first);
+        cast_at(&mut g, "Murder", goblin, first);
+        assert_eq!(zone(&g, goblin), Zone::Graveyard);
+        assert_eq!(pt(&g, mine), (3, 2));
+        assert_eq!(pt(&g, named(&g, last, "Grizzly Bears")[0]), (2, 2));
+    }
+}
+
+#[test]
+fn both_triggers_of_a_doubled_kicked_gatekeeper_remember_it() {
+    let (mut g, last) = with_bears(4);
+    put(&mut g, 0, "Panharmonicon");
+    let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+    let at_last = || pick(vec![Target::Player(last)]);
+    enter(&mut g, gate, Action::CastKicked(gate), at_last());
+    assert_eq!(g.items.len(), 2);
+    cast_at(&mut g, "Murder", gate, first);
+    assert!(named(&g, last, "Grizzly Bears").is_empty());
+}
+
+#[test]
+fn a_kicked_skyclave_relic_returned_in_response_still_makes_two() {
+    let mut g = game_n(4);
+    let relic = hand(&mut g, 0, "Skyclave Relic");
+    enter(&mut g, relic, Action::CastKicked(relic), first);
+    cast_at(&mut g, "Into the Roil", relic, first);
+    assert_eq!(zone(&g, relic), Zone::Hand);
+    assert_eq!(tokens(&g, 0, "Skyclave Relic").len(), 2);
+}
