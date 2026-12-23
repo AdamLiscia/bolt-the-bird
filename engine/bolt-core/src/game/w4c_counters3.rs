@@ -21,6 +21,9 @@ const OWN: u8 = 9;
 pub(super) const FINALITY: u8 = 20;
 pub(super) const DECAYED: u8 = 21;
 const KEYWORD: u8 = 32;
+/// A flood counter (The Flood of Mars): one of `game/w4c_counters2.rs`'s named kinds, so it isn't taken
+/// for a counter of the permanent's own kind.
+pub const W4C_COUNTERS3_FLOOD: u8 = 93;
 
 /// The kinds of keyword counter (CR 122.1b) for each of `keywords`.
 pub(super) fn keyword_kinds(keywords: Keywords) -> Vec<u8> {
@@ -147,6 +150,9 @@ pub enum W4cCounters3Effect {
     /// "You may remove a hit counter from a card that player owns in exile. If you do", the effects after
     /// this one.
     MayTakeHitCounter,
+    /// "Put a flood counter on [slot]. If it's a creature, it becomes a copy of this creature. If it's a
+    /// land, it becomes an Island in addition to its other types."
+    Flood { slot: u8 },
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -917,6 +923,31 @@ impl Game {
                     self.w4c_counters3_ask(p, src, W4cCounters3Ask::HitCounter, pick);
                 }
             }
+            W4cCounters3Effect::Flood { slot } => {
+                let Some(x) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                self.w3ch_put(p, x, W4C_COUNTERS3_FLOOD, 1);
+                if self.types_of(x).creature {
+                    // This creature as it is; once it's gone, the card that has this ability (it may
+                    // have been a copy: CR 608.2h).
+                    let floods = |d: &CardDef| {
+                        let mut all = d.triggers.iter().flat_map(|t| t.ability.effects.iter());
+                        all.any(|&f| f == Effect::LaneW4cCounters3(e))
+                    };
+                    let def = self.obj(src).def;
+                    let gone = !floods(&self.defs[def]);
+                    let of = if gone {
+                        self.defs.iter().position(floods)
+                    } else {
+                        None
+                    };
+                    self.become_copy(x, of.unwrap_or(def));
+                }
+                if self.types_of(x).land && !self.obj(x).extra_subtypes.contains(&"Island") {
+                    self.obj_mut(x).extra_subtypes.push("Island");
+                }
+            }
         }
     }
 
@@ -997,6 +1028,33 @@ impl Game {
         for c in cards {
             if self.obj(c).zone == Zone::Library {
                 self.move_to(c, Zone::Graveyard);
+            }
+        }
+    }
+
+    /// Whether `id` is a land that became an Island in addition to its other types (CR 205.1b). That's an
+    /// `Object::extra_subtypes`, which goes as it leaves the battlefield.
+    pub(super) fn w4c_counters3_island(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        self.w4cc3.on
+            && o.zone == Zone::Battlefield
+            && o.subtype_override.is_none()
+            && o.extra_subtypes.contains(&"Island")
+            && self.types_of(id).land
+    }
+
+    /// `p`'s lands that became Islands in addition also have "{T}: Add {U}" (CR 305.6), in `out`, the
+    /// untapped permanents that make mana. A Blood Moon that's there takes the ability away, whichever
+    /// came first (as with the engine's other land types).
+    pub(super) fn w4c_counters3_island_mana(&self, p: PlayerId, out: &mut Vec<(ObjId, ManaSource)>) {
+        for id in self.permanents(p).filter(|&x| self.w4c_counters3_island(x)) {
+            if self.blood_mooned(id) || self.lost_abilities(id) {
+                continue;
+            }
+            if let Some(e) = out.iter_mut().find(|e| e.0 == id) {
+                e.1.colors[crate::Color::Blue as usize] = true;
+            } else if self.can_tap(id) && !self.activation_stopped(id) && !self.abolished(p, id) {
+                out.push((id, ManaSource::of(&[crate::Color::Blue])));
             }
         }
     }

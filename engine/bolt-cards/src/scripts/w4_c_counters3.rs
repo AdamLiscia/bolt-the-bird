@@ -397,6 +397,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![YOUR_CREATURE], vec![hand_over, back]);
             },
         ),
+        "The Flood of Mars" => s(
+            &[
+                "Islandwalk",
+                "Water Always Wins — Whenever this creature attacks, put a flood counter on another target creature or land. If it's a creature, it becomes a copy of this creature. If it's a land, it becomes an Island in addition to its other types.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w4c_counters2.on = true; // the flood counter is one of its named kinds
+                let other = Filter { creatures: true, other: true, ..LAND };
+                on(d, When::Attacks, vec![other], vec![c3(Do::Flood { slot: 0 })]);
+            },
+        ),
         _ => None,
     }
 }
@@ -427,4 +439,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Wakanda Forever!",
     "Mari, the Killing Quill",
     "Sin, Unending Cataclysm",
+    "The Flood of Mars",
 ];

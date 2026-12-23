@@ -17099,6 +17099,20 @@ impl Game {
             } else {
                 m
             };
+            // The same for an Island's (The Flood of Mars, game/w4c_counters3.rs).
+            let m = if n > 1
+                && self.w4c_counters3_island(id)
+                && !self
+                    .def_of(id)
+                    .mana
+                    .is_some_and(|o| o.colors[crate::Color::Blue as usize])
+            {
+                let mut m = m;
+                m.colors[crate::Color::Blue as usize] = false;
+                m
+            } else {
+                m
+            };
             // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
             let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
                 n * 2
@@ -17240,7 +17254,8 @@ impl Game {
             || self.lppb_lands_any_color(p) // Great Divide Guide (game/lp_pb.rs)
             || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p)); // The World Tree
         let lands_black = self.grpd.on && self.grpd12_lands_black(); // Infernal Darkness (game/gr_pd12.rs)
-        self.permanents(p)
+        let mut out: Vec<(ObjId, ManaSource)> = self
+            .permanents(p)
             .filter(|&id| {
                 (self.can_tap(id)
                     || (self.def_of(id).mana_ext.sac_mana_no_tap || self.def_of(id).mana_ext.counter_mana_no_tap)
@@ -17564,7 +17579,11 @@ impl Game {
                     (id, m)
                 })
             })
-            .collect()
+            .collect();
+        if self.w4cc3.on && !lands_black {
+            self.w4c_counters3_island_mana(p, &mut out); // The Flood of Mars (game/w4c_counters3.rs)
+        }
+        out
     }
 
     /// Creatures that can be declared as attackers (CR 508.1a, 302.6, 702.3b).

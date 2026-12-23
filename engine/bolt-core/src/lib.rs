@@ -109,6 +109,7 @@ pub use game::w4c_counters2::{
 };
 pub use game::w4c_counters3::{
     W4cCounters3Ask, W4cCounters3Effect, W4cCounters3Ext, W4cCounters3When, W4cCounters3Whom,
+    W4C_COUNTERS3_FLOOD,
 };
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};

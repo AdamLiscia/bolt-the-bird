@@ -2224,3 +2224,86 @@ fn sin_hands_its_counters_over_and_goes_back_to_the_library() {
         assert_eq!(g.obj(sin).zone, Zone::Library, "{n} seats");
     }
 }
+
+// ---- The Flood of Mars ----
+
+const FLOOD: u8 = bolt_core::W4C_COUNTERS3_FLOOD;
+
+#[test]
+fn the_flood_of_mars_turns_a_creature_into_itself() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let flood = put(&mut g, 0, "The Flood of Mars");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        plus(&mut g, bear, 1);
+        let mut offered = Vec::new();
+        attack(&mut g, &[(flood, q)], |g| {
+            offered.extend(object_targets(g));
+            pick(vec![obj(bear)])(g)
+        });
+        assert!(!offered.contains(&flood), "{n} seats: another");
+        assert_eq!(g.def_of(bear).name, "The Flood of Mars", "{n} seats");
+        assert_eq!(
+            (g.power(bear), g.toughness(bear)),
+            (4, 4),
+            "{n} seats: 3/3 and its counter"
+        );
+        assert!(g.keywords(bear).has(Keywords::ISLANDWALK));
+        assert_eq!(g.w4c_counters2_named(bear, FLOOD), 1, "{n} seats");
+        // It stays one, and has the ability itself.
+        let next = g.turn + q as u32;
+        turn_of(&mut g, next, q);
+        assert_eq!(g.def_of(bear).name, "The Flood of Mars", "{n} seats");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        attack(&mut g, &[(bear, 0)], pick(vec![obj(elf)]));
+        assert_eq!(g.def_of(elf).name, "The Flood of Mars", "{n} seats");
+    }
+}
+
+#[test]
+fn the_flood_of_mars_makes_a_land_an_island_too() {
+    for (n, q) in TABLES {
+        let mut g = game_with(n, 0);
+        g.multi_combat = n > 2;
+        let flood = put(&mut g, 0, "The Flood of Mars");
+        let forest = put(&mut g, 0, "Forest");
+        let spell = hand(&mut g, 0, "Slip Out the Back"); // {U}
+        assert!(!can(&g, Action::Cast(spell)), "{n} seats: no blue mana");
+        combat(&mut g, &[(flood, q)], pick(vec![obj(forest)]));
+        assert_eq!(g.w4c_counters2_named(forest, FLOOD), 1, "{n} seats");
+        assert!(g.has_subtype(forest, "Island") && g.has_subtype(forest, "Forest"));
+        assert_eq!(g.def_of(forest).name, "Forest", "{n} seats");
+        assert!(can(&g, Action::Cast(spell)), "{n} seats: it taps for {{U}}");
+        let elf = hand(&mut g, 0, "Llanowar Elves"); // {G}, as before
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert!(
+            can(&g, Action::Cast(elf)) && can(&g, Action::Cast(spell)),
+            "{n} seats: it stays"
+        );
+    }
+}
+
+/// Islandwalk: the land it flooded is an Island for the next attack.
+#[test]
+fn the_flood_of_mars_walks_on_the_island_it_made() {
+    for (n, q) in TABLES {
+        let mut g = game_with(n, 0);
+        g.multi_combat = n > 2;
+        let flood = put(&mut g, 0, "The Flood of Mars");
+        let forest = put(&mut g, q, "Forest");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        attack(&mut g, &[(flood, q)], pick(vec![obj(forest)]));
+        let mut guard = 0;
+        while !matches!(g.pending, Pending::DeclareBlockers(_)) && g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        let block = Action::Block {
+            blocker: bear,
+            attacker: flood,
+        };
+        assert!(!can(&g, block), "{n} seats");
+    }
+}
