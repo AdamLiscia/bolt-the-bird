@@ -293,6 +293,7 @@ fn every_lane_w3_s3_card_is_supported() {
     // Bark of Doran: needs toughness damage while toughness is greater — the engine's version has no such condition
     // Meanders Guide: needs may tap another Merfolk — a reflexive return when you do
     // Rime Chill: needs vivid cost — {1} less for each colour among permanents you control
+    // Catharsis: [needs:cost] colours-spent choice — castable only from a single-colour pool, so {W}{W}{R}{R} can't be paid to get both effects
     for name in bolt_cards::scripts::W3_S3_SCRIPTED {
         supported(name);
     }
@@ -1842,41 +1843,6 @@ fn tap(g: &mut Game, land: &str, n: usize, color: u8) {
             .expect("an untapped land");
         act(g, Action::TapForMana(l, color));
     }
-}
-
-#[test]
-fn catharsis_checks_the_mana_spent() {
-    for (white, red) in [(2, 4), (5, 1), (1, 5)] {
-        let mut g = game2();
-        g.manual_mana[0] = true;
-        put(&mut g, 0, "Mountain");
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        let c = hand(&mut g, 0, "Catharsis");
-        tap(&mut g, "Plains", white, 0);
-        tap(&mut g, "Mountain", red, 3);
-        act(&mut g, Action::Cast(c));
-        settle(&mut g);
-        let kithkin = tokens(&g, 0, "Kithkin");
-        assert_eq!(kithkin.len(), if white >= 2 { 2 } else { 0 });
-        for &k in &kithkin {
-            assert_eq!(colors(&g, k), [true, false, false, false, true]);
-        }
-        assert_eq!(pt(&g, bears).0, 2 + (red >= 2) as i32, "{red} red");
-        assert_eq!(g.keywords(bears).has(Keywords::HASTE), red >= 2);
-        assert_eq!(zone(&g, c), Zone::Battlefield);
-    }
-}
-
-#[test]
-fn catharsis_evoked_is_sacrificed() {
-    let mut g = game2();
-    g.manual_mana[0] = true;
-    let c = hand(&mut g, 0, "Catharsis");
-    tap(&mut g, "Plains", 2, 0);
-    act(&mut g, Action::CastAlternative(c));
-    settle(&mut g);
-    assert_eq!(zone(&g, c), Zone::Graveyard);
-    assert_eq!(tokens(&g, 0, "Kithkin").len(), 2);
 }
 
 #[test]

@@ -844,28 +844,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on_up_to(d, When::Enters, vec![other], vec![Effect::Bounce(0), Effect::Scry { n: 1 }]);
             },
         ),
-        // ---- ecl ----
-        // As Wistfulness: what was spent is exact because it's paid from the mana pool.
-        "Catharsis" => s(
-            &[
-                "When this creature enters, if {W}{W} was spent to cast it, create two 1/1 green and white Kithkin creature tokens.",
-                "When this creature enters, if {R}{R} was spent to cast it, creatures you control get +1/+1 and gain haste until end of turn.",
-                "Evoke {R/W}{R/W}",
-            ],
-            |d, t| {
-                let (ww, rr) = ([2, 0, 0, 0, 0], [0, 0, 0, 2, 0]);
-                on_if(d, Condition::ManaSpentToCastIncludes(ww), vec![], vec![token(t.kithkin, 2)]);
-                let rally = vec![
-                    Effect::PumpAll { who: Who::You, power: 1, toughness: 1 },
-                    Effect::GrantAll { who: Who::You, keywords: Keywords::HASTE },
-                ];
-                on_if(d, Condition::ManaSpentToCastIncludes(rr), vec![], rally);
-                d.alt_cost = Some((ManaCost::parse("{R/W}{R/W}").expect("cost"), 0));
-                d.mana_ext.evoke = true;
-                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
-                d.mana_ext.cast_only_from_single_color_pool = true;
-            },
-        ),
         _ => None,
     }
 }
@@ -945,5 +923,4 @@ pub const W3_S3_SCRIPTED: &[&str] = &[
     "Zog, Triceraton Castaway",
     "Tenderize",
     "Nobody",
-    "Catharsis",
 ];
