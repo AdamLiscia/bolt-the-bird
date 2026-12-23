@@ -6738,6 +6738,9 @@ impl Game {
 
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
+        if self.w4rs.on && self.w4rs_zone_blocked(p, zone) {
+            return true; // Kunoros (game/w4c_restrict.rs)
+        }
         if matches!(zone, Zone::Graveyard | Zone::Library) && self.lppb.lock_seen && self.lppb_cage_on() {
             return true; // Grafdigger's Cage (game/lp_pb.rs)
         }
@@ -7660,6 +7663,7 @@ impl Game {
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
+            || (self.w4rs.on && self.w4rs_cant_cast(p)) // Angelic Arbiter (game/w4c_restrict.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -8417,6 +8421,9 @@ impl Game {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
             self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
             self.note_target_tax(self.obj(id).def);
+        }
+        if to == Zone::Battlefield && self.w4rs.on && self.w4rs_stays_in_graveyard(id) {
+            return; // Kunoros (game/w4c_restrict.rs)
         }
         // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
         if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
@@ -10295,6 +10302,9 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
+        if self.w4rs.on && self.w4rs_cant_draw(p) {
+            return; // Spirit of the Labyrinth (game/w4c_restrict.rs)
+        }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self.opponents(p).any(|q| {
@@ -10969,6 +10979,9 @@ impl Game {
                 // CR 702.11b: hexproof stops opponents' spells and abilities from targeting it.
                 if o.controller != controller && !f.triggering && self.keywords(id).has(Keywords::HEXPROOF) {
                     return false;
+                }
+                if self.w4rs.on && !f.triggering && self.w4rs_untargetable(id, controller) {
+                    return false; // Vines of Vastwood (game/w4c_restrict.rs)
                 }
                 if self.grpc.on && !f.triggering && self.grpc7_shielded(id, controller) {
                     return false; // Veilstone Amulet (game/gr_pc7.rs)
@@ -12107,6 +12120,9 @@ impl Game {
             }
             _ => true,
         });
+        if self.w4rs.on {
+            self.w4rs_drop_banned(p, &mut v); // Exclusion Ritual (game/w4c_restrict.rs)
+        }
         if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 {
             // Sanctum Prelate (game/lp_pd.rs): an X spell's mana value on the stack (CR 202.3e).
             v.retain(|a| match *a {
@@ -20684,6 +20700,7 @@ impl Game {
                     && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.lppb_spell_locked(p, c) // Deafening Silence (game/lp_pb.rs)
+                    && !(self.w4rs.on && self.w4rs_name_banned(p, c)) // game/w4c_restrict.rs
                     && self.mode_affordable(p, c, CastMode::default())
             })
             .collect()
@@ -20831,6 +20848,9 @@ impl Game {
                     v.push(action);
                 }
             }
+        }
+        if self.w4rs.on {
+            self.w4rs_drop_banned(p, &mut v); // Exclusion Ritual (game/w4c_restrict.rs)
         }
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
@@ -22031,6 +22051,9 @@ impl Game {
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
+                if self.w4rs.on && self.w4rs_cant_draw(p) {
+                    continue; // CR 614.11a: no draw to replace (game/w4c_restrict.rs)
+                }
                 if self.t9_out_of_the_tombs(p) {
                     // Out of the Tombs (game/t9.rs): return a creature card instead, or lose.
                     if self.t9_ask_out_of_the_tombs(p, left - k, draws.clone(), draw_step) {
@@ -27757,6 +27780,9 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
+            if self.w4rs.on && self.w4rs_name_banned(a, c) {
+                return None; // Exclusion Ritual (game/w4c_restrict.rs)
+            }
             let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
             let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
             (ready && targets && !self.cant_cast_now(a) && !prelate && !locked).then_some(c)
@@ -42407,6 +42433,7 @@ impl Game {
             if !self.types_of(a).legendary
                 || self.legend_rule_off(self.obj(a).controller)
                 || self.lppb_not_legendary(a)
+                || (self.w4rs.on && self.w4rs_no_legend_rule(a))
             {
                 continue;
             }

@@ -15,6 +15,8 @@
 //!   one.
 //! - `BlocksExtra`: a blocker of several attackers divides its damage (CR 510.1d;
 //!   [`W4cRestrictAsk::BlockerDamage`]).
+//! - Casting, drawing and the rest: `CantCast`, `DrawAtMost`, `CreaturesStayInGraveyards`,
+//!   `NoLegendRule`, `CantBeYourOpponentsTarget`.
 //!
 //! Everything is behind [`W4cRestrictState::on`], set only by a card def with one of these pieces
 //! or by one of these effects, so a game without these cards runs exactly as before.
@@ -114,6 +116,22 @@ pub enum W4cRestrictGoal {
     Player(u8),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cRestrictPlayers {
+    Each,
+    YourOpponents,
+    /// Each opponent who attacked with a creature this turn (Angelic Arbiter).
+    OpponentsWhoAttacked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cRestrictSpells {
+    Any,
+    FromGraveyards,
+    /// With the same name as the card exiled with the source (Exclusion Ritual).
+    NamedAsExiled,
+}
+
 /// One rule (see the module's head).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cRestrictRule {
@@ -143,6 +161,13 @@ pub enum W4cRestrictRule {
     /// "You choose how your opponents' creatures block." (Brutal Hordechief)
     YouChooseOpponentsBlocks,
     BlocksExtra(W4cRestrictWho, u8),
+    DrawAtMost(W4cRestrictPlayers, u32),
+    CantCast(W4cRestrictPlayers, W4cRestrictSpells),
+    /// "Creature cards in graveyards can't enter the battlefield."
+    CreaturesStayInGraveyards,
+    NoLegendRule(W4cRestrictWho),
+    /// "Can't be the target of spells or abilities your opponents control."
+    CantBeYourOpponentsTarget(W4cRestrictWho),
 }
 
 /// When a permanent's rule applies.
@@ -210,6 +235,11 @@ pub enum W4cRestrictEffect {
         on: W4cRestrictOn,
         until: W4cRestrictUntil,
     },
+    /// The active player searches their library for a card, puts it into their hand, then shuffles
+    /// (Mornsong Aria).
+    ActivePlayerSearches,
+    /// Exiles the target; it's "the exiled card" of the source from now on.
+    ExileWithSource(u8),
     /// "For each opponent, create N [tokens] that attack that opponent this turn if able. They gain
     /// haste until end of turn."
     TokensAttackEachOpponent { def: usize, n: u8 },
@@ -274,6 +304,8 @@ pub struct W4cRestrictState {
     /// A card with one of the lane's pieces is in the game, or an effect made a rule (never cleared).
     pub on: bool,
     turn_rules: Vec<W4cRestrictTurnRule>,
+    /// (source, its zcc, the card exiled with it, its zcc in exile).
+    exiled: Vec<(ObjId, u32, ObjId, u32)>,
     split: Option<W4cRestrictSplit>,
 }
 
@@ -305,6 +337,12 @@ const FIXED: i64 = 1 << 40;
 const NEEDED: i64 = 1 << 20;
 /// How many partial answers the block solver looks at before it settles for its best.
 const MAX_BLOCK_NODES: u32 = 512;
+
+impl W4cRestrictRule {
+    fn is_draw(self) -> bool {
+        matches!(self, W4cRestrictRule::DrawAtMost(..))
+    }
+}
 
 // ---------------------------------------------------------------- the rules in force
 
@@ -453,6 +491,14 @@ impl Game {
             .any(|r| want(r.rule).is_some_and(|who| self.w4rs_in(r, who, id)))
     }
 
+    fn w4rs_player(&self, r: &W4cRestrictLive, who: W4cRestrictPlayers, q: PlayerId) -> bool {
+        match who {
+            W4cRestrictPlayers::Each => true,
+            W4cRestrictPlayers::YourOpponents => q != r.p,
+            W4cRestrictPlayers::OpponentsWhoAttacked => q != r.p && self.attacked_this_turn[q],
+        }
+    }
+
     /// `StaticCondition::W4cRestrictNotInCombat`: `x` isn't attacking or blocking (Tromokratis).
     pub(super) fn w4rs_not_in_combat(&self, x: ObjId) -> bool {
         !self
@@ -503,6 +549,33 @@ impl Game {
                     return; // CR 611.2b: the duration ended before it began
                 }
                 self.w4rs.turn_rules.push(t);
+            }
+            W4cRestrictEffect::ActivePlayerSearches => {
+                if self.no_active_player() {
+                    return;
+                }
+                let theirs = StackItem {
+                    controller: self.active,
+                    ..item.clone()
+                };
+                let search = Effect::Search {
+                    what: SearchFor::Any,
+                    to: SearchTo::Hand,
+                    n: 1,
+                    kicked_n: None,
+                };
+                self.run_effect(&theirs, legal, search);
+            }
+            W4cRestrictEffect::ExileWithSource(n) => {
+                let Some(x) = Game::slot_object(item, legal, n) else {
+                    return;
+                };
+                self.move_to(x, Zone::Exile);
+                let source_zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+                if self.obj(x).zone == Zone::Exile {
+                    let zcc = self.obj(x).zcc;
+                    self.w4rs.exiled.push((item.source, source_zcc, x, zcc));
+                }
             }
             W4cRestrictEffect::DefenderOfExtraLoses(n) => {
                 if let Some(a) = item.extra {
@@ -631,6 +704,117 @@ impl Game {
                 ..Game::casting(x, p)
             });
         }
+    }
+}
+
+// ---------------------------------------------------------------- casting, drawing, the rest
+
+impl Game {
+    /// `p` can't cast spells at all now (`Game::cant_cast_now`).
+    pub(super) fn w4rs_cant_cast(&self, p: PlayerId) -> bool {
+        self.w4rs_rules(|r| matches!(r, W4cRestrictRule::CantCast(_, W4cRestrictSpells::Any)))
+            .iter()
+            .any(|r| matches!(r.rule, W4cRestrictRule::CantCast(who, _) if self.w4rs_player(r, who, p)))
+    }
+
+    /// `p` can't cast spells from `zone` (`Game::cast_zone_blocked`).
+    pub(super) fn w4rs_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
+        zone == Zone::Graveyard
+            && self
+                .w4rs_rules(|r| matches!(r, W4cRestrictRule::CantCast(_, W4cRestrictSpells::FromGraveyards)))
+                .iter()
+                .any(|r| matches!(r.rule, W4cRestrictRule::CantCast(who, _) if self.w4rs_player(r, who, p)))
+    }
+
+    /// The names nobody (or not `p`) may cast (Exclusion Ritual).
+    fn w4rs_banned_names(&self, p: PlayerId) -> Vec<String> {
+        let mut v = Vec::new();
+        for r in
+            self.w4rs_rules(|r| matches!(r, W4cRestrictRule::CantCast(_, W4cRestrictSpells::NamedAsExiled)))
+        {
+            if !matches!(r.rule, W4cRestrictRule::CantCast(who, _) if self.w4rs_player(&r, who, p)) {
+                continue;
+            }
+            for &(s, sz, c, cz) in &self.w4rs.exiled {
+                let o = self.obj(c);
+                if (s, sz) == (r.source, r.source_zcc) && o.zone == Zone::Exile && o.zcc == cz {
+                    v.push(self.def_of(c).name.clone());
+                }
+            }
+        }
+        v
+    }
+
+    /// `p` can't cast the card `c` as its front face (`Game::paradigm_offer`,
+    /// `castable_while_searching`).
+    pub(super) fn w4rs_name_banned(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w4rs_banned_names(p).contains(&self.def_of(c).name)
+    }
+
+    /// Takes the casts of a banned name out of `v`. A spell has only the name of the half or face
+    /// it's cast as (CR 709.3b, 715.3b, 712.11b).
+    pub(super) fn w4rs_drop_banned(&self, p: PlayerId, v: &mut Vec<Action>) {
+        let names = self.w4rs_banned_names(p);
+        if names.is_empty() {
+            return;
+        }
+        v.retain(|a| {
+            let (c, back) = match *a {
+                Action::Cast(c)
+                | Action::CastKicked(c)
+                | Action::CastWith(c, _)
+                | Action::CastFlashback(c)
+                | Action::CastAlternative(c)
+                | Action::CastX(c, _)
+                | Action::CastFromGraveyard(c)
+                | Action::CastFromGraveyardAs(c, _)
+                | Action::CastHarmonize(c, _) => (c, false),
+                Action::CastModal(c, n) => (c, n == 1 && self.casts_back_face(c)),
+                // An Omen, adventure or aftermath half has its own name, which no permanent has.
+                _ => return true,
+            };
+            let d = self.def_of(c);
+            let name = match (back, d.back.as_ref()) {
+                (true, Some(b)) => &b.name,
+                _ => &d.name,
+            };
+            !names.contains(name)
+        });
+    }
+
+    /// `p` can't draw a card now (CR 121.3).
+    pub(super) fn w4rs_cant_draw(&self, p: PlayerId) -> bool {
+        self.w4rs_rules(W4cRestrictRule::is_draw).iter().any(|r| {
+            matches!(r.rule, W4cRestrictRule::DrawAtMost(who, n)
+                if self.w4rs_player(r, who, p) && self.draws_this_turn[p] >= n)
+        })
+    }
+
+    /// `id` is a creature card in a graveyard that can't enter (Kunoros).
+    pub(super) fn w4rs_stays_in_graveyard(&self, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Graveyard
+            && self.def_of(id).types.creature
+            && !self
+                .w4rs_rules(|r| r == W4cRestrictRule::CreaturesStayInGraveyards)
+                .is_empty()
+    }
+
+    /// The legend rule doesn't apply to `id` (`Game::legend_rule_losers`).
+    pub(super) fn w4rs_no_legend_rule(&self, id: ObjId) -> bool {
+        self.w4rs_any(id, |r| match r {
+            W4cRestrictRule::NoLegendRule(who) => Some(who),
+            _ => None,
+        })
+    }
+
+    /// `id` can't be the target of `controller`'s spells and abilities (`Game::target_ok`).
+    pub(super) fn w4rs_untargetable(&self, id: ObjId, controller: PlayerId) -> bool {
+        self.w4rs_rules(|r| matches!(r, W4cRestrictRule::CantBeYourOpponentsTarget(_)))
+            .iter()
+            .any(|r| {
+                matches!(r.rule, W4cRestrictRule::CantBeYourOpponentsTarget(who)
+                    if r.p != controller && self.w4rs_in(r, who, id))
+            })
     }
 }
 

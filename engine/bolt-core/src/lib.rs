@@ -92,8 +92,8 @@ pub use effect::{LpPaCount, LpPaEffect};
 pub use game::mp_md::SecretChoice;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
-    W4cRestrictHolds, W4cRestrictOn, W4cRestrictRule, W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich,
-    W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
+    W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
+    W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};

@@ -1026,3 +1026,174 @@ fn every_lane_w4_c_restrict_card_is_supported() {
     // Cadric, Soul Kindler: [needs:copy] a trigger on a nontoken legendary permanent entering that makes a
     // hasty token copy, sacrificed at the next end step (its legend-rule line is in the lane's second part).
 }
+
+// ---------------------------------------------------------------- casting, drawing and the rest
+
+/// Whether some action offered now casts `c`.
+fn castable(g: &Game, c: ObjId) -> bool {
+    g.legal_actions().into_iter().any(|a| {
+        matches!(
+            a,
+            Action::Cast(x) | Action::CastKicked(x) | Action::CastFlashback(x) | Action::CastOmen(x) if x == c
+        )
+    })
+}
+
+/// Seat `p` has priority in the first main phase of turn `turn` (seat `q`'s).
+fn priority_on(g: &mut Game, turn: u32, p: usize) {
+    on_until(g, |g| {
+        assert!(g.turn <= turn);
+        g.turn == turn && g.step == Step::Main1 && g.pending == Pending::Priority(p)
+    });
+}
+
+#[test]
+fn spirit_of_the_labyrinth() {
+    let (mut g, _) = table(4, &[(0, "Spirit of the Labyrinth")]);
+    let before: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
+    g.draws_this_turn = [0; MAX_SEATS];
+    cast_new(&mut g, "Divination", first);
+    assert_eq!(g.players[0].hand.len(), before[0] + 1);
+    // Each player still draws for the turn.
+    turn_of(&mut g, 5, 2);
+    assert_eq!(g.players[2].hand.len(), before[2] + 1);
+    let c = hand(&mut g, 2, "Opt");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, first);
+    assert_eq!(g.players[2].hand.len(), before[2] + 1);
+}
+
+#[test]
+fn angelic_arbiter() {
+    // Seat 2 casts a spell, so its creatures can't attack; on its next turn it attacks, so it can't
+    // cast. Seat 0 isn't an opponent of its own Arbiter.
+    let (mut g, v) = table(4, &[(0, "Angelic Arbiter"), (2, BEAR), (0, BEAR)]);
+    let mine = hand(&mut g, 0, "Opt");
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[at(v[2], 1)]);
+    on_until(&mut g, |g| {
+        g.step == Step::Main2 && g.pending == Pending::Priority(0)
+    });
+    assert!(castable(&g, mine));
+    let c = hand(&mut g, 2, "Opt");
+    let d = hand(&mut g, 2, "Opt");
+    turn_of(&mut g, 5, 2);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, first);
+    on_until(&mut g, |g| {
+        assert_ne!(g.pending, Pending::DeclareAttackers(2));
+        g.turn == 6
+    });
+    attacks_on(&mut g, 9, 2);
+    declare(&mut g, &[at(v[1], 3)]);
+    on_until(&mut g, |g| {
+        g.step == Step::Main2 && g.pending == Pending::Priority(2)
+    });
+    assert!(!castable(&g, d));
+    on_until(&mut g, |g| g.turn == 10 && g.pending == Pending::Priority(2));
+    assert!(castable(&g, d));
+}
+
+#[test]
+fn exclusion_ritual() {
+    let (mut g, v) = table(2, &[(1, BEAR), (1, "Forest")]);
+    let ritual = hand(&mut g, 0, "Exclusion Ritual");
+    act(&mut g, Action::Cast(ritual));
+    on_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert!(!object_targets(&g).contains(&v[1]));
+    run(&mut g, pick(vec![obj(v[0])]));
+    assert_eq!(g.obj(v[0]).zone, Zone::Exile);
+    let bear = hand(&mut g, 1, BEAR);
+    let other = hand(&mut g, 1, "Sol Ring");
+    turn_of(&mut g, 4, 1);
+    assert!(!castable(&g, bear) && castable(&g, other));
+    // The Ritual leaves: the name is free again.
+    let kill = hand(&mut g, 1, "Disenchant");
+    cast_with(&mut g, kill, pick(vec![obj(ritual)]));
+    assert!(castable(&g, bear));
+}
+
+#[test]
+fn kunoros_hound_of_athreos() {
+    let (mut g, _) = table(2, &[(1, "Kunoros, Hound of Athreos")]);
+    let dead = graveyard(&mut g, 0, BEAR);
+    let flash = graveyard(&mut g, 0, "Think Twice");
+    assert!(!castable(&g, flash));
+    cast_new(&mut g, "Zombify", pick(vec![obj(dead)]));
+    assert_eq!(g.obj(dead).zone, Zone::Graveyard);
+    // Without Kunoros both work.
+    let (mut g, _) = table(2, &[]);
+    let dead = graveyard(&mut g, 0, BEAR);
+    let flash = graveyard(&mut g, 0, "Think Twice");
+    assert!(castable(&g, flash));
+    cast_new(&mut g, "Zombify", pick(vec![obj(dead)]));
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+}
+
+#[test]
+fn vines_of_vastwood() {
+    let (mut g, v) = table(4, &[(0, BEAR), (0, BEAR)]);
+    let c = hand(&mut g, 0, "Vines of Vastwood");
+    act(&mut g, Action::CastKicked(c));
+    run(&mut g, pick(vec![obj(v[0])]));
+    assert_eq!((g.power(v[0]), g.toughness(v[0])), (6, 6));
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(mine));
+    assert!(object_targets(&g).contains(&v[0]));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    priority_on(&mut g, 3, 2);
+    act(&mut g, Action::Cast(bolt));
+    let l = object_targets(&g);
+    assert!(!l.contains(&v[0]) && l.contains(&v[1]));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    // This turn only, and unkicked it only protects.
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    turn_of(&mut g, 5, 2);
+    act(&mut g, Action::Cast(bolt));
+    assert!(object_targets(&g).contains(&v[0]));
+    let (mut g, v) = table(2, &[(0, BEAR)]);
+    cast_new(&mut g, "Vines of Vastwood", pick(vec![obj(v[0])]));
+    assert_eq!(g.power(v[0]), 2);
+}
+
+#[test]
+fn mornsong_aria() {
+    let (mut g, _) = table(4, &[(0, "Mornsong Aria")]);
+    let want = g.add_card(2, cid("Sol Ring"), Zone::Library);
+    let (cards, total) = (g.players[2].hand.len(), g.players[2].library.len());
+    on_until(&mut g, |g| g.turn == 5 && g.pending == Pending::Decide(2));
+    // Seat 2 lost 3 life, drew nothing, and finds its own card.
+    assert_eq!(g.players[2].life, 37);
+    assert_eq!(g.players[2].hand.len(), cards);
+    act(&mut g, Action::Pick(want));
+    assert_eq!(
+        (g.obj(want).zone, g.players[2].library.len()),
+        (Zone::Hand, total - 1)
+    );
+    assert_eq!((g.players[0].life, g.players[1].life), (40, 37));
+    turn_of(&mut g, 5, 2);
+    let me = g.players[2].hand.len();
+    let c = hand(&mut g, 2, "Divination");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, first);
+    assert_eq!(g.players[2].hand.len(), me);
+}
+
+#[test]
+fn conquerors_flail() {
+    let (mut g, v) = table(4, &[(0, "Conqueror's Flail"), (0, BEAR)]);
+    let opt = hand(&mut g, 2, "Opt");
+    let mine = hand(&mut g, 0, "Opt");
+    priority_on(&mut g, 3, 2);
+    assert!(castable(&g, opt)); // not attached yet
+    turn_of(&mut g, 7, 0);
+    activate(&mut g, v[0], 0, vec![obj(v[1])]);
+    // Basic lands are colourless, so only the Bears' green counts.
+    assert_eq!((g.power(v[1]), g.toughness(v[1])), (3, 3));
+    assert!(castable(&g, mine));
+    priority_on(&mut g, 7, 2);
+    assert!(!castable(&g, opt));
+    turn_of(&mut g, 9, 2);
+    assert!(castable(&g, opt));
+}

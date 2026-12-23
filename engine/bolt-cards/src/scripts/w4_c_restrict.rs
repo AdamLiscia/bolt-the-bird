@@ -6,7 +6,8 @@
 use super::*;
 use bolt_core::{
     LpPaEffect, LpPbEffect, W4cRestrictBlockers as By, W4cRestrictEffect, W4cRestrictGoal as Goal,
-    W4cRestrictHolds as Holds, W4cRestrictOn as OnWhat, W4cRestrictRule as Rule, W4cRestrictUntil as Until,
+    W4cRestrictHolds as Holds, W4cRestrictOn as OnWhat, W4cRestrictPlayers as Players,
+    W4cRestrictRule as Rule, W4cRestrictSpells as Spells, W4cRestrictUntil as Until,
     W4cRestrictWhen as RuleWhen, W4cRestrictWhich as Which, W4cRestrictWho as These, W4cRestrictWhom as Whom,
     W4cRestrictWhose as Whose,
 };
@@ -401,6 +402,78 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{7}");
             },
         ),
+        // ---- casting, drawing and the rest ----
+        "Spirit of the Labyrinth" => s(&["Each player can't draw more than one card each turn."], |d, _| {
+            rule(d, Rule::DrawAtMost(Players::Each, 1));
+        }),
+        "Angelic Arbiter" => s(
+            &[
+                "Each opponent who cast a spell this turn can't attack with creatures.",
+                "Each opponent who attacked with a creature this turn can't cast spells.",
+            ],
+            |d, _| {
+                let casters = These::that(Whose::Opponents, Which::ControllerCastSpell);
+                rule(d, Rule::CantAttack(casters, Whom::Anyone));
+                rule(d, Rule::CantCast(Players::OpponentsWhoAttacked, Spells::Any));
+            },
+        ),
+        "Exclusion Ritual" => s(
+            &[
+                "Imprint — When this enchantment enters, exile target nonland permanent.",
+                "Players can't cast spells with the same name as the exiled card.",
+            ],
+            |d, _| {
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                on(d, When::Enters, vec![nonland], vec![Effect::LaneW4cRestrict(W4cRestrictEffect::ExileWithSource(0))]);
+                rule(d, Rule::CantCast(Players::Each, Spells::NamedAsExiled));
+            },
+        ),
+        "Kunoros, Hound of Athreos" => s(
+            &["Creature cards in graveyards can't enter the battlefield.", "Players can't cast spells from graveyards."],
+            |d, _| {
+                rule(d, Rule::CreaturesStayInGraveyards);
+                rule(d, Rule::CantCast(Players::Each, Spells::FromGraveyards));
+            },
+        ),
+        "Vines of Vastwood" => s(
+            &[
+                "Kicker {G}",
+                "Target creature can't be the target of spells or abilities your opponents control this turn. If this spell was kicked, that creature gets +4/+4 until end of turn.",
+            ],
+            |d, _| {
+                d.kicker = ManaCost::parse("{G}");
+                let safe = makes(Rule::CantBeYourOpponentsTarget(These::THIS), OnWhat::Slot(0), Until::EndOfTurn);
+                spell(d, vec![CREATURE], vec![safe]);
+                let pump = Effect::Pump { slot: 0, power: 4, toughness: 4 };
+                d.kicked_spell = Some(Ability::new(vec![CREATURE], vec![safe, pump]));
+            },
+        ),
+        "Mornsong Aria" => s(
+            &[
+                "Players can't draw cards or gain life.",
+                "At the beginning of each player's draw step, that player loses 3 life, searches their library for a card, puts it into their hand, then shuffles.",
+            ],
+            |d, _| {
+                rule(d, Rule::DrawAtMost(Players::Each, 0));
+                d.lp_pb.players_cant_gain_life = true;
+                let lose = Effect::LoseLife { who: Who::ActivePlayer, n: 3 };
+                on(d, When::EachDrawStep, vec![], vec![lose, Effect::LaneW4cRestrict(W4cRestrictEffect::ActivePlayerSearches)]);
+            },
+        ),
+        "Conqueror's Flail" => s(
+            &[
+                "Equipped creature gets +1/+1 for each color among permanents you control.",
+                "As long as this Equipment is attached to a creature, your opponents can't cast spells during your turn.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerColorAmongYourPermanents);
+                let quiet = Rule::CantCast(Players::YourOpponents, Spells::Any);
+                d.mana_ext.w4c_restrict.rules.push((RuleWhen::If(Holds::AttachedOnYourTurn), quiet));
+                equip(d, "{2}");
+            },
+        ),
         _ => None,
     }
 }
@@ -439,4 +512,11 @@ pub const W4_C_RESTRICT_SCRIPTED: &[&str] = &[
     "June, Bounty Hunter",
     "Wall Crawl",
     "Wrecking Ball Arm",
+    "Spirit of the Labyrinth",
+    "Angelic Arbiter",
+    "Exclusion Ritual",
+    "Kunoros, Hound of Athreos",
+    "Vines of Vastwood",
+    "Mornsong Aria",
+    "Conqueror's Flail",
 ];
