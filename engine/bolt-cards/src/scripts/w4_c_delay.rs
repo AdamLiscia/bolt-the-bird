@@ -3,7 +3,8 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_delay.rs.
 
 use super::*;
-use bolt_core::{MpPdEffect, W3cIf, W4cDelayBy, W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen};
+use bolt_core::effect::W3cIf;
+use bolt_core::{MpPdEffect, W4cDelayBy, W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen};
 
 /// A lane delay effect; every card using one, or the lane's trigger, turns the lane on.
 fn lane(d: &mut CardDef, e: W4cDelayEffect) -> Effect {
