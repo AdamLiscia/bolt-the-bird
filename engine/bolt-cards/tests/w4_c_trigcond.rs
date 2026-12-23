@@ -384,7 +384,10 @@ fn without_these_cards_the_lane_does_nothing() {
     let mine = bolt_cards::scripts::W4_C_TRIGCOND_SCRIPTED;
     for d in defs.iter() {
         let uses = d.triggers.iter().any(|t| matches!(t.when, When::W4cTrigcond(_)));
-        assert_eq!(uses, mine.contains(&d.name.as_str()), "{}", d.name);
+        // Lane tokcards has two cards with these triggers (tests/w4_c_tokcards.rs).
+        let theirs = bolt_cards::scripts::W4_C_TOKCARDS_SCRIPTED.contains(&d.name.as_str());
+        let listed = mine.contains(&d.name.as_str());
+        assert!(uses == listed || (uses && theirs), "{}", d.name);
     }
     for n in [2, 4] {
         let mut g = multi(n);
