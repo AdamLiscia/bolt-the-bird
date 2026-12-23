@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane ctype: choose then act, votes, more triggers (game/w4c_ctype.rs).
+pub mod w4c_ctype;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,24 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Lane ctype (game/w4c_ctype.rs). Cloud Key, as it enters: `Mode(0)` artifact, `Mode(1)`
+    /// creature, `Mode(2)` enchantment, `Mode(3)` instant, `Mode(4)` sorcery.
+    W4cCtypeCardType { card: ObjId },
+    /// Petrified Hamlet: `Pick` a card with the land card name to choose (one card per name).
+    W4cCtypeNameLand { source: ObjId, from: Vec<ObjId> },
+    /// Split Decision's vote: `Mode(0)` denial, `Mode(1)` duplication.
+    W4cCtypeVoteDenialOrDuplication { source: ObjId },
+    /// Magister of Worth's vote: `Mode(0)` grace, `Mode(1)` condemnation.
+    W4cCtypeVoteGraceOrCondemnation { source: ObjId },
+    /// Plea for Power's vote: `Mode(0)` time, `Mode(1)` knowledge.
+    W4cCtypeVoteTimeOrKnowledge { source: ObjId },
+    /// Elrond of the White Council's secret vote: `Mode(0)` fellowship, `Mode(1)` aid.
+    W4cCtypeVoteFellowshipOrAid { source: ObjId },
+    /// A vote for a permanent (Trap the Trespassers, secret; Council's Judgment): `Pick` it.
+    W4cCtypeVotePermanent { source: ObjId, from: Vec<ObjId> },
+    /// Elrond, a fellowship voter: `Pick` a creature you control; the vote's controller gains
+    /// control of it.
+    W4cCtypeGiveCreature { from: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3566,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane ctype (game/w4c_ctype.rs).
+    pub w4cct: w4c_ctype::W4cCtypeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4071,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4cct: w4c_ctype::W4cCtypeState::default(),
         }
     }
 
@@ -4249,6 +4272,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4cct_note_def(def); // game/w4c_ctype.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8622,6 +8646,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w4cct.on && from == Zone::Battlefield {
+            self.w4cct_leaving(id); // Annie Joins Up (game/w4c_ctype.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -10391,6 +10418,9 @@ impl Game {
         }
         if self.lppd.arbiter_refused.is_some() {
             self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
+        }
+        if self.w4cct.on {
+            self.w4cct_filter(&mut v); // Petrified Hamlet, Elrond (game/w4c_ctype.rs)
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -13477,6 +13507,9 @@ impl Game {
                 n += e.enchantment_spell_discount as usize;
             }
             n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
+            if self.w4cct.on {
+                n += self.w4cct_discount(x, c, mode); // Cloud Key (game/w4c_ctype.rs)
+            }
             n += self.lpgu_spell_discount_from(p, x, c, creature); // Etherium Sculptor (game/lp_gu.rs)
             n += self.lppd_spell_discount_from(x, c, creature); // the Monuments (game/lp_pd.rs)
             if creature && def.colors[2] {
@@ -16762,6 +16795,9 @@ impl Game {
                 out.extend(std::iter::repeat_n((id, c), monuments));
             }
         }
+        if self.w4cct.on {
+            self.w4cct_named_mana(p, &mut out); // Petrified Hamlet (game/w4c_ctype.rs)
+        }
         out
     }
 
@@ -17172,6 +17208,7 @@ impl Game {
         if !self.keywords(c).has(Keywords::VIGILANCE) {
             self.become_tapped(c);
         }
+        let w4cct_from = self.triggered.len(); // past "becomes tapped" (Isshin)
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
         if self.grpd.on {
@@ -17345,6 +17382,7 @@ impl Game {
                 }
             }
         }
+        self.w4cct_attacking(w4cct_from); // Isshin (game/w4c_ctype.rs)
         self.attack_triggers_again(before);
     }
 
@@ -17995,6 +18033,7 @@ impl Game {
                     && (self.block_resets_this_step() < MAX_BLOCK_RESETS
                         || self.block_completable(p, combat, blocker, attacker))
             }
+            (Pending::DeclareAttackers(_), a) if self.w4cct_attack_barred(a) => false, // Elrond
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
                     && self.attack_tax_payable(p, self.attacking_planeswalker)
@@ -18963,6 +19002,7 @@ impl Game {
                 if self.grpd.on && count >= 2 {
                     self.grpd_player_attacks_two(); // Firemane Commando (game/gr_pd.rs)
                 }
+                self.w4cct_attacking(before); // Isshin (game/w4c_ctype.rs)
                 self.attack_triggers_again(before);
                 self.passes = 0;
                 self.give_priority(self.active);
@@ -19340,6 +19380,7 @@ impl Game {
         self.triggered.clear();
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
+        self.w4cct.triggers_cleared(); // game/w4c_ctype.rs
         self.turn = 0;
         self.active = self.prev_seat(self.first);
         self.begin_next_turn();
@@ -21785,6 +21826,7 @@ impl Game {
         self.triggered.clear();
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
+        self.w4cct.triggers_cleared(); // game/w4c_ctype.rs
         self.combat = None;
         self.enter(Step::Cleanup);
     }
@@ -24008,6 +24050,14 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            d @ (Decision::W4cCtypeCardType { .. }
+            | Decision::W4cCtypeNameLand { .. }
+            | Decision::W4cCtypeVoteDenialOrDuplication { .. }
+            | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
+            | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
+            | Decision::W4cCtypeVoteFellowshipOrAid { .. }
+            | Decision::W4cCtypeVotePermanent { .. }
+            | Decision::W4cCtypeGiveCreature { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
         }
     }
 
@@ -24744,6 +24794,13 @@ impl Game {
                 }
                 return;
             }
+            if self.w4cct_type_chosen(*card, &options[i as usize]) {
+                // Selfless Safewright, chosen as it resolves (game/w4c_ctype.rs).
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             let t = options[i as usize].clone();
             let (card, owner) = (*card, self.obj(*card).controller);
             let n = self
@@ -24858,6 +24915,10 @@ impl Game {
             } else {
                 self.give_priority(then.unwrap_or(self.active));
             }
+            return;
+        }
+        if let (Decision::W4cCtypeCardType { card }, Action::Mode(t)) = (&d, a) {
+            self.w4cct_card_type_chosen(*card, t); // Cloud Key (game/w4c_ctype.rs)
             return;
         }
         if let (Decision::ChooseCardType { card }, Action::Mode(t)) = (&d, a) {
@@ -27268,6 +27329,16 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (
+                d @ (Decision::W4cCtypeNameLand { .. }
+                | Decision::W4cCtypeVoteDenialOrDuplication { .. }
+                | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
+                | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
+                | Decision::W4cCtypeVoteFellowshipOrAid { .. }
+                | Decision::W4cCtypeVotePermanent { .. }
+                | Decision::W4cCtypeGiveCreature { .. }),
+                a,
+            ) => self.w4cct_decide(p, d, a), // game/w4c_ctype.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -27419,7 +27490,8 @@ impl Game {
             m.colorless |= x.colorless;
         }
         let p = self.obj(l).controller;
-        // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
+        m.colorless |= self.w4cct.on && self.w4cct_named_land(l); // Petrified Hamlet
+                                                                  // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
         for (i, t) in LAND_TYPES.iter().enumerate() {
             if self.has_subtype(l, t) {
                 add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
@@ -36572,6 +36644,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW4cCtype(e) => self.w4cct_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -39658,6 +39731,9 @@ impl Game {
         );
         self.double_for_thrones();
         self.double_for_trigger_doublers(scan_from, scan_to);
+        if self.w4cct.on {
+            self.w4cct_double(scan_from, scan_to); // Isshin, Annie Joins Up (game/w4c_ctype.rs)
+        }
         self.lppa.veyran.clear();
         // CR 603.3b: APNAP order, the active player's first, then each other player's in turn order.
         let active = self.active;
@@ -39812,6 +39888,9 @@ impl Game {
                 let owner = self.obj(c).controller;
                 self.ask(owner, Decision::ChooseBasicLandType { card: c });
                 return;
+            }
+            if self.w4cct.on && self.w4cct_ask_card_type(p) {
+                return; // Cloud Key (game/w4c_ctype.rs)
             }
             // Devour: the sacrifices, before anyone can act again.
             while !self.devour_pending.is_empty() {

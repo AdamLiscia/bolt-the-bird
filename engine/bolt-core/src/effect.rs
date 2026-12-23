@@ -4142,6 +4142,9 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane ctype: a creature type or land name chosen on resolution, votes
+    /// (game/w4c_ctype.rs).
+    LaneW4cCtype(crate::game::w4c_ctype::W4cCtypeEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

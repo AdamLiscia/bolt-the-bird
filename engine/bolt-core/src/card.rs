@@ -4313,6 +4313,9 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Push 4 core, lane ctype: "triggers an additional time" (Isshin, Annie Joins Up), Cloud Key,
+    /// Petrified Hamlet (game/w4c_ctype.rs).
+    pub w4c_ctype: crate::game::w4c_ctype::W4cCtypeExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
