@@ -97,6 +97,14 @@ pub struct W3cAWhat {
     pub not_owned: bool,
     /// Artifact, legendary or Saga (CR 700.6).
     pub historic: bool,
+    pub basic: bool,
+    pub battle: bool,
+    pub nonartifact: bool,
+    /// Both an artifact and a creature (the card types above are "any of").
+    pub artifact_creature: bool,
+    /// Equipped: an Equipment is attached to it.
+    pub equipped: bool,
+    pub named: Option<&'static str>,
 }
 
 impl W3cAWhat {
@@ -128,6 +136,12 @@ impl W3cAWhat {
         color: None,
         not_owned: false,
         historic: false,
+        basic: false,
+        battle: false,
+        nonartifact: false,
+        artifact_creature: false,
+        equipped: false,
+        named: None,
     };
     pub const CREATURE: W3cAWhat = W3cAWhat {
         creature: true,
@@ -200,6 +214,8 @@ pub enum W3cACount {
     Sum(&'static [W3cACount]),
     /// `n` times that ("twice the number of").
     Times(i32, &'static W3cACount),
+    /// The greatest of these ("or ..., whichever is greater").
+    Max(&'static [W3cACount]),
     /// Half that, rounded up.
     HalfUp(&'static W3cACount),
     /// Half that, rounded down.
@@ -250,6 +266,8 @@ pub enum W3cACount {
     OpponentsControlling(W3cAWhat),
     /// How many opponents control more of these than you do.
     OpponentsControllingMore(W3cAWhat),
+    /// How many opponents control fewer of these than you do.
+    OpponentsControllingFewer(W3cAWhat),
     /// How many opponents have at least this many cards in hand.
     OpponentsWithHandAtLeast(u8),
     /// How many opponents you attacked this turn: a creature was declared attacking that player
@@ -263,6 +281,8 @@ pub enum W3cACount {
     /// Instant and sorcery spells you've cast this turn other than this one (a copy wasn't cast).
     OtherInstantsSorceriesCast,
 
+    /// Their life total now (it can be negative).
+    LifeTotal(W3cAWho),
     /// Life gained this turn, all together.
     LifeGained(W3cAWho),
     /// Life lost this turn, all together (damage included; life gained doesn't make up for it).
@@ -354,11 +374,10 @@ pub enum W3cADo {
         who: W3cAWho,
         def: usize,
     },
-    /// You create `n` of this token tapped, and attacking too if `attacking` (the player the trigger
-    /// is about, else the defending player).
+    /// You create `n` of this token tapped. (Not "tapped and attacking": with three or more players
+    /// you'd choose whom each one attacks, CR 508.4.)
     TokensTapped {
         def: usize,
-        attacking: bool,
     },
     /// You create one of this token as an `n`/`n`.
     TokenXx {
@@ -394,6 +413,8 @@ pub enum W3cAMana {
 }
 
 /// Lane A's effects ([`Effect::LaneW3cA`]). Every count is taken as the effect runs.
+// Each different one is kept once behind a reference (`W3cAEffect::effect`), so its size doesn't matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W3cAEffect {
     /// Count, then do it. A count that depends on the player or object it's applied to
@@ -574,7 +595,8 @@ impl Game {
             || what.enchantment
             || what.planeswalker
             || what.instant
-            || what.sorcery;
+            || what.sorcery
+            || what.battle;
         let type_ok = !typed
             || (what.land && t.land)
             || (what.creature && t.creature)
@@ -582,13 +604,19 @@ impl Game {
             || (what.enchantment && t.enchantment)
             || (what.planeswalker && t.planeswalker)
             || (what.instant && t.instant)
-            || (what.sorcery && t.sorcery);
+            || (what.sorcery && t.sorcery)
+            || (what.battle && t.battle);
         type_ok
             && !(what.other && id == at.source)
             && !(what.noncreature && t.creature)
             && !(what.nonland && t.land)
             && !(what.nonbasic && t.basic)
             && (!what.legendary || t.legendary)
+            && (!what.basic || t.basic)
+            && !(what.nonartifact && t.artifact)
+            && (!what.artifact_creature || (t.artifact && t.creature))
+            && (!what.equipped || self.lpf_equipped(id))
+            && what.named.is_none_or(|n| self.def_of(id).name == n)
             && (!what.token || self.is_token(id))
             && !(what.nontoken && self.is_token(id))
             && (!what.tapped || o.tapped)
@@ -779,7 +807,8 @@ impl Game {
             || what.enchantment
             || what.planeswalker
             || what.instant
-            || what.sorcery;
+            || what.sorcery
+            || what.battle;
         (!typed
             || (what.land && t.land)
             || (what.creature && t.creature)
@@ -787,7 +816,8 @@ impl Game {
             || (what.enchantment && t.enchantment)
             || (what.planeswalker && t.planeswalker)
             || (what.instant && t.instant)
-            || (what.sorcery && t.sorcery))
+            || (what.sorcery && t.sorcery)
+            || (what.battle && t.battle))
             && !(what.noncreature && t.creature)
             && !(what.nonland && t.land)
             && (!what.token || m.token)
@@ -814,6 +844,7 @@ impl Game {
                 .iter()
                 .map(|&c| self.w3ca_count(c, at).max(0))
                 .fold(0i32, |a, b| a.saturating_add(b)),
+            W3cACount::Max(cs) => cs.iter().map(|&c| self.w3ca_count(c, at)).max().unwrap_or(0),
             W3cACount::Times(n, c) => self.w3ca_count(*c, at).saturating_mul(n),
             W3cACount::HalfUp(c) => {
                 let n = self.w3ca_count(*c, at).max(0);
@@ -907,6 +938,16 @@ impl Game {
                 let yours = n(at.you);
                 self.opponents(at.you).filter(|&q| n(q) > yours).count() as i32
             }
+            W3cACount::OpponentsControllingFewer(what) => {
+                let n = |q: PlayerId| self.permanents(q).filter(|&x| self.w3ca_is(x, &what, at)).count();
+                let yours = n(at.you);
+                self.opponents(at.you).filter(|&q| n(q) < yours).count() as i32
+            }
+            W3cACount::LifeTotal(who) => self
+                .w3ca_players(who, at)
+                .into_iter()
+                .map(|q| self.players[q].life)
+                .sum(),
             W3cACount::OpponentsWithHandAtLeast(n) => self
                 .opponents(at.you)
                 .filter(|&q| self.players[q].hand.len() >= n as usize)
@@ -1325,7 +1366,7 @@ impl Game {
                     }
                 }
             }
-            W3cADo::TokensTapped { def, attacking } => {
+            W3cADo::TokensTapped { def } => {
                 let mut made = Vec::new();
                 for _ in 0..n(self) {
                     self.create_token(p, def);
@@ -1333,12 +1374,6 @@ impl Game {
                 }
                 for &t in &made {
                     self.obj_mut(t).tapped = true;
-                    if attacking && self.combat.is_some() {
-                        if let Some(c) = self.combat.as_mut() {
-                            c.attackers.push(t); // CR 506.3a: attacking without being declared
-                        }
-                        self.mppa_token_attacks(t, item);
-                    }
                 }
                 self.last_created = made;
             }
