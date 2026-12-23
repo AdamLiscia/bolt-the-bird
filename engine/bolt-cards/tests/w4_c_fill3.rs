@@ -652,6 +652,36 @@ fn a_sacrificed_ashling_sees_herself() {
     }
 }
 
+/// One action may go through several steps when nobody has anything to do: an Ashling that died in the
+/// combat damage step doesn't see what's sacrificed at end of combat.
+#[test]
+fn an_ashling_that_died_earlier_sees_no_later_sacrifice() {
+    for n in [2, 4] {
+        for dies in [true, false] {
+            let mut g = multi(n);
+            let q = n - 1;
+            let ashling = put(&mut g, 0, "Ashling, the Limitless");
+            let elemental = put(&mut g, 0, "Fire Elemental");
+            let angel = put(&mut g, q, "Serra Angel");
+            g.objects[elemental.0 as usize].sacrifice_end_combat = true;
+            attack(&mut g, &[ashling, elemental], q, first);
+            advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+            if dies {
+                let (blocker, attacker) = (angel, ashling);
+                act(&mut g, Action::Block { blocker, attacker });
+            }
+            g.auto_pass = true;
+            act(&mut g, Action::FinishBlocks);
+            // That one action went on to the end of combat.
+            assert_eq!(zone(&g, elemental), Zone::Graveyard);
+            assert_eq!(zone(&g, ashling) == Zone::Graveyard, dies);
+            settle(&mut g);
+            let made = tokens(&g, 0, "Fire Elemental").len();
+            assert_eq!(made, usize::from(!dies));
+        }
+    }
+}
+
 #[test]
 fn each_doubled_token_is_paid_for() {
     for n in [2, 4] {
@@ -711,8 +741,12 @@ fn conspicuous_snoop_has_the_top_goblins_activated_abilities() {
         let mut g = multi(n);
         let q = n - 1;
         let snoop = put(&mut g, 0, "Conspicuous Snoop");
-        library(&mut g, 0, "Llanowar Elves");
-        settle(&mut g);
+        // No Goblin: a Human's "{3}{U}: Draw a card", which there's mana for.
+        supported("Azure Mage");
+        library(&mut g, 0, "Azure Mage");
+        act(&mut g, Action::PassPriority); // what it has is looked at again
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        assert!(untapped_lands(&g, 0) >= 4);
         assert!(!can(&g, Action::Activate(snoop, 0)));
         library(&mut g, 0, "Goblin Sharpshooter");
         act(&mut g, Action::PassPriority); // the turn goes on; what it has is looked at again
@@ -886,6 +920,25 @@ fn havengul_lich_casts_either_half_of_an_adventure_but_plays_no_land() {
         run(&mut g, only(vec![ring]));
         assert_eq!(zone(&g, ring), Zone::Graveyard);
         assert_eq!(zone(&g, knight), Zone::Exile); // on an adventure
+    }
+}
+
+/// A land isn't cast, so the Lich's permission changes nothing about playing it.
+#[test]
+fn havengul_lich_leaves_a_land_creature_playable() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Havengul Lich");
+        supported("Dryad Arbor");
+        let arbor = graveyard(&mut g, 0, "Dryad Arbor");
+        assert!(!can(&g, Action::PlayLand(arbor)));
+        put(&mut g, 0, "Crucible of Worlds");
+        assert!(can(&g, Action::PlayLand(arbor)));
+        lich(&mut g, x, arbor);
+        assert!(!can(&g, Action::Cast(arbor)));
+        act(&mut g, Action::PlayLand(arbor));
+        settle(&mut g);
+        assert_eq!(zone(&g, arbor), Zone::Battlefield);
     }
 }
 
