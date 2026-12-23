@@ -612,7 +612,10 @@ impl Game {
 
     /// Whether nobody can cast `c` in this mode (`CastMode::mode`), by its types as that spell.
     pub(super) fn w4c_ones2_type_locked(&self, c: ObjId, mode: Option<u8>) -> bool {
-        let d = self.def_of(c);
+        self.w4c_ones2_types_locked(self.def_of(c), mode)
+    }
+
+    fn w4c_ones2_types_locked(&self, d: &CardDef, mode: Option<u8>) -> bool {
         let mut has = [false; 7];
         match (&d.omen, mode) {
             (Some(o), Some(OMEN_MODE)) => has[if o.instant { 3 } else { 6 }] = true,
@@ -640,6 +643,13 @@ impl Game {
     pub(super) fn w4c_ones2_cast_locked(&self, a: Action) -> bool {
         match a {
             Action::CastOmen(c) => self.w4c_ones2_type_locked(c, Some(OMEN_MODE)),
+            // CR 712.8c: "Only the face that will be face up on the stack is evaluated to determine if it
+            // can be cast."
+            Action::CastModal(c, 1) if self.casts_back_face(c) || self.w4c_control_casts_converted(c) => {
+                let front = &self.defs[self.obj(c).def];
+                let back = front.back.as_deref().unwrap_or(front);
+                self.w4c_ones2_types_locked(back, None)
+            }
             Action::Cast(c)
             | Action::CastKicked(c)
             | Action::CastWith(c, _)

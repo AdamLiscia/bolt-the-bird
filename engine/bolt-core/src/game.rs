@@ -20622,7 +20622,9 @@ impl Game {
             return self.give_priority(p);
         }
         if self.w4co2.on && self.w4c_ones2_type_locked(card, mode.mode) {
-            // Archon of Valor's Reach (game/w4c_ones2.rs): as for Sanctum Prelate above.
+            // Archon of Valor's Reach (game/w4c_ones2.rs): as for Sanctum Prelate above. The card is
+            // front face up again.
+            self.obj_mut(card).transformed = false;
             if let Some((q, d)) = self.cast_return.take() {
                 return self.ask(q, d);
             }

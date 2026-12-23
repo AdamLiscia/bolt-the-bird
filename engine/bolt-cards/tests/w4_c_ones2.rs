@@ -879,6 +879,26 @@ fn archon_of_valors_reach_put_onto_the_battlefield_and_gone() {
 }
 
 #[test]
+fn archon_of_valors_reach_and_the_back_of_a_modal_double_faced_card() {
+    // The face being cast counts: a sorcery and an artifact on the back of a creature card.
+    for n in [2, 4] {
+        for (t, sorcery, artifact) in [(6, false, true), (0, true, false), (3, true, true)] {
+            let (mut g, _) = table(n, &[]);
+            cast_new(&mut g, 0, "Archon of Valor's Reach", |_| Action::Mode(t));
+            for (turn, p) in [(3 + n as u32, 0), (4 + n as u32, 1)] {
+                turn_of(&mut g, turn, p);
+                let archaic = hand(&mut g, p, "Wandering Archaic // Explore the Vastlands");
+                let tergrid = hand(&mut g, p, "Tergrid, God of Fright // Tergrid's Lantern");
+                let l = g.legal_actions();
+                assert!(l.contains(&Action::Cast(archaic)) && l.contains(&Action::Cast(tergrid)));
+                assert_eq!(l.contains(&Action::CastModal(archaic, 1)), sorcery, "{t}");
+                assert_eq!(l.contains(&Action::CastModal(tergrid, 1)), artifact, "{t}");
+            }
+        }
+    }
+}
+
+#[test]
 fn archfiend_of_spite() {
     for n in [2, 4] {
         for sacrifices in [true, false] {
