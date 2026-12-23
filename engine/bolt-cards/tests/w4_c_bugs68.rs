@@ -392,6 +392,7 @@ fn dragonhawks_end_step_damage_is_from_the_one_that_exiled_the_cards() {
             let d = hand(&mut g, 0, "Dragonhawk, Fate's Tempest");
             cast_with(&mut g, d, first);
             let mut sources = vec![g.obj(d).zcc];
+            untap(&mut g, 0);
             let murder = hand(&mut g, 0, "Murder");
             cast_with(&mut g, murder, pick(vec![Target::Object(d)]));
             assert_eq!(zone(&g, d), Zone::Graveyard);

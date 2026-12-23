@@ -12074,7 +12074,8 @@ impl Game {
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
-                                                              // Radagast, Yeva (game/grow9.rs): creature spells, so not as a bestowed Aura (CR 702.103b, d).
+
+            // Radagast, Yeva (game/grow9.rs): creature spells, so not as a bestowed Aura (CR 702.103b, d).
             let as_creature = !normal_timing && self.lppb.g9.flash_seen && self.g9_flash(p, c);
             let normal_timing = normal_timing || as_creature;
 
