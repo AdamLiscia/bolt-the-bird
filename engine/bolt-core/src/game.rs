@@ -184,6 +184,8 @@ pub mod w3c_p;
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
 pub mod w3c_c;
+pub mod w4c_c2;
+pub mod w4c_copy2;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -2522,6 +2524,8 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 4, core lane C2 (game/w4c_c2.rs): see [`w4c_c2::W4cC2Why`].
+    W4cC2Ask(w4c_c2::W4cC2Why),
     /// Amass (lane P, game/w3c_p.rs): `Pick` which of your Army creatures (`cards`) gets the `n`
     /// +1/+1 counters and becomes a `subtype` too.
     W3cPAmassArmy {
@@ -2565,6 +2569,8 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4, core lane copy2 (game/w4c_copy2.rs): see [`w4c_copy2::W4cCopy2Why`].
+    W4cCopy2Ask(Box<w4c_copy2::W4cCopy2Why>),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3654,6 +3660,10 @@ pub struct Game {
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cCState,
+    /// Core lane C2: copied abilities, "whenever you copy" (game/w4c_c2.rs).
+    pub w4c2: w4c_c2::W4cC2State,
+    /// Push 4, core lane copy2 (game/w4c_copy2.rs).
+    pub w4copy2: w4c_copy2::W4cCopy2State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4173,6 +4183,8 @@ impl Game {
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
+            w4c2: w4c_c2::W4cC2State::default(),
+            w4copy2: w4c_copy2::W4cCopy2State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cphases: w4c_phases::W4cPhasesState::default(),
@@ -4383,8 +4395,10 @@ impl Game {
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
+        self.w4c2_note_def(def); // game/w4c_c2.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_phases_note_def(def); // game/w4c_phases.rs
+        self.w4copy2_note_def(def); // game/w4c_copy2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5638,6 +5652,9 @@ impl Game {
                             }
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
+                            }
+                            Some(StaticCondition::W4cC2AttachedHasEquipment(n)) => {
+                                self.w4c2_equipment_beside(src) >= n as usize
                             }
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => self
                                 .opponents(so.controller)
@@ -7397,6 +7414,9 @@ impl Game {
                 self.fire_source(id, When::EntersUntapped);
             }
         }
+        if self.w4copy2.on {
+            self.w4copy2_flush_left(); // Spirit of Resilience (game/w4c_copy2.rs)
+        }
         for p in self.seats() {
             if std::mem::take(&mut self.graveyard_leave_any_pending[p]) {
                 self.fire(p, When::CardsLeaveYourGraveyard, None);
@@ -8194,6 +8214,9 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4c2.on {
+            self.w4c2_cost_sacrificed(); // game/w4c_c2.rs
+        }
         if self.has_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
@@ -8786,6 +8809,9 @@ impl Game {
         if self.w4p1.on && from == Zone::Battlefield {
             self.w4cp1_leaving(id, to, lpx_uncommanded); // game/w4c_p1.rs
         }
+        if self.w4c2.on && from == Zone::Battlefield {
+            self.w4c2_leaving(id); // game/w4c_c2.rs
+        }
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;
@@ -8905,6 +8931,9 @@ impl Game {
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
+            if self.w4copy2.on {
+                self.w4copy2_permanent_died(); // gravestorm (game/w4c_copy2.rs)
+            }
         }
         if from == Zone::Graveyard
             && to != Zone::Graveyard
@@ -8913,6 +8942,9 @@ impl Game {
         {
             if self.grpd.on && self.active == owner {
                 self.grpd_left_graveyard(owner, id); // Thran Vigil (game/gr_pd.rs)
+            }
+            if self.w4copy2.on {
+                self.w4copy2_left_graveyard(owner, id); // game/w4c_copy2.rs
             }
             self.graveyard_left_this_turn[owner] = true;
             self.graveyard_leave_any_pending[owner] = true;
@@ -9116,6 +9148,9 @@ impl Game {
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
+        }
+        if self.w4c2.on && to == Zone::Battlefield {
+            self.w4c2_copied_counters(id); // game/w4c_c2.rs
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
@@ -11154,6 +11189,9 @@ impl Game {
 
     /// Whether `t` is a legal target for `f` for an ability controlled by `controller` (CR 115).
     pub fn target_ok(&self, f: &Filter, controller: PlayerId, t: Target) -> bool {
+        if let crate::effect::W4cC2Only::Stack(s) = f.w4c_c2 {
+            return self.w4c2_stack_target_ok(s, controller, t); // game/w4c_c2.rs
+        }
         match t {
             Target::Player(p) => {
                 f.players
@@ -11470,6 +11508,9 @@ impl Game {
 
     /// Every legal target for `f`, players first.
     pub fn candidates(&self, f: &Filter, controller: PlayerId) -> Vec<Target> {
+        if let crate::effect::W4cC2Only::Stack(s) = f.w4c_c2 {
+            return self.w4c2_stack_candidates(s, controller); // game/w4c_c2.rs
+        }
         let graveyards = self
             .players
             .iter()
@@ -11604,6 +11645,9 @@ impl Game {
     /// Target legality that depends on the stack entry itself: "other" and "mana value at most the
     /// source's power".
     fn slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if let Some(ok) = self.w4c2_slot_ok(item, f, t) {
+            return ok; // game/w4c_c2.rs
+        }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
             // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
@@ -11836,6 +11880,12 @@ impl Game {
             }
         }
         self.items.push(item);
+        if self.w4c2.on {
+            self.w4c2_pushed(); // game/w4c_c2.rs
+        }
+        if self.w4copy2.on {
+            self.w4copy2_pushed(); // game/w4c_copy2.rs
+        }
         if self.lppc.chaos_game {
             self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
         }
@@ -12448,6 +12498,9 @@ impl Game {
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
                 _ => true,
             });
+        }
+        if self.w4copy2.on {
+            v.retain(|a| self.w4copy2_step_ok(a)); // Mirror Match (game/w4c_copy2.rs)
         }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
@@ -13356,6 +13409,9 @@ impl Game {
                 cost = add_costs(&cost, &k);
             }
         }
+        if self.w4copy2.on {
+            self.w4copy2_add_replicate(c, &mut cost); // Hugh, First of Many (game/w4c_copy2.rs)
+        }
         // Caustic Exhale: "behold a Dragon or pay {1}": not beheld, pay it.
         if let (Behold::OrPay(extra), false) = (def.behold, mode.kicked) {
             cost = add_costs(&cost, &extra);
@@ -14257,6 +14313,9 @@ impl Game {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
             }
+        }
+        if self.w4c2.on {
+            self.w4c2_black_life(cost.colored[2] - with_life.colored[2]); // game/w4c_c2.rs
         }
         let cost = &with_life;
         if !self.can_pay_direct(p, cost, exclude, spell)
@@ -15300,6 +15359,9 @@ impl Game {
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
+        if self.w4copy2.on {
+            self.w4copy2_paying_loyalty(id); // Jaya's Phoenix (game/w4c_copy2.rs)
+        }
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
@@ -15862,6 +15924,9 @@ impl Game {
                         for x in 0..=max {
                             if a.life_x && self.players[p].life < x as i32 {
                                 continue; // "Pay X life"
+                            }
+                            if x == 0 && w4c_c2::x_cant_be_zero(&a.ability) {
+                                continue; // Gogo, Master of Mimicry (game/w4c_c2.rs)
                             }
                             if a.ability.targets_exactly_x {
                                 // "X target creatures": X can't exceed the legal targets.
@@ -16543,7 +16608,13 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        if self.w4c2.on {
+            self.w4c2_activating(id, n); // game/w4c_c2.rs
+        }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        if self.w4c2.on {
+            self.w4c2_mana_paid(); // game/w4c_c2.rs
+        }
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
@@ -16812,6 +16883,9 @@ impl Game {
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
             let before = self.triggered.len();
             self.fire_source(id, When::YouCycleThis);
+            if self.w4c2.on && w4c_c2::is_cycling(self.def_of(id), &a) {
+                self.w4c2_cycled(p); // game/w4c_c2.rs
+            }
             if x > 0 {
                 for t in &mut self.triggered[before..] {
                     t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X
@@ -19542,6 +19616,9 @@ impl Game {
         ) {
             self.cast_snapshot = None;
         }
+        if self.w4copy2.on {
+            self.w4copy2_cast_over(); // game/w4c_copy2.rs
+        }
         self.settle();
         if self.at_dead_end() {
             return Ok(self.leave_dead_end());
@@ -19962,6 +20039,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.w4copy2.on && self.w4copy2_offer(p, card, mode) {
+            return; // granted conspire and replicate (game/w4c_copy2.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -20328,6 +20408,9 @@ impl Game {
         // The spell's types as cast: an Omen, Adventure or prepared half is that instant or
         // sorcery (game/w3c_k.rs).
         let cast_mode = item.mode;
+        if self.w4copy2.on {
+            self.w4copy2_tap_for_conspire(&item); // game/w4c_copy2.rs
+        }
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
@@ -20927,6 +21010,12 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
+        if self.w4c2.on {
+            self.w4c2_spell_cast(&item); // game/w4c_c2.rs
+        }
+        if self.w4copy2.on {
+            self.w4copy2_spell_cast(&item); // game/w4c_copy2.rs
+        }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
             self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
@@ -21342,6 +21431,9 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
         }
+        if self.w4copy2.on {
+            v.retain(|a| self.w4copy2_step_ok(a)); // Mirror Match (game/w4c_copy2.rs)
+        }
         v
     }
 
@@ -21488,6 +21580,9 @@ impl Game {
                 self.grpc.finale_copies = !self.pending_copies.is_empty();
                 return self.put_pending_copies(c.then);
             }
+            if self.w4c2.on && self.w4c2_more_copies() {
+                return self.put_pending_copies(c.then); // the next one's targets (game/w4c_c2.rs)
+            }
             self.give_priority(c.then);
         }
     }
@@ -21516,6 +21611,9 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
+        if let crate::effect::W4cC2Only::Stack(s) = f.w4c_c2 {
+            return self.w4c2_still_legal(s, item); // game/w4c_c2.rs
+        }
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
@@ -21630,6 +21728,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        if self.w4c2.on && self.w4c2_targeting(item) {
+            return; // it targets an ability, not the permanent it's from (game/w4c_c2.rs)
+        }
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
@@ -22022,11 +22123,15 @@ impl Game {
             if self.w4p1.on {
                 self.w4cp1_effect_begins(&item, e); // game/w4c_p1.rs
             }
+            if self.w4copy2.on {
+                self.w4copy2_next_effect(e); // Spirit of Resilience (game/w4c_copy2.rs)
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
+        let r = if self.w4c2.on { self.w4c2_resolved(r) } else { r }; // game/w4c_c2.rs
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
@@ -22321,6 +22426,13 @@ impl Game {
             // CR 707.10: "This spell can't be copied." (See Double)
             if copy.kind == StackKind::SpellCopy && self.def_of(copy.source).zones.cant_be_copied {
                 continue;
+            }
+            if self.w4c2.on {
+                match self.w4c2_place(&copy) {
+                    w4c_c2::Placed::Asked => return, // game/w4c_c2.rs
+                    w4c_c2::Placed::Done => continue,
+                    w4c_c2::Placed::AsUsual => {}
+                }
             }
             let d = self.def_of(copy.source);
             // An ability's copy (Lithoform Engine) chooses new targets too, unless a slot is the
@@ -24574,6 +24686,8 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            Decision::W4cC2Ask(why) => self.w4c2_answers(p, why), // game/w4c_c2.rs
+            Decision::W4cCopy2Ask(why) => self.w4copy2_answers(p, why), // game/w4c_copy2.rs
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
@@ -24745,6 +24859,9 @@ impl Game {
                 self.obj_mut(copy).copy_token = true;
                 self.obj_mut(copy).cast_free = true;
                 self.cast_return = next.map(|d| (p, d));
+                if self.w4copy2.on {
+                    return self.cast(p, copy, CastMode::default()); // it may have conspire
+                }
                 return self.cast_now(p, copy, CastMode::default());
             }
             return match next {
@@ -24756,6 +24873,15 @@ impl Game {
             // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
             self.cast_return = Some((p, d));
             return self.cast_now(p, c, CastMode::default());
+        }
+        if let Decision::W4cC2Ask(why) = d {
+            return self.w4c2_decided(p, why, a); // game/w4c_c2.rs
+        }
+        if let Decision::W4cCopy2Ask(why) = d {
+            return self.w4copy2_decided(p, *why, a); // game/w4c_copy2.rs
+        }
+        if let (true, Decision::EnterAsCopy { card }, Action::Pick(of)) = (self.w4c2.on, &d, a) {
+            self.w4c2_note_counters(*card, of); // game/w4c_c2.rs
         }
         if let Decision::EnterAsCopy { card } = d {
             if self.w3cc_enter_of(card).is_some() {
@@ -35743,6 +35869,8 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW4cC2(e) => self.w4c2_effect(item, legal, e),
+            Effect::LaneW4cCopy2(e) => self.w4copy2_effect(item, legal, e), // game/w4c_copy2.rs
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -39669,6 +39797,7 @@ impl Game {
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)
             }
+            Some(Condition::W4cC2SourceWasTapped) => self.w4c2_was_tapped(source), // game/w4c_c2.rs
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
@@ -40427,6 +40556,9 @@ impl Game {
         }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
+        }
+        if self.w4c2.on && self.w4c2_before_priority(p) {
+            return; // which of a source's abilities is the target (game/w4c_c2.rs)
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
@@ -41685,6 +41817,9 @@ impl Game {
                 Target::Player(_) => true,
                 Target::Object(w) => self.types_of(w).planeswalker,
             };
+            if self.w4copy2.on {
+                self.w4copy2_hit(source, dealt_from); // Jaya's Phoenix (game/w4c_copy2.rs)
+            }
             if amount > 0 && at_player_or_walker {
                 let (by, turn) = (self.obj(source).controller, self.turn);
                 for (w, src, n, who, t) in self.delayed_this_turn.clone() {
@@ -43096,12 +43231,16 @@ impl Game {
             {
                 continue;
             }
+            if self.w4c2.on && self.w4c2_no_legend_rule(a) {
+                continue; // game/w4c_c2.rs
+            }
             let name = self.name_of(a);
             let newer = self.battlefield[i + 1..].iter().any(|&b| {
                 self.obj(b).controller == self.obj(a).controller
                     && self.name_of(b) == name
                     && self.types_of(b).legendary
                     && !self.lppb_not_legendary(b)
+                    && !(self.w4c2.on && self.w4c2_no_legend_rule(b)) // game/w4c_c2.rs
             });
             if newer {
                 out.push(a);

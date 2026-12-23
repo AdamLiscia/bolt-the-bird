@@ -130,6 +130,8 @@ pub struct Filter {
     pub w3cc_one_target: bool,
     /// Core lane C: a target only like this.
     pub w3cc: W3cOnly,
+    /// Core lane C2: an ability or spell on the stack like this, or a restriction.
+    pub w4c_c2: W4cC2Only,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
     /// during your main phase").
     pub only_in_your_main_phase: bool,
@@ -439,6 +441,7 @@ impl Filter {
         single_target: false,
         w3cc_one_target: false,
         w3cc: W3cOnly::Any,
+        w4c_c2: W4cC2Only::Any,
         only_in_your_main_phase: false,
         attacking: false,
         spell_instant_or_sorcery: false,
@@ -4181,6 +4184,8 @@ pub enum Effect {
     LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
     /// Push 3, core lane C: copy effects (game/w3c_c.rs).
     LaneW3cC(W3cCEffect),
+    /// Push 4, core lane C2: copying abilities, "whenever you copy a spell" (game/w4c_c2.rs).
+    LaneW4cC2(W4cC2Effect),
     /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
     LaneW3cG(crate::game::w3c_g::W3cGEffect),
     /// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
@@ -4193,6 +4198,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane phases' effects: game/w4c_phases.rs.
     LaneW4cPhases(crate::game::w4c_phases::W4cPhasesEffect),
+    /// Push 4, core lane copy2: storm-like copies and copies of cards elsewhere (game/w4c_copy2.rs).
+    LaneW4cCopy2(W4cCopy2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5162,6 +5169,9 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// Push 4, core lane C2: at least this many Equipment are attached to what the source is
+    /// attached to (Brass Knuckles).
+    W4cC2AttachedHasEquipment(u8),
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -5569,6 +5579,9 @@ pub enum Condition {
     W3cKDefendingPlayerControlsMoreLands,
     /// Push 3, core lane C (game/w3c_c.rs).
     W3cC(W3cIf),
+    /// Push 4, core lane C2: "if [this] is tapped", or was as it last left the battlefield (CR 608.2h)
+    /// (Kalamax).
+    W4cC2SourceWasTapped,
     /// Push 3 core lane G (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGCond),
     /// Push 3 core, lane E: you've cast this many or more spells this turn.
@@ -6612,6 +6625,8 @@ pub enum When {
     W3cKPlayerSacrificesAPermanent,
     /// Push 3, core lane C: a permanent this copies enters or dies, in `extra` (game/w3c_c.rs).
     W3cC(W3cWhen),
+    /// Push 4, core lane C2 (game/w4c_c2.rs).
+    W4cC2(W4cC2When),
     /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGWhen),
     /// Push 3 core, lane E's triggers (game/w3c_e.rs).
@@ -6654,6 +6669,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4, core lane copy2 (game/w4c_copy2.rs).
+    W4cCopy2(W4cCopy2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9587,6 +9604,146 @@ impl W3cCast {
     }
 }
 
+/// Core lane C2's effects ([`Effect::LaneW4cC2`]), resolved in game/w4c_c2.rs. "That spell" and "that
+/// ability" are what the trigger remembers ([`When::W4cC2`]), even once it has left the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Effect {
+    /// Copy the ability in `slot` ([`W4cC2Only::Stack`]) this many times; you may choose new targets
+    /// for each copy (CR 707.10). An ability with `W4cC2Times::X` can't be copied itself, and its X
+    /// can't be 0 (Gogo).
+    CopyAbility { slot: u8, n: W4cC2Times },
+    /// "Copy that ability. You may choose new targets for the copy."
+    CopyThatAbility,
+    /// "Copy that spell": you may choose new targets. A copy of a permanent spell `gains` this.
+    CopyThatSpell { gains: Option<W3cRider> },
+    /// Copy the spell or ability in `slot` for each other permanent or player it could target; each
+    /// copy targets a different one (Radiant Performer).
+    CopyForEachOther(u8),
+    /// The player in `slot` may copy that spell, and may choose new targets for their copy.
+    PlayerMayCopy(u8),
+    /// The rest of `PlayerMayCopy`, accepted.
+    PlayerCopies(u8),
+    /// Tempting offer: each opponent may copy the spell in `slot`; you copy it once, and once more
+    /// for each opponent who did (Tempt with Mayhem).
+    TemptCopy(u8),
+    /// The rest of `TemptCopy`: every opponent has answered.
+    TemptedCopy(u8),
+    /// "You may pay that much life again. If you do, ...": the life paid to activate that ability.
+    MayPayLifeAgain,
+    /// "You may pay [this much energy]. If you do, ..."
+    MayPayEnergy(u8),
+    /// The rest of `MayPayEnergy`, accepted.
+    PayEnergy(u8),
+    /// "You get that many {E}": the trigger's amount.
+    EnergyAmount,
+    /// "You may sacrifice an artifact. If you do, ..."
+    MaySacrificeArtifact,
+    /// The source gets +X/+0 until end of turn, X the creatures you control.
+    PumpSourcePerCreature,
+    /// The source gets +X/+0 until end of turn, X that spell's mana value.
+    PumpSourceByThatSpell,
+    /// The tokens this ability just created are goaded (by you) for the rest of the game.
+    GoadCreatedForever,
+    /// The source and the creature in `slot` attack this turn if able; with the source gone this
+    /// ability does nothing more ("if you do").
+    BothAttackIfAble(u8),
+    /// Put +1/+1 counters equal to the source's (last known) power on each creature you control
+    /// with this name.
+    CountersEqualPowerOnNamed(&'static str),
+    /// Exile the card in `slot`, "exiled with" the source.
+    ExileWithSource(u8),
+    /// Create a token that's a copy of a card exiled with the source, except `rider`; with several
+    /// you choose which.
+    CopyExiledWithSource(Option<W3cRider>),
+}
+
+/// How many times [`W4cC2Effect::CopyAbility`] copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Times {
+    N(u8),
+    X,
+}
+
+/// "Whenever you ...". The spell, the copy or the ability is what "that spell" or "that ability"
+/// means in the trigger's effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2When {
+    /// "Whenever you copy a spell" (with `instant`: an instant spell): once for each copy, as it's
+    /// put onto the stack. A copy isn't cast (CR 707.10).
+    YouCopySpell { instant: bool },
+    /// "Whenever you cast your first instant spell each turn."
+    YouCastFirstInstant,
+    /// "Whenever you cast an instant or sorcery spell."
+    YouCastInstantOrSorcery,
+    /// "Whenever you cast a spell from anywhere other than your hand."
+    YouCastNotFromHand,
+    /// "Whenever you activate an ability of an artifact or creature that isn't a mana ability, if one
+    /// or more permanents were sacrificed to activate it."
+    YouActivateBySacrificing,
+    /// "Whenever you activate an ability that isn't a mana ability, if life was paid to activate it."
+    YouActivateByPayingLife,
+    /// "Whenever you cycle a card" (not a discard to any other ability).
+    YouCycle,
+}
+
+/// A target restriction ([`Filter::w4c_c2`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum W4cC2Only {
+    #[default]
+    Any,
+    /// A spell or ability on the stack, whether or not its source is still where it was. The target is
+    /// the source; its controller also chooses which of the source's entries, if several fit.
+    Stack(W4cC2Stack),
+    /// A permanent that entered this turn, under anyone's control.
+    EnteredThisTurn,
+}
+
+/// Which spells and abilities [`W4cC2Only::Stack`] means. Mana abilities are never on the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cC2Stack {
+    pub kind: W4cC2Kind,
+    /// "You control."
+    pub yours: bool,
+    pub source: W4cC2Source,
+    /// It targets only a single permanent or player.
+    pub one_target: bool,
+}
+
+impl W4cC2Stack {
+    /// "Activated or triggered ability you control".
+    pub const YOUR_ABILITY: W4cC2Stack = W4cC2Stack {
+        kind: W4cC2Kind::Ability,
+        yours: true,
+        source: W4cC2Source::Any,
+        one_target: false,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Kind {
+    Ability,
+    TriggeredAbility,
+    SpellOrAbility,
+    InstantOrSorcerySpell,
+}
+
+/// "From an artifact source" and the like: as the source is, or as it last was (CR 113.7a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Source {
+    Any,
+    Artifact,
+    Creature,
+    /// "Another legendary source that's not a commander."
+    OtherLegendaryNotCommander,
+}
+
+/// "The legend rule doesn't apply to [these] you control" ([`crate::card::W4cC2Ext::no_legend_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Legends {
+    Tokens,
+    Subtype(&'static str),
+}
+
 /// Core lane H: which kinds of counters (CR 122.1) something means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W3cHKinds {
@@ -9804,4 +9961,55 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// Core lane copy2's effects ([`Effect::LaneW4cCopy2`]), resolved in game/w4c_copy2.rs. "That spell" is
+/// what the trigger remembers, even once it has left the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy2Effect {
+    /// "The next instant or sorcery spell you cast this turn has storm." (Crackling Spellslinger)
+    NextSpellHasStorm,
+    /// Gravestorm (CR 702.69a), for `When::YouCastThis`: copy the source spell for each permanent put
+    /// into a graveyard from the battlefield this turn; you may choose new targets.
+    CopyGravestorm,
+    /// Copy that spell as many times as the trigger's X says; you may choose new targets. The engine's
+    /// own storm and replicate triggers use it.
+    CopyThatSpellX,
+    /// "Copy the next loyalty ability you activate this turn when you activate it. You may choose new
+    /// targets for the copy." (Jaya's Phoenix)
+    CopyNextLoyalty,
+    /// Return the source from your graveyard to the battlefield, if it's still the same object there.
+    ReturnThisFromGraveyard,
+    /// The player in this slot reveals cards from the top of their library until a creature card; the
+    /// source becomes a copy of it until end of turn; the revealed cards go to the bottom of that
+    /// library in a random order (Nascent Metamorph).
+    RevealAndBecome(u8),
+    /// "You may have this creature become a copy of an artifact or creature card from among those cards
+    /// until end of turn", with [`W4cCopy2When::CardsLeftYourGraveyard`] (Spirit of Resilience).
+    MayBecomeLeftCard,
+    /// "Choose a nonbasic land type. Each land you control of that type becomes a copy of [the creature
+    /// in this slot] until end of turn and gains haste until end of turn." (March from Velis Vel)
+    LandsBecome(u8),
+    /// "You may exile a creature you control and put a takeover counter on it." (The Master)
+    MayExileWithTakeover,
+    /// "For each creature attacking you or a planeswalker you control, create a token that's a copy of
+    /// that creature and that's blocking that creature. Exile those tokens at end of combat." (Mirror
+    /// Match)
+    BlockWithCopies,
+    /// "Copy that spell. The copy targets that token", the token this ability just created (Frontline
+    /// Heroism). No copy if the token isn't a legal target for each target of the spell (CR 707.10e).
+    CopyThatSpellOntoCreated,
+}
+
+/// Core lane copy2's triggers ([`When::W4cCopy2`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy2When {
+    /// "Whenever this creature deals combat damage to a player or planeswalker."
+    HitsPlayerOrPlaneswalker,
+    /// "Whenever you cast a planeswalker spell", from your graveyard.
+    CastPlaneswalkerFromGraveyard,
+    /// "Whenever one or more cards leave your graveyard": it remembers which ones.
+    CardsLeftYourGraveyard,
+    /// "Whenever you cast a spell that targets only a single creature you control."
+    CastTargetingOneOfYours,
 }
