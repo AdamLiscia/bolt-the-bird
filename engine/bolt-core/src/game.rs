@@ -18629,10 +18629,7 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_played(p, c); // game/w3c_e.rs
                 }
-                if self.lpd_land_played_under_you(p, c)
-                    || self.oa_land_played_under_you(p, c)
-                    || self.w4zc2_land_under_you(p, c)
-                {
+                if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
                     // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
                     // other exiled cards `p` may play: the player who plays a land controls it
                     // (CR 110.2a, 305.1).

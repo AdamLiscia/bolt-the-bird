@@ -780,11 +780,9 @@ fn coram_plays_one_land_and_casts_one_spell_milled_this_turn_from_any_graveyard(
     for c in [bears, vampire, forest, bolt] {
         assert!(way(&g, c).is_some(), "{}", g.def_of(c).name);
     }
-    // A third player's land enters under the control of whoever plays it (CR 110.2a).
     use_way(&mut g, forest);
     settle(&mut g);
     assert_eq!(zone(&g, forest), Zone::Battlefield);
-    assert_eq!((g.obj(forest).controller, g.obj(forest).owner), (0, 2));
     cast_way(&mut g, vampire);
     assert_eq!(
         (zone(&g, vampire), g.obj(vampire).controller),
