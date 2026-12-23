@@ -1,0 +1,33 @@
+# Push 4 core, lane bugs8 (core-w4-bugs8): returning Auras (CR 303.4f-g). Names only.
+Resurgent Belief	bugs8: its Auras return too, attached to what the player chooses
+Sun Titan	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Sun-Blessed Healer	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Sevinne's Reclamation	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Silent Sentinel	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Squirming Emergence	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Restoration Seminar	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Guardian Scalelord	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Angel of Indemnity	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Go-Shintai of Life's Origin	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Tergrid, God of Fright // Tergrid's Lantern	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Moment of Reckoning	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Season of the Burrow	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Perennation	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Brought Back	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Eerie Ultimatum	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Desecrate Reality	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Rise of the Witch-king	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Emeria Shepherd	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Primevals' Glorious Rebirth	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Gerrard's Hourglass Pendant	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Journey to the Lost City	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Primal Surge	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Aminatou, the Fateshifter	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Displacer Kitten	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+The Mind Stone	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Flicker of Fate	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Scrollshift	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Oblivion Ring	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Admonition Angel	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
+Open the Vaults	bugs8: Auras that enchant a player or a creature card in a graveyard return too
+Cleansing Meditation	bugs8: Auras that enchant a player or a creature card in a graveyard return too

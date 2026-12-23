@@ -79,7 +79,9 @@ impl Game {
                         others.push(x);
                     }
                 }
-                self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), false);
+                others.extend(auras);
+                let all: Vec<(ObjId, PlayerId)> = others.into_iter().map(|c| (c, p)).collect();
+                self.w4c_bugs8_return_all(&all, Default::default(), &[]); // game/w4c_bugs8.rs
             }
             LpHEffect::EcologicalAppreciation => {
                 let d = Decision::LpHAppreciationSearch {
@@ -142,6 +144,14 @@ impl Game {
                     .into_iter()
                     .partition(|&(s, z, ..)| s == src && z + 1 == now);
                 self.lph.oring = keep;
+                let all: Vec<(ObjId, PlayerId)> = back
+                    .iter()
+                    .filter(|b| self.obj(b.2).zone == Zone::Exile && self.obj(b.2).zcc == b.3)
+                    .map(|b| (b.2, self.obj(b.2).owner))
+                    .collect();
+                if self.w4c_bugs8_returns(&all, Default::default(), &[]) {
+                    return; // with Auras among them (game/w4c_bugs8.rs)
+                }
                 for (_, _, c, czcc) in back {
                     if self.obj(c).zone == Zone::Exile && self.obj(c).zcc == czcc {
                         let owner = self.obj(c).owner;
