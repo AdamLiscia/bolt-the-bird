@@ -687,6 +687,270 @@ fn korvold_sees_what_is_sacrificed_with_it_for_plumb_the_forbidden() {
     }
 }
 
+/// Everything resolves: every Mayhem Devil's damage goes to its own controller, permanents named `name`
+/// are picked first, else the first legal answer.
+fn own_faces(g: &mut Game, name: &str) {
+    run(g, |g| {
+        let l = g.legal_actions();
+        let own = Action::Target(Target::Player(g.chooser().expect("a chooser")));
+        if l.contains(&own) {
+            return own;
+        }
+        let named = |a: &&Action| matches!(a, Action::Pick(c) if g.def_of(*c).name == name);
+        l.iter().find(named).copied().unwrap_or(l[0])
+    });
+}
+
+/// What each player lost since `before`.
+fn lost(g: &Game, before: &[i32]) -> Vec<i32> {
+    before.iter().zip(life(g)).map(|(b, now)| b - now).collect()
+}
+
+/// Four seats; each of `seats` has the permanents `names`.
+fn four_with(seats: std::ops::Range<usize>, names: &[&str]) -> Game {
+    let mut g = multi(4);
+    for q in seats {
+        for name in names {
+            supported(name);
+            put(&mut g, q, name);
+        }
+    }
+    g
+}
+
+/// Seat 0 casts `name`, and everything resolves as `own_faces` says, Mayhem Devils being picked first.
+/// What each player lost.
+fn cast_and_count(mut g: Game, name: &str) -> Vec<i32> {
+    supported(name);
+    let before = life(&g);
+    let c = hand(&mut g, 0, name);
+    act(&mut g, Action::Cast(c));
+    own_faces(&mut g, "Mayhem Devil");
+    lost(&g, &before)
+}
+
+#[test]
+fn four_players_sacrifice_at_once_and_each_devil_counts_them_all() {
+    // Mayhem Devil: "Whenever a player sacrifices a permanent, this creature deals 1 damage to any
+    // target." Fleshbag Marauder: "each player sacrifices a creature of their choice". Four at once (CR
+    // 101.4), so each of the four Devils sacrificed sees all four (CR 603.10a).
+    let g = four_with(0..4, &["Mayhem Devil", "Grizzly Bears"]);
+    assert_eq!(cast_and_count(g, "Fleshbag Marauder"), [4, 4, 4, 4]);
+
+    // Two Devils go, at seats 1 and 2; seat 3's Skittering Precursor counts its own player's only; seat 0
+    // sacrifices the Marauder.
+    let mut g = four_with(1..3, &["Mayhem Devil"]);
+    put(&mut g, 3, "Skittering Precursor");
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Fleshbag Marauder");
+    act(&mut g, Action::Cast(c));
+    own_faces(&mut g, "Mayhem Devil");
+    assert_eq!(lost(&g, &before), [0, 4, 4, 0]);
+    let spawn: Vec<usize> = (0..4).map(|q| tokens(&g, q, "Eldrazi Spawn").len()).collect();
+    assert_eq!(spawn, [0, 0, 0, 1]);
+}
+
+#[test]
+fn plaguecrafters_sacrifices_are_one_event() {
+    // "Each player sacrifices a creature or planeswalker of their choice." With a choice, and without.
+    let g = four_with(0..4, &["Mayhem Devil", "Grizzly Bears"]);
+    assert_eq!(cast_and_count(g, "Plaguecrafter"), [4, 4, 4, 4]);
+    let g = four_with(1..4, &["Mayhem Devil"]);
+    assert_eq!(cast_and_count(g, "Plaguecrafter"), [0, 4, 4, 4]);
+}
+
+#[test]
+fn crackling_dooms_sacrifices_are_one_event() {
+    // 2 damage to each opponent, and each sacrifices a creature with the greatest power among theirs.
+    let g = four_with(1..4, &["Mayhem Devil", "Grizzly Bears"]);
+    assert_eq!(cast_and_count(g, "Crackling Doom"), [0, 5, 5, 5]);
+    // Two with the greatest power: one is chosen, and the Devil that stays sees the three too.
+    let g = four_with(1..4, &["Mayhem Devil", "Mayhem Devil"]);
+    assert_eq!(cast_and_count(g, "Crackling Doom"), [0, 8, 8, 8]);
+}
+
+#[test]
+fn lilianas_ultimate_is_one_event() {
+    // "Each opponent chooses a permanent they control of each permanent type and sacrifices the rest":
+    // each keeps the Bears.
+    supported("Liliana, Dreadhorde General");
+    let mut g = game_with(4, 0);
+    g.multi_combat = true;
+    for q in 1..4 {
+        put(&mut g, q, "Mayhem Devil");
+        put(&mut g, q, "Grizzly Bears");
+    }
+    let lili = put(&mut g, 0, "Liliana, Dreadhorde General");
+    g.objects[lili.0 as usize].loyalty = 10;
+    let before = life(&g);
+    act(&mut g, Action::Loyalty(lili, 2));
+    own_faces(&mut g, "Grizzly Bears");
+    assert_eq!(lost(&g, &before), [0, 3, 3, 3]);
+}
+
+/// Seat 0 casts `name`; seat `at`'s Mayhem Devil goes, every other seat sacrifices what it's offered
+/// first, each having `bears` Bears too. Each Devil trigger hits seat 1. Returns the damage.
+fn each_player_sacrifices(n: usize, name: &str, at: usize, bears: usize) -> i32 {
+    supported("Mayhem Devil");
+    supported(name);
+    let mut g = multi(n);
+    let devil = put(&mut g, at, "Mayhem Devil");
+    for q in 0..n {
+        for _ in 0..bears {
+            put(&mut g, q, "Grizzly Bears");
+        }
+    }
+    let before = life(&g)[1];
+    let c = hand(&mut g, 0, name);
+    cast_with(&mut g, c, |g| {
+        let l = g.legal_actions();
+        [Action::Pick(devil), Action::Target(Target::Player(1))]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert!(!alive(&g, devil), "{name}, {n} seats, seat {at}");
+    before - life(&g)[1]
+}
+
+#[test]
+fn each_player_sacrifices_at_the_same_time() {
+    // CR 101.4: the choices are made in turn order, then the sacrifices happen at the same time.
+    for n in [2, 4] {
+        for at in [0, 1, n - 1] {
+            for (name, each) in [
+                ("Fleshbag Marauder", 1),
+                ("Merciless Executioner", 1),
+                ("Barter in Blood", 2),
+                ("Tergrid's Shadow", 2),
+                ("Taste of Death", 3),
+            ] {
+                let hit = each_player_sacrifices(n, name, at, each + 1);
+                assert_eq!(
+                    hit,
+                    (n * each) as i32,
+                    "{name}, {n} seats, the Devil at seat {at}"
+                );
+            }
+            // One Bears each and the Devil: nothing to choose.
+            let hit = each_player_sacrifices(n, "Barter in Blood", at, 1);
+            assert_eq!(hit, n as i32 + 1, "{n} seats, the Devil at seat {at}");
+        }
+    }
+}
+
+#[test]
+fn a_permanent_already_picked_isnt_offered_again() {
+    // The first creature picked is still there as the second is chosen, and can't be chosen twice.
+    supported("Barter in Blood");
+    let mut g = game2();
+    let mine: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let c = hand(&mut g, 0, "Barter in Blood");
+    let mut asked = 0;
+    cast_with(&mut g, c, |g| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::SacrificeCreatures { .. })) {
+            asked += 1;
+            assert_eq!(l.len(), 4 - asked);
+            assert!(
+                mine.iter().all(|&x| alive(g, x)),
+                "nothing leaves before the choices are made"
+            );
+        }
+        l[0]
+    });
+    assert_eq!(asked, 2);
+    assert_eq!(mine.iter().filter(|&&x| alive(&g, x)).count(), 1);
+}
+
+/// Picks `left` in order when it can; else the target `t` when offered, `No` when offered, or the first
+/// legal action.
+fn in_order(mut left: Vec<ObjId>, t: Target) -> impl FnMut(&Game) -> Action {
+    move |g| {
+        let l = g.legal_actions();
+        if left.first().is_some_and(|&c| l.contains(&Action::Pick(c))) {
+            return Action::Pick(left.remove(0));
+        }
+        [Action::Target(t), Action::No]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+#[test]
+fn dread_returns_three_creatures_are_one_cost() {
+    // "Flashback - Sacrifice three creatures."
+    supported("Dread Return");
+    for at in 0..3 {
+        let mut g = game2();
+        let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let mut order = vec![put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+        order.insert(at, korvold);
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        let dread = graveyard(&mut g, 0, "Dread Return");
+        let before = g.players[0].hand.len();
+        act(&mut g, Action::CastFlashback(dread));
+        run(&mut g, in_order(order.clone(), Target::Object(angel)));
+        assert!(order.iter().all(|&c| !alive(&g, c)) && alive(&g, angel));
+        assert_eq!(g.players[0].hand.len(), before + 3, "Korvold picked at {at}");
+    }
+}
+
+#[test]
+fn what_bontu_takes_is_one_event() {
+    // "When God-Eternal Bontu enters, sacrifice any number of other permanents, then draw that many cards."
+    supported("God-Eternal Bontu");
+    for at in 0..3 {
+        let mut g = game2();
+        let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let mut order = vec![put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Mind Stone")];
+        order.insert(at, korvold);
+        let before = g.players[0].hand.len();
+        let bontu = hand(&mut g, 0, "God-Eternal Bontu");
+        cast_with(&mut g, bontu, in_order(order, Target::Player(1)));
+        assert!(!alive(&g, korvold));
+        // Three for Bontu, three for Korvold.
+        assert_eq!(g.players[0].hand.len(), before + 6, "Korvold picked at {at}");
+    }
+}
+
+#[test]
+#[ignore = "needs core-w4-bugs18: creatures that die together see each other die"]
+fn blood_artist_sees_what_is_sacrificed_with_it_die() {
+    // "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."
+    supported("Blood Artist");
+    supported("Taste of Death");
+    // Taste of Death: "Each player sacrifices three creatures of their choice."
+    for choice in [false, true] {
+        for artist_first in [true, false] {
+            let mut g = game2();
+            let mut order = Vec::new();
+            if artist_first {
+                order.push(put(&mut g, 0, "Blood Artist"));
+            }
+            order.push(put(&mut g, 0, "Grizzly Bears"));
+            order.push(put(&mut g, 0, "Grizzly Bears"));
+            if !artist_first {
+                order.push(put(&mut g, 0, "Blood Artist"));
+            }
+            if choice {
+                put(&mut g, 0, "Grizzly Bears"); // stays
+            }
+            let before = life(&g);
+            let c = hand(&mut g, 0, "Taste of Death");
+            cast_with(&mut g, c, in_order(order.clone(), Target::Player(1)));
+            assert!(order.iter().all(|&c| !alive(&g, c)));
+            let now = life(&g);
+            assert_eq!(
+                (now[0] - before[0], before[1] - now[1]),
+                (3, 3),
+                "a choice: {choice}, the Artist first: {artist_first}"
+            );
+        }
+    }
+}
+
 #[test]
 fn savra_sees_herself_sacrificed() {
     // Black and green: "Whenever you sacrifice a black creature, you may pay 2 life. If you do, each
