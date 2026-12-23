@@ -405,7 +405,9 @@ impl Game {
                         self.move_to(x, Zone::Exile);
                     }
                 }
-                self.grpc.convoked.retain(|e| e.0 != src);
+                if item.kind != StackKind::SpellCopy {
+                    self.grpc.convoked.retain(|e| e.0 != src); // a copy leaves it for the original
+                }
             }
             GrowPcEffect::Winnowing => {
                 let active = self.active;

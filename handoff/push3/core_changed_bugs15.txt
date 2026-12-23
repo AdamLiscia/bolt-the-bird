@@ -81,3 +81,5 @@ Ignite the Future	bugs15 12: a copy is not cast, so not from where the original 
 Plunder the Trollshaws	bugs15 12: a copy is not cast, so not from where the original was cast from either
 Increasing Devotion	bugs15 12: a copy is not cast, so not from where the original was cast from either
 Increasing Vengeance	bugs15 12: a copy is not cast, so not from where the original was cast from either
+# 13: a resolving copy no longer erases which creatures convoked the original (GrowPcEffect::ExileAllButConvokersKin)
+Everything Comes to Dust	bugs15 13: a resolving copy no longer erases which creatures convoked the original
