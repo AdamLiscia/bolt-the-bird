@@ -468,10 +468,10 @@ impl Game {
         last: bool,
         bounce: bool,
     ) {
-        if !last {
-            // The next player in turn order; the last is the one before the caster.
-            let next = self.next_seat(p);
-            let last = self.next_seat(next) == caster;
+        // The next player in turn order; the last is the one before the caster.
+        let next = self.w4c_bugs11_after(caster, p).filter(|_| !last);
+        if let Some(next) = next {
+            let last = self.w4c_bugs11_next(caster, next).is_none();
             self.keep_one_choose(next, caster, kept, last, bounce);
             return;
         }

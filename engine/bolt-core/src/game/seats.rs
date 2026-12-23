@@ -532,15 +532,16 @@ impl Game {
     /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
     /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
     /// doesn't loses 2 life and `controller` draws.
-    pub(crate) fn braids_next(&mut self, controller: PlayerId, mut q: PlayerId, types: Types) {
-        while q != controller {
+    pub(crate) fn braids_next(&mut self, controller: PlayerId, next: Option<PlayerId>, types: Types) {
+        let mut next = next;
+        while let Some(q) = next {
             if !self.braids_options(q, Some(types)).is_empty() {
                 self.ask(q, Decision::BraidsOpponent { controller, types });
                 return;
             }
             self.lose_life(q, 2);
             self.draw(controller);
-            q = self.next_seat(q);
+            next = self.w4c_bugs11_after(controller, q);
         }
     }
 }
@@ -646,8 +647,7 @@ impl Game {
     /// The next player in APNAP order after `q` (CR 101.4), or `None` once it's back to the active
     /// player: "each player, starting with the active player" chains.
     pub(crate) fn apnap_after(&self, q: PlayerId) -> Option<PlayerId> {
-        let n = self.next_seat(q);
-        (n != self.active).then_some(n)
+        self.w4c_bugs11_after(self.active, q)
     }
 }
 
@@ -800,8 +800,7 @@ impl Game {
         if self.n_players() == 2 {
             return None;
         }
-        let n = self.next_seat(q);
-        (n != self.chain_start && n != q).then_some(n)
+        self.w4c_bugs11_after(self.chain_start, q)
     }
 }
 

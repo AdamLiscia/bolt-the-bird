@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs11: rules that were right for two players only: game/w4c_bugs11.rs.
+pub mod w4c_bugs11;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3648,6 +3650,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     pub w4c_oneoff2: w4c_oneoff2::W4cOneoff2State,
+    /// Push 4, lane bugs11: game/w4c_bugs11.rs.
+    pub w4c_bugs11: w4c_bugs11::W4cBugs11State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,12 +4166,16 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_oneoff2: w4c_oneoff2::W4cOneoff2State::default(),
+            w4c_bugs11: w4c_bugs11::W4cBugs11State::default(),
         }
     }
 
     /// The number of `p`'s next turn: extra turns are taken last-created first (CR 500.7), then
     /// turns alternate.
     fn next_turn_of(&self, p: PlayerId) -> u32 {
+        if self.has_left(p) {
+            return self.w4c_bugs11_next_turn_of_left(p); // the loop below would never end
+        }
         let (mut t, mut active, mut queue, mut normal) =
             (self.turn, self.active, self.extra_turns.clone(), self.normal_next);
         loop {
@@ -13422,9 +13430,11 @@ impl Game {
                 .filter(|&c| self.power(c) >= *n)
                 .count()
                 .min(255) as u8,
-            Some(Reduction::PerCreatureOnBattlefield) => {
-                (self.creatures(0).count() + self.creatures(1).count()).min(255) as u8
-            }
+            Some(Reduction::PerCreatureOnBattlefield) => self
+                .seats()
+                .map(|q| self.creatures(q).count())
+                .sum::<usize>()
+                .min(255) as u8,
             Some(Reduction::GreatestPowerAmongYourCreatures) => self
                 .creatures(p)
                 .map(|c| self.power(c))
@@ -19717,8 +19727,7 @@ impl Game {
 
     fn after_keep(&mut self, p: PlayerId) {
         // CR 103.5: each player in turn order from the starting player keeps or mulligans.
-        let next = self.next_seat(p);
-        if next != self.first {
+        if let Some(next) = self.w4c_bugs11_next(self.first, p) {
             self.pending = Pending::Mulligan(next);
         } else {
             // CR 103.6a: leylines may begin the game on the battlefield (always taken; QUESTIONS).
@@ -22657,6 +22666,7 @@ impl Game {
         if self.has_left(p) {
             return; // CR 800.4a: a player who left makes no choices; the effect goes on without
         }
+        self.w4c_bugs11_chain_pauses();
         if self.lpjn_stashes(p, &d) {
             return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
         }
@@ -25557,11 +25567,7 @@ impl Game {
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
-                let until = if self.active == p {
-                    self.turn + 2
-                } else {
-                    self.turn + 1
-                };
+                let until = self.w4c_bugs11_your_next_turn(p);
                 self.obj_mut(c).playable = Some((p, until));
             }
             (Decision::NameCardInLibrary { .. }, a) => {
@@ -25766,11 +25772,7 @@ impl Game {
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
-                            let until = if self.active == p {
-                                self.turn + 2
-                            } else {
-                                self.turn + 1
-                            };
+                            let until = self.w4c_bugs11_your_next_turn(p);
                             self.obj_mut(c).playable = Some((p, until));
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
@@ -27266,7 +27268,7 @@ impl Game {
             (Decision::BraidsSacrifice, Action::Pick(c)) => {
                 let types = self.types_of(c);
                 self.move_to(c, Zone::Graveyard);
-                self.braids_next(p, self.next_seat(p), types);
+                self.braids_next(p, self.w4c_bugs11_after(p, p), types);
             }
             (Decision::BraidsSacrifice, _) => {}
             (
@@ -27317,12 +27319,12 @@ impl Game {
             (Decision::TaintedPact { exiled }, _) => self.tainted_pact_next(p, exiled),
             (Decision::BraidsOpponent { controller, types }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
-                self.braids_next(controller, self.next_seat(p), types);
+                self.braids_next(controller, self.w4c_bugs11_after(controller, p), types);
             }
             (Decision::BraidsOpponent { controller, types }, _) => {
                 self.lose_life(p, 2);
                 self.draw(controller);
-                self.braids_next(controller, self.next_seat(p), types);
+                self.braids_next(controller, self.w4c_bugs11_after(controller, p), types);
             }
             (d @ (Decision::ChooseDungeon { .. } | Decision::ChooseRoom { .. }), a) => {
                 self.subsystem_decide(p, d, a)
@@ -28228,8 +28230,8 @@ impl Game {
             ty += 1;
         }
         // Each player in APNAP order, from the active player.
-        if self.next_seat(p) != self.active {
-            return self.next_keep_nonland_for(chooser, self.next_seat(p), 0, kept, true);
+        if let Some(q) = self.apnap_after(p) {
+            return self.next_keep_nonland_for(chooser, q, 0, kept, true);
         }
         let doomed: Vec<ObjId> = self
             .battlefield
@@ -28344,8 +28346,8 @@ impl Game {
             }
             ty += 1;
         }
-        if self.next_seat(p) != self.active {
-            self.next_keep_nonland(self.next_seat(p), 0, kept, true);
+        if let Some(q) = self.apnap_after(p) {
+            self.next_keep_nonland(q, 0, kept, true);
             return;
         }
         let doomed: Vec<ObjId> = self
@@ -28415,14 +28417,16 @@ impl Game {
         }
         // More players: each opponent in turn order chooses; every pick is sacrificed together
         // once all have chosen (CR 101.4; game/mp_ma.rs).
-        let next = self.next_seat(q);
-        if next != caster {
+        if let Some(next) = self.w4c_bugs11_after(caster, q) {
             self.mpma.brew_picks.extend(pick);
             self.brew_choose(caster, next, yours);
             return;
         }
         let earlier = std::mem::take(&mut self.mpma.brew_picks);
         for x in yours.into_iter().chain(earlier).chain(pick) {
+            if self.obj(x).zone == Zone::Left {
+                continue; // whoever chose it has left the game since
+            }
             self.move_to(x, Zone::Graveyard);
         }
         if let Some(y) = yours {
@@ -28515,8 +28519,8 @@ impl Game {
     }
 
     fn vow_after(&mut self, p: PlayerId, caster: PlayerId, kept: Vec<ObjId>, _last: bool) {
-        if self.next_seat(p) != caster {
-            self.vow_choose(self.next_seat(p), caster, kept, true);
+        if let Some(q) = self.w4c_bugs11_after(caster, p) {
+            self.vow_choose(q, caster, kept, true);
             return;
         }
         for &c in &kept {
@@ -28942,7 +28946,16 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        self.w4c_bugs11_chain_pauses();
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
+        let e = if self.n_players() > 2 {
+            self.w4c_bugs11_per_opponent(item, e) // the number of opponents (game/w4c_bugs11.rs)
+        } else {
+            e
+        };
+        if self.n_players() > 2 && self.w4c_bugs11_effect(item, e) {
+            return; // Zenith Chronicler (game/w4c_bugs11.rs)
+        }
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }
@@ -29226,7 +29239,7 @@ impl Game {
                 self.lands_enter_tapped_turn[item.controller] = self.turn;
             }
             Effect::EachPlayerMayPayAnyManaForTokens { def } => {
-                let first = self.active;
+                let first = self.w4c_bugs11_first();
                 self.ask_pay_any_amount(first, def, Vec::new());
             }
             Effect::AddSpellManaUntilEotPerAttackingPower => {
@@ -29433,11 +29446,7 @@ impl Game {
                         let p = item.controller;
                         self.move_to(c, Zone::Exile);
                         // Until the end of your next turn (CR 611.2c).
-                        let until = if self.active == p {
-                            self.turn + 2
-                        } else {
-                            self.turn + 1
-                        };
+                        let until = self.w4c_bugs11_your_next_turn(p);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -31685,7 +31694,7 @@ impl Game {
                 let attacking = self.combat.as_ref().map_or(0, |c| {
                     c.attackers
                         .iter()
-                        .filter(|&&a| self.obj(a).controller != p)
+                        .filter(|&&a| self.obj(a).controller != p && self.w4c_bugs11_attacks(a, p))
                         .count()
                 });
                 if attacking > 0 {
@@ -31884,7 +31893,7 @@ impl Game {
                 let n = self.combat.as_ref().map_or(0, |c| {
                     c.attackers
                         .iter()
-                        .filter(|&&a| self.obj(a).controller != p)
+                        .filter(|&&a| self.obj(a).controller != p && self.w4c_bugs11_attacks(a, p))
                         .count()
                 });
                 for _ in 0..n {
@@ -33992,9 +34001,8 @@ impl Game {
                 self.keep_one_choose(p, p, Vec::new(), false, true);
             }
             Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
-                // "Until the end of your next turn": two turns on, or the next one if it's yours.
-                let ahead = if self.active == item.controller { 2 } else { 1 };
-                self.creature_walker_spells_locked_until = self.turn + ahead;
+                // "Until the end of your next turn" (CR 611.2c).
+                self.creature_walker_spells_locked_until = self.w4c_bugs11_your_next_turn(item.controller);
             }
             Effect::DrawPerOpponentWithMoreCardsInHand => {
                 let p = item.controller;
@@ -36078,7 +36086,7 @@ impl Game {
                 let due = o.zone == Zone::Battlefield
                     && o.controller == item.controller
                     && o.since_turn < self.turn
-                    && o.since_turn + 2 >= self.turn;
+                    && self.w4c_bugs11_echo_due(src, item.controller);
                 if due {
                     self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
                 }
@@ -37559,8 +37567,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
-                        // Your next turn: the next one in alternating turns.
-                        let ends = self.turn + if self.active == item.controller { 2 } else { 1 };
+                        let ends = self.w4c_bugs11_your_next_turn(item.controller);
                         let turn = self.turn;
                         self.next_turn_pt.retain(|e| turn < e.4);
                         self.next_turn_pt.push((id, zcc, power, toughness, ends));
@@ -37568,7 +37575,7 @@ impl Game {
                 }
             }
             Effect::EachPlayerLosesUnless { life, sacrifice } => {
-                let a = self.active;
+                let a = self.w4c_bugs11_first();
                 let after = self.apnap_after(a);
                 self.lose_unless_ask(a, life, sacrifice, after);
             }
@@ -39739,6 +39746,9 @@ impl Game {
             Some(Condition::ControlNoCreatureWithDecayed) => !self
                 .creatures(controller)
                 .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
+            Some(Condition::OpponentDealtCombatDamageThisTurn) if self.n_players() > 2 => {
+                self.w4c_bugs11_opponents_hit(controller) > 0
+            }
             Some(Condition::OpponentDealtCombatDamageThisTurn) => {
                 let turn = self.turn;
                 self.combat_damaged_player
@@ -39746,7 +39756,8 @@ impl Game {
                     .any(|&(s, _, t)| t == turn && self.obj(s).controller == controller)
             }
             Some(Condition::PlayerLostLifeThisTurnAtLeast(n)) => {
-                self.life_lost_now(0) >= *n || self.life_lost_now(1) >= *n
+                // Every player, one who has since left the game too: they lost it this turn.
+                (0..self.n_players()).any(|q| self.life_lost_now(q) >= *n)
             }
             Some(Condition::ManaSpentToCastIncludes(need)) => {
                 self.obj(source).was_cast && self.spent_could_include(source, *need)
@@ -40657,6 +40668,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.w4c_bugs11.turn_before[active] = self.lpu.turn_began[active]; // echo (game/w4c_bugs11.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
@@ -41620,6 +41632,9 @@ impl Game {
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
                 hit_whom.push((source, dealt, q));
+                if self.n_players() > 2 {
+                    self.w4c_bugs11_hit(source, q); // who was hit this turn (game/w4c_bugs11.rs)
+                }
                 if !self.hit_players_step.contains(&q) {
                     self.hit_players_step.push(q);
                 }
