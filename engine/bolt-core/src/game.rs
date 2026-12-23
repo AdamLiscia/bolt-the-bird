@@ -9212,6 +9212,9 @@ impl Game {
         if self.w4g3.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w4g3_entered(id); // Ixidron (game/w4c_grants3.rs)
         }
+        if self.w4g3.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4g3_left(id, last_controller); // Guardian Archon (game/w4c_grants3.rs)
+        }
         if self.w4cfd.on {
             self.w4cfd_zone(id, from, to, last_controller); // game/w4c_facedown.rs
         }
@@ -11769,6 +11772,9 @@ impl Game {
         }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
+        }
+        if self.w4g3.on && self.w4g3_guarded(Chosen::Object(x, self.obj(x).zcc), item.controller) {
+            return false; // Guardian Archon: what that player controls (game/w4c_grants3.rs)
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
             return false; // "that player"'s, by the card (game/mp_pc.rs)
@@ -42540,7 +42546,7 @@ impl Game {
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
                 || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
                 || (self.grpd.on && self.grpd_player_protected(q, self.obj(source).controller))
-                || (self.w4g3.on && self.w4g3_player_protected(q, self.obj(source).controller))
+                || (self.w4g3.on && self.w4g3_player_protected(q, self.w4g3_source_controller(source)))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }

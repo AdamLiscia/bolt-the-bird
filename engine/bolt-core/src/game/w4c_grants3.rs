@@ -171,6 +171,9 @@ pub struct W4cGrants3State {
     guarded: Vec<(Chosen, PlayerId, u32)>,
     /// The creatures declared as attackers this combat.
     attacked: Vec<(ObjId, u32)>,
+    /// Who controlled each permanent that left the battlefield as it last existed there: (it, its
+    /// zone-change count just after, that player). The last time only.
+    left: Vec<(ObjId, u32, PlayerId)>,
 }
 
 /// The keywords a Cairn Wanderer takes from creature cards in graveyards (protection is
@@ -442,6 +445,47 @@ impl Game {
                 self.w4g3_turn_down(x, false);
             }
         }
+    }
+
+    /// `id` left the battlefield, where `last` controlled it.
+    pub(super) fn w4g3_left(&mut self, id: ObjId, last: PlayerId) {
+        let entry = (id, self.obj(id).zcc, last);
+        self.w4g3.left.retain(|e| e.0 != id);
+        self.w4g3.left.push(entry);
+    }
+
+    /// Who controls `source` for what is happening now. If the object meant has left the battlefield,
+    /// whoever controlled it last (CR 608.2h): the card is back with its owner.
+    pub(super) fn w4g3_source_controller(&self, source: ObjId) -> PlayerId {
+        let o = self.obj(source);
+        let Some(item) = self.resolving.as_ref().map(|r| &r.item) else {
+            return o.controller;
+        };
+        let last = self.w4g3.left.iter().find(|e| e.0 == source);
+        if item.source != source {
+            // Another card's effect has it do something ("that creature deals damage").
+            return match last {
+                Some(e) if !matches!(o.zone, Zone::Battlefield | Zone::Stack) => e.2,
+                _ => o.controller,
+            };
+        }
+        if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
+            return item.controller;
+        }
+        if o.zone == Zone::Battlefield && self.still_same_source(item) {
+            return o.controller;
+        }
+        match last {
+            // The ability was on the stack before its source left.
+            Some(e) if item.source_zcc.is_some_and(|z| z + 1 == e.1) => e.2,
+            // It triggered as its source left, its cost was the source, or it's from another zone.
+            _ => item.controller,
+        }
+    }
+
+    /// Whether `x` has protection from player `from` (CR 702.16k).
+    pub(super) fn w4g3_guarded(&self, x: Chosen, from: PlayerId) -> bool {
+        self.w4g3.guarded.iter().any(|g| *g == (x, from, self.turn))
     }
 
     /// Damage was dealt to the permanent `id`.
@@ -748,18 +792,15 @@ impl Game {
     /// Whether `id` has protection from `source` through this lane's cards, other than from a color
     /// (`Game::protected_from`).
     pub(super) fn w4g3_protected_from(&self, id: ObjId, source: ObjId) -> bool {
-        let (o, s) = (self.obj(id), self.obj(source));
+        let o = self.obj(id);
         if o.zone != Zone::Battlefield {
             return false;
         }
-        let me = Chosen::Object(id, o.zcc);
-        if self
-            .w4g3
-            .guarded
-            .iter()
-            .any(|g| *g == (me, s.controller, self.turn))
-        {
-            return true; // CR 702.16k: from each object that player controls
+        if !self.w4g3.guarded.is_empty() {
+            let from = self.w4g3_source_controller(source);
+            if self.w4g3_guarded(Chosen::Object(id, o.zcc), from) {
+                return true; // CR 702.16k: from each object that player controls
+            }
         }
         if self.w4g3.lord
             && self.is_ring_bearer(source)
@@ -793,10 +834,7 @@ impl Game {
 
     /// Whether player `q` has protection from player `from` (CR 702.16k).
     pub(super) fn w4g3_player_protected(&self, q: PlayerId, from: PlayerId) -> bool {
-        self.w4g3
-            .guarded
-            .iter()
-            .any(|g| *g == (Chosen::Player(q), from, self.turn))
+        self.w4g3_guarded(Chosen::Player(q), from)
     }
 
     /// State-based actions: an Aura attached to a player with protection from its controller goes to

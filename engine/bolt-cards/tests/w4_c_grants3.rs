@@ -1276,6 +1276,45 @@ fn guardian_archon_names_an_opponent_secretly() {
     }
 }
 
+/// Seat 0 casts Guardian Archon, chooses `q`, and gives itself and `guarded` protection from `q`.
+fn guard_from(g: &mut Game, q: usize, guarded: ObjId) {
+    let archon = hand(g, 0, "Guardian Archon");
+    cast_with(g, archon, |_| Action::ChoosePlayer(q));
+    act(g, Action::Activate(archon, 0));
+    act(g, Action::Target(obj(guarded)));
+    settle(g);
+}
+
+/// CR 702.16k: "All damage that would be dealt to such a permanent or player by sources controlled by
+/// the specified player or owned by that player but not controlled by another player is prevented." A
+/// source that has left the battlefield is judged as it last existed there (CR 608.2h).
+#[test]
+fn guardian_archon_asks_who_controlled_a_source_that_left() {
+    for n in [2, 4] {
+        let q = far(n);
+        let w = if n == 2 { 0 } else { 3 }; // neither q nor, with four players, you
+        let mut g = multi(n);
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        // "When this creature dies, it deals 1 damage to each creature and each player."
+        let theirs = put(&mut g, w, "Plague Spitter");
+        let owned = put(&mut g, q, "Plague Spitter");
+        g.objects[theirs.0 as usize].controller = q;
+        g.objects[owned.0 as usize].controller = w;
+        guard_from(&mut g, q, elves);
+        // q controlled it as it died, and w owns it.
+        let mut h = g.clone();
+        cast_at(&mut h, 0, "Murder", &[theirs]);
+        assert_eq!(zone(&h, theirs), Zone::Graveyard);
+        assert_eq!((life(&h)[0], life(&h)[1]), (40, 39));
+        assert_eq!(zone(&h, elves), Zone::Battlefield);
+        // q owns it, and w controlled it.
+        cast_at(&mut g, 0, "Murder", &[owned]);
+        assert_eq!(zone(&g, owned), Zone::Graveyard);
+        assert_eq!((life(&g)[0], life(&g)[1]), (39, 39));
+        assert_eq!(zone(&g, elves), Zone::Graveyard);
+    }
+}
+
 #[test]
 fn guardian_archon_chooses_however_it_enters() {
     let mut g = multi(4);
