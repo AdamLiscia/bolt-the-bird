@@ -292,4 +292,15 @@ impl Combat {
         }
         o.last_subtypes.contains(&s)
     }
+
+    /// If `mode` casts the card `c` face down: the game with it face down, as it is once it's on the
+    /// stack (CR 601.2a, 702.37c), to see which mana may be spent on it.
+    pub(super) fn w4bugs_cast_face_down(&self, c: ObjId, mode: CastMode) -> Option<Game> {
+        if !mode.alt || self.def_of(c).morph.is_none() {
+            return None;
+        }
+        let mut h = self.clone();
+        h.obj_mut(c).face_down = true;
+        Some(h)
+    }
 }

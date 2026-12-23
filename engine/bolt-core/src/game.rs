@@ -14035,6 +14035,9 @@ impl Game {
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
+        if let Some(h) = self.w4bugs_cast_face_down(c, mode) {
+            return h.can_pay_for(p, &cost, exclude, PayFor::Spell(c)); // game/w4c_bugs.rs
+        }
         if self.w3cd_priced_by_target(p, c) {
             return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
         }
@@ -20349,6 +20352,9 @@ impl Game {
             self.move_to(x, Zone::Graveyard); // offering (game/w3c_f.rs)
             self.sacrificed(x, p);
         }
+        if mode.alt && self.def_of(card).morph.is_some() {
+            self.obj_mut(card).face_down = true; // before its cost is paid (CR 601.2a, 601.2h, 702.37c)
+        }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
@@ -20364,9 +20370,6 @@ impl Game {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
         let mut item = item;
-        if item.alt && self.def_of(card).morph.is_some() {
-            self.obj_mut(card).face_down = true; // morph: a face-down 2/2 spell (CR 702.37c)
-        }
         if self.def_of(card).x_is_snow_spent {
             item.x = self.snow_paid.min(u8::MAX as u32) as u8;
         }
