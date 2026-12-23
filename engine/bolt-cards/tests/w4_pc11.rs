@@ -281,12 +281,12 @@ fn every_lane_w4_pc11_card_is_supported() {
     // Exocrine: [needs:count] ready once merged: lane count2 (or the bugs lane's fix for CR 107.3m). The X it was cast with, in its own enters trigger
     // Acclaimed Contender: [needs:choice] ready once merged: lane p4. "a Knight, Aura, Equipment, or legendary artifact card" among the top five
     // Chrome Courier: [needs:branch] ready once merged: lane p4. "If you put an artifact card into your hand this way, you gain 3 life"
+    // Saruman, the White Hand: [needs:other] ready once merged: lane p5. "Goblins and Orcs you control have ward {2}" (its amass: YouCastNoncreatureMv, SetX(Amount), AmassX)
+    // Vizier of the Scorpion: [needs:other] ready once merged: lane p5. "Zombie tokens you control have deathtouch" (its amass exists)
     // Parked (the lane building the piece in brackets, where one is):
-    // Grishnákh, Brash Instigator: [needs:other] amass, and "with power less than or equal to the amassed Army's power" on a reflexive target
-    // Saruman, the White Hand: [needs:other] amass X, X that spell's mana value
-    // Summons of Saruman: [needs:other][needs:cost] amass X; "Flashback—{3}{U}{R}, Exile X cards from your graveyard"
-    // The Mouth of Sauron: [needs:other] amass X, X the instant and sorcery cards in that player's graveyard
-    // Vizier of the Scorpion: [needs:other] amass; "Zombie tokens you control have deathtouch" (lane p5 has the group)
+    // Grishnákh, Brash Instigator: [needs:other] on a reflexive target, "with power less than or equal to the amassed Army's power" (no effect hands on which Army was amassed, or its power)
+    // Summons of Saruman: [needs:cost] "Flashback—{3}{U}{R}, Exile X cards from your graveyard"; casting from among the cards just milled
+    // The Mouth of Sauron: [needs:count] amass X with X counted on resolution, the instant and sorcery cards in that player's graveyard (AmassX reads only the ability's X)
     // Landroval, Horizon Witness: [needs:multiplayer] "Whenever two or more creatures you control attack a player", counted for each player attacked
     // Mirkwood Trapper: [needs:choice] "Whenever a player attacks, if they aren't attacking you, that player chooses an attacking creature" (lane p910 has the other ability's trigger)
     // Lord of the Nazgûl: [needs:other] "protection from Ring-bearers"

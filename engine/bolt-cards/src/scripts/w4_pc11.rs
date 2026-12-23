@@ -234,6 +234,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // The modes as Cankerbloom's: one ability each, with the whole cost.
+        // Its trigger doesn't see what dies together with it. Lane p1 (W4cP1When) has dies triggers that do:
+        // move it there once p1 is merged.
         "Farid, Enterprising Salvager" => s(
             &[
                 "Whenever a nontoken artifact you control is put into a graveyard from the battlefield, create a colorless artifact token named Scrap.",
@@ -272,6 +274,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.gr_pc.w3c_c.enter = Some(W3cEnter::creature(effigy));
             },
         ),
+        // Its trigger doesn't see what dies together with it. Lane p1 (W4cP1When) has dies triggers that do:
+        // move it there once p1 is merged.
         "Thopter Shop" => s(
             &[
                 "Whenever one or more artifact creatures you control die, draw a card. This ability triggers only once each turn.",
