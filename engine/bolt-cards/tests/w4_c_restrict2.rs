@@ -1395,6 +1395,71 @@ fn live_cards_are_unchanged_with_four_players() {
 }
 
 #[test]
+fn summon_yojimbo() {
+    let board = [
+        (2, BEAR),
+        (2, "Sol Ring"),
+        (2, BEAR),
+        (1, BIG),
+        (3, BIG),
+        (0, BIG),
+    ];
+    let (mut g, v) = table(4, &board);
+    g.objects[v[0].0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Summon: Yojimbo");
+    act(&mut g, Action::Cast(c));
+    on_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    let l = object_targets(&g);
+    assert!(l.contains(&v[0]) && l.contains(&v[1]) && !l.contains(&v[2]) && !l.contains(&v[5]));
+    run(&mut g, pick(vec![obj(v[1])]));
+    assert_eq!(g.obj(v[1]).zone, Zone::Exile);
+    assert!(attacks_on(&mut g, 5, 2).contains(&at(v[2], 0))); // no tax before chapter II
+    turn_of(&mut g, 7, 0);
+    // {2} for each creature attacking seat 0, nothing for one attacking seat 1.
+    let lands =
+        |g: &Game, p: usize| -> Vec<ObjId> { g.permanents(p).filter(|&x| g.types_of(x).land).collect() };
+    assert!(attacks_on(&mut g, 9, 2).contains(&at(v[2], 0)));
+    for x in lands(&g, 2) {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    assert_eq!(whom(&g.legal_actions(), v[2]), [3, 1]); // it can't pay now
+    assert!(attacks_on(&mut g, 10, 3).contains(&at(v[4], 0)));
+    let tapped = |g: &Game| lands(g, 3).into_iter().filter(|&x| g.obj(x).tapped).count();
+    let before = tapped(&g);
+    declare(&mut g, &[at(v[4], 0)]);
+    assert_eq!(tapped(&g), before + 2);
+    // III, then IV: seats 1 and 3 have a creature with power 4 or greater.
+    turn_of(&mut g, 11, 0);
+    turn_of(&mut g, 15, 0);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn summon_yojimbo_with_two_players() {
+    let (mut g, v) = table(2, &[(1, BEAR), (1, BEAR), (1, BIG)]);
+    g.objects[v[0].0 as usize].tapped = true;
+    let c = cast_new(&mut g, "Summon: Yojimbo", pick(vec![obj(v[0])]));
+    assert_eq!(g.obj(v[0]).zone, Zone::Exile);
+    turn_of(&mut g, 5, 0);
+    assert!(can(&attacks_on(&mut g, 6, 1), v[1]));
+    for x in g
+        .permanents(1)
+        .filter(|&x| g.types_of(x).land)
+        .collect::<Vec<_>>()
+    {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    assert!(!can(&g.legal_actions(), v[1])); // {2}, until seat 0's next turn
+    turn_of(&mut g, 7, 0);
+    turn_of(&mut g, 9, 0);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
 fn every_lane_w4_c_restrict2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_RESTRICT2_SCRIPTED {
         supported(name);
@@ -1410,6 +1475,4 @@ fn every_lane_w4_c_restrict2_card_is_supported() {
     // library this turn" (its evasion only needs a toughness test).
     // Forge of Heroes, Groundskeeper: [needs:other] target filters only (lane p11): "commander that entered this turn",
     // "basic land card from your graveyard".
-    // Summon: Yojimbo: [needs:other] waits for lane p11's target filter "artifact, enchantment, or tapped creature"
-    // (origin/core-w4-p11); the tax and the count of opponents exist.
 }

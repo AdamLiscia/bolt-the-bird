@@ -9,7 +9,7 @@ use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
 };
 use bolt_core::{
-    LpPbEffect, W4cRestrict2Effect as Two, W4cRestrictBlockers as By, W4cRestrictEffect,
+    LpPbEffect, W4cP11Check as Is, W4cRestrict2Effect as Two, W4cRestrictBlockers as By, W4cRestrictEffect,
     W4cRestrictGoal as Goal, W4cRestrictHolds as Holds, W4cRestrictOn as OnWhat,
     W4cRestrictPlayers as Players, W4cRestrictRule as Rule, W4cRestrictSpells as Spells,
     W4cRestrictUntil as Until, W4cRestrictWhen as RuleWhen, W4cRestrictWhich as Which,
@@ -532,6 +532,34 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![Effect::LaneW4cRestrict(flock)]);
             },
         ),
+        "Summon: Yojimbo" => s(
+            &[
+                "I — Exile target artifact, enchantment, or tapped creature an opponent controls.",
+                "II, III — Until your next turn, creatures can't attack you unless their controller pays {2} for each of those creatures.",
+                "IV — Create X Treasure tokens, where X is the number of opponents who control a creature with power 4 or greater.",
+            ],
+            |d, t| {
+                const WHAT: &[Is] = &[Is::Artifact, Is::Enchantment, Is::AllOf(&[Is::Creature, Is::Tapped])];
+                let target = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    controller: Controller::Opponent,
+                    w4c_p11: &[Is::AnyOf(WHAT)], // game/w4c_p11.rs
+                    ..Filter::ANY
+                };
+                chapter(d, 1, Ability::new(vec![target], vec![Effect::Exile(0)]));
+                for n in [2, 3] {
+                    let tax = makes(Rule::AttackTax(2), OnWhat::Nothing, Until::YourNextTurn);
+                    chapter(d, n, Ability::new(vec![], vec![tax]));
+                }
+                let big = What { creature: true, min_power: Some(4), ..What::ANY };
+                let treasures = Do::Tokens { who: W::You, def: t.treasure };
+                let count = W3cAEffect::Run(N::OpponentsControlling(big), treasures).effect();
+                chapter(d, 4, Ability::new(vec![], vec![count]));
+            },
+        ),
         _ => None,
     }
 }
@@ -575,4 +603,5 @@ pub const W4_C_RESTRICT2_SCRIPTED: &[&str] = &[
     "Rikku, Resourceful Guardian",
     "Council of Reeds",
     "Furygale Flocking",
+    "Summon: Yojimbo",
 ];
