@@ -435,3 +435,165 @@ fn without_crawlspace_a_third_attacker_is_accepted() {
     }
     assert_eq!(g.combat.as_ref().unwrap().attackers, lions);
 }
+
+/// `crawlspace_refuses_a_third_attacker_only_at_its_controller` passed before this lane too
+/// (`Action::AttackPlayer` always had to be among the legal actions); this one didn't: four seats,
+/// every attacker at one defending player.
+#[test]
+fn crawlspace_refuses_a_third_attacker_at_four_seats_with_one_defender() {
+    let mut g = game_n(4);
+    let lions: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Savannah Lions")).collect();
+    to_attacks(&mut g);
+    let q = g.defender();
+    put(&mut g, q, "Crawlspace");
+    act(&mut g, Action::Attack(lions[0]));
+    act(&mut g, Action::Attack(lions[1]));
+    assert!(g.apply(Action::Attack(lions[2])).is_err());
+    assert_eq!(g.combat.as_ref().unwrap().attackers, lions[..2]);
+}
+
+// ---- Decayed (CR 702.147a) goes with the other abilities ----
+
+/// A 2/2 black Zombie token with decayed (Jadar, Ghoulish Procession, Crowded Crypt).
+fn decayed_zombie(g: &mut Game, p: usize) -> ObjId {
+    let s = set("CMD").unwrap();
+    let def = (0..s.defs.len()).find(|&c| s.is_token(c) && s.defs[c].name == "Zombie" && s.defs[c].decayed);
+    let id = g.add_card(p, def.expect("the token"), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// One of the two printed kinds.
+fn decayed(g: &mut Game, p: usize, token: bool) -> ObjId {
+    if token {
+        decayed_zombie(g, p)
+    } else {
+        put(g, p, "Rot-Curse Rakshasa")
+    }
+}
+
+#[test]
+fn a_decayed_creature_without_abilities_can_block() {
+    for n in [2, 4] {
+        for token in [false, true] {
+            for lost in [false, true] {
+                let mut g = empty(n);
+                let q = attacked(n);
+                let a = put(&mut g, 0, "Grizzly Bears");
+                let b = decayed(&mut g, q, token);
+                put(&mut g, q, "Serra Angel");
+                if lost {
+                    put(&mut g, 0, "Dress Down");
+                }
+                let may = may_block(&mut g, a, q, b);
+                assert_eq!(may, lost, "token {token}, {n} seats, abilities lost: {lost}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_decayed_creature_without_abilities_isnt_sacrificed_for_attacking() {
+    for n in [2, 4] {
+        for token in [false, true] {
+            for lost in [false, true] {
+                let mut g = empty(n);
+                let q = attacked(n);
+                let a = decayed(&mut g, 0, token);
+                if lost {
+                    put(&mut g, q, "Dress Down");
+                }
+                to_attacks(&mut g);
+                let attack = at(&g, a, q);
+                act(&mut g, attack);
+                advance(&mut g, |g| g.step == Step::Main2);
+                let there = g.obj(a).zone == Zone::Battlefield;
+                assert_eq!(there, lost, "token {token}, {n} seats, abilities lost: {lost}");
+            }
+        }
+    }
+}
+
+/// Four seats: seat 2's Savannah Lions (no other creature of its own but a Serra Angel), and seat 0
+/// with a Rot-Curse Rakshasa in its graveyard, for `renew`.
+fn lions() -> (Game, ObjId, ObjId) {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Savannah Lions");
+    put(&mut g, 2, "Serra Angel");
+    let r = graveyard(&mut g, 0, "Rot-Curse Rakshasa");
+    (g, b, r)
+}
+
+/// Seat 0 renews the Rakshasa: a decayed counter on `c`.
+fn renew(g: &mut Game, r: ObjId, c: ObjId) {
+    act(
+        g,
+        Action::ActivateX {
+            id: r,
+            n: 0,
+            victim: None,
+            x: 1,
+        },
+    );
+    run(g, pick(vec![Target::Object(c)]));
+    assert!(g.obj(c).decayed);
+}
+
+fn seat_2s_may_block(g: &mut Game, b: ObjId) -> bool {
+    let a = put(g, 0, "Grizzly Bears");
+    may_block(g, a, 2, b)
+}
+
+#[test]
+fn a_decayed_counter_from_before_the_loss_is_lost() {
+    for lost in [false, true] {
+        let (mut g, b, r) = lions();
+        renew(&mut g, r, b);
+        if lost {
+            put(&mut g, 0, "Dress Down");
+        }
+        assert_eq!(seat_2s_may_block(&mut g, b), lost);
+    }
+}
+
+/// CR 613.7c: the counter has the later timestamp.
+#[test]
+fn a_decayed_counter_put_on_after_the_loss_counts() {
+    let (mut g, b, r) = lions();
+    put(&mut g, 0, "Dress Down");
+    renew(&mut g, r, b);
+    assert!(!seat_2s_may_block(&mut g, b));
+}
+
+/// ... than the Dress Down that was there, not than the next one.
+#[test]
+fn a_later_loss_takes_the_counter_away_too() {
+    for second in [false, true] {
+        let (mut g, b, r) = lions();
+        put(&mut g, 0, "Dress Down"); // sacrificed at the next end step
+        renew(&mut g, r, b);
+        advance(&mut g, |g| g.turn > 3 && g.active == 0 && g.step == Step::Main1);
+        assert!(named(&g, 0, "Dress Down").is_empty() && g.obj(b).decayed);
+        if second {
+            put(&mut g, 0, "Dress Down");
+        }
+        assert_eq!(seat_2s_may_block(&mut g, b), second);
+    }
+}
+
+/// Only what it loses to Kenrith's Transformation: the creature there before is an Elk that can block,
+/// and Jadar's condition doesn't count it (its token had decayed).
+#[test]
+fn jadar_makes_a_new_zombie_when_his_lost_decayed() {
+    for lost in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Jadar, Ghoulcaller of Nephalia");
+        let z = decayed_zombie(&mut g, 0);
+        if lost {
+            let aura = hand(&mut g, 0, "Kenrith's Transformation");
+            cast_with(&mut g, aura, pick(vec![Target::Object(z)]));
+        }
+        advance(&mut g, |g| g.turn > 3);
+        assert_eq!(tokens(&g, 0, "Zombie").len(), 1 + usize::from(lost));
+    }
+}
