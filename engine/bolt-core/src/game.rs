@@ -165,6 +165,7 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+pub mod w4c_search;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2486,12 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 4 core, lane search (game/w4c_search.rs): what `ask` says. `library`: answering it is its
+    /// player searching their own library (CR 701.23).
+    LaneW4cSearch {
+        library: bool,
+        ask: Box<w4c_search::W4cSearchAsk>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3496,6 +3503,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Push 4 core, lane search: library searches and placement (game/w4c_search.rs).
+    pub w4csearch: w4c_search::W4cSearchState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4026,6 +4035,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            w4csearch: w4c_search::W4cSearchState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4249,6 +4259,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4csearch_note_def(def); // game/w4c_search.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -18903,6 +18914,9 @@ impl Game {
                     }
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
+                    if self.w4csearch.attack_watch {
+                        self.w4csearch_attacked(); // The Earth King (game/w4c_search.rs)
+                    }
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
@@ -22357,6 +22371,7 @@ impl Game {
                 | Decision::SignalTheClans { .. }
                 | Decision::SearchLibraryOrGraveyardInstantOrSorcery
                 | Decision::AttachAura { library: true, .. }
+                | Decision::LaneW4cSearch { library: true, .. }
         )
     }
 
@@ -24008,6 +24023,7 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::LaneW4cSearch { library, ask } => self.w4csearch_answers(p, *library, ask),
         }
     }
 
@@ -24019,6 +24035,9 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w4csearch.orders_theirs && self.w4csearch_order_theirs(p, &d, a) {
+            return; // Portent: another player's library (game/w4c_search.rs)
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -27268,6 +27287,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::LaneW4cSearch { library, ask }, a) => self.w4csearch_decide(p, library, *ask, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -27334,6 +27354,9 @@ impl Game {
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
         self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+        if self.w4csearch.plan.is_some() {
+            self.w4csearch_before_shuffle(p); // Unlucky Cabbage Merchant (game/w4c_search.rs)
+        }
         self.shuffle_library(p);
         if let (SearchTo::Top, Some(c)) = (to, found) {
             let lib = &mut self.players[p].library;
@@ -35090,6 +35113,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cSearch(e) => self.w4csearch_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40591,6 +40615,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                }
+                if !self.w4csearch.next_turn_upkeep.is_empty() {
+                    self.w4csearch_upkeep(); // Portent (game/w4c_search.rs)
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic

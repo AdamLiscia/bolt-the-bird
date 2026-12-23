@@ -806,6 +806,7 @@ impl Game {
             | Decision::LpUScionSearch => Some(p),
             Decision::SearchOpponentLibraryCreature { opponent } => Some(*opponent),
             Decision::AttachAura { library: true, .. } => Some(p),
+            Decision::LaneW4cSearch { library: true, .. } => Some(p),
             Decision::LookPick { .. } if self.lppd.search_ctx == Some(self.lppd_search_key(p)) => Some(p),
             _ => None,
         }

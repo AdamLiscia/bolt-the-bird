@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane search: library searches and library placement (game/w4c_search.rs).
+    LaneW4cSearch(crate::game::w4c_search::W4cSearchEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6498,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Lane search: "Whenever one or more creatures you control with power N or greater attack", once,
+    /// with how many as the amount (The Earth King; game/w4c_search.rs).
+    W4cSearchYouAttackWithPowerAtLeast(i32),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
