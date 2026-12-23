@@ -1,2 +1,54 @@
 # Push 4 core, lane bugs16 (branch core-w4-bugs16): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
 Truth or Consequences	bugs16: its votes are secret until all are cast, then revealed together (counted as before); a voter who leaves no longer costs the next one their vote
+# Costs that tap other permanents (CR 118.3, 702.18a)
+Baylen, the Haymaker	bugs16: a permanent with shroud can be tapped for its cost
+Borg Scout Sphere	bugs16: a permanent with shroud can be tapped for its cost
+Captain Janeway, Endgame	bugs16: a permanent with shroud can be tapped for its cost
+Captivating Vampire	bugs16: a permanent with shroud can be tapped for its cost
+Clock of Omens	bugs16: a permanent with shroud can be tapped for its cost
+Cloudgoat Ranger	bugs16: a permanent with shroud can be tapped for its cost
+Collation Trimatrix	bugs16: a permanent with shroud can be tapped for its cost
+Crackling Perimeter	bugs16: a permanent with shroud can be tapped for its cost
+Deep Space 9	bugs16: a permanent with shroud can be tapped for its cost
+Devout Chaplain	bugs16: a permanent with shroud can be tapped for its cost
+Earthcraft	bugs16: a permanent with shroud can be tapped for its cost
+Eladamri, Korvecdal	bugs16: a permanent with shroud can be tapped for its cost
+Entropic Battlecruiser	bugs16: a permanent with shroud can be tapped for its cost
+Evendo, Waking Haven	bugs16: a permanent with shroud can be tapped for its cost
+Gateway Shade	bugs16: a permanent with shroud can be tapped for its cost
+Ghirapur Aether Grid	bugs16: a permanent with shroud can be tapped for its cost
+Glare of Subdual	bugs16: a permanent with shroud can be tapped for its cost
+Grove of the Guardian	bugs16: a permanent with shroud can be tapped for its cost
+Harmonized Trio	bugs16: a permanent with shroud can be tapped for its cost
+Heap Gate	bugs16: a permanent with shroud can be tapped for its cost
+Hearthhull, the Worldseed	bugs16: a permanent with shroud can be tapped for its cost
+Heritage Druid	bugs16: a permanent with shroud can be tapped for its cost
+Holdout Settlement	bugs16: a permanent with shroud can be tapped for its cost
+Honor-Worn Shaku	bugs16: a permanent with shroud can be tapped for its cost
+Kirol, Attentive First-Year	bugs16: a permanent with shroud can be tapped for its cost
+Kumena, Tyrant of Orazca	bugs16: a permanent with shroud can be tapped for its cost
+Kyren Negotiations	bugs16: a permanent with shroud can be tapped for its cost
+Loam Dryad	bugs16: a permanent with shroud can be tapped for its cost
+Prosperous Partnership	bugs16: a permanent with shroud can be tapped for its cost
+Relic of Legends	bugs16: a permanent with shroud can be tapped for its cost
+Sanctuary Lockdown	bugs16: a permanent with shroud can be tapped for its cost
+Scene of the Crime	bugs16: a permanent with shroud can be tapped for its cost
+Shimmer Dragon	bugs16: a permanent with shroud can be tapped for its cost
+Sigil Tracer	bugs16: a permanent with shroud can be tapped for its cost
+Skirsdag High Priest	bugs16: a permanent with shroud can be tapped for its cost
+Sledge-Class Seedship	bugs16: a permanent with shroud can be tapped for its cost
+Springleaf Drum	bugs16: a permanent with shroud can be tapped for its cost
+Supportive Parents	bugs16: a permanent with shroud can be tapped for its cost
+Sure-Footed Infiltrator	bugs16: a permanent with shroud can be tapped for its cost
+Susur Secundi, Void Altar	bugs16: a permanent with shroud can be tapped for its cost
+Synthesizer Labship	bugs16: a permanent with shroud can be tapped for its cost
+Tenured Tethermage	bugs16: a permanent with shroud can be tapped for its cost
+The Cabbage Merchant	bugs16: a permanent with shroud can be tapped for its cost
+The Eternity Elevator	bugs16: a permanent with shroud can be tapped for its cost
+The Shire	bugs16: a permanent with shroud can be tapped for its cost
+U.S.S. Enterprise-C, Time-Tossed	bugs16: a permanent with shroud can be tapped for its cost
+Urza, Lord High Artificer	bugs16: a permanent with shroud can be tapped for its cost
+Voice of the Woods	bugs16: a permanent with shroud can be tapped for its cost
+Voyager Glidecar	bugs16: a permanent with shroud can be tapped for its cost
+Wanderbrine Trapper	bugs16: a permanent with shroud can be tapped for its cost
+Whirler Rogue	bugs16: a permanent with shroud can be tapped for its cost
