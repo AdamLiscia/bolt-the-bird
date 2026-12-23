@@ -4145,6 +4145,9 @@ pub enum Effect {
     /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
     /// (game/w4c_dmgmod.rs).
     LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
+    /// Push 4 core, dmgtrig: what its damage triggers do, and "if a creature is dealt damage this way"
+    /// (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6499,6 +6502,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
+    /// event, with the amount (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

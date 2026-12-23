@@ -167,6 +167,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
 pub mod w4c_dmgmod;
+// Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
+pub mod w4c_dmgtrig;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3550,6 +3552,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards.
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
+    /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
+    pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4054,6 +4058,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
+            w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
         }
     }
 
@@ -4254,6 +4259,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
+        self.w4c_dmgtrig_note_def(def); // game/w4c_dmgtrig.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -8590,6 +8596,9 @@ impl Game {
         if self.w4c_dmgmod.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w4c_dmgmod_leaving(id); // game/w4c_dmgmod.rs
         }
+        if self.w4c_dmgtrig.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_dmgtrig_leaving(id); // game/w4c_dmgtrig.rs
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -8895,6 +8904,9 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig_entered(id); // Stuffy Doll (game/w4c_dmgtrig.rs)
+            }
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
@@ -21460,6 +21472,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig.steps += 1; // game/w4c_dmgtrig.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -36586,6 +36601,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
+            Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -39770,6 +39786,9 @@ impl Game {
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
+        if self.w4c_dmgtrig.on && !self.is_over() && self.w4c_dmgtrig_ask_player(p) {
+            return; // Stuffy Doll: "choose a player" (game/w4c_dmgtrig.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -40955,6 +40974,9 @@ impl Game {
         if self.w4c_dmgmod.on {
             self.w4c_dmgmod_combat_begins(); // game/w4c_dmgmod.rs
         }
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_combat_begins(); // game/w4c_dmgtrig.rs
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
@@ -42082,6 +42104,9 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_dealt(source, target, amount); // game/w4c_dmgtrig.rs
+        }
         self.events.push(Event::Damage {
             source,
             target,
