@@ -9259,7 +9259,12 @@ impl Game {
             self.fire(owner, When::CreatureCardLeavesYourGraveyard, Some(id)); // not if it's the one
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
+            // Its last controller's, not its owner's, whose it is again by now (CR 603.10a).
+            let before = self.triggered.len();
             self.fire_source(id, When::LeavesBattlefield);
+            for t in &mut self.triggered[before..] {
+                t.controller = last_controller;
+            }
             // Ugin, the Ineffable: "When that token leaves the battlefield, put the exiled card into
             // your hand." (a delayed trigger, so it works with Ugin gone too)
             let was = self.obj(id).zcc - 1;

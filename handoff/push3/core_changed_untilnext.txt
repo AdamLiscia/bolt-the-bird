@@ -45,3 +45,49 @@ Deranged Hermit	untilnext: at 3 or more seats echo is asked on your next upkeep,
 Bone Shredder	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
 Raven Familiar	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
 Mogg War Marshal	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+
+# 3. "When this leaves the battlefield" of a stolen permanent is its last controller's (CR 603.10a), not its owner's
+Circuit Mender	untilnext: controlled by another player as it leaves, its trigger is that player's
+Skyclave Apparition	untilnext: controlled by another player as it leaves, its trigger is that player's
+Ilharg, the Raze-Boar	untilnext: controlled by another player as it leaves, its trigger is that player's
+Reveillark	untilnext: controlled by another player as it leaves, its trigger is that player's
+Herald of Leshrac	untilnext: controlled by another player as it leaves, its trigger is that player's
+Emrakul, the World Anew	untilnext: controlled by another player as it leaves, its trigger is that player's
+Grothama, All-Devouring	untilnext: controlled by another player as it leaves, its trigger is that player's
+God-Eternal Bontu	untilnext: controlled by another player as it leaves, its trigger is that player's
+Rapacious Guest	untilnext: controlled by another player as it leaves, its trigger is that player's
+Slithermuse	untilnext: controlled by another player as it leaves, its trigger is that player's
+Slogurk, the Overslime	untilnext: controlled by another player as it leaves, its trigger is that player's
+Anticausal Vestige	untilnext: controlled by another player as it leaves, its trigger is that player's
+Spitebellows	untilnext: controlled by another player as it leaves, its trigger is that player's
+Angel of Serenity	untilnext: controlled by another player as it leaves, its trigger is that player's
+Oblivion Ring	untilnext: controlled by another player as it leaves, its trigger is that player's
+Champions of the Perfect	untilnext: controlled by another player as it leaves, its trigger is that player's
+Yes Man, Personal Securitron	untilnext: controlled by another player as it leaves, its trigger is that player's
+Nine Lives	untilnext: controlled by another player as it leaves, its trigger is that player's
+Illusions of Grandeur	untilnext: controlled by another player as it leaves, its trigger is that player's
+Gollum, Patient Plotter	untilnext: controlled by another player as it leaves, its trigger is that player's
+Watcher for Tomorrow	untilnext: controlled by another player as it leaves, its trigger is that player's
+Ukkima, Stalking Shadow	untilnext: controlled by another player as it leaves, its trigger is that player's
+Vela the Night-Clad	untilnext: controlled by another player as it leaves, its trigger is that player's
+Journey to Nowhere	untilnext: controlled by another player as it leaves, its trigger is that player's
+Night Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's
+Severance Priest	untilnext: controlled by another player as it leaves, its trigger is that player's
+God-Eternal Oketra	untilnext: controlled by another player as it leaves, its trigger is that player's
+Thragtusk	untilnext: controlled by another player as it leaves, its trigger is that player's
+Sewer-veillance Cam	untilnext: controlled by another player as it leaves, its trigger is that player's
+Bloodtracker	untilnext: controlled by another player as it leaves, its trigger is that player's
+Shaun, Father of Synths	untilnext: controlled by another player as it leaves, its trigger is that player's
+Chittering Dispatcher	untilnext: controlled by another player as it leaves, its trigger is that player's
+Admonition Angel	untilnext: controlled by another player as it leaves, its trigger is that player's
+City Pigeon	untilnext: controlled by another player as it leaves, its trigger is that player's
+Momo, Playful Pet	untilnext: controlled by another player as it leaves, its trigger is that player's
+Molten Man, Inferno Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's
+Featherbrained Filcher	untilnext: controlled by another player as it leaves, its trigger is that player's
+Champion of the Clachan	untilnext: controlled by another player as it leaves, its trigger is that player's
+Champions of the Shoal	untilnext: controlled by another player as it leaves, its trigger is that player's
+Cryogen Relic	untilnext: controlled by another player as it leaves, its trigger is that player's
+Zoo Escapees	untilnext: controlled by another player as it leaves, its trigger is that player's
+Mouser Foundry	untilnext: controlled by another player as it leaves, its trigger is that player's
+Spider-Girl, Legacy Hero	untilnext: controlled by another player as it leaves, its trigger is that player's
+Walker of the Grove	untilnext: controlled by another player as it leaves, its trigger is that player's
