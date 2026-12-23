@@ -225,6 +225,7 @@ struct Print {
     name: &'static str,
     subtypes: &'static [&'static str],
     legendary: bool,
+    artifact: bool,
     /// The letters of its colors.
     colors: &'static str,
     pt: (i32, i32),
@@ -243,6 +244,7 @@ fn prints() -> Vec<Print> {
             name: "Angelo",
             subtypes: &["Dog"],
             legendary: true,
+            artifact: false,
             colors: "GW",
             pt: (1, 1),
             keywords: Keywords::NONE,
@@ -253,6 +255,7 @@ fn prints() -> Vec<Print> {
             name: "Ninja",
             subtypes: &["Ninja"],
             legendary: false,
+            artifact: false,
             colors: "B",
             pt: (1, 1),
             keywords: Keywords::NONE,
@@ -266,17 +269,72 @@ fn prints() -> Vec<Print> {
             name: "Insect Warrior",
             subtypes: &["Insect", "Warrior"],
             legendary: false,
+            artifact: false,
             colors: "B",
             pt: (1, 1),
             keywords: Keywords::FLYING,
         },
+        Print {
+            key: "the_tiger_god",
+            maker: ("White Tiger, Ava Ayala", "create The Tiger God, a legendary 4/4 green Cat God creature token with \"The Tiger God can't be blocked by more than one creature.\""),
+            name: "The Tiger God",
+            subtypes: &["Cat", "God"],
+            legendary: true,
+            artifact: false,
+            colors: "G",
+            pt: (4, 4),
+            keywords: Keywords::NONE,
+        },
+        Print {
+            key: "robot_villain_2_2_artifact",
+            maker: ("Ultron Drone", "create a 2/2 colorless Robot Villain artifact creature token."),
+            name: "Robot Villain",
+            subtypes: &["Robot", "Villain"],
+            legendary: false,
+            artifact: true,
+            colors: "",
+            pt: (2, 2),
+            keywords: Keywords::NONE,
+        },
+        Print {
+            key: "leviathan_6_5_blue_hexproof",
+            maker: ("Atlantis Attacks", "creates a 6/5 blue Leviathan creature token with hexproof."),
+            name: "Leviathan",
+            subtypes: &["Leviathan"],
+            legendary: false,
+            artifact: false,
+            colors: "U",
+            pt: (6, 5),
+            keywords: Keywords::HEXPROOF,
+        },
+        Print {
+            key: "ninja_turtle_spirit_1_1_white",
+            maker: ("The Last Ronin's Technique", "Create three 1/1 white Ninja Turtle Spirit creature tokens."),
+            name: "Ninja Turtle Spirit",
+            subtypes: &["Ninja", "Turtle", "Spirit"],
+            legendary: false,
+            artifact: false,
+            colors: "W",
+            pt: (1, 1),
+            keywords: Keywords::NONE,
+        },
+        Print {
+            key: "ox_2_4_white",
+            maker: ("Transmogrifying Wand", "creates a 2/4 white Ox creature token."),
+            name: "Ox",
+            subtypes: &["Ox"],
+            legendary: false,
+            artifact: false,
+            colors: "W",
+            pt: (2, 4),
+            keywords: Keywords::NONE,
+        },
     ]
 }
 
-/// The grown tokens of this lane are exactly as printed (name, colors, types, P/T, keywords, no
-/// abilities), and each has its pool row. The quoted text is the maker's own.
-#[test]
-fn w3_tok5_grown_tokens_match_their_print() {
+/// The grown token `key` is exactly as printed (name, colors, types, P/T, keywords, no other
+/// abilities), has its pool row, and no other token is the same. The quoted text is the maker's own.
+fn matches_its_print(key: &str) {
     let set = set("CMD").unwrap();
     let ext = include_str!("../../../assets/CMD_oracle_ext.json");
     let base = include_str!("../../../assets/CMD_oracle.json");
@@ -284,7 +342,9 @@ fn w3_tok5_grown_tokens_match_their_print() {
         .iter()
         .flat_map(|j| serde_json::from_str::<Vec<serde_json::Value>>(j).unwrap())
         .collect();
-    for p in prints() {
+    let mut found = 0;
+    for p in prints().into_iter().filter(|p| p.key == key) {
+        found += 1;
         let k = p.key;
         let (maker, words) = p.maker;
         let card = rows.iter().find(|r| r["name"] == maker);
@@ -304,10 +364,52 @@ fn w3_tok5_grown_tokens_match_their_print() {
         assert_eq!(d.keywords, p.keywords, "{k}");
         let t = d.types;
         assert!(t.creature && t.legendary == p.legendary, "{k}");
-        assert!(!t.artifact && !t.enchantment && !t.land && !t.planeswalker, "{k}");
+        assert_eq!(t.artifact, p.artifact, "{k}");
+        assert!(!t.enchantment && !t.land && !t.planeswalker, "{k}");
         assert!(d.triggers.is_empty() && d.activated.is_empty(), "{k}");
         assert!(d.statics.is_empty() && d.spell.is_none() && !d.cant_block, "{k}");
+        assert_eq!(d.zones.lph_max_one_blocker, k == "the_tiger_god", "{k}");
+        let same = |x: &&bolt_core::CardDef| {
+            x.token
+                && (&x.name, &x.subtypes, x.colors) == (&d.name, &d.subtypes, d.colors)
+                && (x.power, x.toughness, x.types, x.keywords) == (d.power, d.toughness, d.types, d.keywords)
+        };
+        assert_eq!(set.defs.iter().filter(same).count(), 1, "{k}: grown once");
     }
+    assert_eq!(found, 1, "{key}");
+}
+
+/// The first push's three.
+#[test]
+fn w3_tok5_grown_tokens_match_their_print() {
+    for key in ["angelo", "ninja_1_1_black", "insect_warrior_1_1_black_flying"] {
+        matches_its_print(key);
+    }
+}
+
+#[test]
+fn the_tiger_god_matches_its_print() {
+    matches_its_print("the_tiger_god");
+}
+
+#[test]
+fn robot_villain_2_2_artifact_matches_its_print() {
+    matches_its_print("robot_villain_2_2_artifact");
+}
+
+#[test]
+fn leviathan_6_5_blue_hexproof_matches_its_print() {
+    matches_its_print("leviathan_6_5_blue_hexproof");
+}
+
+#[test]
+fn ninja_turtle_spirit_1_1_white_matches_its_print() {
+    matches_its_print("ninja_turtle_spirit_1_1_white");
+}
+
+#[test]
+fn ox_2_4_white_matches_its_print() {
+    matches_its_print("ox_2_4_white");
 }
 
 /// A grown token for `p`, there since before this turn.
@@ -516,3 +618,37 @@ fn mutant_chain_reaction_does_nothing_if_its_target_is_gone() {
     assert_eq!(g.obj(c).zone, Zone::Graveyard);
     assert!(tokens(&g, 0, "Mutagen").is_empty());
 }
+
+#[test]
+fn the_tiger_god_is_blocked_by_one_creature_but_not_two() {
+    let mut g = game2();
+    let tiger = token(&mut g, 0, "the_tiger_god");
+    let ninja = token(&mut g, 0, "ninja_1_1_black");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(tiger));
+    act(&mut g, Action::Attack(ninja));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let can = |g: &Game, blocker, attacker| g.legal_actions().contains(&Action::Block { blocker, attacker });
+    assert!(can(&g, a, tiger) && can(&g, b, tiger), "either one may");
+    act(
+        &mut g,
+        Action::Block {
+            blocker: a,
+            attacker: tiger,
+        },
+    );
+    assert!(!can(&g, b, tiger), "not a second");
+    assert!(can(&g, b, ninja), "it can still block something else");
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard, "the block happened");
+    assert_eq!(life(&g), [40, 39], "only the Ninja got through");
+}
+
+// Parked: what's missing in the engine.
+// Transmogrifying Wand: [needs:multiplayer] "Its controller creates" after Destroy must read the creature's last controller: Who::ControllerOf(0) gives a stolen creature's Ox to its owner (the ox_2_4_white token, the charge counters and the sorcery-timed ability exist)
