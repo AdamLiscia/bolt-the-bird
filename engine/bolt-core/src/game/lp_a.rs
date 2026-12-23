@@ -447,6 +447,9 @@ impl Game {
         if self.is_commander(id) {
             let owner = self.obj(id).owner;
             self.fire(owner, When::LpAYourCommanderEntersOrAttacks, None);
+            if self.w4cp910.on {
+                self.w4cp910_commander_event(owner); // Endless Ranks of HYDRA (game/w4c_p910.rs)
+            }
         }
     }
 

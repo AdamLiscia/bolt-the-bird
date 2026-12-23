@@ -31,7 +31,13 @@ impl Game {
     /// as the amount, unless nothing was paid (0 life, or a life total that can't change).
     pub(super) fn pay_life(&mut self, p: PlayerId, n: i32) {
         let paid = n > 0 && !self.life_locked(p);
+        if self.w4cp910.on {
+            self.w4cp910_life_event(); // each payment is its own event (game/w4c_p910.rs)
+        }
         self.lose_life(p, n);
+        if self.w4cp910.on {
+            self.w4cp910_life_event();
+        }
         if paid {
             let before = self.triggered.len();
             self.fire(p, When::YouPayLife, None);
