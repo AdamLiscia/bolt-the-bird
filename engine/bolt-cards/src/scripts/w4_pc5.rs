@@ -16,7 +16,11 @@ fn run(n: N, what: Do) -> Effect {
 
 /// Put a counter of this kind on the target (lane H).
 fn put_counter(kind: W3cHKinds) -> Effect {
-    Effect::LaneW3cH(W3cHEffect::Put { on: W3cHFrom::Slot(0), kind, n: 1 })
+    Effect::LaneW3cH(W3cHEffect::Put {
+        on: W3cHFrom::Slot(0),
+        kind,
+        n: 1,
+    })
 }
 
 pub fn script(name: &str) -> Option<Script> {

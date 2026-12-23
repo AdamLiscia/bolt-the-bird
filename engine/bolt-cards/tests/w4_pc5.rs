@@ -312,7 +312,10 @@ fn eater_of_hope_destroys_for_two_others_the_player_picks() {
     act(&mut g, Action::Activate(e, 1));
     for x in [a, b] {
         assert!(
-            matches!(g.decision, Some(Decision::SacrificeCreaturesForCost { need: 2, .. })),
+            matches!(
+                g.decision,
+                Some(Decision::SacrificeCreaturesForCost { need: 2, .. })
+            ),
             "{:?}",
             g.decision
         );
@@ -372,9 +375,15 @@ fn power_conduit_moves_any_counter_to_one_of_two_kinds() {
         let bear = put(&mut g, 0, "Grizzly Bears");
         let foe = put(&mut g, 1, "Grizzly Bears");
         g.objects[foe.0 as usize].stun = 1;
-        assert!(!can(&g, Action::ActivateWith(p, mode, bear)), "no counter to remove");
+        assert!(
+            !can(&g, Action::ActivateWith(p, mode, bear)),
+            "no counter to remove"
+        );
         g.objects[bear.0 as usize].stun = 1;
-        assert!(!can(&g, Action::ActivateWith(p, mode, foe)), "a permanent you control");
+        assert!(
+            !can(&g, Action::ActivateWith(p, mode, foe)),
+            "a permanent you control"
+        );
         let (target, other) = if mode == 0 {
             (put(&mut g, 1, "Sol Ring"), bear)
         } else {
@@ -413,7 +422,10 @@ fn waste_management_exiles_two_cards_of_one_graveyard() {
     act(&mut g, Action::Target(Target::Object(bolt)));
     settle(&mut g);
     assert_eq!((g.obj(bear).zone, g.obj(bolt).zone), (Zone::Exile, Zone::Exile));
-    assert_eq!((g.obj(stays).zone, g.obj(elsewhere).zone), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!(
+        (g.obj(stays).zone, g.obj(elsewhere).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
     let rogues = tokens(&g, 0, "Rogue");
     assert_eq!(rogues.len(), 1, "the creature card only");
     assert_eq!((g.power(rogues[0]), g.toughness(rogues[0])), (2, 2));
@@ -466,7 +478,10 @@ fn their_number_is_legion_from_hand_or_graveyard() {
         for _ in 0..5 {
             put(&mut g, 0, "Swamp");
         }
-        assert!(!can(&g, Action::CastX(c, 0)), "from your graveyard, not from exile");
+        assert!(
+            !can(&g, Action::CastX(c, 0)),
+            "from your graveyard, not from exile"
+        );
     }
 }
 
@@ -480,7 +495,11 @@ fn herons_grace_champion_helps_other_humans_until_end_of_turn() {
     let c = hand(&mut g, 0, "Heron's Grace Champion");
     cast_with(&mut g, c, first);
     assert_eq!((g.power(human), g.toughness(human)), (2, 3));
-    assert_eq!((g.power(shifter), g.toughness(shifter)), (2, 2), "every creature type");
+    assert_eq!(
+        (g.power(shifter), g.toughness(shifter)),
+        (2, 2),
+        "every creature type"
+    );
     for x in [human, shifter] {
         assert!(g.keywords(x).has(Keywords::LIFELINK));
     }
