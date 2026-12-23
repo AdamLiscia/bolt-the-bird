@@ -976,7 +976,7 @@ impl Game {
                     let forced = self.must_attack_turn[p] == self.turn;
                     let other = self.creatures(p).any(|c| {
                         c != r.creature
-                            && (self.def_of(c).must_attack
+                            && (self.printed_must_attack(c)
                                 || forced
                                 || self.is_goaded(c)
                                 || self.mpmb_must_attack(c))

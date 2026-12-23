@@ -1149,6 +1149,7 @@ impl Game {
                 .def_of(id)
                 .lp_pc
                 .defender_no_combat_damage_while_kind_counters
+            && !self.lost_abilities(id)
     }
 
     /// Woolly Razorback's defender.

@@ -10685,7 +10685,7 @@ impl Game {
                 let can_still = !crawl || !walkers.is_empty() || !battles.is_empty();
                 if !self.lptax_attack_free(p, &walkers, &battles)
                     || !self.attack_candidates(p).any(|c| {
-                        (self.def_of(c).must_attack
+                        (self.printed_must_attack(c)
                             || forced
                             || self.is_goaded(c)
                             || self.mpmb_must_attack(c))
@@ -17477,6 +17477,17 @@ impl Game {
             .collect()
     }
 
+    /// "Attacks each combat if able", printed on `id` itself, which still has its abilities. What
+    /// another effect asks of it (goad, `must_attack_turn`, `mpmb_must_attack`) is apart from this.
+    pub(super) fn printed_must_attack(&self, id: ObjId) -> bool {
+        self.def_of(id).must_attack && !self.lost_abilities(id)
+    }
+
+    /// "Can only attack alone", likewise (Master of Cruelties).
+    fn attacks_only_alone(&self, id: ObjId) -> bool {
+        self.def_of(id).mana_ext.attacks_only_alone && !self.lost_abilities(id)
+    }
+
     /// Creatures that can be declared as attackers (CR 508.1a, 302.6, 702.3b).
     fn attack_candidates(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
         let declared = self
@@ -17496,17 +17507,23 @@ impl Game {
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
                 // Master of Cruelties: "This creature can only attack alone."
-                && (!self.def_of(id).mana_ext.attacks_only_alone || declared.is_empty())
-                && !declared.iter().any(|&a| self.def_of(a).mana_ext.attacks_only_alone)
-                && !(self.def_of(id).cant_attack_twice_per_turn && self.mppd_attacked_already(id))
+                // (This and the other limits printed on it go with its abilities, CR 613.1f.)
+                && (declared.is_empty() || !self.attacks_only_alone(id))
+                && !declared.iter().any(|&a| self.attacks_only_alone(a))
+                && !(self.def_of(id).cant_attack_twice_per_turn
+                    && self.mppd_attacked_already(id)
+                    && !self.lost_abilities(id))
                 && !(self.n_players() > 2 && self.mppc_cant_attack_defender(id)) // Illusionist's Gambit
                 && (self.def_of(id).attacks_only_with_artifacts == 0
                     || self.permanents(p).filter(|&x| self.types_of(x).artifact).count()
-                        >= self.def_of(id).attacks_only_with_artifacts as usize)
+                        >= self.def_of(id).attacks_only_with_artifacts as usize
+                    || self.lost_abilities(id))
                 && (!arbiter || declared.is_empty())
                 && !mirri
                 // Medomai the Ageless: "can't attack during extra turns."
-                && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
+                && !(self.in_extra_turn
+                    && self.def_of(id).cant_attack_during_extra_turns
+                    && !self.lost_abilities(id))
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing
                     || self.city_blessing[o.controller]
@@ -18421,11 +18438,14 @@ impl Game {
     /// untapped creatures could block it to block it legally (menace, "N or more": CR 509.1c, a
     /// requirement that can't be met doesn't apply; nor does Silent Arbiter's one blocker).
     fn lure_unmet(&self, combat: &Combat, a: ObjId) -> bool {
-        let turn = self.turn;
-        let lured = self
-            .must_be_blocked
-            .iter()
-            .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn)
+        let entry = (a, self.obj(a).zcc, self.turn);
+        // Its own "must be blocked if able" goes with its abilities; what others asked for stays.
+        let own = if !self.mpmb.own_lure.is_empty() && self.lost_abilities(a) {
+            self.mpmb.own_lure.iter().filter(|&&e| e == entry).count()
+        } else {
+            0
+        };
+        let lured = self.must_be_blocked.iter().filter(|&&e| e == entry).count() > own
             || (self.grpc.on && self.grpc7_lured(a)); // The Masamune (game/gr_pc7.rs)
         let min = self.min_blockers(a);
         lured
@@ -35513,6 +35533,17 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let entry = (src, self.obj(src).zcc, self.turn);
                     self.must_be_blocked.push(entry);
+                    // Vinebred Brawler's static ability, set as it attacks (see `lure_unmet`).
+                    if let StackKind::Trigger(n) = item.kind {
+                        if self
+                            .def_of(src)
+                            .triggers
+                            .get(n)
+                            .is_some_and(|t| t.when == When::Attacks)
+                        {
+                            self.mpmb.own_lure.push(entry);
+                        }
+                    }
                 }
             }
             Effect::AdditionalCombatAfterThisPhase => {

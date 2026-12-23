@@ -24,6 +24,9 @@ pub struct MpMbState {
     /// Illusionist's Gambit: creatures that attack this turn's next combat if able (creature, zcc,
     /// turn).
     pub must_attack: Vec<(ObjId, u32, u32)>,
+    /// Any number of players: the entries of `Game::must_be_blocked` that stand for the attacker's own
+    /// printed "must be blocked if able" (Vinebred Brawler), gone while it has no abilities.
+    pub own_lure: Vec<(ObjId, u32, u32)>,
 }
 
 impl Game {

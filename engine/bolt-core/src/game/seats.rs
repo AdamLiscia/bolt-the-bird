@@ -1050,8 +1050,9 @@ impl Game {
                     at_player || !walkers.is_empty() || !battles.is_empty() || !g.lppb_attack_you_full(q);
                 if g.lptax_attack_free(p, &walkers, &battles)
                     && can_still
-                    && g.attack_candidates(p)
-                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c) || g.mpmb_must_attack(c))
+                    && g.attack_candidates(p).any(|c| {
+                        g.printed_must_attack(c) || forced || g.is_goaded(c) || g.mpmb_must_attack(c)
+                    })
                 {
                     finish = false;
                 }

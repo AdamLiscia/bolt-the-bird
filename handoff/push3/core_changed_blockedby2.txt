@@ -1,0 +1,21 @@
+# Push 4, lane blockedby2
+Anje's Ravager	having lost its abilities, it need not attack
+Chaos Dragon	having lost its abilities, it need not attack
+Daring Fiendbonder	having lost its abilities, it need not attack
+Darksteel Juggernaut	having lost its abilities, it need not attack
+Flamewake Phoenix	having lost its abilities, it need not attack
+Juggernaut	having lost its abilities, it need not attack
+Khârn the Betrayer	having lost its abilities, it need not attack
+Planet Killer	having lost its abilities, it need not attack
+Ruric Thar, the Unbowed	having lost its abilities, it need not attack
+Toski, Bearer of Secrets	having lost its abilities, it need not attack
+Ulamog's Crusher	having lost its abilities, it need not attack
+The Sentry, Golden Guardian	its token The Void, having lost its abilities, need not attack
+Master of Cruelties	having lost its abilities, it can attack with others
+Gadrak, the Crown-Scourge	having lost its abilities, it can attack without the artifacts
+Mouser Mark III	having lost its abilities, it can attack without the artifacts
+Bloodthirster	having lost its abilities, it can attack a player it already attacked this turn
+Port Razer	having lost its abilities, it can attack a player it already attacked this turn
+Medomai the Ageless	having lost its abilities, it can attack during extra turns
+Vinebred Brawler	having lost its abilities, it need not be blocked
+Woolly Razorback	having lost its abilities, it has no defender and deals combat damage despite its ice counters
