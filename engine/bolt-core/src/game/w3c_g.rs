@@ -1360,8 +1360,10 @@ impl Game {
                         .position(|i| i.kind == StackKind::Spell && i.source == c)
                 });
                 if let Some(i) = at {
-                    let spell = self.items.remove(i).source;
-                    self.move_to(spell, Zone::Hand);
+                    // Cast with flashback or jump-start: exiled instead (CR 702.34a, 702.133a).
+                    let spell = self.items.remove(i);
+                    let exiled = spell.flashback || self.w3ce_exiled_leaving_stack(spell.source);
+                    self.move_to(spell.source, if exiled { Zone::Exile } else { Zone::Hand });
                 }
             }
             W3cGEffect::ReanimateWithXCounters(slot) => {
