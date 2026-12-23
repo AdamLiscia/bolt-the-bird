@@ -114,6 +114,9 @@ pub use game::w4c_addcost::{
     W4cPermanents, W4cSpells,
 };
 pub use game::w4c_castcost::W4cCastcostExt;
+pub use game::w4c_cond::{
+    W4cCond, W4cCondAsk, W4cCondCard, W4cCondCount, W4cCondEffect, W4cCondExt, W4cCondWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

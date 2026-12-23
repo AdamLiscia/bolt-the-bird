@@ -319,6 +319,11 @@ pub struct Filter {
     /// to target in their graveyard; 2, an artifact card in the graveyard of the first target's
     /// controller. In `Game::slot_ok` (game/w4c_phases.rs).
     pub w4c_phases_swap: u8,
+    /// Push 4 core lane cond: the card has a cycling ability (Spellpyre Phoenix). In `Game::slot_ok`.
+    pub w4c_cond_cycling: bool,
+    /// Push 4 core lane cond: a planeswalker with a loyalty ability activated this turn, or a tapped
+    /// creature (Cut Short). In `Game::slot_ok`.
+    pub w4c_cond_activated_or_tapped: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -505,6 +510,8 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_cond_cycling: false,
+        w4c_cond_activated_or_tapped: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_phases_swap: 0,
     };
@@ -4202,6 +4209,8 @@ pub enum Effect {
     LaneW4cCopy2(W4cCopy2Effect),
     /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
+    /// Push 4 core lane cond's effects: game/w4c_cond.rs.
+    LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4996,6 +5005,11 @@ pub enum Scope {
     /// Push 4 core lane phases: the source and the creature it's paired with (soulbond, CR 702.95),
     /// while it's paired (Druid's Familiar).
     W4cPhasesSoulbondPair,
+    /// Push 4 core lane cond: creatures you control with this subtype, the source too if it has it
+    /// ("Rogues you control": Soaring Thought-Thief).
+    W4cCondYourSubtype(&'static str),
+    /// Push 4 core lane cond: creatures you control that entered this turn (Deathleaper).
+    W4cCondYourCreaturesEnteredThisTurn,
 }
 
 /// What a scaled static ability counts.
@@ -5183,6 +5197,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5617,6 +5633,8 @@ pub enum Condition {
     W4cCastcostReplicated,
     /// Cards push 4, core lane castcost: a card is exiled with the source (Redemptor Dreadnought).
     W4cCastcostCardExiledWith,
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6694,6 +6712,26 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Push 4, core lane copy2 (game/w4c_copy2.rs).
     W4cCopy2(W4cCopy2When),
+    /// Push 4 core lane cond: "At the beginning of each end step", while this card is in a graveyard
+    /// (Spellpyre Phoenix).
+    W4cCondEndStepFromGraveyard,
+    /// Push 4 core lane cond: "Whenever another creature you control with [keyword] enters".
+    W4cCondAnotherCreatureWithKeywordEnters(crate::card::Keywords),
+    /// Push 4 core lane cond: "Whenever one or more land cards are put into your graveyard from
+    /// anywhere for the first time each turn".
+    W4cCondFirstLandCardsToYourGraveyard,
+    /// Push 4 core lane cond: "Whenever one or more creatures you control enter, if one or more of
+    /// them entered from a graveyard or was cast from a graveyard" (the source counts too).
+    W4cCondYourCreaturesEnterFromGraveyard,
+    /// Push 4 core lane cond: "Whenever you cast a spell, if the amount of mana spent to cast it was
+    /// less than its mana value". The amount is the difference.
+    W4cCondYouCastForLess,
+    /// Push 4 core lane cond, on an Aura: "Enchanted creature has 'Whenever this creature attacks'".
+    /// The creature's controller controls the trigger; `extra` is the creature.
+    W4cCondEnchantedCreatureHasAttacks,
+    /// Push 4 core lane cond: another creature you control with this subtype became blocked ("Other
+    /// Zombies you control have afflict 3"). `extra` is that creature, `about` its defending player.
+    W4cCondOtherYourSubtypeBecomesBlocked(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9161,6 +9199,8 @@ pub enum W3cBCond {
     /// The controller's graveyard has at least `n` cards with subtype `sub` ("three or more Lesson
     /// cards in your graveyard").
     GraveyardSubtypeAtLeast { sub: &'static str, n: u8 },
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// Who answers a [`W3cBEffect::May`] or does a [`W3cBEffect::Must`].

@@ -118,6 +118,8 @@ pub enum W3cDSpells {
     TargetsSource,
     /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
     TargetsYour(&'static str),
+    /// Push 4 core lane cond: spells with one or more of these subtypes (Ancient Cellarspawn).
+    W4cCondSubtypes(&'static [&'static str]),
 }
 
 /// Whose spells a permanent's lane D cost change is about, from its controller's side.
@@ -619,6 +621,9 @@ impl Game {
             W3cDSpells::ArtifactCreature => t.artifact && t.creature,
             W3cDSpells::Planeswalker => t.planeswalker,
             W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.has_base_subtype(s.card, sub),
+            W3cDSpells::W4cCondSubtypes(subs) => {
+                !s.half && !s.face_down && subs.iter().any(|sub| self.has_base_subtype(s.card, sub))
+            }
             W3cDSpells::FaceDownCreature => s.face_down,
             W3cDSpells::WithX => s.x,
             W3cDSpells::NotOwned => o.owner != p,
