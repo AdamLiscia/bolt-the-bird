@@ -15,6 +15,8 @@
 //!   any of it is paid; only picks that leave the cost payable are offered.
 //! - "Equip commander" with two commanders (`Decision::W3cPEquipCommander`): chosen as it's
 //!   activated, and kept as the ability's target.
+//! - "Remove a counter" from a permanent with several kinds, as an ability's cost: which kind
+//!   (`Decision::W3cPRemoveCounter`).
 //! - "Change the target" (`Effect::W3cPChangeTarget`): to another legal target, not optional.
 //! - "Target ability" when one source has several on the stack (`Decision::W3cPStackAbility`):
 //!   legality is checked for each, and the one picked is the one affected (or nothing is, if it's
@@ -29,6 +31,8 @@ const NO_PICK: u8 = 255;
 /// Lane P's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W3cPState {
+    /// The counters picked for a cost: (the permanent, `counter_kinds_on`' code).
+    counters: Vec<(ObjId, u8)>,
     /// The graveyard cards picked for the spell being cast: (the spell, for delve (else escape), the
     /// cards). Used up as its costs are paid.
     exiles: Vec<(ObjId, bool, Vec<ObjId>)>,
@@ -142,6 +146,9 @@ impl Game {
             Decision::W3cPAmassArmy { cards, .. } | Decision::W3cPEquipCommander { cards, .. } => {
                 Some(cards.iter().copied().map(Action::Pick).collect())
             }
+            Decision::W3cPRemoveCounter { kinds, .. } => {
+                Some(kinds.iter().map(|&k| Action::Mode(k)).collect())
+            }
             Decision::W3cPStackAbility { options, .. } => {
                 Some((0..options.len()).map(|i| Action::Mode(i as u8)).collect())
             }
@@ -223,6 +230,32 @@ impl Game {
                     }
                     let item = c.item.clone();
                     self.finish_cast(item);
+                }
+                None
+            }
+            (Decision::RemoveCountersFromOthers { source, n, left }, Action::Pick(x))
+                if self.w3cp.counters.is_empty() && self.counter_kinds_on(x).len() > 1 =>
+            {
+                self.w3cp_ask_counter(p, source, n, x, left); // Tekuthal
+                None
+            }
+            (
+                Decision::W3cPRemoveCounter {
+                    source,
+                    n,
+                    target,
+                    left,
+                    ..
+                },
+                Action::Mode(k),
+            ) => {
+                self.w3cp.counters.push((target, k));
+                if target != source {
+                    // Tekuthal: that permanent's counter goes, then the next is asked for.
+                    self.decision = Some(Decision::RemoveCountersFromOthers { source, n, left });
+                    self.decide(p, Action::Pick(target));
+                } else if !self.w3cp_ask_counter(p, source, n, target, left.saturating_sub(1)) {
+                    self.activate(p, source, n, None);
                 }
                 None
             }
@@ -729,6 +762,72 @@ impl Game {
             self.grpc_note_convokers(card, picked.chosen); // Everything Comes to Dust (game/gr_pc.rs)
         }
         true
+    }
+
+    // ---------------------------------------------------------------- "Remove a counter"
+
+    /// Whether ability `n` of `id`, being activated, has its player pick the kinds of counters its
+    /// cost removes from `id` (Glen Elendra Guardian). Spawning Pit's and Rimefire Torque's cost
+    /// shares the field but names charge counters, so it's only for "from this creature".
+    pub(super) fn w3cp_asks_counters(&mut self, p: PlayerId, id: ObjId, n: usize) -> bool {
+        self.w3cp.counters.clear();
+        let left = self.activated_of(id, n).remove_counters_self;
+        left > 0 && self.def_of(id).types.creature && self.w3cp_ask_counter(p, id, n, id, left)
+    }
+
+    /// Asks which kind goes next from `x`, `left` to go after those picked. False: nothing to ask
+    /// (once some are picked, the rest are then of the one kind left).
+    fn w3cp_ask_counter(&mut self, p: PlayerId, source: ObjId, n: usize, x: ObjId, left: u8) -> bool {
+        if left == 0 {
+            return false;
+        }
+        let mut g = self.clone();
+        for (c, k) in std::mem::take(&mut g.w3cp.counters) {
+            g.remove_counter_kind(c, k);
+        }
+        let mut kinds = g.counter_kinds_on(x);
+        if kinds.len() < 2 {
+            if let (Some(&k), false) = (kinds.first(), self.w3cp.counters.is_empty()) {
+                self.w3cp.counters.extend(vec![(x, k); left as usize]);
+            }
+            return false;
+        }
+        // The kind the engine would have removed comes first.
+        let was = g.obj(x).clone();
+        g.remove_any_counter(x);
+        let now = g.obj(x);
+        let first = if now.counters != was.counters {
+            u8::from(was.counters < 0)
+        } else if now.kind_counters != was.kind_counters {
+            9
+        } else if now.stun != was.stun {
+            2
+        } else if now.revival != was.revival {
+            5
+        } else {
+            13
+        };
+        kinds.sort_by_key(|&k| k != first);
+        self.ask(
+            p,
+            Decision::W3cPRemoveCounter {
+                source,
+                n,
+                target: x,
+                kinds,
+                left,
+            },
+        );
+        true
+    }
+
+    /// Removes the counter picked to go from `x` next. False: none was picked.
+    pub(super) fn w3cp_removes_picked(&mut self, x: ObjId) -> bool {
+        let Some(i) = self.w3cp.counters.iter().position(|c| c.0 == x) else {
+            return false;
+        };
+        let (_, k) = self.w3cp.counters.remove(i);
+        self.remove_counter_kind(x, k)
     }
 
     // ---------------------------------------------------------------- "Sacrifice N [subtype]s"

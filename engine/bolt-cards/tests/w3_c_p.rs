@@ -919,3 +919,105 @@ fn return_the_favor_copies_and_changes_targets() {
         assert_eq!(life(&g)[0], 39);
     }
 }
+
+/// The decision which kind of counter to remove, with these kinds (0: +1/+1, 1: -1/-1, 2: stun, 9:
+/// its own kind), the engine's old pick first.
+fn removing(g: &Game, want: &[u8]) -> bool {
+    asked(
+        g,
+        |d| matches!(d, Decision::W3cPRemoveCounter { kinds, .. } if kinds == want),
+    )
+}
+
+/// Glen Elendra Guardian with these -1/-1 and stun counters, its ability activated at a spell.
+fn guardian(seats: usize, minus: i32, stun: i32) -> (Game, ObjId, ObjId) {
+    let mut g = game_n(seats);
+    let guardian = put(&mut g, 0, "Glen Elendra Guardian");
+    g.objects[guardian.0 as usize].counters = -minus;
+    g.objects[guardian.0 as usize].stun = stun;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::Activate(guardian, 0));
+    (g, guardian, bolt)
+}
+
+#[test]
+fn glen_elendra_guardian_removes_the_kind_picked() {
+    for seats in [2, 4] {
+        for (pick, left) in [(2, (-2, 0)), (1, (-1, 1))] {
+            let (mut g, guardian, bolt) = guardian(seats, 2, 1);
+            assert!(removing(&g, &[1, 2]), "{:?}", g.decision);
+            act(&mut g, Action::Mode(pick));
+            act(&mut g, Action::Target(obj(bolt)));
+            assert_eq!((g.obj(guardian).counters, g.obj(guardian).stun), left);
+            settle(&mut g);
+            assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+            assert_eq!(life(&g)[1], 40, "countered");
+        }
+        // One kind: no question.
+        for (minus, stun) in [(2, 0), (0, 2)] {
+            let (mut g, guardian, bolt) = guardian(seats, minus, stun);
+            assert_eq!(g.pending, Pending::ChooseTarget(0));
+            act(&mut g, Action::Target(obj(bolt)));
+            let o = g.obj(guardian);
+            assert_eq!(-o.counters + o.stun, 1);
+        }
+    }
+}
+
+#[test]
+fn reaping_willow_removes_the_two_kinds_picked() {
+    // (-1/-1 and stun counters on it, the picks, what's left)
+    for (minus, stun, picks, left) in [
+        (3, 1, &[2u8][..], (-2, 0)), // then only -1/-1 counters are left: not asked again
+        (3, 1, &[1, 2], (-2, 0)),
+        (3, 2, &[1, 1], (-1, 2)),
+        (3, 2, &[2, 2], (-3, 0)),
+        (3, 0, &[], (-1, 0)),
+    ] {
+        let mut g = game2();
+        let willow = put(&mut g, 0, "Reaping Willow");
+        g.objects[willow.0 as usize].counters = -minus;
+        g.objects[willow.0 as usize].stun = stun;
+        let elf = graveyard(&mut g, 0, "Llanowar Elves");
+        act(&mut g, Action::Activate(willow, 0));
+        for &k in picks {
+            assert!(removing(&g, &[1, 2]) || removing(&g, &[2, 1]), "{:?}", g.decision);
+            act(&mut g, Action::Mode(k));
+        }
+        act(&mut g, Action::Target(obj(elf)));
+        assert_eq!((g.obj(willow).counters, g.obj(willow).stun), left, "{picks:?}");
+        settle(&mut g);
+        assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn tekuthal_removes_the_kind_picked_from_each_permanent() {
+    let mut g = game2();
+    let tekuthal = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    g.objects[elf.0 as usize].counters = 3;
+    g.objects[elf.0 as usize].stun = 1;
+    act(&mut g, Action::Activate(tekuthal, 0));
+    act(&mut g, Action::Pick(elf));
+    assert!(removing(&g, &[0, 2]), "{:?}", g.decision);
+    act(&mut g, Action::Mode(2));
+    assert_eq!((g.obj(elf).counters, g.obj(elf).stun), (3, 0));
+    act(&mut g, Action::Pick(elf)); // one kind now: no more questions
+    act(&mut g, Action::Pick(elf));
+    assert_eq!(g.obj(elf).counters, 1);
+    settle(&mut g);
+    assert!(g.keywords(tekuthal).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn a_charge_counter_cost_offers_no_other_kind() {
+    let mut g = game2();
+    let pit = put(&mut g, 0, "Spawning Pit");
+    g.objects[pit.0 as usize].kind_counters = 2;
+    g.objects[pit.0 as usize].stun = 1;
+    act(&mut g, Action::Activate(pit, 1));
+    assert!(matches!(g.pending, Pending::Priority(0)), "{:?}", g.decision);
+}

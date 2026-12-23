@@ -2513,6 +2513,16 @@ pub enum Decision {
     /// "Target ability" named `source`, which has several on the stack (lane P): `Mode(i)` targets
     /// the one at `Game::items[options[i]]` (topmost first).
     W3cPStackAbility { source: ObjId, options: Vec<usize> },
+    /// Which kind of counter to remove from `target` for the cost of `source`'s ability `n` (lane P;
+    /// `left` still to remove, this one included): `Mode(k)`, one of `kinds` (`counter_kinds_on`'
+    /// codes).
+    W3cPRemoveCounter {
+        source: ObjId,
+        n: usize,
+        target: ObjId,
+        kinds: Vec<u8>,
+        left: u8,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -18712,6 +18722,7 @@ impl Game {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -19603,6 +19614,9 @@ impl Game {
     }
 
     fn remove_any_counter(&mut self, x: ObjId) {
+        if self.w3cp_removes_picked(x) {
+            return; // the kind the player picked (game/w3c_p.rs)
+        }
         let walker = self.types_of(x).planeswalker;
         let o = self.obj(x);
         let others = [
@@ -24079,7 +24093,8 @@ impl Game {
             Decision::W3cPAmassArmy { .. }
             | Decision::W3cPEquipCommander { .. }
             | Decision::W3cPConvoke { .. }
-            | Decision::W3cPStackAbility { .. } => Vec::new(), // answered above (game/w3c_p.rs)
+            | Decision::W3cPStackAbility { .. }
+            | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
         }
     }
 
