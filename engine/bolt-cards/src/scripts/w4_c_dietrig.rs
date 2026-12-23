@@ -1,13 +1,17 @@
 //! Cards push 4 core, lane dietrig: more triggers on dying and leaving (engine:
 //! bolt-core/src/game/w4c_dietrig.rs, on top of lane p1's w4c_p1.rs).
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_dietrig.rs.
+//!
+//! Train version: Athreos, Shroud-Veiled and Bounty Board have no script here. Their coin and bounty
+//! counters are new numbers for kinds of counters, which waits for Adam
+//! (handoff/push4/waiting_adam_dietrig.txt). They are on branch core-w4-dietrig.
 
 use super::*;
 use bolt_core::W4cP1Was::*;
 use bolt_core::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen, W3cHEffect, W3cHFrom, W3cHKinds,
     W4cDrEffect, W4cP1Amount, W4cP1Effect, W4cP1Event, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
-    W4cP1Whose, W4CDR_BOUNTY, W4CDR_COIN,
+    W4cP1Whose,
 };
 use W4cP1Who::{Another, Any, Attached, NotAttached, This};
 use W4cP1Whose::{Anyone, EnchantedPlayer, Opponent, You};
@@ -25,8 +29,6 @@ const THAT_CARD: Filter = Filter {
     triggering: true,
     ..graveyard_cards(false, Controller::Any)
 };
-const COIN: W3cHKinds = W3cHKinds::One(W4CDR_COIN);
-const BOUNTY: W3cHKinds = W3cHKinds::One(W4CDR_BOUNTY);
 
 const fn dies(who: W4cP1Who, whose: W4cP1Whose, was: &'static [W4cP1Was]) -> W4cP1When {
     W4cP1When::new(W4cP1Event::Dies, who, whose, was)
@@ -114,34 +116,6 @@ pub fn script(name: &str) -> Option<Script> {
                     Effect::LaneW4cP1(W4cP1Effect::ReturnIt(W4cP1Return::YOURS)),
                 ];
                 when(d, dies(Any, Opponent, &[Creature, HadCounters(W3cHKinds::MINUS)]), vec![THAT_CARD], take);
-            },
-        ),
-        "Athreos, Shroud-Veiled" => s(
-            &[
-                "As long as your devotion to white and black is less than seven, Athreos isn't a creature.",
-                "At the beginning of your end step, put a coin counter on another target creature.",
-                "Whenever a creature with a coin counter on it dies or is put into exile, return that card to the battlefield under your control.",
-            ],
-            |d, _| {
-                d.creature_unless_devotion = Some(([true, false, true, false, false], 7));
-                let another = Filter { other: true, ..CREATURE };
-                on(d, When::EndStep { your_turn_only: true }, vec![another], vec![put(0, COIN)]);
-                let w = W4cP1When::new(W4cP1Event::DiesOrExiled, Any, Anyone, &[Creature, HadCounters(COIN)]);
-                when(d, w.amount(W4cP1Amount::ItsZoneChange), vec![], vec![dr(W4cDrEffect::ReturnThatCard)]);
-            },
-        ),
-        "Bounty Board" => s(
-            &[
-                "{T}: Add one mana of any color.",
-                "{1}, {T}: Put a bounty counter on target creature. Activate only as a sorcery.",
-                "Whenever a creature with a bounty counter on it dies, each of its controller's opponents draws a card and gains 2 life.",
-            ],
-            |d, _| {
-                d.mana = Some(ManaSource::of(&Color::ALL));
-                let n = activated(d, "{1}", true, vec![CREATURE], vec![put(0, BOUNTY)]);
-                d.activated[n].sorcery = true;
-                let w = dies(Any, Anyone, &[Creature, HadCounters(BOUNTY)]).amount(W4cP1Amount::ItsController);
-                when(d, w, vec![], vec![dr(W4cDrEffect::ItsControllersOpponentsDraw), dr(W4cDrEffect::ItsControllersOpponentsGain(2))]);
             },
         ),
         "Grismold, the Dreadsower" => s(
@@ -260,8 +234,6 @@ pub const W4_C_DIETRIG_SCRIPTED: &[&str] = &[
     "Aetherworks Marvel",
     "Resourceful Defense",
     "The Reaper, King No More",
-    "Athreos, Shroud-Veiled",
-    "Bounty Board",
     "Grismold, the Dreadsower",
     "Flesh Carver",
     "Felisa, Fang of Silverquill",

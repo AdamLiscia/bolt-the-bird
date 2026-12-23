@@ -1,0 +1,6 @@
+# Lane dietrig, train version (core-w4-dietrigt): cards without a script here. They show the nets new numbers
+# for kinds of counters (Mode(kind)), which is Adam's decision, as in waiting_adam_counter_kinds.txt.
+# Card<TAB>new number<TAB>why<TAB>lane. Scripted and tested on core-w4-dietrig
+# 641eb7cec733ef9c0079d1d597081338aa45bad1. To bring them back: revert the one commit that added this file.
+Athreos, Shroud-Veiled	15 (coin)	puts it on a creature, where any card asking for a kind of counter offers it	dietrig
+Bounty Board	16 (bounty)	puts it on a creature, where any card asking for a kind of counter offers it	dietrig

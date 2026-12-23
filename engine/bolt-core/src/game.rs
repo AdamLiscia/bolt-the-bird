@@ -7062,10 +7062,8 @@ impl Game {
         if o.lore > 0 {
             v.push(14);
         }
-        if self.w4dr.on {
-            // Coin and bounty counters (game/w4c_dietrig.rs).
-            v.extend((15..=16).filter(|&k: &u8| o.w4cdr_counters[k as usize - 15] > 0));
-        }
+        // Not coin and bounty counters (15 and 16, game/w4c_dietrig.rs): no question may offer those
+        // numbers until Adam decides (handoff/push4/waiting_adam_dietrig.txt).
         v
     }
 

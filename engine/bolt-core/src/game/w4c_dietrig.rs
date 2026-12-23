@@ -13,9 +13,9 @@ use super::w4c_p1::{
 use super::*;
 use crate::effect::W3cHKinds;
 
-/// Coin counters (Athreos, Shroud-Veiled), a kind of `Game::counter_kinds_on`.
+/// Coin counters (Athreos, Shroud-Veiled). `Game::counter_kinds_on` leaves both kinds out until Adam decides.
 pub const W4CDR_COIN: u8 = 15;
-/// Bounty counters (Bounty Board), a kind of `Game::counter_kinds_on`.
+/// Bounty counters (Bounty Board).
 pub const W4CDR_BOUNTY: u8 = 16;
 
 /// Lane dietrig's effects ([`Effect::LaneW4cDr`]), for a [`When::LaneW4cP1`] trigger. "That card"

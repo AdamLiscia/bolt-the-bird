@@ -409,20 +409,38 @@ fn the_hooks_leave_existing_cards_alone_with_four_players() {
     }
 }
 
+/// Coin and bounty counters (kinds 15 and 16) are numbers the nets don't know: no question offers them,
+/// and the cards that make them wait for Adam (handoff/push4/waiting_adam_dietrig.txt).
 #[test]
-fn named_counters_are_counters_of_their_own_kind() {
+fn no_question_offers_coin_or_bounty_counters() {
+    for name in ["Athreos, Shroud-Veiled", "Bounty Board"] {
+        assert!(!set("CMD").unwrap().supported[cid(name)], "{name}");
+    }
     for n in [2, 4] {
         let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
+        put(&mut g, 0, "Resourceful Defense"); // turns this lane's hooks on
         let bear = put(&mut g, n - 1, "Grizzly Bears");
-        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
-        assert!(g.has_counter(bear));
-        assert_eq!(g.counter_kinds_on(bear), vec![15, 16]);
-        assert_eq!(g.w3ch_counters(bear), vec![(15, 1), (16, 2)]);
-        cast(&mut g, "Contentious Plan", vec![Action::Pick(bear)]);
-        assert_eq!(g.obj(bear).w4cdr_counters, [2, 3]);
-        cast(&mut g, "Unsummon", vec![aim(bear)]);
-        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0], "CR 122.2");
+        let marked = put(&mut g, n - 1, "Serra Angel");
+        hurt(&mut g, bear, 1);
+        for x in [bear, marked] {
+            g.objects[x.0 as usize].w4cdr_counters = [1, 2];
+        }
+        assert_eq!(g.counter_kinds_on(bear), vec![0]);
+        assert!(g.counter_kinds_on(marked).is_empty() && !g.proliferable(marked));
+        // Proliferate: only the one with a counter of a known kind is offered.
+        let plan = hand(&mut g, 0, "Contentious Plan");
+        act(&mut g, Action::Cast(plan));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            assert!(!l.contains(&Action::Pick(marked)));
+            assert!(!l.iter().any(|a| matches!(a, Action::Mode(15 | 16))));
+            if l.contains(&Action::Pick(bear)) {
+                Action::Pick(bear)
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(g.obj(bear).w4cdr_counters, [1, 2]);
     }
 }
 
@@ -487,14 +505,13 @@ fn resourceful_defense_hands_the_counters_on() {
         let plain = put(&mut g, 0, "Grizzly Bears");
         hurt(&mut g, bear, 2);
         g.objects[bear.0 as usize].stun = 1;
-        g.objects[bear.0 as usize].w4cdr_counters = [1, 0];
         hurt(&mut g, theirs, 3);
         murder(&mut g, theirs, vec![aim(angel)]);
         murder(&mut g, plain, vec![aim(angel)]);
         assert_eq!(g.obj(angel).counters, 0, "not yours; no counters");
         cast(&mut g, "Unsummon", vec![aim(bear), aim(angel)]);
         let o = g.obj(angel);
-        assert_eq!((o.counters, o.stun, o.w4cdr_counters), (2, 1, [1, 0]));
+        assert_eq!((o.counters, o.stun), (2, 1));
     }
 }
 
@@ -558,60 +575,6 @@ fn declining_the_reaper_doesnt_use_it_up() {
         murder(&mut g, b, vec![Action::Yes]);
         assert_eq!((zone(&g, b), g.obj(b).controller), (Zone::Battlefield, 0));
     }
-}
-
-#[test]
-fn athreos_brings_back_the_marked_from_the_graveyard_and_exile() {
-    let mut g = multi(4);
-    let athreos = put(&mut g, 0, "Athreos, Shroud-Veiled");
-    assert!(!g.types_of(athreos).creature);
-    let angel = put(&mut g, 2, "Serra Angel");
-    let exiled = put(&mut g, 3, "Grizzly Bears");
-    let bounced = put(&mut g, 2, "Grizzly Bears");
-    let plain = put(&mut g, 2, "Grizzly Bears");
-    let token = put_token(&mut g, 2, "Zombie");
-    end_step(&mut g);
-    run(&mut g, prefer(vec![aim(angel)]));
-    assert_eq!(g.obj(angel).w4cdr_counters, [1, 0]);
-    for x in [exiled, bounced, token] {
-        g.objects[x.0 as usize].w4cdr_counters = [1, 0];
-    }
-    murder(&mut g, angel, vec![]);
-    let o = g.obj(angel);
-    assert_eq!(
-        (o.zone, o.controller, o.w4cdr_counters),
-        (Zone::Battlefield, 0, [0, 0])
-    );
-    cast(&mut g, "Swords to Plowshares", vec![aim(exiled)]);
-    assert_eq!(
-        (zone(&g, exiled), g.obj(exiled).controller),
-        (Zone::Battlefield, 0)
-    );
-    cast(&mut g, "Unsummon", vec![aim(bounced)]);
-    assert_eq!(zone(&g, bounced), Zone::Hand);
-    murder(&mut g, plain, vec![]);
-    assert_eq!(zone(&g, plain), Zone::Graveyard);
-    murder(&mut g, token, vec![]);
-    assert!(tokens(&g, 0, "Zombie").is_empty() && tokens(&g, 2, "Zombie").is_empty());
-}
-
-#[test]
-fn bounty_board_pays_the_opponents_of_the_deads_controller() {
-    let mut g = multi(4);
-    let board = put(&mut g, 0, "Bounty Board");
-    let angel = put(&mut g, 2, "Serra Angel");
-    let mine = put(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::Activate(board, 0));
-    run(&mut g, prefer(vec![aim(angel)]));
-    assert_eq!(g.obj(angel).w4cdr_counters, [0, 1]);
-    let hands: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
-    murder(&mut g, angel, vec![]);
-    assert_eq!(life(&g), vec![42, 42, 40, 42]);
-    let drew: Vec<usize> = (0..4).map(|p| hand_len(&g, p) - hands[p]).collect();
-    assert_eq!(drew, vec![1, 1, 0, 1]);
-    g.objects[mine.0 as usize].w4cdr_counters = [0, 1];
-    murder(&mut g, mine, vec![]);
-    assert_eq!(life(&g), vec![42, 44, 42, 44]);
 }
 
 #[test]
@@ -905,107 +868,6 @@ fn skola_grovedancer_counts_no_land_milled_before_it_entered() {
             (4, 40),
             "three Forests and the spell"
         );
-    }
-}
-
-#[test]
-fn coin_and_bounty_counters_count_wherever_every_kind_does() {
-    for n in [2, 4] {
-        // Vampire Hexmage: "Remove all counters from target permanent."
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let hexmage = put(&mut g, 0, "Vampire Hexmage");
-        let bear = put(&mut g, n - 1, "Grizzly Bears");
-        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
-        act(&mut g, Action::Activate(hexmage, 0));
-        run(&mut g, prefer(vec![aim(bear)]));
-        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
-        murder(&mut g, bear, vec![]);
-        assert_eq!(life(&g), vec![40; n], "no bounty on it");
-
-        // Vorel: "Double the number of each kind of counter on target artifact, creature, or land."
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let vorel = put(&mut g, 0, "Vorel of the Hull Clade");
-        let bear = put(&mut g, n - 1, "Grizzly Bears");
-        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
-        act(&mut g, Action::Activate(vorel, 0));
-        run(&mut g, prefer(vec![aim(bear)]));
-        assert_eq!(g.obj(bear).w4cdr_counters, [2, 4]);
-
-        // Kyler: "Other Humans you control get +1/+1 for each counter on Kyler."
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let kyler = put(&mut g, 0, "Kyler, Sigardian Emissary");
-        let human = put(&mut g, 0, "Commissar Severina Raine");
-        let (kyler_had, power) = (g.obj(kyler).counters, g.power(human));
-        g.objects[kyler.0 as usize].w4cdr_counters = [1, 2];
-        assert_eq!(g.obj(kyler).counters, kyler_had);
-        assert_eq!(g.power(human), power + 3);
-
-        // Orochi Merge-Keeper: "As long as this creature is modified, it has "{T}: Add {G}{G}."" (CR 700.9).
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let keeper = put(&mut g, 0, "Orochi Merge-Keeper");
-        let mana = |g: &Game| g.mana_sources(0).iter().filter(|e| e.0 == keeper).count();
-        assert_eq!(mana(&g), 1);
-        g.objects[keeper.0 as usize].w4cdr_counters = [1, 0];
-        assert_eq!(mana(&g), 2);
-
-        // Twitching Doll: a Spider "for each counter on this creature", as it last was (CR 608.2h).
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let doll = put(&mut g, 0, "Twitching Doll");
-        g.objects[doll.0 as usize].w4cdr_counters = [1, 2];
-        act(&mut g, Action::Activate(doll, 1));
-        settle(&mut g);
-        assert_eq!(tokens(&g, 0, "Spider").len(), 3);
-        assert_eq!(g.obj(doll).w4cdr_counters, [0, 0]);
-    }
-}
-
-#[test]
-fn coin_and_bounty_counters_pay_costs_that_remove_counters() {
-    for n in [2, 4] {
-        // Reaping Willow: "Remove two counters from this creature": two of one kind, or one of each.
-        for counters in [[2, 0], [0, 2], [1, 1]] {
-            let mut g = multi(n);
-            put(&mut g, 0, "Bounty Board");
-            let willow = put(&mut g, 0, "Reaping Willow");
-            g.objects[willow.0 as usize].counters = 0;
-            let elf = graveyard(&mut g, 0, "Llanowar Elves");
-            assert!(!g.legal_actions().contains(&Action::Activate(willow, 0)));
-            g.objects[willow.0 as usize].w4cdr_counters = counters;
-            act(&mut g, Action::Activate(willow, 0));
-            run(&mut g, prefer(vec![aim(elf)]));
-            assert_eq!(zone(&g, elf), Zone::Battlefield, "{counters:?}");
-            assert_eq!(g.obj(willow).w4cdr_counters, [0, 0], "{counters:?}");
-        }
-
-        // Quilled Greatwurm: "by removing six counters from among creatures you control".
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let bear = put(&mut g, 0, "Grizzly Bears");
-        let wurm = graveyard(&mut g, 0, "Quilled Greatwurm");
-        g.objects[bear.0 as usize].w4cdr_counters = [3, 2];
-        let again = Action::CastFromGraveyard(wurm);
-        assert!(!g.legal_actions().contains(&again), "five");
-        g.objects[bear.0 as usize].w4cdr_counters = [3, 3];
-        act(&mut g, again);
-        settle(&mut g);
-        assert_eq!(zone(&g, wurm), Zone::Battlefield);
-        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
-
-        // Tekuthal: three counters from among the others.
-        let mut g = multi(n);
-        put(&mut g, 0, "Bounty Board");
-        let tek = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
-        let bear = put(&mut g, 0, "Grizzly Bears");
-        g.objects[bear.0 as usize].w4cdr_counters = [0, 3];
-        act(&mut g, Action::Activate(tek, 0));
-        run(&mut g, prefer(vec![Action::Pick(bear)]));
-        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
-        assert!(g.keywords(tek).has(Keywords::INDESTRUCTIBLE));
     }
 }
 
