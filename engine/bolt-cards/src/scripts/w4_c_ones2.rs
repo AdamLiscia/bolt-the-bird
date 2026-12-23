@@ -6,6 +6,8 @@
 use super::*;
 use bolt_core::{LpPdCheck, W4cOnes2Effect as One, W4cOnes2When};
 
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+
 fn lane(e: One) -> Effect {
     Effect::LaneW4cOnes2(e)
 }
@@ -114,6 +116,73 @@ pub fn script(name: &str) -> Option<Script> {
                 own.condition = Some(StaticCondition::W4cOnes2SourceIs("Wolf"));
             },
         ),
+        "Trade Secrets" => s(
+            &["Target opponent draws two cards, then you draw up to four cards. That opponent may repeat this process as many times as they choose."],
+            |d, _| spell(d, vec![OPPONENT], vec![lane(One::TradeSecrets(0))]),
+        ),
+        // Trigger 0 is the "whenever": one for each card drawn, its target picked at random.
+        "Explosion of Riches" => s(
+            &["Draw a card, then each other player may draw a card. Whenever a card is drawn this way, Explosion of Riches deals 5 damage to target opponent chosen at random from among your opponents."],
+            |d, _| {
+                spell(d, vec![], vec![lane(One::EachMayDraw), lane(One::TriggerPerCardDrawn)]);
+                on(d, When::Never, vec![OPPONENT], vec![damage(5, Recipient::Target(0))]);
+                d.lp_pb.w3c_g.random_targets = &[0];
+            },
+        ),
+        "Archon of Valor's Reach" => s(
+            &[
+                "As this creature enters, choose artifact, enchantment, instant, sorcery, or planeswalker.",
+                "Players can't cast spells of the chosen type.",
+            ],
+            |d, _| {
+                uses(d);
+                d.mana_ext.w4c_ones2.nobody_casts_chosen_type = true;
+            },
+        ),
+        "Archfiend of Spite" => s(
+            &[
+                "Whenever a source an opponent controls deals damage to this creature, that source's controller loses that much life unless they sacrifice that many permanents of their choice.",
+                "Madness {3}{B}{B}",
+            ],
+            |d, _| {
+                uses(d);
+                let hurt = When::W4cOnes2(W4cOnes2When::DealtDamageByOpponentsSource);
+                on(d, hurt, vec![], vec![lane(One::ControllerLosesLifeOrSacrifices)]);
+                d.mana_ext.madness = ManaCost::parse("{3}{B}{B}");
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
+        "Altar of the Pantheon" => s(
+            &[
+                "Your devotion to each color and each combination of colors is increased by one.",
+                "{T}: Add one mana of any color. If you control a God, a Demigod, or a legendary enchantment, you gain 1 life.",
+            ],
+            |d, _| {
+                uses(d);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                d.mana_ext.w4c_ones2.pantheon = true;
+            },
+        ),
+        // The search puts each card it finds onto the battlefield in turn, then shuffles once.
+        "Realmbreaker, the Invasion Tree" => s(
+            &[
+                "{2}, {T}: Target opponent mills three cards. Put a land card from their graveyard onto the battlefield tapped under your control. It gains \"If this land would leave the battlefield, exile it instead of putting it anywhere else.\"",
+                "{10}, {T}, Sacrifice Realmbreaker: Search your library for any number of Praetor cards, put them onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                uses(d);
+                let mill = Effect::Mill { who: Who::TargetPlayer(0), n: 3 };
+                activated(d, "{2}", true, vec![OPPONENT], vec![mill, lane(One::LandFromGraveyardOf(0))]);
+                let praetors = Effect::Search {
+                    what: SearchFor::Subtype("Praetor"),
+                    to: SearchTo::Battlefield { tapped: false },
+                    n: u8::MAX,
+                    kicked_n: None,
+                };
+                let n = activated(d, "{10}", true, vec![], vec![praetors]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -127,4 +196,10 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Flood of Tears",
     "Day of the Dragons",
     "Wren's Run Packmaster",
+    "Trade Secrets",
+    "Explosion of Riches",
+    "Archon of Valor's Reach",
+    "Archfiend of Spite",
+    "Altar of the Pantheon",
+    "Realmbreaker, the Invasion Tree",
 ];

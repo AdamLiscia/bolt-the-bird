@@ -24,6 +24,11 @@ pub struct W4cOnes2Ext {
     /// Kicker (CR 702.33a) on a card with {X}: `ManaExt::multikicker` is its cost, and the number of
     /// times is asked after X as for multikicker, but it's one at most.
     pub kicked_once_with_x: bool,
+    /// "As this enters, choose artifact, enchantment, instant, sorcery, or planeswalker. Players
+    /// can't cast spells of the chosen type." (Archon of Valor's Reach)
+    pub nobody_casts_chosen_type: bool,
+    /// Altar of the Pantheon, both lines: devotion one more, and the life with its mana.
+    pub pantheon: bool,
 }
 
 /// This lane's effects ([`Effect::LaneW4cOnes2`]).
@@ -50,6 +55,19 @@ pub enum W4cOnes2Effect {
     BecomeMonarchIfNone,
     /// "You may put a creature card with this mana value or less from your hand onto the battlefield."
     MayPutCreatureFromHandMvAtMost(u8),
+    /// "That source's controller loses that much life unless they sacrifice that many permanents of
+    /// their choice" (after `When::W4cOnes2(DealtDamageByOpponentsSource)`).
+    ControllerLosesLifeOrSacrifices,
+    /// Trade Secrets, whole: the player in this slot draws two cards, then you draw up to four; they
+    /// may repeat it.
+    TradeSecrets(u8),
+    /// Explosion of Riches: you draw a card, then each other player in turn order may.
+    EachMayDraw,
+    /// After it: trigger 0 of the source triggers once for each card drawn that way.
+    TriggerPerCardDrawn,
+    /// "Put a land card from their graveyard onto the battlefield tapped under your control. It gains
+    /// 'If this land would leave the battlefield, exile it instead of putting it anywhere else.'"
+    LandFromGraveyardOf(u8),
 }
 
 /// This lane's trigger events (`When::W4cOnes2`).
@@ -60,6 +78,9 @@ pub enum W4cOnes2When {
     YourCommanderHitsPlayer,
     /// "At the beginning of the monarch's end step".
     MonarchsEndStep,
+    /// "Whenever a source an opponent controls deals damage to this creature": the amount is the
+    /// trigger's, `StackItem::extra` the source, `StackItem::about` who controlled it.
+    DealtDamageByOpponentsSource,
 }
 
 /// This lane's questions (`LpPbWhy::W4cOnes2Pick`).
@@ -69,6 +90,18 @@ pub enum W4cOnes2Ask {
     Champion(&'static str),
     /// `Pick`: the creature card put onto the battlefield; `No`: none.
     CreatureFromHandMvAtMost(u8),
+    /// `Mode(t)`: the card type nobody can cast, in `Decision::ChooseCardType`'s numbers.
+    TypeNobodyCasts,
+    /// `Yes`: sacrifice this many permanents; `No`: lose this much life.
+    SacrificeOrLoseLife(u8),
+    /// `Amount`: how many cards you draw, up to this many. The opponent it's shared with.
+    DrawUpTo(u8, PlayerId),
+    /// `Yes`: Trade Secrets' process once more; its controller.
+    RepeatTrade(PlayerId),
+    /// `Yes`: draw a card (Explosion of Riches).
+    DrawCard,
+    /// `Pick`: a land card of this player's graveyard.
+    LandFromGraveyardOf(PlayerId),
 }
 
 /// This lane's state on [`Game`].
@@ -78,7 +111,20 @@ pub struct W4cOnes2State {
     pub on: bool,
     /// (the source, its zcc on the battlefield, a card it exiled, that card's zcc in exile).
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Permanents that entered since a player last got priority, with their zcc.
+    entered: Vec<(ObjId, u32)>,
+    /// Who gets priority after `W4cOnes2Ask::TypeNobodyCasts`.
+    then: PlayerId,
+    /// Permanents that are exiled if they would leave the battlefield, with their zcc.
+    exiled_instead: Vec<(ObjId, u32)>,
+    /// Explosion of Riches: the players still to be asked, and everyone's draws this turn before it.
+    may_draw: Vec<PlayerId>,
+    drawn_before: Seats<u32>,
 }
+
+/// The card types Archon of Valor's Reach names, in `Decision::ChooseCardType`'s numbers: artifact,
+/// enchantment, instant, planeswalker, sorcery.
+const ARCHON_TYPES: [u8; 5] = [0, 2, 3, 5, 6];
 
 impl Game {
     pub(super) fn w4c_ones2_note_def(&mut self, def: usize) {
@@ -111,7 +157,132 @@ impl Game {
         }
     }
 
+    /// Hook of `Game::devotion`: "Your devotion to each color and each combination of colors is
+    /// increased by one", for each such permanent.
+    pub(super) fn w4c_ones2_devotion(&self, p: PlayerId) -> u32 {
+        if !self.w4co2.on {
+            return 0;
+        }
+        self.permanents(p)
+            .filter(|&x| self.def_of(x).mana_ext.w4c_ones2.pantheon && !self.lost_abilities(x))
+            .count() as u32
+    }
+
+    /// Hook of a permanent tapped for mana: the rest of Altar of the Pantheon's mana ability.
+    pub(super) fn w4c_ones2_tapped_for_mana(&mut self, p: PlayerId, id: ObjId) {
+        if !self.w4co2.on || !self.def_of(id).mana_ext.w4c_ones2.pantheon || self.lost_abilities(id) {
+            return;
+        }
+        let gains = self.permanents(p).any(|x| {
+            let t = self.types_of(x);
+            (t.legendary && t.enchantment) || self.has_subtype(x, "God") || self.has_subtype(x, "Demigod")
+        });
+        if gains {
+            self.gain_life(p, 1);
+        }
+    }
+
+    /// Hook of `Game::move_to`, off the battlefield: Realmbreaker's lands.
+    pub(super) fn w4c_ones2_exiled_instead(&self, id: ObjId) -> bool {
+        self.w4co2.exiled_instead.contains(&(id, self.obj(id).zcc)) && !self.lost_abilities(id)
+    }
+
+    /// Hook of a permanent entering.
+    pub(super) fn w4c_ones2_entered(&mut self, id: ObjId) {
+        self.obj_mut(id).chosen_card_type = None; // a new object chooses again
+        let zcc = self.obj(id).zcc;
+        self.w4co2.entered.push((id, zcc));
+    }
+
+    /// Hook of `Game::give_priority`, before `then` gets it: "as this enters, choose" a type, however
+    /// it entered and whatever it entered as a copy of (CR 614.12; nobody could act since).
+    pub(super) fn w4c_ones2_before_priority(&mut self, then: PlayerId) -> bool {
+        while !self.w4co2.entered.is_empty() {
+            let (x, zcc) = self.w4co2.entered.remove(0);
+            let o = self.obj(x);
+            let here = o.zone == Zone::Battlefield && o.zcc == zcc;
+            if here && self.def_of(x).mana_ext.w4c_ones2.nobody_casts_chosen_type && !self.lost_abilities(x) {
+                self.w4co2.then = then;
+                self.w4c_ones2_ask(self.obj(x).controller, x, W4cOnes2Ask::TypeNobodyCasts);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Hook of `Game::decide`: the answer, which isn't part of anything resolving.
+    pub(super) fn w4c_ones2_type_chosen(&mut self, x: ObjId, a: Action) {
+        if let Action::Mode(t) = a {
+            self.obj_mut(x).chosen_card_type = Some(t);
+        }
+        self.give_priority(self.w4co2.then);
+    }
+
+    /// Whether nobody can cast `c` in this mode (`CastMode::mode`), by its types as that spell.
+    pub(super) fn w4c_ones2_type_locked(&self, c: ObjId, mode: Option<u8>) -> bool {
+        let d = self.def_of(c);
+        let mut has = [false; 7];
+        match (&d.omen, mode) {
+            (Some(o), Some(OMEN_MODE)) => has[if o.instant { 3 } else { 6 }] = true,
+            _ => {
+                let t = d.types;
+                has = [
+                    t.artifact,
+                    t.creature,
+                    t.enchantment,
+                    t.instant,
+                    t.land,
+                    t.planeswalker,
+                    t.sorcery,
+                ];
+            }
+        }
+        self.battlefield.iter().any(|&x| {
+            self.def_of(x).mana_ext.w4c_ones2.nobody_casts_chosen_type
+                && self.obj(x).chosen_card_type.is_some_and(|t| has[t as usize])
+                && !self.lost_abilities(x)
+        })
+    }
+
+    /// `w4c_ones2_type_locked` for an action that casts; no other action is.
+    pub(super) fn w4c_ones2_cast_locked(&self, a: Action) -> bool {
+        match a {
+            Action::CastOmen(c) => self.w4c_ones2_type_locked(c, Some(OMEN_MODE)),
+            Action::Cast(c)
+            | Action::CastKicked(c)
+            | Action::CastWith(c, _)
+            | Action::CastFlashback(c)
+            | Action::CastModal(c, _)
+            | Action::CastAlternative(c)
+            | Action::CastX(c, _)
+            | Action::CastFromGraveyard(c)
+            | Action::CastFromGraveyardAs(c, _)
+            | Action::CastHarmonize(c, _) => self.w4c_ones2_type_locked(c, None),
+            _ => false,
+        }
+    }
+
     // ---- triggers ----
+
+    /// Hook of damage dealt to the creature `id`.
+    pub(super) fn w4c_ones2_dealt_damage(&mut self, id: ObjId, source: ObjId, amount: i32) {
+        let (p, q) = (self.obj(id).controller, self.obj(source).controller);
+        if q == p || self.lost_abilities(id) {
+            return;
+        }
+        let when = When::W4cOnes2(W4cOnes2When::DealtDamageByOpponentsSource);
+        for n in 0..self.def_of(id).triggers.len() {
+            if self.def_of(id).triggers[n].when == when {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(source),
+                    about: Some(q),
+                    amount,
+                    ..Game::casting(id, p)
+                });
+            }
+        }
+    }
 
     /// `when` happened: each permanent with such a trigger whose controller `whose` says triggers.
     fn w4c_ones2_fire(&mut self, when: W4cOnes2When, whose: impl Fn(PlayerId) -> bool) {
@@ -310,12 +481,79 @@ impl Game {
                     self.monarch = Some((p, src));
                 }
             }
+            W4cOnes2Effect::ControllerLosesLifeOrSacrifices => {
+                let (Some(q), n) = (item.about, item.amount) else {
+                    return;
+                };
+                if n <= 0 || self.has_left(q) {
+                    return;
+                }
+                let can = self.permanents(q).filter(|&x| !self.cant_be_sacrificed(x));
+                if can.count() < n as usize || n > u8::MAX as i32 {
+                    self.lose_life(q, n);
+                } else {
+                    self.w4c_ones2_ask(q, src, W4cOnes2Ask::SacrificeOrLoseLife(n as u8));
+                }
+            }
+            W4cOnes2Effect::TradeSecrets(n) => {
+                if let (Some(&Chosen::Player(q)), Some(true)) =
+                    (item.targets.get(n as usize), legal.get(n as usize))
+                {
+                    self.w4c_ones2_trade(p, src, q);
+                }
+            }
+            W4cOnes2Effect::EachMayDraw => {
+                self.w4co2.drawn_before = self.draws_this_turn;
+                self.w4co2.may_draw = self.opponents(p).collect();
+                self.draw(p);
+                self.w4c_ones2_next_may_draw(src);
+            }
+            W4cOnes2Effect::TriggerPerCardDrawn => {
+                let before = self.w4co2.drawn_before;
+                let drawn: u32 = (0..self.n_players())
+                    .map(|q| self.draws_this_turn[q].saturating_sub(before[q]))
+                    .sum();
+                for _ in 0..drawn {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(0),
+                        ..Game::casting(src, p)
+                    });
+                }
+            }
+            W4cOnes2Effect::LandFromGraveyardOf(n) => {
+                if let (Some(&Chosen::Player(q)), Some(true)) =
+                    (item.targets.get(n as usize), legal.get(n as usize))
+                {
+                    if !self.w4c_ones2_graveyard_lands(q).is_empty() {
+                        self.w4c_ones2_ask(p, src, W4cOnes2Ask::LandFromGraveyardOf(q));
+                    }
+                }
+            }
             W4cOnes2Effect::MayPutCreatureFromHandMvAtMost(mv) => {
                 if !self.w4c_ones2_hand_creatures(p, mv).is_empty() {
                     self.w4c_ones2_ask(p, src, W4cOnes2Ask::CreatureFromHandMvAtMost(mv));
                 }
             }
         }
+    }
+
+    /// Trade Secrets' process, once.
+    fn w4c_ones2_trade(&mut self, p: PlayerId, src: ObjId, q: PlayerId) {
+        self.draw(q);
+        self.draw(q);
+        self.w4c_ones2_ask(p, src, W4cOnes2Ask::DrawUpTo(4, q));
+    }
+
+    fn w4c_ones2_next_may_draw(&mut self, src: ObjId) {
+        if !self.w4co2.may_draw.is_empty() {
+            let q = self.w4co2.may_draw.remove(0);
+            self.w4c_ones2_ask(q, src, W4cOnes2Ask::DrawCard);
+        }
+    }
+
+    fn w4c_ones2_graveyard_lands(&self, q: PlayerId) -> Vec<ObjId> {
+        let cards = self.players[q].graveyard.iter().copied();
+        cards.filter(|&c| self.def_of(c).types.land).collect()
     }
 
     /// Nothing was exiled for champion: the source is sacrificed, if it's still there and still yours.
@@ -335,6 +573,15 @@ impl Game {
         let picks = match ask {
             W4cOnes2Ask::Champion(sub) => self.w4c_ones2_others(player, source, sub),
             W4cOnes2Ask::CreatureFromHandMvAtMost(mv) => self.w4c_ones2_hand_creatures(player, mv),
+            W4cOnes2Ask::TypeNobodyCasts => return ARCHON_TYPES.into_iter().map(Action::Mode).collect(),
+            W4cOnes2Ask::DrawUpTo(n, _) => return (0..=n).map(Action::Amount).collect(),
+            W4cOnes2Ask::SacrificeOrLoseLife(_) | W4cOnes2Ask::RepeatTrade(_) | W4cOnes2Ask::DrawCard => {
+                return vec![Action::Yes, Action::No]
+            }
+            W4cOnes2Ask::LandFromGraveyardOf(q) => {
+                let lands = self.w4c_ones2_graveyard_lands(q);
+                return lands.into_iter().map(Action::Pick).collect();
+            }
         };
         picks.into_iter().map(Action::Pick).chain([Action::No]).collect()
     }
@@ -349,6 +596,34 @@ impl Game {
                 self.move_to_under(c, player);
             }
             (W4cOnes2Ask::CreatureFromHandMvAtMost(_), _) => {}
+            (W4cOnes2Ask::TypeNobodyCasts, _) => {} // `w4c_ones2_type_chosen`
+            (W4cOnes2Ask::SacrificeOrLoseLife(n), Action::Yes) => self.sacrifice_permanents(player, n),
+            (W4cOnes2Ask::SacrificeOrLoseLife(n), _) => self.lose_life(player, n as i32),
+            (W4cOnes2Ask::DrawUpTo(_, q), a) => {
+                if let Action::Amount(n) = a {
+                    for _ in 0..n {
+                        self.draw(player);
+                    }
+                }
+                self.w4c_ones2_ask(q, source, W4cOnes2Ask::RepeatTrade(player));
+            }
+            (W4cOnes2Ask::RepeatTrade(p), Action::Yes) => self.w4c_ones2_trade(p, source, player),
+            (W4cOnes2Ask::RepeatTrade(_), _) => {}
+            (W4cOnes2Ask::DrawCard, a) => {
+                if a == Action::Yes {
+                    self.draw(player);
+                }
+                self.w4c_ones2_next_may_draw(source);
+            }
+            (W4cOnes2Ask::LandFromGraveyardOf(_), Action::Pick(c)) => {
+                self.move_to_under(c, player);
+                if self.obj(c).zone == Zone::Battlefield {
+                    self.obj_mut(c).tapped = true;
+                    let zcc = self.obj(c).zcc;
+                    self.w4co2.exiled_instead.push((c, zcc));
+                }
+            }
+            (W4cOnes2Ask::LandFromGraveyardOf(_), _) => {}
         }
     }
 }

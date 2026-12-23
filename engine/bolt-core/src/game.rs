@@ -6153,6 +6153,7 @@ impl Game {
                     .sum();
                 mono + hybrid
             })
+            .chain([self.w4c_ones2_devotion(p)]) // Altar of the Pantheon (game/w4c_ones2.rs)
             .sum()
     }
 
@@ -8692,6 +8693,9 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield && self.obj(id).corpse_counter {
             to = Zone::Exile;
         }
+        if self.w4co2.on && from == Zone::Battlefield && to != from && self.w4c_ones2_exiled_instead(id) {
+            to = Zone::Exile; // Realmbreaker, the Invasion Tree (game/w4c_ones2.rs)
+        }
         let mut shuffle = false;
         // Meld (lane X): where a melded permanent's other card follows it if this card is a
         // commander that goes to the command zone instead (each card is its own, CR 903.9).
@@ -9810,6 +9814,9 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
+            if self.w4co2.on {
+                self.w4c_ones2_entered(id); // Archon of Valor's Reach (game/w4c_ones2.rs)
+            }
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
@@ -12369,6 +12376,7 @@ impl Game {
                     && !self.creature_walker_spell_locked(c)
                     && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
                     && (!self.grpc.on || !self.grpc_cast_locked(p, *a)) // Codie (game/gr_pc6.rs)
+                    && (!self.w4co2.on || !self.w4c_ones2_cast_locked(*a)) // Archon of Valor's Reach
             }
             _ => true,
         });
@@ -14233,6 +14241,7 @@ impl Game {
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                            self.w4c_ones2_tapped_for_mana(p, id); // Altar of the Pantheon (game/w4c_ones2.rs)
                         }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
@@ -14404,6 +14413,7 @@ impl Game {
             }
             self.land_tapped_for_mana(p, id);
             if first_unit {
+                self.w4c_ones2_tapped_for_mana(p, id); // Altar of the Pantheon (game/w4c_ones2.rs)
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
@@ -14691,6 +14701,8 @@ impl Game {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
+        // Altar of the Pantheon (game/w4c_ones2.rs)
+        self.w4c_ones2_tapped_for_mana(p, id);
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
@@ -20127,6 +20139,13 @@ impl Game {
             }
             return self.give_priority(p);
         }
+        if self.w4co2.on && self.w4c_ones2_type_locked(card, mode.mode) {
+            // Archon of Valor's Reach (game/w4c_ones2.rs): as for Sanctum Prelate above.
+            if let Some((q, d)) = self.cast_return.take() {
+                return self.ask(q, d);
+            }
+            return self.give_priority(p);
+        }
         // Offspring is paid "as you cast" (CR 702.175a): fixed now, even if Zinnia leaves.
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
@@ -21259,6 +21278,9 @@ impl Game {
             // CR 601.2c: each way of casting needs a legal choice for every target it has (a
             // promised gift's "target creature you control", Sazacap's Brew).
             for (action, mode) in self.cast_modes(p, c, false) {
+                if self.w4co2.on && self.w4c_ones2_cast_locked(action) {
+                    continue; // Archon of Valor's Reach (game/w4c_ones2.rs)
+                }
                 if self.mode_can_target(p, c, mode) && self.mode_affordable(p, c, mode) {
                     v.push(action);
                 }
@@ -24789,6 +24811,14 @@ impl Game {
         }
         if let Decision::LpPbAsk {
             source,
+            why: LpPbWhy::W4cOnes2Pick(w4c_ones2::W4cOnes2Ask::TypeNobodyCasts),
+            ..
+        } = d
+        {
+            return self.w4c_ones2_type_chosen(source, a); // game/w4c_ones2.rs
+        }
+        if let Decision::LpPbAsk {
+            source,
             why: LpPbWhy::AssistWho,
             ..
         } = d
@@ -28259,6 +28289,7 @@ impl Game {
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
             let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
             let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
+            let locked = locked || (self.w4co2.on && self.w4c_ones2_type_locked(c, None)); // game/w4c_ones2.rs
             (ready && targets && !self.cant_cast_now(a) && !prelate && !locked).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
@@ -40431,6 +40462,9 @@ impl Game {
                 }
             }
         }
+        if self.w4co2.on && !self.is_over() && self.w4c_ones2_before_priority(p) {
+            return; // "as this enters, choose a type" (game/w4c_ones2.rs)
+        }
         // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
         if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
             return;
@@ -42655,6 +42689,9 @@ impl Game {
                     for t in &mut self.triggered[before..] {
                         t.amount = amount;
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
+                    }
+                    if self.w4co2.on {
+                        self.w4c_ones2_dealt_damage(id, source, amount); // game/w4c_ones2.rs
                     }
                     if !self.lppa.watch.is_empty() {
                         self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)

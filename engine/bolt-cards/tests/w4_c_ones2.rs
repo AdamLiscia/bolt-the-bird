@@ -705,3 +705,349 @@ fn a_blinked_packmaster_returns_the_first_elf_and_champions_again() {
     assert_eq!(zones, (Zone::Battlefield, Zone::Battlefield, Zone::Exile));
     assert_eq!(g.w4co2.linked.len(), 1);
 }
+
+#[test]
+fn trade_secrets() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let (mut g, _) = table(n, &[]);
+        let cards = |g: &Game| (0..n).map(|p| g.players[p].hand.len()).collect::<Vec<_>>();
+        let before = cards(&g);
+        // Four, then none, then three; the opponent repeats it twice.
+        let (mut mine, mut again) = (vec![3, 0, 4], vec![false, true, true]);
+        cast_new(&mut g, 0, "Trade Secrets", |g| match g.pending {
+            Pending::ChooseTarget(_) => {
+                assert!(!g.legal_actions().contains(&Action::Target(Target::Player(0))));
+                Action::Target(Target::Player(q))
+            }
+            Pending::Decide(0) => {
+                let l = g.legal_actions();
+                assert_eq!(l, (0..=4).map(Action::Amount).collect::<Vec<_>>());
+                Action::Amount(mine.pop().expect("three times"))
+            }
+            Pending::Decide(p) => {
+                assert_eq!(p, q); // that opponent chooses
+                if again.pop().expect("three times") {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            _ => first(g),
+        });
+        assert!(mine.is_empty() && again.is_empty());
+        let mut want = before;
+        want[0] += 7;
+        want[q] += 6;
+        assert_eq!(cards(&g), want);
+    }
+}
+
+#[test]
+fn explosion_of_riches() {
+    for n in [2, 4] {
+        // Everybody draws, or only the caster: one trigger for each card, its target never the caster.
+        for all in [true, false] {
+            let (mut g, _) = table(n, &[]);
+            let before = life(&g);
+            let cards: Vec<usize> = (0..n).map(|p| g.players[p].hand.len()).collect();
+            let c = hand(&mut g, 0, "Explosion of Riches");
+            let mut asked = Vec::new();
+            act(&mut g, Action::Cast(c));
+            while g.obj(c).zone == Zone::Stack {
+                let a = match g.pending {
+                    Pending::Decide(p) => {
+                        asked.push(p);
+                        assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+                        if all {
+                            Action::Yes
+                        } else {
+                            Action::No
+                        }
+                    }
+                    _ => Action::PassPriority,
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(asked, (1..n).collect::<Vec<_>>());
+            let drawn = if all { n } else { 1 };
+            assert_eq!(g.items.len(), drawn); // the targets are picked at random, nobody is asked
+            assert!(matches!(g.pending, Pending::Priority(0)));
+            run(&mut g, first);
+            for p in 0..n {
+                let drew = usize::from(p == 0 || all);
+                assert_eq!(g.players[p].hand.len(), cards[p] + drew);
+            }
+            let lost: Vec<i32> = before.iter().zip(life(&g)).map(|(a, b)| a - b).collect();
+            assert_eq!(lost[0], 0);
+            assert_eq!(lost.iter().sum::<i32>(), 5 * drawn as i32);
+        }
+    }
+}
+
+#[test]
+fn archon_of_valors_reach() {
+    for n in [2, 4] {
+        // (the type chosen, a spell of it, a spell that isn't)
+        for (t, stopped, free) in [
+            (0, "Sol Ring", BEAR),
+            (2, "Honden of Cleansing Fire", "Murder"),
+            (3, "Murder", "Day of Judgment"),
+            (6, "Day of Judgment", "Murder"),
+        ] {
+            let (mut g, _) = table(n, &[(1, BEAR)]);
+            let mut asked = Vec::new();
+            let c = cast_new(&mut g, 0, "Archon of Valor's Reach", |g| {
+                asked = g.legal_actions();
+                Action::Mode(t)
+            });
+            assert_eq!(asked, [0, 2, 3, 5, 6].map(Action::Mode)); // not creature, not land
+            assert_eq!(g.obj(c).chosen_card_type, Some(t));
+            // Everybody, its controller too.
+            for (turn, p) in [(3 + n as u32, 0), (4 + n as u32, 1)] {
+                turn_of(&mut g, turn, p);
+                let (s, f) = (hand(&mut g, p, stopped), hand(&mut g, p, free));
+                let l = g.legal_actions();
+                assert!(!l.contains(&Action::Cast(s)), "{stopped}");
+                assert!(l.contains(&Action::Cast(f)), "{free}");
+            }
+        }
+    }
+}
+
+#[test]
+fn archon_of_valors_reach_put_onto_the_battlefield_and_gone() {
+    // However it enters, its type is chosen; blinked it's a new object, and chosen again.
+    let (mut g, _) = table(2, &[]);
+    let c = graveyard(&mut g, 0, "Archon of Valor's Reach");
+    let mut asked = 0;
+    let mut types = vec![6, 3];
+    let mut answer = |g: &Game| {
+        if g.legal_actions() == [0, 2, 3, 5, 6].map(Action::Mode) {
+            asked += 1;
+            return Action::Mode(types.pop().expect("twice"));
+        }
+        first(g)
+    };
+    turn_of(&mut g, 4, 1);
+    cast_new(&mut g, 1, "Nurgle's Conscription", &mut answer);
+    assert_eq!((g.obj(c).zone, who(&g, c)), (Zone::Battlefield, 1));
+    assert_eq!(g.obj(c).chosen_card_type, Some(3));
+    let blink = hand(&mut g, 1, "Cloudshift");
+    assert!(!g.legal_actions().contains(&Action::Cast(blink))); // instants
+    g.objects[c.0 as usize].chosen_card_type = Some(2);
+    cast_with(&mut g, blink, &mut answer);
+    assert_eq!(g.obj(c).chosen_card_type, Some(6));
+    assert_eq!(asked, 2);
+    let bolt = cast_new(&mut g, 1, "Murder", pick(vec![obj(c)]));
+    assert_eq!(
+        (g.obj(bolt).zone, g.obj(c).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    let day = hand(&mut g, 1, "Day of Judgment");
+    assert!(g.legal_actions().contains(&Action::Cast(day))); // gone, and so is the lock
+}
+
+#[test]
+fn archfiend_of_spite() {
+    for n in [2, 4] {
+        for sacrifices in [true, false] {
+            let (mut g, v) = table(n, &[(0, "Archfiend of Spite"), (1, BEAR)]);
+            let (before, theirs) = (life(&g), g.permanents(1).count());
+            turn_of(&mut g, 4, 1);
+            let mut asked = Vec::new();
+            cast_new(&mut g, 1, "Lightning Bolt", |g| match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(v[0])),
+                Pending::Decide(p) => {
+                    asked.push(p);
+                    if g.legal_actions() != [Action::Yes, Action::No] {
+                        first(g)
+                    } else if sacrifices {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    }
+                }
+                _ => first(g),
+            });
+            assert_eq!(asked, vec![1; if sacrifices { 4 } else { 1 }]); // and three permanents
+            let gone = theirs - g.permanents(1).count();
+            let mut want = before;
+            want[1] -= if sacrifices { 0 } else { 3 };
+            assert_eq!((gone, life(&g)), (if sacrifices { 3 } else { 0 }, want));
+        }
+    }
+}
+
+#[test]
+fn archfiend_of_spite_and_its_own_side() {
+    // A source you control: nothing. A player with too few permanents loses the life unasked.
+    let (mut g, v) = table(2, &[(0, "Archfiend of Spite")]);
+    let before = life(&g);
+    cast_new(&mut g, 0, "Lightning Bolt", pick(vec![obj(v[0])]));
+    assert_eq!(life(&g), before);
+    turn_of(&mut g, 4, 1);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(obj(v[0])));
+    let theirs: Vec<ObjId> = g.permanents(1).collect();
+    for &x in &theirs[2..] {
+        g.objects[x.0 as usize].zone = Zone::Exile;
+    }
+    g.battlefield.retain(|x| !theirs[2..].contains(x));
+    run(&mut g, |g| panic!("asked {:?}", g.legal_actions()));
+    assert_eq!(life(&g), [before[0], before[1] - 3]);
+}
+
+#[test]
+fn archfiend_of_spite_has_madness() {
+    let (mut g, _) = table(2, &[]);
+    for c in g.players[0].hand.clone() {
+        g.players[0].hand.retain(|&x| x != c);
+    }
+    let c = hand(&mut g, 0, "Archfiend of Spite");
+    let look = hand(&mut g, 0, "Faithless Looting");
+    act(&mut g, Action::Cast(look));
+    let (mut cast, mut guard) = (false, 0);
+    while g.obj(c).zone != Zone::Battlefield {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let want = [Action::CastAlternative(c), Action::Discard(c)];
+        let a = want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0]);
+        cast |= a == Action::CastAlternative(c);
+        act(&mut g, a);
+    }
+    assert!(cast);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn altar_of_the_pantheon() {
+    for n in [2, 4] {
+        let (mut g, _) = table(
+            n,
+            &[
+                (0, "Altar of the Pantheon"),
+                (0, "Altar of the Pantheon"),
+                (1, BEAR),
+            ],
+        );
+        // Each color, and a combination of them, one more for each Altar; nobody else's.
+        for colors in [
+            [false, false, true, false, false],
+            [true, true, false, false, false],
+            [true; 5],
+        ] {
+            assert_eq!(
+                (g.devotion(0, colors), g.devotion(1, colors)),
+                (2, u32::from(colors[4]))
+            );
+        }
+        let before = life(&g);
+        cast_new(&mut g, 0, "Gray Merchant of Asphodel", first); // {3}{B}{B}: four
+        let after = life(&g);
+        assert_eq!(
+            (after[0] - before[0], before[1] - after[1]),
+            (4 * (n as i32 - 1), 4)
+        );
+    }
+}
+
+#[test]
+fn altar_of_the_pantheons_mana() {
+    for n in [2, 4] {
+        // Nothing; a God; a legendary enchantment that isn't one.
+        for (with, gains) in [
+            (BEAR, 0),
+            ("Bontu the Glorified", 1),
+            ("Honden of Cleansing Fire", 1),
+        ] {
+            let (mut g, _) = table(n, &[(0, with), (1, "Bontu the Glorified")]);
+            let altar = put(&mut g, 0, "Altar of the Pantheon");
+            g.manual_mana[0] = true;
+            let before = life(&g);
+            // Tapped by hand, and as part of a payment.
+            act(&mut g, Action::TapForMana(altar, 2));
+            assert_eq!(life(&g)[0], before[0] + gains);
+            assert_eq!(g.players[0].pool.len(), 1);
+            assert!(g.obj(altar).tapped);
+            g.manual_mana[0] = false;
+            turn_of(&mut g, 3 + n as u32, 0);
+            let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.def_of(x).types.land).collect();
+            for x in lands {
+                tap(&mut g, x);
+            }
+            let before = life(&g);
+            assert!(!g.obj(altar).tapped);
+            cast_new(&mut g, 0, "Lightning Bolt", |_| Action::Target(Target::Player(1)));
+            assert!(g.obj(altar).tapped);
+            assert_eq!(life(&g)[0], before[0] + gains);
+        }
+    }
+}
+
+#[test]
+fn realmbreaker() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let (mut g, v) = table(n, &[(0, "Realmbreaker, the Invasion Tree")]);
+        let forest = graveyard(&mut g, q, "Forest");
+        let spell = graveyard(&mut g, q, BEAR);
+        let mut asked = Vec::new();
+        act(&mut g, Action::Activate(v[0], 0));
+        run(&mut g, |g| match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(q)),
+            _ => {
+                asked = g.legal_actions();
+                Action::Pick(forest)
+            }
+        });
+        // The Forest or one of the three Plains just milled; no other card, and no declining.
+        assert_eq!(asked.len(), 4);
+        assert!(!asked.contains(&Action::Pick(spell)) && !asked.contains(&Action::No));
+        assert_eq!((g.obj(forest).zone, who(&g, forest)), (Zone::Battlefield, 0));
+        assert!(g.obj(forest).tapped);
+        assert_eq!(g.players[q].graveyard.len(), 4);
+        // Returned to its owner's hand, it's exiled instead.
+        cast_new(&mut g, 0, "Flood of Tears", first); // not a land: that one stays
+        assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+        let mut answer = |g: &Game| {
+            let l = g.legal_actions();
+            [Action::Target(obj(forest)), Action::Pick(forest)]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        };
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast_new(&mut g, 0, "Vindicate", &mut answer);
+        assert_eq!(g.obj(forest).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn realmbreakers_praetors() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "Realmbreaker, the Invasion Tree")]);
+        let names = [
+            "Elesh Norn, Mother of Machines",
+            "Sheoldred, the Apocalypse",
+            "Jin-Gitaxias, Core Augur",
+        ];
+        let ps = names.map(|x| g.add_card(0, cid(x), Zone::Library));
+        let bear = g.add_card(0, cid(BEAR), Zone::Library);
+        act(&mut g, Action::Activate(v[0], 1));
+        assert_eq!(g.obj(v[0]).zone, Zone::Graveyard); // the cost
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            assert!(!l.contains(&Action::Pick(bear)));
+            // Any number: two of the three.
+            [Action::Pick(ps[0]), Action::Pick(ps[1]), Action::No]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        });
+        let zones = ps.map(|x| g.obj(x).zone);
+        assert_eq!(zones, [Zone::Battlefield, Zone::Battlefield, Zone::Library]);
+    }
+}
