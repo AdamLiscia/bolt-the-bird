@@ -39859,6 +39859,9 @@ impl Game {
             def
         };
         self.last_created.clear();
+        if self.w4cw5.food {
+            self.w4cw5.event = Some(Default::default()); // Bilbo, Fellow Conspirator (game/w4c_want5.rs)
+        }
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
             if self.is_over() {
@@ -39888,6 +39891,9 @@ impl Game {
                 self.token_replacing = false;
                 self.last_created = made;
             }
+        }
+        if let Some(e) = self.w4cw5.event.as_mut() {
+            e.plus = true; // game/w4c_want5.rs
         }
         // Peregrin Took, Quina, Chatterfang: "those tokens plus ..." (not applied to their own extras).
         if !self.token_replacing {
@@ -39945,6 +39951,9 @@ impl Game {
             }
             self.token_replacing = false;
             self.last_created = made;
+        }
+        if self.w4cw5.food {
+            self.w4cw5_finish_event(p, def); // game/w4c_want5.rs
         }
     }
 

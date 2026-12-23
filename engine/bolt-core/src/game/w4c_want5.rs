@@ -67,6 +67,17 @@ pub enum W4cWant5Effect {
     AddRedRedForDwarves,
 }
 
+/// One `Game::create_token` under way in a game with Bilbo, Fellow Conspirator.
+#[derive(Clone, Debug, Default)]
+pub struct W4cWant5Event {
+    /// It's at the "those tokens plus ..." cards (Peregrin Took).
+    pub plus: bool,
+    /// Every token created so far.
+    made: Vec<usize>,
+    /// The Treasure Bilbo added, and whether Academy Manufactor came after it.
+    treasure: Option<(usize, bool)>,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cWant5State {
@@ -81,6 +92,10 @@ pub struct W4cWant5State {
     /// Tokens one `CreateWhenYouDo` created, when there was more than one (Doubling Season): the first is what
     /// its reflexive trigger names.
     pub created: Vec<Vec<ObjId>>,
+    /// The tokens being created now.
+    pub event: Option<W4cWant5Event>,
+    /// Tokens other replacements add to Bilbo's: he doesn't look at them again (CR 614.5).
+    adding: bool,
 }
 
 impl Game {
@@ -248,22 +263,123 @@ impl Game {
     // ------------------------------------------------------------ Food and Treasure, hone counters
 
     /// The token `id` is being created: with a Food, each Bilbo, Fellow Conspirator of its controller makes a
-    /// Treasure too. Called for every token as it enters, so it comes after what makes more Foods (Doubling
-    /// Season, Academy Manufactor, Peregrin Took).
+    /// Treasure too. Called for every token as it enters.
+    ///
+    /// CR 616.1 lets that player order the replacement effects; the engine doesn't ask, and takes an order that
+    /// lets Bilbo's Treasure be there for the others: Peregrin Took, Bilbo, Xorn, Academy Manufactor, what
+    /// doubles, Chatterfang. Only a Food that Academy Manufactor makes from a Clue or Treasure, without
+    /// Peregrin Took, comes before Bilbo. Known limits: the player isn't asked, and a Food made otherwise than
+    /// by `create_token` (a copy of a Food) gets just its Treasure.
     pub(super) fn w4cw5_token_created(&mut self, id: ObjId) {
-        if !self.is_token(id) || !self.def_of(id).subtypes.iter().any(|s| s == "Food") {
+        if !self.is_token(id) {
             return;
         }
-        let p = self.obj(id).controller;
+        let (def, p) = (self.obj(id).def, self.obj(id).controller);
+        if let Some(e) = self.w4cw5.event.as_mut() {
+            e.made.push(def);
+        }
+        if self.w4cw5.adding || !self.def_of(id).subtypes.iter().any(|s| s == "Food") {
+            return;
+        }
         let treasures: Vec<usize> = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
             .filter_map(|x| self.def_of(x).mana_ext.w4c_want5.food_and)
             .collect();
-        for def in treasures {
-            let t = self.add_card(p, def, Zone::Battlefield);
-            self.obj_mut(t).since_turn = self.turn;
-            self.zone_triggers(t, Zone::Gone, Zone::Battlefield, p);
+        let Some(&treasure) = treasures.first() else {
+            return;
+        };
+        let (creating, plus) = (
+            self.w4cw5.event.is_some(),
+            self.w4cw5.event.as_ref().is_some_and(|e| e.plus),
+        );
+        if creating && !plus && self.token_replacing {
+            // Academy Manufactor made this Food of another token. With Peregrin Took his Food is the one Bilbo
+            // sees, before Academy Manufactor.
+            let took = self
+                .permanents(p)
+                .any(|x| self.def_of(x).tokens_plus_one == Some(def) && !self.lost_abilities(x));
+            if took {
+                return;
+            }
+        }
+        let one_of_each = creating && (plus || !self.token_replacing);
+        if one_of_each && plus {
+            self.w4cw5_one_of_each(p, def); // Peregrin Took's Food
+        }
+        for t in treasures {
+            self.w4cw5_add(p, t);
+            if one_of_each {
+                self.w4cw5_one_of_each(p, t);
+            }
+        }
+        if let Some(e) = self.w4cw5.event.as_mut() {
+            e.treasure = Some((treasure, one_of_each));
+        }
+    }
+
+    /// Creates one more token `def` for `p`.
+    fn w4cw5_add(&mut self, p: PlayerId, def: usize) {
+        self.w4cw5.adding = true;
+        let t = self.add_card(p, def, Zone::Battlefield);
+        self.obj_mut(t).since_turn = self.turn;
+        self.zone_triggers(t, Zone::Gone, Zone::Battlefield, p);
+        self.w4cw5.adding = false;
+    }
+
+    /// Academy Manufactor: the rest of "one of each" for the token `def` just created.
+    fn w4cw5_one_of_each(&mut self, p: PlayerId, def: usize) {
+        let kinds = self
+            .permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .find_map(|x| self.def_of(x).clue_food_treasure)
+            .filter(|k| k.contains(&def));
+        for t in kinds.into_iter().flatten().filter(|&t| t != def) {
+            self.w4cw5_add(p, t);
+        }
+    }
+
+    /// The end of `create_token` for the token `def`: Xorn and Chatterfang, if Bilbo added a Treasure they
+    /// haven't seen.
+    pub(super) fn w4cw5_finish_event(&mut self, p: PlayerId, def: usize) {
+        let treasure = self.w4cw5.event.as_ref().and_then(|e| e.treasure);
+        let Some((treasure, one_of_each)) = treasure else {
+            self.w4cw5.event = None;
+            return;
+        };
+        // Xorn: once for the whole event; a Treasure as the token itself it has already seen.
+        let with = |g: &Game, f: fn(&CardDef) -> Option<usize>| -> Vec<usize> {
+            g.permanents(p)
+                .filter(|&x| !g.lost_abilities(x))
+                .filter_map(|x| f(g.def_of(x)))
+                .collect()
+        };
+        let xorns = with(self, |d| d.treasures_plus_one);
+        if !xorns.is_empty() && def != treasure && self.xorn_batch != Some(true) {
+            if self.xorn_batch == Some(false) {
+                self.xorn_batch = Some(true);
+            }
+            for t in xorns {
+                for _ in 0..self.token_doubling(p) {
+                    self.w4cw5_add(p, t);
+                    if one_of_each {
+                        self.w4cw5_one_of_each(p, t);
+                    }
+                }
+            }
+        }
+        // Chatterfang: "plus that many", less the ones made already.
+        let made = self.w4cw5.event.take().map(|e| e.made).unwrap_or_default();
+        let each = with(self, |d| d.tokens_plus_each);
+        if let Some(&t) = each.first() {
+            let own = if t == def { self.last_created.len() } else { 0 };
+            let have = made.iter().filter(|&&d| d == t).count() - own;
+            let want = (made.len() - have)
+                * each.len()
+                * self.creature_token_tripling(p, self.defs[t].types.creature) as usize;
+            for _ in have..want {
+                self.w4cw5_add(p, t);
+            }
         }
     }
 
