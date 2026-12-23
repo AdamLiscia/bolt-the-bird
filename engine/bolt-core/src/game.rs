@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane oldbugs: helpers for rules fixes: game/w4c_oldbugs.rs.
+mod w4c_oldbugs;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -17951,7 +17953,8 @@ impl Game {
         };
         let mut cost = self.spell_cost(p, c, mode, &[]);
         let mut n = 0;
-        while n < 30 {
+        let most = self.w4ob_kick_limit(p, c, mode); // Comet Storm's targets (game/w4c_oldbugs.rs)
+        while n < most {
             cost = add_costs(&cost, &k);
             if !self.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
                 break;

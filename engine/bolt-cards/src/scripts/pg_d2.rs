@@ -2822,7 +2822,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_creature = true;
                 let spawn = Effect::CreateToken { who: Who::You, def: t.spawn_artifact_2, n: 1 };
                 let n = activated(d, "{1}", false, vec![], vec![spawn]);
-                d.activated[n].remove_counters_self = 2;
+                d.activated[n].remove_kind_counters = 2; // Only charge counters pay (CR 118.3, 122.1).
             },
         ),
         "Turntimber Symbiosis // Turntimber, Serpentine Wood" => s(

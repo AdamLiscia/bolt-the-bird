@@ -767,8 +767,8 @@ impl Game {
     // ---------------------------------------------------------------- "Remove a counter"
 
     /// Whether ability `n` of `id`, being activated, has its player pick the kinds of counters its
-    /// cost removes from `id` (Glen Elendra Guardian). Spawning Pit's and Rimefire Torque's cost
-    /// shares the field but names charge counters, so it's only for "from this creature".
+    /// cost removes from `id` (Glen Elendra Guardian). A cost that names its counters is another
+    /// field (`remove_kind_counters`: Spawning Pit).
     pub(super) fn w3cp_asks_counters(&mut self, p: PlayerId, id: ObjId, n: usize) -> bool {
         self.w3cp.counters.clear();
         let left = self.activated_of(id, n).remove_counters_self;

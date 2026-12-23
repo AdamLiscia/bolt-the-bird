@@ -1,0 +1,10 @@
+# Push 4 core, lane oldbugs: possible mistakes in live cards, noticed while reading. No flag gate.
+# Scripts only for 1 and 12, and Comet Storm's kick limit; Risky Move draws the same random numbers unless Krark's Thumb is in play.
+Comet Storm	oldbugs 1: a player is chosen only once (CR 115.3), and it can't be kicked more often than there are other targets (CR 601.2c); two-player games too
+Boulder Dash	oldbugs 1: the other target isn't the same player
+Prismari Charm	oldbugs 1: the two targets aren't the same player
+Jaya's Immolating Inferno	oldbugs 1: a player is chosen only once
+Drakuseth, Maw of Flames	oldbugs 1: the other targets aren't the first player again
+Risky Move	oldbugs 10: its flip is replaced and seen like any other (CR 705); only with a card in the game that watches or replaces flips or rolls
+Spawning Pit	oldbugs 12: only charge counters pay
+Rimefire Torque	oldbugs 12: only charge counters pay

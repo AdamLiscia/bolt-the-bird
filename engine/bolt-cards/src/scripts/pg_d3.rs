@@ -2010,7 +2010,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Boulder Dash" => s(
             &["Boulder Dash deals 2 damage to any target and 1 damage to any other target."],
             |d, _| {
-                // Two slots of one filter take two different targets (CR 115.3).
+                // Two slots of one filter take two different targets (CR 115.3), players too.
+                d.lp_pb.distinct_player_targets = true;
                 let effects = vec![damage(2, Recipient::Target(0)), damage(1, Recipient::Target(1))];
                 spell(d, vec![Filter::ANY, Filter::ANY], effects);
             },

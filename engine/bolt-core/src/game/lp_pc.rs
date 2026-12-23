@@ -333,7 +333,9 @@ impl Game {
             }
             LpPcEffect::RiskyMoveFlip => {
                 let mine: Vec<ObjId> = self.creatures(p).collect();
-                if mine.is_empty() {
+                if mine.is_empty() && self.w3cg.on {
+                    self.w3cg_risky_flip(p, None); // Chance Encounter sees it (game/w3c_g.rs)
+                } else if mine.is_empty() {
                     self.flip_coin(); // the flip still happens; nothing to give
                 } else {
                     self.lppc.risky_pick = Some(src);
@@ -1097,7 +1099,12 @@ impl Game {
     }
 
     /// Risky Move's flip (CR 705): lost, opponent `q` gains control of `c` if it's still there.
+    /// Its controller, who also controls `c`, flips: with Krark's Thumb or a card that watches flips
+    /// in the game, as any other flip (game/w3c_g.rs).
     pub(super) fn lppc_risky_flip(&mut self, c: ObjId, zcc: u32, q: PlayerId) {
+        if self.w3cg.on {
+            return self.w3cg_risky_flip(self.obj(c).controller, Some((c, zcc, q)));
+        }
         if !self.flip_coin() && self.obj(c).zcc == zcc {
             self.lppd_give_control(c, q); // the one control setter (game/lp_pd.rs)
         }

@@ -381,6 +381,12 @@ enum FlipTask {
         wins: u32,
     },
     Scales,
+    /// Risky Move: lost, opponent `to` gains control of creature `c`.
+    RiskyMove {
+        c: ObjId,
+        zcc: u32,
+        to: PlayerId,
+    },
 }
 
 /// A clash in progress (CR 701.30).
@@ -532,6 +538,16 @@ impl Game {
         }
     }
 
+    /// Risky Move's flip (CR 705.1), made by its controller `p`: for creature `c` (with its
+    /// zone-change count) and the opponent chosen, or for nothing if `p` had no creature.
+    pub(super) fn w3cg_risky_flip(&mut self, p: PlayerId, pick: Option<(ObjId, u32, PlayerId)>) {
+        let task = match pick {
+            Some((c, zcc, to)) => FlipTask::RiskyMove { c, zcc, to },
+            None => FlipTask::Branch { win: &[], lose: &[] },
+        };
+        self.w3cg_flip(p, task);
+    }
+
     /// The flip being made came up `won`.
     fn w3cg_flipped(&mut self, won: bool) {
         let Some((p, task)) = self.w3cg.flip.take() else {
@@ -631,6 +647,11 @@ impl Game {
                     self.w3cg_push(WIN);
                 } else {
                     self.w3cg_scales_lost(p);
+                }
+            }
+            FlipTask::RiskyMove { c, zcc, to } => {
+                if !won && self.obj(c).zcc == zcc {
+                    self.lppd_give_control(c, to); // the one control setter (game/lp_pd.rs)
                 }
             }
         }
