@@ -2040,6 +2040,8 @@ pub struct ManaExt {
     /// Cards push 4, core lane addcost: extra and alternative casting costs, read in
     /// game/w4c_addcost.rs. Kept here because bolt-cards builds `CardDef` field by field.
     pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
+    /// "As this creature enters, secretly choose an opponent." (Emissary of Grudges, game/w4c_gaps3.rs)
+    pub w4c_secret_opponent: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

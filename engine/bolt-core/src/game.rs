@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4 core, lane foretell: foretell as a special action: game/w4c_foretell.rs.
 pub mod w4c_foretell;
+pub mod w4c_gaps3;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2696,6 +2697,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Core push 4, lane exilecast (game/w4c_exilecast.rs): a card to exile, or yes or no.
     W4cExilecast(w4c_exilecast::W4cxWhy),
+    /// Push 4 core, lane gaps3 (game/w4c_gaps3.rs).
+    W4cGaps3(w4c_gaps3::W4cGaps3Why),
     /// Cards push 4, core lane addcost (game/w4c_addcost.rs): part of what a spell being cast
     /// costs, by `W4cAddcostAsk`.
     W4cAddcostPick(w4c_addcost::W4cAddcostAsk),
@@ -3662,6 +3665,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane exilecast: game/w4c_exilecast.rs. Untouched in games without its cards.
     pub w4cx: w4c_exilecast::W4cExilecastState,
+    /// Push 4 core, lane gaps3: game/w4c_gaps3.rs. Untouched in games without its cards.
+    pub w4g3: w4c_gaps3::W4cGaps3State,
     /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
     pub w4bugs: w4c_bugs::W4BugsState,
     /// Cards push 4, core lane addcost's state (casting costs): game/w4c_addcost.rs.
@@ -4180,6 +4185,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cx: w4c_exilecast::W4cExilecastState::default(),
+            w4g3: w4c_gaps3::W4cGaps3State::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4ac: w4c_addcost::W4cAddcostState::default(),
         }
@@ -4390,6 +4396,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cx_note_def(def); // game/w4c_exilecast.rs
+        self.w4g3_note_def(def); // game/w4c_gaps3.rs
         self.w4ac_note_def(def); // game/w4c_addcost.rs
     }
 
@@ -19133,6 +19140,15 @@ impl Game {
                         ..CastMode::default()
                     },
                 )
+            }
+            (Pending::Priority(p), Action::CastFlashback(c)) if self.w4g3_flashback_x(p, c).is_some() => {
+                // The X of its flashback cost is chosen first (game/w4c_gaps3.rs).
+                let max = self.w4g3_flashback_x(p, c).unwrap_or(0);
+                let mode = CastMode {
+                    flashback: true,
+                    ..CastMode::default()
+                };
+                self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
@@ -35799,6 +35815,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cExilecast(e) => self.w4cx_effect(item, legal, e), // game/w4c_exilecast.rs
+            Effect::LaneW4cGaps3(e) => self.w4g3_effect(item, legal, e),     // game/w4c_gaps3.rs
             Effect::LaneW4cAddcost(e) => self.w4ac_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -40488,6 +40505,9 @@ impl Game {
         }
         if self.w4cx.on && self.w4cx_before_priority(p) {
             return; // Living Lore's card (game/w4c_exilecast.rs)
+        }
+        if self.w4g3.on && self.w4g3_before_priority(p) {
+            return; // Emissary of Grudges's opponent (game/w4c_gaps3.rs)
         }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)

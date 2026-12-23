@@ -103,14 +103,15 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
-pub use game::w4c_exilecast::{
-    W4cExilecastEffect, W4cxFind, W4cxHas, W4cxMax, W4cxN, W4cxOffer, W4cxPrice, W4cxWhy,
-};
-pub use game::w4c_foretell::W4cForetellEffect;
 pub use game::w4c_addcost::{
     W4cAddcostAsk, W4cAddcostEffect, W4cAddcostExt, W4cAdditional, W4cCount, W4cObjects, W4cPay,
     W4cPermanents, W4cSpells,
 };
+pub use game::w4c_exilecast::{
+    W4cExilecastEffect, W4cxFind, W4cxHas, W4cxMax, W4cxN, W4cxOffer, W4cxPrice, W4cxWhy,
+};
+pub use game::w4c_foretell::W4cForetellEffect;
+pub use game::w4c_gaps3::{W4cGaps3Effect, W4cGaps3Why};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

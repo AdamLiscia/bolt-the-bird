@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane exilecast's effects (casting cards just exiled): game/w4c_exilecast.rs.
     LaneW4cExilecast(crate::game::w4c_exilecast::W4cExilecastEffect),
+    /// Push 4 core, lane gaps3: game/w4c_gaps3.rs.
+    LaneW4cGaps3(crate::game::w4c_gaps3::W4cGaps3Effect),
     /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
 }

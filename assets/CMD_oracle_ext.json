@@ -170842,5 +170842,8 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "117"
+ },
+ {
+  "token": "faerie_rogue_1_1_blue_black_flying"
  }
 ]

@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Push 4 core, lane gaps3.
+    "faerie_rogue_1_1_blue_black_flying", // Oona, Queen of the Fae
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3119,6 +3121,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::VIGILANCE,
             [true, false, false, false, false],
+        )),
+        // Oona, Queen of the Fae: "a 1/1 blue and black Faerie Rogue creature token with flying".
+        "faerie_rogue_1_1_blue_black_flying" => Some(token(
+            "Faerie Rogue",
+            "Faerie Rogue",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, true, false, false],
         )),
         // Broodhatch Nantuko: "1/1 green Insect creature tokens".
         "insect_1_1_green" => Some(token(
@@ -4510,6 +4521,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_exilecast::script(name))
         .or_else(|| w4_c_foretell::script(name))
+        .or_else(|| w4_c_gaps3::script(name))
         .or_else(|| w4_c_addcost::script(name))
 }
 
@@ -4980,6 +4992,8 @@ mod w4_c_exilecast;
 pub use w4_c_exilecast::W4_C_EXILECAST_SCRIPTED;
 mod w4_c_foretell;
 pub use w4_c_foretell::W4_C_FORETELL_SCRIPTED;
+mod w4_c_gaps3;
+pub use w4_c_gaps3::W4_C_GAPS3_SCRIPTED;
 mod w4_c_addcost;
 pub use w4_c_addcost::W4_C_ADDCOST_SCRIPTED;
 
@@ -8874,6 +8888,7 @@ mod one_script_per_card {
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_exilecast", W4_C_EXILECAST_SCRIPTED),
             ("w4_c_foretell", W4_C_FORETELL_SCRIPTED),
+            ("w4_c_gaps3", W4_C_GAPS3_SCRIPTED),
             ("w4_c_addcost", W4_C_ADDCOST_SCRIPTED),
         ]
     }

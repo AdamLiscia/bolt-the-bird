@@ -551,6 +551,13 @@ impl Game {
 
     // ----- Casting during the resolution -----
 
+    /// The next `Offer` is about these cards (Abstract Performance's pile, game/w4c_gaps3.rs).
+    pub(super) fn w4cx_offer_from(&mut self, cards: Vec<(ObjId, u32)>) {
+        self.w4cx.on = true;
+        self.w4cx.found = cards.clone();
+        self.w4cx.pool = cards;
+    }
+
     fn w4cx_offer(&mut self, item: &StackItem, legal: &[bool], what: W4cxOffer) {
         let p = item.controller;
         self.w4cx.cast.clear();
