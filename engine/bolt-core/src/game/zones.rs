@@ -436,7 +436,7 @@ impl Game {
     /// or flash for everything; a back with flash ignores it), with its mana cost affordable. Offered
     /// as `Action::CastModal(c, 1)` (the front has no modes).
     pub(super) fn back_face_castable(&self, p: PlayerId, c: ObjId, timing_ok: bool) -> bool {
-        if self.w4cm.on && self.obj(c).zone == Zone::Command {
+        if self.obj(c).zone == Zone::Command {
             return self.w4cm_command_back_castable(p, c, timing_ok); // game/w4c_cmdr4.rs
         }
         let d = &self.defs[self.obj(c).def];
@@ -460,7 +460,7 @@ impl Game {
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand
     /// whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
-        if self.w4cm.on && self.w4cm_has_command_back(c) {
+        if self.w4cm_has_command_back(c) {
             return true; // game/w4c_cmdr4.rs
         }
         let d = &self.defs[self.obj(c).def];

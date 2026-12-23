@@ -121,7 +121,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 d.mana = Some(ManaSource::of(&Color::ALL));
                 static_on(d, Scope::W4cOtherYourLegendaryCreatures, false, Keywords::VIGILANCE);
                 d.mana_ext.w4c_cmdr4.other_legends_tap_any_color = true;
-                d.mana_ext.w4c_cmdr4.back_from_command_zone = true;
                 d.modal_back = true;
                 let b = d.back.as_mut().expect("The Prismatic Bridge");
                 on(b, When::Upkeep { your_turn_only: true }, vec![], vec![lane(W4cCmdr4Effect::RevealUntilCreatureOrPlaneswalker)]);

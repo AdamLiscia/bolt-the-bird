@@ -17,8 +17,6 @@ use crate::card::{Activated, CardDef};
 pub struct W4cCmdr4Ext {
     /// Esika: "Other legendary creatures you control have ... '{T}: Add one mana of any color.'"
     pub other_legends_tap_any_color: bool,
-    /// Its nonland back face may be cast from the command zone too (CR 712.11b, 903.8).
-    pub back_from_command_zone: bool,
     /// Gavi: "You may pay {0} rather than pay the cycling cost of the first card you cycle each turn."
     pub first_cycling_free: bool,
     /// Ulalek: how many of each color's pips in its cost are {C/W}, {C/U}, ... (CR 107.4e): each can
@@ -505,27 +503,31 @@ impl Game {
             })
     }
 
-    /// Whether `c` is a commander in the command zone whose nonland back face can be cast.
+    /// Whether `c` is a modal double-faced commander in the command zone whose back face can be cast
+    /// (CR 712.11b, 903.8): the backs `back_face_castable` takes from a hand, so never a land.
     pub(super) fn w4cm_has_command_back(&self, c: ObjId) -> bool {
         let o = self.obj(c);
         let d = &self.defs[o.def];
         o.zone == Zone::Command
             && !o.transformed
-            && d.mana_ext.w4c_cmdr4.back_from_command_zone
-            && d.back.as_ref().is_some_and(|b| !b.types.land)
+            && d.modal_back
+            && d.modes.is_empty()
+            && d.back.as_ref().is_some_and(|b| {
+                !b.types.land && (b.types.is_permanent() || b.spell.is_some()) && !b.aura && b.cost.x == 0
+            })
     }
 
-    /// Whether `p` can cast it now, for its mana cost and the commander tax (CR 903.8).
+    /// Whether `p` can cast it now, for the back's mana cost and the commander tax.
     pub(super) fn w4cm_command_back_castable(&self, p: PlayerId, c: ObjId, timing_ok: bool) -> bool {
-        if !timing_ok || !self.w4cm_has_command_back(c) || self.cant_cast_now(p) {
+        let Some(b) = self.defs[self.obj(c).def].back.as_ref() else {
             return false;
-        }
-        let creature = self.defs[self.obj(c).def]
-            .back
-            .as_ref()
-            .is_some_and(|b| b.types.creature);
-        if self.lppb.lock_seen && self.lppb_spell_locked_as(p, creature) {
-            return false; // Deafening Silence
+        };
+        if !self.w4cm_has_command_back(c)
+            || !(timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
+            || self.cant_cast_now(p)
+            || (self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature))
+        {
+            return false; // (the last: Deafening Silence)
         }
         let mut g = self.clone();
         g.obj_mut(c).transformed = true;

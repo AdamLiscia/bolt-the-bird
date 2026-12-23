@@ -1,0 +1,7 @@
+# Cards push 4, core lane cmdr4: live cards whose behaviour changes.
+# As commanders only: their back face can now be cast from the command zone too, for its own cost plus the tax
+# (CR 712.11b, 903.8). Before, only the front could. In every other zone they play as before.
+Birgi, God of Storytelling // Harnfel, Horn of Bounty	cmdr4: back face castable from the command zone
+Egon, God of Death // Throne of Death	cmdr4: back face castable from the command zone
+Halvar, God of Battle // Sword of the Realms	cmdr4: back face castable from the command zone
+Tergrid, God of Fright // Tergrid's Lantern	cmdr4: back face castable from the command zone
