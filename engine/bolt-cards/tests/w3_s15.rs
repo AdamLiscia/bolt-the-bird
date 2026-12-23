@@ -910,3 +910,117 @@ fn gallant_fowlknight_pumps_all_and_gives_kithkin_first_strike() {
     assert_eq!(g.power(bear), 2);
     assert!(!fs(&g, kith));
 }
+
+#[test]
+fn tributary_vaulter_pumps_another_merfolk_when_it_becomes_tapped() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Tributary Vaulter");
+    let looter = put(&mut g, 0, "Merfolk Looter");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 1, "Merfolk Looter");
+    declare(&mut g, &[v]);
+    assert_eq!(object_targets(&g), vec![looter]);
+    act(&mut g, Action::Target(Target::Object(looter)));
+    settle(&mut g);
+    assert_eq!((g.power(looter), g.toughness(looter)), (3, 1));
+    assert_eq!(g.power(v), 1);
+}
+
+#[test]
+fn wanderwine_distracter_shrinks_an_opponents_creature() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wanderwine Distracter");
+    put(&mut g, 0, "Grizzly Bears");
+    let wurm = put(&mut g, 1, "Fire Elemental");
+    declare(&mut g, &[w]);
+    assert_eq!(object_targets(&g), vec![wurm]);
+    act(&mut g, Action::Target(Target::Object(wurm)));
+    settle(&mut g);
+    assert_eq!((g.power(wurm), g.toughness(wurm)), (2, 4));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(wurm), 5);
+}
+
+#[test]
+fn scarblades_malice_leaves_an_elf_if_the_creature_dies_this_turn() {
+    for this_turn in [true, false] {
+        let mut g = game2();
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let m = hand(&mut g, 0, "Scarblade's Malice");
+        act(&mut g, Action::Cast(m));
+        assert_eq!(object_targets(&g), vec![bear]);
+        run(&mut g, pick(vec![Target::Object(bear)]));
+        assert!(g
+            .keywords(bear)
+            .has(Keywords::DEATHTOUCH.with(Keywords::LIFELINK)));
+        g.move_card(theirs, Zone::Graveyard);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Elf").is_empty(), "another creature");
+        if !this_turn {
+            turn_of(&mut g, 4, 1);
+            assert!(!g.keywords(bear).has(Keywords::LIFELINK));
+        }
+        g.move_card(bear, Zone::Graveyard);
+        settle(&mut g);
+        let elf = tokens(&g, 0, "Elf");
+        assert_eq!(elf.len(), this_turn as usize);
+        for e in elf {
+            assert_eq!((g.power(e), g.toughness(e)), (2, 2));
+            assert_eq!(g.colors_of(e), [false, false, true, false, true]);
+        }
+    }
+}
+
+#[test]
+fn flamekin_gildweaver_makes_a_treasure() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Flamekin Gildweaver");
+    cast_with(&mut g, f, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert!(tokens(&g, 1, "Treasure").is_empty());
+}
+
+#[test]
+fn mistmeadow_council_costs_one_less_with_a_kithkin_and_draws() {
+    for (seat, spent) in [(Some(0), 4), (Some(1), 5), (None, 5)] {
+        let mut g = game2();
+        if let Some(p) = seat {
+            put(&mut g, p, "Gallant Fowlknight");
+        }
+        let n = hand_len(&g, 0);
+        let m = hand(&mut g, 0, "Mistmeadow Council");
+        cast_with(&mut g, m, first);
+        assert_eq!(g.permanents(0).filter(|&l| g.obj(l).tapped).count(), spent);
+        assert_eq!(hand_len(&g, 0), n + 1);
+    }
+}
+
+#[test]
+fn gangly_stompling_is_every_creature_type() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Gangly Stompling");
+    assert!(g.keywords(s).has(Keywords::TRAMPLE));
+    assert!(g.has_subtype(s, "Giant") && g.has_subtype(s, "Kithkin"));
+    let c = hand(&mut g, 0, "Mistmeadow Council");
+    cast_with(&mut g, c, first);
+    let tapped = g.permanents(0).filter(|&l| g.obj(l).tapped).count();
+    assert_eq!(tapped, 4, "you control a Kithkin");
+}
+
+#[test]
+fn united_front_makes_x_allies_then_counters_on_each_of_yours() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let u = hand(&mut g, 0, "United Front");
+    act(&mut g, Action::CastX(u, 3));
+    settle(&mut g);
+    let allies = tokens(&g, 0, "Ally");
+    assert_eq!(allies.len(), 3);
+    for a in allies {
+        assert_eq!((g.power(a), g.toughness(a)), (2, 2));
+        assert_eq!(g.colors_of(a), [true, false, false, false, false]);
+    }
+    assert_eq!((g.power(bear), g.power(theirs)), (3, 2));
+}

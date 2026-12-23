@@ -286,6 +286,63 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // ---- batch 5 ----
+        "Tributary Vaulter" => s(
+            &["Whenever this creature becomes tapped, another target Merfolk you control gets +2/+0 until end of turn."],
+            |d, _| {
+                let merfolk = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    other: true,
+                    subtype: Some("Merfolk"),
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                on(d, When::BecomesTapped, vec![merfolk], vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }]);
+            },
+        ),
+        "Wanderwine Distracter" => s(
+            &["Whenever this creature becomes tapped, target creature an opponent controls gets -3/-0 until end of turn."],
+            |d, _| {
+                on(d, When::BecomesTapped, vec![OPP_CREATURE], vec![Effect::Pump { slot: 0, power: -3, toughness: 0 }]);
+            },
+        ),
+        // The delayed trigger as End-Blaze Epiphany's.
+        "Scarblade's Malice" => s(
+            &["Target creature you control gains deathtouch and lifelink until end of turn. When that creature dies this turn, create a 2/2 black and green Elf creature token."],
+            |d, t| {
+                let n = d.triggers.len();
+                spell(
+                    d,
+                    vec![YOUR_CREATURE],
+                    vec![
+                        Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH.with(Keywords::LIFELINK) },
+                        Effect::DelayedWhenSlotDiesThisTurn { slot: 0, trigger: n },
+                    ],
+                );
+                on(d, When::Never, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_black_green, n: 1 }]);
+            },
+        ),
+        "Flamekin Gildweaver" => s(&["When this creature enters, create a Treasure token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+        }),
+        "Mistmeadow Council" => s(
+            &["This spell costs {1} less to cast if you control a Kithkin.", "When this creature enters, draw a card."],
+            |d, _| {
+                d.reduction = Some(Reduction::IfYouControl("Kithkin".into(), 1));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+            },
+        ),
+        "Gangly Stompling" => s(&["Changeling"], |d, _| d.changeling = true),
+        "United Front" => s(
+            &["Create X 1/1 white Ally creature tokens, then put a +1/+1 counter on each creature you control."],
+            |d, t| {
+                let ally = Effect::CreateTokensX { def: t.grown("ally_1_1_white") };
+                spell(d, vec![], vec![ally, Effect::CountersAll { who: Who::You, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -319,4 +376,11 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Wanderbrine Trapper",
     "Squawkroaster",
     "Gallant Fowlknight",
+    "Tributary Vaulter",
+    "Wanderwine Distracter",
+    "Scarblade's Malice",
+    "Flamekin Gildweaver",
+    "Mistmeadow Council",
+    "Gangly Stompling",
+    "United Front",
 ];
