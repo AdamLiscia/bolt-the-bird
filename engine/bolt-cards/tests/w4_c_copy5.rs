@@ -604,6 +604,28 @@ fn uyo_needs_two_lands_and_they_can_pay_the_mana_first() {
     assert_eq!((zone(&g, island), zone(&g, mountain)), (Zone::Hand, Zone::Hand));
 }
 
+#[test]
+fn uyos_ability_lent_to_a_food_needs_two_lands_too() {
+    let mut g = game_with(4, 0);
+    let brew = put(&mut g, 0, "Hazel's Brewmaster");
+    let uyo = g.add_card(2, cid("Uyo, Silent Prophet"), Zone::Exile);
+    let (a, b) = (obj(&g, brew).zcc, obj(&g, uyo).zcc);
+    g.exiled_with.push((brew, a, uyo, b));
+    let food = put(&mut g, 0, "Tea, Earl Grey, Hot");
+    let n = g.def_of(food).activated.len();
+    put(&mut g, 0, "Sol Ring");
+    let mountain = put(&mut g, 0, "Mountain");
+    bolt(&mut g, P1);
+    assert!(!legal(&g, Action::ActivateWith(food, n, mountain)));
+    let island = put(&mut g, 0, "Island");
+    act(&mut g, Action::ActivateWith(food, n, island));
+    act(&mut g, Action::Pick(mountain));
+    let spell = object_targets(&g)[0];
+    act(&mut g, Action::Target(on(spell)));
+    run(&mut g, pick(vec![P2]));
+    assert_eq!((zone(&g, island), zone(&g, mountain)), (Zone::Hand, Zone::Hand));
+}
+
 // --------------------------------------------------------------------------- Prototype Portal
 
 /// Casts a Prototype Portal and exiles `card`.
@@ -678,6 +700,21 @@ fn prototype_portals_ability_has_x_in_its_cost() {
     act(&mut g, Action::Activate(p, 0));
     run(&mut g, never);
     assert_eq!(tokens(&g, 0, "Mind Stone").len(), 2);
+}
+
+#[test]
+fn prototype_portals_x_can_be_paid_with_nexos_mana() {
+    // Basic lands: "{T}: Add {C}{C}. Spend this mana only on costs that contain {X}."
+    let mut g = game_with(4, 1);
+    let stone = hand(&mut g, 0, "Mind Stone");
+    let p = portal(&mut g, stone);
+    assert_eq!(tapped_lands(&g, 0), 4);
+    assert!(!legal(&g, Action::Activate(p, 0)));
+    put(&mut g, 0, "Nexos");
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, never);
+    assert_eq!(tapped_lands(&g, 0), 5);
+    assert_eq!(tokens(&g, 0, "Mind Stone").len(), 1);
 }
 
 // ------------------------------------------------------------------------------- Gigantoplasm

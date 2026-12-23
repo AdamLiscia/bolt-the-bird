@@ -2310,7 +2310,10 @@ impl Game {
         }
         let x_cost = match spell {
             PayFor::Spell(c) => self.def_of(c).cost.x > 0,
-            PayFor::Ability(c) => self.def_of(c).activated.iter().any(|a| a.mana.x > 0),
+            PayFor::Ability(c) => {
+                let has_x = |a: &crate::card::Activated| a.mana.x > 0 || a.exiled_card_x; // Prototype Portal
+                self.def_of(c).activated.iter().any(has_x)
+            }
             _ => false,
         };
         if x_cost
