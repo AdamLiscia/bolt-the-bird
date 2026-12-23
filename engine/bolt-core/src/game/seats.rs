@@ -247,6 +247,8 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                // Psychic Paper's question, asked before somebody got priority (game/w4c_names.rs).
+                let q = self.w4c_names_drop_question().unwrap_or(q);
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

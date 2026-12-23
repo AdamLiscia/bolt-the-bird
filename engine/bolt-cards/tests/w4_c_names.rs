@@ -307,3 +307,75 @@ fn witness_protection_names_the_creature() {
     assert_eq!((g.name_of(angel), g.power(angel)), ("Serra Angel", 4));
     assert!(g.has_subtype(angel, "Angel") && g.keywords(angel).has(Keywords::FLYING));
 }
+
+#[test]
+fn psychic_paper_asks_again_for_a_land_that_is_a_creature_again() {
+    let mut g = game_n(4);
+    let vault = put(&mut g, 0, "Mutavault");
+    let paper = put(&mut g, 0, "Psychic Paper");
+    let (angel, bears) = (put(&mut g, 2, "Serra Angel"), put(&mut g, 3, "Grizzly Bears"));
+    act(&mut g, Action::Activate(vault, 0));
+    settle(&mut g);
+    equip(&mut g, paper, vault, angel, "Angel");
+    assert_eq!(g.name_of(vault), "Serra Angel");
+    // It stops being a creature, and the Paper falls off.
+    turn_of(&mut g, 0);
+    assert_eq!((g.obj(paper).attached_to, g.name_of(vault)), (None, "Mutavault"));
+    act(&mut g, Action::Activate(vault, 0));
+    settle(&mut g);
+    equip(&mut g, paper, vault, bears, "Bear");
+    assert_eq!(g.name_of(vault), "Grizzly Bears");
+    assert!(g.has_subtype(vault, "Bear") && !g.has_subtype(vault, "Angel"));
+}
+
+#[test]
+fn black_mages_rod_adds_its_type_to_psychic_papers() {
+    let mut g = game_n(4);
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let angel = put(&mut g, 2, "Serra Angel");
+    let (paper, rod) = (
+        put(&mut g, 0, "Psychic Paper"),
+        put(&mut g, 0, "Black Mage's Rod"),
+    );
+    equip(&mut g, paper, elves, angel, "Angel");
+    equip(&mut g, rod, elves, angel, "Angel");
+    assert!(g.has_subtype(elves, "Angel") && g.has_subtype(elves, "Wizard"));
+    assert!(!g.has_subtype(elves, "Elf"));
+    assert_eq!(g.name_of(elves), "Serra Angel");
+}
+
+#[test]
+fn psychic_paper_names_one_face_of_a_card() {
+    let mut g = game_n(4);
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let ral = graveyard(&mut g, 2, "Ral, Monsoon Mage // Ral, Leyline Prodigy");
+    let abbey = graveyard(&mut g, 3, "Westvale Abbey // Ormendahl, Profane Prince");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let paper = put(&mut g, 0, "Psychic Paper");
+    equip(&mut g, paper, elves, ral, "Wizard");
+    assert_eq!(g.name_of(elves), "Ral, Monsoon Mage");
+    equip(&mut g, paper, bears, abbey, "Demon");
+    assert_eq!(g.name_of(bears), "Ormendahl, Profane Prince");
+}
+
+#[test]
+fn conceding_at_psychic_papers_question_leaves_the_others_choices_alone() {
+    let mut g = game_n(4);
+    turn_of(&mut g, 1);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let paper = put(&mut g, 1, "Psychic Paper");
+    act(&mut g, Action::Activate(paper, 0));
+    if can(&g, Action::Target(obj(bears))) {
+        act(&mut g, Action::Target(obj(bears)));
+    }
+    while !can(&g, Action::Pick(bears)) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.concede(1);
+    turn_of(&mut g, 2);
+    // Seat 2's own Paper asks seat 2, for its own creature.
+    let elves = put(&mut g, 2, "Llanowar Elves");
+    let theirs = put(&mut g, 2, "Psychic Paper");
+    equip(&mut g, theirs, elves, elves, "Druid");
+    assert!(g.has_subtype(elves, "Druid") && !g.has_subtype(elves, "Elf"));
+}

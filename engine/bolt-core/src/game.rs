@@ -4944,8 +4944,8 @@ impl Game {
             }
         }
         match self.copy_printed(id) {
-            Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => &p.name,
-            _ => &self.def_of(id).name,
+            Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => w4c_names::own_name(p),
+            _ => w4c_names::own_name(self.def_of(id)),
         }
     }
 
@@ -5302,6 +5302,7 @@ impl Game {
             if let Some(only) = self.w4c_names_type(id) {
                 // Its one creature type, and those statics add (game/w4c_names.rs).
                 return s == only
+                    || self.w4c_names_later_type(id, s)
                     || self.maskwood_every_type(id)
                     || self.statics_on_giving(id, Some(s)).next().is_some();
             }
@@ -8458,6 +8459,13 @@ impl Game {
         }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
+        if self.w4c_names_asking() && shown.contains(&(viewer, Zone::Library)) {
+            // Psychic Paper: naming a card of their own library shows `viewer` which cards are in it,
+            // not where they are, and it isn't shuffled afterwards (game/w4c_names.rs).
+            let mut library = std::mem::take(&mut self.players[viewer].library);
+            rng.shuffle(&mut library);
+            self.players[viewer].library = library;
+        }
         self.rng = Rng::new(rng.next_u64());
     }
 

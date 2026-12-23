@@ -47,6 +47,8 @@ struct Mark {
     sub: String,
     /// How many "becomes a [subtype] creature" effects (`TypeChange::creature_form`) came before it.
     forms: usize,
+    /// The Equipment that already gave `id` a creature type then (Black Mage's Rod), each with its zcc.
+    older: Vec<(ObjId, u32)>,
 }
 
 /// The last choice for a Psychic Paper: (it, its zcc), what it was attached to, the name and the type.
@@ -77,6 +79,16 @@ pub struct W4cNamesState {
     asking: Option<Asking>,
     /// What a marked permanent is while it's face down.
     down: Vec<(ObjId, u32, Arc<CardDef>)>,
+}
+
+/// The name of a permanent that is `d`: a double-faced card's front, and a creature with an Adventure or
+/// an Omen, have only their own half's (CR 712.6c, 715.4); `CardDef::name` has both.
+pub(super) fn own_name(d: &CardDef) -> &str {
+    let half = d.back.is_some() || (d.omen.is_some() && d.types.creature);
+    match d.name.split_once(" // ") {
+        Some((name, _)) if half => name,
+        _ => &d.name,
+    }
 }
 
 /// `d` with the effects of these marks, the oldest first.
@@ -121,7 +133,9 @@ impl Game {
 
     /// The name an effect gives the permanent `id`.
     pub(super) fn w4c_names_name(&self, id: ObjId) -> Option<&str> {
-        self.w4c_names_marks(id).next_back().map(|m| m.name.as_str())
+        let m = self.w4c_names_marks(id).next_back()?;
+        // The definitions of two-part cards have both names, and a mark's name is compared with theirs.
+        m.name.split(" // ").next()
     }
 
     /// Whether an effect made the permanent `id` Fenric, who is legendary under any later name too.
@@ -143,6 +157,21 @@ impl Game {
             return self.type_changes(id).filter_map(|c| c.creature_form).last();
         }
         Some(&m.sub)
+    }
+
+    /// Whether an Equipment attached to `id` after the last effect here makes it an `s` "in addition to
+    /// its other types" (CR 613.7e).
+    pub(super) fn w4c_names_later_type(&self, id: ObjId, s: &str) -> bool {
+        let Some(m) = self.w4c_names_marks(id).next_back() else {
+            return false;
+        };
+        self.battlefield.iter().any(|&a| {
+            let by = (a, self.obj(a).zcc);
+            self.def_of(a).lp_b.equipped_subtype == Some(s)
+                && self.w4c_names_attached(by, (id, m.zcc))
+                && !m.older.contains(&by)
+                && !self.lost_abilities(a)
+        })
     }
 
     /// Whether `id` became a creature with a base power and toughness (Fenric, Oko's Elk) after
@@ -169,6 +198,11 @@ impl Game {
 
     fn w4c_names_mark(&mut self, id: ObjId, kind: Kind, by: Option<(ObjId, u32)>, name: String, sub: String) {
         let (zcc, forms) = (self.obj(id).zcc, self.w4c_names_forms(id));
+        let on_it = self.battlefield.iter().map(|&a| (a, self.obj(a).zcc));
+        let older = on_it
+            .filter(|&a| self.w4c_names_attached(a, (id, zcc)))
+            .filter(|a| self.def_of(a.0).lp_b.equipped_subtype.is_some())
+            .collect();
         self.w4c_names.marks.push(Mark {
             id,
             zcc,
@@ -177,6 +211,7 @@ impl Game {
             name,
             sub,
             forms,
+            older,
         });
         self.w4c_fenric.on = true;
         self.w4c_fenric_again(id);
@@ -263,6 +298,16 @@ impl Game {
 
     /// Brings the marks in line with what's attached now.
     pub(super) fn w4c_names_sync(&mut self) {
+        // Attached again later, a Paper asks again, also for the same creature.
+        let mut choices = std::mem::take(&mut self.w4c_names.choices);
+        choices.retain(|c| self.w4c_names_attached(c.by, c.host));
+        self.w4c_names.choices = choices;
+        let mut marks = std::mem::take(&mut self.w4c_names.marks);
+        for m in &mut marks {
+            let host = (m.id, m.zcc);
+            m.older.retain(|&e| self.w4c_names_attached(e, host));
+        }
+        self.w4c_names.marks = marks;
         if self.w4c_names.marks.iter().any(|m| self.w4c_names_ended(m)) {
             self.w4c_names_end(Game::w4c_names_ended);
         }
@@ -311,14 +356,23 @@ impl Game {
         false
     }
 
-    /// The name on the card `c`, whatever it is now.
-    fn w4c_names_card(&self, c: ObjId) -> &CardDef {
+    /// The creature on the card `c`, whatever it is now: its front, or its back if only that is one
+    /// (CR 201.4d) or it's turned to it.
+    fn w4c_names_face(&self, c: ObjId) -> Option<&CardDef> {
         let o = self.obj(c);
-        &self.defs[o.printed_def.unwrap_or(o.def)]
+        let d = &self.defs[o.printed_def.unwrap_or(o.def)];
+        let back = d.back.as_deref().filter(|b| b.types.creature);
+        let turned = o.zone == Zone::Battlefield && o.transformed;
+        if d.types.creature && !(turned && back.is_some()) {
+            Some(d)
+        } else {
+            back
+        }
     }
 
     /// The creature cards `q` may name, one for each name: those everyone sees on the battlefield, in
-    /// the command zone and in graveyards. With none there, `q`'s own.
+    /// the command zone and in graveyards. With none there, `q`'s own, by name: the order of a library is
+    /// hidden (`determinize` shuffles it, too).
     fn w4c_names_cards(&self, q: PlayerId) -> Vec<ObjId> {
         let graveyards = self.players.iter().flat_map(|pl| pl.graveyard.iter());
         let seen: Vec<ObjId> = self
@@ -329,15 +383,18 @@ impl Game {
             .copied()
             .collect();
         let hand = self.players[q].hand.iter();
-        let own: Vec<ObjId> = hand.chain(&self.players[q].library).copied().collect();
+        let mut own: Vec<ObjId> = hand.chain(&self.players[q].library).copied().collect();
+        own.sort_by_key(|&c| (self.w4c_names_face(c).map(|d| d.name.as_str()), c.0));
         for list in [seen, own] {
             let mut names: Vec<&str> = Vec::new();
             let mut cards = Vec::new();
             for c in list {
-                let d = self.w4c_names_card(c);
+                let Some(d) = self.w4c_names_face(c) else {
+                    continue;
+                };
                 let name = d.name.as_str();
                 let card = !self.is_token(c) && !self.obj(c).face_down;
-                if card && d.types.creature && !names.contains(&name) {
+                if card && !names.contains(&name) {
                     names.push(name);
                     cards.push(c);
                 }
@@ -354,16 +411,32 @@ impl Game {
         self.w4c_names.asking.is_some()
     }
 
+    /// The player who was choosing left the game: nobody is asked any more. Who would have got priority
+    /// after the choice, if one was being made.
+    pub(super) fn w4c_names_drop_question(&mut self) -> Option<PlayerId> {
+        self.w4c_names.asking.take().map(|a| a.then)
+    }
+
+    /// Whether `by` (with its zcc) is attached to `host` (with its zcc).
+    fn w4c_names_attached(&self, by: (ObjId, u32), host: (ObjId, u32)) -> bool {
+        let o = self.obj(by.0);
+        o.zone == Zone::Battlefield && o.zcc == by.1 && o.attached_to == Some(host)
+    }
+
     /// The name on `c` was chosen; the creature type is next: one on that card, or one the player's own
     /// creatures have.
     pub(super) fn w4c_names_picked(&mut self, c: ObjId) {
-        let d = self.w4c_names_card(c);
-        let (name, mut options) = (d.name.clone(), d.subtypes.clone());
-        let Some(asking) = self.w4c_names.asking.as_mut() else {
+        let Some(mut asking) = self.w4c_names.asking.take() else {
             return;
         };
-        asking.name = name;
         let (card, then) = (asking.by.0, asking.then);
+        let face = self.w4c_names_face(c);
+        let Some(d) = face.filter(|_| self.w4c_names_attached(asking.by, asking.host)) else {
+            return self.give_priority(then); // its owner, or the creature's, left the game meanwhile
+        };
+        let mut options = d.subtypes.clone();
+        asking.name.clone_from(&d.name);
+        self.w4c_names.asking = Some(asking);
         let q = self.obj(card).controller;
         for t in self.creature_types_known_to(q) {
             if !options.contains(&t) {
@@ -410,6 +483,9 @@ mod tests {
     const GOLEM: usize = 4; // an artifact creature, 3/3, flying
     const PAPER: usize = 5;
     const WITNESS: usize = 6;
+    const ROD: usize = 7; // an Equipment that makes a Wizard
+    const TWINS: usize = 8; // a creature, and another on its back
+    const SIEGE: usize = 9; // an enchantment with a creature on its back
 
     const LB: &str = "Legitimate Businessperson";
 
@@ -458,7 +534,19 @@ mod tests {
         });
         let land = CardDef::basic_land("Plains", crate::Color::White);
         let bear = creature("Bear", 2, 2, k, "Bear");
-        let defs = Arc::new(vec![land, bear, hero, queen, golem, paper, witness]);
+        let mut rod = paper.clone();
+        rod.name = "Rod".to_string();
+        rod.zones.w4c_names = W4cNames::None;
+        rod.lp_b.equipped_subtype = Some("Wizard");
+        let mut twins = creature("Day // Night", 1, 1, k, "Elf");
+        twins.back = Some(Box::new(creature("Night", 4, 4, k, "Demon")));
+        let mut siege = creature("Siege // Beast", 0, 0, k, "Battle");
+        siege.types = witness.types;
+        siege.subtypes.clear();
+        siege.back = Some(Box::new(creature("Beast", 5, 5, k, "Beast")));
+        let defs = Arc::new(vec![
+            land, bear, hero, queen, golem, paper, witness, rod, twins, siege,
+        ]);
         let deck = [LAND; 40];
         let decks: Vec<&[usize]> = vec![&deck; 4];
         let cmd: Vec<&[usize]> = vec![&[BEAR]; 4];
@@ -683,5 +771,160 @@ mod tests {
         // The name on the card, not the one it has now.
         choose(&mut g, hero, "Human");
         assert_eq!((g.name_of(hero), g.name_of(golem)), (LB, "Hero"));
+    }
+
+    #[test]
+    fn a_player_who_leaves_while_choosing_is_no_longer_asked() {
+        for named in [false, true] {
+            let mut g = game();
+            let golem = put(&mut g, 0, GOLEM);
+            let hero = put(&mut g, 2, HERO);
+            let paper = put(&mut g, 1, PAPER);
+            attach(&mut g, paper, golem);
+            if named {
+                act(&mut g, Action::Pick(hero)); // on to the creature type
+            }
+            assert_eq!(g.pending, Pending::Decide(1));
+            g.concede(1);
+            assert!(!g.w4c_names_asking(), "named: {named}");
+            assert_eq!(g.pending, Pending::Priority(0));
+            assert_eq!(g.name_of(golem), "Golem");
+            // The next choice of a card is its own.
+            let card = g.add_card(2, BEAR, Zone::Graveyard);
+            g.resolving = Some(Resolving {
+                item: StackItem {
+                    kind: StackKind::Offspring,
+                    ..Game::casting(card, 2)
+                },
+                legal: Vec::new(),
+                remaining: VecDeque::new(),
+                acts: true,
+            });
+            let cards = vec![card];
+            g.ask(2, Decision::PickOneOf { cards, to_hand: true });
+            act(&mut g, Action::Pick(card));
+            assert_eq!(g.obj(card).zone, Zone::Hand);
+        }
+    }
+
+    #[test]
+    fn a_player_who_leaves_takes_the_paper_another_player_chooses_for() {
+        let mut g = game();
+        let golem = put(&mut g, 0, GOLEM);
+        let hero = put(&mut g, 2, HERO);
+        let paper = put(&mut g, 1, PAPER);
+        g.obj_mut(paper).controller = 3;
+        attach(&mut g, paper, golem);
+        assert_eq!(g.pending, Pending::Decide(3));
+        g.concede(1);
+        assert_eq!(g.pending, Pending::Decide(3), "still seat 3's to answer");
+        act(&mut g, Action::Pick(hero));
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(!g.w4c_names_asking());
+        assert_eq!(g.name_of(golem), "Golem");
+    }
+
+    #[test]
+    fn a_paper_attached_to_the_same_creature_again_asks_again() {
+        let mut g = game();
+        let golem = put(&mut g, 0, GOLEM);
+        let (hero, queen) = (put(&mut g, 2, HERO), put(&mut g, 3, QUEEN));
+        let paper = put(&mut g, 0, PAPER);
+        attach(&mut g, paper, golem);
+        choose(&mut g, hero, "Human");
+        g.obj_mut(paper).attached_to = None;
+        g.give_priority(0);
+        assert_eq!((g.pending, g.name_of(golem)), (Pending::Priority(0), "Golem"));
+        attach(&mut g, paper, golem);
+        assert_eq!((g.pending, g.name_of(golem)), (Pending::Decide(0), "Golem"));
+        choose(&mut g, queen, "Elf");
+        assert_eq!(g.name_of(golem), "Queen");
+    }
+
+    #[test]
+    fn equipment_attached_later_adds_its_creature_type() {
+        for def in [PAPER, WITNESS] {
+            let mut g = game();
+            let golem = put(&mut g, 0, GOLEM);
+            let hero = put(&mut g, 2, HERO);
+            let (rod, a) = (put(&mut g, 0, ROD), put(&mut g, 0, def));
+            attach(&mut g, rod, golem);
+            assert!(g.has_subtype(golem, "Wizard") && g.has_subtype(golem, "Golem"));
+            attach(&mut g, a, golem);
+            if def == PAPER {
+                choose(&mut g, hero, "Human");
+            }
+            let only = if def == PAPER { "Human" } else { "Citizen" };
+            assert!(
+                g.has_subtype(golem, only) && !g.has_subtype(golem, "Wizard"),
+                "older"
+            );
+            g.obj_mut(rod).attached_to = None;
+            g.give_priority(0);
+            attach(&mut g, rod, golem);
+            assert!(
+                g.has_subtype(golem, only) && g.has_subtype(golem, "Wizard"),
+                "newer"
+            );
+            assert!(!g.has_subtype(golem, "Golem"));
+        }
+    }
+
+    #[test]
+    fn a_two_part_cards_name_is_one_of_its_two() {
+        let mut g = game();
+        let golem = put(&mut g, 0, GOLEM);
+        let (twins, siege) = (put(&mut g, 2, TWINS), put(&mut g, 3, SIEGE));
+        assert_eq!((g.name_of(twins), g.name_of(siege)), ("Day", "Siege"));
+        let paper = put(&mut g, 0, PAPER);
+        attach(&mut g, paper, golem);
+        choose(&mut g, twins, "Elf");
+        assert_eq!(g.name_of(golem), "Day");
+        assert_eq!(g.def_of(golem).name, g.def_of(twins).name, "the same name");
+        // The back face, if that's the creature on the card or the face it shows.
+        for (card, sub, name) in [(siege, "Beast", "Beast"), (twins, "Demon", "Night")] {
+            g.obj_mut(twins).transformed = card == twins;
+            g.obj_mut(paper).attached_to = None;
+            g.give_priority(0);
+            attach(&mut g, paper, golem);
+            choose(&mut g, card, sub);
+            assert_eq!(g.name_of(golem), name);
+            assert!(g.has_subtype(golem, sub));
+        }
+    }
+
+    #[test]
+    fn a_players_own_library_is_offered_by_name_and_keeps_its_order_hidden() {
+        let mut g = game();
+        g.command.clear();
+        let golem = put(&mut g, 0, GOLEM);
+        let host = g.token_copy_of(0, golem).expect("a token");
+        g.move_to(golem, Zone::Exile);
+        // From the bottom up; the last one is the next draw.
+        for def in [HERO, BEAR, QUEEN, BEAR, HERO] {
+            g.add_card(0, def, Zone::Library);
+        }
+        let paper = put(&mut g, 0, PAPER);
+        attach(&mut g, paper, host);
+        assert_eq!(g.pending, Pending::Decide(0));
+        let picks = |g: &Game| -> Vec<ObjId> {
+            let l = g.legal_actions().into_iter();
+            l.filter_map(|a| if let Action::Pick(c) = a { Some(c) } else { None })
+                .collect()
+        };
+        let offered = picks(&g);
+        let names: Vec<&str> = offered.iter().map(|&c| g.def_of(c).name.as_str()).collect();
+        assert_eq!(names, ["Bear", "Hero", "Queen"]);
+        // A player's imagined games have the same choices, and don't know where those cards are.
+        let place = |g: &Game, c: ObjId| g.players[0].library.iter().position(|&x| x == c);
+        let mut places = Vec::new();
+        for seed in 0..12 {
+            let mut h = g.clone();
+            h.determinize(0, seed);
+            assert_eq!(picks(&h), offered);
+            assert!(offered.iter().all(|&c| h.def_of(c).name == g.def_of(c).name));
+            places.push(place(&h, offered[2]));
+        }
+        assert!(places.iter().any(|p| *p != places[0]), "{places:?}");
     }
 }
