@@ -184,6 +184,12 @@ fn zone(g: &Game, id: ObjId) -> Zone {
     g.obj(id).zone
 }
 
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
 const BEAR: &str = "Grizzly Bears"; // 2/2
 const BIG: &str = "Colossal Dreadmaw"; // 6/6 trample
 
@@ -386,5 +392,137 @@ fn combat_is_as_before_while_the_card_is_only_in_hand() {
             attacks_on(&mut g, seat_1s_turn(n, 0), 1)
         };
         assert_eq!(play("Chronomantic Escape"), play("Plains"));
+    }
+}
+
+// ---- Donatello, the Brains ----
+
+/// How many Goblins, Beasts and Mutagens seat `p` has.
+fn made(g: &Game, p: usize) -> [usize; 3] {
+    ["Goblin", "Beast", "Mutagen"].map(|name| tokens(g, p, name).len())
+}
+
+#[test]
+fn donatello_adds_one_mutagen_to_all_the_tokens_of_an_effect() {
+    for n in TABLES {
+        let mut g = multi(n);
+        let donatello = put(&mut g, 0, "Donatello, the Brains");
+        // Two Goblins at once: "one or more tokens", so one Mutagen. It doesn't bring another.
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        cast_with(&mut g, fodder, first);
+        assert_eq!(made(&g, 0), [2, 0, 1]);
+        // It's a real Mutagen.
+        let mutagen = tokens(&g, 0, "Mutagen")[0];
+        act(&mut g, Action::Activate(mutagen, 0));
+        run(&mut g, pick(vec![Target::Object(donatello)]));
+        assert_eq!(g.obj(donatello).counters, 1);
+        assert_eq!(made(&g, 0), [2, 0, 0], "sacrificed");
+        // A Mutagen that's created comes with one more.
+        let crab = hand(&mut g, 0, "Crustacean Commando");
+        cast_with(&mut g, crab, first);
+        assert_eq!(made(&g, 0), [2, 0, 2]);
+        // Without Donatello there's nothing extra.
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, pick(vec![Target::Object(donatello)]));
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        cast_with(&mut g, fodder, first);
+        assert_eq!(made(&g, 0), [4, 0, 2]);
+    }
+}
+
+#[test]
+fn donatello_sees_who_gets_the_tokens_not_who_makes_them() {
+    for n in TABLES {
+        let mut g = multi(n);
+        let far = n - 1;
+        put(&mut g, far, "Donatello, the Brains");
+        let bear = put(&mut g, far, BEAR);
+        let mine = put(&mut g, 0, BEAR);
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        cast_with(&mut g, fodder, first);
+        assert_eq!((made(&g, 0), made(&g, far)), ([2, 0, 0], [0, 0, 0]), "not yours");
+        // Seat 0's spell, but the Beast is under the other player's control.
+        for (target, theirs) in [(bear, [0, 1, 1]), (mine, [0, 1, 1])] {
+            let beast = hand(&mut g, 0, "Beast Within");
+            cast_with(&mut g, beast, pick(vec![Target::Object(target)]));
+            assert_eq!(made(&g, far), theirs);
+        }
+        assert_eq!(made(&g, 0), [2, 1, 0]);
+    }
+}
+
+// ---- Netherborn Altar ----
+
+/// An `n`-seat game where seat 0 has two partners as commanders.
+fn partners(n: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let pair = [cid("Tana, the Bloodsower"), cid("Tymna the Weaver")];
+    let other = [cid("Ms. Bumbleflower")];
+    let cmd: Vec<&[usize]> = (0..n)
+        .map(|p| if p == 0 { &pair[..] } else { &other[..] })
+        .collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    g.multi_combat = n > 2;
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+#[test]
+fn netherborn_altar_takes_the_commander_you_choose_and_costs_three_life_a_counter() {
+    for (n, want) in [(2, 0), (2, 1), (4, 0), (4, 1)] {
+        let mut g = partners(n);
+        let altar = put(&mut g, 0, "Netherborn Altar");
+        let mine = [g.commanders[0].unwrap(), g.partners[0].unwrap()];
+        act(&mut g, Action::Activate(altar, 0));
+        assert_eq!(g.obj(altar).kind_counters, 1, "a cost");
+        assert!(g.obj(altar).tapped);
+        run(&mut g, |g| {
+            let a = Action::Pick(mine[want]);
+            assert!(g.legal_actions().contains(&a));
+            assert_eq!(g.players[0].life, 40, "\"Then you lose\": the card first");
+            a
+        });
+        assert_eq!(zone(&g, mine[want]), Zone::Hand);
+        assert_eq!(zone(&g, mine[1 - want]), Zone::Command);
+        assert_eq!(g.players[0].life, 37);
+        // The one left comes next, for two counters; then, with none there, you only lose life.
+        for (counters, life) in [(2, 31), (3, 22)] {
+            g.objects[altar.0 as usize].tapped = false;
+            act(&mut g, Action::Activate(altar, 0));
+            run(&mut g, first);
+            assert_eq!(g.obj(altar).kind_counters, counters);
+            assert_eq!(zone(&g, mine[1 - want]), Zone::Hand);
+            assert_eq!(g.players[0].life, life);
+        }
+        for p in 1..n {
+            assert_eq!(g.players[p].life, 40);
+        }
+    }
+}
+
+#[test]
+fn netherborn_altar_counts_the_counters_it_last_had() {
+    // CR 608.2h: destroyed in response, it had one soul counter.
+    for n in TABLES {
+        let mut g = multi(n);
+        let altar = put(&mut g, 0, "Netherborn Altar");
+        let commander = g.commanders[0].unwrap();
+        let disenchant = hand(&mut g, 1, "Disenchant");
+        act(&mut g, Action::Activate(altar, 0));
+        act(&mut g, Action::PassPriority);
+        act(&mut g, Action::Cast(disenchant));
+        run(&mut g, pick(vec![Target::Object(altar)]));
+        assert_eq!(zone(&g, altar), Zone::Graveyard);
+        assert_eq!(zone(&g, commander), Zone::Hand);
+        assert_eq!(g.players[0].life, 37);
     }
 }
