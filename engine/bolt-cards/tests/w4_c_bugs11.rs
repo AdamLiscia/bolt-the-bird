@@ -1492,3 +1492,161 @@ fn another_chooser_can_leave_and_so_can_you() {
         settle(&mut g, &[]);
     }
 }
+
+/// "You may have its controller create a ... token that's tapped and attacking": when they have left the
+/// game no token is made, and the tokens made last, whoever's, don't join the attack instead.
+#[test]
+fn najeela_puts_no_older_tokens_into_the_attack_when_the_warriors_controller_left() {
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Najeela, the Blade-Blossom");
+        let warrior = put(&mut g, 1, "Elvish Warrior");
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        act(&mut g, Action::Cast(fodder));
+        settle(&mut g, &[]);
+        let goblins: Vec<ObjId> = g
+            .permanents(0)
+            .filter(|&x| g.def_of(x).name == "Goblin")
+            .collect();
+        assert_eq!((goblins.len(), &g.last_created), (2, &goblins));
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+        act(&mut g, Action::AttackPlayer(warrior, 2));
+        act(&mut g, Action::FinishAttacks);
+        while g.pending != Pending::Decide(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        if leaves {
+            g.concede(1);
+            assert_eq!(
+                g.pending,
+                Pending::Decide(0),
+                "Najeela's controller still answers"
+            );
+        }
+        act(&mut g, Action::Yes);
+        settle(&mut g, &[]);
+        let attackers = g.combat.as_ref().map_or(0, |c| c.attackers.len());
+        assert_eq!(attackers, if leaves { 0 } else { 2 });
+        assert_eq!(named(&g, 1, "Warrior"), usize::from(!leaves));
+        assert!(goblins.iter().all(|&x| !g.obj(x).tapped));
+    }
+}
+
+/// How the player asked to pay takes the question.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pays {
+    Yes,
+    No,
+    Leaves,
+}
+
+/// Every opponent has a creature and a card in hand; `g` stands at player 0's question to pay. What each
+/// opponent has afterwards: life, creatures, cards in hand.
+fn after_paying(mut g: Game, pays: Pays) -> Vec<(i32, usize, usize)> {
+    let yes: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| *a == Action::Yes || matches!(a, Action::Pick(_)))
+        .collect();
+    match pays {
+        Pays::Yes => act(&mut g, yes[0]),
+        Pays::No => act(&mut g, Action::No),
+        Pays::Leaves => {
+            g.concede(0);
+            Vec::new()
+        }
+    };
+    settle(&mut g, &[]);
+    (1..g.n_players())
+        .map(|q| {
+            let p = &g.players[q];
+            (p.life, g.creatures(q).count(), p.hand.len())
+        })
+        .collect()
+}
+
+fn opponents_with_a_creature_and_a_card(n: usize) -> Game {
+    let mut g = game_n(n);
+    for q in 1..n {
+        put(&mut g, q, "Grizzly Bears");
+        hand(&mut g, q, "Forest");
+    }
+    g
+}
+
+/// CR 800.4f: a cost isn't paid by a player who left instead of answering, so what they'd have
+/// paid for doesn't happen: mana (extort), life (Savra), a counter on a creature (Dream Seizer).
+#[test]
+fn nothing_was_paid_when_the_player_asked_to_pay_leaves() {
+    for n in [2, 4] {
+        for pays in [Pays::Yes, Pays::No, Pays::Leaves] {
+            if n == 2 && pays == Pays::Leaves {
+                continue; // the game is over
+            }
+            let each = |x: (i32, usize, usize)| vec![x; n - 1];
+            let paid = pays == Pays::Yes;
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            put(&mut g, 0, "Crypt Ghast");
+            let elves = hand(&mut g, 0, "Llanowar Elves");
+            act(&mut g, Action::Cast(elves));
+            up_to_question(&mut g, &[], |p, d| p == 0 && matches!(d, Decision::MayPay { .. }));
+            let life = if paid { 39 } else { 40 };
+            assert_eq!(after_paying(g, pays), each((life, 1, 1)), "extort, {n} {pays:?}");
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            put(&mut g, 0, "Savra, Queen of the Golgari");
+            let altar = put(&mut g, 0, "Altar of Dementia");
+            let black = put(&mut g, 0, "Vile Entomber");
+            act(&mut g, Action::ActivateWith(altar, 0, black));
+            up_to_question(&mut g, &[Action::Target(Target::Player(n - 1))], |p, d| {
+                p == 0 && matches!(d, Decision::MayPayLife { .. })
+            });
+            let creatures = usize::from(!paid);
+            assert_eq!(
+                after_paying(g, pays),
+                each((40, creatures, 1)),
+                "Savra, {n} {pays:?}"
+            );
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            let seizer = hand(&mut g, 0, "Dream Seizer");
+            g.move_card(seizer, Zone::Battlefield);
+            up_to_question(&mut g, &[], |p, d| {
+                p == 0 && matches!(d, Decision::BlightCreature { .. })
+            });
+            let cards = usize::from(!paid);
+            assert_eq!(
+                after_paying(g, pays),
+                each((40, 1, cards)),
+                "Dream Seizer, {n} {pays:?}"
+            );
+        }
+    }
+}
+
+/// CR 800.4b: the token would be created under the control of a player who left while an opponent was
+/// asked, so there's none, for anybody.
+#[test]
+fn charismatic_conquerors_controller_gets_no_token_when_they_left() {
+    for leaves in [false, true] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Charismatic Conqueror");
+        let bear = hand(&mut g, 2, "Grizzly Bears");
+        g.move_card(bear, Zone::Battlefield);
+        up_to_question(&mut g, &[], |p, d| {
+            p == 2 && matches!(d, Decision::MayTapElseOpponentToken { .. })
+        });
+        if leaves {
+            g.concede(0);
+            assert_eq!(g.pending, Pending::Decide(2), "still asked");
+        }
+        act(&mut g, Action::No);
+        settle(&mut g, &[]);
+        for p in 0..4 {
+            let tokens = g.permanents(p).filter(|&x| g.is_token(x)).count();
+            assert_eq!(tokens, usize::from(p == 0 && !leaves), "seat {p}, left: {leaves}");
+        }
+        assert_eq!(g.last_created.len(), usize::from(!leaves));
+    }
+}

@@ -6186,7 +6186,7 @@ impl Game {
 
     /// A token copy of `of` for `p` with these flags, made after the original's printed card.
     fn token_copy_of(&mut self, p: PlayerId, of: ObjId) -> Option<ObjId> {
-        if self.obj(of).zone != Zone::Battlefield {
+        if self.obj(of).zone != Zone::Battlefield || self.has_left(p) {
             return None;
         }
         if self.mirrormind_crown_creature(p).is_some() {
@@ -8565,6 +8565,9 @@ impl Game {
         self.work();
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
+        }
+        if to == Zone::Battlefield && self.w4c_bugs11c_nobodys(id) {
+            return; // its controller would be a player who left (game/w4c_bugs11c.rs)
         }
         // Containment Priest (lane B): a nontoken creature that would enter without being cast is
         // exiled instead, decided before anything reads where it's headed (one already in exile
@@ -30054,6 +30057,9 @@ impl Game {
                 }
             }
             Effect::CopyLinkedExileAttacking => {
+                if self.has_left(item.controller) {
+                    return; // no token for them (CR 800.4b)
+                }
                 if self.n_players() > 2 && self.mppc_siegebreaker(item) {
                     return; // one copy attacking each opponent (game/mp_pc.rs)
                 }
@@ -39822,7 +39828,8 @@ impl Game {
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
         if self.has_left(p) {
-            return; // e.g. they left after their part of a round of choices (CR 800.4a)
+            self.last_created.clear(); // what follows is about the tokens made now: none
+            return; // e.g. they left after their part of a round of choices (CR 800.4b)
         }
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.
         if self.mirrormind_crown_creature(p).is_some() {
@@ -39939,7 +39946,11 @@ impl Game {
         3i32.pow(n.min(6))
     }
 
+    /// None for a player who has left the game (CR 800.4b).
     fn token_doubling(&self, p: PlayerId) -> i32 {
+        if self.has_left(p) {
+            return 0;
+        }
         let n = self
             .permanents(p)
             .filter(|&x| self.def_of(x).doubles_tokens && !self.lost_abilities(x))

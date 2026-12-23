@@ -7,3 +7,8 @@
 @text	[Gg]ains? control of|[Ee]xchange control|[Yy]ou control enchanted	bugs64: when a player leaves, what an effect gave them goes back to who had it before
 @text	(?:[Cc]ast|[Pp]lay)[^.\n]*(?:opponent|exiled|from among|from exile|those cards|that card)	bugs64: another player's card cast or played by a player who leaves is exiled
 @text	[Pp]hases? out	bugs64: phased-out permanents when a player leaves
+# CR 800.4b, 614.12a: a player who leaves at a choice "as it enters" (riot, a copy, a color): another player's card an effect was putting
+# onto the battlefield is back in the zone it came from. CR 800.4a: another player's card that was resolving is exiled.
+@text	[Rr]iot|[Dd]evour|[Uu]nleash|[Aa]s [^.\n]*enters|enters? [^.\n]*as a copy	bugs64: a card whose controller leaves at a choice as it enters stays where it was
+# Merge notes, `remove_left_players` in game/seats.rs: bugs40 and bugs54 add `w4cb40_leaving` before `self.items.retain`, bugs52 makes that
+# line `w4cb52_retain`. Keep them, after `w4b64_effects_end`: by then a spell somebody else cast is its caster's again, not the leaver's.

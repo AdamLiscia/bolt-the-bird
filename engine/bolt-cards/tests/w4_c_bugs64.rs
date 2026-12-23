@@ -473,6 +473,84 @@ fn a_taken_spell_and_its_permanent_go_back_to_the_caster() {
     }
 }
 
+/// Plays on until the decision `is` waits.
+fn until_asked(g: &mut Game, is: fn(&Decision) -> bool) {
+    let mut guard = 0;
+    while !g.decision.as_ref().is_some_and(is) {
+        guard += 1;
+        assert!(guard < 200, "never asked; at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Another player's card that seat 0 may cast from exile.
+fn borrowed(g: &mut Game, owner: usize, name: &str) -> ObjId {
+    let c = g.add_card(owner, cid(name), Zone::Exile);
+    g.objects[c.0 as usize].playable = Some((0, u32::MAX));
+    c
+}
+
+/// CR 800.4a: another player's card is still a spell on the stack while it resolves, so it's exiled.
+#[test]
+fn another_players_card_that_is_resolving_is_exiled() {
+    for n in [3, 4] {
+        let mut g = multi(n);
+        let c = borrowed(&mut g, 1, "Opt");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g, |d| matches!(d, Decision::Scry { .. }));
+        assert_eq!(g.obj(c).zone, Zone::Stack);
+        g.concede(0);
+        settle(&mut g);
+        assert_eq!(at(&g, c), (Zone::Exile, 1), "{n} seats");
+        assert!(g.check_invariants().is_ok());
+    }
+}
+
+// ---- leaving while it enters ----
+
+/// CR 614.12a, 800.4b: riot is chosen before the creature enters. If the player leaves instead, a card
+/// put onto the battlefield stays where it was, and a spell, still on the stack, is exiled (CR 800.4a).
+#[test]
+fn a_card_whose_new_controller_leaves_as_it_enters() {
+    let riot: fn(&Decision) -> bool = |d| matches!(d, Decision::Riot { .. });
+    for n in [3, 4] {
+        for cast in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Rhythm of the Wild");
+            let x = if cast {
+                let x = borrowed(&mut g, 1, BEAR);
+                act(&mut g, Action::Cast(x));
+                x
+            } else {
+                let x = graveyard(&mut g, 1, BEAR);
+                let c = hand(&mut g, 0, "Reanimate");
+                act(&mut g, Action::Cast(c));
+                if matches!(g.pending, Pending::ChooseTarget(_)) {
+                    act(&mut g, Action::Target(obj(x)));
+                }
+                x
+            };
+            until_asked(&mut g, riot);
+            g.concede(0);
+            settle(&mut g);
+            let zone = if cast { Zone::Exile } else { Zone::Graveyard };
+            assert_eq!(at(&g, x), (zone, 1), "{n} seats, cast: {cast}");
+            assert_eq!(g.players[1].graveyard.contains(&x), !cast);
+            assert!(!g.battlefield.contains(&x) && g.check_invariants().is_ok());
+            // Once it has entered, it's exiled either way.
+            let mut g = multi(n);
+            put(&mut g, 0, "Rhythm of the Wild");
+            let x = reanimated(&mut g, 1, BEAR);
+            g.concede(0);
+            assert_eq!(at(&g, x), (Zone::Exile, 1));
+        }
+    }
+}
+
 // ---- phased out ----
 
 /// CR 702.26n: a phased-out permanent is exiled or changes control like any other, and one that phased

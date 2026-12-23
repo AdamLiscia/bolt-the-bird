@@ -167,9 +167,17 @@ impl Game {
             Decision::SecretlyChooseCreature { .. } => self.mpmd_close(),
             Decision::LpJnTokensInstead { tokens, .. } => self.w4c_bugs11b_tokens_gone(&tokens),
             // Not done. What waited for the answer mustn't take the next one for it.
-            d @ (Decision::May | Decision::MayPay { .. } | Decision::MayPayLife { .. }) => {
-                self.w4c_bugs11b_declined(q, &d);
-            }
+            d @ (Decision::May
+            | Decision::MayPay { .. }
+            | Decision::MayPayLife { .. }
+            | Decision::MayDiscardOrStop
+            | Decision::MaySacrificeLand { .. }
+            | Decision::MaySacrificeArtifactOrCreature { .. }
+            | Decision::SacrificeNonland
+            | Decision::SacrificeAnother { .. }
+            | Decision::SacrificeToken
+            | Decision::BlightCreature { .. }
+            | Decision::ExileFromGraveyard { .. }) => self.w4c_bugs11b_declined(q, &d),
             Decision::ChooseOpponent { .. } | Decision::ChoosePlayer { .. } => self.after_choice = None,
             // Winnowing among them, and Mythos of Snapdax below (`KeepNonlandOfTypeFor`): the one
             // who chooses for everybody is the spell's controller. CR 800.4g has the controller pick
@@ -256,7 +264,7 @@ impl Game {
         self.expropriate_next_pick(caster, money);
     }
 
-    /// A "may" nobody answers isn't done, as with `No`.
+    /// A "may" or a cost nobody answers isn't done, as with `No`.
     fn w4c_bugs11b_declined(&mut self, q: PlayerId, d: &Decision) {
         if self.w3cb.pending.is_some() {
             self.w3cb_decide(q, d, Action::No); // on with its other branch (game/w3c_b.rs)
@@ -267,6 +275,15 @@ impl Game {
             return; // Temporal Extortion asks the next player (game/gr_pc7.rs)
         }
         if *d != Decision::May {
+            // A cost: it isn't paid (CR 800.4f), so nothing that depends on it happens.
+            self.grpc.sacrifice_any = false;
+            self.lppa.sac_creature_or_walker = false;
+            if matches!(d, Decision::MayPay { .. }) && self.lppd_arbiter_answered(false) {
+                return; // Leonin Arbiter: only the search doesn't happen (game/lp_pd.rs)
+            }
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining.clear();
+            }
             return;
         }
         let a = &mut self.lppa;

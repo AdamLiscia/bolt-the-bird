@@ -19,6 +19,12 @@
 //! - Controlled by default by the leaver while another player's effect gives it to them: it stays theirs,
 //!   and is exiled as that effect ends (CR 800.4c).
 //!
+//! CR 800.4b: what would be put onto the battlefield under the control of a player who has left stays in its
+//! zone. So it depends on when they leave: before it would enter, it stays (`Game::w4c_bugs11c_nobodys`); once
+//! it has entered, it's exiled. A choice "as it enters" is made before it enters (CR 614.12a), though the
+//! engine asks once it's on the battlefield: leaving at that question puts it back ([`Game::w4b64_entering`]).
+//! A spell that is still on the stack then, resolving or not, is exiled: CR 800.4a comes first.
+//!
 //! # How
 //! The engine keeps one controller on an object, and for effects that end the player before. A trail
 //! ([`Trail`]) keeps the rest: the default controller, then who each effect gave it to. Entering and casting
@@ -33,6 +39,8 @@ struct Trail {
     id: ObjId,
     zcc: u32,
     by: Vec<PlayerId>,
+    /// The zone it entered from. The stack too for what was noted later.
+    from: Zone,
 }
 
 /// This lane's state on [`Game`]. Empty in a two-player game, where nobody leaves.
@@ -55,7 +63,13 @@ impl Game {
         self.w4b64.trails.retain(|t| t.id != id);
         if p != self.obj(id).owner {
             let zcc = self.obj(id).zcc;
-            self.w4b64.trails.push(Trail { id, zcc, by: vec![p] });
+            let by = vec![p];
+            self.w4b64.trails.push(Trail {
+                id,
+                zcc,
+                by,
+                from: Zone::Stack,
+            });
         }
     }
 
@@ -74,7 +88,12 @@ impl Game {
             _ if to != Zone::Battlefield => self.w4b64.trails.retain(|t| t.id != id),
             // The permanent a spell becomes: by default its caster's (CR 110.2b).
             Some(i) if from == Zone::Stack => self.w4b64.trails[i].zcc = zcc,
-            _ => self.w4b64_default(id, now),
+            _ => {
+                self.w4b64_default(id, now);
+                if let Some(i) = self.w4b64_trail(id) {
+                    self.w4b64.trails[i].from = from;
+                }
+            }
         }
     }
 
@@ -91,7 +110,12 @@ impl Game {
             }
             None if now != owner => {
                 let by = vec![owner, now];
-                self.w4b64.trails.push(Trail { id, zcc, by });
+                self.w4b64.trails.push(Trail {
+                    id,
+                    zcc,
+                    by,
+                    from: Zone::Stack,
+                });
             }
             None => {}
         }
@@ -102,7 +126,9 @@ impl Game {
         if self.n_players() == 2 {
             return;
         }
-        let spells = self.items.iter().filter(|i| i.kind == StackKind::Spell);
+        let resolving = self.resolving.as_ref().map(|r| &r.item);
+        let spells = self.items.iter().chain(resolving);
+        let spells = spells.filter(|i| i.kind == StackKind::Spell && self.obj(i.source).zone == Zone::Stack);
         let phased = self.phased_out.iter().map(|e| e.0);
         let any = !self.w4b64.trails.is_empty();
         let look: Vec<ObjId> = self
@@ -238,6 +264,11 @@ impl Game {
                     i.controller = q;
                 }
             }
+            if let Some(r) = &mut self.resolving {
+                if r.item.kind == StackKind::Spell && r.item.source == x {
+                    r.item.controller = q;
+                }
+            }
             return;
         }
         self.obj_mut(x).since_turn = turn; // CR 302.6
@@ -252,13 +283,84 @@ impl Game {
         }
     }
 
+    /// The permanent whose "as it enters" choice is being asked: it hasn't entered yet (CR 614.12a).
+    fn w4b64_entering(&self) -> Option<ObjId> {
+        let (x, asked) = match self.decision.as_ref()? {
+            Decision::ShockLand { card }
+            | Decision::EnterAsCopy { card }
+            | Decision::Riot { card }
+            | Decision::Devour { card, .. }
+            | Decision::Unleash { card }
+            | Decision::ChooseBasicLandType { card }
+            | Decision::ChooseEnterMode { card } => (*card, true),
+            Decision::ChooseCardType { card } => (*card, self.def_of(*card).protection_chosen_card_type),
+            Decision::ChooseColor { card } => {
+                let unchosen = self.obj(*card).chosen_color.is_none();
+                (*card, self.def_of(*card).choose_color && unchosen)
+            }
+            Decision::ChooseCreatureType { card, .. } => {
+                let unchosen = self.obj(*card).chosen_type.is_none();
+                (*card, self.def_of(*card).choose_creature_type && unchosen)
+            }
+            Decision::ChooseNumber { card, .. } => {
+                let unchosen = self.obj(*card).chosen_number.is_none();
+                (*card, self.def_of(*card).choose_number.is_some() && unchosen)
+            }
+            _ => return None,
+        };
+        (asked && self.obj(x).zone == Zone::Battlefield).then_some(x)
+    }
+
+    /// `x` is in `from` as if it had never entered (CR 800.4b).
+    fn w4b64_put_back(&mut self, x: ObjId, from: Zone) {
+        let before = self.triggered.len();
+        self.move_to(x, Zone::Exile); // off the battlefield, without dying
+        self.triggered.truncate(before);
+        let (owner, now) = (self.obj(x).owner, self.obj(x).zone);
+        if now == from {
+            return;
+        }
+        self.zone_list(owner, now).retain(|&y| y != x);
+        self.zone_list(owner, from).push(x);
+        let o = self.obj_mut(x);
+        o.zone = from;
+        o.zcc += 1;
+        o.commander_choice_pending = false;
+        self.events.push(Event::Moved {
+            card: x,
+            from: now,
+            to: from,
+        });
+        if from == Zone::Library {
+            // Where it was isn't known any more.
+            let mut lib = std::mem::take(&mut self.players[owner].library);
+            self.rng.shuffle(&mut lib);
+            self.players[owner].library = lib;
+        }
+    }
+
     /// What players who left still control is exiled, once what they own is gone.
     pub(super) fn w4b64_exile_rest(&mut self) {
+        // Spells first, also one that is resolving: it's still on the stack.
+        for x in self.stack.clone() {
+            if self.obj(x).zone == Zone::Stack && self.has_left(self.obj(x).controller) {
+                self.move_to(x, Zone::Exile);
+            }
+        }
+        let entering = self.w4b64_entering();
         let phased = self.phased_out.iter().map(|e| e.0);
         let all = self.battlefield.iter().copied().chain(phased);
         let rest: Vec<ObjId> = all.filter(|&x| self.has_left(self.obj(x).controller)).collect();
         for x in rest {
-            if self.obj(x).zone == Zone::Battlefield {
+            if self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            let from = self
+                .w4b64_trail(x)
+                .map_or(Zone::Stack, |i| self.w4b64.trails[i].from);
+            if entering == Some(x) && from != Zone::Stack {
+                self.w4b64_put_back(x, from);
+            } else {
                 self.w4b64_exile(x);
             }
         }
