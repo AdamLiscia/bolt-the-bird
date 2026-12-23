@@ -699,6 +699,28 @@ fn agathas_soul_cauldron_shares_what_it_exiled_and_any_mana_pays() {
 }
 
 #[test]
+fn the_cauldrons_any_mana_pays_for_part_of_the_phyrexian_pips() {
+    for n in [2, 4] {
+        // Tekuthal's {1}{U/P}{U/P} with two Plains and 3 life: one pip with white mana, "as though it
+        // were mana of any color", and one with 2 life is the only way.
+        let mut g = poor(n, &["Plains"; 2]);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bears.0 as usize].counters = 3;
+        g.players[0].life = 3;
+        let tek = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
+        assert!(usable(&g, tek).is_empty(), "no blue mana");
+        put(&mut g, 0, "Agatha's Soul Cauldron");
+        act(&mut g, Action::Activate(tek, 0));
+        for _ in 0..3 {
+            act(&mut g, Action::Pick(bears));
+        }
+        settle(&mut g);
+        assert_eq!((life(&g)[0], g.obj(bears).counters), (1, 0));
+        assert!(named(&g, 0, "Plains").iter().all(|&x| g.obj(x).tapped));
+    }
+}
+
+#[test]
 fn a_counter_paid_for_a_borrowed_ability_is_the_borrowers() {
     for n in [2, 4] {
         let mut g = multi(n);

@@ -16501,7 +16501,9 @@ impl Game {
                     )
                 })
                 .find(|(c, l)| {
-                    self.players[p].life >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
+                    let c = self.w4cb_cost(p, id, a, *c); // any mana as any color, as above
+                    self.players[p].life >= l + a.life
+                        && self.can_pay_for(p, &c, exclude, PayFor::Ability(id))
                 })
                 .unwrap_or((a.mana, 0))
         }
