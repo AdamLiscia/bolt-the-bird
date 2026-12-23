@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:42. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:49. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -202,7 +202,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 |---|---|---|
 | dmgmod | 9c7221c3 | compiles |
 | prevent | dfff4912 | compiles |
-| castx | a5e55c21 | compiles |
+| castx | a5e55c21 | HOLD: a review found faults, not fixed yet |
 | cycle | d7dab864 | compiles |
 | defender | fbfdcac9 | compiles |
 | p5 | b32dfcbf | full run passed |
@@ -214,7 +214,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | gyreturn | 7784f09b | see its check message |
 | p11b | 204f8533 | see its check message |
 | prevent2 | 86a58f03 | not compiled |
-| castx2 | 576fadfa | not compiled |
+| castx2 | 576fadfa | HOLD: a review found faults, not fixed yet |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | a3366e10 | HOLD: fixes from a review are being written |
@@ -245,26 +245,26 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 9a88f899 | HOLD: fixes from a review are being written |
-| extort | 94bb0255 | not compiled |
+| extort | 94bb0255 | HOLD: a review found faults, not fixed yet |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
 | blockedby | 3c76df0b | not compiled |
 | blockedby2 | ef40b530 | not compiled |
 | flip | 4a4dd995 | not compiled |
-| untilnext | 4656b033 | HOLD: fixes from a review are being written |
-| untilnext2 | 2226423c | HOLD: fixes from a review are being written |
+| untilnext | 4dbea706 | not compiled |
+| untilnext2 | 334dcddb | not compiled |
 | parked | 1d57bbff | not compiled |
 | parked2 | 968e047a | not compiled |
 | pc13b | a1a4ca8b | not compiled |
 | fenric | 9f510300 | not compiled |
-| names | 497f79e9 | not compiled |
+| names | 497f79e9 | HOLD: a review found faults, not fixed yet |
 | grist | d6ede949 | not compiled |
 | ready1 | 78391413 | not compiled |
 | ready2 | 0ef9036d | not compiled |
 | ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | not compiled |
 | sunburst | 3c156fcb | not compiled |
-| picks | 1838e370 | compiles |
+| picks | 1838e370 | HOLD: a review found faults, not fixed yet |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
 | last3 | 6c315de7 | not compiled |
@@ -281,8 +281,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest2 | 20a7f076 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 02210178 | HOLD: fixes from a review are being written |
+| cmdhand | 639cf0f8 | HOLD: fixes from a review are being written |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | not compiled |
 | skipslots | f3b4ca0a | not compiled |
 | lastcopy | d29586ea | not compiled |
+| landtypes | 64c5be46 | HOLD: unfinished |
