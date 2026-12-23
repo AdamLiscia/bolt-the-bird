@@ -8279,15 +8279,16 @@ impl Game {
             p,
             |w| matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.iter().any(|s| s == sub)),
         );
+        let gone_subs: Vec<&str> = batch_subs.iter().map(AsRef::as_ref).collect();
         let one_or_more = self.w4cb6_hearers(id, p, |w, q, _| {
             q == p
-                && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.iter().any(|s| *s == sub))
+                && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if gone_subs.contains(&sub))
         });
         for (x, n, q) in one_or_more {
             self.batch_trigger(x, n, q);
         }
         self.w4cb6_fire(id, p, |w, q, _| {
-            q == p && matches!(w, When::YouSacrificeSubtype(sub) if batch_subs.iter().any(|s| *s == sub))
+            q == p && matches!(w, When::YouSacrificeSubtype(sub) if gone_subs.contains(&sub))
         });
         for any in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(any) {
