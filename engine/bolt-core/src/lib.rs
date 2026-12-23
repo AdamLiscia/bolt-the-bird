@@ -106,6 +106,7 @@ pub use game::w3c_e::{
 pub use game::w4c_exilecast::{
     W4cExilecastEffect, W4cxFind, W4cxHas, W4cxMax, W4cxN, W4cxOffer, W4cxPrice, W4cxWhy,
 };
+pub use game::w4c_foretell::W4cForetellEffect;
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
