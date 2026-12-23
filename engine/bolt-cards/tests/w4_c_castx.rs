@@ -915,6 +915,39 @@ fn both_triggers_of_a_doubled_kicked_gatekeeper_remember_it() {
 }
 
 #[test]
+fn a_copy_of_a_kicked_gatekeeper_killed_in_response_still_makes_them_sacrifice() {
+    // One sacrifice for the token, dead before its ability resolves, and one for the original. With 4
+    // seats another player made the copy.
+    for n in [2, 4] {
+        let (mut g, last) = with_bears(n);
+        let copier = n - 2;
+        let gate = hand(&mut g, 0, "Gatekeeper of Malakir");
+        let see = hand(&mut g, copier, "See Double");
+        act(&mut g, Action::CastKicked(gate));
+        while g.pending != Pending::Priority(copier) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::CastModal(see, 0));
+        act(&mut g, Action::Target(obj(gate)));
+        let mut guard = 0;
+        while tokens(&g, copier, "Gatekeeper of Malakir").is_empty() || g.pending != Pending::Priority(0) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?}", g.pending);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![Target::Player(last)])(&g),
+            };
+            act(&mut g, a);
+        }
+        let token = tokens(&g, copier, "Gatekeeper of Malakir")[0];
+        cast_at(&mut g, "Murder", token, pick(vec![Target::Player(last)]));
+        assert!(tokens(&g, copier, "Gatekeeper of Malakir").is_empty());
+        assert_eq!(zone(&g, gate), Zone::Battlefield);
+        assert!(named(&g, last, "Grizzly Bears").is_empty(), "{n} seats");
+    }
+}
+
+#[test]
 fn a_kicked_skyclave_relic_returned_in_response_still_makes_two() {
     let mut g = game_n(4);
     let relic = hand(&mut g, 0, "Skyclave Relic");
