@@ -1301,3 +1301,64 @@ fn a_token_taken_with_its_own_sacrifice_trigger_on_the_stack_stays() {
         e.check(&g, &only_seat(seats, q, 1));
     }
 }
+
+// ---- Necromancy at instant speed: the next cleanup step ----
+
+#[test]
+fn necromancy_at_instant_speed_lasts_until_the_cleanup_step() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let e = ears(&mut g, seats - 1);
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        let turn = g.turn;
+        go(&mut g, &[], |g| {
+            g.step == Step::End && g.pending == Pending::Priority(0)
+        });
+        let nec = hand(&mut g, 0, "Necromancy");
+        act(&mut g, Action::Cast(nec));
+        let want = e.want(vec![aim(angel)]);
+        done_now(&mut g, &want);
+        assert!(!gone(&g, angel) && !gone(&g, nec), "cast in the end step");
+        go(&mut g, &want, |g| g.turn != turn || gone(g, nec));
+        assert_eq!(
+            (g.turn, g.step),
+            (turn, Step::Cleanup),
+            "{seats} seats: this turn's cleanup"
+        );
+        next_turn(&mut g, &want);
+        assert!(gone(&g, angel) && gone(&g, nec));
+        // The enchantment, then the creature.
+        e.check(&g, &only_seat(seats, 0, 2));
+    }
+}
+
+#[test]
+fn necromancy_at_instant_speed_is_still_there_in_the_end_step() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        go(&mut g, &[], |g| {
+            (g.active, g.step, g.pending == Pending::Priority(0)) == (1, Step::Main1, true)
+        });
+        let nec = hand(&mut g, 0, "Necromancy");
+        act(&mut g, Action::Cast(nec));
+        done_now(&mut g, &[aim(angel)]);
+        go(&mut g, &[], |g| {
+            g.step == Step::End && g.pending == Pending::Priority(0)
+        });
+        assert!(!gone(&g, angel) && !gone(&g, nec), "{seats} seats");
+        next_turn(&mut g, &[]);
+        assert!(gone(&g, angel) && gone(&g, nec));
+    }
+}
+
+#[test]
+fn necromancy_as_a_sorcery_stays() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        let nec = cast(&mut g, "Necromancy", vec![aim(angel)]);
+        next_turn(&mut g, &[]);
+        assert!(!gone(&g, angel) && !gone(&g, nec), "{seats} seats");
+    }
+}
