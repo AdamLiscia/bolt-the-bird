@@ -25239,7 +25239,10 @@ impl Game {
         if matches!(
             d,
             Decision::LpPbAsk {
-                why: LpPbWhy::W4cCounters3(w4c_counters3::W4cCounters3Ask::EnterCounter),
+                why: LpPbWhy::W4cCounters3(
+                    w4c_counters3::W4cCounters3Ask::EnterCounter
+                        | w4c_counters3::W4cCounters3Ask::TakeCountersFrom
+                ),
                 ..
             }
         ) {

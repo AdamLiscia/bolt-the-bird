@@ -567,7 +567,7 @@ impl Game {
         n
     }
 
-    fn w3ch_remove_kinds(&mut self, id: ObjId, kinds: W3cHKinds) -> i32 {
+    pub(super) fn w3ch_remove_kinds(&mut self, id: ObjId, kinds: W3cHKinds) -> i32 {
         let all = self.w3ch_counters(id);
         all.into_iter()
             .filter(|(k, _)| kinds.has(*k))

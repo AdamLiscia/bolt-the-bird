@@ -382,6 +382,21 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cCounters3(State::YourTypeHitsPlayer(KILLERS)), vec![], effects);
             },
         ),
+        "Sin, Unending Cataclysm" => s(
+            &[
+                "Flying, trample",
+                "As Sin enters, remove all counters from any number of artifacts, creatures, and enchantments. Sin enters with X +1/+1 counters on it, where X is twice the number of counters removed this way.",
+                "When Sin dies, put its counters on target creature you control, then shuffle this card into its owner's library.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w3c_h.on = true; // keeps which counters it had
+                d.lp_pb.w4c_counters3.enters_taking_counters_twice = true;
+                let hand_over = c3(Do::HandOverTo { slot: 0 });
+                let back = Effect::ShuffleSourceFromGraveyardIntoLibrary;
+                on(d, When::Dies, vec![YOUR_CREATURE], vec![hand_over, back]);
+            },
+        ),
         _ => None,
     }
 }
@@ -411,4 +426,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Omarthis, Ghostfire Initiate",
     "Wakanda Forever!",
     "Mari, the Killing Quill",
+    "Sin, Unending Cataclysm",
 ];

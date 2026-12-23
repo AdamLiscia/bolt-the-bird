@@ -57,6 +57,9 @@ pub struct W4cCounters3Ext {
     /// "If this creature was kicked, it enters with a +1/+1 counter on it for each nonbasic land your
     /// opponents control."
     pub kicked_plus_per_nonbasic: bool,
+    /// "As this enters, remove all counters from any number of artifacts, creatures, and enchantments. It
+    /// enters with X +1/+1 counters on it, where X is twice the number of counters removed this way."
+    pub enters_taking_counters_twice: bool,
     /// "You gain life rather than lose life from radiation."
     pub radiation_heals: bool,
     /// "If damage would be dealt to this while it has a +1/+1 counter on it, prevent that damage,
@@ -167,6 +170,8 @@ pub enum W4cCounters3Ask {
     RevealedToHand,
     /// `Pick` the card in exile to remove a hit counter from, or `No`.
     HitCounter,
+    /// `Pick` a permanent `source` takes all counters from as it enters, one at a time; `No`: no more.
+    TakeCountersFrom,
 }
 
 /// A question of this lane in progress.
@@ -220,6 +225,12 @@ pub enum W4cCounters3Pick {
     },
     HitCounter {
         from: Vec<ObjId>,
+    },
+    /// `id` enters taking the counters of `chosen`; `then` gets priority next.
+    Take {
+        id: ObjId,
+        then: PlayerId,
+        chosen: Vec<ObjId>,
     },
 }
 
@@ -325,7 +336,10 @@ impl Game {
             let most = self.seats().map(|q| self.creatures(q).count()).max();
             self.w3ch_put(p, id, OWN, most.unwrap_or(0) as i32);
         }
-        if !self.def_of(id).lp_pb.w4c_counters3.enters_with_choice.is_empty() && !self.lost_abilities(id) {
+        let own = &self.def_of(id).lp_pb.w4c_counters3;
+        if (!own.enters_with_choice.is_empty() || own.enters_taking_counters_twice)
+            && !self.lost_abilities(id)
+        {
             let zcc = self.obj(id).zcc;
             self.w4cc3.enter_choices.push((id, zcc));
         }
@@ -397,6 +411,12 @@ impl Game {
             let o = self.obj(id);
             if o.zone == Zone::Battlefield && o.zcc == zcc {
                 let p = o.controller;
+                if self.def_of(id).lp_pb.w4c_counters3.enters_taking_counters_twice {
+                    if self.w4c_counters3_ask_take(id, then, Vec::new()) {
+                        return true;
+                    }
+                    continue;
+                }
                 let pick = W4cCounters3Pick::Enter { id, then };
                 self.w4c_counters3_ask(p, id, W4cCounters3Ask::EnterCounter, pick);
                 return true;
@@ -405,10 +425,48 @@ impl Game {
         false
     }
 
+    /// Asks which permanent `id` takes the counters of next (CR 614.12: what it takes from was there
+    /// before it). False with none left to choose.
+    fn w4c_counters3_ask_take(&mut self, id: ObjId, then: PlayerId, chosen: Vec<ObjId>) -> bool {
+        if self.w4c_counters3_takeable(id, &chosen).is_empty() {
+            return false;
+        }
+        let p = self.obj(id).controller;
+        let pick = W4cCounters3Pick::Take { id, then, chosen };
+        self.w4c_counters3_ask(p, id, W4cCounters3Ask::TakeCountersFrom, pick);
+        true
+    }
+
+    /// The artifacts, creatures and enchantments with counters on them, but `id` and those `chosen`.
+    fn w4c_counters3_takeable(&self, id: ObjId, chosen: &[ObjId]) -> Vec<ObjId> {
+        let all = self.seats().flat_map(|q| self.permanents(q));
+        all.filter(|&x| x != id && !chosen.contains(&x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                (t.artifact || t.creature || t.enchantment) && !self.w3ch_counters(x).is_empty()
+            })
+            .collect()
+    }
+
     /// The answer, outside any resolution; then the player who was about to get priority does.
     pub(super) fn w4c_counters3_enter_chosen(&mut self, a: Action) {
-        let Some(W4cCounters3Pick::Enter { id, then }) = self.w4cc3.pick.take() else {
-            return;
+        let (id, then) = match self.w4cc3.pick.take() {
+            Some(W4cCounters3Pick::Enter { id, then }) => (id, then),
+            Some(W4cCounters3Pick::Take { id, then, mut chosen }) => {
+                if let Action::Pick(x) = a {
+                    chosen.push(x);
+                    if self.w4c_counters3_ask_take(id, then, chosen.clone()) {
+                        return;
+                    }
+                }
+                let taken: i32 = chosen
+                    .into_iter()
+                    .map(|x| self.w3ch_remove_kinds(x, W3cHKinds::Any))
+                    .sum();
+                self.enter_add_counters(id, 2 * taken); // one event with its other ones (CR 122.6)
+                (id, then)
+            }
+            _ => return,
         };
         let kinds = self.def_of(id).lp_pb.w4c_counters3.enters_with_choice;
         if let Action::Mode(i) = a {
@@ -1009,6 +1067,10 @@ impl Game {
             ) => {
                 let picks = from.iter().map(|&x| Action::Pick(x));
                 picks.chain([Action::No]).collect()
+            }
+            Some(W4cCounters3Pick::Take { id, chosen, .. }) => {
+                let from = self.w4c_counters3_takeable(*id, chosen);
+                from.into_iter().map(Action::Pick).chain([Action::No]).collect()
             }
             Some(W4cCounters3Pick::AuraHost { hosts, .. }) => {
                 hosts.iter().map(|&x| Action::Pick(x)).collect()

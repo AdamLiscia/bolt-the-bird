@@ -2150,3 +2150,77 @@ fn mari_only_looks_at_that_players_cards_and_you_may_decline() {
     });
     assert_eq!(tokens(&g, 0, "Treasure").len(), 0);
 }
+
+// ---- Sin, Unending Cataclysm ----
+
+#[test]
+fn sin_takes_the_counters_you_choose_twice_over() {
+    for (n, q) in TABLES {
+        for season in [false, true] {
+            let mut g = multi(n);
+            if season {
+                put(&mut g, 0, "Doubling Season");
+            }
+            let bear = put(&mut g, q, "Grizzly Bears");
+            plus(&mut g, bear, 2);
+            g.objects[bear.0 as usize].quest = 1;
+            let relic = put(&mut g, 0, "Coalition Relic");
+            set_kinds(&mut g, relic, 3);
+            let kept = put(&mut g, 0, "Memnite");
+            plus(&mut g, kept, 1);
+            // Not an artifact, creature or enchantment.
+            let him = garruk(&mut g, 5);
+            let depths = put(&mut g, 0, "Dark Depths");
+            set_kinds(&mut g, depths, 4);
+            let mut asks = Vec::new();
+            let sin = cast(&mut g, "Sin, Unending Cataclysm", |g| {
+                if asked(g) != Some(W4cCounters3Ask::TakeCountersFrom) {
+                    return first(g);
+                }
+                asks.push(g.legal_actions());
+                [Action::Pick(bear), Action::Pick(relic), Action::No][asks.len() - 1]
+            });
+            assert_eq!(asks.len(), 3, "{n} seats");
+            for l in &asks {
+                assert!(l.contains(&Action::No) && l.contains(&Action::Pick(kept)));
+                for no in [sin, him, depths] {
+                    assert!(!l.contains(&Action::Pick(no)), "{n} seats");
+                }
+            }
+            assert!(!asks[1].contains(&Action::Pick(bear)), "{n} seats");
+            assert_eq!(
+                (g.obj(bear).counters, g.obj(bear).quest, kinds(&g, relic)),
+                (0, 0, 0)
+            );
+            assert_eq!(
+                (g.obj(kept).counters, g.obj(him).loyalty, kinds(&g, depths)),
+                (1, 5, 4)
+            );
+            // Two, one and three: six, twice; Doubling Season doubles what an effect puts.
+            let want = if season { 24 } else { 12 };
+            assert_eq!(g.obj(sin).counters, want, "{n} seats, {season}");
+        }
+        // Nothing to take: nothing is asked.
+        let mut g = multi(n);
+        let sin = cast(&mut g, "Sin, Unending Cataclysm", |g| {
+            assert_ne!(asked(g), Some(W4cCounters3Ask::TakeCountersFrom));
+            first(g)
+        });
+        assert_eq!(g.obj(sin).counters, 0);
+        assert_eq!((g.power(sin), g.toughness(sin)), (5, 5));
+    }
+}
+
+#[test]
+fn sin_hands_its_counters_over_and_goes_back_to_the_library() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let sin = put(&mut g, 0, "Sin, Unending Cataclysm");
+        plus(&mut g, sin, 4);
+        g.objects[sin.0 as usize].quest = 2;
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, "Murder", sin, pick(vec![obj(bear)]));
+        assert_eq!((g.obj(bear).counters, g.obj(bear).quest), (4, 2), "{n} seats");
+        assert_eq!(g.obj(sin).zone, Zone::Library, "{n} seats");
+    }
+}
