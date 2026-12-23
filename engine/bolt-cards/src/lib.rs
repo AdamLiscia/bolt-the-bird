@@ -950,6 +950,16 @@ fn partners_with(o: &Oracle, other: &Oracle) -> bool {
         .any(|l| l == "Partner" || l.strip_prefix("Partner with ").is_some_and(|n| n == other.name))
 }
 
+/// Doctor's companion (CR 702.124m): `a` has it, and `b` is a legendary creature card that's a Time
+/// Lord Doctor with no other creature types.
+fn companion_pair(a: &Oracle, b: &Oracle) -> bool {
+    let companion = abilities(a.oracle_text.as_deref().unwrap_or(""))
+        .iter()
+        .any(|l| l == "Doctor's companion");
+    let (kinds, subtypes) = b.type_line.split_once(" \u{2014} ").unwrap_or((&b.type_line, ""));
+    companion && kinds.contains("Legendary") && kinds.contains("Creature") && subtypes == "Time Lord Doctor"
+}
+
 /// A legendary Background enchantment card (CR 702.124k).
 fn is_background(o: &Oracle) -> bool {
     let t = &o.type_line;
@@ -1005,6 +1015,7 @@ pub fn commander_deck_problems_for(set: &CardSet, commanders: &[usize], deck: &[
     }
     if let [a, b] = cs[..] {
         let partners = partners_with(a, b) && partners_with(b, a);
+        let partners = partners || companion_pair(a, b) || companion_pair(b, a);
         if !partners && !with_background {
             out.push(format!("{} and {} aren't partners", a.name, b.name));
         }

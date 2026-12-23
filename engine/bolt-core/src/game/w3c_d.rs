@@ -182,6 +182,8 @@ pub enum W3cDAbilities {
     TargetsYour(&'static str),
     /// Plotting a card from hand (Doc Aurlock).
     Plotting,
+    /// Those of permanents with this subtype (Sam, Loyal Attendant).
+    W4cCmdr3OfSubtype(&'static str),
 }
 
 /// "[Abilities] [whose] activate cost {N} less (`more`: more) to activate", a permanent's static
@@ -988,6 +990,9 @@ impl Game {
                 })
             }
             W3cDAbilities::Plotting => false,
+            W3cDAbilities::W4cCmdr3OfSubtype(sub) => {
+                self.obj(source).zone == Zone::Battlefield && self.has_subtype(source, sub)
+            }
         }
     }
 

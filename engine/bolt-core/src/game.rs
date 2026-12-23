@@ -192,6 +192,8 @@ pub mod w3c_d;
 pub mod w4c_p1;
 // Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
 pub mod w4c_batch;
+// Push 4 core, lane cmdr3: precon commanders (game/w4c_cmdr3.rs).
+pub mod w4c_cmdr3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3658,6 +3660,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core lane batch's state (combat-damage triggers for a group): game/w4c_batch.rs.
     pub w4cbatch: w4c_batch::W4cBatchState,
+    /// Push 4 core, lane cmdr3's state (precon commanders): game/w4c_cmdr3.rs.
+    pub w4cmdr3: w4c_cmdr3::W4cCmdr3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4173,6 +4177,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
+            w4cmdr3: w4c_cmdr3::W4cCmdr3State::default(),
         }
     }
 
@@ -4382,6 +4387,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
+        self.w4cmdr3_note_def(def); // game/w4c_cmdr3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6509,6 +6515,9 @@ impl Game {
                 .count() as i32;
         }
         b += self.garruk_emblems(id);
+        if self.w4cmdr3.on {
+            b += self.w4cmdr3_pt_bonus(id); // Daxos's Spirit (game/w4c_cmdr3.rs)
+        }
         b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
         if self.grpc.on {
             b += self.grpc_pt_bonus(id); // Vishgraz (game/gr_pc.rs)
@@ -41800,6 +41809,9 @@ impl Game {
         }
         self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
         self.lppa_combat_hits(&hit_player); // Kutzil (game/lp_pa.rs)
+        if self.w4cmdr3.on {
+            self.w4cmdr3_combat_hits(&hit_whom); // Millicent (game/w4c_cmdr3.rs)
+        }
         if self.lppb.tifa_seen {
             self.grow_power7_hits(&hit_player); // Tifa, Martial Artist (game/lp_pb.rs)
         }

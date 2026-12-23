@@ -974,6 +974,25 @@ fn millicent_sees_spirits_that_die_with_her() {
     assert_eq!(tokens(&g, 0, "Spirit").len(), 2);
 }
 
+#[test]
+fn a_token_copy_of_millicent_counts_itself() {
+    let mut g = multi(2);
+    let m = put(&mut g, 0, "Millicent, Restless Revenant");
+    let helm = put(&mut g, 0, "Helm of the Host");
+    g.objects[helm.0 as usize].attached_to = Some((m, g.obj(m).zcc));
+    to_attacks(&mut g);
+    let copy = named(&g, 0, "Millicent, Restless Revenant")
+        .into_iter()
+        .find(|&x| x != m)
+        .expect("the Helm's token");
+    g.move_card(m, Zone::Exile);
+    attack(&mut g, &[copy], 1);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 1, "\"Millicent\" is the token itself");
+    cast_at(&mut g, 0, "Murder", Target::Object(copy));
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 2);
+}
+
 // ---- Kathril, Aspect Warper ----
 
 #[test]

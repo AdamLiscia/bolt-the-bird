@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Push 4 core, lane cmdr3.
+    "spirit_white_black_experience", // Daxos the Returned
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3863,24 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // Daxos the Returned: a white and black Spirit enchantment creature token with "This creature's
+        // power and toughness are each equal to the number of experience counters you have."
+        "spirit_white_black_experience" => {
+            let mut t = token(
+                "Spirit",
+                "Spirit",
+                0,
+                0,
+                Keywords::NONE,
+                [true, false, true, false, false],
+            );
+            t.types.enchantment = true;
+            t.mana_ext.w4c_cmdr3 = Some(Box::new(bolt_core::W4cCmdr3Ext {
+                pt_your_experience: true,
+                ..Default::default()
+            }));
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -4510,6 +4530,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_batch::script(name))
+        .or_else(|| w4_c_cmdr3::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4979,6 +5000,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_batch;
 pub use w4_c_batch::W4_C_BATCH_SCRIPTED;
+mod w4_c_cmdr3;
+pub use w4_c_cmdr3::W4_C_CMDR3_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8871,6 +8894,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_batch", W4_C_BATCH_SCRIPTED),
+            ("w4_c_cmdr3", W4_C_CMDR3_SCRIPTED),
         ]
     }
 

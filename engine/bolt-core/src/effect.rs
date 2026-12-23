@@ -6641,6 +6641,8 @@ pub enum When {
     W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
     /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
     W4cBatchYouAttackWithCommanderFromGraveyard,
+    /// Push 4 core, lane cmdr3 (game/w4c_cmdr3.rs).
+    W4cCmdr3(crate::game::w4c_cmdr3::W4cCmdr3When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
