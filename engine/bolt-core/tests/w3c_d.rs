@@ -1287,6 +1287,16 @@ fn delve_pays_for_the_last_increases() {
         g.legal_actions().contains(&Action::Amount(4)) && !g.legal_actions().contains(&Action::Amount(5))
     );
     act(&mut g, Action::Amount(4));
+    // Which four of the six is the player's choice (game/w3c_p.rs).
+    for left in (3..=6).rev() {
+        let picks: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::Pick(_)))
+            .collect();
+        assert_eq!(picks.len(), left);
+        act(&mut g, picks[0]);
+    }
     assert_eq!(12 - untapped(&g, 0), 1);
     assert_eq!(g.players[0].graveyard.len(), 2);
 }
