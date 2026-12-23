@@ -917,3 +917,87 @@ fn jason_bright_sacrifices_a_creature_for_a_counter_and_flying() {
     assert!(!g.keywords(jason).has(Keywords::FLYING));
     assert_eq!(g.power(jason), 3);
 }
+
+/// Seat 0's Cleric, Rogue and Wizard.
+fn three_of_a_party(g: &mut Game) -> [ObjId; 3] {
+    [
+        "Adept Watershaper",
+        "Tetsuko Umezawa, Fugitive",
+        "Clinquant Skymage",
+    ]
+    .map(|name| {
+        supported(name);
+        put(g, 0, name)
+    })
+}
+
+/// Rulings (2020-09-25): "Each creature you control can be counted for only one of those checks."; "if
+/// you control a Cleric and a Cleric Wizard, the number of creatures in your party is two"; "that number
+/// is counted as the ability resolves. If that creature is still on the battlefield when the ability
+/// resolves, it'll be counted if appropriate."
+#[test]
+fn squad_commander_makes_a_kor_warrior_for_each_creature_in_your_party() {
+    let mut g = game_n(4);
+    put(&mut g, 2, "Tetsuko Umezawa, Fugitive"); // another player's Rogue
+    cast(&mut g, "Squad Commander", first);
+    let made = tokens(&g, 0, "Kor Warrior");
+    assert_eq!(made.len(), 1, "itself");
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
+    assert_eq!(g.colors_of(made[0]), [true, false, false, false, false]);
+    assert!(g.has_subtype(made[0], "Kor") && g.has_subtype(made[0], "Warrior"));
+    let mut g = game_n(4);
+    put(&mut g, 0, "Adept Watershaper"); // a Cleric
+    let both = put(&mut g, 0, "Clinquant Skymage");
+    g.objects[both.0 as usize].extra_subtypes.push("Cleric");
+    put(&mut g, 0, "Elvish Warrior"); // a second Warrior adds nothing
+    cast(&mut g, "Squad Commander", first);
+    assert_eq!(tokens(&g, 0, "Kor Warrior").len(), 3);
+}
+
+/// Rulings (2020-09-25): it "affects only creatures you control at the time it resolves"; "the affected
+/// creatures won't lose +1/+0 or indestructible if you no longer have a full party".
+#[test]
+fn squad_commander_strengthens_your_creatures_with_a_full_party() {
+    let mut g = game_n(4);
+    let squad = put(&mut g, 0, "Squad Commander");
+    let [cleric, _, wizard] = three_of_a_party(&mut g);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    drive(&mut g, Step::BeginCombat, first);
+    for (x, power) in [(squad, 4), (cleric, 4), (wizard, 2)] {
+        assert_eq!(g.power(x), power);
+        assert!(g.keywords(x).has(Keywords::INDESTRUCTIBLE));
+    }
+    assert!(g.power(theirs) == 2 && !g.keywords(theirs).has(Keywords::INDESTRUCTIBLE));
+    let late = put(&mut g, 0, "Grizzly Bears");
+    g.objects[wizard.0 as usize].controller = 2;
+    assert_eq!((g.power(cleric), g.power(late)), (4, 2));
+    // Not on another player's turn, and only until end of turn.
+    drive(&mut g, Step::Main2, first);
+    turn_of(&mut g, 4, 1);
+    g.objects[wizard.0 as usize].controller = 0;
+    drive(&mut g, Step::BeginCombat, first);
+    assert_eq!(g.power(cleric), 3);
+    assert!(!g.keywords(cleric).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn squad_commander_needs_the_full_party_twice() {
+    // Three of the four: nothing triggers.
+    let mut g = game_n(4);
+    put(&mut g, 0, "Squad Commander");
+    let [_, _, wizard] = three_of_a_party(&mut g);
+    g.objects[wizard.0 as usize].controller = 2;
+    act(&mut g, Action::PassPriority);
+    while g.step == Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.step == Step::BeginCombat && g.items.is_empty());
+    // Lost before it resolves: no effect (CR 603.4).
+    let mut g = game_n(4);
+    let squad = put(&mut g, 0, "Squad Commander");
+    let [_, _, wizard] = three_of_a_party(&mut g);
+    pass_until(&mut g, |g| g.step == Step::BeginCombat && !g.items.is_empty());
+    g.objects[wizard.0 as usize].controller = 2;
+    settle(&mut g);
+    assert_eq!(g.power(squad), 3);
+}

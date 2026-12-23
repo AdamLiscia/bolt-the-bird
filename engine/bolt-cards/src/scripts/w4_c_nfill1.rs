@@ -2,8 +2,9 @@
 //! bolt-core/src/game/w4c_nfill1.rs, tests in tests/w4_c_nfill1.rs.
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 use bolt_core::W4cNfill1Effect as Op;
-use bolt_core::{W4cSinglesEffect, W4cSinglesKind};
+use bolt_core::{W4cCond, W4cCondCount, W4cCondWho, W4cSinglesEffect, W4cSinglesKind};
 
 const fn op(e: Op) -> Effect {
     Effect::LaneW4cNfill1(e)
@@ -97,6 +98,22 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_creature = true;
             },
         ),
+        "Squad Commander" => s(
+            &[
+                "When this creature enters, create a 1/1 white Kor Warrior creature token for each creature in your party.",
+                "At the beginning of combat on your turn, if you have a full party, creatures you control get +1/+0 and gain indestructible until end of turn.",
+            ],
+            |d, t| {
+                let def = t.grown("kor_warrior_1_1_white");
+                let tokens = W3cADo::Tokens { who: W3cAWho::You, def };
+                on(d, When::Enters, vec![], vec![W3cAEffect::Run(W3cACount::Party, tokens).effect()]);
+                let full = &W4cCond::AtLeast(W4cCondWho::You, W4cCondCount::Party, 4);
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                let grant = Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE };
+                let full = Condition::W4cCond(full);
+                conditional(d, When::BeginCombatYourTurn, full, vec![], vec![pump, grant]);
+            },
+        ),
         _ => None,
     }
 }
@@ -107,4 +124,5 @@ pub const W4_C_NFILL1_SCRIPTED: &[&str] = &[
     "Wreck and Rebuild",
     "The Pandorica",
     "Jason Bright, Glowing Prophet",
+    "Squad Commander",
 ];
