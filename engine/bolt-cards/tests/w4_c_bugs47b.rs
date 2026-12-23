@@ -436,3 +436,44 @@ fn altar_of_the_wretched_with_an_alms_collector() {
         assert_eq!(held(&g)[n - 1], 1);
     }
 }
+// ---- Trade Route Envoy: "If you don't draw a card this way, put a +1/+1 counter on this creature." ----
+
+/// Seat 0 controls a creature with a counter and casts the Envoy: its counters.
+fn envoy(g: &mut Game, how: Option<bool>) -> (usize, i32) {
+    let bears = put(g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].counters = 1;
+    let asked = cast_empty_handed(g, "Trade Route Envoy", None, how, first);
+    let x = named(g, 0, "Trade Route Envoy")[0];
+    (asked, g.obj(x).counters)
+}
+
+#[test]
+fn trade_route_envoy_gets_its_counter_when_no_card_is_drawn() {
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            let dredged = i32::from(how == Some(true));
+            assert_eq!(
+                envoy(&mut g, how),
+                (questions(how, 1), dredged),
+                "{n} seats, {how:?}"
+            );
+            assert_eq!(held(&g)[0], 1);
+        }
+        // Narset stops the draw (seat 0 has drawn a card this turn); Notion Thief takes it.
+        for (name, taken) in [("Narset, Parter of Veils", 0), ("Notion Thief", 1)] {
+            supported(name);
+            let mut g = table(n);
+            assert!(g.draws_this_turn[0] >= 1);
+            put(&mut g, n - 1, name);
+            assert_eq!(envoy(&mut g, None), (0, 1), "{n} seats, {name}");
+            assert_eq!((held(&g)[0], held(&g)[n - 1]), (0, taken), "{n} seats, {name}");
+        }
+    }
+    // Two Notion Thieves: the draw waits for seat 0's choice.
+    let mut g = table(4);
+    put(&mut g, 2, "Notion Thief");
+    put(&mut g, 3, "Notion Thief");
+    assert_eq!(envoy(&mut g, None), (0, 1));
+    assert_eq!(held(&g).iter().sum::<usize>(), 1);
+}

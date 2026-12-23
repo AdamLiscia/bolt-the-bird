@@ -35315,11 +35315,12 @@ impl Game {
                 }
             }
             Effect::DrawIfCounterElseCounterSelf => {
-                if self.controls_creature_with_counter(item.controller) {
-                    self.draw(item.controller);
-                } else if self.obj(src).zone == Zone::Battlefield {
-                    self.add_counters(src, 1);
+                let p = item.controller;
+                self.w4c_bugs47_count_from_now(&[p]);
+                if self.controls_creature_with_counter(p) {
+                    self.draw(p);
                 }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::CounterIfNotDrawn { p, src });
             }
             Effect::ExileGraveyard { who } => {
                 for p in self.players_for(item, legal, who) {

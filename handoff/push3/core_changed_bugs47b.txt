@@ -4,3 +4,4 @@
 # Thieves) no longer takes the draws of the players after them along. No list: every "each player draws" or "each
 # opponent draws" card.
 Altar of the Wretched // Wretched Bonemass	bugs47b: mills after its draws, not while one still waits (dredge, Out of the Tombs, two Notion Thieves, Alms Collector)
+Trade Route Envoy	bugs47b: gets its counter also when the draw was replaced (dredge, Notion Thief) or can't happen (Narset)

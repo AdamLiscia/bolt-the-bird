@@ -40,6 +40,8 @@ pub enum W4cBugs47Step {
     CountPlayers,
     /// Struggle for Project Purity: `p` draws a card for each card they drew.
     DrawPerCard { p: PlayerId },
+    /// Trade Route Envoy: a +1/+1 counter on `src` if `p` drew no card.
+    CounterIfNotDrawn { p: PlayerId, src: ObjId },
     /// Altar of the Wretched: `p` mills `n` cards.
     Mill { p: PlayerId, n: usize },
 }
@@ -96,6 +98,15 @@ impl Game {
     pub(super) fn w4c_bugs47_count_from_now(&mut self, players: &[PlayerId]) {
         let now = players.iter().map(|&q| (q, self.draws_this_turn[q]));
         self.t9.w4c_bugs47_before = now.collect();
+    }
+
+    /// Whether `p` has drawn a card since `w4c_bugs47_count_from_now`: a draw that was replaced or that
+    /// can't happen isn't one (CR 614.6).
+    fn w4c_bugs47_drew(&self, p: PlayerId) -> bool {
+        self.t9
+            .w4c_bugs47_before
+            .iter()
+            .any(|e| e.0 == p && self.draws_this_turn[p] > e.1)
     }
 
     /// Whether `e` belongs to Cut a Deal, with two players too: "for each opponent who drew a card
@@ -174,6 +185,11 @@ impl Game {
             }
             W4cBugs47Step::Mill { p, n } => {
                 self.mill(p, n);
+            }
+            W4cBugs47Step::CounterIfNotDrawn { p, src } => {
+                if !self.w4c_bugs47_drew(p) && self.obj(src).zone == Zone::Battlefield {
+                    self.add_counters(src, 1);
+                }
             }
             W4cBugs47Step::CountPlayers => {
                 let before = std::mem::take(&mut self.t9.w4c_bugs47_before);
