@@ -8699,6 +8699,7 @@ impl Game {
         if self.w4s2.on
             && from == Zone::Battlefield
             && to != Zone::Battlefield
+            && to != Zone::Left // with its owner, who left the game (CR 800.4a)
             && self.w4s2_exiled_if_leaves(id)
         {
             to = Zone::Exile;
