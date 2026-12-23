@@ -2109,6 +2109,25 @@ fn blacksmiths_talent_cant_attach_an_equipment_thats_a_creature() {
     let mut g = game_with(2, 8);
     let lions = put(&mut g, 0, "Savannah Lions");
     let bears = put(&mut g, 0, "Grizzly Bears");
+    let sword = talent_at_level_2(&mut g, lions);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(obj(sword)));
+    act(&mut g, Action::Target(obj(bears)));
+    // In response the Sword becomes a creature (CR 301.5c).
+    let turn = g.turn;
+    g.objects[sword.0 as usize].eot_creature = Some((turn, 1, 1, "Construct", Keywords::NONE));
+    assert!(g.types_of(sword).creature);
+    settle(&mut g);
+    assert_ne!(g.obj(sword).attached_to.map(|a| a.0), Some(bears));
+    assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+}
+
+#[test]
+fn blacksmiths_talent_attaches_an_equipment_with_reconfigure() {
+    // CR 301.5c: an Equipment creature can't equip "unless that Equipment has reconfigure".
+    let mut g = game_with(2, 8);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let bears = put(&mut g, 0, "Grizzly Bears");
     let armor = put(&mut g, 0, "Komainu Battle Armor");
     talent_at_level_2(&mut g, lions);
     assert!(g.types_of(armor).creature);
@@ -2116,8 +2135,9 @@ fn blacksmiths_talent_cant_attach_an_equipment_thats_a_creature() {
     act(&mut g, Action::Target(obj(armor)));
     act(&mut g, Action::Target(obj(bears)));
     settle(&mut g);
-    assert_eq!(g.obj(armor).attached_to, None);
-    assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+    assert_eq!(g.obj(armor).attached_to.map(|a| a.0), Some(bears));
+    assert!(!g.types_of(armor).creature, "CR 702.151b");
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
 }
 
 /// Seat 0 casts Regrowth on a card in its graveyard and answers the Judgment's trigger with `mode`;
