@@ -56,3 +56,5 @@ Wakka, Devoted Guardian	3+ players: its trigger is about the player it hit, even
 Wrexial, the Risen Deep	3+ players: its trigger is about the player it hit, even if the creature has left combat
 Xyris, the Writhing Storm	3+ players: its trigger is about the player it hit, even if the creature has left combat
 Yidris, Maelstrom Wielder	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Etali, Primal Conqueror // Etali, Primal Sickness	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Wake the Dragon	3+ players: its token's trigger is about the player it hit, even if the token has left combat
