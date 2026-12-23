@@ -1119,3 +1119,329 @@ fn tiana_returns_auras_and_equipment_at_the_end_step() {
         assert!(g.players[q].hand.contains(&borrowed), "its owner's hand");
     }
 }
+
+// ---- Tokens created attacking or blocking ----
+
+/// Attacks each of these players with these creatures; the triggers are left on the stack.
+fn attack_each(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &(a, q) in attacks {
+        let at = if g.multi_combat {
+            Action::AttackPlayer(a, q)
+        } else {
+            Action::Attack(a)
+        };
+        act(g, at);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// Answers "what does it attack?" with the next of these players each time it's asked.
+fn at_players(mut players: Vec<usize>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        if asked(g) != "W4cAtktrig(WhatItAttacks)" {
+            return first(g);
+        }
+        let a = Action::ChoosePlayer(players.remove(0));
+        assert!(g.legal_actions().contains(&a), "{:?}", g.legal_actions());
+        a
+    }
+}
+
+/// Whom each of these attacks; None: it isn't attacking.
+fn attacking(g: &Game, those: &[ObjId]) -> Vec<Option<usize>> {
+    let c = g.combat.as_ref().expect("combat");
+    let at = |x: &ObjId| c.attackers.contains(x).then(|| g.defending_player(*x));
+    those.iter().map(at).collect()
+}
+
+#[test]
+fn kessig_cagebreakers_brings_a_wolf_for_each_creature_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        let kessig = put(&mut g, 0, "Kessig Cagebreakers");
+        for name in ["Grizzly Bears", "Memnite", "Lightning Bolt"] {
+            graveyard(&mut g, 0, name);
+        }
+        graveyard(&mut g, q, "Serra Angel");
+        let last = n - 1;
+        attack_each(&mut g, &[(kessig, q)]);
+        run(&mut g, at_players(vec![q, last]));
+        let wolves = tokens(&g, 0, "Wolf");
+        assert_eq!(attacking(&g, &wolves), [Some(q), Some(last)]);
+        for &w in &wolves {
+            assert!(g.obj(w).tapped);
+            assert_eq!((g.power(w), g.toughness(w)), (2, 2));
+        }
+        to_step(&mut g, 3, Step::Main2);
+        let mut want = vec![40; n];
+        want[q] -= 3 + 2;
+        want[last] -= 2;
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn rite_of_ascension_counts_the_opponents_attacked() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        put(&mut g, 0, "Rite of Ascension");
+        let creatures = [0; 3].map(|_| put(&mut g, 0, "Memnite"));
+        // Two at the same player count that player once.
+        let foes = if n == 2 { [1, 1, 1] } else { [q, q, 3] };
+        attack_each(&mut g, &[0, 1, 2].map(|k| (creatures[k], foes[k])));
+        run(&mut g, at_players(vec![q, q]));
+        let warriors = tokens(&g, 0, "Klingon Warrior");
+        assert_eq!(warriors.len(), if n == 2 { 1 } else { 2 });
+        for &w in &warriors {
+            assert!(g.obj(w).tapped && g.keywords(w).has(Keywords::HASTE));
+            assert_eq!((g.power(w), g.toughness(w)), (2, 1));
+            assert_eq!(attacking(&g, &[w]), [Some(q)], "as you choose");
+        }
+        // An opponent's attack is none of it.
+        to_step(&mut g, 4, Step::Upkeep);
+        let theirs = put(&mut g, 1, "Memnite");
+        declare(&mut g, 0, &[theirs]);
+        assert!(g.items.is_empty() && g.triggered.is_empty());
+    }
+}
+
+#[test]
+fn rite_of_ascension_ignores_attacked_planeswalkers_and_remembers_the_turn() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Rite of Ascension");
+    let one = put(&mut g, 0, "Serra Angel");
+    let two = put(&mut g, 0, "Serra Angel");
+    let jace = walker(&mut g, 2, "Jace Beleren", 9);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlaneswalker(one, jace));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    assert_eq!(
+        tokens(&g, 0, "Klingon Warrior").len(),
+        0,
+        "a planeswalker isn't an opponent"
+    );
+    // Another combat this turn: both players attacked in it, and none twice.
+    let heist = hand(&mut g, 0, "Great Train Heist");
+    act(&mut g, Action::CastModal(heist, 0));
+    run(&mut g, first);
+    advance(&mut g, |g| {
+        g.step == Step::CombatDamage || g.step == Step::EndCombat
+    });
+    attack_each(&mut g, &[(one, 2), (two, 3)]);
+    run(&mut g, at_players(vec![1, 1]));
+    assert_eq!(tokens(&g, 0, "Klingon Warrior").len(), 2);
+}
+
+#[test]
+fn sigiled_sword_of_valeron_brings_an_untapped_knight() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let sword = put(&mut g, 0, "Sigiled Sword of Valeron");
+        equip_to(&mut g, sword, bears);
+        assert_eq!((g.power(bears), g.toughness(bears)), (4, 2));
+        assert!(g.has_subtype(bears, "Knight") && g.has_subtype(bears, "Bear"));
+        attack_each(&mut g, &[(bears, q)]);
+        assert!(!g.obj(bears).tapped, "vigilance");
+        run(&mut g, at_players(vec![n - 1]));
+        let knights = tokens(&g, 0, "Knight");
+        assert_eq!(attacking(&g, &knights), [Some(n - 1)]);
+        assert!(!g.obj(knights[0]).tapped && g.keywords(knights[0]).has(Keywords::VIGILANCE));
+        to_step(&mut g, 3, Step::Main2);
+        let mut want = vec![40; n];
+        want[q] -= 4;
+        want[n - 1] -= 2;
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn combat_calligrapher_arms_whoever_attacks_your_opponents() {
+    for n in [2, 4] {
+        // Your own attack: one Inkling for each opponent attacked, however many attack them.
+        let mut g = multi(n);
+        let q = aim(n);
+        put(&mut g, 0, "Combat Calligrapher");
+        let creatures = [0; 3].map(|_| put(&mut g, 0, "Memnite"));
+        let foes = if n == 2 { [1, 1, 1] } else { [q, q, 3] };
+        attack_each(&mut g, &[0, 1, 2].map(|k| (creatures[k], foes[k])));
+        run(&mut g, |g| match asked(g) {
+            s if s.contains("WhatItAttacks") => panic!("the opponent attacked, no choice"),
+            _ => first(g),
+        });
+        let inklings = tokens(&g, 0, "Inkling");
+        let mut at = attacking(&g, &inklings);
+        at.sort();
+        assert_eq!(
+            at,
+            if n == 2 {
+                vec![Some(1)]
+            } else {
+                vec![Some(2), Some(3)]
+            }
+        );
+        for &x in &inklings {
+            assert!(g.obj(x).tapped && g.keywords(x).has(Keywords::FLYING));
+            assert_eq!((g.power(x), g.toughness(x)), (2, 1));
+        }
+    }
+}
+
+#[test]
+fn combat_calligrapher_gives_the_attacking_opponent_the_token() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Combat Calligrapher");
+    let [one, two] = [0; 2].map(|_| put(&mut g, 1, "Memnite"));
+    turn_of(&mut g, 4, 1);
+    // Attacking you doesn't count; attacking seat 3 does.
+    attack_each(&mut g, &[(one, 0), (two, 3)]);
+    run(&mut g, first);
+    let inklings = tokens(&g, 1, "Inkling");
+    assert_eq!(attacking(&g, &inklings), [Some(3)]);
+    assert!(tokens(&g, 0, "Inkling").is_empty());
+    // Later it can attack seats 2 and 3, not you or your planeswalkers.
+    let walkers = [0, 2].map(|p| walker(&mut g, p, "Jace Beleren", 3));
+    turn_of(&mut g, 8, 1);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let (l, x) = (g.legal_actions(), inklings[0]);
+    assert!(l.contains(&Action::AttackPlayer(x, 2)) && l.contains(&Action::AttackPlayer(x, 3)));
+    assert!(!l.contains(&Action::AttackPlayer(x, 0)));
+    assert!(l.contains(&Action::AttackPlaneswalker(x, walkers[1])));
+    assert!(!l.contains(&Action::AttackPlaneswalker(x, walkers[0])));
+    assert!(l.contains(&Action::AttackPlayer(one, 0)), "no Inkling");
+}
+
+#[test]
+fn combat_calligrapher_keeps_inklings_off_you_in_a_game_of_two() {
+    let mut g = game2();
+    put(&mut g, 0, "Combat Calligrapher");
+    let memnite = put(&mut g, 1, "Memnite");
+    // Their own Calligrapher gives them an Inkling as they attack you.
+    put(&mut g, 1, "Combat Calligrapher");
+    turn_of(&mut g, 4, 1);
+    attack_each(&mut g, &[(memnite, 0)]);
+    run(&mut g, first);
+    let inklings = tokens(&g, 1, "Inkling");
+    assert_eq!(
+        attacking(&g, &inklings),
+        [Some(0)],
+        "entering attacking is allowed"
+    );
+    turn_of(&mut g, 6, 1);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Attack(memnite)) && !l.contains(&Action::Attack(inklings[0])));
+}
+
+#[test]
+fn brimaz_attacks_with_a_cat_soldier() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        let brimaz = put(&mut g, 0, "Brimaz, King of Oreskos");
+        attack_each(&mut g, &[(brimaz, q)]);
+        run(&mut g, at_players(vec![n - 1]));
+        let cats = tokens(&g, 0, "Cat Soldier");
+        assert_eq!(attacking(&g, &cats), [Some(n - 1)]);
+        assert!(!g.obj(cats[0]).tapped && g.keywords(cats[0]).has(Keywords::VIGILANCE));
+        assert_eq!((g.power(cats[0]), g.toughness(cats[0])), (1, 1));
+    }
+}
+
+#[test]
+fn brimaz_blocks_with_a_cat_soldier() {
+    for n in [2, 4] {
+        for gone in [false, true] {
+            let mut g = multi(n);
+            let q = aim(n);
+            let brimaz = put(&mut g, q, "Brimaz, King of Oreskos");
+            let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+            let memnite = put(&mut g, 0, "Memnite");
+            declare(&mut g, q, &[dreadmaw, memnite]);
+            advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+            let (blocker, attacker) = (brimaz, dreadmaw);
+            act(&mut g, Action::Block { blocker, attacker });
+            act(&mut g, Action::FinishBlocks);
+            assert_eq!(g.items.len(), 1, "one creature blocked");
+            if gone {
+                let c = hand(&mut g, 0, "Unsummon");
+                act(&mut g, Action::Cast(c));
+                run(&mut g, pick(vec![obj(dreadmaw)]));
+            } else {
+                run(&mut g, first);
+            }
+            let cats = tokens(&g, q, "Cat Soldier");
+            assert_eq!(cats.len(), 1);
+            let blocks = g.combat.as_ref().expect("combat").blocks.clone();
+            assert_eq!(blocks.contains(&(cats[0], dreadmaw)), !gone);
+            assert!(!blocks.contains(&(cats[0], memnite)));
+            to_step(&mut g, 3, Step::Main2);
+            // 6 toughness: 3 from Brimaz and 1 from the token; the Memnite gets through.
+            if !gone {
+                assert_eq!(damage_on(&g, dreadmaw), 4);
+            }
+            assert!(g.players[q].life < 40);
+        }
+    }
+}
+
+#[test]
+fn ghalta_and_mavren_make_a_dinosaur_or_vampires() {
+    for n in [2, 4] {
+        for mode in [0, 1] {
+            let mut g = multi(n);
+            let q = aim(n);
+            let ghalta = put(&mut g, 0, "Ghalta and Mavren");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let angel = put(&mut g, 0, "Serra Angel");
+            put(&mut g, 0, "Colossal Dreadmaw"); // stays home
+            attack_each(&mut g, &[(ghalta, q), (bears, q), (angel, q)]);
+            let modes = [Action::Mode(0), Action::Mode(1)];
+            assert_eq!(g.legal_actions(), modes, "{:?}", g.pending);
+            act(&mut g, modes[mode]);
+            run(&mut g, at_players(vec![n - 1]));
+            let (dinosaurs, vampires) = (tokens(&g, 0, "Dinosaur"), tokens(&g, 0, "Vampire"));
+            if mode == 0 {
+                assert!(vampires.is_empty());
+                assert_eq!(attacking(&g, &dinosaurs), [Some(n - 1)]);
+                let d = dinosaurs[0];
+                assert_eq!(
+                    (g.power(d), g.toughness(d)),
+                    (4, 4),
+                    "the Angel's, not Ghalta's 12"
+                );
+                assert!(g.obj(d).tapped && g.keywords(d).has(Keywords::TRAMPLE));
+            } else {
+                assert!(dinosaurs.is_empty());
+                assert_eq!(attacking(&g, &vampires), [None, None], "two other attackers");
+                assert!(vampires.iter().all(|&v| !g.obj(v).tapped));
+                assert!(vampires.iter().all(|&v| g.keywords(v).has(Keywords::LIFELINK)));
+            }
+        }
+    }
+}
+
+#[test]
+fn ghalta_and_mavren_alone_or_at_home() {
+    // Attacking alone: X is 0, and a 0/0 dies.
+    let mut g = game2();
+    let ghalta = put(&mut g, 0, "Ghalta and Mavren");
+    attack_each(&mut g, &[(ghalta, 1)]);
+    act(&mut g, Action::Mode(0));
+    run(&mut g, first);
+    assert!(tokens(&g, 0, "Dinosaur").is_empty());
+    // At home every attacker is another one.
+    let mut g = game2();
+    put(&mut g, 0, "Ghalta and Mavren");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_each(&mut g, &[(bears, 1)]);
+    act(&mut g, Action::Mode(0));
+    run(&mut g, first);
+    let d = tokens(&g, 0, "Dinosaur")[0];
+    assert_eq!((g.power(d), g.toughness(d)), (2, 2));
+}

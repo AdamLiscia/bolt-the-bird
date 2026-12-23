@@ -6655,6 +6655,12 @@ pub enum When {
     /// "Whenever an Aura or Equipment you control is put into a graveyard from the battlefield", with
     /// that card in a `triggering` slot 0 (Tiana; push 4 core lane later2, game/w4c_later2.rs).
     W4cL2AuraOrEquipmentYouControlDies,
+    /// "Whenever a player attacks one of your opponents": once for each such opponent attacked, not
+    /// for their planeswalkers, about that opponent (Combat Calligrapher; lane later2).
+    W4cL2PlayerAttacksYourOpponent,
+    /// "Whenever this creature blocks a creature": once for each creature it blocks, about it (Brimaz,
+    /// King of Oreskos; lane later2).
+    W4cL2BlocksACreature,
     /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
     W4cAtktrig(W4cAtktrigWhen),
 }

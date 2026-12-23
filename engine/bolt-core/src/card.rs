@@ -3657,6 +3657,9 @@ pub struct LpOExt {
     /// "Creatures named [this] can't attack you or planeswalkers you control." (Rite of the
     /// Raging Storm: Lightning Rager)
     pub named_cant_attack_you: Option<&'static str>,
+    /// "[Subtype]s can't attack you or planeswalkers you control." (Combat Calligrapher; push 4 core,
+    /// lane later2)
+    pub subtype_cant_attack_you: Option<&'static str>,
     /// "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble
     /// in Pairs), in `Game::begin_next_turn`.
     pub opponents_skip_extra_turns: bool,

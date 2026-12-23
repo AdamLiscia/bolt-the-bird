@@ -8,7 +8,7 @@
 //! Every card here turns lane delay's hooks on (`W4cDelayExt::card`); without one nothing runs.
 
 use super::*;
-use crate::effect::LpPbEffect;
+use crate::effect::{LpPbEffect, W4cAtktrigAfter};
 
 /// Lane later2's effects ([`Effect::LaneW4cL2`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +51,23 @@ pub enum W4cL2Effect {
     /// "If it's your combat phase, there is an additional combat phase after this phase." (Great
     /// Train Heist)
     AdditionalCombatIfYourCombat,
+    /// Create a `def` token that's tapped and attacking for each creature card in your graveyard; you
+    /// choose what each attacks (Kessig Cagebreakers).
+    TokensAttackingPerCreatureCardInYourGraveyard { def: usize },
+    /// "For each opponent you attacked this turn, create a tapped and attacking `def` token": you
+    /// choose what each attacks (Rite of Ascension).
+    TokenAttackingPerOpponentYouAttacked { def: usize },
+    /// Of [`When::W4cL2PlayerAttacksYourOpponent`]: the attacking player creates a tapped `def` token
+    /// that's attacking that opponent (Combat Calligrapher).
+    AttackerCreatesTokenAttackingThem { def: usize },
+    /// Of [`When::W4cL2BlocksACreature`]: create a `def` token that's blocking that creature (Brimaz,
+    /// King of Oreskos).
+    TokenBlockingThat { def: usize },
+    /// Create a tapped and attacking X/X `def` token, X the greatest power among other attacking
+    /// creatures (Ghalta and Mavren).
+    XxTokenAttackingGreatestOtherAttacker { def: usize },
+    /// Create X `def` tokens, X the number of other attacking creatures (Ghalta and Mavren).
+    TokensPerOtherAttacker { def: usize },
 }
 
 /// What a `LpPbWhy::W4cL2Pick` choice is for.
@@ -76,6 +93,11 @@ struct Pick {
 #[derive(Clone, Debug, Default)]
 pub struct W4cL2State {
     pick: Option<Pick>,
+    /// Who attacked which player (not their planeswalkers or a battle), and the turn.
+    attacked: Vec<(PlayerId, PlayerId, u32)>,
+    /// The base power and toughness of the tokens `Game::create_token` makes next, if they're this
+    /// definition's.
+    pub(super) token_xx: Option<(usize, (i32, i32))>,
 }
 
 impl Game {
@@ -247,6 +269,70 @@ impl Game {
                     }
                 }
             }
+            W4cL2Effect::TokensAttackingPerCreatureCardInYourGraveyard { def } => {
+                let mut cards = self.players[p].graveyard.clone();
+                cards.retain(|&c| self.types_of(c).creature);
+                self.w4cat_tokens_attacking(src, p, cards.len(), def, W4cAtktrigAfter::Stays, true);
+            }
+            W4cL2Effect::TokenAttackingPerOpponentYouAttacked { def } => {
+                let n = self
+                    .opponents(p)
+                    .filter(|&q| self.w4cl2.attacked.contains(&(p, q, self.turn)))
+                    .count();
+                self.w4cat_tokens_attacking(src, p, n, def, W4cAtktrigAfter::Stays, true);
+            }
+            W4cL2Effect::AttackerCreatesTokenAttackingThem { def } => {
+                let Some(q) = item.about else { return };
+                let attacker = self.active;
+                if self.has_left(attacker) {
+                    return;
+                }
+                self.create_token(attacker, def);
+                for t in self.last_created.clone() {
+                    self.obj_mut(t).tapped = true;
+                    // Created tapped all the same if combat is over or that player left the game.
+                    if self.combat.is_some() && !self.has_left(q) {
+                        self.w4cat_aim(t, (q, None));
+                    }
+                }
+            }
+            W4cL2Effect::TokenBlockingThat { def } => {
+                self.create_token(p, def);
+                let Some(a) = item.extra else { return };
+                // CR 509.4a: it isn't blocking if that creature left combat or doesn't attack you.
+                let attacks_you = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&a))
+                    && self.obj(a).zone == Zone::Battlefield
+                    && self.obj(a).zcc as i32 == item.amount
+                    && self.obj(a).controller != p
+                    && self.defending_player(a) == p;
+                if !attacks_you {
+                    return;
+                }
+                let tokens = self.last_created.clone();
+                if let Some(c) = self.combat.as_mut() {
+                    c.blocks.extend(tokens.into_iter().map(|t| (t, a)));
+                }
+            }
+            W4cL2Effect::XxTokenAttackingGreatestOtherAttacker { def } => {
+                let others = self.w4cl2_other_attackers(item);
+                let x = others
+                    .into_iter()
+                    .map(|c| self.power(c))
+                    .max()
+                    .unwrap_or(0)
+                    .max(0);
+                self.w4cl2.token_xx = Some((def, (x, x)));
+                self.w4cat_tokens_attacking(src, p, 1, def, W4cAtktrigAfter::Stays, true);
+                self.w4cl2.token_xx = None;
+            }
+            W4cL2Effect::TokensPerOtherAttacker { def } => {
+                let mut made = Vec::new();
+                for _ in self.w4cl2_other_attackers(item) {
+                    self.create_token(p, def);
+                    made.append(&mut self.last_created);
+                }
+                self.last_created = made;
+            }
             W4cL2Effect::AdditionalCombatIfYourCombat => {
                 let combat = matches!(
                     self.step,
@@ -323,6 +409,7 @@ impl Game {
     /// Attackers were just declared: an Equipment's "defending player" (Nuka-Nuke Launcher) is the one
     /// its creature attacks now, whatever happens before the trigger resolves (CR 508.5).
     pub(super) fn w4cl2_attackers_declared(&mut self) {
+        self.w4cl2_players_attacked();
         for n in 0..self.triggered.len() {
             let t = &self.triggered[n];
             let asks = |e: &Effect| {
@@ -340,6 +427,78 @@ impl Game {
             if let Some((c, _)) = self.obj(t.source).attached_to {
                 let q = self.defending_player(c);
                 self.triggered[n].about = Some(q);
+            }
+        }
+    }
+
+    /// The attacking creatures other than the source of `item`.
+    fn w4cl2_other_attackers(&self, item: &StackItem) -> Vec<ObjId> {
+        let here = self.still_same_source(item);
+        let mut v = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+        v.retain(|&c| {
+            self.obj(c).zone == Zone::Battlefield && self.types_of(c).creature && !(here && c == item.source)
+        });
+        v
+    }
+
+    /// Attackers were just declared: remembers which players were attacked (CR 508.6), and each
+    /// "whenever a player attacks one of your opponents" triggers once for each such opponent.
+    fn w4cl2_players_attacked(&mut self) {
+        let Some(c) = self.combat.as_ref() else { return };
+        let attacked: Vec<PlayerId> = c
+            .attackers
+            .iter()
+            .filter(|&&a| !c.at_planeswalker.iter().any(|w| w.0 == a))
+            .map(|&a| self.defending_player(a))
+            .collect();
+        let (active, turn, seats) = (self.active, self.turn, self.n_players());
+        self.w4cl2.attacked.retain(|e| e.2 == turn);
+        let mut watchers = Vec::new();
+        for p in self.seats() {
+            for x in self.permanents(p) {
+                for (n, t) in self.def_of(x).triggers.iter().enumerate() {
+                    if t.when == When::W4cL2PlayerAttacksYourOpponent && !self.lost_abilities(x) {
+                        watchers.push((x, p, n));
+                    }
+                }
+            }
+        }
+        for q in (0..seats).map(|k| (active + k) % seats) {
+            if !attacked.contains(&q) {
+                continue;
+            }
+            if !self.w4cl2.attacked.contains(&(active, q, turn)) {
+                self.w4cl2.attacked.push((active, q, turn));
+            }
+            for &(x, p, n) in watchers.iter().filter(|w| w.1 != q) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: Some(q),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Blockers were declared, `b` among them: "whenever this creature blocks a creature" (CR
+    /// 509.3b), once for each creature it blocks.
+    pub(super) fn w4cl2_blocks(&mut self, b: ObjId) {
+        let numbers: Vec<usize> = (self.def_of(b).triggers.iter().enumerate())
+            .filter(|(_, t)| t.when == When::W4cL2BlocksACreature)
+            .map(|(n, _)| n)
+            .collect();
+        if numbers.is_empty() || self.lost_abilities(b) {
+            return;
+        }
+        let blocks = self.combat.as_ref().map_or(Vec::new(), |c| c.blocks.clone());
+        for (_, a) in blocks.into_iter().filter(|e| e.0 == b) {
+            for &n in &numbers {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(a),
+                    amount: self.obj(a).zcc as i32,
+                    ..Game::casting(b, self.obj(b).controller)
+                });
             }
         }
     }

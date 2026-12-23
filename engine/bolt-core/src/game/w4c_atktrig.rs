@@ -96,7 +96,7 @@ enum Entering {
 }
 
 /// What a creature attacks: the defending player, and the planeswalker or battle if it's one.
-type Attacked = (PlayerId, Option<ObjId>);
+pub(super) type Attacked = (PlayerId, Option<ObjId>);
 
 #[derive(Clone, Debug)]
 struct Asking {
@@ -1003,7 +1003,7 @@ impl Game {
 
     /// Creates `n` `def` tokens attacking (CR 508.4). The tokens are made first, whatever changes
     /// their number having applied, then `p` chooses for each of them in turn what it attacks.
-    fn w4cat_tokens_attacking(
+    pub(super) fn w4cat_tokens_attacking(
         &mut self,
         src: ObjId,
         p: PlayerId,
@@ -1055,7 +1055,7 @@ impl Game {
     }
 
     /// The token `t` attacks this.
-    fn w4cat_aim(&mut self, t: ObjId, (q, at): Attacked) {
+    pub(super) fn w4cat_aim(&mut self, t: ObjId, (q, at): Attacked) {
         if self.obj(t).zone != Zone::Battlefield {
             return;
         }

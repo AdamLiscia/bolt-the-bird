@@ -19510,6 +19510,9 @@ impl Game {
                     if !seen.contains(&b) {
                         seen.push(b);
                         self.fire_source(b, When::Blocks);
+                        if self.w4c_delay.on {
+                            self.w4cl2_blocks(b); // Brimaz, King of Oreskos (game/w4c_later2.rs)
+                        }
                         if self.lppb.g13.block_seen {
                             self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
                         }
@@ -39919,6 +39922,8 @@ impl Game {
         } else {
             def
         };
+        // Ghalta and Mavren's X/X, that size as it enters (game/w4c_later2.rs).
+        let xx = self.w4cl2.token_xx.take().filter(|x| x.0 == def).map(|x| x.1);
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -39928,6 +39933,9 @@ impl Game {
             let id = self.add_card(p, def, Zone::Battlefield);
             self.last_created.push(id);
             self.obj_mut(id).since_turn = self.turn;
+            if xx.is_some() {
+                self.obj_mut(id).copy_base_pt = xx;
+            }
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         // Academy Manufactor: a Clue, Food or Treasure is one of each instead.

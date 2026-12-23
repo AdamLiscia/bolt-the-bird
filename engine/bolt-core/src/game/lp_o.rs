@@ -329,6 +329,7 @@ impl Game {
             }
             (d.enchanted_cant_attack_you && self.obj(x).attached_to == Some((id, zcc)))
                 || d.named_cant_attack_you.is_some_and(|n| n == name)
+                || d.subtype_cant_attack_you.is_some_and(|s| self.has_subtype(id, s))
         })
     }
 

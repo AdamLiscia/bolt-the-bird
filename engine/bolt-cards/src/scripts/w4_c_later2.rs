@@ -4,14 +4,20 @@
 
 use super::*;
 use bolt_core::{
-    LpNEffect, LpPdCheck, LpPdSlot, W4cDelayBy, W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen,
-    W4cL2Effect, W4cTargetsDivide, W4cTargetsRule,
+    LpNEffect, LpPdCheck, LpPdSlot, W4cAtktrigAfter, W4cAtktrigEffect, W4cAtktrigWhen, W4cDelayBy,
+    W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen, W4cL2Effect, W4cTargetsDivide, W4cTargetsRule,
 };
 
 /// A lane delay effect: every card here uses one, which turns the hooks on.
 fn lane(d: &mut CardDef, e: W4cDelayEffect) -> Effect {
     d.mana_ext.w4c_delay.card = true;
     Effect::LaneW4cDelay(e)
+}
+
+/// This lane's effect, with the hooks turned on.
+fn l2(d: &mut CardDef, e: W4cL2Effect) -> Effect {
+    d.mana_ext.w4c_delay.card = true;
+    Effect::LaneW4cL2(e)
 }
 
 /// Adds a trigger only an effect puts on the stack; its number.
@@ -257,6 +263,81 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cL2AuraOrEquipmentYouControlDies, vec![that], vec![e]);
             },
         ),
+        // ---- Tokens created attacking or blocking ----
+        "Kessig Cagebreakers" => s(
+            &["Whenever this creature attacks, create a 2/2 green Wolf creature token that's tapped and attacking for each creature card in your graveyard."],
+            |d, t| {
+                let e = W4cL2Effect::TokensAttackingPerCreatureCardInYourGraveyard { def: t.wolf_green };
+                let e = l2(d, e);
+                on(d, When::Attacks, vec![], vec![e]);
+            },
+        ),
+        "Rite of Ascension" => s(
+            &["Battlefront \u{2014} Whenever you attack, for each opponent you attacked this turn, create a tapped and attacking 2/1 red Klingon Warrior creature token with haste."],
+            |d, t| {
+                let def = t.grown("klingon_warrior_2_1_red_haste");
+                let e = W4cL2Effect::TokenAttackingPerOpponentYouAttacked { def };
+                let e = l2(d, e);
+                on(d, When::YouAttack, vec![], vec![e]);
+            },
+        ),
+        "Sigiled Sword of Valeron" => s(
+            &[
+                "Equipped creature gets +2/+0, has vigilance, and is a Knight in addition to its other types.",
+                "Whenever equipped creature attacks, create a 2/2 white Knight creature token with vigilance that's attacking.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::VIGILANCE);
+                d.lp_b.equipped_subtype = Some("Knight");
+                let when = W4cAtktrigWhen::AttachedAttacks { granted: false, alone: false };
+                let def = t.grown("knight_2_2_white_vigilance");
+                let e = W4cAtktrigEffect::TokensAttackingUntapped { def, n: 1 };
+                on(d, When::W4cAtktrig(when), vec![], vec![Effect::LaneW4cAtktrig(e)]);
+                equip(d, "{3}");
+            },
+        ),
+        "Combat Calligrapher" => s(
+            &[
+                "Inklings can't attack you or planeswalkers you control.",
+                "Whenever a player attacks one of your opponents, that attacking player creates a tapped 2/1 white and black Inkling creature token with flying that's attacking that opponent.",
+            ],
+            |d, t| {
+                d.lp_o.subtype_cant_attack_you = Some("Inkling");
+                let e = W4cL2Effect::AttackerCreatesTokenAttackingThem { def: t.inkling };
+                let e = l2(d, e);
+                on(d, When::W4cL2PlayerAttacksYourOpponent, vec![], vec![e]);
+            },
+        ),
+        "Brimaz, King of Oreskos" => s(
+            &[
+                "Whenever Brimaz attacks, create a 1/1 white Cat Soldier creature token with vigilance that's attacking.",
+                "Whenever Brimaz blocks a creature, create a 1/1 white Cat Soldier creature token with vigilance that's blocking that creature.",
+            ],
+            |d, t| {
+                let def = t.grown("cat_soldier_1_1_white_vigilance");
+                let attacking = W4cAtktrigEffect::TokensAttackingUntapped { def, n: 1 };
+                on(d, When::Attacks, vec![], vec![Effect::LaneW4cAtktrig(attacking)]);
+                let blocking = W4cL2Effect::TokenBlockingThat { def };
+                let e = l2(d, blocking);
+                on(d, When::W4cL2BlocksACreature, vec![], vec![e]);
+            },
+        ),
+        "Ghalta and Mavren" => s(
+            &[
+                "Whenever you attack, choose one \u{2014}",
+                "\u{2022} Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.",
+                "\u{2022} Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures.",
+            ],
+            |d, t| {
+                // The effect sets the Dinosaur's base power and toughness as it's created.
+                let def = t.grown("dinosaur_3_3_green_trample");
+                let dinosaur = l2(d, W4cL2Effect::XxTokenAttackingGreatestOtherAttacker { def });
+                let vampires = l2(d, W4cL2Effect::TokensPerOtherAttacker { def: t.vampire_lifelink });
+                let modes = [dinosaur, vampires].map(|e| Ability::new(vec![], vec![e]));
+                on_modal(d, When::YouAttack, None, modes.to_vec());
+            },
+        ),
         _ => None,
     }
 }
@@ -275,4 +356,10 @@ pub const W4_C_LATER2_SCRIPTED: &[&str] = &[
     "Gilraen, D\u{fa}nedain Protector",
     "Jailbreak",
     "Tiana, Ship's Caretaker",
+    "Kessig Cagebreakers",
+    "Rite of Ascension",
+    "Sigiled Sword of Valeron",
+    "Combat Calligrapher",
+    "Brimaz, King of Oreskos",
+    "Ghalta and Mavren",
 ];
