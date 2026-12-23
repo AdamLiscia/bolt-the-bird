@@ -544,9 +544,14 @@ impl Game {
             W4cCondCount::Devotion(colors) => self.devotion(q, colors) as usize,
             W4cCondCount::Artifacts => self.permanents(q).filter(|&x| self.types_of(x).artifact).count(),
             W4cCondCount::GreatestArtifactManaValue => {
-                let value = |x: ObjId| match self.obj(x).eternalized {
-                    true => 0, // no mana cost
-                    false => self.def_of(x).cost.mana_value(),
+                let value = |x: ObjId| {
+                    let (o, d) = (self.obj(x), self.def_of(x));
+                    match d.mana_ext.prototype {
+                        _ if o.eternalized => 0, // no mana cost
+                        // "Only its alternative set of power, toughness, and mana cost" (CR 719.3b).
+                        Some((cost, ..)) if o.prototyped => cost.mana_value(),
+                        _ => d.cost.mana_value(),
+                    }
                 };
                 let artifacts = self.permanents(q).filter(|&x| self.types_of(x).artifact);
                 artifacts.map(value).max().unwrap_or(0) as usize

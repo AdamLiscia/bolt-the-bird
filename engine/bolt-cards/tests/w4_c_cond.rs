@@ -2078,3 +2078,31 @@ fn lictor_remembers_a_creature_of_an_opponent_who_left() {
         assert_eq!(tokens(&g, 0, "Tyranid Warrior").len(), usize::from(enters));
     }
 }
+
+/// A prototyped permanent has the prototype's mana cost only (CR 719.3b).
+#[test]
+fn padeem_counts_a_prototyped_artifact_at_its_smaller_cost() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        // Yours: Skitterbeam Battalion for {3}{R}{R} instead of {9}. Theirs: 6, or 3 as a prototype.
+        for (theirs, small, draws) in [
+            ("Mind Stone", false, true),
+            ("Cradle Clearcutter", false, false),
+            ("Cradle Clearcutter", true, true),
+        ] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Padeem, Consul of Innovation");
+            let c = hand(&mut g, 0, "Skitterbeam Battalion");
+            act(&mut g, Action::CastAlternative(c));
+            settle(&mut g);
+            assert!(g.obj(c).prototyped);
+            let x = put(&mut g, q, theirs);
+            g.objects[x.0 as usize].prototyped = small;
+            at(&mut g, 3 + n as u32, Step::Upkeep);
+            assert_eq!(
+                g.items.len() == 1,
+                draws,
+                "5 against {theirs}, prototype: {small}"
+            );
+        }
+    }
+}
