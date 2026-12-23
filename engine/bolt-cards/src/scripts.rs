@@ -2261,12 +2261,13 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, true, false, false, false],
         )),
         "illusion_minn" => {
-            // '... with "This token gets +1/+0 for each other Illusion you control."': a 0/1 that
-            // gets +1/+0 for each Illusion you control, itself included.
+            // 'a 1/1 blue Illusion creature token with "This token gets +1/+0 for each other Illusion you
+            // control."': a real 1/1, so an effect that reads or keeps its base power sees 1.
+            use bolt_core::game::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
             let mut t = token(
                 "Illusion",
                 "Illusion",
-                0,
+                1,
                 1,
                 Keywords::NONE,
                 [false, true, false, false, false],
@@ -2274,7 +2275,8 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             static_on(&mut t, Scope::This, false, Keywords::NONE);
             let st = t.statics.last_mut().expect("just added");
             st.power = 1;
-            st.scale = Some(Scale::PerYouControlSubtype("Illusion"));
+            let others = W3cAWhat::sub(&["Illusion"]).other();
+            st.scale = Some(W3cACount::Permanents(W3cAWho::You, others).scale());
             Some(t)
         }
         // 12-14 wanted batch: 0/0, P/T set from X as created (`copy_base_pt`).

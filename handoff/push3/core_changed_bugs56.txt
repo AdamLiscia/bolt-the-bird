@@ -1,0 +1,3 @@
+# Push 4 core, lane bugs56: Minn's token is a 1/1 that gets +1/+0 for each other Illusion you control, as printed
+# (it was a 0/1 that counted itself). Its power only differs where its base power counts or its ability is lost.
+Minn, Wily Illusionist	her Illusion token is a 1/1 counting the other Illusions, not a 0/1 counting itself

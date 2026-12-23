@@ -844,7 +844,7 @@ fn minn_makes_illusions_and_cheats_on_their_death() {
         cast(&mut g, 0, "Divination", &[]);
         assert_eq!(toks(&g, 0, "Illusion"), 1, "{seats}");
         let ill = find(&g, 0, "Illusion");
-        assert_eq!(g.power(ill), 1, "{seats}: 0/1, +1/+0 for itself");
+        assert_eq!(g.power(ill), 1, "{seats}: 1/1, no other Illusion");
         let bears = hand(&mut g, 0, "Grizzly Bears");
         hand(&mut g, 0, "Colossal Dreadmaw");
         cast(&mut g, 0, "Lightning Bolt", &[Target::Object(ill)]);
@@ -852,6 +852,47 @@ fn minn_makes_illusions_and_cheats_on_their_death() {
         assert_eq!(zone(&g, bears), Zone::Hand, "{seats}");
         let i1 = put(&mut g, 0, "Minn, Wily Illusionist");
         let _ = i1;
+    }
+}
+
+/// Minn's token is printed 1/1 and counts the *other* Illusions its controller has. It was a 0/1 that
+/// counted itself, which showed wherever its base power counts.
+#[test]
+fn minns_illusion_is_a_1_1_that_counts_only_the_others() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let opponent = if seats == 4 { 2 } else { 1 };
+        put(&mut g, 0, "Minn, Wily Illusionist");
+        let zinnia = put(&mut g, 0, "Zinnia, Valley's Voice");
+        let before = g.power(zinnia);
+        for _ in 0..2 {
+            on_top(&mut g, 0, "Plains");
+        }
+        priority_to(&mut g, 0);
+        cast(&mut g, 0, "Divination", &[]);
+        let ill = find(&g, 0, "Illusion");
+        assert_eq!((g.power(ill), g.toughness(ill)), (1, 1), "{seats}: alone");
+        // "+X/+0, where X is the number of other creatures you control with base power 1".
+        assert_eq!(g.power(zinnia), before + 1, "{seats}: its base power is 1");
+
+        let def = g.obj(ill).def;
+        let theirs = g.add_card(opponent, def, Zone::Battlefield);
+        assert_eq!(g.power(ill), 1, "{seats}: an opponent's Illusion doesn't count");
+        assert_eq!(g.power(theirs), 1, "{seats}: nor yours for theirs");
+        let second = g.add_card(0, def, Zone::Battlefield);
+        assert_eq!((g.power(ill), g.toughness(ill)), (2, 1), "{seats}: one other");
+        assert_eq!(
+            (g.power(second), g.toughness(second)),
+            (2, 1),
+            "{seats}: one other"
+        );
+        assert_eq!(g.power(theirs), 1, "{seats}");
+
+        // "Creatures lose all abilities.": what's left is the printed 1/1.
+        put(&mut g, opponent, "Dress Down");
+        for x in [ill, second, theirs] {
+            assert_eq!((g.power(x), g.toughness(x)), (1, 1), "{seats}: no abilities");
+        }
     }
 }
 
