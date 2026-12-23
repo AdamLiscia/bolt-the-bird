@@ -12430,7 +12430,7 @@ impl Game {
                 _ => true,
             });
         }
-        v.extend(self.w4bugs_lands_face_down(p, sorcery_timing)); // morph (game/w4c_bugs.rs)
+        self.w4b97_morph_actions(p, sorcery_timing, &mut v); // morph (game/w4c_bugs97.rs)
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));

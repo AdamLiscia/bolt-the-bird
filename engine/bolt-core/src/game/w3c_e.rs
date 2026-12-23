@@ -1023,6 +1023,11 @@ impl Game {
             .collect()
     }
 
+    /// Whether this is the copy a way with a cost is tried on (`w3ce_way_actions`).
+    pub(super) fn w3ce_in_trial(&self) -> bool {
+        self.w3ce.trial.is_some()
+    }
+
     /// Whether a way with nothing to pay or track lets `p` cast (or play) the card: its ordinary
     /// actions are offered then.
     pub(super) fn w3ce_permits(&self, p: PlayerId, c: ObjId) -> bool {
