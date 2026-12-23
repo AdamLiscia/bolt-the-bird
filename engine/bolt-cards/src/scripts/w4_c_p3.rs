@@ -133,6 +133,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
             ],
             |d, _| {
+                // Picked one at a time within the total (accepted limit, see game/w4c_p3.rs).
                 let keep = W4cP3Keep {
                     keep: &[(W4cP3What::Creature, u8::MAX)],
                     up_to: true,
@@ -376,7 +377,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Target player puts a +1/+1 counter on each creature they control.",
             ],
             |d, t| {
-                // Every pair of the three modes, as one mode each.
+                // Every pair of the three modes, as one mode each: the choice is among three combined
+                // options, not two picks in a row (an accepted simplification; the outcomes are the same).
                 d.lp_pb.distinct_player_targets = true;
                 let one = |m: usize, k: u8| match m {
                     0 => vec![Effect::CreateToken { who: Who::TargetPlayer(k), def: t.inkling, n: 1 }],
@@ -407,6 +409,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
             ],
             |d, _| {
+                // Picked one at a time within the total (accepted limit, see game/w4c_p3.rs).
                 let keep = W4cP3Keep {
                     keep: &[(W4cP3What::Creature, u8::MAX)],
                     up_to: true,
@@ -492,9 +495,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 const COUNTERS: &[Effect] = &[Effect::CountersSelf { n: 2 }];
-                // The token's card number is only known here, so the list is leaked (once per pool built).
-                let landers: &'static [Effect] = Box::leak(Box::new([Effect::CreateToken { who: Who::You, def: t.lander, n: 2 }]));
-                on(d, When::Enters, vec![OPPONENT], vec![p3(W4cP3Effect::Offer { slot: 0, yes: landers, no: COUNTERS })]);
+                let offer = W4cP3Effect::OfferTokens { slot: 0, def: t.lander, n: 2, no: COUNTERS };
+                on(d, When::Enters, vec![OPPONENT], vec![p3(offer)]);
             },
         ),
         "Tragic Arrogance" => s(

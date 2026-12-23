@@ -14,6 +14,13 @@
 //!   "keeps N" offers everything, and what can't be sacrificed just stays.
 //! - Piles reuse `Decision::SplitPiles` and `Decision::ChoosePile`, answered here while a run is on.
 //!
+//! Accepted limits:
+//! - Two permanents with "leaves" triggers that leave together may not see each other leave: they
+//!   move one after another, watchers last.
+//! - "Any number with total power N or less" (`W4cP3Keep::max_power`) is picked one at a time, each
+//!   pick keeping the total within N, so a creature with negative power has to be picked before the
+//!   ones it makes room for.
+//!
 //! Reached only from this lane's own cards: every hook elsewhere reads a flag, an effect or a
 //! decision that only they have.
 
@@ -160,6 +167,14 @@ pub enum W4cP3Effect {
     Offer {
         slot: u8,
         yes: Fx,
+        no: Fx,
+    },
+    /// "Target opponent may have you create `n` [`def`] tokens. If they don't, [`no`]." The token's
+    /// card number is held by value: it differs between pools, so it can't be in a static list.
+    OfferTokens {
+        slot: u8,
+        def: usize,
+        n: u8,
         no: Fx,
     },
     /// "That player faces a villainous choice — [`a`], or [`b`]" (CR 701.55): either may be chosen,
@@ -348,7 +363,7 @@ impl Game {
             | W4cP3Effect::RevealThenPick(_, k)
             | W4cP3Effect::ExileUntilNonlandThenPick(k) => k.who,
             W4cP3Effect::Keep(k) => k.who,
-            W4cP3Effect::Offer { slot, .. } => W4cP3Who::Slot(slot),
+            W4cP3Effect::Offer { slot, .. } | W4cP3Effect::OfferTokens { slot, .. } => W4cP3Who::Slot(slot),
             W4cP3Effect::Villainous { .. } => W4cP3Who::ThatPlayer,
             W4cP3Effect::MayDiscardHandDraw { .. } => W4cP3Who::Each,
             W4cP3Effect::FameOrFortune { .. } | W4cP3Effect::TemptWithGlory => W4cP3Who::Opponents,
@@ -726,11 +741,22 @@ impl Game {
             }
             W4cP3Then::ReturnToYou => self.w4cp3_return(&cards, you),
             W4cP3Then::ReturnToYouAsVampire => {
-                self.w4cp3_return(&cards, you);
-                for c in cards {
-                    if self.obj(c).zone == Zone::Battlefield {
+                // It enters with the counter and already a Vampire (CR 614.1c), so both are set
+                // before it moves, and taken back if something keeps it off the battlefield.
+                let mut entering = Vec::new();
+                for &c in &cards {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        let zcc = self.obj(c).zcc + 1;
+                        self.sacrifice_enter_counters.push((c, zcc, 0, 1));
                         self.obj_mut(c).extra_subtypes.push("Vampire");
-                        self.add_counters(c, 1);
+                        entering.push((c, zcc));
+                    }
+                }
+                self.w4cp3_return(&cards, you);
+                for (c, zcc) in entering {
+                    self.sacrifice_enter_counters.retain(|e| (e.0, e.1) != (c, zcc));
+                    if self.obj(c).zone != Zone::Battlefield {
+                        self.obj_mut(c).extra_subtypes.retain(|&s| s != "Vampire");
                     }
                 }
             }
@@ -812,6 +838,19 @@ impl Game {
             W4cP3Effect::Offer { yes, no, .. } => {
                 if let Some(&(_, a)) = r.answers.first() {
                     self.w4cp3_queue(if a == 1 { yes } else { no }.to_vec());
+                }
+            }
+            W4cP3Effect::OfferTokens { def, n, no, .. } => {
+                if let Some(&(_, a)) = r.answers.first() {
+                    self.w4cp3_queue(if a == 1 {
+                        vec![Effect::CreateToken {
+                            who: Who::You,
+                            def,
+                            n,
+                        }]
+                    } else {
+                        no.to_vec()
+                    });
                 }
             }
             W4cP3Effect::Villainous { a, b } => {

@@ -880,6 +880,51 @@ fn drana_the_defending_player_chooses_from_your_graveyard() {
     assert!(dead(&g, own[0]) && here(&g, own[1]));
 }
 
+// It enters as a Vampire with the counter; neither is added afterwards.
+#[test]
+fn drana_the_creature_enters_as_a_vampire_with_its_counter() {
+    for name in [
+        "Drana, the Last Bloodchief",
+        "Markov Enforcer",
+        "Garruk's Packleader",
+        "Grafdigger's Cage",
+    ] {
+        supported(name);
+    }
+    // "Whenever ... another Vampire you control enters, this creature fights ..."
+    let mut g = multi(4);
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    put(&mut g, 0, "Markov Enforcer");
+    let angel = put(&mut g, 3, "Serra Angel");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let air = graveyard(&mut g, 0, "Serra Angel");
+    attack(&mut g, drana, 2);
+    answer(&mut g, &[(2, Pick(bears)), (0, on_card(angel))]);
+    assert!(here(&g, bears) && dead(&g, air));
+    assert!(dead(&g, angel), "the Vampire trigger fought it");
+    assert_eq!(g.obj(bears).counters, 1);
+    // "Whenever another creature you control with power 3 or greater enters": a 2/2 with the counter.
+    let mut g = game2();
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    put(&mut g, 0, "Garruk's Packleader");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Serra Angel");
+    let before = g.players[0].hand.len();
+    attack(&mut g, drana, 1);
+    answer(&mut g, &[(1, Pick(bears)), (0, Yes)]);
+    assert_eq!((g.obj(bears).counters, g.players[0].hand.len()), (1, before + 1));
+    // Kept in the graveyard: no Vampire there, and nothing left over for a later return.
+    let mut g = game2();
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Serra Angel");
+    cast(&mut g, "Grafdigger's Cage", &[]);
+    attack(&mut g, drana, 1);
+    answer(&mut g, &[(1, Pick(bears))]);
+    assert!(dead(&g, bears) && !g.has_subtype(bears, "Vampire"));
+    assert_eq!(g.obj(bears).counters, 0);
+}
+
 #[test]
 fn rejoin_the_fight_mills_first_then_each_opponent_chooses_another() {
     let mut g = multi(4);
