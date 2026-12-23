@@ -3021,3 +3021,162 @@ fn a_commander_with_infect_wins_at_21_damage() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "that player" with four players
+
+/// Seat 0 attacks with each (attacker, seat attacked); it has priority with the triggers on the stack.
+fn attack_seats(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &(a, q) in attacks {
+        let how = if g.n_players() == 2 {
+            Action::Attack(a)
+        } else {
+            Action::AttackPlayer(a, q)
+        };
+        act(g, how);
+    }
+    act(g, Action::FinishAttacks);
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn an_attacker_gone_before_its_trigger_resolves_still_names_its_defending_player() {
+    // CR 508.5: if the ability of an attacking creature refers to a defending player and it's "no
+    // longer attacking", that's the player it was attacking.
+    supported("Terisian Mindbreaker"); // "Whenever this creature attacks, defending player mills half ..."
+    supported("Kozilek, Butcher of Truth"); // annihilator 4
+    supported("Eldrazi Conscription"); // annihilator 2 for the enchanted creature
+    for n in [2, 4] {
+        for q in 1..n {
+            for gone in [false, true] {
+                for card in [
+                    "Terisian Mindbreaker",
+                    "Kozilek, Butcher of Truth",
+                    "Grizzly Bears",
+                ] {
+                    let mut g = multi(n);
+                    let a = put(&mut g, 0, card);
+                    if card == "Grizzly Bears" {
+                        let aura = put(&mut g, 0, "Eldrazi Conscription");
+                        g.objects[aura.0 as usize].attached_to = Some((a, g.obj(a).zcc));
+                    }
+                    let sizes = |g: &Game| -> Vec<(usize, usize)> {
+                        (1..n)
+                            .map(|p| (g.players[p].library.len(), g.permanents(p).count()))
+                            .collect()
+                    };
+                    let mut want = sizes(&g);
+                    attack_seats(&mut g, &[(a, q)]);
+                    if gone {
+                        in_response(&mut g, "Murder", a);
+                        assert!(!alive(&g, a));
+                    }
+                    settle(&mut g);
+                    match card {
+                        "Terisian Mindbreaker" => want[q - 1].0 /= 2,
+                        "Grizzly Bears" => want[q - 1].1 -= 2,
+                        _ => want[q - 1].1 -= 4,
+                    }
+                    assert_eq!(sizes(&g), want, "{card} attacked {q} of {n}, gone: {gone}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn afflict_makes_the_player_it_attacked_lose_life_even_once_it_is_gone() {
+    // CR 702.130a: "Whenever this creature becomes blocked, defending player loses N life."
+    supported("Neheb, the Eternal");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for gone in [false, true] {
+            let mut g = multi(n);
+            let neheb = put(&mut g, 0, "Neheb, the Eternal");
+            let wall = put(&mut g, q, "Grizzly Bears");
+            to_blocked(&mut g, &[neheb], &[(wall, neheb)]);
+            if gone {
+                in_response(&mut g, "Murder", neheb);
+            }
+            settle(&mut g);
+            let mut want = vec![40; n];
+            want[q] -= 3;
+            assert_eq!(life(&g), want, "gone: {gone}");
+        }
+    }
+}
+
+#[test]
+fn that_player_is_the_one_the_trigger_is_about() {
+    // Each card's "that player" / "them" / "that creature's controller", here seat 2 of four.
+    let n = 4;
+    let q = attacked(n);
+    for (card, does, on_mine) in [
+        ("Blood Seeker", "Grizzly Bears", false), // a creature an opponent controls enters: 1
+        ("Suture Priest", "Grizzly Bears", false), // "you may have that player lose 1 life"
+        ("Nightshade Harvester", "Forest", false), // a land an opponent controls enters: 1
+        ("Razorkin Needlehead", "Opt", false),    // an opponent draws a card: 1
+        ("Gimli, Counter of Kills", "Murder", false), // a creature an opponent controls dies: 1
+        ("Thunderbreak Regent", "Lightning Bolt", true), // an opponent's spell targets a Dragon: 3
+        ("Shadow in the Warp", "Sol Ring", false), // an opponent's first noncreature spell: 2
+    ] {
+        supported(card);
+        supported(does);
+        let mut g = game_n(n);
+        let bears = put(&mut g, q, "Grizzly Bears");
+        turn_of(&mut g, 5, q);
+        let watcher = put(&mut g, 0, card);
+        let c = hand(&mut g, q, does);
+        let how = if does == "Forest" {
+            Action::PlayLand(c)
+        } else {
+            Action::Cast(c)
+        };
+        let at = if on_mine { watcher } else { bears };
+        act(&mut g, how);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            let want = [Action::Target(obj(at)), Action::Yes];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        let mut want = vec![40; n];
+        want[q] -= match card {
+            "Thunderbreak Regent" => 3,
+            "Shadow in the Warp" => 2,
+            _ => 1,
+        };
+        assert_eq!(life(&g), want, "{card}");
+    }
+}
+
+#[test]
+fn that_player_is_the_one_dealt_combat_damage() {
+    // Two attackers at different seats: each trigger is about the player its creature hit.
+    supported("Merfolk Windrobber"); // "that player mills a card"
+    supported("Liliana's Reaver"); // "that player discards a card"
+    supported("Quietus Spike"); // "that player loses half their life, rounded up"
+    let mut g = multi(4);
+    let robber = put(&mut g, 0, "Merfolk Windrobber");
+    let reaver = put(&mut g, 0, "Liliana's Reaver");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let spike = put(&mut g, 0, "Quietus Spike");
+    g.objects[spike.0 as usize].attached_to = Some((bears, g.obj(bears).zcc));
+    for p in 1..4 {
+        hand(&mut g, p, "Forest");
+    }
+    let counts = |g: &Game| -> Vec<(usize, usize)> {
+        (1..4)
+            .map(|p| (g.players[p].library.len(), g.players[p].hand.len()))
+            .collect()
+    };
+    let mut want = counts(&g);
+    attack_seats(&mut g, &[(robber, 3), (reaver, 2), (bears, 1)]);
+    let powers = [robber, reaver].map(|x| g.power(x));
+    finish_combat(&mut g);
+    want[2].0 -= 1;
+    want[1].1 -= 1;
+    assert_eq!(counts(&g), want);
+    assert_eq!(life(&g), [40, 19, 40 - powers[1], 40 - powers[0]]);
+}
