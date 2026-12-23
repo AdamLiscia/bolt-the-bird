@@ -775,6 +775,7 @@ impl Game {
         let zcc = self.obj(card).zcc;
         self.face_down_exiled.push((card, zcc));
         self.w3ce.looks.push((card, zcc, p));
+        self.w4bugs_exiled_face_down(card, Some(p), None);
     }
 
     /// A card this lane exiled face down that `viewer` may not look at.

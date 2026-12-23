@@ -834,7 +834,9 @@ impl Game {
         let g = &self.g;
         let zone = |z: &bolt_core::Zone| format!("{z:?}");
         let mut out = Vec::new();
-        for e in self.log.iter().skip(since) {
+        // Moves into and out of exile face down stay unnamed after the card has left (CR 406.3).
+        let secret = g.secret_moves(&self.log);
+        for (i, e) in self.log.iter().enumerate().skip(since) {
             let d = PyDict::new(py);
             let obj = |d: &Bound<'py, PyDict>, key: &str, oid: bolt_core::ObjId| -> PyResult<()> {
                 d.set_item(key, id(oid))?;
@@ -846,11 +848,11 @@ impl Game {
                 };
                 // A card now face down on the battlefield isn't named in the log (CR 708.5), nor
                 // one face down in exile (CR 406.3).
-                let hidden = o.face_down
-                    && matches!(
-                        o.zone,
-                        bolt_core::Zone::Battlefield | bolt_core::Zone::Stack | bolt_core::Zone::Exile
-                    );
+                let hidden = match o.zone {
+                    bolt_core::Zone::Battlefield | bolt_core::Zone::Stack => o.face_down,
+                    bolt_core::Zone::Exile => g.exiled_face_down(oid),
+                    _ => false,
+                };
                 d.set_item(card_key, if hidden { -2 } else { o.def as i64 })?;
                 if key == "id" {
                     d.set_item("owner", o.owner as i64)?;
@@ -871,6 +873,9 @@ impl Game {
                 Moved { card, from, to } => {
                     d.set_item("kind", "Moved")?;
                     obj(&d, "id", *card)?;
+                    if secret.contains(&i) {
+                        d.set_item("card", -2)?;
+                    }
                     d.set_item("from", zone(from))?;
                     d.set_item("to", zone(to))?;
                 }
@@ -954,17 +959,22 @@ impl Game {
         Ok(out)
     }
 
-    fn observation<'py>(&self, py: Python<'py>, player: usize) -> PyResult<Bound<'py, PyDict>> {
-        self.seat(player)?;
+    /// `player` None: a spectator, who sees only what every seat sees, and no legal actions.
+    #[pyo3(signature = (player))]
+    fn observation<'py>(&self, py: Python<'py>, player: Option<usize>) -> PyResult<Bound<'py, PyDict>> {
+        let player = match player {
+            Some(p) => self.seat(p)?,
+            None => usize::MAX, // no seat
+        };
         let g = &self.g;
         // A face-down permanent's card is hidden from the other player (CR 708.5): -2.
         let seen = |c: ObjId| -> i64 {
             let o = g.obj(c);
-            // A card face down in exile is hidden from both players (CR 406.3; Necropotence).
-            if o.face_down
-                && ((matches!(o.zone, bolt_core::Zone::Battlefield | bolt_core::Zone::Stack)
-                    && o.controller != player)
-                    || o.zone == bolt_core::Zone::Exile)
+            // A card face down in exile is hidden from everyone who may not look at it (CR 406.3).
+            if (o.face_down
+                && matches!(o.zone, bolt_core::Zone::Battlefield | bolt_core::Zone::Stack)
+                && o.controller != player)
+                || g.exile_hidden_from(player, c)
             {
                 -2
             } else {
@@ -1408,11 +1418,16 @@ impl Game {
             .map(|i| (id(i.source), seen(i.source), i.controller))
             .collect();
         d.set_item("stack", stack)?;
-        d.set_item("legal_actions", self.legal_actions())?;
+        // Only for the seat the choice belongs to and whoever makes it for them; empty for the rest.
+        let legal: &[Action] = if g.sees_legal_actions(player) {
+            &self.legal
+        } else {
+            &[]
+        };
+        d.set_item("legal_actions", legal.iter().map(encode).collect::<Vec<_>>())?;
         // The card behind each object a move names (-1 where the slot isn't an object), so a move
         // that names a card the player can't otherwise see (a library search) still says which.
-        let legal_cards: Vec<(i64, i64, i64)> = self
-            .legal
+        let legal_cards: Vec<(i64, i64, i64)> = legal
             .iter()
             .map(|a| {
                 let o = objects(a).map(|c| c.map_or(-1, seen));
