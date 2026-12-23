@@ -63,5 +63,5 @@ Yawgmoth, Thran Physician	counters3: proliferating a player also adds experience
 Gisa, Glorious Resurrector	counters3: her creatures gain decayed without a decayed counter, so they no longer count as creatures with a counter
 Meathook Massacre II	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
 Scavenger's Talent	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
-Lae'zel, Vlaakith's Champion	counters3: "that many plus one" now sees every kind of counter its controller puts on a creature or planeswalker they control (keyword, finality, stun, -1/-1, own kinds, lore and so on), costs included; before only +1/+1, loyalty, proliferate and some energy
+Lae'zel, Vlaakith's Champion	counters3: "that many plus one" now sees every kind of counter its controller puts on a creature or planeswalker they control (keyword, finality, stun, -1/-1, own kinds, lore and so on), costs and wither or infect damage included; before only +1/+1, loyalty, proliferate and some energy
 # Known limit, order of replacements (CR 616.1e, the affected player chooses): always plus one, then Doubling Season, then Vorinclex.

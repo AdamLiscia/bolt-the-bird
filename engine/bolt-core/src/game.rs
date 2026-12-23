@@ -9957,8 +9957,9 @@ impl Game {
                     0
                 };
                 let l = (l - fewer + more).max(0);
+                // Lae'zel (lane S16), Winding Constrictor
                 let l = if l > 0 {
-                    l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
+                    l + self.w4c_counters3_one_more(self.obj(id).controller, id)
                 } else {
                     l
                 };
@@ -27768,13 +27769,11 @@ impl Game {
                         }
                     }
                 }
-                let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
                         let src = self.resolving.as_ref().map(|r| r.item.source);
-                        // Lae'zel (lane S16): one more of each kind on yourself.
-                        let more = if q == p { self.s16_laezels(p) } else { 0 };
-                        let put = self.w4c_counters3_more_of_each(q, m.max(0) + more, src);
+                        let n = self.w4c_doublers_player_puts(p, q, 1); // of each kind
+                        let put = self.w4c_counters3_more_of_each(q, n, src);
                         self.counters_placed(p, put); // "on a permanent or player"
                     }
                 }
@@ -30747,8 +30746,7 @@ impl Game {
             }
             Effect::Energy(n) => {
                 let p = item.controller;
-                let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
-                self.w4c_doublers_get_energy(p, n);
+                self.w4c_doublers_get_energy(p, n as i32);
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -31014,7 +31012,7 @@ impl Game {
             }
             Effect::PoisonAmountToOpponent => {
                 let q = self.damaged_player(item); // Etali: "that player"
-                let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
+                let n = self.w4c_doublers_player_puts(item.controller, q, item.amount.max(0));
                 self.gain_poison(q, n, Some(item.source));
                 self.counters_placed(item.controller, n);
             }
@@ -33136,8 +33134,8 @@ impl Game {
                 }
             }
             Effect::PoisonCounters { who, n } => {
-                let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
+                    let n = self.w4c_doublers_player_puts(item.controller, q, n);
                     self.gain_poison(q, n, Some(item.source));
                     self.counters_placed(item.controller, n);
                 }
@@ -37598,7 +37596,8 @@ impl Game {
             }
             Effect::TargetPlayerPoisonUpTo { slot, n } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let more = self.vorinclex_scale(item.controller, n - self.players[q].poison);
+                    let short = n - self.players[q].poison;
+                    let more = self.w4c_doublers_player_puts(item.controller, q, short);
                     self.gain_poison(q, more, Some(item.source));
                     self.counters_placed(item.controller, more);
                 }
@@ -42563,7 +42562,7 @@ impl Game {
             let toxic = self.toxic_of(source); // printed and granted (lane T)
             if toxic > 0 && amount > 0 && self.in_combat_damage {
                 let by = self.obj(source).controller;
-                let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
+                let toxic = self.w4c_doublers_player_puts(by, p, toxic);
                 self.gain_poison(p, toxic, Some(source));
                 self.counters_placed(by, toxic);
                 if self.grpd.on {
@@ -42576,12 +42575,12 @@ impl Game {
         match target {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;
-                let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+                let amount = self.w4c_doublers_player_puts(by, p, amount);
                 self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
-                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
+                let amount = self.w4c_doublers_cost_puts(self.obj(source).controller, id, amount);
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;

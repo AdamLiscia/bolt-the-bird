@@ -1612,3 +1612,127 @@ fn denry_klin_without_counters_and_tokens_share_nothing() {
         assert_eq!((fish.len(), put_on), (2, 1), "only the Pets' own counter");
     }
 }
+
+// ---- Winding Constrictor ----
+
+#[test]
+fn winding_constrictor_adds_one_of_each_kind_to_your_artifacts_and_creatures() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        cast(&mut g, "Winding Constrictor", first);
+        // An artifact that's no creature; a land gets no more than it would.
+        let relic = put(&mut g, 0, "Coalition Relic");
+        activate(&mut g, relic, 0, first);
+        assert_eq!(kinds(&g, relic), 2, "{n} seats");
+        let depths = hand(&mut g, 0, "Dark Depths");
+        act(&mut g, Action::PlayLand(depths));
+        settle(&mut g);
+        assert_eq!(kinds(&g, depths), 10, "{n} seats");
+        // One of each kind, +1/+1 counters too; a second one adds one more.
+        let pirate = put(&mut g, 0, "Skyship Plunderer");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Winding Constrictor");
+        plus(&mut g, bear, 1);
+        g.objects[bear.0 as usize].quest = 1;
+        combat(&mut g, &[(pirate, q)], pick(vec![obj(bear)]));
+        assert_eq!((g.obj(bear).counters, g.obj(bear).quest), (4, 4), "{n} seats");
+    }
+}
+
+/// "Would be put", whoever puts them: the permanent's controller counts, not the player who puts them.
+#[test]
+fn winding_constrictor_sees_an_opponents_counters() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, q, "Winding Constrictor");
+        let pirate = put(&mut g, 0, "Skyship Plunderer");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        for x in [theirs, mine] {
+            g.objects[x.0 as usize].quest = 1;
+        }
+        combat(&mut g, &[(pirate, q)], pick(vec![obj(theirs)]));
+        assert_eq!(g.obj(theirs).quest, 3, "{n} seats");
+        let mut g = multi(n);
+        put(&mut g, q, "Winding Constrictor");
+        let pirate = put(&mut g, 0, "Skyship Plunderer");
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        g.objects[mine.0 as usize].quest = 1;
+        combat(&mut g, &[(pirate, q)], pick(vec![obj(mine)]));
+        assert_eq!(g.obj(mine).quest, 2, "{n} seats: not seat {q}'s");
+    }
+}
+
+/// The order is the engine's fixed one: plus one, then Doubling Season (permanents only), then
+/// Vorinclex.
+#[test]
+fn winding_constrictor_adds_one_of_each_kind_you_get() {
+    for (n, q) in TABLES {
+        // Energy from your own spell, poison from somebody else's and from infect damage.
+        let mut g = multi(n);
+        put(&mut g, 0, "Winding Constrictor");
+        cast(&mut g, "Glimmer of Genius", first);
+        assert_eq!(g.players[0].energy, 3, "{n} seats");
+        let mut g = multi(n);
+        put(&mut g, q, "Winding Constrictor");
+        cast(&mut g, "Prologue to Phyresis", first);
+        for p in 1..n {
+            assert_eq!(g.players[p].poison, if p == q { 2 } else { 1 }, "{n} seats");
+        }
+        let agent = put(&mut g, 0, "Blighted Agent");
+        combat(&mut g, &[(agent, q)], first);
+        assert_eq!(g.players[q].poison, 4, "{n} seats");
+
+        for (whose, card, each) in [
+            (0, "Grizzly Bears", 2),
+            (0, "Doubling Season", 2),
+            (0, LAEZEL, 2), // "on yourself": not on seat q
+            (0, RAIDER, 4),
+            (q, RAIDER, 1),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, q, "Winding Constrictor");
+            put(&mut g, whose, card);
+            g.players[q].poison = 1;
+            g.players[q].energy = 1;
+            g.grpd.experience[q] = 1;
+            g.t8.rad[q].0 = 1;
+            proliferate(&mut g, q, &[Action::Mode(q as u8)]);
+            assert_eq!(
+                on_player(&g, q),
+                [1 + each; 4],
+                "{n} seats, {card} of seat {whose}"
+            );
+        }
+    }
+}
+
+/// A creature dealt damage by a source with infect gets one more -1/-1 counter. The damage isn't an
+/// effect, so Doubling Season stays out.
+#[test]
+fn winding_constrictor_sees_the_counters_of_infect_damage() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Winding Constrictor");
+        put(&mut g, 0, "Doubling Season");
+        let dino = put(&mut g, 0, "Colossal Dreadmaw");
+        let agent = put(&mut g, q, "Blighted Agent");
+        attack(&mut g, &[(dino, q)], first);
+        let mut guard = 0;
+        while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        act(
+            &mut g,
+            Action::Block {
+                blocker: agent,
+                attacker: dino,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        drive(&mut g, Step::Main2, first);
+        assert_eq!(g.obj(dino).counters, -2, "{n} seats");
+    }
+}

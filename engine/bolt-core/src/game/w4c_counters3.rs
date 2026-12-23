@@ -51,6 +51,9 @@ pub struct W4cCounters3Ext {
     pub triggers_know_x: bool,
     /// "... an Equipment that was attached to" this: which ones were, as it left the battlefield.
     pub remembers_equipment: bool,
+    /// Winding Constrictor: counters put on an artifact or creature you control, and counters you get,
+    /// are that many plus one of each kind.
+    pub your_counters_plus_one: bool,
     /// "You gain life rather than lose life from radiation."
     pub radiation_heals: bool,
     /// "If damage would be dealt to this while it has a +1/+1 counter on it, prevent that damage,
@@ -226,6 +229,31 @@ impl Game {
         n
     }
 
+    // ---- one more of each kind ----
+
+    /// How many Winding Constrictors `q` controls.
+    pub(super) fn w4c_counters3_constrictors(&self, q: PlayerId) -> i32 {
+        if !self.w4cc3.on {
+            return 0;
+        }
+        self.permanents(q)
+            .filter(|&x| self.def_of(x).lp_pb.w4c_counters3.your_counters_plus_one && !self.lost_abilities(x))
+            .count() as i32
+    }
+
+    /// How many more of each kind go on the permanent `x` when `putter` would put some there: one for
+    /// each Lae'zel of `putter`'s, if it's their creature or planeswalker, and one for each Winding
+    /// Constrictor of its controller's, if it's an artifact or creature, whoever puts them.
+    pub(super) fn w4c_counters3_one_more(&self, putter: PlayerId, x: ObjId) -> i32 {
+        let t = self.types_of(x);
+        let coils = if t.artifact || t.creature {
+            self.w4c_counters3_constrictors(self.obj(x).controller)
+        } else {
+            0
+        };
+        coils + self.s16_laezel_plus(putter, x)
+    }
+
     // ---- entering ----
 
     /// `id` enters under `p`: its own counters of this lane go on, and how many +1/+1 counters it
@@ -399,9 +427,9 @@ impl Game {
             self.w4cc3.combat_prevented.push(key);
         }
         let by = self.obj(id).controller;
-        let n = self.vorinclex_scale(by, removed);
-        if n > 0 {
-            for q in self.apnap().collect::<Vec<_>>() {
+        for q in self.apnap().collect::<Vec<_>>() {
+            let n = self.w4c_doublers_player_puts(by, q, removed);
+            if n > 0 {
                 let r = &mut self.t8.rad[q];
                 r.0 += n;
                 if let Some(t) = trigger {
@@ -653,7 +681,7 @@ impl Game {
 
     /// `by` gives the player `q` another counter of each kind they have.
     fn w4c_counters3_another_for_player(&mut self, by: PlayerId, q: PlayerId, src: ObjId) {
-        let n = self.vorinclex_scale(by, 1);
+        let n = self.w4c_doublers_player_puts(by, q, 1);
         let put = self.w4c_counters3_more_of_each(q, n, Some(src));
         self.w4c_doublers_report(by, put);
     }

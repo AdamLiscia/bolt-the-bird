@@ -466,7 +466,7 @@ impl Game {
             }
             GrowPdEffect::PoisonAboutPlayer => {
                 if let Some(q) = item.about {
-                    let n = self.vorinclex_scale(p, 1);
+                    let n = self.w4c_doublers_player_puts(p, q, 1);
                     self.gain_poison(q, n, Some(src));
                     self.counters_placed(p, n);
                 }
@@ -1614,7 +1614,7 @@ impl Game {
                 }
             }
             GrowPdEffect::ExperienceCounter => {
-                let n = self.vorinclex_scale(p, 1);
+                let n = self.w4c_doublers_player_puts(p, p, 1);
                 self.grpd.experience[p] = self.grpd.experience[p].saturating_add(n.max(0) as u32);
                 self.counters_placed(p, n);
             }

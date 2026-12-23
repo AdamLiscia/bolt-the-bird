@@ -5,7 +5,8 @@
 //! +1/+1 counters have `Game::plus_counter_replacements` (game/lp_hs.rs), with the same order.
 //!
 //! Known limit: when several of these replacements apply, the affected permanent's controller should
-//! choose the order (CR 616.1e). The engine's is fixed: "that many plus one" (Lae'zel), then Doubling
+//! choose the order (CR 616.1e). The engine's is fixed: "that many plus one" (Lae'zel, Winding
+//! Constrictor), then Doubling
 //! Season, then Vorinclex. Tests: bolt-cards tests/w4_c_doublers.rs, tests/w4_c_counters3.rs.
 
 use super::*;
@@ -17,7 +18,7 @@ impl Game {
         if n <= 0 {
             return n;
         }
-        self.w4c_doublers_doubled(by, x, n + self.s16_laezel_plus(by, x))
+        self.w4c_doublers_doubled(by, x, n + self.w4c_counters3_one_more(by, x))
     }
 
     /// `w4c_doublers_effect_puts` without "that many plus one", for counters another replacement adds
@@ -27,13 +28,24 @@ impl Game {
         self.vorinclex_scale(by, n)
     }
 
-    /// The same for counters put to pay a cost: Doubling Season says "if an effect would put", so it
+    /// The same for counters put to pay a cost or by damage: Doubling Season says "if an effect would put", so it
     /// doesn't apply; Lae'zel's and Vorinclex's "if you would put" do.
     pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
         if n <= 0 {
             return n;
         }
-        self.vorinclex_scale(by, n + self.s16_laezel_plus(by, x))
+        self.vorinclex_scale(by, n + self.w4c_counters3_one_more(by, x))
+    }
+
+    /// How many counters of one kind the player `q` gets when `by` would give them `n` (CR 122.1).
+    /// Doubling Season is about permanents only; Lae'zel ("on yourself"), Winding Constrictor ("if you
+    /// would get") and Vorinclex ("on a permanent or player") count.
+    pub(super) fn w4c_doublers_player_puts(&self, by: PlayerId, q: PlayerId, n: i32) -> i32 {
+        if n <= 0 {
+            return n;
+        }
+        let yours = if by == q { self.s16_laezels(by) } else { 0 };
+        self.vorinclex_scale(by, n + yours + self.w4c_counters3_constrictors(q))
     }
 
     /// "Enters with an additional counter": how many more than the `had` it enters with anyway. All of
@@ -111,9 +123,9 @@ impl Game {
         self.counters_placed(by, n);
     }
 
-    /// Energy `p` gets: counters on a player, so Vorinclex sees them and Doubling Season doesn't.
+    /// `p` gets `n` energy (`w4c_doublers_player_puts`).
     pub(super) fn w4c_doublers_get_energy(&mut self, p: PlayerId, n: i32) {
-        let n = self.vorinclex_scale(p, n);
+        let n = self.w4c_doublers_player_puts(p, p, n);
         self.players[p].energy += n.max(0) as u32;
         self.counters_placed(p, n);
     }

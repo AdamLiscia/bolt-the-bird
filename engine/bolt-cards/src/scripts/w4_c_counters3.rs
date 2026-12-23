@@ -272,6 +272,16 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![c3(Do::PutSameOnEntered)]);
             },
         ),
+        "Winding Constrictor" => s(
+            &[
+                "If one or more counters would be put on an artifact or creature you control, that many plus one of each of those kinds of counters are put on that permanent instead.",
+                "If you would get one or more counters, you get that many plus one of each of those kinds of counters instead.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w4c_counters3.your_counters_plus_one = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -294,4 +304,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Zack Fair",
     "Tayam, Luminous Enigma",
     "Denry Klin, Editor in Chief",
+    "Winding Constrictor",
 ];
