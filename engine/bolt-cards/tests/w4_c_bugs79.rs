@@ -12,6 +12,9 @@ use common::act;
 
 const VIVIEN: &str = "Vivien Reid";
 const ELSPETH: &str = "Elspeth, Sun's Champion";
+const AJANI: &str = "Ajani Resolute";
+const LAEZEL: &str = "Lae'zel, Vlaakith's Champion";
+const VORINCLEX: &str = "Vorinclex, Monstrous Raider";
 
 const SEATS: [usize; 2] = [2, 4];
 
@@ -189,5 +192,116 @@ fn vivien_and_elspeth_emblems_add_up_for_their_owner() {
         emblem(&mut g, n - 1, ELSPETH, 7);
         assert_eq!(size(&g, theirs), (4, 4), "{n} seats");
         assert_eq!(size(&g, mine), (6, 6), "{n} seats");
+    }
+}
+
+// ---- A loyalty counter from the planeswalker's own ability (CR 614.1a, 616.1) ----
+//
+// Ajani Resolute: "Whenever you gain life, put a loyalty counter on Ajani. / 0: You gain 1 life."
+// Lae'zel: "If you would put one or more counters on a creature or planeswalker you control or on
+// yourself, put that many plus one of each of those kinds of counters on that permanent or player
+// instead."
+// Vorinclex: "If you would put one or more counters on a permanent or player, put twice that many of
+// each of those kinds of counters on that permanent or player instead. / If an opponent would put one
+// or more counters on a permanent or player, they put half that many of each of those kinds of
+// counters on that permanent or player instead, rounded down."
+
+/// The loyalty counters seat 0's Ajani gets from gaining life once, with `mine` on seat 0's side and
+/// each of `theirs` on that seat's.
+fn counters_on_ajani(n: usize, mine: &[&str], theirs: &[(PlayerId, &str)]) -> i32 {
+    let mut g = table(n);
+    let ajani = walker(&mut g, 0, AJANI, 5);
+    for name in mine {
+        put(&mut g, 0, name);
+    }
+    for &(p, name) in theirs {
+        put(&mut g, p, name);
+    }
+    loyalty(&mut g, ajani, 0);
+    assert_eq!(g.players[0].life, 41, "{n} seats");
+    g.obj(ajani).loyalty - 5
+}
+
+#[test]
+fn your_lae_zel_adds_one_loyalty_counter() {
+    for n in SEATS {
+        assert_eq!(counters_on_ajani(n, &[], &[]), 1, "{n} seats: neither");
+        assert_eq!(counters_on_ajani(n, &[LAEZEL], &[]), 2, "{n} seats");
+        assert_eq!(
+            counters_on_ajani(n, &[], &[(n - 1, LAEZEL)]),
+            1,
+            "{n} seats: another player's Lae'zel"
+        );
+    }
+}
+
+#[test]
+fn your_vorinclex_doubles_the_loyalty_counter() {
+    for n in SEATS {
+        assert_eq!(counters_on_ajani(n, &[VORINCLEX], &[]), 2, "{n} seats");
+    }
+}
+
+/// Half of one, rounded down, is none.
+#[test]
+fn an_opponents_vorinclex_halves_the_loyalty_counter() {
+    for n in SEATS {
+        let v = (n - 1, VORINCLEX);
+        assert_eq!(counters_on_ajani(n, &[], &[v]), 0, "{n} seats");
+        assert_eq!(counters_on_ajani(n, &[LAEZEL], &[v]), 1, "{n} seats: half of two");
+        assert_eq!(
+            counters_on_ajani(n, &["Doubling Season", LAEZEL], &[v]),
+            2,
+            "{n} seats: half of four"
+        );
+    }
+    // Two opponents' Vorinclexes each halve.
+    let both = [(1, VORINCLEX), (3, VORINCLEX)];
+    assert_eq!(counters_on_ajani(4, &["Doubling Season", LAEZEL], &both), 1);
+}
+
+/// The order the engine uses for every other counter: plus one first, then the doublers.
+#[test]
+fn the_loyalty_counters_replacements_combine() {
+    for n in SEATS {
+        assert_eq!(counters_on_ajani(n, &["Doubling Season"], &[]), 2, "{n} seats");
+        assert_eq!(
+            counters_on_ajani(n, &["Doubling Season", LAEZEL], &[]),
+            4,
+            "{n} seats"
+        );
+        assert_eq!(
+            counters_on_ajani(n, &["Doubling Season", LAEZEL, VORINCLEX], &[]),
+            8,
+            "{n} seats"
+        );
+    }
+}
+
+/// All Will Be One: "Whenever you put one or more counters on a permanent or player": none were put.
+#[test]
+fn no_counter_put_is_no_counter_seen() {
+    for n in SEATS {
+        let mut g = table(n);
+        let ajani = walker(&mut g, 0, AJANI, 5);
+        put(&mut g, 0, "All Will Be One");
+        let v = put(&mut g, n - 1, VORINCLEX);
+        loyalty(&mut g, ajani, 0);
+        assert_eq!(g.obj(ajani).loyalty, 5, "{n} seats");
+        assert_eq!(g.obj(v).damage, 0, "{n} seats");
+        assert!((1..n).all(|q| g.players[q].life == 40), "{n} seats");
+    }
+}
+
+/// A card that was there before: "Whenever you draw a card, put a loyalty counter on Teferi. / 0: Draw
+/// a card."
+#[test]
+fn teferi_gets_lae_zels_counter_too() {
+    for n in SEATS {
+        let mut g = table(n);
+        let teferi = walker(&mut g, 0, "Teferi, Temporal Pilgrim", 4);
+        put(&mut g, 0, LAEZEL);
+        loyalty(&mut g, teferi, 0);
+        assert_eq!(g.obj(teferi).loyalty, 6, "{n} seats");
     }
 }
