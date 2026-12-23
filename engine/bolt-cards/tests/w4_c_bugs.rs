@@ -2412,3 +2412,24 @@ fn waste_not_sees_a_land_creature_card_as_both() {
         assert_eq!(waste_not(n, "Dryad Arbor"), (2, 1, 0), "a land creature card");
     }
 }
+
+// ---------------------------------------------------------------- tapping for a cost (CR 115.1)
+
+#[test]
+fn a_creature_with_shroud_can_be_tapped_for_a_cost() {
+    supported("Earthcraft");
+    supported("Argothian Enchantress");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let craft = put(&mut g, 0, "Earthcraft");
+        let e = put(&mut g, 0, "Argothian Enchantress");
+        assert!(g.keywords(e).has(Keywords::SHROUD));
+        let forest = named(&g, 0, "Forest")[0];
+        g.objects[forest.0 as usize].tapped = true;
+        assert!(can(&g, Action::ActivateWith(craft, 0, e)));
+        act(&mut g, Action::ActivateWith(craft, 0, e));
+        act(&mut g, Action::Target(Target::Object(forest)));
+        settle(&mut g);
+        assert!(g.obj(e).tapped && !g.obj(forest).tapped);
+    }
+}
