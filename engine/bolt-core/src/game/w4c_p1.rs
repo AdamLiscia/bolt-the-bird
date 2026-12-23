@@ -1079,7 +1079,9 @@ impl Game {
     /// `Condition::W4cP1CreatureDiedUnderOpponent`.
     pub(super) fn w4cp1_died_under_opponent(&self, p: PlayerId) -> bool {
         let commander = |q| self.w4p1.commanders_died.contains(&(q, self.turn));
-        self.opponents(p)
+        // Those who have left the game too (CR 800.4i).
+        (0..self.n_players())
+            .filter(|&q| q != p)
             .any(|q| self.creature_died_under[q] || commander(q))
     }
 
