@@ -1404,3 +1404,191 @@ fn memnarch_in_combat() {
     after_combat(&mut g);
     assert_eq!(g.players[1].life, life);
 }
+
+// ---------------------------------------------------------------- the second list
+
+#[test]
+fn dungeon_geists() {
+    let (mut g, v) = table(4, &[(2, BEAR), (2, BIG)]);
+    let c = cast_new(&mut g, 0, "Dungeon Geists", pick(vec![obj(v[0])]));
+    assert!(g.obj(v[0]).tapped);
+    tap(&mut g, v[1]);
+    turn_of(&mut g, 5, 2);
+    assert!(g.obj(v[0]).tapped && !g.obj(v[1]).tapped);
+    // Somebody else controls the Geists for a moment: over for good (CR 611.2b).
+    cast_new(&mut g, 2, "Loki's Scepter", pick(vec![obj(c)]));
+    turn_of(&mut g, 7, 0);
+    assert_eq!(who(&g, c), 0);
+    assert!(g.obj(v[0]).tapped);
+    turn_of(&mut g, 9, 2);
+    assert!(!g.obj(v[0]).tapped);
+}
+
+#[test]
+fn merchant_raiders() {
+    let (mut g, v) = table(2, &[(1, BEAR), (1, BIG)]);
+    let c = cast_new(&mut g, 0, "Merchant Raiders", pick(vec![obj(v[0])]));
+    let other = cast_new(&mut g, 0, "Coercive Recruiter", |g| {
+        // Both triggers target the Dreadmaw: tapped and held, and borrowed for the turn.
+        let l = g.legal_actions();
+        let at = Action::Target(obj(v[1]));
+        if l.contains(&at) {
+            at
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.obj(v[0]).tapped);
+    turn_of(&mut g, 4, 1);
+    assert!(g.obj(v[0]).tapped);
+    let s = hand(&mut g, 1, "Swords to Plowshares");
+    cast_with(&mut g, s, pick(vec![obj(c)]));
+    turn_of(&mut g, 6, 1);
+    assert!(!g.obj(v[0]).tapped && !g.obj(v[1]).tapped);
+    assert_eq!(who(&g, other), 0);
+}
+
+#[test]
+fn rubinia_soulsinger() {
+    let (mut g, v) = table(4, &[(0, "Rubinia Soulsinger"), (2, BIG)]);
+    let r = v[0];
+    act(&mut g, Action::Activate(r, 0));
+    run(&mut g, pick(vec![obj(v[1])]));
+    assert!(g.obj(r).tapped && who(&g, v[1]) == 0);
+    // Her controller's untap step: she stays tapped, everything else untaps.
+    let land = named(&g, 0, "Forest")[0];
+    tap(&mut g, land);
+    offer(&mut g, 7, 0);
+    assert_eq!(g.step, Step::Untap);
+    act(&mut g, Action::No);
+    turn_of(&mut g, 7, 0);
+    assert!(g.obj(r).tapped && !g.obj(land).tapped);
+    assert_eq!(who(&g, v[1]), 0);
+    // The next one: she untaps, and the effect ends.
+    offer(&mut g, 11, 0);
+    act(&mut g, Action::Yes);
+    turn_of(&mut g, 11, 0);
+    assert!(!g.obj(r).tapped);
+    assert_eq!(who(&g, v[1]), 2);
+    // Untapped, there's nothing to ask.
+    on_until(&mut g, |g| {
+        assert!(!(g.step == Step::Untap && g.pending == Pending::Decide(0)));
+        g.turn == 15 && g.step == Step::Main1
+    });
+}
+
+#[test]
+fn brooding_saurian() {
+    let (mut g, v) = table(
+        4,
+        &[(0, "Brooding Saurian"), (2, BEAR), (0, "Sol Ring"), (3, BIG)],
+    );
+    cast_new(&mut g, 0, "Agent of Treachery", pick(vec![obj(v[1])]));
+    g.objects[v[2].0 as usize].controller = 2;
+    assert_eq!(who(&g, v[1]), 0);
+    turn_of(&mut g, 4, 1);
+    assert_eq!((who(&g, v[1]), who(&g, v[2])), (2, 0));
+    // Each end step, and a token stays.
+    g.objects[v[3].0 as usize].controller = 1;
+    let token = g.add_card(3, cid(BEAR), Zone::Battlefield);
+    g.objects[token.0 as usize].copy_token = true;
+    g.objects[token.0 as usize].controller = 1;
+    turn_of(&mut g, 5, 2);
+    assert_eq!((who(&g, v[3]), who(&g, token)), (3, 1));
+}
+
+#[test]
+fn crown_of_doom() {
+    let (mut g, v) = table(4, &[(0, "Crown of Doom"), (0, BEAR), (0, BEAR)]);
+    let crown = v[0];
+    act(&mut g, Action::Activate(crown, 0));
+    let players: Vec<Action> = (1..4).map(|q| Action::Target(Target::Player(q))).collect();
+    assert_eq!(g.legal_actions(), players); // not its owner
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(who(&g, crown), 2);
+    // Attacking its controller: +2/+0. Another player: nothing.
+    attacks_on(&mut g, 3, 0);
+    act(&mut g, Action::AttackPlayer(v[1], 2));
+    act(&mut g, Action::AttackPlayer(v[2], 3));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!((g.power(v[1]), g.power(v[2])), (4, 2));
+    // Only during its controller's turn, and never back to its owner.
+    turn_of(&mut g, 5, 2);
+    act(&mut g, Action::Activate(crown, 0));
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Target(Target::Player(0))));
+    assert!(l.contains(&Action::Target(Target::Player(2))));
+}
+
+#[test]
+fn stilt_man_towering_terror() {
+    let board = [
+        (0, "Stilt-Man, Towering Terror"),
+        (2, "Sol Ring"),
+        (3, "Sol Ring"),
+        (2, BEAR),
+        (2, "Viscera Seer"),
+    ];
+    let (mut g, v) = table(4, &board);
+    attacks_on(&mut g, 3, 0);
+    act(&mut g, Action::AttackPlayer(v[0], 2));
+    act(&mut g, Action::FinishAttacks);
+    on_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
+    assert_eq!(object_targets(&g), [v[1]]); // that player's, no creature, no land
+    settle(&mut g);
+    assert_eq!(who(&g, v[1]), 0);
+    let kept = |g: &Game| g.w4cl.kept_until.iter().any(|k| k.0 == v[1]);
+    turn_of(&mut g, 7, 0);
+    assert!(who(&g, v[1]) == 0 && kept(&g));
+    turn_of(&mut g, 8, 1);
+    assert!(who(&g, v[1]) == 2 && !kept(&g));
+}
+
+#[test]
+fn tahngarth_joins_an_opponents_attack() {
+    // Seat 1 attacks seats 0 and 2; Tahngarth, tapped, joins against seat 2.
+    let (mut g, v) = table(4, &[(0, "Tahngarth, First Mate"), (1, BEAR), (1, BEAR)]);
+    let t = v[0];
+    attacks_on(&mut g, 4, 1);
+    tap(&mut g, t);
+    act(&mut g, Action::AttackPlayer(v[1], 0));
+    act(&mut g, Action::AttackPlayer(v[2], 2));
+    act(&mut g, Action::FinishAttacks);
+    offer(&mut g, 4, 0);
+    act(&mut g, Action::Yes);
+    assert_eq!(g.pending, Pending::Decide(0)); // Tahngarth's controller chooses
+    assert_eq!(
+        g.legal_actions(),
+        [Action::ChoosePlayer(0), Action::ChoosePlayer(2)]
+    );
+    act(&mut g, Action::ChoosePlayer(2));
+    assert_eq!(who(&g, t), 1);
+    assert!(in_combat(&g, t));
+    let before = life(&g);
+    after_combat(&mut g);
+    let now = life(&g);
+    assert_eq!(now, [before[0] - 2, before[1], before[2] - 7, before[3]]);
+    assert_eq!(who(&g, t), 0); // until end of combat
+}
+
+#[test]
+fn tahngarth_untapped_or_refused() {
+    for tapped in [false, true] {
+        let (mut g, v) = table(2, &[(0, "Tahngarth, First Mate"), (1, BEAR)]);
+        attacks_on(&mut g, 4, 1);
+        g.objects[v[0].0 as usize].tapped = tapped;
+        act(&mut g, Action::Attack(v[1]));
+        act(&mut g, Action::FinishAttacks);
+        if tapped {
+            offer(&mut g, 4, 0);
+            act(&mut g, Action::No);
+        } else {
+            assert!(g.items.is_empty() && g.triggered.is_empty());
+        }
+        let life = g.players[0].life;
+        after_combat(&mut g);
+        assert_eq!((who(&g, v[0]), g.players[0].life), (0, life - 2));
+    }
+}

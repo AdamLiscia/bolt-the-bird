@@ -47,6 +47,8 @@ pub struct W4cControlExt {
     /// The combat damage creatures of this type deal to players is remembered for the turn
     /// ([`W4cControlCheck::ControllerHitBy`]).
     pub counts_hits_by: Option<&'static str>,
+    /// "You may choose not to untap [this] during your untap step." (Rubinia Soulsinger)
+    pub may_stay_tapped: bool,
 }
 
 /// What an effect is about. Only permanents still on the battlefield as the same object (CR 400.7).
@@ -90,6 +92,9 @@ pub enum W4cControlUntil {
     WhileSourceOnBattlefield,
     /// "For as long as you control [the source]."
     WhileYouControlSource,
+    /// "For as long as you control [the source] and [it] remains tapped."
+    WhileYouControlSourceTapped,
+    EndOfCombat,
 }
 
 /// What happens to each of them.
@@ -102,6 +107,12 @@ pub enum W4cControlDo {
     /// These creature types in addition to its other types until end of turn.
     AlsoTypes(&'static [&'static str]),
     CantBeSacrificedThisTurn,
+    /// Until the end of your next turn.
+    CantBeSacrificedUntilEndOfYourNextTurn,
+    /// "It doesn't untap during its controller's untap step for as long as you control [the source]."
+    HeldWhileYouControlSource,
+    /// +power/+toughness until end of turn.
+    Pump(i32, i32),
     /// Until your next turn (CR 701.15a).
     Goad,
     /// For as long as the player who controls it now does (Vislor Turlough).
@@ -143,6 +154,11 @@ pub enum W4cControlEffect {
     Each(W4cControlWhat, W4cControlDo),
     /// "Each player gains control of all creatures they own."
     OwnersRegainCreatures,
+    /// "Each player gains control of all nontoken permanents they own."
+    OwnersRegainNontokens,
+    /// "Choose a player or planeswalker [the active player] is attacking. [The source] is attacking
+    /// that player or planeswalker." (Tahngarth, First Mate)
+    SourceJoinsAttack,
     /// "When you lose control of it, ...": the source's trigger number `trigger`, with it as
     /// [`W4cControlWhat::Extra`].
     WhenLost {
@@ -184,12 +200,15 @@ pub enum W4cControlIf {
     /// You control this many permanents you don't own.
     YouControlNotOwned(u8),
     CastNoncreatureThisTurn,
+    SourceTapped,
 }
 
 /// This lane's target restrictions (`LpPdCheck::W4cControl`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cControlCheck {
     HumanOrArtifact,
+    /// A player other than the source's owner, in `Game::slot_ok` (Crown of Doom).
+    NotSourcesOwner,
     /// Controlled by a player who was dealt combat damage by this many creatures of the type this
     /// turn (Admiral Beckett Brass).
     ControllerHitBy(&'static str, u8),
@@ -204,6 +223,11 @@ pub enum W4cControlAsk {
     SacrificeNontoken,
     /// The Wrath of Khan II: `Pick`, the card exiled from hand; `No`, none (and no card drawn).
     ExileFromHand,
+    /// Rubinia Soulsinger, as your untap step begins: `Yes`, the source untaps; `No`, it stays tapped.
+    UntapSource,
+    /// Tahngarth, First Mate: what the source is attacking: `ChoosePlayer`, that player; `Pick`,
+    /// that planeswalker.
+    JoinAttackOn,
 }
 
 /// When a control effect ends.
@@ -218,6 +242,10 @@ pub enum W4cControlEnds {
     OnBattlefield(ObjId, u32),
     /// Once this player doesn't control this object.
     Controls(ObjId, u32, PlayerId),
+    /// The same, or once it's untapped.
+    ControlsTapped(ObjId, u32, PlayerId),
+    /// At end of combat (CR 511.2).
+    EndOfCombat,
     /// Once this Aura isn't attached to it; its player is the Aura's controller.
     Attached(ObjId, u32),
     /// Once it has no shield counter (Shield Broker).
@@ -261,6 +289,14 @@ pub struct W4cControlState {
     gained: bool,
     /// (permanent, its zcc, the turn it can't be sacrificed).
     pub kept: Vec<(ObjId, u32, u32)>,
+    /// (permanent, its zcc, a player, a turn): it can't be sacrificed until the end of that player's
+    /// first turn after that one.
+    pub kept_until: Vec<(ObjId, u32, PlayerId, u32)>,
+    /// (permanent, its zcc, the source, its zcc, its controller): it doesn't untap in its
+    /// controller's untap step.
+    pub held: Vec<(ObjId, u32, ObjId, u32, PlayerId)>,
+    /// This untap step's answers to `UntapSource`: (permanent, it stays tapped).
+    untap_answers: Vec<(ObjId, bool)>,
     /// (creature, its zcc, who has to control it, who goaded it).
     pub goaded_while: Vec<(ObjId, u32, PlayerId, PlayerId)>,
     /// (permanent, its zcc, the source, its zcc): no abilities, can't attack or block.
@@ -550,7 +586,13 @@ impl Game {
     fn w4c_control_over(&self, e: &W4cControlEntry) -> bool {
         let there = |s: ObjId, z: u32| self.w4c_control_here(s, z) && !self.phased_out_now(s);
         match e.ends {
-            W4cControlEnds::Never | W4cControlEnds::EndOfTurn | W4cControlEnds::EndOfTurnOf(..) => false,
+            W4cControlEnds::Never
+            | W4cControlEnds::EndOfTurn
+            | W4cControlEnds::EndOfCombat
+            | W4cControlEnds::EndOfTurnOf(..) => false,
+            W4cControlEnds::ControlsTapped(s, z, p) => {
+                !there(s, z) || self.obj(s).controller != p || !self.obj(s).tapped
+            }
             W4cControlEnds::OnBattlefield(s, z) => !there(s, z),
             W4cControlEnds::Controls(s, z, p) => !there(s, z) || self.obj(s).controller != p,
             W4cControlEnds::Attached(a, z) => {
@@ -634,6 +676,8 @@ impl Game {
                 self.w4cl.attached.push((a, az, x, z));
             }
         }
+        let held = std::mem::take(&mut self.w4cl.held);
+        self.w4cl.held = held.into_iter().filter(|h| self.w4c_control_holds(h)).collect();
         self.w4c_control_suppressed_watch();
         self.w4c_control_sweep();
     }
@@ -674,12 +718,13 @@ impl Game {
         let (active, turn) = (self.active, self.turn);
         self.w4c_control_outside_changes();
         self.w4c_control_end(|_, e| match e.ends {
-            W4cControlEnds::EndOfTurn => true,
+            W4cControlEnds::EndOfTurn | W4cControlEnds::EndOfCombat => true,
             W4cControlEnds::EndOfTurnOf(p, t) => p == active && turn > t,
             _ => false,
         });
         self.w4c_control_sweep();
         self.w4cl.lost.retain(|l| !l.this_turn);
+        self.w4cl.kept_until.retain(|k| !(k.2 == active && turn > k.3));
     }
 
     /// Hook of `Game::remove_left_players` (CR 800.4a): effects giving a player who left control of
@@ -771,6 +816,145 @@ impl Game {
         }
     }
 
+    /// Hook of `Game::enchanted_doesnt_untap`: it stays tapped in its controller's untap step.
+    pub(super) fn w4c_control_held(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.controller == self.active
+            && (self
+                .w4cl
+                .held
+                .iter()
+                .any(|h| h.0 == id && h.1 == o.zcc && self.w4c_control_holds(h))
+                || self.w4cl.untap_answers.contains(&(id, true)))
+    }
+
+    /// "For as long as you control [the source]."
+    fn w4c_control_holds(&self, h: &(ObjId, u32, ObjId, u32, PlayerId)) -> bool {
+        let &(x, zcc, src, sz, p) = h;
+        self.w4c_control_here(x, zcc)
+            && self.w4c_control_here(src, sz)
+            && !self.phased_out_now(src)
+            && self.obj(src).controller == p
+    }
+
+    /// Hook at the top of `Game::enter`: as the untap step begins, the active player says which of
+    /// their tapped "you may choose not to untap" permanents untap (CR 502.3). True if asking: the
+    /// step begins again with the answer.
+    pub(super) fn w4c_control_untap_asks(&mut self) -> bool {
+        let a = self.active;
+        if self.no_active_player() || self.skip_next_untap[a] || self.lppa_skip_untap() {
+            return false;
+        }
+        // Those phasing in this step untap in it too (CR 502.1).
+        let back = self.phased_out.iter().filter(|e| e.1 == a).map(|e| e.0);
+        let next = self.permanents(a).chain(back).find(|&x| {
+            let o = self.obj(x);
+            self.def_of(x).mana_ext.w4c_control.may_stay_tapped
+                && o.tapped
+                && !o.skip_untap
+                && !self.lost_abilities(x)
+                && !self.w4cl.untap_answers.iter().any(|u| u.0 == x)
+        });
+        if let Some(x) = next {
+            self.step = Step::Untap;
+            self.w4c_control_ask(a, x, W4cControlAsk::UntapSource);
+        }
+        next.is_some()
+    }
+
+    /// Hook of `Game::decide`: the answer, which isn't part of anything resolving.
+    pub(super) fn w4c_control_untap_answer(&mut self, x: ObjId, a: Action) {
+        self.w4cl.untap_answers.push((x, a == Action::No));
+        self.enter(Step::Untap);
+    }
+
+    /// Hook of `Game::slot_ok`: the target restriction that depends on the source.
+    pub(super) fn w4c_control_slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        f.lp_pd_check != crate::effect::LpPdCheck::W4cControl(W4cControlCheck::NotSourcesOwner)
+            || t != Target::Player(self.obj(item.source).owner)
+    }
+
+    /// Hook of the declaration of attackers, once they're declared: "whenever an opponent attacks
+    /// with one or more creatures"; and which object each "a creature attacks you" is about.
+    pub(super) fn w4c_control_attacks_declared(&mut self, before: usize) {
+        for i in before..self.triggered.len() {
+            let t = &self.triggered[i];
+            let StackKind::Trigger(n) = t.kind else { continue };
+            let d = self.def_of(t.source);
+            let mine = d.mana_ext.w4c_control.effects
+                && d.triggers
+                    .get(n)
+                    .is_some_and(|t| t.when == When::LpNCreatureAttacksYou);
+            if let (true, Some(x)) = (mine, t.extra) {
+                self.triggered[i].amount = self.obj(x).zcc as i32;
+            }
+        }
+        if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
+            for q in self.opponents(self.active) {
+                self.fire(q, When::W4cControlOpponentAttacks, None);
+            }
+        }
+    }
+
+    /// Hook at end of combat, as it leaves: control "until end of combat" ends (CR 511.2, 511.3).
+    pub(super) fn w4c_control_combat_ends(&mut self) {
+        self.w4c_control_outside_changes();
+        self.w4c_control_end(|_, e| e.ends == W4cControlEnds::EndOfCombat);
+        self.w4c_control_sweep();
+    }
+
+    /// What the active player's creatures are attacking: players, then planeswalkers.
+    fn w4c_control_attacked(&self) -> Vec<Action> {
+        let Some(c) = self.combat.as_ref() else {
+            return Vec::new();
+        };
+        let mut players: Vec<PlayerId> = Vec::new();
+        let mut walkers: Vec<ObjId> = Vec::new();
+        for &a in &c.attackers {
+            if let Some(&(_, w)) = c.at_planeswalker.iter().find(|e| e.0 == a) {
+                let there = self.obj(w).zone == Zone::Battlefield && self.types_of(w).planeswalker;
+                if there && !walkers.contains(&w) {
+                    walkers.push(w);
+                }
+            } else {
+                let q = self.defending_player(a);
+                if !players.contains(&q) {
+                    players.push(q);
+                }
+            }
+        }
+        let players = players.into_iter().map(Action::ChoosePlayer);
+        players.chain(walkers.into_iter().map(Action::Pick)).collect()
+    }
+
+    /// `x` is attacking what `goal` says (CR 508.4).
+    fn w4c_control_joins(&mut self, x: ObjId, goal: Action) {
+        let (q, walker) = match goal {
+            Action::ChoosePlayer(q) => (q, None),
+            Action::Pick(w) => (self.obj(w).controller, Some(w)),
+            _ => return,
+        };
+        if self.obj(x).zone != Zone::Battlefield
+            || !self.types_of(x).creature
+            || self.obj(x).controller != self.active
+        {
+            return;
+        }
+        let multi = self.multi_combat_now();
+        if let Some(c) = self.combat.as_mut() {
+            if c.attackers.contains(&x) {
+                return;
+            }
+            c.attackers.push(x);
+            if multi {
+                c.attacked.push((x, q));
+            }
+            if let Some(w) = walker {
+                c.at_planeswalker.push((x, w));
+            }
+        }
+    }
+
     /// Hook of `attack_candidates` and `can_block`: it can't attack or block.
     pub(super) fn w4c_control_cant_fight(&self, id: ObjId) -> bool {
         let zcc = self.obj(id).zcc;
@@ -781,6 +965,7 @@ impl Game {
     pub(super) fn w4c_control_unsacrificeable(&self, id: ObjId) -> bool {
         let zcc = self.obj(id).zcc;
         self.w4cl.kept.contains(&(id, zcc, self.turn))
+            || self.w4cl.kept_until.iter().any(|k| k.0 == id && k.1 == zcc)
             || (self.def_of(id).mana_ext.w4c_control.cant_be_sacrificed && !self.lost_abilities(id))
             || self.battlefield.iter().any(|&a| {
                 self.obj(a).attached_to == Some((id, zcc))
@@ -822,11 +1007,53 @@ impl Game {
                 self.w4cl.hits.push(h);
             }
         }
+        self.w4c_control_hit_triggers(events_before);
+    }
+
+    /// "Whenever one or more [subtype]s you control deal combat damage to a player": once for each
+    /// player damaged this step (CR 603.2c), about them.
+    fn w4c_control_hit_triggers(&mut self, events_before: usize) {
+        let mut hits: Vec<(ObjId, PlayerId)> = Vec::new();
+        for e in &self.events[events_before..] {
+            if let Event::Damage {
+                source,
+                target: Target::Player(q),
+                amount,
+            } = *e
+            {
+                if amount > 0 {
+                    hits.push((source, q));
+                }
+            }
+        }
+        let mut fired: Vec<StackItem> = Vec::new();
+        for &x in self.battlefield.iter().filter(|&&x| !self.lost_abilities(x)) {
+            let p = self.obj(x).controller;
+            for (n, t) in self.def_of(x).triggers.iter().enumerate() {
+                let When::W4cControlYourSubtypeHitsPlayer(sub) = t.when else {
+                    continue;
+                };
+                for q in self.seats() {
+                    let hit = |&(s, at): &(ObjId, PlayerId)| {
+                        at == q && self.obj(s).controller == p && self.has_subtype(s, sub)
+                    };
+                    if hits.iter().any(hit) {
+                        fired.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            about: Some(q),
+                            ..Game::casting(x, p)
+                        });
+                    }
+                }
+            }
+        }
+        self.triggered.extend(fired);
     }
 
     /// `LpPdCheck::W4cControl`.
     pub(super) fn w4c_control_target_ok(&self, check: W4cControlCheck, x: ObjId) -> bool {
         match check {
+            W4cControlCheck::NotSourcesOwner => true, // `w4c_control_slot_ok`
             W4cControlCheck::HumanOrArtifact => self.types_of(x).artifact || self.has_subtype(x, "Human"),
             W4cControlCheck::ControllerHitBy(sub, n) => {
                 let q = self.obj(x).controller;
@@ -839,7 +1066,7 @@ impl Game {
     }
 
     /// `Condition::W4cControl`.
-    pub(super) fn w4c_control_if(&self, c: W4cControlIf, p: PlayerId) -> bool {
+    pub(super) fn w4c_control_if(&self, c: W4cControlIf, p: PlayerId, src: ObjId) -> bool {
         match c {
             W4cControlIf::YouControlNotOwned(n) => {
                 self.permanents(p).filter(|&x| self.obj(x).owner != p).count() >= n as usize
@@ -848,6 +1075,7 @@ impl Game {
                 let (turn, n) = self.noncreature_casts[p];
                 turn == self.turn && n > 0
             }
+            W4cControlIf::SourceTapped => self.obj(src).zone == Zone::Battlefield && self.obj(src).tapped,
         }
     }
 
@@ -856,6 +1084,9 @@ impl Game {
     /// Hook of `Game::enter`: this step's delayed triggers, once each.
     pub(super) fn w4c_control_step(&mut self, step: Step) {
         let turn = self.turn;
+        if step == Step::Upkeep {
+            self.w4cl.untap_answers.clear();
+        }
         for d in std::mem::take(&mut self.w4cl.delayed) {
             let at = match d.0 {
                 W4cControlAt::NextCombatThisTurn => Step::BeginCombat,
@@ -1025,6 +1256,13 @@ impl Game {
             W4cControlUntil::WhileYouControlSource if there && self.obj(src).controller == p => {
                 W4cControlEnds::Controls(src, sz, p)
             }
+            W4cControlUntil::WhileYouControlSourceTapped
+                if there && self.obj(src).controller == p && self.obj(src).tapped =>
+            {
+                W4cControlEnds::ControlsTapped(src, sz, p)
+            }
+            W4cControlUntil::EndOfCombat => W4cControlEnds::EndOfCombat,
+            W4cControlUntil::WhileYouControlSourceTapped => return None,
             W4cControlUntil::WhileSourceOnBattlefield | W4cControlUntil::WhileYouControlSource => {
                 return None
             }
@@ -1088,12 +1326,28 @@ impl Game {
                     self.w4c_control_do(item, legal, x, does);
                 }
             }
-            W4cControlEffect::OwnersRegainCreatures => {
+            W4cControlEffect::SourceJoinsAttack => {
+                for x in self.w4c_control_objects(item, legal, W4cControlWhat::Source) {
+                    match self.w4c_control_attacked()[..] {
+                        [] => {}
+                        [goal] => self.w4c_control_joins(x, goal), // no choice to make
+                        _ => self.w4c_control_ask(p, x, W4cControlAsk::JoinAttackOn),
+                    }
+                }
+            }
+            W4cControlEffect::OwnersRegainCreatures | W4cControlEffect::OwnersRegainNontokens => {
+                let creatures = e == W4cControlEffect::OwnersRegainCreatures;
                 let all: Vec<ObjId> = self
                     .battlefield
                     .iter()
                     .copied()
-                    .filter(|&x| self.types_of(x).creature)
+                    .filter(|&x| {
+                        if creatures {
+                            self.types_of(x).creature
+                        } else {
+                            !self.is_token(x)
+                        }
+                    })
                     .collect();
                 for x in all {
                     let o = self.obj(x);
@@ -1261,6 +1515,23 @@ impl Game {
                 self.w4cl.kept.retain(|k| k.2 == turn);
                 self.w4cl.kept.push((x, zcc, turn));
             }
+            W4cControlDo::CantBeSacrificedUntilEndOfYourNextTurn => {
+                self.w4cl.kept_until.push((x, zcc, p, turn));
+            }
+            W4cControlDo::HeldWhileYouControlSource => {
+                let h = (x, zcc, src, item.source_zcc.unwrap_or(self.obj(src).zcc), p);
+                if self.w4c_control_holds(&h) {
+                    self.w4cl.held.push(h);
+                }
+            }
+            W4cControlDo::Pump(power, toughness) => self.until_eot.push(Modifier {
+                obj: x,
+                zcc,
+                power,
+                toughness,
+                keywords: Keywords::NONE,
+                dies: None,
+            }),
             W4cControlDo::Goad => {
                 let until = self.next_turn_of(p);
                 self.goaded.push((x, zcc, until, p));
@@ -1314,7 +1585,8 @@ impl Game {
 
     pub(super) fn w4c_control_legal(&self, player: PlayerId, ask: W4cControlAsk) -> Vec<Action> {
         match ask {
-            W4cControlAsk::HandOverOrConvert => vec![Action::Yes, Action::No],
+            W4cControlAsk::HandOverOrConvert | W4cControlAsk::UntapSource => vec![Action::Yes, Action::No],
+            W4cControlAsk::JoinAttackOn => self.w4c_control_attacked(),
             W4cControlAsk::SacrificeNontoken => self
                 .w4c_control_nontokens(player)
                 .into_iter()
@@ -1327,8 +1599,16 @@ impl Game {
         }
     }
 
-    pub(super) fn w4c_control_decide(&mut self, player: PlayerId, ask: W4cControlAsk, a: Action) {
+    pub(super) fn w4c_control_decide(
+        &mut self,
+        source: ObjId,
+        player: PlayerId,
+        ask: W4cControlAsk,
+        a: Action,
+    ) {
         match ask {
+            W4cControlAsk::UntapSource => {} // `w4c_control_untap_answer`
+            W4cControlAsk::JoinAttackOn => self.w4c_control_joins(source, a),
             W4cControlAsk::SacrificeNontoken => {
                 if let Action::Pick(x) = a {
                     self.w4cl.chosen.push((player, x));

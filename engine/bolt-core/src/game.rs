@@ -6761,6 +6761,9 @@ impl Game {
     /// An Aura on it says "Enchanted creature doesn't untap during its controller's untap step."
     /// (or "can't become untapped", Blossombind).
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
+        if self.w4cl.on && self.w4c_control_held(id) {
+            return true; // Dungeon Geists (game/w4c_control.rs)
+        }
         self.attached_aura_has(id, |d| {
             d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
         }) || self.intruder_alarmed(id)
@@ -11567,6 +11570,9 @@ impl Game {
             if others >= item.x as usize {
                 return false;
             }
+        }
+        if self.w4cl.on && !self.w4c_control_slot_ok(item, f, t) {
+            return false; // Crown of Doom (game/w4c_control.rs)
         }
         if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
             return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
@@ -19400,6 +19406,9 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                if self.w4cl.on {
+                    self.w4c_control_attacks_declared(before); // game/w4c_control.rs
+                }
                 self.attack_triggers_again(before);
                 self.passes = 0;
                 self.give_priority(self.active);
@@ -24639,6 +24648,14 @@ impl Game {
                 _ => self.give_priority(p), // cancelled: nothing was sacrificed
             }
             return;
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cControlPick(w4c_control::W4cControlAsk::UntapSource),
+            ..
+        } = d
+        {
+            return self.w4c_control_untap_answer(source, a); // game/w4c_control.rs
         }
         if let (Decision::GrowUntapOneNonbasic { .. }, Action::Pick(land)) = (&d, a) {
             // Winter Moon: not part of anything resolving; the turn goes on to the upkeep.
@@ -39586,7 +39603,7 @@ impl Game {
                 .any(|c| c != source && self.power(c) >= *n),
             Some(Condition::CreatureDiedThisTurn) => self.creature_died_this_turn,
             Some(Condition::Always) => true,
-            Some(Condition::W4cControl(c)) => self.w4c_control_if(*c, controller),
+            Some(Condition::W4cControl(c)) => self.w4c_control_if(*c, controller, source),
             Some(Condition::OpponentLostLifeThisTurn) => {
                 self.opponents(controller).any(|q| self.life_lost_this_turn[q])
             }
@@ -40700,6 +40717,9 @@ impl Game {
     }
 
     fn enter(&mut self, step: Step) {
+        if self.w4cl.on && step == Step::Untap && self.w4c_control_untap_asks() {
+            return; // Rubinia Soulsinger (game/w4c_control.rs)
+        }
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
@@ -40967,6 +40987,9 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
+                if self.w4cl.on {
+                    self.w4c_control_combat_ends(); // Tahngarth (game/w4c_control.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);

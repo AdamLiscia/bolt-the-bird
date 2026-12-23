@@ -393,6 +393,92 @@ pub fn script(name: &str) -> Option<Script> {
                 static_on(b, Scope::OtherYourSubtypePermanents("Vehicle"), false, Keywords::MENACE);
             },
         ),
+        // ---- "for as long as you control", and the rest of the second list ----
+        "Dungeon Geists" => s(
+            &["When this creature enters, tap target creature an opponent controls. That creature doesn't untap during its controller's untap step for as long as you control this creature."],
+            |d, _| {
+                uses(d);
+                let it = What::Slot(0);
+                on(d, When::Enters, vec![OPP_CREATURE], vec![each(it, Do::Tap), each(it, Do::HeldWhileYouControlSource)]);
+            },
+        ),
+        // It is a Pirate itself.
+        "Merchant Raiders" => s(
+            &["Whenever this creature or another Pirate you control enters, tap up to one target creature. That creature doesn't untap during its controller's untap step for as long as you control this creature."],
+            |d, _| {
+                uses(d);
+                let it = What::Slot(0);
+                let effects = vec![each(it, Do::Tap), each(it, Do::HeldWhileYouControlSource)];
+                d.triggers.push(Trigger { when: When::SubtypeYouControlEnters("Pirate"), ability: up_to(vec![CREATURE], effects) });
+            },
+        ),
+        "Rubinia Soulsinger" => s(
+            &[
+                "You may choose not to untap Rubinia Soulsinger during your untap step.",
+                "{T}: Gain control of target creature for as long as you control Rubinia Soulsinger and Rubinia Soulsinger remains tapped.",
+            ],
+            |d, _| {
+                uses(d);
+                d.mana_ext.w4c_control.may_stay_tapped = true;
+                let control = gain(What::Slot(0), To::You, Until::WhileYouControlSourceTapped);
+                activated(d, "", true, vec![CREATURE], vec![control]);
+            },
+        ),
+        "Brooding Saurian" => s(
+            &["At the beginning of each end step, each player gains control of all nontoken permanents they own."],
+            |d, _| {
+                uses(d);
+                on(d, When::EndStep { your_turn_only: false }, vec![], vec![lane(Ctl::OwnersRegainNontokens)]);
+            },
+        ),
+        "Crown of Doom" => s(
+            &[
+                "Whenever a creature attacks you or a planeswalker you control, it gets +2/+0 until end of turn.",
+                "{2}: Target player other than this artifact's owner gains control of it. Activate only during your turn.",
+            ],
+            |d, _| {
+                uses(d);
+                on(d, When::LpNCreatureAttacksYou, vec![], vec![each(What::Extra, Do::Pump(2, 0))]);
+                let other = Filter { lp_pd_check: LpPdCheck::W4cControl(Check::NotSourcesOwner), ..Filter::PLAYER };
+                let give = gain(What::Source, To::PlayerInSlot(0), Until::Forever);
+                let n = activated(d, "{2}", false, vec![other], vec![give]);
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Stilt-Man, Towering Terror" => s(
+            &["Whenever one or more Villains you control deal combat damage to a player, gain control of target noncreature, nonland permanent that player controls until the end of your next turn. It gains \"This permanent can't be sacrificed\" until the end of your next turn."],
+            |d, _| {
+                uses(d);
+                let theirs = Filter {
+                    any_permanent: false,
+                    nonland_permanents: true,
+                    noncreature: true,
+                    lppa_about_controls: true,
+                    ..PERMANENT
+                };
+                let it = What::Slot(0);
+                let control = gain(it, To::You, Until::EndOfYourNextTurn);
+                let kept = each(it, Do::CantBeSacrificedUntilEndOfYourNextTurn);
+                on(d, When::W4cControlYourSubtypeHitsPlayer("Villain"), vec![theirs], vec![control, kept]);
+            },
+        ),
+        "Tahngarth, First Mate" => s(
+            &[
+                "Tahngarth can't be blocked by more than one creature.",
+                "Whenever an opponent attacks with one or more creatures, if Tahngarth is tapped, you may have that opponent gain control of Tahngarth until end of combat. If you do, choose a player or planeswalker that opponent is attacking. Tahngarth is attacking that player or planeswalker.",
+            ],
+            |d, _| {
+                uses(d);
+                d.zones.lph_max_one_blocker = true;
+                let effects = vec![
+                    gain(What::Source, To::ActivePlayer, Until::EndOfCombat),
+                    lane(Ctl::IfGained),
+                    lane(Ctl::SourceJoinsAttack),
+                ];
+                when_if(d, When::W4cControlOpponentAttacks, Condition::W4cControl(If::SourceTapped), effects);
+                d.triggers.last_mut().expect("the attack trigger").ability.optional = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -421,4 +507,11 @@ pub const W4_C_CONTROL_SCRIPTED: &[&str] = &[
     "Spinal Embrace",
     "Unholy Indenture",
     "Okiba Reckoner Raid // Nezumi Road Captain",
+    "Dungeon Geists",
+    "Merchant Raiders",
+    "Rubinia Soulsinger",
+    "Brooding Saurian",
+    "Crown of Doom",
+    "Stilt-Man, Towering Terror",
+    "Tahngarth, First Mate",
 ];

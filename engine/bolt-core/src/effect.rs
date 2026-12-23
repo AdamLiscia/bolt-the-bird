@@ -6637,6 +6637,12 @@ pub enum When {
     /// "Whenever an opponent gains control of a permanent from you" (Zidane, Tantalus Thief), once for
     /// each (game/w4c_control.rs).
     W4cControlOpponentGainsFromYou,
+    /// "Whenever an opponent attacks with one or more creatures" (Tahngarth, First Mate), once
+    /// (game/w4c_control.rs).
+    W4cControlOpponentAttacks,
+    /// "Whenever one or more [subtype]s you control deal combat damage to a player" (Stilt-Man,
+    /// Towering Terror): once for each player, `about` them (game/w4c_control.rs).
+    W4cControlYourSubtypeHitsPlayer(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
