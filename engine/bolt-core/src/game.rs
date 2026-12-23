@@ -30555,7 +30555,10 @@ impl Game {
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
-                if self.obj(src).zone == Zone::Graveyard && self.defs[self.obj(src).def].back.is_some() {
+                if self.obj(src).zone == Zone::Graveyard
+                    && self.still_same_source(item)
+                    && self.defs[self.obj(src).def].back.is_some()
+                {
                     self.obj_mut(src).transformed = true;
                     self.move_to(src, Zone::Battlefield);
                     if self.obj(src).zone == Zone::Battlefield {
@@ -31723,7 +31726,7 @@ impl Game {
                 self.next_upkeep_draws.push((item.controller, yours));
             }
             Effect::Unearth => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                     if self.obj(src).zone == Zone::Battlefield {
                         let o = self.obj_mut(src);
@@ -31865,7 +31868,7 @@ impl Game {
             }
             Effect::ReturnSelfAsEnchantment => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && !o.last_enchantment_only {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && !o.last_enchantment_only {
                     let owner = o.owner;
                     self.obj_mut(src).copy_enchantment_only = true;
                     self.move_to_under(src, owner);
@@ -33539,18 +33542,18 @@ impl Game {
                 self.endure_token(p, x.min(255) as u8, spirit);
             }
             Effect::ReturnSelfToHand => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Hand);
                 }
             }
             Effect::ReturnSelfTapped => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                     self.obj_mut(src).tapped = true;
                 }
             }
             Effect::ReturnSelfFromGraveyard => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                 }
             }
@@ -33761,7 +33764,7 @@ impl Game {
                 }
             }
             Effect::ReturnSelfFromGraveyardToHandAtNextEnd => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let zcc = self.obj(src).zcc;
                     self.return_to_hand_at_end.push((src, zcc));
                 }
@@ -34357,7 +34360,7 @@ impl Game {
             }
             Effect::ReturnNextEndStepWithFewerRevival => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && o.last_revival > 0 {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && o.last_revival > 0 {
                     self.delayed_returns.push((src, o.zcc, o.last_revival - 1));
                 }
             }
@@ -35168,7 +35171,7 @@ impl Game {
                 }
             }
             Effect::ShuffleSourceFromGraveyardIntoLibrary => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let owner = self.obj(src).owner;
                     self.move_to(src, Zone::Library);
                     self.shuffle_library(owner);
@@ -35280,7 +35283,7 @@ impl Game {
             }
             Effect::ReturnSelfAtNextEndStepUnderYourControl => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && !self.is_token(src) {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && !self.is_token(src) {
                     self.delayed_returns_yours.push((src, o.zcc, item.controller));
                 }
             }
@@ -35778,7 +35781,7 @@ impl Game {
                 self.gain_life(p, n);
             }
             Effect::ExileSourceFromGraveyard => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
                 }
             }
@@ -35927,7 +35930,7 @@ impl Game {
                 let (net, _, _) = self.obj(src).last_counters;
                 let undying = e == Effect::Undying;
                 let had_none = if undying { net <= 0 } else { net >= 0 };
-                if had_none && self.obj(src).zone == Zone::Graveyard {
+                if had_none && self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let owner = self.obj(src).owner;
                     self.move_to_under(src, owner);
                     if self.obj(src).zone == Zone::Battlefield {
@@ -36236,7 +36239,7 @@ impl Game {
                 }
             }
             Effect::ExileSourceFromGraveyardOrStop => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
                 } else {
                     self.resolving.as_mut().expect("resolving").remaining.clear();

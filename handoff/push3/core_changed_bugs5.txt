@@ -15,3 +15,109 @@ Curse of Verbosity	leaves the battlefield when the enchanted player leaves the g
 Maddening Hex	leaves the battlefield when the enchanted player leaves the game
 Paradox Haze	leaves the battlefield when the enchanted player leaves the game
 Tenuous Truce	leaves the battlefield when the enchanted player leaves the game
+# An ability that moves its own card out of the graveyard only finds the object it was about (CR 400.7).
+Abzan Devotee	its ability can't find the card once it left the graveyard and came back
+Academy Rector	its ability can't find the card once it left the graveyard and came back
+Aclazotz, Deepest Betrayal // Temple of the Dead	its ability can't find the card once it left the graveyard and came back
+Advanced Reconstruction	its ability can't find the card once it left the graveyard and came back
+Altar of the Wretched // Wretched Bonemass	its ability can't find the card once it left the graveyard and came back
+Anathemancer	its ability can't find the card once it left the graveyard and came back
+Angelic Destiny	its ability can't find the card once it left the graveyard and came back
+Arden Angel	its ability can't find the card once it left the graveyard and came back
+Aspect of Mongoose	its ability can't find the card once it left the graveyard and came back
+Avacyn, Angel of Horror	its ability can't find the card once it left the graveyard and came back
+Blessed Ghoul	its ability can't find the card once it left the graveyard and came back
+Bloodghast	its ability can't find the card once it left the graveyard and came back
+Bloodsoaked Champion	its ability can't find the card once it left the graveyard and came back
+Cauldron Familiar	its ability can't find the card once it left the graveyard and came back
+Cavalier of Thorns	its ability can't find the card once it left the graveyard and came back
+Chronomancer	its ability can't find the card once it left the graveyard and came back
+Cityscape Leveler	its ability can't find the card once it left the graveyard and came back
+Crown of Skemfar	its ability can't find the card once it left the graveyard and came back
+Deathless Pilot	its ability can't find the card once it left the graveyard and came back
+Dread	its ability can't find the card once it left the graveyard and came back
+Drownyard Temple	its ability can't find the card once it left the graveyard and came back
+Endless Cockroaches	its ability can't find the card once it left the graveyard and came back
+Endless Evil	its ability can't find the card once it left the graveyard and came back
+Enduring Courage	its ability can't find the card once it left the graveyard and came back
+Enduring Innocence	its ability can't find the card once it left the graveyard and came back
+Enduring Tenacity	its ability can't find the card once it left the graveyard and came back
+Enduring Vitality	its ability can't find the card once it left the graveyard and came back
+Epochrasite	its ability can't find the card once it left the graveyard and came back
+Eternal Dragon	its ability can't find the card once it left the graveyard and came back
+Evershrike's Gift	its ability can't find the card once it left the graveyard and came back
+Fantastic Elasticity	its ability can't find the card once it left the graveyard and came back
+First-Sphere Gargantua	its ability can't find the card once it left the graveyard and came back
+Fool's Demise	its ability can't find the card once it left the graveyard and came back
+Forsaken Miner	its ability can't find the card once it left the graveyard and came back
+Fortitude	its ability can't find the card once it left the graveyard and came back
+Furious Forebear	its ability can't find the card once it left the graveyard and came back
+Gallia, Tragic Host	its ability can't find the card once it left the graveyard and came back
+Glen Elendra Archmage	its ability can't find the card once it left the graveyard and came back
+Gollum the Abandoned	its ability can't find the card once it left the graveyard and came back
+Gollum, Patient Plotter	its ability can't find the card once it left the graveyard and came back
+Grafted Butcher	its ability can't find the card once it left the graveyard and came back
+Greenwarden of Murasa	its ability can't find the card once it left the graveyard and came back
+Gryff's Boon	its ability can't find the card once it left the graveyard and came back
+Hexmark Destroyer	its ability can't find the card once it left the graveyard and came back
+Hormagaunt Horde	its ability can't find the card once it left the graveyard and came back
+Jarad, Golgari Lich Lord	its ability can't find the card once it left the graveyard and came back
+Kitchen Finks	its ability can't find the card once it left the graveyard and came back
+Kogla and Yidaro	its ability can't find the card once it left the graveyard and came back
+Krosan Warchief	its ability can't find the card once it left the graveyard and came back
+Lembas	its ability can't find the card once it left the graveyard and came back
+Lesser Masticore	its ability can't find the card once it left the graveyard and came back
+Lokhust Heavy Destroyer	its ability can't find the card once it left the graveyard and came back
+Merchant of Many Hats	its ability can't find the card once it left the graveyard and came back
+Moldgraf Monstrosity	its ability can't find the card once it left the graveyard and came back
+Nether Traitor	its ability can't find the card once it left the graveyard and came back
+Nine-Lives Familiar	its ability can't find the card once it left the graveyard and came back
+Nurgle's Rot	its ability can't find the card once it left the graveyard and came back
+Ojer Axonil, Deepest Might // Temple of Power	its ability can't find the card once it left the graveyard and came back
+Ojer Kaslem, Deepest Growth // Temple of Cultivation	its ability can't find the card once it left the graveyard and came back
+Ojer Taq, Deepest Foundation // Temple of Civilization	its ability can't find the card once it left the graveyard and came back
+Otharri, Suns' Glory	its ability can't find the card once it left the graveyard and came back
+Otherworldly Escort	its ability can't find the card once it left the graveyard and came back
+Paramecia Coloniex	its ability can't find the card once it left the graveyard and came back
+Perennial Behemoth	its ability can't find the card once it left the graveyard and came back
+Persistent Marshstalker	its ability can't find the card once it left the graveyard and came back
+Phyrexian Gargantua	its ability can't find the card once it left the graveyard and came back
+Poxwalkers	its ability can't find the card once it left the graveyard and came back
+Priest of Fell Rites	its ability can't find the card once it left the graveyard and came back
+Project Deathlok Soldier	its ability can't find the card once it left the graveyard and came back
+Puppeteer Clique	its ability can't find the card once it left the graveyard and came back
+Putrid Goblin	its ability can't find the card once it left the graveyard and came back
+Rancor	its ability can't find the card once it left the graveyard and came back
+Reassembling Skeleton	its ability can't find the card once it left the graveyard and came back
+Relentless Dead	its ability can't find the card once it left the graveyard and came back
+Royal Warden	its ability can't find the card once it left the graveyard and came back
+Salvation Colossus	its ability can't find the card once it left the graveyard and came back
+Sandbender Scavengers	its ability can't find the card once it left the graveyard and came back
+Sandman, Shifting Scoundrel	its ability can't find the card once it left the graveyard and came back
+Sanitarium Skeleton	its ability can't find the card once it left the graveyard and came back
+Sekki, Seasons' Guide	its ability can't find the card once it left the graveyard and came back
+Serra Avatar	its ability can't find the card once it left the graveyard and came back
+Skorpekh Lord	its ability can't find the card once it left the graveyard and came back
+Skyfisher Spider	its ability can't find the card once it left the graveyard and came back
+Solemn Doomguide	its ability can't find the card once it left the graveyard and came back
+Spine of Ish Sah	its ability can't find the card once it left the graveyard and came back
+Spit Flame	its ability can't find the card once it left the graveyard and came back
+Squee, Goblin Nabob	its ability can't find the card once it left the graveyard and came back
+Summoned Dromedary	its ability can't find the card once it left the graveyard and came back
+Teacher's Pest	its ability can't find the card once it left the graveyard and came back
+Terisian Mindbreaker	its ability can't find the card once it left the graveyard and came back
+The Balrog of Moria	its ability can't find the card once it left the graveyard and came back
+The Locust God	its ability can't find the card once it left the graveyard and came back
+The Scarab God	its ability can't find the card once it left the graveyard and came back
+Tri-Sentinel, Act of Vengeance	its ability can't find the card once it left the graveyard and came back
+Tunnel Rats	its ability can't find the card once it left the graveyard and came back
+Unshakable Tail	its ability can't find the card once it left the graveyard and came back
+Unstoppable Slasher	its ability can't find the card once it left the graveyard and came back
+Urza's Factory	its ability can't find the card once it left the graveyard and came back
+Vigor	its ability can't find the card once it left the graveyard and came back
+Voidwing Hybrid	its ability can't find the card once it left the graveyard and came back
+Winter Soldier, Reborn Avenger	its ability can't find the card once it left the graveyard and came back
+Woodfall Primus	its ability can't find the card once it left the graveyard and came back
+World Breaker	its ability can't find the card once it left the graveyard and came back
+Worldspine Wurm	its ability can't find the card once it left the graveyard and came back
+@text	(?i)\b(undying|persist|unearth)\b	its ability can't find the card once it left the graveyard and came back

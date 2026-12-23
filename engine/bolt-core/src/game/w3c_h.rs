@@ -945,7 +945,10 @@ impl Game {
                 }
             }
             W3cHEffect::ExileSourceSuspended(n) => {
-                if self.obj(src).zone == Zone::Graveyard && !self.is_token(src) {
+                if self.obj(src).zone == Zone::Graveyard
+                    && self.still_same_source(item)
+                    && !self.is_token(src)
+                {
                     self.move_to(src, Zone::Exile);
                     if self.obj(src).zone == Zone::Exile {
                         self.obj_mut(src).time_counters = n;

@@ -714,7 +714,7 @@ impl Game {
                 self.g13_start(k);
             }
             G13Effect::ReturnSelfAttacking => {
-                if self.obj(src).zone != Zone::Graveyard {
+                if self.obj(src).zone != Zone::Graveyard || !self.still_same_source(item) {
                     return;
                 }
                 self.move_to_under(src, p);
