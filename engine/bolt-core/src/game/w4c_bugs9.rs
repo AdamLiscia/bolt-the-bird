@@ -166,6 +166,15 @@ pub(super) fn w4c_bugs9_creature_type(s: &str) -> bool {
     !W4C_BUGS9_OTHER_SUBTYPES.contains(&s)
 }
 
+/// What `Game::w4c_bugs9_is` looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum W4cBugs9As {
+    /// A permanent, or a card in any other zone.
+    Card,
+    /// A spell cast, or being cast, by a player in a mode (`OMEN_MODE`: its Omen or Adventure).
+    Spell { by: PlayerId, mode: Option<u8> },
+}
+
 /// Lane bugs9's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cBugs9State {
@@ -287,5 +296,29 @@ impl Game {
         }
         self.w4c_bugs9.conspire_settled = true;
         self.cast(p, card, mode);
+    }
+
+    /// Whether `c` has subtype `sub` where it is now: printed, or as every creature type, which
+    /// changeling gives in every zone (CR 702.73a), and Maskwood Nexus gives its controller's
+    /// creature spells and the creature cards its controller owns. For what left the battlefield,
+    /// "as it last existed" is `Object::last_subtypes`.
+    pub(super) fn w4c_bugs9_is(&self, c: ObjId, what: W4cBugs9As, sub: &str) -> bool {
+        let (o, d) = (self.obj(c), self.def_of(c));
+        let (changeling, creature, player) = match what {
+            W4cBugs9As::Card if o.zone == Zone::Battlefield => return self.has_subtype(c, sub),
+            W4cBugs9As::Card => (d.changeling, d.types.creature, o.owner),
+            W4cBugs9As::Spell { by, mode } => {
+                let creature = self.w3ck_cast_types(c, mode).creature;
+                (d.changeling && mode != Some(OMEN_MODE), creature, by)
+            }
+        };
+        let every = || {
+            changeling
+                || (creature
+                    && self.permanents(player).any(|x| {
+                        self.def_of(x).your_creatures_every_creature_type && !self.lost_abilities(x)
+                    }))
+        };
+        d.subtypes.iter().any(|s| s == sub) || (w4c_bugs9_creature_type(sub) && every())
     }
 }

@@ -35,3 +35,39 @@ Dominion Infiltration	bugs9: every creature type is creature types only, not Gat
 # Lands they animate had every subtype but the basic land types
 Nissa, Who Shakes the World	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
 Titania, Gaea Incarnate	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+
+# 7. A changeling spell is an Elf, Merfolk ... spell, and a search for a Goblin, Dragon ... card finds changelings
+# (cards with changeling and Maskwood Nexus: see 6)
+Lys Alana Huntmaster	bugs9: changeling spells and library cards have every creature type
+Merrow Reejerey	bugs9: changeling spells and library cards have every creature type
+Deeproot Waters	bugs9: changeling spells and library cards have every creature type
+Diregraf Colossus	bugs9: changeling spells and library cards have every creature type
+Worthy Knight	bugs9: changeling spells and library cards have every creature type
+Jarvis, Earth's Mightiest Butler	bugs9: changeling spells and library cards have every creature type
+Madame Hydra	bugs9: changeling spells and library cards have every creature type
+Ambling Stormshell	bugs9: changeling spells and library cards have every creature type
+Sire of the Storm	bugs9: changeling spells and library cards have every creature type
+Kiri-Onna	bugs9: changeling spells and library cards have every creature type
+Rin and Seri, Inseparable	bugs9: changeling spells and library cards have every creature type
+Firespitter Whelp	bugs9: changeling spells and library cards have every creature type
+Runescale Stormbrood	bugs9: changeling spells and library cards have every creature type
+Tiamat	bugs9: changeling spells and library cards have every creature type
+Maelstrom of the Spirit Dragon	bugs9: changeling spells and library cards have every creature type
+Magda, Brazen Outlaw	bugs9: changeling spells and library cards have every creature type
+Sivitri, Dragon Master	bugs9: changeling spells and library cards have every creature type
+Sarkhan's Triumph	bugs9: changeling spells and library cards have every creature type
+Imperial Hellkite	bugs9: changeling spells and library cards have every creature type
+Dragon's Approach	bugs9: changeling spells and library cards have every creature type
+Sarkhan, Dragonsoul	bugs9: changeling spells and library cards have every creature type
+Sarkhan Unbroken	bugs9: changeling spells and library cards have every creature type
+Goblin Matron	bugs9: changeling spells and library cards have every creature type
+Ratcatcher	bugs9: changeling spells and library cards have every creature type
+Thornvault Forager	bugs9: changeling spells and library cards have every creature type
+Skyshroud Poacher	bugs9: changeling spells and library cards have every creature type
+Sazh Katzroy	bugs9: changeling spells and library cards have every creature type
+Demonic Counsel	bugs9: changeling spells and library cards have every creature type
+The World Tree	bugs9: changeling spells and library cards have every creature type
+Invasion of Theros // Ephara, Ever-Sheltering	bugs9: changeling spells and library cards have every creature type
+Step Through	bugs9: changeling spells and library cards have every creature type
+Vedalken Aethermage	bugs9: changeling spells and library cards have every creature type
+Hobbit Hole	bugs9: changeling spells and library cards have every creature type

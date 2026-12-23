@@ -21005,16 +21005,14 @@ impl Game {
             }
         }
         // "Whenever you cast a noncreature or [subtype] spell".
-        let (creature, subs) = (
-            self.w3ck_cast_types(card, cast_mode).creature,
-            self.def_of(card).subtypes.clone(),
-        );
+        let creature = self.w3ck_cast_types(card, cast_mode).creature;
+        let cast_as = w4c_bugs9::W4cBugs9As::Spell { by: p, mode: cast_mode };
         for id in self.permanents(p).collect::<Vec<_>>() {
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
-                    When::YouCastNoncreatureOrSubtype(sub) => !creature || subs.iter().any(|s| s == sub),
-                    When::YouCastSubtype(sub) => subs.iter().any(|s| s == sub),
+                    When::YouCastNoncreatureOrSubtype(sub) => !creature || self.w4c_bugs9_is(card, cast_as, sub),
+                    When::YouCastSubtype(sub) => self.w4c_bugs9_is(card, cast_as, sub),
                     _ => false,
                 };
                 if hit {
@@ -22674,6 +22672,7 @@ impl Game {
     }
 
     fn library_matches(&self, p: PlayerId, what: SearchFor) -> Vec<ObjId> {
+        let is = |c: ObjId, sub: &str| self.w4c_bugs9_is(c, w4c_bugs9::W4cBugs9As::Card, sub);
         self.players[p]
             .library
             .iter()
@@ -22697,7 +22696,7 @@ impl Game {
                     SearchFor::CreatureMvAtMostX => false, // resolved to CreatureMvAtMost first
                     SearchFor::Named(names) => names.contains(&d.name.as_str()),
                     SearchFor::Colored(c) => d.colors[c as usize],
-                    SearchFor::Subtype(sub) => d.subtypes.iter().any(|s| s == sub),
+                    SearchFor::Subtype(sub) => is(c, sub),
                     SearchFor::ColorlessNonland => !d.types.land && !d.colors.iter().any(|&c| c),
                     SearchFor::Land => d.types.land,
                     SearchFor::CreatureMvAtLeast(mv) => d.types.creature && d.cost.mana_value() >= mv,
@@ -22739,7 +22738,7 @@ impl Game {
                     }
                     SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
                     SearchFor::ManaValueAtMostLands => false, // resolved first
-                    SearchFor::AnySubtype(subs) => d.subtypes.iter().any(|s| subs.contains(&s.as_str())),
+                    SearchFor::AnySubtype(subs) => subs.iter().any(|s| is(c, s)),
                     SearchFor::AuraOrEquipment => {
                         (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
                             || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
@@ -22748,12 +22747,8 @@ impl Game {
                     SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
                     SearchFor::Permanent => d.types.is_permanent(),
                     SearchFor::GrPcCreatureToughnessAtMost(n) => d.types.creature && d.toughness <= n,
-                    SearchFor::GrPcPermanentSubtype(sub) => {
-                        d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
-                    }
-                    SearchFor::GrPcCreatureSubtype(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::GrPcPermanentSubtype(sub) => d.types.is_permanent() && is(c, sub),
+                    SearchFor::GrPcCreatureSubtype(sub) => d.types.creature && is(c, sub),
                     SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
                         d.types.creature
                             && !d.types.legendary
@@ -22777,9 +22772,7 @@ impl Game {
                     SearchFor::LpPaInstantMv(mv) => d.types.instant && d.cost.mana_value() == mv,
                     SearchFor::LpPaArtifactMvAtMost(mv) => d.types.artifact && d.cost.mana_value() <= mv,
                     SearchFor::LpPaColors(cs) => (0..5).any(|i| cs[i] && d.colors[i]),
-                    SearchFor::LpPaBasicLandOr(sub) => {
-                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::LpPaBasicLandOr(sub) => (d.types.basic && d.types.land) || is(c, sub),
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
@@ -22794,12 +22787,8 @@ impl Game {
                         ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
                             && name != Some(self.obj(c).def)
                     }
-                    SearchFor::LpPaArtifactOrSubtype(sub) => {
-                        d.types.artifact || d.subtypes.iter().any(|s| s == sub)
-                    }
-                    SearchFor::LpPaSubtypeCreature(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::LpPaArtifactOrSubtype(sub) => d.types.artifact || is(c, sub),
+                    SearchFor::LpPaSubtypeCreature(sub) => d.types.creature && is(c, sub),
                     SearchFor::GrowLegendary => d.types.legendary,
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
