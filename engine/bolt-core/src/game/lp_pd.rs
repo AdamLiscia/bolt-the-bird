@@ -1052,16 +1052,9 @@ impl Game {
             .sum()
     }
 
-    /// Orochi Merge-Keeper: modified (CR 700.9): a counter on it, or an Equipment or Aura its
-    /// controller controls attached to it.
+    /// Orochi Merge-Keeper: modified (CR 700.9), by the rule every card shares.
     pub(super) fn lppd_modified(&self, id: ObjId) -> bool {
-        let p = self.obj(id).controller;
-        self.obj(id).counters != 0
-            || self.obj(id).kind_counters != 0
-            || self.permanents(p).any(|x| {
-                self.obj(x).attached_to.is_some_and(|a| a.0 == id)
-                    && (self.has_subtype(x, "Equipment") || self.has_subtype(x, "Aura"))
-            })
+        self.lph_is_modified(id) // game/lp_h.rs
     }
 
     /// The answers to lane PD's round-6 decisions (`Decision::LpPdColorsOfChoice`,
