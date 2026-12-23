@@ -670,7 +670,7 @@ impl Game {
     }
 
     /// The mana value of `id`, the X of a spell on the stack included (CR 202.3e).
-    fn w3ca_mana_value(&self, id: ObjId) -> i32 {
+    pub(super) fn w3ca_mana_value(&self, id: ObjId) -> i32 {
         if self.obj(id).eternalized {
             return 0; // no mana cost
         }

@@ -110,6 +110,7 @@ pub use game::w4c_actcost::{
     W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
     W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
 };
+pub use game::w4c_want9::{W4cWant9Ask, W4cWant9Effect, W4cWant9Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

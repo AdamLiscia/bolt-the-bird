@@ -1221,6 +1221,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a), // game/w4c_actcost.rs
+                LpPbWhy::W4cWant9(ask) => self.w4cw9_decide(player, ask, a), // game/w4c_want9.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1367,6 +1368,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(), // game/w4c_actcost.rs
+                LpPbWhy::W4cWant9(ask) => self.w4cw9_legal(*player, *ask), // game/w4c_want9.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -1596,7 +1598,8 @@ impl Game {
                 self.fire(p, When::LpPbYouCastMvAtLeast(n), None);
             }
         }
-        if self.obj(card).kicked {
+        // (A waterbend cost isn't kicker: game/w4c_want9.rs.)
+        if self.obj(card).kicked && !self.w4cw9_bends(card, true) {
             self.fire(p, When::LpPbYouCastKicked, None);
         }
         if !self.obj(card).from_hand {

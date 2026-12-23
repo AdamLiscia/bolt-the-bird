@@ -1700,6 +1700,9 @@ impl Game {
         if self.w4ca.on && self.w4ca_library_cast_closes() {
             return; // game/w4c_actcost.rs
         }
+        if self.w4cw9_top_window_closes() {
+            return; // it stays on top (game/w4c_want9.rs)
+        }
         if std::mem::take(&mut self.free_casts_from_library) {
             let left: Vec<ObjId> = self
                 .free_casts

@@ -4164,6 +4164,8 @@ pub enum Effect {
     },
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
+    /// Push 4 core, lane want9's effects: game/w4c_want9.rs.
+    LaneW4cWant9(crate::game::w4c_want9::W4cWant9Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5578,6 +5580,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// "If N or more creatures died this turn", anyone's (Bloodline Recollector; push 4 core, lane want9).
+    W4cWant9CreaturesDiedThisTurn(u32),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6644,6 +6648,12 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever you play a land from anywhere other than your hand" (Shadow of the Goblin; push 4 core,
+    /// lane want9, game/w4c_want9.rs).
+    W4cWant9YouPlayLandNotFromHand,
+    /// "Whenever another creature you control dies", that creature as the trigger's `extra` ("its
+    /// toughness", South Wind Avatar; lane want9).
+    W4cWant9AnotherYourCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

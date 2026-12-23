@@ -153,6 +153,9 @@ pub mod grow9;
 pub mod grow13;
 // Cards push 4, core lane actcost: unusual costs and payments on resolution: game/w4c_actcost.rs.
 pub mod w4c_actcost;
+// Push 4 core, lane want9: waterbend as a spell's additional cost, the top card of a library, and small
+// effects: game/w4c_want9.rs.
+pub mod w4c_want9;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
@@ -2685,6 +2688,8 @@ pub enum LpPbWhy {
     G13Pick,
     /// Cards push 4, lane actcost (game/w4c_actcost.rs): see [`w4c_actcost::W4cActcostAsk`].
     W4cActcostPick(w4c_actcost::W4cActcostAsk),
+    /// Push 4 core, lane want9 (game/w4c_want9.rs): see [`w4c_want9::W4cWant9Ask`].
+    W4cWant9(w4c_want9::W4cWant9Ask),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3587,6 +3592,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Cards push 4, lane actcost's state (game/w4c_actcost.rs).
     pub w4ca: w4c_actcost::W4cActcostState,
+    /// Push 4 core, lane want9's state (game/w4c_want9.rs).
+    pub w4cw9: w4c_want9::W4cWant9State,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
@@ -4143,6 +4150,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w4ca: w4c_actcost::W4cActcostState::default(),
+            w4cw9: w4c_want9::W4cWant9State::default(),
             w3ch: w3c_h::W3cHState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
@@ -4256,9 +4264,10 @@ impl Game {
         }
         self.obj(c).zone == Zone::Library
             && self.players[p].library.last() == Some(&c)
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).citadel && !self.lost_abilities(x))
+            && (self.w4cw9_top_for_life(p) // Gwenom, Remorseless (game/w4c_want9.rs)
+                || self
+                    .permanents(p)
+                    .any(|x| self.def_of(x).citadel && !self.lost_abilities(x)))
     }
 
     /// Valgavoth: `c` is a card in exile exiled with a Valgavoth `p` controls (the same objects),
@@ -4383,6 +4392,7 @@ impl Game {
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w4ca_note(def); // game/w4c_actcost.rs
+        self.w4cw9_note(def); // game/w4c_want9.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -8378,7 +8388,10 @@ impl Game {
             .flat_map(|(a, b)| [a, b])
             .flatten()
             .collect();
-        pinned.extend(&self.free_casts);
+        if !self.w4cw9_hidden_window(viewer) {
+            pinned.extend(&self.free_casts); // (not a library's top card another player looks at)
+        }
+        pinned.extend(self.w4cw9_pinned(viewer)); // their own top card (game/w4c_want9.rs)
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -9612,6 +9625,9 @@ impl Game {
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
             self.lpv_opponent_creature_died(id, last_controller); // Patron of the Vein (lane V)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
+            if self.w4cw9.died_seen {
+                self.w4cw9_died(last_controller, id); // South Wind Avatar (game/w4c_want9.rs)
+            }
             if self.lppd.seen2 & lp_pd::SEEN2_RATADRABIK != 0 {
                 self.lppd_legend_died(id, last_controller); // Ratadrabik of Urborg (game/lp_pd.rs)
             }
@@ -11963,6 +11979,11 @@ impl Game {
         // The top card of your library (Glarb, Oracle of Mul Daya, Traveling Chocobo).
         let top = self.players[p].library.last().copied().filter(|&c| {
             let d = self.def_of(c);
+            if self.w4cw9_top_for_life(p)
+                && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32)
+            {
+                return true; // Gwenom, Remorseless (game/w4c_want9.rs): as Bolas's Citadel
+            }
             self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
                 let s = self.def_of(x);
                 if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
@@ -13295,6 +13316,10 @@ impl Game {
         if mode.kicked {
             if let Some(k) = def.kicker {
                 cost = add_costs(&cost, &k);
+                if self.w4cw9_bends(c, true) {
+                    // Tapped for its waterbend cost (game/w4c_want9.rs).
+                    cost.generic = cost.generic.saturating_sub(self.w4cw9_bent(c));
+                }
             } else if let Some(k) = self.offspring_cost(p, c) {
                 cost = add_costs(&cost, &k);
             }
@@ -13352,6 +13377,9 @@ impl Game {
                 } else {
                     0
                 }
+            }
+            Some(Reduction::W4cWant9IfYouControlMvAtLeast { mv, n }) => {
+                *n * u8::from(self.w4cw9_controls_mv(p, *mv)) // game/w4c_want9.rs
             }
             Some(Reduction::LpPaDomain(n)) => *n * self.lppa_domain(p), // Scion of Draco (game/lp_pa.rs)
             Some(Reduction::IfOpponentControlsNoBasicLand(n)) => {
@@ -14007,6 +14035,9 @@ impl Game {
         }
         if let Some(h) = self.w3cd_lifted_for_pricing(p, c) {
             return h.mode_affordable_now(p, c, mode); // game/w3c_d.rs
+        }
+        if self.w4cw9_bends(c, mode.kicked) {
+            return self.w4cw9_payable(p, c, mode, &[]); // waterbend (game/w4c_want9.rs)
         }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
         if self.def_of(c).cost.x > 0
@@ -18587,6 +18618,9 @@ impl Game {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
             (pending, _) => pending,
         };
+        if let (true, Pending::Priority(p), Action::PlayLand(c)) = (self.w4cw9.land_seen, pending, action) {
+            self.w4cw9_land_played(p, c); // Shadow of the Goblin (game/w4c_want9.rs)
+        }
         match (pending, action) {
             (Pending::FreeCast(_), Action::PassPriority) => self.close_free_casts(),
             (Pending::Mulligan(p), Action::Keep) => {
@@ -20311,6 +20345,9 @@ impl Game {
         // The spell's types as cast: an Omen, Adventure or prepared half is that instant or
         // sorcery (game/w3c_k.rs).
         let cast_mode = item.mode;
+        if self.w4cw9_asks_waterbend(&item) {
+            return; // waterbend: what is tapped to help (game/w4c_want9.rs)
+        }
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
@@ -25186,6 +25223,15 @@ impl Game {
                 _ => self.give_priority(p), // cancelled: nothing was sacrificed
             }
             return;
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cWant9(w4c_want9::W4cWant9Ask::Waterbend),
+                ..
+            }
+        ) {
+            return self.w4cw9_waterbend_answer(a); // the spell isn't cast yet (game/w4c_want9.rs)
         }
         if matches!(
             d,
@@ -35732,6 +35778,7 @@ impl Game {
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cActcost(e) => self.w4ca_effect(item, legal, e),
+            Effect::LaneW4cWant9(e) => self.w4cw9_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -39600,6 +39647,9 @@ impl Game {
             Some(Condition::Kicked) => self.obj(source).kicked,
             Some(Condition::W3cFCelebration) => self.w3cf_celebration(controller),
             Some(Condition::W3cFRevolt) => self.w3cf_revolt(controller),
+            Some(Condition::W4cWant9CreaturesDiedThisTurn(n)) => {
+                self.creatures_died.0 == self.turn && self.creatures_died.1 >= *n
+            }
             Some(Condition::YouCreatedTokenThisTurn) => self.token_created_turn[controller] == self.turn,
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self

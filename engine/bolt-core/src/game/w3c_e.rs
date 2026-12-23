@@ -358,6 +358,9 @@ pub enum W3cEPool {
     /// The top cards of your library, which you look at; those not cast go to the bottom of it in a
     /// random order.
     TopOfLibrary(u8),
+    /// The top card of your library, which stays there if it isn't cast (push 4 core, lane want9,
+    /// game/w4c_want9.rs).
+    W4cWant9TopStays,
 }
 
 /// A cap on the mana value of a `CastNow` spell.
@@ -1924,7 +1927,8 @@ impl Game {
                 self.free_casts = castable.clone();
                 self.free_caster = p;
                 self.free_casts_one = one;
-                self.free_casts_from_library = matches!(pool, W3cEPool::TopOfLibrary(_));
+                self.free_casts_from_library =
+                    matches!(pool, W3cEPool::TopOfLibrary(_) | W3cEPool::W4cWant9TopStays);
                 self.w3ce.window = Some(Window {
                     cards: castable,
                     any_type,
@@ -2075,6 +2079,7 @@ impl Game {
                 let library = self.players[p].library.iter().rev();
                 library.take(n as usize).copied().collect()
             }
+            W3cEPool::W4cWant9TopStays => self.players[p].library.last().copied().into_iter().collect(),
             W3cEPool::Source => Some(src)
                 .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc == source.1)
                 .into_iter()

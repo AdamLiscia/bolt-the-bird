@@ -17,6 +17,8 @@
 //!   player controls doubles the count once (CR 616.1: each replacement applies once to the event;
 //!   doublings commute, so the order the affected player would pick changes nothing and there is no
 //!   choice to ask).
+//! - The Water Crystal (`W4cWant9Ext::opponents_mill_plus`): plus four, after the doublings. Beside
+//!   Bruvac the order matters and isn't asked: a listed cap (game/w4c_want9.rs).
 
 use super::*;
 
@@ -36,13 +38,20 @@ impl Game {
             .opponents_permanents(p)
             .filter(|&x| self.def_of(x).lp_mill.opponents_mill_doubled && !self.lost_abilities(x))
             .count();
-        if bruvacs == 0 {
+        // The Water Crystal: "that many cards plus four" (game/w4c_want9.rs).
+        let plus = if self.w4cw9.mill_seen {
+            self.w4cw9_mill_plus(p)
+        } else {
+            0
+        };
+        if bruvacs == 0 && plus == 0 {
             return n;
         }
         let mut m = n;
         for _ in 0..bruvacs {
             m = m.saturating_mul(2);
         }
+        m = m.saturating_add(plus);
         m.min(n.max(MILL_CAP))
     }
 
