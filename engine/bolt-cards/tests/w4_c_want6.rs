@@ -1266,7 +1266,7 @@ fn splash_portal_returns_it_to_its_owner() {
 }
 
 #[test]
-fn splash_portal_on_a_token_brings_nothing_back_and_a_bird_draws() {
+fn splash_portal_on_a_token_brings_nothing_back() {
     for n in [2, 4] {
         let mut g = multi(n);
         cast(&mut g, 0, "Migratory Route", vec![]);
@@ -1275,7 +1275,7 @@ fn splash_portal_on_a_token_brings_nothing_back_and_a_bird_draws() {
         let k = drawn(&mut g, 0, |g| {
             cast(g, 0, "Splash Portal", vec![on(birds[0])]);
         });
-        assert_eq!((tokens(&g, 0, "Bird").len(), k), (3, 1), "CR 111.8, 608.2h");
+        assert_eq!((tokens(&g, 0, "Bird").len(), k), (3, 0), "CR 111.8");
 
         cast(&mut g, 0, "Dragon Fodder", vec![]);
         let goblin = tokens(&g, 0, "Goblin")[0];

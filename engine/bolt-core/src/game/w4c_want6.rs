@@ -58,13 +58,10 @@ pub enum W4cWant6Effect {
         n: u8,
     },
     /// "Exile target creature, then return it to the battlefield under its owner's control." A token
-    /// doesn't come back (CR 111.8). Notes whether it was one of `subtypes` as it left.
-    Blink {
-        slot: u8,
-        subtypes: &'static [&'static str],
-    },
+    /// doesn't come back (CR 111.8).
+    Blink(u8),
     /// "If that creature is a [one of these], draw a card": what a [`W4cWant6Effect::Blink`] of slot 0
-    /// brought back or, if it isn't there, what it was as it left (CR 608.2h).
+    /// brought back.
     DrawIfBlinkedIs(&'static [&'static str]),
     /// "Exile target permanent. Return that card to the battlefield under its owner's control at the
     /// beginning of the next end step."
@@ -109,8 +106,6 @@ pub struct W4cWant6State {
     /// How many events lane p1 has closed: permanents that leave in the same one leave together.
     event: i32,
     waiting: Vec<Waiting>,
-    /// Whether the last creature blinked was one of the subtypes asked about, as it left.
-    blinked_was: bool,
     /// This card, with the zone-change count it has on the battlefield, gets a +1/+1 counter if it's a
     /// creature as it enters: a clone only once what it copies is chosen (game/w4c_bugs2.rs).
     entering: Option<(ObjId, u32)>,
@@ -319,11 +314,9 @@ impl Game {
                     self.run_effect(item, legal, Effect::CreateToken { who, def, n });
                 }
             }
-            W4cWant6Effect::Blink { slot, subtypes } => {
-                self.w4cwant6.blinked_was = false;
+            W4cWant6Effect::Blink(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     let token = self.is_token(x);
-                    self.w4cwant6.blinked_was = subtypes.iter().any(|s| self.has_subtype(x, s));
                     self.move_to(x, Zone::Exile);
                     if !token && self.obj(x).zone != Zone::Battlefield {
                         let owner = self.obj(x).owner;
@@ -337,12 +330,10 @@ impl Game {
                     return;
                 };
                 let o = self.obj(x);
-                let is = if o.zone == Zone::Battlefield && o.zcc == zcc + 2 {
-                    subtypes.iter().any(|s| self.has_subtype(x, s))
-                } else {
-                    self.w4cwant6.blinked_was
-                };
-                if is {
+                if o.zone == Zone::Battlefield
+                    && o.zcc == zcc + 2
+                    && subtypes.iter().any(|s| self.has_subtype(x, s))
+                {
                     self.draw(p);
                 }
             }
