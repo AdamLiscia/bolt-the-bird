@@ -1,7 +1,90 @@
 # Commander precon cards Bolt cannot play yet and no lane has claimed (claims-w4 f8ad4ad3, 12-23 14:03).
-# Newest set first; each card listed once, under the newest set it appears in. Public decklists only.
+# Newest set first (Star Trek 2026-11-13 down to Commander 2011); each card listed once, under the newest set it appears in. Public decklists only.
 
-## MSC (2026-06-26) - 75 cards - decks: Avengers Assemble; Doom Prevails; The Fantastic Four; Wakanda Forever
+## TRC (2026-11-13) - 70 cards - decks: Federation Fleet; Klingon Fury; Landing Party; We Are the Borg
+Ambassador K'Ehleyr
+Ambulatory Reactor
+Assimilate the Wounded
+Assimilation Assessor
+B'Elanna Torres, Scrapper
+Borg Incursion
+Captain Kirk, Boldly Going
+Chronomantic Escape
+Cmdr. Troi, Outgoing Empath
+Collective Override
+Colossal Clone Master
+Command Chair
+Concerted Effort
+Conquest Mission
+Curzon Dax, Bound by Blood
+Deliver from Chaos
+Ensign Harry Kim, Operations
+Extraction Integrant
+Forest
+Galvanizing Tenor
+Gift of Perfection
+Glory to the Empire!
+Gnarling Targ
+Grilka, Widowed Warrior
+Guinan, Ancient Advisor
+Hugh, First of Many
+Island
+Janice Rand, Essential Aide
+Join the Collective
+Kang, Suspicious Captain
+Kes, Evolving Telepath
+Koloth, Tribble Hunter
+Kor, Cause of Vengeance
+Lieutenant Nyota Uhura
+Martok, Hero of the Empire
+McCoy, Not a Bricklayer
+Merciful Mandate
+Mountain
+On the Shoulders of Giants
+One, Borg Evolved
+Optimization Annex
+Own the Day
+Pavel Chekov, First Posting
+Plains
+Queen's Diamond
+Reclamation Specialist
+Right of Vengeance
+Rite of Ascension
+S.S. Botany Bay
+Sam Kirk, Xenoanthropologist
+Seven of Nine, Tertiary Adjunct
+Sins of the Father
+Spot, Felis catus
+Starfleet Communicator
+Supplementation Node
+Swamp
+T'Pring, Never Parted
+The Beacon of Kahless
+The Best of Both Worlds
+The Guardian of Forever
+The Promise of Kahless
+The Sword of Kahless
+Thirst for Knowledge
+Transwarp Hub
+Tuvok, Chief Tactical Officer
+U.S.S. Defiant, Mirror Migrant
+U.S.S. Farragut, Bold Explorer
+U.S.S. Stargazer, Here and There
+Unification
+Valorous Stance
+
+## FRC (2026-10-02) - 9 cards - decks: Multiverse Reforged
+Dack Fayden, Helping Hand
+Darksteel Angel
+Ginger, Queen of Sweets
+Jhoira, Weatherlight Corsair
+Mass Polymorph
+Occult Epiphany
+Omnath, Locus of the Void
+Teferi's Reproach
+The Ur-Sphinx
+
+## MSC (2026-06-26) - 69 cards - decks: Avengers Assemble; Doom Prevails; The Fantastic Four; Wakanda Forever
 Alicia Masters, Skilled Sculptor
 Annie Joins Up
 Ant-Man, Elusive Avenger
@@ -20,7 +103,6 @@ Everett K. Ross, Hapless Attaché
 Extract Power
 First Family
 Fleecemane Lion
-Forest
 Franklin Richards, Ascendant
 H.E.R.B.I.E., Lovable Robot
 Hawkeye, Avenging Archer
@@ -28,7 +110,6 @@ Heart-Shaped Herb
 Hercules, Olympian Hero
 Heroic Sacrifice
 Human Torch
-Island
 Kang Dynasty
 Kang Prime
 Killmonger, Ruthless Usurper
@@ -39,13 +120,11 @@ Loki's Scepter
 Love on the Battlefield
 M'Baku, Jabari Chieftain
 Molecule Man
-Mountain
 Nakia, Wakandan Operative
 Namor, Atlantean King
 Okoye, Mighty and Adored
 Palace Jailer
 Photon, Mighty Marvel
-Plains
 Power Pack
 Progenitor's Icon
 Puppet Master, String Puller
@@ -60,7 +139,6 @@ Speed, Young Avenger
 Stilt-Man, Towering Terror
 Storm, Queen of Wakanda
 Superior Foes of Spider-Man
-Swamp
 T'Chaka, Venerable King
 T'Challa, the Black Panther
 The Fantasticar
@@ -69,7 +147,6 @@ The Thing
 Titan of Littjara
 Ultimate Nullification
 Ultron, Unlimited
-Valorous Stance
 Vision, Synthezoid Avenger
 W'Kabi, Shield of the Nation
 Wakanda Forever!
@@ -77,6 +154,76 @@ War Machine, Avenging Arsenal
 West Coast Expansion
 Willie Lumpkin, Postman
 Zuri, Warrior of Wakanda
+
+## SOC (2026-04-24) - 68 cards - decks: Lorehold Spirit; Prismari Artistry; Quandrix Unlimited; Silverquill Influence; Witherbloom Pestilence
+Abstract Performance
+Ao, the Dawn Sky
+Arcane Lighthouse
+Armored Skyhunter
+Augusta, Order Returned
+Balefire Liege
+Ceaseless Conflict
+Changing Loyalty
+Combat Calligrapher
+Conspiracy Theorist
+Dance with Calamity
+Dirgur Focusmage
+Eccentric Pestfinder
+Eidolon of Countless Battles
+Eiganjo Dynastorian
+Elementalist's Palette
+Elusive Otter // Grove's Bounty
+Excava, the Risen Past
+Expansion Algorithm
+Fateful Tempest
+Forum Filibuster
+Fractal Harness
+Galazeth Prismari
+Gyome, Master Chef
+Hofri Ghostforge
+Ingenious Prodigy
+Inspired Skypainter
+Intermediate Chirography
+Keen Duelist
+Killian, Ink Duelist
+Kinetic Ooze
+Kirol, History Buff
+Lattice Library
+Leitmotif Composer
+Lorehold Archivist
+Magma Opus
+Mana Bloom
+Manaform Hellkite
+Mistveil Plains
+Mortality Spear
+Naktamun Lorespinner
+Nils, Discipline Enforcer
+Ominous Harvest
+Oversimplify
+Pearl-Ear, Imperial Advisor
+Pest Rescuer
+Primary Research
+Primo, the Unbounded
+Prismari Pianist
+Quintorius, Loremaster
+Relic Retriever
+Ribtruss Roaster
+Rousing Refrain
+Screams from Within
+Scriv, the Obligator
+Spirit of Resilience
+Stensian Sanguinist
+Stonecoil Serpent
+Surge to Victory
+Tanazir Quandrix
+The Goose Mother
+Unbound Flourishing
+Vanguard of the Restless
+Venerable Warsinger
+Witherbloom Command
+Yavimaya Bloomsage
+Zimone's Hypothesis
+Zimone, All-Questioning
 
 ## TMC (2026-03-06) - 17 cards - decks: Turtle Power!
 Bebop, Skull & Crossbones
@@ -117,7 +264,7 @@ Vernal Sovereign
 Wickerbough Elder
 Wickersmith's Tools
 
-## EOC (2025-08-01) - 16 cards - decks: Counter Intelligence; World Shaper
+## EOC (2025-08-01) - 15 cards - decks: Counter Intelligence; World Shaper
 Centaur Vinecrasher
 Cloud Key
 Crystalline Crawler
@@ -132,7 +279,6 @@ Lux Artillery
 Pentad Prism
 Solar Array
 Szarel, Genesis Shepherd
-Thirst for Knowledge
 Wastes
 
 ## FIC (2025-06-13) - 55 cards - decks: Counter Blitz (FINAL FANTASY X); Counter Blitz Collector's Edition (FINAL FANTASY X); Limit Break (FINAL FANTASY VII); Limit Break Collector's Edition (FINAL FANTASY VII); Revival Trance (FINAL FANTASY VI); Revival Trance Collector's Edition (FINAL FANTASY VI); Scions & Spellcraft (FINAL FANTASY XIV); Scions & Spellcraft Collector's Edition (FINAL FANTASY XIV)
@@ -192,7 +338,7 @@ Yuna's Whistle
 Yuna, Grand Summoner
 Zack Fair
 
-## TDC (2025-04-11) - 46 cards - decks: Abzan Armor; Jeskai Striker; Mardu Surge; Sultai Arisen; Temur Roar
+## TDC (2025-04-11) - 44 cards - decks: Abzan Armor; Jeskai Striker; Mardu Surge; Sultai Arisen; Temur Roar
 Adaptive Training Post
 Aligned Heart
 Amphin Mutineer
@@ -214,8 +360,6 @@ Kotis, Sibsig Champion
 Legion Warboss
 Leyline Tyrant
 Lord of the Forsaken
-Magma Opus
-Manaform Hellkite
 Necropolis Fiend
 Neriv, Crackling Vanguard
 Opportunistic Dragon
@@ -284,7 +428,7 @@ The Elder Dragon War
 Witch's Clinic
 Wojek Investigator
 
-## DSC (2024-09-27) - 51 cards - decks: Death Toll; Endless Punishment; Jump Scare!; Miracle Worker
+## DSC (2024-09-27) - 49 cards - decks: Death Toll; Endless Punishment; Jump Scare!; Miracle Worker
 Aminatou's Augury
 Ancient Cellarspawn
 Arvinox, the Mind Flail
@@ -314,7 +458,6 @@ Leechridden Swamp
 Obsessive Skinner
 Old Stickfingers
 One with the Multiverse
-Oversimplify
 Phenomenon Investigators
 Polluted Cistern // Dim Oubliette
 Portent
@@ -335,7 +478,6 @@ Thirst for Meaning
 Trail of Mystery
 Verge Rangers
 Whisperwood Elemental
-Zimone's Hypothesis
 
 ## BLC (2024-08-02) - 0 cards - decks: Animated Army; Family Matters; Peace Offering; Squirreled Away
 
@@ -392,7 +534,7 @@ Vile Redeemer
 Wastescape Battlemage
 Wonderscape Sage
 
-## OTC (2024-04-19) - 51 cards - decks: Desert Bloom; Grand Larceny; Most Wanted; Quick Draw
+## OTC (2024-04-19) - 50 cards - decks: Desert Bloom; Grand Larceny; Most Wanted; Quick Draw
 Angelic Sell-Sword
 Bladegriff Prototype
 Cataclysmic Prospecting
@@ -427,7 +569,6 @@ Predators' Hour
 Pteramander
 Queen Marchesa
 Radical Idea
-Rousing Refrain
 Rumbleweed
 Silent-Blade Oni
 Silhana Ledgewalker
@@ -762,12 +903,11 @@ Weeping Angel
 Wibbly-wobbly, Timey-wimey
 Wilfred Mott
 
-## WOC (2023-09-08) - 26 cards - decks: Fae Dominion; Virtue and Valor
+## WOC (2023-09-08) - 25 cards - decks: Fae Dominion; Virtue and Valor
 Alela, Cunning Conqueror
 Aura Gnarlid
 Blightwing Bandit
 Careful Cultivation
-Eidolon of Countless Battles
 Giant Inheritance
 Glen Elendra Liege
 Gylwain, Casting Director
@@ -790,9 +930,8 @@ Timber Paladin
 Verdant Embrace
 Warbriar Blessing
 
-## CMM (2023-08-04) - 51 cards - decks: Eldrazi Unbound; Enduring Enchantments; Planeswalker Party; Sliver Swarm
+## CMM (2023-08-04) - 49 cards - decks: Eldrazi Unbound; Enduring Enchantments; Planeswalker Party; Sliver Swarm
 Ajani Steadfast
-Arcane Lighthouse
 Battle at the Helvault
 Battle for Bretagard
 Cacophony Unleashed
@@ -834,7 +973,6 @@ Rukarumel, Biologist
 Sarkhan the Masterless
 Shifting Sliver
 Sparkshaper Visionary
-Stonecoil Serpent
 Taunting Sliver
 Teyo, Geometric Tactician
 The Binding of the Titans
@@ -893,7 +1031,7 @@ Troll of Khazad-dûm
 Visions of Glory
 Windswift Slice
 
-## MOC (2023-04-21) - 42 cards - decks: Call for Backup; Cavalry Charge; Divine Convocation; Growing Threat; Tinker Time
+## MOC (2023-04-21) - 41 cards - decks: Call for Backup; Cavalry Charge; Divine Convocation; Growing Threat; Tinker Time
 Acclaimed Contender
 Angel of Salvation
 Arvad the Cursed
@@ -903,7 +1041,6 @@ Conjurer's Mantle
 Constable of the Realm
 Cut Short
 Cutthroat Negotiator
-Dance with Calamity
 Deluxe Dragster
 Dromoka's Command
 Elenda and Azor
@@ -1222,7 +1359,7 @@ Tanuki Transplanter
 Ulasht, the Hate Seed
 Unquenchable Fury
 
-## VOC (2021-11-19) - 22 cards - decks: Spirit Squadron; Vampiric Bloodline
+## VOC (2021-11-19) - 21 cards - decks: Spirit Squadron; Vampiric Bloodline
 Arterial Alchemy
 Avacyn's Judgment
 Benevolent Offering
@@ -1236,7 +1373,6 @@ Geist of Saint Traft
 Haunting Imitation
 Imposing Grandeur
 Midnight Arsonist
-Occult Epiphany
 Oyobi, Who Split the Heavens
 Rattlechains
 Rhoda, Geist Avenger
@@ -1301,32 +1437,25 @@ Sword of Hours
 Vanish into Memory
 Wulfgar of Icewind Dale
 
-## C21 (2021-04-23) - 45 cards - decks: Lorehold Legacies; Prismari Performance; Quantum Quandrix; Silverquill Statement; Witherbloom Witchcraft
+## C21 (2021-04-23) - 37 cards - decks: Lorehold Legacies; Prismari Performance; Quantum Quandrix; Silverquill Statement; Witherbloom Witchcraft
 Arashi, the Sky Asunder
 Author of Shadows
 Bold Plagiarist
-Combat Calligrapher
 Crafty Cutpurse
 Daretti, Scrap Savant
 Druidic Satchel
-Elementalist's Palette
 Elixir of Immortality
 Essence Pulse
 Fiery Encore
-Fractal Harness
 Gideon, Champion of Justice
 Gluttonous Troll
 Guardian Archon
-Gyome, Master Chef
 Honor Troll
 Infernal Offering
 Jaya Ballard
-Keen Duelist
 Living Lore
 Magister of Worth
-Mortality Spear
 Muse Vortex
-Nils, Discipline Enforcer
 Novijen, Heart of Progress
 Oblation
 Paradise Plume
@@ -1344,7 +1473,6 @@ Spawning Kraken
 Spectral Searchlight
 Sproutback Trudge
 Sun Droplet
-Surge to Victory
 Teysa, Envoy of Ghosts
 Tivash, Gloom Summoner
 
@@ -1891,131 +2019,3 @@ Trade Secrets
 Trench Gorger
 Vengeful Rebirth
 Vish Kal, Blood Arbiter
-
-## SOC (?) - 51 cards - decks: Lorehold Spirit; Prismari Artistry; Quandrix Unlimited; Silverquill Influence; Witherbloom Pestilence
-Abstract Performance
-Ao, the Dawn Sky
-Armored Skyhunter
-Augusta, Order Returned
-Balefire Liege
-Ceaseless Conflict
-Changing Loyalty
-Conspiracy Theorist
-Dirgur Focusmage
-Eccentric Pestfinder
-Eiganjo Dynastorian
-Elusive Otter // Grove's Bounty
-Excava, the Risen Past
-Expansion Algorithm
-Fateful Tempest
-Forum Filibuster
-Galazeth Prismari
-Hofri Ghostforge
-Ingenious Prodigy
-Inspired Skypainter
-Intermediate Chirography
-Killian, Ink Duelist
-Kinetic Ooze
-Kirol, History Buff
-Lattice Library
-Leitmotif Composer
-Lorehold Archivist
-Mana Bloom
-Mistveil Plains
-Naktamun Lorespinner
-Ominous Harvest
-Pearl-Ear, Imperial Advisor
-Pest Rescuer
-Primary Research
-Primo, the Unbounded
-Prismari Pianist
-Quintorius, Loremaster
-Relic Retriever
-Ribtruss Roaster
-Screams from Within
-Scriv, the Obligator
-Spirit of Resilience
-Stensian Sanguinist
-Tanazir Quandrix
-The Goose Mother
-Unbound Flourishing
-Vanguard of the Restless
-Venerable Warsinger
-Witherbloom Command
-Yavimaya Bloomsage
-Zimone, All-Questioning
-
-## FRC (?) - 8 cards - decks: Multiverse Reforged
-Dack Fayden, Helping Hand
-Darksteel Angel
-Ginger, Queen of Sweets
-Jhoira, Weatherlight Corsair
-Mass Polymorph
-Omnath, Locus of the Void
-Teferi's Reproach
-The Ur-Sphinx
-
-## TRC (?) - 63 cards - decks: Federation Fleet; Klingon Fury; Landing Party; We Are the Borg
-Ambassador K'Ehleyr
-Ambulatory Reactor
-Assimilate the Wounded
-Assimilation Assessor
-B'Elanna Torres, Scrapper
-Borg Incursion
-Captain Kirk, Boldly Going
-Chronomantic Escape
-Cmdr. Troi, Outgoing Empath
-Collective Override
-Colossal Clone Master
-Command Chair
-Concerted Effort
-Conquest Mission
-Curzon Dax, Bound by Blood
-Deliver from Chaos
-Ensign Harry Kim, Operations
-Extraction Integrant
-Galvanizing Tenor
-Gift of Perfection
-Glory to the Empire!
-Gnarling Targ
-Grilka, Widowed Warrior
-Guinan, Ancient Advisor
-Hugh, First of Many
-Janice Rand, Essential Aide
-Join the Collective
-Kang, Suspicious Captain
-Kes, Evolving Telepath
-Koloth, Tribble Hunter
-Kor, Cause of Vengeance
-Lieutenant Nyota Uhura
-Martok, Hero of the Empire
-McCoy, Not a Bricklayer
-Merciful Mandate
-On the Shoulders of Giants
-One, Borg Evolved
-Optimization Annex
-Own the Day
-Pavel Chekov, First Posting
-Queen's Diamond
-Reclamation Specialist
-Right of Vengeance
-Rite of Ascension
-S.S. Botany Bay
-Sam Kirk, Xenoanthropologist
-Seven of Nine, Tertiary Adjunct
-Sins of the Father
-Spot, Felis catus
-Starfleet Communicator
-Supplementation Node
-T'Pring, Never Parted
-The Beacon of Kahless
-The Best of Both Worlds
-The Guardian of Forever
-The Promise of Kahless
-The Sword of Kahless
-Transwarp Hub
-Tuvok, Chief Tactical Officer
-U.S.S. Defiant, Mirror Migrant
-U.S.S. Farragut, Bold Explorer
-U.S.S. Stargazer, Here and There
-Unification
