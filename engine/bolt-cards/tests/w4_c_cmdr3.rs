@@ -1332,10 +1332,20 @@ fn only_this_lanes_cards_open_its_gate() {
     let pool = set("CMD").unwrap();
     let mine = bolt_cards::scripts::W4_C_CMDR3_SCRIPTED;
     let mut g = game_with(2, 0);
-    for i in (0..pool.defs.len()).filter(|&i| !mine.contains(&pool.defs[i].name.as_str())) {
+    for i in
+        (0..pool.defs.len()).filter(|&i| !mine.contains(&pool.defs[i].name.as_str()) && !pool.defs[i].token)
+    {
         g.add_card(0, i, Zone::Library);
     }
     assert!(!g.w4cmdr3.on);
-    g.add_card(0, cid(mine[0]), Zone::Library);
-    assert!(g.w4cmdr3.on);
+    // Those with a piece a hook reads.
+    for name in [
+        "Aminatou, Veil Piercer",
+        "Abaddon the Despoiler",
+        "Marath, Will of the Wild",
+    ] {
+        let mut g = game_with(2, 0);
+        g.add_card(0, cid(name), Zone::Library);
+        assert!(g.w4cmdr3.on, "{name}");
+    }
 }

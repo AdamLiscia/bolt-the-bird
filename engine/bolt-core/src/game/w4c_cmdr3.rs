@@ -8,8 +8,9 @@
 //!   is cast for its own cost, so it's cast as itself, not with its card's alternative cost (an
 //!   impending creature is a creature). Kicker and other optional additional costs aren't offered.
 //!
-//! Every hook in the rest of the engine sits behind [`W4cCmdr3State::on`], set only when a card with
-//! one of these pieces is added to the game, so any other game runs exactly as before.
+//! Every hook in the rest of the engine sits behind [`W4cCmdr3State::on`], set only when a card with a
+//! piece that a hook reads is added to the game, or behind [`W4cCmdr3State::miracle`], so any other
+//! game runs exactly as before.
 
 use super::*;
 use crate::effect::W3cHKinds;
@@ -113,7 +114,13 @@ impl Game {
     pub(super) fn w4cmdr3_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
         self.w4cmdr3.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
-            f.mana_ext.w4c_cmdr3.is_some() || f.triggers.iter().any(|t| matches!(t.when, When::W4cCmdr3(_)))
+            let ext = f.mana_ext.w4c_cmdr3.as_deref().is_some_and(|x| {
+                x.pt_your_experience
+                    || x.enters_with_mana_spent
+                    || x.cascade_trigger.is_some()
+                    || x.miracle_trigger.is_some()
+            });
+            ext || f.triggers.iter().any(|t| matches!(t.when, When::W4cCmdr3(_)))
         });
     }
 
@@ -454,8 +461,8 @@ impl Game {
         };
         let o = self.obj(c);
         let (zone, zcc, owner) = (o.zone, o.zcc, o.owner);
-        let revealed = self.lpns.miracle_revealed.iter();
-        let Some(i) = revealed.clone().position(|e| e.0 == c && e.1 == zcc) else {
+        let mut revealed = self.lpns.miracle_revealed.iter();
+        let Some(i) = revealed.position(|e| e.0 == c && e.1 == zcc) else {
             return;
         };
         self.lpns.miracle_revealed.remove(i);
