@@ -67,6 +67,9 @@ pub enum W3cHOp {
     PayEnergy(i32, &'static [Effect]),
     /// Put this many +1/+1 counters on the permanent picked.
     PutOn(i32),
+    /// Pay "remove X counters from an artifact or creature you control", all from one, activating
+    /// this ability of the source with this X (lane fill6, game/w4c_fill6.rs).
+    LaneW4cFill6Cost { n: usize, x: u8 },
 }
 
 /// What `LpPbWhy::W3cHPick` asks now, with what each answer means. `No` is offered only where the
@@ -608,7 +611,9 @@ impl Game {
         let (source, player) = (k.at.unwrap_or(k.src), k.player);
         let named = k.at.is_some() || k.from.len() == 1;
         let source = match k.op {
-            W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. } if named => {
+            W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. } | W3cHOp::LaneW4cFill6Cost { .. }
+                if named =>
+            {
                 k.at.or(k.from.first().copied()).unwrap_or(source)
             }
             _ => source,
@@ -618,7 +623,8 @@ impl Game {
             W3cHOp::Remove => W3cHAsk::RemoveFrom,
             W3cHOp::MoveTo(_) if named => W3cHAsk::MoveHowMany,
             W3cHOp::MoveTo(_) => W3cHAsk::MoveFrom,
-            W3cHOp::Cost { .. } => W3cHAsk::CostKind,
+            W3cHOp::LaneW4cFill6Cost { .. } if !named => W3cHAsk::RemoveFrom,
+            W3cHOp::Cost { .. } | W3cHOp::LaneW4cFill6Cost { .. } => W3cHAsk::CostKind,
             W3cHOp::PutChoice(_) => W3cHAsk::PutKind,
             W3cHOp::PutOn(_) => W3cHAsk::PutOn,
             W3cHOp::Energy(_) => W3cHAsk::EnergyAmount,
@@ -658,6 +664,12 @@ impl Game {
                 (c, n - gone)
             })
             .filter(|(_, n)| *n > 0)
+            .filter(|(c, _)| match k.op {
+                W3cHOp::LaneW4cFill6Cost { n, x } => {
+                    self.w4c_fill6_kind_ok(k.player, k.src, n, x, id, *c, &k.chosen)
+                }
+                _ => true,
+            })
             .collect()
     }
 
@@ -667,6 +679,12 @@ impl Game {
             let Some(k) = self.w3ch.pick.clone() else {
                 return;
             };
+            if let W3cHOp::LaneW4cFill6Cost { .. } = k.op {
+                if self.w3ch_take_next(k) {
+                    continue;
+                }
+                return;
+            }
             if !matches!(k.op, W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. }) {
                 return self.w3ch_ask();
             }
@@ -699,6 +717,51 @@ impl Game {
                 k.left = 0;
             }
         }
+    }
+
+    /// Lane fill6: `x` counters of any kinds come off one of `from` for ability `n` of `id`.
+    pub(super) fn w3ch_take_x(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8, from: Vec<ObjId>) {
+        let mut k = W3cHPick::new(W3cHOp::LaneW4cFill6Cost { n, x }, id, p);
+        k.from = from;
+        k.left = i32::from(x);
+        self.w3ch_start(k);
+    }
+
+    /// Its next counter: true if it was taken without a question.
+    fn w3ch_take_next(&mut self, mut k: W3cHPick) -> bool {
+        if let Some(&(x, _, _)) = k.chosen.first() {
+            k.from = vec![x]; // the rest come from the same one
+            self.w3ch.pick = Some(k.clone());
+        }
+        if k.left <= 0 || k.from.is_empty() {
+            self.w3ch_done();
+            return false;
+        }
+        let one = match k.from[..] {
+            [x] => Some(x),
+            _ => None,
+        };
+        let Some(x) = one else {
+            self.w3ch_ask();
+            return false;
+        };
+        let offer = self.w3ch_offer(&k, x);
+        let all: i32 = offer.iter().map(|e| e.1).sum();
+        match offer[..] {
+            [] => {
+                self.w3ch_done();
+                return false;
+            }
+            [(c, _)] => k.chosen.push((x, c, 1)),
+            _ if all <= k.left => k.chosen.push((x, offer[0].0, 1)), // every counter it has
+            _ => {
+                self.w3ch_ask();
+                return false;
+            }
+        }
+        k.left -= 1;
+        self.w3ch.pick = Some(k);
+        true
     }
 
     /// `LpPbWhy::W3cHPick`'s answers.
@@ -780,6 +843,12 @@ impl Game {
                     self.w3ch_queue(then);
                 }
             }
+            (W3cHOp::LaneW4cFill6Cost { .. }, Action::Pick(x)) => {
+                if let Some(k) = self.w3ch.pick.as_mut() {
+                    k.from = vec![x];
+                }
+                self.w3ch_next();
+            }
             (_, Action::Pick(x)) => {
                 let offer = self.w3ch_offer(&k, x);
                 if let Some(k) = self.w3ch.pick.as_mut() {
@@ -850,6 +919,11 @@ impl Game {
                 self.w3ch.cost_kind = k.chosen.first().map(|c| c.1);
                 return self.activate(k.player, k.src, n, Some(victim));
             }
+            W3cHOp::LaneW4cFill6Cost { n, x } => {
+                // Short of X (the board can't have changed): nothing is activated.
+                let chosen = if k.left <= 0 { k.chosen } else { Vec::new() };
+                return self.w4c_fill6_chosen(k.player, k.src, n, x, &chosen);
+            }
             _ => {}
         }
         self.w3ch.removed = n;
@@ -857,7 +931,10 @@ impl Game {
 
     /// Whether the choice in progress is a cost being paid outside a resolution.
     pub(super) fn w3ch_paying_cost(&self) -> bool {
-        matches!(self.w3ch.pick.as_ref().map(|k| k.op), Some(W3cHOp::Cost { .. }))
+        matches!(
+            self.w3ch.pick.as_ref().map(|k| k.op),
+            Some(W3cHOp::Cost { .. } | W3cHOp::LaneW4cFill6Cost { .. })
+        )
     }
 
     fn w3ch_pay_energy(&mut self, p: PlayerId, n: i32) {

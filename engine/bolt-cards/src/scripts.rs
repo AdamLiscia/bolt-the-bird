@@ -2122,6 +2122,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_lose",         // Vraska the Unseen
     "elemental_shaman_3_1_red_haste",  // Hostility
     "samurai_2_2_white_double_strike", // The Eternal Wanderer
+    // Cards push 4, core lane fill6.
+    "vampire_1_1_white_black_lifelink", // Glass-Cast Heart
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4690,6 +4692,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::LIFELINK,
             [false, false, true, false, false],
         )),
+        // Glass-Cast Heart: a 1/1 white and black Vampire creature token with lifelink.
+        "vampire_1_1_white_black_lifelink" => Some(token(
+            "Vampire",
+            "Vampire",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [true, false, true, false, false],
+        )),
         // Oni-Cult Anvil: a 1/1 colorless Construct artifact creature token.
         "construct_1_1_artifact" => {
             let mut d = token(
@@ -5568,6 +5579,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_p11b::script(name))
         .or_else(|| w4_c_c2::script(name))
         .or_else(|| w4_c_mana::script(name))
+        .or_else(|| w4_c_fill6::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -6069,6 +6081,8 @@ mod w4_c_c2;
 pub use w4_c_c2::W4_C_C2_SCRIPTED;
 mod w4_c_mana;
 pub use w4_c_mana::W4_C_MANA_SCRIPTED;
+mod w4_c_fill6;
+pub use w4_c_fill6::W4_C_FILL6_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9977,6 +9991,7 @@ mod one_script_per_card {
             ("w4_c_p11b", W4_C_P11B_SCRIPTED),
             ("w4_c_c2", W4_C_C2_SCRIPTED),
             ("w4_c_mana", W4_C_MANA_SCRIPTED),
+            ("w4_c_fill6", W4_C_FILL6_SCRIPTED),
         ]
     }
 

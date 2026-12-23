@@ -119,6 +119,7 @@ pub use game::w4c_batch::{
     W4cBatchAsk, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchPer, W4cBatchTo, W4cBatchWhen,
     W4cBatchWhose,
 };
+pub use game::w4c_fill6::{W4cFill6Cost, W4cFill6Effect};
 pub use game::w4c_fromexile::{
     W4cFromexileAsk, W4cFromexileEffect, W4cFromexileExt, W4cFromexileIf, W4cFromexileTargets,
     W4cFromexileWhen,

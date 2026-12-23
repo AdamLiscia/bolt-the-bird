@@ -4223,6 +4223,8 @@ pub enum Effect {
     LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
     /// Core lane W4 mana (game/w4c_mana.rs).
     LaneW4cMana(W4cManaEffect),
+    /// Cards push 4, core lane fill6 (game/w4c_fill6.rs).
+    LaneW4cFill6(crate::game::w4c_fill6::W4cFill6Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -10075,6 +10077,9 @@ pub enum W4cManaRider {
     /// "If any of that mana is spent on a creature spell, it gains haste until end of turn."
     /// (Generator Servant; no trigger)
     CreatureHaste,
+    /// "When you spend this mana to cast a spell or activate an ability, copy that spell or ability"
+    /// (lane fill6, Sunken Palace; game/w4c_fill6.rs)
+    LaneW4cFill6Copy,
 }
 
 /// How much mana [`W4cManaEffect::Add`] adds.

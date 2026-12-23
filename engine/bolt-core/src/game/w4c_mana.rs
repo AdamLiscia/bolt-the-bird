@@ -410,11 +410,15 @@ impl Game {
     /// Whether spending mana with this rider, made for `p`, on `spell` does something. Returns the
     /// spell's card.
     fn w4cmana_rider_applies(&self, p: PlayerId, rider: W4cManaRider, spell: PayFor) -> Option<ObjId> {
+        if let (W4cManaRider::LaneW4cFill6Copy, PayFor::Ability(s)) = (rider, spell) {
+            return self.w4c_fill6_pays_ability().then_some(s); // game/w4c_fill6.rs
+        }
         let (PayFor::Spell(c) | PayFor::OmenSpell(c)) = spell else {
             return None;
         };
         let omen = matches!(spell, PayFor::OmenSpell(_));
         let ok = match rider {
+            W4cManaRider::LaneW4cFill6Copy => true,
             W4cManaRider::CreatureHaste => !omen && self.types_of(c).creature,
             W4cManaRider::ScryCommanderCasts => self.is_commander(c) && self.obj(c).owner == p,
             W4cManaRider::CopyRedInstantSorcery => {
@@ -542,7 +546,9 @@ impl Game {
         let Some(c) = self.w4cmana_rider_applies(p, r, spell) else {
             return;
         };
-        if r == W4cManaRider::CreatureHaste {
+        if r == W4cManaRider::LaneW4cFill6Copy {
+            self.w4c_fill6_spent(p, source, spell); // game/w4c_fill6.rs
+        } else if r == W4cManaRider::CreatureHaste {
             // "It gains haste until end of turn": as Carnelian Orb of Dragonkind's.
             let zcc = self.obj(c).zcc + 1;
             self.lpu.eot_haste_from_mana.retain(|e| e.0 != c);

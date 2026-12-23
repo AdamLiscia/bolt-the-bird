@@ -610,6 +610,8 @@ pub struct Activated {
     pub w4c_actcost: crate::game::w4c_actcost::W4cActcostCost,
     /// Cards push 4, lane actcost2: X, {Q} and boast in it (game/w4c_actcost2.rs).
     pub w4c_actcost2: crate::game::w4c_actcost::W4cActcost2Cost,
+    /// Cards push 4, core lane fill6: more of its cost (game/w4c_fill6.rs).
+    pub w4c_fill6: crate::game::w4c_fill6::W4cFill6Cost,
     /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).

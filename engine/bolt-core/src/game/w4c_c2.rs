@@ -650,7 +650,7 @@ impl Game {
     }
 
     /// `p` copies the spell `spell` was or is. A copy of a permanent spell also `gains` this.
-    fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
+    pub(super) fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
         if !self.w4c2_spell_kind(spell).2 {
             self.pending_copies.push(StackItem {
                 kind: StackKind::SpellCopy,
@@ -679,7 +679,7 @@ impl Game {
     }
 
     /// `p` copies the ability `ability` `n` times.
-    fn w4c2_copy_ability(&mut self, p: PlayerId, ability: &StackItem, n: u8) {
+    pub(super) fn w4c2_copy_ability(&mut self, p: PlayerId, ability: &StackItem, n: u8) {
         for _ in 0..n {
             self.pending_copies.push(StackItem {
                 controller: p,

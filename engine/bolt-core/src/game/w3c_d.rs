@@ -75,6 +75,8 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// The total mana value of the noncreature artifacts you control (lane fill6: Metalwork Colossus).
+    LaneW4cFill6ManaValueOfYourNoncreatureArtifacts,
 }
 
 /// Permanents a lane D count counts.
@@ -520,6 +522,11 @@ impl Game {
                 .map(|q| self.life_lost_turn[q].1.max(0) as usize)
                 .sum(),
             W3cDCount::YourExperienceCounters => self.grpd.experience[p] as usize,
+            W3cDCount::LaneW4cFill6ManaValueOfYourNoncreatureArtifacts => self
+                .permanents(p)
+                .filter(|&x| self.types_of(x).artifact && !self.types_of(x).creature)
+                .map(|x| self.w3ca_mana_value(x).max(0) as usize)
+                .sum(),
             W3cDCount::PlusCountersOnSource => self.obj(source).counters.max(0) as usize,
             W3cDCount::PowerOfTarget => match targets.first() {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
@@ -1323,7 +1330,13 @@ impl Game {
         let tax = self.w3cd_loyalty_tax(p, id, n);
         self.w3cd.paying = None;
         if tax.generic > 0 {
+            if self.w4c_fill6.on {
+                self.w4c_fill6_paying(Some(id)); // a loyalty ability (game/w4c_fill6.rs)
+            }
             self.pay_mana_for(p, &tax, None, PayFor::Ability(id));
+            if self.w4c_fill6.on {
+                self.w4c_fill6_paying(None);
+            }
         }
     }
 }

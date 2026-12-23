@@ -200,6 +200,8 @@ pub mod w3c_c;
 pub mod w4c_c2;
 // Push 4 core, lane ready4: abilities from a colorless source (game/w4c_ready4.rs).
 pub mod w4c_ready4;
+// Cards push 4, core lane fill6 (game/w4c_fill6.rs).
+pub mod w4c_fill6;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3710,6 +3712,8 @@ pub struct Game {
     pub w4c2: w4c_c2::W4cC2State,
     /// Push 4 core, lane ready4 (game/w4c_ready4.rs).
     pub w4r4: w4c_ready4::W4cReady4State,
+    /// Cards push 4, core lane fill6 (game/w4c_fill6.rs).
+    pub w4c_fill6: w4c_fill6::W4cFill6State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4244,6 +4248,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w4c2: w4c_c2::W4cC2State::default(),
             w4r4: w4c_ready4::W4cReady4State::default(),
+            w4c_fill6: w4c_fill6::W4cFill6State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
@@ -4470,6 +4475,7 @@ impl Game {
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4cmana_note_def(def); // game/w4c_mana.rs
+        self.w4c_fill6_note_def(def); // game/w4c_fill6.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12026,6 +12032,11 @@ impl Game {
         if self.w4c2.on {
             self.w4c2_pushed(); // game/w4c_c2.rs
         }
+        if self.w4c_fill6.on {
+            if let Some(item) = self.items.last().filter(|i| i.kind != StackKind::Spell).cloned() {
+                self.w4c_fill6_paid_for(&item); // Sunken Palace (game/w4c_fill6.rs)
+            }
+        }
         if self.lppc.chaos_game {
             self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
         }
@@ -14864,12 +14875,18 @@ impl Game {
         if self.mana_untapped_turn[p] == Some(self.turn) {
             return self.mana_moves(p);
         }
+        // Halo Fountain (game/w4c_fill6.rs).
+        let creatures = if self.w4c_fill6.on {
+            self.w4c_fill6_creature_mana(p)
+        } else {
+            Vec::new()
+        };
         let self_untappers = self.permanents(p).any(|id| {
             !self.obj(id).tapped
                 && (0..self.def_of(id).activated.len()).any(|n| self.untap_self_of_mana_source(id, n))
         });
         if !self_untappers {
-            return Vec::new();
+            return creatures;
         }
         let mut v = self.mana_moves(p);
         v.retain(|a| match *a {
@@ -14878,6 +14895,11 @@ impl Game {
             }
             _ => false,
         });
+        for a in creatures {
+            if !v.contains(&a) {
+                v.push(a);
+            }
+        }
         v
     }
 
@@ -16027,6 +16049,10 @@ impl Game {
                     v.extend(self.w4ca_offers(p, id, n)); // game/w4c_actcost.rs
                     continue;
                 }
+                if a.w4c_fill6.remove_x {
+                    v.extend(self.w4c_fill6_offers(p, id, n)); // game/w4c_fill6.rs
+                    continue;
+                }
                 if a.w3c_h.takes_x() {
                     // X counters removed or energy paid (game/w3c_h.rs): each X with a legal target.
                     for x in self.w3ch_cost_xs(p, id, n) {
@@ -16862,7 +16888,21 @@ impl Game {
             self.w4c2_activating(id, n); // game/w4c_c2.rs
         }
         self.w4cmana_ability(id, n); // game/w4c_mana.rs
+        if a.w4c_fill6.remove_x {
+            self.w4c_fill6_before_mana(p, id, n); // game/w4c_fill6.rs
+        }
+        if self.w4c_fill6.on {
+            // Not a mana ability, nor plotting or foretelling (special actions, CR 116.2).
+            let copied = !self.is_mana_ability(id, n) && !a.plot && !a.foretell;
+            self.w4c_fill6_paying(copied.then_some(id));
+        }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        if self.w4c_fill6.on {
+            self.w4c_fill6_paying(None);
+        }
+        if a.w4c_fill6.remove_x && self.pay_failed.is_none() {
+            self.w4c_fill6_take(id, n); // game/w4c_fill6.rs
+        }
         if self.w4c2.on {
             self.w4c2_mana_paid(); // game/w4c_c2.rs
         }
@@ -19418,6 +19458,11 @@ impl Game {
                 self.w4ca_begin(p, id, n, None, x) // game/w4c_actcost.rs
             }
             (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if self.activated_of(id, n).w4c_fill6.remove_x =>
+            {
+                self.w4c_fill6_begin(p, id, n, x) // game/w4c_fill6.rs
+            }
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.activated_of(id, n).grow_sacrifice_x_artifacts =>
             {
                 // Ruthless Technomancer: the artifacts are chosen first, as Westvale Abbey's.
@@ -21396,6 +21441,9 @@ impl Game {
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
         self.w4cmana_cast(card); // "when you spend this mana" (game/w4c_mana.rs)
+        if self.w4c_fill6.on {
+            self.w4c_fill6_paid_for(&item); // Sunken Palace (game/w4c_fill6.rs)
+        }
         let instant_or_sorcery =
             self.w3ck_cast_types(card, cast_mode).instant || self.w3ck_cast_types(card, cast_mode).sorcery;
         let casts_this = self
@@ -37771,8 +37819,9 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
-            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),  // game/w4c_mana.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
+            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),             // game/w4c_mana.rs
+            Effect::LaneW4cFill6(e) => self.w4c_fill6_effect(item, e),          // game/w4c_fill6.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
