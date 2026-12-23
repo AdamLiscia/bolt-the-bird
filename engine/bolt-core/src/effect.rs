@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5087,6 +5089,8 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6496,6 +6500,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
