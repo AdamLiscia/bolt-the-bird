@@ -73,7 +73,11 @@ impl Game {
     /// Whether every player target of `item` must be a different player, so a word of N player
     /// slots needs N legal players (`LpPbExt::distinct_player_targets`, game/lp_pb.rs).
     pub(super) fn w3ck_players_must_differ(&self, item: &StackItem) -> bool {
-        self.def_of(item.source).lp_pb.distinct_player_targets
+        let d = match item.kind {
+            StackKind::Activated(n) => self.w4cb_home(item.source, n).0, // perhaps borrowed
+            _ => self.def_of(item.source),
+        };
+        d.lp_pb.distinct_player_targets
     }
 
     /// Lane K's effects, from `run_effect`.

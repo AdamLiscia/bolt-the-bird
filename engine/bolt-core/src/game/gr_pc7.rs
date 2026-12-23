@@ -860,7 +860,8 @@ impl Game {
 
     /// Altar of the Wretched: whether ability `n` of `id` is its craft.
     pub(super) fn grpc7_is_craft(&self, id: ObjId, n: usize) -> bool {
-        self.def_of(id).gr_pc.craft_with_creatures == Some(n as u8)
+        let (d, n) = self.w4cb_home(id, n); // perhaps borrowed (game/w4c_borrow.rs)
+        d.gr_pc.craft_with_creatures == Some(n as u8)
     }
 
     /// Craft: the creatures `p` controls (other than the source) and creature cards in their

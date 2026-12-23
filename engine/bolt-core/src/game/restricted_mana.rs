@@ -47,6 +47,7 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            (RestrictedManaUse::W4cBorrow(u), _) => self.w4cb_use_ok(u, spell), // game/w4c_borrow.rs
             _ => false,
         }
     }
@@ -77,6 +78,7 @@ impl Game {
             for (k, pips) in cost.twobrid.iter_mut().enumerate() {
                 take(pips, mask[k]);
             }
+            take(&mut cost.colorless, mask == [false; 5]); // {C}
             take(&mut cost.generic, true);
             used[i] = e.3 - left;
         }

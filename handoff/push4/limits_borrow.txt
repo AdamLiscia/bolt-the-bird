@@ -1,0 +1,12 @@
+Push 4 core, lane borrow: known limits (game/w4c_borrow.rs)
+
+1. Koh and Idris copy the triggers in CardDef::triggers. Triggers a script keeps in a field of its own
+   (the `*_trigger: Option<usize>` fields) and keyword triggers (ward, myriad) aren't borrowed.
+2. Borrowed restricted mana keeps what it may be spent on, but not a rider on the spell it pays for
+   (haste, "can't be countered", a "when you spend this mana" trigger, Opal Palace's counters).
+3. Mana abilities that count named counters and also restrict the mana (Nardole) aren't borrowed.
+4. Grell Philosopher: a hybrid pip in a borrowed cost can't be paid with blue unless it's one of its colors.
+5. An ability that names a trigger from inside a nested static effect list isn't borrowed. The test
+   `every_ability_that_names_a_trigger_can_be_borrowed` lists any in the pool.
+6. A loyalty ability from Ichormoon Gauntlet on Nicol Bolas changes its number if Bolas borrows more while
+   it's on the stack.

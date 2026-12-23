@@ -1762,7 +1762,8 @@ impl Game {
 
     /// "Activate only if ..." of ability `n` of `x`.
     pub(super) fn w3cg_may_activate(&self, p: PlayerId, x: ObjId, n: usize) -> bool {
-        match self.def_of(x).lp_pb.w3c_g.activate_only_if {
+        let (d, n) = self.w4cb_home(x, n); // perhaps borrowed (game/w4c_borrow.rs)
+        match d.lp_pb.w3c_g.activate_only_if {
             Some((k, c)) if k == n => self.w3cg_condition(c, p, x),
             _ => true,
         }

@@ -462,7 +462,8 @@ impl Game {
 
     /// The named cost of ability `n` of `id`, if it has one (only lane GU's cards do).
     pub(super) fn lpgu_cost(&self, id: ObjId, n: usize) -> Option<crate::card::LpGuCost> {
-        self.def_of(id).lp_gu.named_cost.filter(|e| e.0 == n).map(|e| e.1)
+        let (d, n) = self.w4cb_home(id, n); // perhaps borrowed (game/w4c_borrow.rs)
+        d.lp_gu.named_cost.filter(|e| e.0 == n).map(|e| e.1)
     }
 
     /// The artifacts `p` could sacrifice for a cost (CR 701.21a: their controller's own).

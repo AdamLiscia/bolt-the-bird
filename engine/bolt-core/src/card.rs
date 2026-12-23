@@ -605,6 +605,8 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 4 core, lane borrow: whose ability it was, and its limits here (game/w4c_borrow.rs).
+    pub w4c_borrow: crate::game::w4c_borrow::W4cBorrowed,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2030,6 +2032,10 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
+    pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
+    /// Push 4 core, lane borrow: "has all activated abilities of ..." (game/w4c_borrow.rs).
+    pub w4c_borrow: crate::game::w4c_borrow::W4cBorrowExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4379,6 +4385,8 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
+    pub w4c_atktrig: W4cAtktrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4990,4 +4998,11 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// Push 4 core, lane atktrig's static text on a card (game/w4c_atktrig.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cAtktrigExt {
+    /// Skulk (CR 702.118): "This creature can't be blocked by creatures with greater power."
+    pub skulk: bool,
 }

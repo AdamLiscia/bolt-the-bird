@@ -1222,6 +1222,9 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_decide(a), // game/w4c_atktrig.rs
+                LpPbWhy::W4cBorrow(_) => self.w4cb_decide(a),   // game/w4c_borrow.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1365,6 +1368,9 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
+                LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_legal(),
+                LpPbWhy::W4cBorrow(_) => self.w4cb_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1435,7 +1441,7 @@ impl Game {
     /// Wheel and Deal: a player already chosen for another of the spell's slots can't be chosen
     /// again (one "target" word, CR 115.3).
     pub(super) fn lppb_player_taken(&self, item: &StackItem, q: PlayerId) -> bool {
-        self.def_of(item.source).lp_pb.distinct_player_targets && item.targets.contains(&Chosen::Player(q))
+        self.w3ck_players_must_differ(item) && item.targets.contains(&Chosen::Player(q))
     }
 
     /// Folio of Fancies: "Players have no maximum hand size."
@@ -1647,6 +1653,11 @@ impl Game {
         let Some(only) = self.def_of(src).lp_pb.mana_only_for else {
             return true;
         };
+        self.lppb_mana_use_ok(only, spell)
+    }
+
+    /// Whether mana restricted as `only` says may pay for `spell`.
+    pub(super) fn lppb_mana_use_ok(&self, only: LpPbManaUse, spell: PayFor) -> bool {
         match (only, spell) {
             (LpPbManaUse::ArtifactSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.types_of(c).artifact

@@ -36,14 +36,14 @@ impl Game {
 
     /// Whether ability `a` of `id` forages with the player's named objects.
     pub(super) fn lphz_forage_named(&self, id: ObjId, a: &Activated) -> bool {
-        a.forage && self.def_of(id).lp_hz.forage_named
+        a.forage && self.w4cb_home_of(id, a).lp_hz.forage_named
     }
 
     /// The `Action::ActivateWith`s for ability `n` of `id`, a named forage: each Food `p` could
     /// sacrifice, and each graveyard card if there are three to exile.
     pub(super) fn lphz_forage_actions(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<Action> {
         // Mines of Moria (lane PD): only the graveyard cards.
-        let foods = if self.def_of(id).lp_pd.forage_cards_only {
+        let foods = if self.w4cb_home(id, n).0.lp_pd.forage_cards_only {
             Vec::new()
         } else {
             self.forage_foods(p, id)

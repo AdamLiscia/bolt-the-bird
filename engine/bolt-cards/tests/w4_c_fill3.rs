@@ -793,8 +793,8 @@ fn havengul_lich_casts_a_creature_from_any_graveyard_and_gains_its_abilities() {
             let mut g = multi(n);
             let q = n - 1;
             let x = put(&mut g, 0, "Havengul Lich");
-            let card = graveyard(&mut g, owner, "Prodigal Sorcerer");
-            let other = graveyard(&mut g, owner, "Prodigal Sorcerer");
+            let card = graveyard(&mut g, owner, "Thornwind Faeries");
+            let other = graveyard(&mut g, owner, "Thornwind Faeries");
             graveyard(&mut g, owner, "Murder");
             assert!(!can(&g, Action::Cast(card)));
             act(&mut g, Action::Activate(x, 0));
@@ -833,7 +833,7 @@ fn havengul_lichs_permission_and_abilities_last_for_the_turn() {
         let mut g = multi(n);
         let x = put(&mut g, 0, "Havengul Lich");
         let used = graveyard(&mut g, n - 1, "Shivan Dragon");
-        let unused = graveyard(&mut g, 0, "Prodigal Sorcerer");
+        let unused = graveyard(&mut g, 0, "Thornwind Faeries");
         lich(&mut g, x, used);
         lich(&mut g, x, unused);
         cast_with(&mut g, used, first);
@@ -873,18 +873,19 @@ fn havengul_lich_casts_either_half_of_an_adventure_but_plays_no_land() {
     for n in [2, 4] {
         let mut g = multi(n);
         let x = put(&mut g, 0, "Havengul Lich");
-        let giant = graveyard(&mut g, n - 1, "Bonecrusher Giant // Stomp");
+        let knight = graveyard(&mut g, n - 1, "Embereth Shieldbreaker // Battle Display");
         let florahedron = graveyard(&mut g, 0, "Tangled Florahedron // Tangled Vale");
-        assert!(!can(&g, Action::CastOmen(giant)));
-        lich(&mut g, x, giant);
+        let ring = put(&mut g, n - 1, "Sol Ring");
+        assert!(!can(&g, Action::CastOmen(knight)));
+        lich(&mut g, x, knight);
         lich(&mut g, x, florahedron);
-        assert!(can(&g, Action::Cast(giant)));
+        assert!(can(&g, Action::Cast(knight)));
         assert!(can(&g, Action::Cast(florahedron)));
         assert!(!can(&g, Action::PlayLand(florahedron)));
-        act(&mut g, Action::CastOmen(giant));
-        run(&mut g, pick(vec![Target::Player(n - 1)]));
-        assert_eq!(g.players[n - 1].life, 38);
-        assert_eq!(zone(&g, giant), Zone::Exile); // on an adventure
+        act(&mut g, Action::CastOmen(knight));
+        run(&mut g, only(vec![ring]));
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+        assert_eq!(zone(&g, knight), Zone::Exile); // on an adventure
     }
 }
 
