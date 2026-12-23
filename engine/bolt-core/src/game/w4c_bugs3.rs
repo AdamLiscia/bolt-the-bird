@@ -468,6 +468,22 @@ impl Game {
             d.back.is_some() && !d.modal_back
         }
     }
+
+    // ---- Deathtouch counts until state-based actions are checked ----
+
+    /// State-based actions have looked at the damage dealt by sources with deathtouch: a creature that
+    /// wasn't destroyed (it's indestructible, or regenerated) isn't later, unless it's dealt more
+    /// (CR 702.2b, 704.5h). Phased-out ones too.
+    pub(super) fn w4bugs3_deathtouch_checked(&mut self) {
+        for k in 0..self.battlefield.len() {
+            let id = self.battlefield[k];
+            self.obj_mut(id).deathtouched = false;
+        }
+        for k in 0..self.phased_out.len() {
+            let id = self.phased_out[k].0;
+            self.obj_mut(id).deathtouched = false;
+        }
+    }
 }
 
 /// What mana paid of `cost`, and that mana, with the most colors: `convoked` creatures (their colors)

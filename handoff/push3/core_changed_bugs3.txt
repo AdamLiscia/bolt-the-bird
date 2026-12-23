@@ -143,3 +143,5 @@ Tokka & Rahzar, Terrible Twos	bugs3 B: what was convoked or improvised isn't man
 # a transforming card's back face has no mana symbols for devotion, and a copy of it has mana value 0 (CR 202.3b, 700.5)
 @text	\b[Dd]evotion to\b	bugs3 a transforming card's back face has no mana symbols for devotion, and a copy of it has mana value 0 (CR 202.3b, 700.5)
 @text	\b[Bb]ecomes a copy of\b	bugs3 a transforming card's back face has no mana symbols for devotion, and a copy of it has mana value 0 (CR 202.3b, 700.5)
+# deathtouch damage counts only until state-based actions are next checked (CR 702.2b); games differ only where an indestructible creature loses that later in the turn
+@text	\b[Dd]eathtouch\b	bugs3 deathtouch damage counts only until state-based actions are next checked (CR 702.2b); games differ only where an indestructible creature loses that later in the turn

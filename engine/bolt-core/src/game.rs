@@ -42870,6 +42870,7 @@ impl Game {
             }
             // "Since the last time state-based actions were checked" (CR 702.2b).
             self.w4bugs3_deathtouched.clear();
+            self.w4bugs3_deathtouch_checked();
             // Destruction by lethal damage can be regenerated (CR 701.15); zero toughness can't.
             let regenerate: Vec<ObjId> = dies
                 .iter()
