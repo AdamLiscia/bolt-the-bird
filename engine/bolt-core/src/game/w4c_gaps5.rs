@@ -18,24 +18,25 @@ pub enum W4cGaps5Effect {
 
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps5State {
-    /// The card being chosen from a graveyard will be an artifact too.
-    artifact: bool,
+    /// The card this resolution puts onto the battlefield from a graveyard is an artifact too:
+    /// (`Game::resolutions_this_turn`, turn). A caster who leaves the game never answers, so it's tied to
+    /// the one resolution.
+    artifact: Option<(u32, u32)>,
 }
 
 impl Game {
     pub(super) fn w4g5_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cGaps5Effect) {
         match e {
             W4cGaps5Effect::ExtractFromDarknessAsArtifact => {
+                self.w4g5.artifact = Some((self.resolutions_this_turn, self.turn));
                 self.lpp_effect(item, legal, LpPEffect::ExtractFromDarkness);
-                // With no creature card in a graveyard nothing is asked.
-                self.w4g5.artifact = self.decision.is_some();
             }
         }
     }
 
     /// The cards picked from graveyards are about to enter.
     pub(super) fn w4g5_picks_enter(&mut self, chosen: &[ObjId]) {
-        if !std::mem::take(&mut self.w4g5.artifact) {
+        if self.w4g5.artifact.take() != Some((self.resolutions_this_turn, self.turn)) {
             return;
         }
         for &c in chosen {
