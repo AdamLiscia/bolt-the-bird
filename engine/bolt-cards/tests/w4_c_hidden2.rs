@@ -241,35 +241,87 @@ fn two_players_have_nothing_to_guess() {
     assert!(g.mppb.chosen.is_empty() && g.mppb.secrets.is_empty());
 }
 
-/// "Reveal the player you chose": from then on everyone knows.
+/// Seat 0's Leonin with `q` chosen, and seat 2's Bears attacking seat 0, who has priority.
+fn attacked(seats: usize, q: PlayerId) -> (Game, ObjId, ObjId) {
+    let mut g = table(seats);
+    g.multi_combat = true;
+    let c = leonin(&mut g, q);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    // Played through to seat 2's next attack.
+    while g.pending != Pending::DeclareAttackers(2) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => g.legal_actions()[0],
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::AttackPlayer(bear, 0));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    (g, c, bear)
+}
+
+/// "Reveal the player you chose: ..." is the ability's cost (CR 602.1a, 602.2b): public as it's
+/// activated, before anyone can respond, and the search of every seat knows from then on.
 #[test]
-fn a_revealed_opponent_is_known_to_everyone() {
+fn the_chosen_player_is_revealed_as_the_ability_is_activated() {
     for seats in [3, 4] {
-        let mut g = table(seats);
-        g.multi_combat = true;
-        let c = leonin(&mut g, 2);
-        let bear = put(&mut g, 2, "Grizzly Bears");
-        // Played through to seat 2's next attack.
-        while g.pending != Pending::DeclareAttackers(2) {
-            let a = match g.pending {
-                Pending::Priority(_) => Action::PassPriority,
-                Pending::DeclareAttackers(_) => Action::FinishAttacks,
-                Pending::DeclareBlockers(_) => Action::FinishBlocks,
-                _ => g.legal_actions()[0],
-            };
-            act(&mut g, a);
+        for q in [1, 2] {
+            let (mut g, c, bear) = attacked(seats, q);
+            let differs = |g: &Game| guesses(g, c, 1, 30).iter().any(|&x| x != q);
+            assert!(differs(&g), "{seats} seats: still secret");
+            let mut events = act(&mut g, Action::Activate(c, 0));
+            events.extend(act(&mut g, Action::Target(Target::Object(bear))));
+            assert_eq!(g.items.len(), 1, "on the stack");
+            assert_eq!(
+                revealed(&events),
+                vec![(0, SecretChoice::Player(q))],
+                "{seats} seats"
+            );
+            assert!(!differs(&g), "{seats} seats: revealed");
+            let r = round(&mut g, Action::PassPriority, &[], &none);
+            assert!(revealed(&r.events).is_empty(), "once");
+            assert!(!differs(&g));
+            let to = if q == 2 { Zone::Exile } else { Zone::Battlefield };
+            assert_eq!(g.obj(bear).zone, to, "{seats} seats, {q} chosen");
         }
-        act(&mut g, Action::AttackPlayer(bear, 0));
-        act(&mut g, Action::FinishAttacks);
-        while g.pending != Pending::Priority(0) {
-            act(&mut g, Action::PassPriority);
+    }
+}
+
+/// CR 113.7a: "Once activated or triggered, an ability exists on the stack independently of its
+/// source." The Leonin killed in response, the revealed choice still counts; and returned in response
+/// with another player chosen, the first choice counts for the ability already on the stack.
+#[test]
+fn the_choice_counts_after_the_leonin_has_left() {
+    for seats in [3, 4] {
+        for q in [1, 2] {
+            let to = if q == 2 { Zone::Exile } else { Zone::Battlefield };
+            for (spell, votes) in [
+                ("Lightning Bolt", vec![]),
+                ("Cloudshift", vec![(0, Action::ChoosePlayer(3 - q))]),
+            ] {
+                let at = format!("{seats} seats, {q} chosen, {spell}");
+                let (mut g, c, bear) = attacked(seats, q);
+                let zcc = g.obj(c).zcc;
+                act(&mut g, Action::Activate(c, 0));
+                act(&mut g, Action::Target(Target::Object(bear)));
+                let s = hand(&mut g, 0, spell);
+                let target = |g: &Game| {
+                    matches!(g.pending, Pending::ChooseTarget(_)).then_some(Action::Target(Target::Object(c)))
+                };
+                round(&mut g, Action::Cast(s), &votes, &target);
+                assert_ne!(g.obj(c).zcc, zcc, "{at}: it left");
+                assert_eq!(g.obj(bear).zone, to, "{at}");
+                if spell == "Cloudshift" {
+                    let all = guesses(&g, c, 1, 30);
+                    assert!(all.iter().any(|&x| x != 3 - q), "{at}: a new secret");
+                    assert!(guesses(&g, c, 0, 30).iter().all(|&x| x == 3 - q), "{at}");
+                }
+            }
         }
-        let differs = |g: &Game| guesses(g, c, 1, 30).iter().any(|&x| x != 2);
-        assert!(differs(&g), "{seats} seats: still secret");
-        act(&mut g, Action::Activate(c, 0));
-        act(&mut g, Action::Target(Target::Object(bear)));
-        round(&mut g, Action::PassPriority, &[], &none);
-        assert_eq!(g.obj(bear).zone, Zone::Exile);
-        assert!(!differs(&g), "{seats} seats: revealed");
     }
 }
