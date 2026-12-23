@@ -677,7 +677,7 @@ impl Game {
         if self.obj(id).eternalized {
             return 0; // no mana cost
         }
-        let cost = self.def_of(id).cost;
+        let cost = self.w4c_looks2_cost(id); // a prototype's own (game/w4c_looks2.rs)
         let x = self
             .items
             .iter()

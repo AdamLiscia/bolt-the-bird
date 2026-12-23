@@ -8384,6 +8384,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4p4_pinned(viewer)); // likewise (game/w4c_p4.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -8764,6 +8765,9 @@ impl Game {
         }
         if self.w4c2.on && from == Zone::Battlefield {
             self.w4c2_leaving(id); // game/w4c_c2.rs
+        }
+        if self.w4p4.looks2.on && from == Zone::Battlefield {
+            self.w4c_looks2_leaving(id); // game/w4c_looks2.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -40499,6 +40503,9 @@ impl Game {
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
+        }
+        if self.w4p4.reveal.on {
+            self.w4c_reveal_note_hosts(); // Shifting Shadow (game/w4c_reveal.rs)
         }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)

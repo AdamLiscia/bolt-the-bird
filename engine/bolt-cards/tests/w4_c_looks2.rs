@@ -406,6 +406,61 @@ fn kill(g: &mut Game, x: ObjId, mut f: impl FnMut(&Game) -> Action) {
     });
 }
 
+/// The seat a "deals combat damage to a player" test hits: the third where there is one.
+fn hit_seat(g: &Game) -> usize {
+    if g.n_players() > 2 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Everyone at 40 life, except these seats.
+fn lives(g: &Game, others: &[(usize, i32)]) -> Vec<i32> {
+    let mut v = vec![40; g.n_players()];
+    for &(q, l) in others {
+        v[q] = l;
+    }
+    v
+}
+
+/// Which cards `viewer`'s imagined games have in `card`'s place, over many seeds.
+fn imagined(g: &Game, viewer: usize, card: ObjId) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for seed in 1..=40 {
+        let mut w = g.clone();
+        w.determinize(viewer, seed);
+        let name = w.def_of(card).name.clone();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// `who` looks at `cards` and has chosen some: their own guesses keep all of them and the same answers.
+/// The others' do too if the cards are `revealed`; if not, each of these cards can be another one.
+fn check_guesses(g: &Game, who: usize, cards: &[ObjId], revealed: bool) {
+    let n = g.n_players();
+    for viewer in 0..n {
+        for &c in cards {
+            let names = imagined(g, viewer, c);
+            if viewer == who || revealed {
+                assert_eq!(names, [g.def_of(c).name.clone()], "{n} seats, viewer {viewer}");
+            } else {
+                assert!(names.len() > 1, "{n} seats: {viewer} knows a card: {names:?}");
+            }
+        }
+        if viewer == who || revealed {
+            for seed in 1..=20 {
+                let mut w = g.clone();
+                w.determinize(viewer, seed);
+                assert_eq!(w.legal_actions(), g.legal_actions(), "{n} seats, viewer {viewer}");
+            }
+        }
+    }
+}
+
 fn activate_x(g: &mut Game, id: ObjId, n: usize, x: u8) {
     let a = Action::ActivateX {
         id,
@@ -475,12 +530,13 @@ fn mole_module_mills_four_and_may_put_a_permanent_card_from_among_them() {
             assert!(g.obj(driver).tapped && g.types_of(v).creature);
             let want: &[&str] = if take { &["Serra Angel"] } else { &[] };
             let mut offers = Vec::new();
-            attack_with(&mut g, &[(v, 1)], |g| {
+            let q = hit_seat(&g);
+            attack_with(&mut g, &[(v, q)], |g| {
                 offers = offered(g);
                 assert_eq!(asks(g), Some(W4cP4Ask::ToBattlefield));
                 names(want)(g)
             });
-            assert_eq!(g.players[1].life, 34);
+            assert_eq!(life(&g), lives(&g, &[(q, 34)]));
             assert_eq!(sorted(&offers), sorted(&t[1..3]));
             assert_eq!(on_battlefield(&g, t[2], 0), take);
             assert_eq!(count(&g, &t[..4], Zone::Graveyard), if take { 3 } else { 4 });
@@ -581,7 +637,8 @@ fn sapling_of_colfenor_gains_toughness_loses_power_and_takes_the_creature() {
     for mut g in tables() {
         let s = put(&mut g, 0, "Sapling of Colfenor");
         let t = top(&mut g, 0, &["Elvish Warrior", "Murder"]);
-        attack_with(&mut g, &[(s, 1)], first);
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(s, q)], first);
         assert_eq!(g.players[0].life, 41, "+3, -2");
         assert_eq!(zone(&g, t[0]), Zone::Hand);
         assert_eq!(zone(&g, t[1]), Zone::Library);
@@ -593,9 +650,53 @@ fn sapling_of_colfenor_leaves_anything_else_on_top() {
     for mut g in tables() {
         let s = put(&mut g, 0, "Sapling of Colfenor");
         let t = top(&mut g, 0, &["Forest"]);
-        attack_with(&mut g, &[(s, 1)], first);
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(s, q)], first);
         assert_eq!(g.players[0].life, 40);
         assert_eq!(g.players[0].library.last(), Some(&t[0]));
+    }
+}
+
+/// CR 604.3: characteristic-defining abilities "function in all zones". Nighthawk Scavenger's power is 1
+/// plus the card types in its owner's opponents' graveyards, its toughness 3.
+#[test]
+fn sapling_of_colfenor_counts_a_cards_star() {
+    for mut g in tables() {
+        let last = g.n_players() - 1;
+        graveyard(&mut g, last, "Shock");
+        let s = put(&mut g, 0, "Sapling of Colfenor");
+        let t = top(&mut g, 0, &["Nighthawk Scavenger"]);
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(s, q)], first);
+        assert_eq!(g.players[0].life, 41, "+3, -(1 + 1)");
+        assert_eq!(zone(&g, t[0]), Zone::Hand);
+    }
+}
+
+/// In the order the card says it: "gain life equal to that card's toughness, lose life equal to its power".
+/// Serra Avatar's power is the life total after the gain by then. No ruling on this was found; it's CR
+/// 608.2c (instructions are followed in the order written) with 608.2h (read as the effect is applied).
+#[test]
+fn sapling_of_colfenor_reads_serra_avatars_power_after_the_gain() {
+    for mut g in tables() {
+        let s = put(&mut g, 0, "Sapling of Colfenor");
+        top(&mut g, 0, &["Serra Avatar"]);
+        let q = hit_seat(&g);
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        let how = if g.n_players() > 2 {
+            Action::AttackPlayer(s, q)
+        } else {
+            Action::Attack(s)
+        };
+        act(&mut g, how);
+        act(&mut g, Action::FinishAttacks);
+        let mut guard = 0;
+        while g.players[0].life == 40 && g.step == Step::DeclareAttackers {
+            guard += 1;
+            assert!(guard < 50);
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.players[0].life, 0, "+40, then -80");
     }
 }
 
@@ -629,7 +730,8 @@ fn aspiring_champion_becomes_a_demon_that_hits_each_opponent() {
         assert!(g.def_of(c).keywords.has(Keywords::MENACE));
         let t = top(&mut g, 0, &["Murder", "Bloodgift Demon"]);
         let size = g.players[0].library.len();
-        attack_with(&mut g, &[(c, 1)], first);
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(c, q)], first);
         assert_eq!(zone(&g, c), Zone::Graveyard);
         assert!(on_battlefield(&g, t[1], 0));
         assert_eq!(zone(&g, t[0]), Zone::Library, "shuffled in");
@@ -637,7 +739,7 @@ fn aspiring_champion_becomes_a_demon_that_hits_each_opponent() {
         let want = if g.n_players() == 2 {
             vec![40, 32]
         } else {
-            vec![40, 32, 35, 35]
+            vec![40, 35, 32, 35]
         };
         assert_eq!(life(&g), want);
     }
@@ -648,10 +750,10 @@ fn aspiring_champion_brings_any_other_creature_without_damage() {
     for mut g in tables() {
         let c = put(&mut g, 0, "Aspiring Champion");
         let t = top(&mut g, 0, &["Serra Angel"]);
-        attack_with(&mut g, &[(c, 1)], first);
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(c, q)], first);
         assert!(on_battlefield(&g, t[0], 0));
-        assert_eq!(g.players[1].life, 37);
-        assert!(life(&g)[2..].iter().all(|&l| l == 40));
+        assert_eq!(life(&g), lives(&g, &[(q, 37)]));
     }
 }
 
@@ -706,6 +808,69 @@ fn industrial_advancement_declined_looks_at_nothing() {
         });
         assert_eq!(zone(&g, rats), Zone::Battlefield);
         assert_eq!(g.players[0].library.last(), Some(&t[0]));
+    }
+}
+
+/// CR 719.3b: a prototyped permanent has only the alternative mana cost: {2}{G}, not {6}.
+#[test]
+fn industrial_advancement_reads_a_prototypes_own_mana_value() {
+    for prototyped in [true, false] {
+        for mut g in tables() {
+            put(&mut g, 0, "Industrial Advancement");
+            let cc = if prototyped {
+                let cc = hand(&mut g, 0, "Cradle Clearcutter");
+                act(&mut g, Action::CastAlternative(cc));
+                settle(&mut g);
+                cc
+            } else {
+                put(&mut g, 0, "Cradle Clearcutter")
+            };
+            assert_eq!(g.power(cc), if prototyped { 1 } else { 3 });
+            let deck = [
+                "Bear Cub",
+                "Murder",
+                "Forest",
+                "Serra Angel",
+                "Shock",
+                "Memnite",
+                "Bloodgift Demon",
+            ];
+            let t = top(&mut g, 0, &deck);
+            let mut offers = Vec::new();
+            advance(&mut g, |g| g.step == Step::End);
+            run(&mut g, |g| match g.decision {
+                Some(Decision::May) => Action::Yes,
+                _ => {
+                    offers = offered(g);
+                    names(&["Bear Cub"])(g)
+                }
+            });
+            assert_eq!(zone(&g, cc), Zone::Graveyard);
+            let want: &[ObjId] = if prototyped { &[t[0]] } else { &[t[0], t[3], t[5]] };
+            assert_eq!(sorted(&offers), sorted(want));
+            assert!(on_battlefield(&g, t[0], 0));
+        }
+    }
+}
+
+/// The same for lane A's counts: "the greatest mana value among artifacts you control".
+#[test]
+fn one_with_the_machine_reads_a_prototypes_own_mana_value() {
+    for prototyped in [true, false] {
+        for mut g in tables() {
+            if prototyped {
+                let cc = hand(&mut g, 0, "Cradle Clearcutter");
+                act(&mut g, Action::CastAlternative(cc));
+                settle(&mut g);
+            } else {
+                put(&mut g, 0, "Cradle Clearcutter");
+            }
+            let before = g.players[0].hand.len();
+            let c = hand(&mut g, 0, "One with the Machine");
+            cast_with(&mut g, c, first);
+            let drawn = g.players[0].hand.len() - before;
+            assert_eq!(drawn, if prototyped { 3 } else { 6 });
+        }
     }
 }
 
@@ -781,7 +946,8 @@ fn conjurers_mantle_finds_a_card_of_the_attackers_type() {
         assert_eq!(attached(&g, m), Some(elf));
         assert_eq!((g.power(elf), g.toughness(elf)), (3, 4));
         let mut offers = Vec::new();
-        attack_with(&mut g, &[(elf, 1)], |g| {
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(elf, q)], |g| {
             offers = offered(g);
             names(&["Llanowar Elves"])(g)
         });
@@ -802,8 +968,100 @@ fn conjurers_mantle_ignores_other_attackers() {
         let t = top(&mut g, 0, &["Grizzly Bears", "Llanowar Elves"]);
         activate(&mut g, m, 0);
         run(&mut g, pick(vec![obj(elf)]));
-        attack_with(&mut g, &[(bear, 1)], |g| panic!("asked {:?}", g.decision));
+        let q = hit_seat(&g);
+        attack_with(&mut g, &[(bear, q)], |g| panic!("asked {:?}", g.decision));
         assert_eq!(count(&g, &t, Zone::Library), 2);
+    }
+}
+
+/// CR 608.2h: "if it's no longer in that zone ... the effect uses the object's last known information". The
+/// attacker is a Wizard only while Black Mage's Rod is on it.
+#[test]
+fn conjurers_mantle_remembers_the_types_of_an_attacker_that_left() {
+    for blinked in [false, true] {
+        for mut g in tables() {
+            let mantle = put(&mut g, 0, "Conjurer's Mantle");
+            let rod = put(&mut g, 0, "Black Mage's Rod");
+            let bear = put(&mut g, 0, "Bear Cub");
+            for gear in [mantle, rod] {
+                activate(&mut g, gear, 0);
+                run(&mut g, pick(vec![obj(bear)]));
+                assert_eq!(attached(&g, gear), Some(bear));
+            }
+            assert!(g.has_subtype(bear, "Wizard"));
+            let t = top(
+                &mut g,
+                0,
+                &["Archaeomancer", "Grizzly Bears", "Forest", "Llanowar Elves"],
+            );
+            let (who, answer) = if blinked { (0, "Cloudshift") } else { (1, "Murder") };
+            let answer = hand(&mut g, who, answer);
+            let q = hit_seat(&g);
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let how = if g.n_players() > 2 {
+                Action::AttackPlayer(bear, q)
+            } else {
+                Action::Attack(bear)
+            };
+            act(&mut g, how);
+            act(&mut g, Action::FinishAttacks);
+            while g.pending != Pending::Priority(who) {
+                act(&mut g, Action::PassPriority);
+            }
+            assert!(!g.items.is_empty(), "the Mantle's trigger waits");
+            act(&mut g, Action::Cast(answer));
+            let mut offers = Vec::new();
+            run(&mut g, |g| {
+                if asks(g).is_some() {
+                    offers = offered(g);
+                }
+                let l = g.legal_actions();
+                let target = Action::Target(obj(bear));
+                if l.contains(&target) {
+                    target
+                } else {
+                    names(&["Archaeomancer"])(g)
+                }
+            });
+            let there = zone(&g, bear) == Zone::Battlefield;
+            assert_eq!(there, blinked);
+            assert!(!g.has_subtype(bear, "Wizard"));
+            assert_eq!(sorted(&offers), sorted(&t[..2]), "a Wizard and a Bear");
+            assert_eq!(zone(&g, t[0]), Zone::Hand);
+        }
+    }
+}
+
+/// Another player's guess doesn't tell which of the six share a type: what it offers does share one.
+#[test]
+fn conjurers_mantle_doesnt_tell_the_others_which_cards_match() {
+    for mut g in tables() {
+        let mantle = put(&mut g, 0, "Conjurer's Mantle");
+        let elf = put(&mut g, 0, "Elvish Warrior");
+        let t = top(&mut g, 0, &["Llanowar Elves", "Bear Cub", "Elvish Mystic"]);
+        activate(&mut g, mantle, 0);
+        run(&mut g, pick(vec![obj(elf)]));
+        let q = hit_seat(&g);
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        let how = if g.n_players() > 2 {
+            Action::AttackPlayer(elf, q)
+        } else {
+            Action::Attack(elf)
+        };
+        act(&mut g, how);
+        act(&mut g, Action::FinishAttacks);
+        to_question(&mut g);
+        assert_eq!(sorted(&offered(&g)), sorted(&[t[0], t[2]]));
+        for viewer in 1..g.n_players() {
+            for seed in 1..=20 {
+                let mut w = g.clone();
+                w.determinize(viewer, seed);
+                for c in offered(&w) {
+                    assert!(w.has_subtype(c, "Elf") || w.has_subtype(c, "Warrior"));
+                }
+            }
+        }
+        check_guesses(&g, 0, &t, false);
     }
 }
 
@@ -1073,6 +1331,84 @@ fn selective_adaptation_with_no_keywords_bins_everything() {
     }
 }
 
+// ---- guesses in the middle of a look ----
+
+#[test]
+fn a_guess_keeps_the_cards_selective_adaptation_revealed_and_chose() {
+    for mut g in tables() {
+        let deck = [
+            "Healer's Hawk",
+            "Ornithopter",
+            "Suntail Hawk",
+            "Forest",
+            "Murder",
+            "Shock",
+            "Island",
+        ];
+        let t = top(&mut g, 0, &deck);
+        let c = hand(&mut g, 0, "Selective Adaptation");
+        act(&mut g, Action::Cast(c));
+        to_question(&mut g);
+        act(&mut g, Action::Pick(t[0]));
+        assert_eq!(sorted(&offered(&g)), sorted(&t[1..3]));
+        check_guesses(&g, 0, &t, true);
+    }
+}
+
+#[test]
+fn a_guess_keeps_the_cards_ao_chose_for_you_alone() {
+    for mut g in tables() {
+        let ao = put(&mut g, 0, "Ao, the Dawn Sky");
+        let deck = [
+            "Bear Cub",
+            "Forest",
+            "Mind Stone",
+            "Serra Angel",
+            "Typhoid Rats",
+            "Shock",
+            "Memnite",
+        ];
+        let t = top(&mut g, 0, &deck);
+        let m = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(m));
+        let mut guard = 0;
+        while asks(&g).is_none() {
+            guard += 1;
+            assert!(guard < 200);
+            let l = g.legal_actions();
+            let a = [Action::Target(obj(ao)), Action::Mode(0), Action::PassPriority]
+                .into_iter()
+                .find(|a| l.contains(a));
+            act(&mut g, a.unwrap_or(l[0]));
+        }
+        act(&mut g, Action::Pick(t[0]));
+        assert_eq!(sorted(&offered(&g)), sorted(&[t[2], t[4], t[6]]));
+        check_guesses(&g, 0, &t, false);
+    }
+}
+
+/// Lane p4's "a [this] and/or a [that]".
+#[test]
+fn a_guess_keeps_the_cards_kaalia_chose_for_you_alone() {
+    for mut g in tables() {
+        let deck = [
+            "Serra Angel",
+            "Rune-Scarred Demon",
+            "Shivan Dragon",
+            "Chardalyn Dragon",
+            "Murder",
+            "Bear Cub",
+        ];
+        let t = top(&mut g, 0, &deck);
+        let k = hand(&mut g, 0, "Kaalia, Zenith Seeker");
+        act(&mut g, Action::Cast(k));
+        to_question(&mut g);
+        act(&mut g, Action::Pick(t[2]));
+        assert_eq!(sorted(&offered(&g)), sorted(&t[..2]));
+        check_guesses(&g, 0, &t, false);
+    }
+}
+
 // ---- Gandalf, Westward Voyager ----
 
 /// Only the last opponent's top card is `shared`; the others' are Plains.
@@ -1142,6 +1478,27 @@ fn gandalf_still_copies_a_spell_countered_in_response() {
         run(&mut g, pick(vec![obj(c)]));
         assert_eq!(zone(&g, c), Zone::Graveyard);
         assert_eq!(tokens(&g, 0, "Colossal Dreadmaw").len(), 1);
+    }
+}
+
+/// CR 716.3b: "While on the stack as an Adventure, the spell has only its alternative characteristics".
+/// Spew Flame ({4}{R}) is a sorcery and no creature spell, though its card is Smaug.
+#[test]
+fn gandalf_reads_only_the_adventure_that_was_cast() {
+    for shares in [false, true] {
+        for mut g in tables() {
+            gandalf_and(&mut g, if shares { "Harmonize" } else { "Bear Cub" });
+            let big = put(&mut g, 1, "Colossal Dreadmaw"); // 6/6
+            let before = hands(&g);
+            let c = hand(&mut g, 0, "Smaug, the Great Calamity // Spew Flame");
+            act(&mut g, Action::CastOmen(c));
+            run(&mut g, pick(vec![obj(big)]));
+            let mut want: Vec<usize> = before.iter().map(|n| n + usize::from(shares)).collect();
+            want[0] = before[0] + usize::from(!shares);
+            assert_eq!(hands(&g), want);
+            let left = zone(&g, big) != Zone::Battlefield;
+            assert_eq!(left, shares, "5 damage once, or twice");
+        }
     }
 }
 
