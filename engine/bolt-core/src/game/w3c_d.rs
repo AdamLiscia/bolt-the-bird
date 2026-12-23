@@ -301,6 +301,105 @@ pub struct W3cDState {
     paying: Option<(ObjId, Vec<Chosen>)>,
 }
 
+thread_local! {
+    /// How many choices this thread's target searches have looked at (`W3cDState::take_steps`).
+    static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+impl W3cDState {
+    /// How many choices this thread's target searches looked at since the last call, for tests.
+    pub fn take_steps(&self) -> u64 {
+        STEPS.take()
+    }
+}
+
+/// A search through the targets an ability can still be given, for one whose cost depends on them. It
+/// looks at every combination, except those that can't cost less than what's asked for or found.
+struct W3cDSearch<'a> {
+    /// The ability, with the targets chosen so far.
+    item: StackItem,
+    slots: &'a [Filter],
+    /// How many targets were chosen before the search.
+    from: usize,
+    required: usize,
+    /// For each slot from `from` on: its candidates and what each takes off the cost, most first.
+    lists: Vec<Vec<(Target, Chosen, u32)>>,
+    /// Every candidate once, most taken off first.
+    all: Vec<(Chosen, u32)>,
+    price: &'a dyn Fn(&[Chosen]) -> ManaCost,
+    /// Stop at the first combination with a cost this accepts, and take no other. None: the cheapest.
+    enough: Option<&'a dyn Fn(&ManaCost) -> bool>,
+    best: Option<(u32, Vec<Chosen>)>,
+}
+
+impl W3cDSearch<'_> {
+    /// The most the targets still to choose can take off. Each discount counts once however many
+    /// targets give it, so this is never too small.
+    fn still_off(&self) -> u32 {
+        let have = &self.item.targets;
+        let left = self.slots.len() - have.len();
+        let by_slot: u32 = self.lists[have.len() - self.from..]
+            .iter()
+            .filter_map(|l| l.iter().find(|e| !have.contains(&e.1)).map(|e| e.2))
+            .sum();
+        let by_target: u32 = self
+            .all
+            .iter()
+            .filter(|e| !have.contains(&e.0))
+            .take(left)
+            .map(|e| e.1)
+            .sum();
+        by_slot.min(by_target)
+    }
+
+    /// Goes through the choices from here on; true once nothing better can be found.
+    fn run(&mut self, g: &Game) -> bool {
+        STEPS.set(STEPS.get() + 1);
+        let k = self.item.targets.len();
+        let now = (self.price)(&self.item.targets);
+        let better = self.best.as_ref().is_none_or(|b| now.mana_value() < b.0);
+        if k >= self.required && self.enough.map_or(better, |e| e(&now)) {
+            self.best = Some((now.mana_value(), self.item.targets.clone()));
+            if self.enough.is_some() {
+                return true;
+            }
+        }
+        if k == self.slots.len() {
+            return false;
+        }
+        let mut least = now;
+        least.generic -= self.still_off().min(now.generic as u32) as u8;
+        let hopeless = match self.enough {
+            Some(e) => !e(&least),
+            None => self.best.as_ref().is_some_and(|b| b.0 <= least.mana_value()),
+        };
+        if hopeless {
+            return false;
+        }
+        let same_word = Game::same_word_slots(self.slots, k);
+        for n in 0..self.lists[k - self.from].len() {
+            let (t, chosen, _) = self.lists[k - self.from][n];
+            if same_word
+                .iter()
+                .any(|&i| self.item.targets.get(i) == Some(&chosen))
+                || !g.slot_ok(&self.item, &self.slots[k], t)
+            {
+                continue;
+            }
+            self.item.targets.push(chosen);
+            let done = self.run(g);
+            self.item.targets.pop();
+            if done {
+                return true;
+            }
+            if self.enough.is_none() && self.best.as_ref().is_some_and(|b| b.0 <= least.mana_value()) {
+                return false; // nothing from here on costs less
+            }
+        }
+        false
+    }
+}
+
 /// The colors of the mana symbols in a mana cost (CR 202.2).
 fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
     let mut v: [bool; 5] = std::array::from_fn(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
@@ -774,7 +873,13 @@ impl Game {
         if !self.w3cd.on {
             return max;
         }
+        let by_target = self
+            .w3cd_statics(p)
+            .filter(|(_, s)| s.spells.by_target() && !s.more)
+            .map(|(x, s)| self.w3cd_amount(p, s.amount, x, &[]))
+            .fold(0u32, u32::saturating_add);
         let less = self.w3cd_spell_change(p, c, CastMode::default(), &[]).less;
+        let less = less.saturating_add(by_target);
         (max as u32 + less).min(30).max(max as u32) as u8
     }
 
@@ -827,46 +932,92 @@ impl Game {
         can_stop && self.w3cd_payable_with(&c.item, c.item.targets.clone(), true)
     }
 
-    /// The targets already in `item` and, for each slot left, the one that makes the spell cheapest
-    /// (an optional one only if it does), as `price` prices them. `None`: a required slot has no
-    /// legal target.
-    fn w3cd_cheapest_targets(
+    /// The targets to finish `item`'s with (its chosen ones first): with `enough`, the first whole
+    /// combination it accepts the cost of; without, the cheapest one. None if there's none. `less` is
+    /// what those targets take off the cost.
+    fn w3cd_find_targets(
         &self,
         item: &StackItem,
         ability: &Ability,
         price: &dyn Fn(&[Chosen]) -> ManaCost,
+        less: &dyn Fn(&[Chosen]) -> u32,
+        enough: Option<&dyn Fn(&ManaCost) -> bool>,
     ) -> Option<Vec<Chosen>> {
         let slots = &ability.targets;
         let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
-        let mut it = item.clone();
-        for k in it.targets.len()..slots.len() {
-            let now = price(&it.targets).mana_value();
-            let same_word = Game::same_word_slots(slots, k);
-            let mut best: Option<(u32, Chosen)> = None;
-            for t in self.candidates(&slots[k], item.controller) {
-                let chosen = match t {
-                    Target::Player(q) => Chosen::Player(q),
-                    Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
-                };
-                if !self.slot_ok(&it, &slots[k], t)
-                    || same_word.iter().any(|&i| it.targets.get(i) == Some(&chosen))
-                {
-                    continue;
-                }
-                let mut with = it.targets.clone();
-                with.push(chosen);
-                let n = price(&with).mana_value();
-                if best.is_none_or(|(b, _)| n < b) {
-                    best = Some((n, chosen));
-                }
+        let from = item.targets.len().min(slots.len());
+        let before = less(&item.targets);
+        let mut lists: Vec<Vec<(Target, Chosen, u32)>> = Vec::new();
+        for k in from..slots.len() {
+            if k > from && slots[k] == slots[k - 1] {
+                lists.push(lists[k - from - 1].clone());
+                continue;
             }
-            match best {
-                Some((n, t)) if k < required || n < now => it.targets.push(t),
-                None if k < required => return None,
-                _ => break,
+            let mut list: Vec<(Target, Chosen, u32)> = self
+                .candidates(&slots[k], item.controller)
+                .into_iter()
+                .map(|t| {
+                    let chosen = match t {
+                        Target::Player(q) => Chosen::Player(q),
+                        Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                    };
+                    let mut with = item.targets.clone();
+                    with.push(chosen);
+                    (t, chosen, less(&with).saturating_sub(before))
+                })
+                .collect();
+            if list.is_empty() && k < required {
+                return None;
+            }
+            list.sort_by_key(|e| std::cmp::Reverse(e.2));
+            lists.push(list);
+        }
+        let mut all: Vec<(Chosen, u32)> = Vec::new();
+        for &(_, chosen, off) in lists.iter().flatten() {
+            if off > 0 && !all.iter().any(|e| e.0 == chosen) {
+                all.push((chosen, off));
             }
         }
-        Some(it.targets)
+        all.sort_by_key(|e| std::cmp::Reverse(e.1));
+        let mut search = W3cDSearch {
+            item: item.clone(),
+            slots,
+            from,
+            required,
+            lists,
+            all,
+            price,
+            enough,
+            best: None,
+        };
+        search.run(self);
+        search.best.map(|b| b.1)
+    }
+
+    /// What these targets, and everything else, take off the cost of the spell `c`. The older
+    /// reductions that read the target count in full, so it's never too little.
+    fn w3cd_spell_less(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> u32 {
+        let older = match self.def_of(c).reduction {
+            Some(
+                Reduction::IfTargetsTapped(n)
+                | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(_, n)
+                | Reduction::LpPaIfTargetsBlueSpell(n),
+            ) if !targets.is_empty() => n as u32,
+            _ => 0,
+        };
+        self.w3cd_spell_change(p, c, mode, targets)
+            .less
+            .saturating_add(older)
+    }
+
+    fn w3cd_ability_off(&self, p: PlayerId, source: ObjId, a: &Activated, targets: &[Chosen]) -> u32 {
+        let own = a
+            .w3c_d_less
+            .map_or(0, |n| self.w3cd_amount(p, n, source, targets));
+        self.w3cd_ability_statics(p, source, a, targets)
+            .into_iter()
+            .filter(|(c, _)| !c.more)
+            .fold(own, |sum, (_, n)| sum.saturating_add(n))
     }
 
     /// `Game::mode_affordable_now` for a spell whose cost depends on its targets: whether some legal
@@ -900,8 +1051,10 @@ impl Game {
             mode: mode.mode,
             ..Game::casting(c, p)
         };
-        self.w3cd_cheapest_targets(&item, ability, &price)
-            .is_some_and(|t| self.can_pay_for(p, &price(&t), exclude, pay_for_spell(c, mode.mode)))
+        let less = |t: &[Chosen]| self.w3cd_spell_less(p, c, mode, t);
+        let pays = |cost: &ManaCost| self.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));
+        self.w3cd_find_targets(&item, ability, &price, &less, Some(&pays))
+            .is_some()
     }
 
     /// The ability the spell `c` has when cast in `mode`, an Omen half's included.
@@ -926,23 +1079,18 @@ impl Game {
         };
         let (p, c) = (item.controller, item.source);
         let price = |t: &[Chosen]| self.spell_cost(p, c, mode, t);
-        let targets = if stop {
-            Some(targets)
-        } else {
-            let it = StackItem {
-                targets,
-                ..item.clone()
-            };
-            self.w3cd_cheapest_targets(&it, self.ability_of(item), &price)
+        let less = |t: &[Chosen]| self.w3cd_spell_less(p, c, mode, t);
+        let exclude = self.harmonize_creature(c, mode);
+        let pays = |cost: &ManaCost| self.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));
+        if stop {
+            return pays(&price(&targets));
+        }
+        let it = StackItem {
+            targets,
+            ..item.clone()
         };
-        targets.is_some_and(|t| {
-            self.can_pay_for(
-                p,
-                &price(&t),
-                self.harmonize_creature(c, mode),
-                pay_for_spell(c, mode.mode),
-            )
-        })
+        self.w3cd_find_targets(&it, self.ability_of(item), &price, &less, Some(&pays))
+            .is_some()
     }
 
     /// `p` cast the spell `item`: "the next spell" changes it used are gone, and it counts for "the
@@ -1191,7 +1339,8 @@ impl Game {
             let c = self.w3cd_ability_increase(p, source, a, *cost, t);
             self.w3cd_ability_reduce(p, source, a, c, t)
         };
-        self.w3cd_cheapest_targets(&item, &a.ability, &price)
+        let less = |t: &[Chosen]| self.w3cd_ability_off(p, source, a, t);
+        self.w3cd_find_targets(&item, &a.ability, &price, &less, None)
             .unwrap_or_default()
     }
 
@@ -1256,7 +1405,25 @@ impl Game {
             g.players[p].life >= life && g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
         };
         let Some(targets) = targets else {
-            return bill(self);
+            // An equip cost some other creature lowers too (`Game::lpf_equip_cost`) is priced here with
+            // the best of each: then one creature has to be enough.
+            let equip = self.lpf_is_equip(id, a) && self.lpf_equip_cost_by_target(p);
+            if !bill(self) || !equip || !self.w3cd_ability_priced_by_target(a) {
+                return bill(self);
+            }
+            let item = StackItem {
+                kind: StackKind::Activated(n),
+                ..Game::casting(id, p)
+            };
+            return a.ability.targets.first().is_none_or(|f| {
+                self.candidates(f, p).into_iter().any(|t| match t {
+                    Target::Object(c) if self.slot_ok(&item, f, t) => {
+                        let one = vec![Chosen::Object(c, self.obj(c).zcc)];
+                        self.w3cd_ability_payable(p, id, n, victim, x, Some(one))
+                    }
+                    _ => false,
+                })
+            });
         };
         let mut h = self.clone();
         h.lpf.equip_target = match targets.first() {
@@ -1289,6 +1456,7 @@ impl Game {
             let cost = self.w3cd_ability_increase(p, id, a, a.mana, t);
             self.w3cd_ability_reduce(p, id, a, cost, t)
         };
+        let less = |t: &[Chosen]| self.w3cd_ability_off(p, id, a, t);
         let payable = |t: Vec<Chosen>| match pay {
             Some((n, victim)) => self.w3cd_ability_payable(p, id, n, victim, c.item.x, Some(t)),
             None => self.can_pay_for(p, &price(&t), None, PayFor::Ability(id)),
@@ -1299,7 +1467,7 @@ impl Game {
                 Target::Player(q) => Chosen::Player(q),
                 Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
             });
-            self.w3cd_cheapest_targets(&it, &a.ability, &price)
+            self.w3cd_find_targets(&it, &a.ability, &price, &less, None)
                 .is_some_and(payable)
         });
         can_stop && payable(c.item.targets.clone())

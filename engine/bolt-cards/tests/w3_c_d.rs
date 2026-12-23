@@ -1547,3 +1547,62 @@ fn whiplash_trap_costs_one_after_two_creatures_entered() {
         assert!(!can(&g, Action::CastAlternative(c)));
     }
 }
+
+// ---- The search for targets a spell can be paid with ----
+
+/// Every supported spell with two or more targets, against a board of 40 creatures where targets
+/// both lower and raise costs, with too little, just too little and enough mana: the search looks at a
+/// few hundred choices at most, though the worst card has more combinations than fit in a u64
+/// (Firestorm, up to 20 targets).
+#[test]
+fn the_target_search_is_short_on_every_card() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Elderwood Scion");
+    put(&mut g, 1, "Kopala, Warden of Waves");
+    for _ in 0..9 {
+        put(&mut g, 0, "Serra Angel");
+        put(&mut g, 1, "Merfolk Looter");
+        put(&mut g, 2, "Serra Angel");
+        put(&mut g, 3, "Mind Stone");
+        put(&mut g, 3, "Serra Angel");
+    }
+    for _ in 0..12 {
+        put(&mut g, 0, "City of Brass");
+    }
+    g.players[0].hand.clear();
+    let s = set("CMD").unwrap();
+    let (mut cards, mut worst) = (0, (0, String::new()));
+    for (k, d) in s.defs.iter().enumerate() {
+        let several = d.spell.iter().chain(d.modes.iter()).any(|a| a.targets.len() > 1);
+        if !several || !s.supported.get(k).copied().unwrap_or(false) {
+            continue;
+        }
+        cards += 1;
+        let mv = d.cost.mana_value() as usize;
+        for lands in [mv.saturating_sub(3), mv.saturating_sub(2), mv] {
+            let mut h = g.clone();
+            h.add_card(0, k, Zone::Hand);
+            leave(&mut h, 0, &[("City of Brass", lands.min(12))]);
+            h.w3cd.take_steps();
+            h.legal_actions();
+            worst = worst.max((h.w3cd.take_steps(), d.name.clone()));
+        }
+    }
+    assert!(cards > 100, "{cards}");
+    assert!(worst.0 > 0 && worst.0 < 1000, "{worst:?}");
+}
+
+#[test]
+fn an_equip_cost_two_creatures_lower_needs_one_of_them() {
+    let mut g = game2();
+    let asp = put(&mut g, 0, "Bladegraft Aspirant"); // {1} less
+    let cloud = put(&mut g, 0, "Cloud, Planet's Champion"); // {2} less
+    let equip = Action::Activate(put(&mut g, 0, "Loxodon Warhammer"), 0); // {3}
+    assert_eq!(paid(&g, 0, equip, &[asp]), 2);
+    assert_eq!(paid(&g, 0, equip, &[cloud]), 1);
+    leave(&mut g, 0, &[]);
+    assert!(!can(&g, equip), "neither is free");
+    leave(&mut g, 0, &[("Plains", 1)]);
+    act(&mut g, equip);
+    assert_eq!(object_targets(&g), vec![cloud]);
+}
