@@ -864,3 +864,177 @@ fn gallia_still_returns_with_her_counter() {
         assert_eq!((o.zone, o.tapped, o.counters), (Zone::Battlefield, true, 1));
     }
 }
+
+// ---- The condition of a triggered ability whose source has left (CR 603.4, 608.2h, 113.7a) ----
+
+/// Casts `name` in response, at `at`, and resolves everything, choosing `also` as a target when
+/// it's offered.
+fn respond(g: &mut Game, name: &str, at: ObjId, also: Vec<Target>) {
+    assert!(!g.items.is_empty(), "nothing to respond to");
+    supported(name);
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    let mut want = vec![Target::Object(at)];
+    want.extend(also);
+    let mut f = pick(want);
+    run(g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            f(g)
+        }
+    });
+}
+
+/// Until there's something on the stack and seat 0 has priority; targets from `want`.
+fn until_triggered(g: &mut Game, want: Vec<Target>) {
+    let mut guard = 0;
+    let mut f = pick(want);
+    while g.items.is_empty() || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 200, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// "When this creature enters, if it was kicked": it was, whatever has become of it.
+#[test]
+fn a_kicked_creature_that_left_was_still_kicked() {
+    for n in [2, 4] {
+        for (response, there) in [("Unsummon", Zone::Hand), ("Cloudshift", Zone::Battlefield)] {
+            let mut g = multi(n);
+            let theirs = put(&mut g, n - 1, "Grizzly Bears");
+            let k = hand(&mut g, 0, "Gatekeeper of Malakir");
+            act(&mut g, Action::CastKicked(k));
+            while g.obj(k).zone == Zone::Stack {
+                act(&mut g, Action::PassPriority);
+            }
+            until_triggered(&mut g, vec![Target::Player(n - 1)]);
+            respond(&mut g, response, k, vec![]);
+            assert_eq!(g.obj(k).zone, there);
+            assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "{n} seats, {response}");
+        }
+    }
+}
+
+/// "When Zacama enters, if you cast it, untap all lands you control": the new object wasn't cast,
+/// but the one the ability is about was.
+#[test]
+fn a_blinked_creature_was_still_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let z = hand(&mut g, 0, "Zacama, Primal Calamity");
+        act(&mut g, Action::Cast(z));
+        while g.obj(z).zone == Zone::Stack {
+            act(&mut g, Action::PassPriority);
+        }
+        until_triggered(&mut g, vec![]);
+        assert!(g.permanents(0).any(|x| g.obj(x).tapped));
+        respond(&mut g, "Cloudshift", z, vec![]);
+        assert_eq!(g.obj(z).zone, Zone::Battlefield);
+        assert!(!g.permanents(0).any(|x| g.obj(x).tapped), "{n} seats");
+    }
+}
+
+/// A level's triggered ability on the stack doesn't need its Class any more (CR 113.7a).
+#[test]
+fn a_class_levels_trigger_resolves_without_the_class() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let class = put(&mut g, 0, "Wizard Class");
+        g.objects[class.0 as usize].class_level = 3;
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let d = hand(&mut g, 0, "Opt");
+        act(&mut g, Action::Cast(d));
+        while g.obj(d).zone == Zone::Stack || g.items.is_empty() {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![Target::Object(bears)])(&g),
+            };
+            act(&mut g, a);
+        }
+        until_triggered(&mut g, vec![Target::Object(bears)]);
+        respond(&mut g, "Disenchant", class, vec![Target::Object(bears)]);
+        assert_eq!(g.obj(class).zone, Zone::Graveyard);
+        assert_eq!(g.obj(bears).counters, 1, "{n} seats");
+    }
+}
+
+/// An animated land's own "Whenever this creature attacks" too.
+#[test]
+fn den_of_the_bugbears_goblin_comes_when_the_den_is_bounced() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let den = put(&mut g, 0, "Den of the Bugbear");
+        act(&mut g, Action::Activate(den, 0));
+        settle(&mut g);
+        g.objects[den.0 as usize].tapped = false;
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::AttackPlayer(den, n - 1));
+        act(&mut g, Action::FinishAttacks);
+        until_triggered(&mut g, vec![]);
+        respond(&mut g, "Unsummon", den, vec![]);
+        assert_eq!(g.obj(den).zone, Zone::Hand);
+        assert_eq!(tokens(&g, 0, "Goblin").len(), 1, "{n} seats");
+    }
+}
+
+/// "If this enchantment has three or more quest counters on it": as many as it last had. With two
+/// it doesn't trigger.
+#[test]
+fn bloodchief_ascension_counts_the_quest_counters_it_last_had() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let a = put(&mut g, 0, "Bloodchief Ascension");
+        g.objects[a.0 as usize].quest = 3;
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        let kill = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(Target::Object(theirs)));
+        while g.obj(theirs).zone == Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        until_triggered(&mut g, vec![]);
+        let before = life(&g);
+        respond(&mut g, "Disenchant", a, vec![]);
+        assert_eq!(g.obj(a).zone, Zone::Graveyard);
+        let mut after = before.clone();
+        after[q] -= 2;
+        after[0] += 2;
+        assert_eq!(life(&g), after, "{n} seats");
+    }
+}
+
+/// A condition about something else is still checked as the ability resolves (CR 603.4), also when
+/// the source has left: "if you control an artifact".
+#[test]
+fn a_condition_that_became_false_still_stops_the_ability() {
+    for (n, turn) in [(2, 5), (4, 7)] {
+        for artifact_too in [false, true] {
+            let mut g = multi(n);
+            let network = put(&mut g, 0, "Thopter Spy Network");
+            let ring = put(&mut g, 0, "Sol Ring");
+            advance(&mut g, |g| {
+                g.turn == turn && !g.items.is_empty() && g.pending == Pending::Priority(0)
+            });
+            assert_eq!((g.active, g.step), (0, Step::Upkeep));
+            if artifact_too {
+                let c = hand(&mut g, 0, "Disenchant");
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(Target::Object(ring)));
+            }
+            respond(&mut g, "Disenchant", network, vec![]);
+            assert_eq!(g.obj(network).zone, Zone::Graveyard);
+            let made = tokens(&g, 0, "Thopter").len();
+            assert_eq!(made, usize::from(!artifact_too), "{n} seats");
+        }
+    }
+}
