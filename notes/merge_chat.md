@@ -220,7 +220,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | defender | fbfdcac9 | compiles |
 | p5 | b32dfcbf | full run passed |
 | p11 | 5fb28350 | see its check message |
-| c2 | 964b8e98 | HOLD: fixes from a review are being written |
+| c2 | 136c78e6 | not compiled |
 | dmgtrig | 5dee27b7 | see its check message |
 | asl | 5d87d728 | not compiled |
 | search | 188c8ad0 | see its check message |
@@ -230,8 +230,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | castx2 | 576fadfa | HOLD: a review found faults, not fixed yet |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
-| dmgtrig2 | a3366e10 | HOLD: fixes from a review are being written |
-| trig3 | 36a52b07 | HOLD: fixes from a review are being written |
+| dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
+| trig3 | 96dedd99 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
 | copy2 | 4285ae7f | HOLD: fixes from a review are being written |
 | copy3 | 1675feac | HOLD: fixes from a review are being written |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
