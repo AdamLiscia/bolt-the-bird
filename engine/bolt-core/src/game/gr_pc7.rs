@@ -1160,7 +1160,7 @@ impl Game {
         let p = self.obj(id).controller;
         let turn = self.turn;
         let x: i32 = self
-            .opponents(p)
+            .opponents_ever(p)
             .map(|q| {
                 let (t, total) = self.damage_to_player_turn[q];
                 if t == turn {

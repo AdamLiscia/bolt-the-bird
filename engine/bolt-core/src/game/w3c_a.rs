@@ -542,6 +542,17 @@ impl Game {
         }
     }
 
+    /// `w3ca_players`, players who have left the game too: for what happened this turn, whoever's
+    /// creature it was (CR 800.4i). `LifeLost` doesn't use it: Gul Dukat's "life lost this way" is only
+    /// that of the opponents who lose life now.
+    fn w3ca_players_ever(&self, who: W3cAWho, at: &At) -> Vec<PlayerId> {
+        match who {
+            W3cAWho::Opponents => self.opponents_ever(at.you).collect(),
+            W3cAWho::Everyone => self.seats_ever().collect(),
+            _ => self.w3ca_players(who, at),
+        }
+    }
+
     fn w3ca_players(&self, who: W3cAWho, at: &At) -> Vec<PlayerId> {
         match who {
             W3cAWho::You => vec![at.you],
@@ -1014,7 +1025,7 @@ impl Game {
                 .map(|q| self.cards_drawn_this_turn_by(q) as i32)
                 .sum(),
             W3cACount::CreaturesDied(who, nontoken) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w3ca_players_ever(who, at);
                 self.w3ca
                     .died
                     .iter()
@@ -1022,7 +1033,7 @@ impl Game {
                     .count() as i32
             }
             W3cACount::CreaturesPutIntoGraveyard(who) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w3ca_players_ever(who, at);
                 let mine =
                     |d: &&(u32, PlayerId, bool, PlayerId)| d.0 == self.turn && !d.2 && players.contains(&d.3);
                 self.w3ca.died.iter().filter(mine).count() as i32

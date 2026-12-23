@@ -1640,7 +1640,9 @@ impl Game {
                 }
             }
             GrowPdEffect::ExtraTurnIfOpponentCastBlue => {
-                let blue = self.opponents(p).any(|q| self.grpd.blue_cast_turn[q] == turn);
+                let blue = self
+                    .opponents_ever(p)
+                    .any(|q| self.grpd.blue_cast_turn[q] == turn);
                 if blue {
                     self.extra_turns.push(p);
                 }

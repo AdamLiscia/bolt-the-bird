@@ -587,3 +587,260 @@ fn florian_looks_at_cards_for_the_life_of_an_opponent_who_left() {
         assert_eq!(looked, if t.opponent_hurt() { 3 } else { 0 }, "{t:?}");
     }
 }
+
+/// Until this turn is over, saying yes to whatever is asked.
+fn end_the_turn(g: &mut Game) {
+    let turn = g.turn;
+    let mut guard = 0;
+    while g.turn == turn {
+        guard += 1;
+        assert!(guard < 1000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn if_an_opponent_lost_life_this_turn_counts_one_who_left() {
+    for name in [
+        "Bloodtithe Collector",
+        "Ludevic, Necro-Alchemist",
+        "Stromkirk Bloodthief",
+        "Bloodchief Ascension",
+        "Sygg, River Cutthroat",
+    ] {
+        supported(name);
+        for t in tables() {
+            let mut g = multi(t.n);
+            let happened = i32::from(t.opponent_hurt());
+            if name == "Bloodtithe Collector" {
+                t.happens(&mut g);
+                let hands =
+                    |g: &Game| -> Vec<usize> { g.opponents(0).map(|q| g.players[q].hand.len()).collect() };
+                let before = hands(&g);
+                assert!(before.iter().all(|&n| n > 0));
+                cast_by(&mut g, 0, name, vec![]);
+                for (b, a) in before.into_iter().zip(hands(&g)) {
+                    assert_eq!((b - a) as i32, happened, "{name}: {t:?}");
+                }
+                continue;
+            }
+            let x = put(&mut g, 0, name);
+            t.happens(&mut g);
+            let library = g.players[0].library.len();
+            end_the_turn(&mut g);
+            let got = match name {
+                "Stromkirk Bloodthief" => g.obj(x).counters,
+                "Bloodchief Ascension" => g.obj(x).quest,
+                _ => (library - g.players[0].library.len()) as i32,
+            };
+            assert_eq!(got, happened, "{name}: {t:?}");
+        }
+    }
+}
+
+#[test]
+fn damage_dealt_to_an_opponent_who_left_counts() {
+    for name in ["Indoraptor, the Perfect Hybrid", "Bloodlord of Vaasgoth"] {
+        supported(name);
+        for t in tables() {
+            let mut g = multi(t.n);
+            t.happens(&mut g);
+            let x = cast_by(&mut g, 0, name, vec![]);
+            assert_eq!(g.obj(x).zone, Zone::Battlefield);
+            let want = if t.opponent_hurt() { 3 } else { 0 };
+            assert_eq!(g.obj(x).counters, want, "{name}: {t:?}");
+        }
+    }
+    supported("Chandra's Incinerator");
+    for t in tables() {
+        let mut g = multi(t.n);
+        t.happens(&mut g);
+        let before = tapped_lands(&g, 0);
+        cast_by(&mut g, 0, "Chandra's Incinerator", vec![]);
+        let want = if t.opponent_hurt() { 3 } else { 6 };
+        assert_eq!(tapped_lands(&g, 0) - before, want, "{t:?}");
+    }
+}
+
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn spinerock_knoll_counts_the_damage_to_an_opponent_who_left() {
+    supported("Spinerock Knoll");
+    for n in [2, 4] {
+        for q in 1..n {
+            for (bolts, leaves) in [(2, false), (2, true), (3, false), (3, true)] {
+                if n == 2 && leaves {
+                    continue; // the game would be over
+                }
+                let mut g = multi(n);
+                let knoll = put(&mut g, 0, "Spinerock Knoll");
+                let hidden = g.add_card(0, cid("Opt"), Zone::Exile);
+                g.objects[knoll.0 as usize].hideaway = Some(hidden);
+                for _ in 0..bolts {
+                    cast_by(&mut g, 0, "Lightning Bolt", vec![Target::Player(q)]);
+                }
+                if leaves {
+                    g.concede(q);
+                }
+                act(&mut g, Action::Activate(knoll, 0));
+                settle(&mut g);
+                assert_eq!(
+                    g.legal_actions().contains(&Action::Cast(hidden)),
+                    bolts == 3,
+                    "{n} seats, {bolts} Bolts at seat {q}, leaves: {leaves}"
+                );
+            }
+        }
+    }
+}
+
+/// "You gain life equal to the life lost this way": what an opponent who has left had lost is not
+/// lost again, so it isn't gained.
+#[test]
+fn gul_dukat_gains_nothing_for_an_opponent_who_left() {
+    supported("Gul Dukat, Colonial Prefect");
+    let mut g = multi(4);
+    put(&mut g, 0, "Gul Dukat, Colonial Prefect");
+    Table::new(4, Some(2), None).happens(&mut g);
+    Table::new(4, Some(3), Some(3)).happens(&mut g);
+    end_the_turn(&mut g);
+    assert_eq!(life(&g)[..3], [43, 40, 34]);
+}
+
+// ---- "can find actions that were taken by a player who has left the game" (CR 800.4i) ----
+
+/// Which opponent acts, at how many seats, and whether they leave after it.
+fn actors() -> Vec<(usize, usize, bool)> {
+    let mut all = vec![(2, 1, false)];
+    for q in 1..4 {
+        all.push((4, q, false));
+        all.push((4, q, true));
+    }
+    all
+}
+
+#[test]
+fn mindbreak_trap_is_free_after_three_spells_of_an_opponent_who_left() {
+    supported("Mindbreak Trap");
+    for (n, q, leaves) in actors() {
+        for spells in [2, 3] {
+            let mut g = multi(n);
+            let trap = hand(&mut g, 0, "Mindbreak Trap");
+            for _ in 0..spells {
+                cast_by(&mut g, q, "Shock", vec![Target::Player(0)]);
+            }
+            if leaves {
+                g.concede(q);
+            }
+            assert_eq!(
+                g.legal_actions().contains(&Action::CastAlternative(trap)),
+                spells == 3,
+                "{n} seats, {spells} spells of seat {q}, leaves: {leaves}"
+            );
+        }
+    }
+    // One each from three opponents, one of whom left: no opponent cast three.
+    let mut g = multi(4);
+    let trap = hand(&mut g, 0, "Mindbreak Trap");
+    for q in 1..4 {
+        cast_by(&mut g, q, "Shock", vec![Target::Player(0)]);
+    }
+    g.concede(3);
+    assert!(!g.legal_actions().contains(&Action::CastAlternative(trap)));
+}
+
+#[test]
+fn seedtime_sees_the_blue_spell_of_an_opponent_who_left() {
+    supported("Seedtime");
+    for (n, q, leaves) in actors() {
+        for (spell, blue) in [("Opt", true), ("Shock", false)] {
+            let mut g = multi(n);
+            cast_by(&mut g, q, spell, vec![Target::Player(0)]);
+            if leaves {
+                g.concede(q);
+            }
+            cast_by(&mut g, 0, "Seedtime", vec![]);
+            let want: &[usize] = if blue { &[0] } else { &[] };
+            assert_eq!(
+                g.extra_turns[..],
+                *want,
+                "{n} seats, {spell} of seat {q}, leaves: {leaves}"
+            );
+        }
+    }
+}
+
+#[test]
+fn heliod_counts_the_card_an_opponent_who_left_drew() {
+    let heliod = "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse";
+    supported(heliod);
+    for (n, q, leaves) in actors() {
+        for spell in ["Opt", "Shock"] {
+            let mut g = multi(n);
+            let x = put(&mut g, 0, heliod);
+            act(&mut g, Action::Activate(x, 0));
+            settle(&mut g);
+            assert!(g.obj(x).transformed);
+            cast_by(&mut g, q, spell, vec![Target::Player(0)]);
+            if leaves {
+                g.concede(q);
+            }
+            let before = tapped_lands(&g, 0);
+            cast_by(&mut g, 0, "Sol Ring", vec![]);
+            let want = usize::from(spell == "Shock");
+            assert_eq!(
+                tapped_lands(&g, 0) - before,
+                want,
+                "{n} seats, {spell} of seat {q}, leaves: {leaves}"
+            );
+        }
+    }
+}
+
+/// "Each creature that died this turn": whoever controlled it, and wherever that player is now.
+#[test]
+fn creatures_that_died_under_a_player_who_left_still_died() {
+    for name in [
+        "Spoils of Blood",
+        "Sautekh Immortal",
+        "Bone Devourer",
+        "Deadly Embrace",
+    ] {
+        supported(name);
+        for (n, q, leaves) in actors() {
+            let mut g = multi(n);
+            let first_dead = put(&mut g, q, BEARS);
+            cast_by(&mut g, 0, "Murder", vec![obj(first_dead)]);
+            assert_eq!(g.obj(first_dead).zone, Zone::Graveyard);
+            let why = format!("{name}: {n} seats, seat {q}'s creature, leaves: {leaves}");
+            let bystander = put(&mut g, if leaves { q % 3 + 1 } else { q }, BEARS);
+            if leaves {
+                g.concede(q);
+            }
+            let library = g.players[0].library.len();
+            let x = cast_by(&mut g, 0, name, vec![obj(bystander)]);
+            match name {
+                "Spoils of Blood" => {
+                    let horrors = tokens(&g, 0, "Horror");
+                    assert_eq!(horrors.len(), 1, "{why}");
+                    assert_eq!(g.power(horrors[0]), 1, "{why}");
+                }
+                "Deadly Embrace" => {
+                    assert_eq!(g.obj(bystander).zone, Zone::Graveyard, "{why}");
+                    assert_eq!(library - g.players[0].library.len(), 2, "{why}");
+                }
+                _ => assert_eq!(g.obj(x).counters, 1, "{why}"),
+            }
+        }
+    }
+}

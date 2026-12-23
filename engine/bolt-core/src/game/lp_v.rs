@@ -258,7 +258,7 @@ impl Game {
                 let (t, total) = self.damage_to_player_turn[q];
                 t == self.turn && total > 0
             };
-            if self.opponents(p).any(hurt) {
+            if self.opponents_ever(p).any(hurt) {
                 for n in instances {
                     self.add_counters(id, n as i32);
                 }

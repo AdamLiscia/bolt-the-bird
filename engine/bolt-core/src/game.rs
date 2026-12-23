@@ -13091,7 +13091,7 @@ impl Game {
                     && (!def.mana_ext.spectacle || self.opponents_ever(p).any(|q| self.life_lost_this_turn[q]))
                     && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)) // lane D
                     // Mindbreak Trap (game/gr_pd.rs)
-                    && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3));
+                    && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents_ever(p).any(|q| self.spells_cast[q] >= 3));
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -13481,7 +13481,7 @@ impl Game {
             Some(Reduction::NoncombatDamageToOpponentsThisTurn) => {
                 let turn = self.turn;
                 let n: i32 = self
-                    .opponents(p)
+                    .opponents_ever(p)
                     .map(|q| self.noncombat_damage_to_player_turn[q])
                     .filter(|&(t, _)| t == turn)
                     .map(|(_, n)| n)
@@ -13711,7 +13711,7 @@ impl Game {
             if e.discount_per_card_opponents_drew {
                 // Heliod, the Warped Eclipse: each card the opponents drew.
                 n += self
-                    .opponents(p)
+                    .opponents_ever(p)
                     .map(|q| self.cards_drawn_this_turn_by(q))
                     .sum::<usize>();
             }
@@ -31155,7 +31155,7 @@ impl Game {
                     0 => self.creatures(p).map(|c| self.power(c).max(0)).sum::<i32>() >= 10,
                     // Windbrisk Heights: "if you attacked with three or more creatures this turn".
                     2 => p == self.active && self.attacked_creatures_this_turn.len() >= 3,
-                    _ => self.opponents(p).any(|q| {
+                    _ => self.opponents_ever(p).any(|q| {
                         let (t, total) = self.damage_to_player_turn[q];
                         t == self.turn && total >= 7
                     }),
@@ -39550,9 +39550,9 @@ impl Game {
                 .any(|c| c != source && self.power(c) >= *n),
             Some(Condition::CreatureDiedThisTurn) => self.creature_died_this_turn,
             Some(Condition::Always) => true,
-            Some(Condition::OpponentLostLifeThisTurn) => {
-                self.opponents(controller).any(|q| self.life_lost_this_turn[q])
-            }
+            Some(Condition::OpponentLostLifeThisTurn) => self
+                .opponents_ever(controller)
+                .any(|q| self.life_lost_this_turn[q]),
             Some(Condition::HadRevival) => self.obj(source).last_revival > 0,
             Some(Condition::SourceWasNot(sub)) => {
                 let o = self.obj(source);
@@ -39709,9 +39709,9 @@ impl Game {
                     .count()
                     >= *n as usize
             }
-            Some(Condition::OpponentLostLifeAtLeast(n)) => {
-                self.opponents(controller).any(|q| self.life_lost_now(q) >= *n)
-            }
+            Some(Condition::OpponentLostLifeAtLeast(n)) => self
+                .opponents_ever(controller)
+                .any(|q| self.life_lost_now(q) >= *n),
             Some(Condition::SourceQuestCountersAtLeast(n)) => self.obj(source).quest >= *n,
             Some(Condition::YouGainedLifeThisTurn) => self.life_gained_this_turn[controller] > 0,
             Some(Condition::LifeAtLeast(n)) => self.players[controller].life >= *n,
