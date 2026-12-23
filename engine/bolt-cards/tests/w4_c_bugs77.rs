@@ -370,3 +370,90 @@ fn a_copy_of_your_spell_is_its_controllers() {
         }
     }
 }
+
+/// The change of each player's life as `f` runs.
+fn change(g: &mut Game, f: impl FnOnce(&mut Game)) -> Vec<i32> {
+    let before = life(g);
+    f(g);
+    life(g).iter().zip(before).map(|(a, b)| a - b).collect()
+}
+
+/// "If a source you control would deal damage ...": a creature that died was controlled by whoever last
+/// controlled it (CR 608.2h), not by its owner.
+#[test]
+fn a_dead_sources_damage_is_multiplied_for_its_last_controller() {
+    // The card, and by how much it multiplies damage to an opponent and to yourself.
+    let cards = [
+        ("Fiery Emancipation", 3, 3),
+        ("City on Fire", 3, 3),
+        ("Twinflame Tyrant", 2, 1),
+        ("Solphim, Mayhem Dominus", 2, 1),
+    ];
+    for n in [2, 4] {
+        let q = far(n);
+        for (name, others, you) in cards {
+            // "When this creature dies, it deals 1 damage to each creature and each player."
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            let mine = stolen(&mut g, q, 0, "Plague Spitter");
+            let c = change(&mut g, |g| cast_at(g, 0, "Murder", &[mine]));
+            let want: Vec<i32> = (0..n).map(|p| if p == 0 { -you } else { -others }).collect();
+            assert_eq!(c, want, "{name}, {n} seats: you controlled it");
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            let theirs = stolen(&mut g, 0, q, "Plague Spitter");
+            let c = change(&mut g, |g| cast_at(g, 0, "Murder", &[theirs]));
+            assert_eq!(c, vec![-1; n], "{name}, {n} seats: you only own it");
+        }
+    }
+}
+
+/// A copy of a spell is a source its own controller controls.
+#[test]
+fn a_copied_spells_damage_is_multiplied_for_the_copys_controller() {
+    for n in [2, 4] {
+        let q = far(n);
+        for tripled in [0, q] {
+            let mut g = multi(n);
+            put(&mut g, tripled, "Fiery Emancipation");
+            // "Boltwave deals 3 damage to each opponent."
+            let wave = hand(&mut g, 0, "Boltwave");
+            let c = change(&mut g, |g| {
+                act(g, Action::Cast(wave));
+                until_priority(g, q);
+                cast_at(g, q, "Twincast", &[wave]);
+            });
+            let from = |p: usize| if p == tripled { 9 } else { 3 };
+            let want: Vec<i32> = (0..n)
+                .map(|p| {
+                    let original = if p == 0 { 0 } else { from(0) };
+                    let copy = if p == q { 0 } else { from(q) };
+                    -(original + copy)
+                })
+                .collect();
+            assert_eq!(c, want, "{n} seats, tripled for seat {tripled}");
+        }
+    }
+}
+
+/// Obscuring Haze: "Prevent all damage that would be dealt this turn by creatures your opponents
+/// control."
+#[test]
+fn obscuring_haze_asks_who_last_controlled_a_dead_creature() {
+    for n in [2, 4] {
+        let q = far(n);
+        for (owner, controller) in [(q, 0), (0, q)] {
+            let mut g = multi(n);
+            let spitter = stolen(&mut g, owner, controller, "Plague Spitter");
+            cast_at(&mut g, 0, "Obscuring Haze", &[]);
+            let c = change(&mut g, |g| cast_at(g, 0, "Murder", &[spitter]));
+            assert_eq!(g.obj(spitter).zone, Zone::Graveyard);
+            let want = if controller == 0 { -1 } else { 0 };
+            assert_eq!(
+                c,
+                vec![want; n],
+                "{n} seats: owner {owner}, controller {controller}"
+            );
+        }
+    }
+}
