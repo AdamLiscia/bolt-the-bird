@@ -113,7 +113,8 @@ impl Game {
     }
 
     /// A token with "At the beginning of the end step, sacrifice this token": its own ability, which
-    /// its controller at the time controls. The other cards that share the effect say "Sacrifice it" themselves.
+    /// its controller at the time controls. The other cards that share the effect say "Sacrifice it"
+    /// themselves.
     pub(super) fn w4cb10_token_ability(&mut self, token: ObjId, src: ObjId) {
         if matches!(
             self.def_of(src).name.as_str(),
@@ -147,7 +148,8 @@ impl Game {
         }
         doomed.retain(|c| !taken.contains(c) && !self.w4cb10.at_cleanup.iter().any(|e| e.0 == *c));
         // A token's own ability triggers instead, at every end step it's there for.
-        let own = |g: &Game, c: ObjId| g.w4cb10.own_ability.contains(&(c, g.obj(c).zcc));
+        let own =
+            |g: &Game, c: ObjId| g.step == Step::End && g.w4cb10.own_ability.contains(&(c, g.obj(c).zcc));
         let (triggers, doomed): (Vec<ObjId>, Vec<ObjId>) = doomed.into_iter().partition(|&c| own(self, c));
         for c in triggers {
             let (p, zcc) = (self.obj(c).controller, self.obj(c).zcc);
