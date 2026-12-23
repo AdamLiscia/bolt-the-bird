@@ -92,7 +92,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let def = t.grown("monk_1_1_red_prowess");
                 let each = Effect::LaneLpPb(LpPbEffect::CreateTokensPerSubtype { def, sub: "Shrine" });
                 on(d, When::Enters, vec![], vec![each]);
-                on(d, When::AnotherYouControlEntersWithSubtype("Shrine"), vec![], vec![one(def)]);
+                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], vec![one(def)]);
             },
         ),
         "Draconautics Engineer" => s(
@@ -433,6 +433,10 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.lp_pb.on_nontoken_artifact = true;
+                // +0/+0: with the Knights' condition on the ship too, the game notes artifacts that
+                // enter before the first Knight exists (`Game::w3cf_note_def`).
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::W3cFArtifactEntered);
                 let knight = one(t.grown("human_knight_2_2_white_artifact_entered"));
                 on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![knight]);
                 let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
@@ -452,6 +456,14 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 2, Ability::new(vec![], vec![one(t.food), human]));
                 let copy = W3cTokens { rider: Some(W3cRider(prisoner_zero)), ..W3cTokens::of(W3cObjs::Slot(0)) };
                 chapter(d, 3, Ability::new(vec![CREATURE], vec![copy.effect()]));
+            },
+        ),
+        "Vernal Sovereign" => s(
+            &["Whenever this creature enters or attacks, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""],
+            |d, t| {
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![one(t.grown("elemental_green_white_your_creatures"))]);
+                }
             },
         ),
         _ => None,
@@ -493,4 +505,5 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Tarmogoyf Nest",
     "The Prydwen, Steel Flagship",
     "The Eleventh Hour",
+    "Vernal Sovereign",
 ];

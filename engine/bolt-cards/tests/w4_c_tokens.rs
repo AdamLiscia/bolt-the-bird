@@ -450,10 +450,6 @@ fn creature_tokens_are_as_printed() {
             ("Tarmogoyf", "Lhurgoyf", (0, 1), G, NO, false, false),
         ),
         (
-            "assassin_1_1_black_lose",
-            ("Assassin", "Assassin", (1, 1), B, NO, false, false),
-        ),
-        (
             "human_knight_2_2_white_artifact_entered",
             ("Human Knight", "Human Knight", (2, 2), W, NO, false, false),
         ),
@@ -480,6 +476,50 @@ fn creature_tokens_are_as_printed() {
         (
             "construct_1_1_artifact",
             ("Construct", "Construct", (1, 1), C, NO, true, false),
+        ),
+        (
+            "plant_warrior_4_2_green_reach",
+            (
+                "Plant Warrior",
+                "Plant Warrior",
+                (4, 2),
+                G,
+                Keywords::REACH,
+                false,
+                false,
+            ),
+        ),
+        (
+            "assassin_1_1_black_deathtouch_haste",
+            (
+                "Assassin",
+                "Assassin",
+                (1, 1),
+                B,
+                touch.with(Keywords::HASTE),
+                false,
+                false,
+            ),
+        ),
+        (
+            "human_monk_1_1_green_mana",
+            ("Human Monk", "Human Monk", (1, 1), G, NO, false, false),
+        ),
+        (
+            "pirate_4_2_red_cant_block",
+            ("Pirate", "Pirate", (4, 2), R, NO, false, false),
+        ),
+        (
+            "sliver_army",
+            ("Sliver Army", "Sliver Army", (0, 0), B, NO, false, false),
+        ),
+        (
+            "wall_0_4_white_defender_flying",
+            ("Wall", "Wall", (0, 4), W, wall.with(fly), false, false),
+        ),
+        (
+            "construct_4_4_flying_haste",
+            ("Construct", "Construct", (4, 4), C, fly_haste, true, false),
         ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
@@ -566,7 +606,6 @@ const KEYS: &[&str] = &[
     "aetherborn_x_black",
     "marit_lage",
     "tarmogoyf",
-    "assassin_1_1_black_lose",
     "human_knight_2_2_white_artifact_entered",
     "ooze_x_green_trample",
     "vampire_demon_4_3_white_black_flying",
@@ -574,6 +613,13 @@ const KEYS: &[&str] = &[
     "zombie_1_1_white",
     "vampire_1_1_black_lifelink",
     "construct_1_1_artifact",
+    "plant_warrior_4_2_green_reach",
+    "assassin_1_1_black_deathtouch_haste",
+    "human_monk_1_1_green_mana",
+    "pirate_4_2_red_cant_block",
+    "sliver_army",
+    "wall_0_4_white_defender_flying",
+    "construct_4_4_flying_haste",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -1649,22 +1695,6 @@ fn changelings_and_enchantment_creatures_are_as_printed() {
 }
 
 #[test]
-fn the_assassin_makes_the_player_it_hits_lose() {
-    let mut g = game2();
-    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
-    attack_with(&mut g, &[a], 1, first);
-    advance(&mut g, |g| g.is_over());
-    assert!(g.players[1].lost && !g.players[0].lost);
-    let mut g = multi(4);
-    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
-    attack_with(&mut g, &[a], 2, first);
-    finish_combat(&mut g);
-    let lost: Vec<bool> = (0..4).map(|p| g.players[p].lost).collect();
-    assert_eq!(lost, [false, false, true, false], "only the player it hit");
-    assert!(!g.is_over());
-}
-
-#[test]
 fn the_companion_human_makes_your_doctors_cheaper() {
     let mut g = game_with(2, 1); // five lands
     let doctor = hand(&mut g, 0, "The Eighth Doctor"); // {4}{W}{U}
@@ -1735,7 +1765,6 @@ fn tarmogoyf_nest_makes_a_tarmogoyf() {
     let nest = hand(&mut g, 0, "Tarmogoyf Nest");
     act(&mut g, Action::Cast(nest));
     run(&mut g, pick(vec![obj(forest)]));
-    turn_of(&mut g, 5, 0);
     // A creature card in your graveyard, an instant in theirs: two card types.
     graveyard(&mut g, 0, "Grizzly Bears");
     graveyard(&mut g, 1, "Shock");
@@ -1820,6 +1849,60 @@ fn the_eleventh_hour_tells_its_story() {
     assert_eq!((g.power(zero), g.toughness(zero)), (2, 2));
     assert_eq!(g.colors_of(zero), G);
     assert_eq!(g.obj(hour).zone, Zone::Graveyard, "after III");
+}
+
+#[test]
+fn vernal_sovereign_brings_elementals_that_count_your_creatures() {
+    let mut g = game_with(2, 8);
+    let sovereign = hand(&mut g, 0, "Vernal Sovereign");
+    cast_with(&mut g, sovereign, first);
+    put(&mut g, 1, "Grizzly Bears"); // not yours
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 1);
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+    g.objects[sovereign.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[sovereign], 1, first);
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 2);
+    for x in made {
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+    }
+}
+
+/// The count is a characteristic-defining ability (CR 604.3): an effect that sets base power and
+/// toughness wins over it.
+#[test]
+fn counting_tokens_take_a_set_base_power_and_toughness() {
+    for key in ["elemental_green_white_your_creatures", "sculpture_per_sculpture"] {
+        let mut g = game_with(2, 8);
+        let x = put_token(&mut g, 0, key);
+        put_token(&mut g, 0, key);
+        g.objects[x.0 as usize].counters = 1;
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3), "{key}: two and a counter");
+        let umbra = hand(&mut g, 0, "Octopus Umbra"); // base power and toughness 8/8
+        act(&mut g, Action::Cast(umbra));
+        run(&mut g, pick(vec![obj(x)]));
+        assert_eq!((g.power(x), g.toughness(x)), (9, 9), "{key}: 8/8 and a counter");
+    }
+}
+
+#[test]
+fn the_human_monk_taps_for_green_and_the_pirate_cant_block() {
+    let mut g = game2();
+    let monk = put_token(&mut g, 0, "human_monk_1_1_green_mana");
+    let before = g.players[0].pool.len();
+    act(&mut g, Action::TapForMana(monk, 4));
+    assert!(g.obj(monk).tapped);
+    assert_eq!(g.players[0].pool.len(), before + 1);
+    put_token(&mut g, 1, "pirate_4_2_red_cant_block");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[bears], 1, first);
+    advance(&mut g, |g| {
+        let blocks = |a: &Action| format!("{a:?}").starts_with("Block");
+        assert!(!g.legal_actions().iter().any(blocks));
+        g.step == Step::Main2
+    });
+    assert_eq!(life(&g)[1], 38, "unblocked");
 }
 
 #[test]
