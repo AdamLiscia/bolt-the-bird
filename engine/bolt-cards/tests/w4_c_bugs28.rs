@@ -699,3 +699,534 @@ fn a_trigger_is_its_first_objects_when_it_leaves_before_the_stack() {
         }
     }
 }
+
+// ---- Lane bugs39: what the source last was (CR 608.2h), and effects only partly about it ----
+
+/// Answers a target or a choice of a permanent with the first of `want` offered, "yes" where that's
+/// an answer, else "no", else the first legal action.
+fn answer(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .flat_map(|&x| [Action::Target(Target::Object(x)), Action::Pick(x)])
+            .chain([Action::Yes, Action::No])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Seat 0 casts `name` and it resolves, with what was on the stack still there.
+fn respond(g: &mut Game, name: &str, mut f: impl FnMut(&Game) -> Action) {
+    supported(name);
+    let below = g.items.len();
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while g.obj(c).zone != Zone::Graveyard || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 100, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert!(g.items.len() >= below, "what was there is still to resolve");
+}
+
+/// `id` attacks seat 1 alone; its trigger is on the stack.
+fn attack_with(g: &mut Game, id: ObjId) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let a = if g.n_players() == 2 {
+        Action::Attack(id)
+    } else {
+        Action::AttackPlayer(id, 1)
+    };
+    act(g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    let mut f = answer(vec![]);
+    let mut guard = 0;
+    while on_stack(g, id) == 0 || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 100, "{:?}", g.pending);
+        let l = g.legal_actions();
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ if l.contains(&Action::Target(Target::Player(1))) => Action::Target(Target::Player(1)),
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn next_upkeep(g: &mut Game, id: ObjId) {
+    advance(g, |g| on_stack(g, id) > 0 && g.pending == Pending::Priority(0));
+}
+
+/// Seat 0 casts the permanent `name` and it resolves; its trigger for entering is on the stack.
+fn enter(g: &mut Game, name: &str, mut f: impl FnMut(&Game) -> Action) -> ObjId {
+    let id = hand(g, 0, name);
+    act(g, Action::Cast(id));
+    let mut guard = 0;
+    while g.obj(id).zone != Zone::Battlefield || on_stack(g, id) == 0 || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 100, "{name}: {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    id
+}
+
+fn opponents_life(g: &Game) -> i32 {
+    -life(g)[1..].iter().sum::<i32>()
+}
+
+fn opponents_milled(g: &Game) -> i32 {
+    (1..g.n_players())
+        .map(|q| g.players[q].graveyard.len() as i32)
+        .sum()
+}
+
+/// An ability that counts something about its source.
+struct LookUp {
+    card: &'static str,
+    /// +1/+1 counters on it: what tells the old object from the new one.
+    counters: i32,
+    start: fn(&mut Game, ObjId),
+    /// What it counts.
+    of: fn(&Game, ObjId) -> i32,
+    /// What it does with that number.
+    did: fn(&Game) -> i32,
+    /// How much more it is if the source stays: the ability puts a counter on it first.
+    grows: i32,
+}
+
+fn look_ups() -> Vec<LookUp> {
+    let power: fn(&Game, ObjId) -> i32 = |g, id| g.power(id);
+    let counters: fn(&Game, ObjId) -> i32 = |g, id| g.obj(id).counters;
+    let attack: fn(&mut Game, ObjId) = attack_with;
+    vec![
+        LookUp {
+            card: "Marionette Master",
+            counters: 5,
+            start: |g, id| {
+                let ring = put(g, 0, "Sol Ring");
+                let c = hand(g, 0, "Disenchant");
+                act(g, Action::Cast(c));
+                act(g, Action::Target(Target::Object(ring)));
+                until_there(g, id);
+            },
+            of: power,
+            did: opponents_life,
+            grows: 0,
+        },
+        LookUp {
+            card: "Savannah Lions", // with Phenax's ability
+            counters: 3,
+            start: |g, id| {
+                put(g, 0, "Phenax, God of Deception");
+                activate(g, id);
+                act(g, Action::Target(Target::Player(1)));
+            },
+            of: |g, id| g.toughness(id),
+            did: opponents_milled,
+            grows: 0,
+        },
+        LookUp {
+            card: "Mycoloth",
+            counters: 3,
+            start: next_upkeep,
+            of: counters,
+            did: |g| tokens(g, 0, "Saproling").len() as i32,
+            grows: 0,
+        },
+        LookUp {
+            card: "Rampaging Aetherhood",
+            counters: 3,
+            start: next_upkeep,
+            of: power,
+            did: |g| g.players[0].energy as i32,
+            grows: 0,
+        },
+        LookUp {
+            card: "Krenko, Tin Street Kingpin",
+            counters: 3,
+            start: attack,
+            of: power,
+            did: |g| tokens(g, 0, "Goblin").len() as i32,
+            grows: 1,
+        },
+        LookUp {
+            card: "Anim Pakal, Thousandth Moon",
+            counters: 3,
+            start: attack,
+            of: counters,
+            did: |g| tokens(g, 0, "Gnome").len() as i32,
+            grows: 1,
+        },
+        LookUp {
+            card: "Cloud, Ex-SOLDIER", // two Treasures if its power is 7 or greater
+            counters: 3,
+            start: attack,
+            of: |g, id| if g.power(id) >= 7 { 2 } else { 0 },
+            did: |g| tokens(g, 0, "Treasure").len() as i32,
+            grows: 0,
+        },
+        LookUp {
+            card: "Veteran Ice Climber",
+            counters: 3,
+            start: attack,
+            of: power,
+            did: opponents_milled,
+            grows: 0,
+        },
+    ]
+}
+
+/// CR 608.2h: an ability that asks something about its source uses what that object last was once it
+/// has left, also when the card is back as a new object (CR 400.7), whose numbers aren't asked.
+#[test]
+fn a_look_up_uses_what_the_old_object_last_was() {
+    for n in [2, 4] {
+        for look in look_ups() {
+            for blinked in [false, true] {
+                let what = format!("{n} seats, blinked {blinked}: {}", look.card);
+                supported(look.card);
+                let mut g = multi(n);
+                let id = put(&mut g, 0, look.card);
+                g.objects[id.0 as usize].counters = look.counters;
+                (look.start)(&mut g, id);
+                assert_eq!(on_stack(&g, id), 1, "{what}");
+                let mut want = (look.of)(&g, id);
+                let before = (look.did)(&g);
+                if blinked {
+                    blink(&mut g, id, Blink::Scrollshift);
+                    assert_ne!((look.of)(&g, id), want, "{what}: it would show");
+                } else {
+                    want += look.grows;
+                }
+                // Rampaging Aetherhood's energy isn't paid.
+                run(&mut g, no_or_first);
+                assert_eq!((look.did)(&g) - before, want, "{what}");
+            }
+        }
+    }
+}
+
+/// "When this leaves the battlefield" is about the object that left (CR 603.10a), also when the card
+/// is back before the trigger is put on the stack, as after any blink that returns it at once.
+#[test]
+fn a_leave_trigger_uses_what_left_after_a_blink() {
+    for n in [2, 4] {
+        for card in ["Rapacious Guest", "Ukkima, Stalking Shadow"] {
+            supported(card);
+            let mut g = multi(n);
+            let id = put(&mut g, 0, card);
+            g.objects[id.0 as usize].counters = 3;
+            let before = opponents_life(&g);
+            let c = hand(&mut g, 0, "Scrollshift");
+            act(&mut g, Action::Cast(c));
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                [Target::Object(id), Target::Player(1)]
+                    .map(Action::Target)
+                    .into_iter()
+                    .find(|a| l.contains(a))
+                    .unwrap_or(l[0])
+            });
+            assert_eq!(g.obj(id).zone, Zone::Battlefield);
+            assert_eq!(g.power(id), 2, "a new one, without counters");
+            assert_eq!(opponents_life(&g) - before, 5, "{n} seats: {card}");
+        }
+    }
+}
+
+/// Mantle of the Ancients: "enchanted creature" is the one it last enchanted, not the one the card
+/// enchants now that it's back.
+#[test]
+fn a_blinked_mantle_returns_equipment_to_the_creature_it_enchanted() {
+    for n in [2, 4] {
+        for reply in ["", "Scrollshift", "Disenchant"] {
+            supported("Mantle of the Ancients");
+            let mut g = multi(n);
+            let lions = put(&mut g, 0, "Savannah Lions");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let boots = graveyard(&mut g, 0, "Swiftfoot Boots");
+            let mantle = enter(&mut g, "Mantle of the Ancients", answer(vec![lions, boots]));
+            assert_eq!(g.obj(mantle).attached_to.map(|a| a.0), Some(lions));
+            if !reply.is_empty() {
+                respond(&mut g, reply, answer(vec![mantle, bears]));
+            }
+            // The new Mantle's own trigger returns nothing.
+            run(&mut g, answer(vec![]));
+            let on = |x: ObjId| g.obj(x).attached_to.map(|a| a.0);
+            assert_eq!(on(boots), Some(lions), "{n} seats, {reply}");
+            let mantle_on = match reply {
+                "" => Some(lions),
+                "Scrollshift" => Some(bears),
+                _ => None,
+            };
+            assert_eq!(on(mantle), mantle_on, "{n} seats, {reply}");
+        }
+    }
+}
+
+/// Skyclave Apparition: the token is for the card the one that left exiled.
+#[test]
+fn a_blinked_skyclave_apparition_pays_for_what_the_first_one_exiled() {
+    for n in [2, 4] {
+        supported("Skyclave Apparition");
+        let mut g = multi(n);
+        let q = n - 1;
+        let signet = put(&mut g, q, "Arcane Signet"); // mana value 2
+        let lions = put(&mut g, q, "Savannah Lions"); // mana value 1
+        let a = hand(&mut g, 0, "Skyclave Apparition");
+        cast_with(&mut g, a, answer(vec![signet]));
+        assert_eq!(g.obj(signet).zone, Zone::Exile);
+        let sizes = |g: &Game| -> Vec<i32> {
+            let made = tokens(g, q, "Illusion");
+            made.into_iter().map(|x| g.power(x)).collect()
+        };
+        let c = hand(&mut g, 0, "Scrollshift");
+        cast_with(&mut g, c, answer(vec![a, lions]));
+        assert_eq!(g.obj(lions).zone, Zone::Exile, "{n} seats");
+        assert_eq!(sizes(&g), [2], "{n} seats: for the Signet");
+        let kill = hand(&mut g, 0, "Hero's Downfall");
+        cast_with(&mut g, kill, answer(vec![a]));
+        assert_eq!(sizes(&g), [2, 1], "{n} seats: for the Lions");
+    }
+}
+
+/// Blinked in response to its first trigger, which still exiles something: the new Apparition
+/// pays for what it exiled itself, and only for that.
+#[test]
+fn a_new_skyclave_apparition_isnt_linked_to_what_the_old_ones_trigger_exiled() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let signet = put(&mut g, q, "Arcane Signet");
+        let lions = put(&mut g, q, "Savannah Lions");
+        let a = enter(&mut g, "Skyclave Apparition", answer(vec![signet]));
+        respond(&mut g, "Scrollshift", answer(vec![a, lions]));
+        run(&mut g, answer(vec![lions]));
+        for x in [signet, lions] {
+            assert_eq!(g.obj(x).zone, Zone::Exile, "{n} seats");
+        }
+        assert!(tokens(&g, q, "Illusion").is_empty(), "nothing exiled as it left");
+        let kill = hand(&mut g, 0, "Hero's Downfall");
+        cast_with(&mut g, kill, answer(vec![a]));
+        let made = tokens(&g, q, "Illusion");
+        assert_eq!(made.len(), 1, "{n} seats");
+        assert_eq!(g.power(made[0]), 1, "{n} seats: for the Lions");
+    }
+}
+
+/// CR 610.3c: "until this creature leaves the battlefield" exiles nothing once it has left, also
+/// when the card is back: only the new one's own trigger exiles something.
+#[test]
+fn a_blinked_banisher_priest_exiles_one_creature() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Banisher Priest");
+            let mut g = multi(n);
+            let q = n - 1;
+            let bears = put(&mut g, q, "Grizzly Bears");
+            let lions = put(&mut g, q, "Savannah Lions");
+            let priest = enter(&mut g, "Banisher Priest", answer(vec![bears]));
+            if blinked {
+                respond(&mut g, "Scrollshift", answer(vec![priest, lions]));
+            }
+            run(&mut g, answer(vec![lions]));
+            let gone = |x: ObjId| g.obj(x).zone == Zone::Exile;
+            assert_eq!((gone(bears), gone(lions)), (!blinked, blinked), "{n} seats");
+        }
+    }
+}
+
+/// Combat Celebrant: "untap all other creatures you control" untaps the one that's back too, which
+/// isn't the exerted one.
+#[test]
+fn a_blinked_combat_celebrant_isnt_exerted() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Combat Celebrant");
+            let mut g = multi(n);
+            let c = put(&mut g, 0, "Combat Celebrant");
+            let lions = put(&mut g, 0, "Savannah Lions");
+            g.objects[lions.0 as usize].tapped = true;
+            attack_with(&mut g, c);
+            if blinked {
+                blink(&mut g, c, Blink::Scrollshift);
+                assert!(g.obj(c).tapped, "as `blink` leaves it");
+            }
+            run(&mut g, yes_or_first);
+            assert!(!g.obj(lions).tapped, "{n} seats, {blinked}");
+            assert_eq!(g.obj(c).tapped, !blinked, "{n} seats");
+            assert_eq!(g.obj(c).skip_untap, !blinked, "{n} seats");
+        }
+    }
+}
+
+/// "Sacrifice a creature. If you can't, sacrifice this artifact", "sacrifice this unless you
+/// sacrifice a land": the new object isn't the one to sacrifice.
+#[test]
+fn an_upkeep_sacrifice_doesnt_take_the_new_object() {
+    for n in [2, 4] {
+        for card in ["Eldrazi Monument", "The Gitrog Monster"] {
+            for blinked in [false, true] {
+                supported(card);
+                let mut g = multi(n);
+                let id = put(&mut g, 0, card);
+                next_upkeep(&mut g, id);
+                if card == "Eldrazi Monument" {
+                    assert_eq!(g.creatures(0).count(), 0, "nothing else to sacrifice");
+                }
+                let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+                let before = lands(&g);
+                if blinked {
+                    blink(&mut g, id, Blink::Scrollshift);
+                }
+                run(&mut g, no_or_first);
+                let want = if blinked {
+                    Zone::Battlefield
+                } else {
+                    Zone::Graveyard
+                };
+                assert_eq!(g.obj(id).zone, want, "{n} seats: {card}");
+                assert_eq!(lands(&g), before, "{n} seats: {card}");
+            }
+        }
+    }
+}
+
+/// The rest of the ability still happens: Scavenging Ooze's controller gains the life.
+#[test]
+fn scavenging_ooze_gains_life_without_the_counter() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Scavenging Ooze");
+            let mut g = multi(n);
+            let ooze = put(&mut g, 0, "Scavenging Ooze");
+            let bears = graveyard(&mut g, 1, "Grizzly Bears");
+            activate(&mut g, ooze);
+            act(&mut g, Action::Target(Target::Object(bears)));
+            until_there(&mut g, ooze);
+            if blinked {
+                blink(&mut g, ooze, Blink::Scrollshift);
+            }
+            settle(&mut g);
+            assert_eq!(g.obj(bears).zone, Zone::Exile);
+            assert_eq!(life(&g)[0], 41, "{n} seats, {blinked}");
+            assert_eq!(g.obj(ooze).counters, i32::from(!blinked), "{n} seats");
+        }
+    }
+}
+
+/// "If this is the first time this ability has resolved this turn" (Teething Wurmlet) counts for each
+/// object on its own (CR 400.7): the old one's ability puts no counter on the new one and isn't
+/// one of its times, and the new one's first time is its own.
+#[test]
+fn a_blinked_teething_wurmlet_counts_its_own_resolutions() {
+    for n in [2, 4] {
+        for (in_response, between) in [(false, false), (true, false), (false, true)] {
+            let what = format!("{n} seats, in response {in_response}, between {between}");
+            supported("Teething Wurmlet");
+            let mut g = multi(n);
+            let w = put(&mut g, 0, "Teething Wurmlet");
+            let ring = hand(&mut g, 0, "Sol Ring");
+            act(&mut g, Action::Cast(ring));
+            while g.obj(ring).zone != Zone::Battlefield || g.pending != Pending::Priority(0) {
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!(on_stack(&g, w), 1, "{what}");
+            if in_response {
+                blink(&mut g, w, Blink::Scrollshift);
+            }
+            settle(&mut g);
+            assert_eq!(life(&g)[0], 41, "{what}");
+            assert_eq!(g.obj(w).counters, i32::from(!in_response), "{what}");
+            if between {
+                blink(&mut g, w, Blink::Scrollshift);
+            }
+            let ring = hand(&mut g, 0, "Sol Ring");
+            cast_with(&mut g, ring, first);
+            assert_eq!(life(&g)[0], 42, "{what}");
+            assert_eq!(g.obj(w).counters, 1, "{what}");
+        }
+    }
+}
+
+/// "Return target creature card to the battlefield and attach this Equipment to it": the card
+/// returns without the Equipment (CR 608.2c), and the new Equipment is attached by its own trigger.
+#[test]
+fn a_blinked_pre_war_formalwear_returns_both_creatures() {
+    for n in [2, 4] {
+        for reply in ["", "Scrollshift", "Disenchant"] {
+            supported("Pre-War Formalwear");
+            let mut g = multi(n);
+            let bears = graveyard(&mut g, 0, "Grizzly Bears");
+            let lions = graveyard(&mut g, 0, "Savannah Lions");
+            let suit = enter(&mut g, "Pre-War Formalwear", answer(vec![bears]));
+            if !reply.is_empty() {
+                respond(&mut g, reply, answer(vec![suit, lions]));
+            }
+            run(&mut g, answer(vec![lions]));
+            assert_eq!(g.obj(bears).zone, Zone::Battlefield, "{n} seats, {reply}");
+            let (on, back) = match reply {
+                "" => (Some(bears), false),
+                "Scrollshift" => (Some(lions), true),
+                _ => (None, false),
+            };
+            assert_eq!(g.obj(suit).attached_to.map(|a| a.0), on, "{n} seats, {reply}");
+            assert_eq!(g.obj(lions).zone == Zone::Battlefield, back, "{n} seats, {reply}");
+            assert_eq!(g.power(bears), if reply.is_empty() { 4 } else { 2 }, "{n} seats");
+        }
+    }
+}
+
+/// CR 701.12a: nothing is exchanged when one side of it is gone (Tree of Perdition).
+#[test]
+fn a_blinked_tree_of_perdition_exchanges_nothing() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Tree of Perdition");
+            let mut g = multi(n);
+            let tree = put(&mut g, 0, "Tree of Perdition");
+            let size = g.toughness(tree);
+            activate(&mut g, tree);
+            act(&mut g, Action::Target(Target::Player(1)));
+            until_there(&mut g, tree);
+            if blinked {
+                blink(&mut g, tree, Blink::Scrollshift);
+            }
+            settle(&mut g);
+            let want = if blinked { (40, size) } else { (size, 40) };
+            assert_eq!((life(&g)[1], g.toughness(tree)), want, "{n} seats");
+        }
+    }
+}
+
+/// Treasure Map: nothing in its ability happens to the new one, which has no counters to turn over.
+#[test]
+fn a_blinked_treasure_map_gets_no_landmark_counter() {
+    fn cases() -> Vec<Case> {
+        vec![Case {
+            effect: "LandmarkTransformTreasures",
+            card: "Treasure Map // Treasure Cove",
+            before: nothing,
+            start: |g, id| {
+                activate(g, id);
+                g.objects[id.0 as usize].tapped = false; // its cost isn't what's compared
+            },
+            how: Blink::Scrollshift,
+            quiet: true,
+        }]
+    }
+    does_nothing_to_the_new_object(cases);
+    works_while_the_source_stays(cases);
+}
