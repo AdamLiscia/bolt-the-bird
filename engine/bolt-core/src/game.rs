@@ -22570,9 +22570,13 @@ impl Game {
             }
             ty += 1;
         }
-        let doomed: Vec<ObjId> = self.permanents(p).filter(|x| !kept.contains(x)).collect();
+        let doomed: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|x| !kept.contains(x) && !self.cant_be_sacrificed(*x))
+            .collect();
         for x in doomed {
             self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, p);
         }
     }
 
@@ -27520,6 +27524,7 @@ impl Game {
             (Decision::TaintedPact { exiled }, _) => self.tainted_pact_next(p, exiled),
             (Decision::BraidsOpponent { controller, types }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
                 self.braids_next(controller, self.next_seat(p), types);
             }
             (Decision::BraidsOpponent { controller, types }, _) => {
@@ -27559,7 +27564,12 @@ impl Game {
                 a,
             ) => {
                 match a {
-                    Action::Pick(c) => self.move_to(c, Zone::Graveyard),
+                    Action::Pick(c) => {
+                        self.move_to(c, Zone::Graveyard);
+                        if sacrifice {
+                            self.sacrificed(c, p); // else it's a discard
+                        }
+                    }
                     _ => self.lose_life(p, life),
                 }
                 if let Some(q) = next {
@@ -28630,7 +28640,9 @@ impl Game {
         }
         let earlier = std::mem::take(&mut self.mpma.brew_picks);
         for x in yours.into_iter().chain(earlier).chain(pick) {
+            let by = self.obj(x).controller;
             self.move_to(x, Zone::Graveyard);
+            self.sacrificed(x, by);
         }
         if let Some(y) = yours {
             let any = self.players[caster]
