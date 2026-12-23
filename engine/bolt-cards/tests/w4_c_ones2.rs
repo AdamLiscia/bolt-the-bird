@@ -1217,6 +1217,22 @@ fn faiths_fetters_on_other_permanents() {
 }
 
 #[test]
+fn faiths_fetters_on_a_room() {
+    // Its doors can still be unlocked: that's a special action, not an activated ability (CR 709.5e).
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(1, "Dazzling Theater // Prop Room")]);
+        let f = cast_new(&mut g, 0, "Faith's Fetters", |_| Action::Target(obj(v[0])));
+        assert_eq!(g.obj(f).attached_to.map(|a| a.0), Some(v[0]));
+        turn_of(&mut g, 4, 1);
+        let door = |k| Action::Activate(v[0], bolt_core::ROOM_UNLOCK + k);
+        assert!(g.legal_actions().contains(&door(0)) && g.legal_actions().contains(&door(1)));
+        act(&mut g, door(0));
+        settle(&mut g);
+        assert!(!g.legal_actions().contains(&door(0)) && g.legal_actions().contains(&door(1)));
+    }
+}
+
+#[test]
 fn faiths_fetters_on_a_blocker() {
     for n in [2, 4] {
         let (mut g, v) = table(n, &[(0, BEAR), (1, BEAR), (1, "Elvish Warrior")]);

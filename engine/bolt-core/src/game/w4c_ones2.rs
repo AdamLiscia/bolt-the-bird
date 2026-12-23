@@ -681,6 +681,9 @@ impl Game {
             Action::Loyalty(id, n) => (id, n, true),
             _ => return false,
         };
+        if n >= ROOM_UNLOCK && !loyalty && self.def_of(id).zones.room {
+            return false; // unlocking a door is a special action (CR 709.5e)
+        }
         let bearer = match self.obj(id).attached_to {
             Some((c, _)) if !loyalty && self.activated_of(id, n).granted_to_attached => c,
             _ => id,
