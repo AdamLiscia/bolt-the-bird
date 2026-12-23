@@ -4188,6 +4188,8 @@ pub enum Effect {
     LaneW4cAtktrig(W4cAtktrigEffect),
     /// Push 4 core, lane become's effects (game/w4c_become.rs).
     LaneW4cBecome(crate::game::w4c_become::W4cBecomeEffect),
+    /// Push 4 core, lane last3: Frenetic Sliver (game/w4c_last3.rs).
+    LaneW4cLast3(crate::game::w4c_last3::W4cLast3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

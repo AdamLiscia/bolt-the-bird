@@ -195,6 +195,8 @@ pub mod w4c_atktrig;
 pub mod w4c_p2b;
 // Push 4 core, lane become: becoming a creature, or not being one (game/w4c_become.rs).
 pub mod w4c_become;
+// Push 4 core, lane last3: "if this permanent is on the battlefield" (game/w4c_last3.rs).
+pub mod w4c_last3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -35784,6 +35786,7 @@ impl Game {
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::LaneW4cBecome(e) => self.w4c_become_effect(item, legal, e),
+            Effect::LaneW4cLast3(e) => self.w4c_last3_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
