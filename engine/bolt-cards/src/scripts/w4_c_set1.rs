@@ -1,0 +1,125 @@
+//! Cards push 4, lane set1: cards whose engine pieces already exist (no engine changes).
+//! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_set1.rs.
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::LpPbEffect;
+
+const FLIER: Filter = Filter {
+    creature_needs_flying: true,
+    ..CREATURE
+};
+const NONFLIER: Filter = Filter {
+    creature_without_flying: true,
+    ..CREATURE
+};
+const PLAYER_OR_PLANESWALKER: Filter = Filter {
+    creatures: false,
+    ..Filter::ANY
+};
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // Bestow (CR 702.103) as Nighthowler's (pg_lp_n). Its own keywords come from the oracle.
+        "Celestial Archon" => s(
+            &[
+                "Bestow {5}{W}{W}",
+                "Enchanted creature gets +4/+4 and has flying and first strike.",
+            ],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::parse("{5}{W}{W}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.mana_ext.bestow = true;
+                attached(d, false, 4, 4, Keywords::FLYING.with(Keywords::FIRST_STRIKE));
+            },
+        ),
+        // As Illusionist's Bracers, with Rings of Brighthearth's payment (both pg_d1).
+        "Battlemage's Bracers" => s(
+            &[
+                "Equipped creature has haste.",
+                "Whenever an ability of equipped creature is activated, if it isn't a mana ability, you may pay {1}. If you do, copy that ability. You may choose new targets for the copy.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 0, 0, Keywords::HASTE);
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                on(d, When::YouActivateNonManaAbility, vec![], vec![pay, Effect::CopyExtraAbility]);
+                d.mana_ext.copies_equipped_abilities = true;
+                equip(d, "{2}");
+            },
+        ),
+        "Clan Defiance" => s(
+            &[
+                "Choose one or more —",
+                "• Clan Defiance deals X damage to target creature with flying.",
+                "• Clan Defiance deals X damage to target creature without flying.",
+                "• Clan Defiance deals X damage to target player or planeswalker.",
+            ],
+            |d, _| {
+                // Every nonempty set of the three, as Kill! Maim! Burn! (w3_d7). Bit i: mode i.
+                let kinds = [FLIER, NONFLIER, PLAYER_OR_PLANESWALKER];
+                let sets = (1u32..8).map(|m| {
+                    let targets: Vec<Filter> = (0..3).filter(|i| m & (1 << i) != 0).map(|i| kinds[i]).collect();
+                    let hit = |k| Effect::DamageX { to: Recipient::Target(k) };
+                    let effects = (0..targets.len() as u8).map(hit).collect();
+                    Ability::new(targets, effects)
+                });
+                modes(d, sets.collect());
+            },
+        ),
+        // Each gate looks at the board as it is then, and stops the rest: with no power 5 there is
+        // no power 10 or 20 either.
+        "Mayael's Aria" => s(
+            &["At the beginning of your upkeep, put a +1/+1 counter on each creature you control if you control a creature with power 5 or greater. Then you gain 10 life if you control a creature with power 10 or greater. Then you win the game if you control a creature with power 20 or greater."],
+            |d, _| {
+                let steps = vec![
+                    Effect::GateControlPowerAtLeast(5),
+                    Effect::CountersAll { who: Who::You, n: 1 },
+                    Effect::GateControlPowerAtLeast(10),
+                    Effect::GainLife { who: Who::You, n: 10 },
+                    Effect::GateControlPowerAtLeast(20),
+                    Effect::WinTheGame,
+                ];
+                on(d, When::Upkeep { your_turn_only: true }, vec![], steps);
+            },
+        ),
+        "Cloudshredder Sliver" => s(&["Sliver creatures you control have flying and haste."], |d, _| {
+            let k = Keywords::FLYING.with(Keywords::HASTE);
+            static_on(d, Scope::This, false, k);
+            static_on(d, Scope::OtherYourSubtype("Sliver"), false, k);
+        }),
+        // Targets as Brought Back's (pg_d3). They return together, as Dance of the Manse's
+        // (pg_p3_church); X is 0 here, so nothing is animated.
+        "Continue?" => s(
+            &["Choose up to four target creature cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield."],
+            |d, _| {
+                let f = Filter { from_battlefield_this_turn: true, ..graveyard_cards(true, Controller::You) };
+                let back = Effect::LaneLpPb(LpPbEffect::ReturnTargetsAnimatedIfX { min_x: u8::MAX });
+                d.spell = Some(up_to(vec![f; 4], vec![back]));
+            },
+        ),
+        // Not "another": it can tap itself, summoning sick or not (rulings).
+        "Mothdust Changeling" => s(
+            &["Changeling", "Tap an untapped creature you control: This creature gains flying until end of turn."],
+            |d, _| {
+                d.changeling = true;
+                let fly = Effect::GrantSelf { keywords: Keywords::FLYING };
+                let n = activated(d, "", false, vec![], vec![fly]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].tap_named_includes_source = true;
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W4_C_SET1_SCRIPTED: &[&str] = &[
+    "Celestial Archon",
+    "Battlemage's Bracers",
+    "Clan Defiance",
+    "Mayael's Aria",
+    "Cloudshredder Sliver",
+    "Continue?",
+    "Mothdust Changeling",
+];
