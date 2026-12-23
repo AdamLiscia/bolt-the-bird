@@ -653,7 +653,7 @@ impl Game {
 
     /// Player `p` rolls `n` dice with `sides` sides (CR 706): the results that count, in the order
     /// rolled.
-    fn w3cg_roll(&mut self, p: PlayerId, n: usize, sides: u32) -> Vec<u32> {
+    pub(super) fn w3cg_roll(&mut self, p: PlayerId, n: usize, sides: u32) -> Vec<u32> {
         if n == 0 {
             return Vec::new();
         }

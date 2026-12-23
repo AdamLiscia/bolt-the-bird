@@ -114,14 +114,16 @@ pub use game::w4c_actcost::{
     W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
     W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
 };
-pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
-pub use game::w4c_pay2::{W4cPay2Ask, W4cPay2Effect, W4cPay2Ext, W4cPay2Use, W4C_PAY2_ARTIFACT_MANA};
 pub use game::w4c_batch::{
     W4cBatchAsk, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchPer, W4cBatchTo, W4cBatchWhen,
     W4cBatchWhose,
 };
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
+pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
+pub use game::w4c_pay2::{
+    W4cPay2Ask, W4cPay2Cost, W4cPay2Effect, W4cPay2Ext, W4cPay2Morph, W4cPay2Use, W4C_PAY2_ARTIFACT_MANA,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

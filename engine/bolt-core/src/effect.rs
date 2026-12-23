@@ -315,6 +315,8 @@ pub struct Filter {
     pub w3ce: crate::game::w3c_e::W3cECards,
     /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
     pub w4c_facedown: bool,
+    /// Lane pay2: a creature card exiled with the source, with mana value X (Shelob, Dread Weaver).
+    pub w4c_pay2_exiled_mv_x: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -502,6 +504,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_facedown: false,
+        w4c_pay2_exiled_mv_x: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -6674,6 +6677,9 @@ pub enum When {
     W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
     /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
     W4cBatchYouAttackWithCommanderFromGraveyard,
+    /// Lane pay2: "Whenever a nontoken creature an opponent controls dies", with that card in `extra`
+    /// and its zone-change count in the graveyard as the amount (Shelob, Dread Weaver).
+    W4cPay2OpponentNontokenCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9879,6 +9885,9 @@ pub enum W4cManaRider {
     /// "If this mana is spent to cast a creature spell, that creature enters with an additional +1/+1
     /// counter on it." (Biophagus, lane pay2; no trigger)
     W4cPay2CreatureCounter,
+    /// "When you spend this mana to cast an instant or sorcery spell with mana value 3 or less"
+    /// (Forger's Foundry, lane pay2)
+    W4cPay2SmallInstantSorcery,
 }
 
 /// How much mana [`W4cManaEffect::Add`] adds.

@@ -351,7 +351,9 @@ impl Game {
             let p = self.obj(x).controller;
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
-                if w == When::LpVOpponentCreatureDiesIt {
+                if w == When::LpVOpponentCreatureDiesIt
+                    || (w == When::W4cPay2OpponentNontokenCreatureDies && !self.is_token(id))
+                {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(id),

@@ -2103,6 +2103,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "construct_1_1_artifact",                  // Oni-Cult Anvil
     "treefolk_x_green",                        // Sylvan Offering
     "demon_x_black_flying",                    // Reign of the Pit
+    "phyrexian_minion_x_black",                // Phyrexian Processor
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4629,6 +4630,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             0,
             Keywords::NONE,
             [false, false, false, false, true],
+        )),
+        // Phyrexian Processor: "an X/X black Phyrexian Minion creature token" (as above).
+        "phyrexian_minion_x_black" => Some(token(
+            "Phyrexian Minion",
+            "Phyrexian Minion",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
         )),
         // Reign of the Pit: "an X/X black Demon creature token with flying" (as above).
         "demon_x_black_flying" => Some(token(

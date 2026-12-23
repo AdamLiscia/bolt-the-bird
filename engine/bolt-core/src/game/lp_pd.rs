@@ -1463,6 +1463,9 @@ impl Game {
     /// Pendant of Prosperity entered: under an opponent of its controller's choice (two players: the
     /// opponent, at once; more: asked before the next priority, `Game::opponent_then_later`).
     pub(super) fn lppd_entered(&mut self, id: ObjId) {
+        if self.w4c_pay2.on {
+            self.w4c_pay2_entered(id); // Phyrexian Processor (game/w4c_pay2.rs)
+        }
         if self.lppd.seen & SEEN_CONFUSION != 0 {
             self.lppd_confusion_triggers(id);
         }

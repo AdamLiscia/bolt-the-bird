@@ -304,6 +304,11 @@ impl Game {
         }
     }
 
+    /// The ability last given to `w4cmana_ability`.
+    pub(super) fn w4cmana_paying_ability(&self) -> Option<(ObjId, usize)> {
+        ABILITY.with(Cell::get)
+    }
+
     /// Whether what's being paid for with `PayFor::Ability(src)` is an activated ability at all:
     /// turning a face-down permanent up and unlocking a Room's door are special actions (CR 116.2).
     fn w4cmana_is_ability(&self, src: ObjId) -> bool {
@@ -419,6 +424,7 @@ impl Game {
             W4cManaRider::CreatureHaste | W4cManaRider::W4cPay2CreatureCounter => {
                 !omen && self.types_of(c).creature
             }
+            W4cManaRider::W4cPay2SmallInstantSorcery => self.w4cmana_instant_sorcery(spell),
             W4cManaRider::ScryCommanderCasts => self.is_commander(c) && self.obj(c).owner == p,
             W4cManaRider::CopyRedInstantSorcery => {
                 let red = if omen {
@@ -566,7 +572,10 @@ impl Game {
             .into_iter()
             .partition(|e| e.3 == card);
         self.w4cmana.spent = rest;
-        for (_, source, p, _) in mine {
+        for (r, source, p, _) in mine {
+            if r == W4cManaRider::W4cPay2SmallInstantSorcery && self.w4c_pay2_spell_mv(card) > 3 {
+                continue; // Forger's Foundry (game/w4c_pay2.rs): X is known now
+            }
             let n = self
                 .def_of(source)
                 .triggers

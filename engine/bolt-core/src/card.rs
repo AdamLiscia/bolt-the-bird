@@ -609,6 +609,8 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 4 core, lane pay2: a die rolled, an exiled card moved, X from an exiled card.
+    pub w4c_pay2: crate::game::w4c_pay2::W4cPay2Cost,
     /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
     /// as many as it has (`Action::ActivateX`).
     pub w4c_mass_remove_x_kind_counters: bool,

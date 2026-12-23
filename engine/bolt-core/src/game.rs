@@ -11191,6 +11191,10 @@ impl Game {
             Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
             }
+            Target::Object(id) if f.w4c_pay2_exiled_mv_x => {
+                self.obj(id).zone == Zone::Exile && self.def_of(id).types.creature
+                // Shelob
+            }
             Target::Object(id) => {
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
@@ -11510,6 +11514,11 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(
+                self.w4c_pay2_exiled_cards()
+                    .filter(|_| f.w4c_pay2_exiled_mv_x)
+                    .map(Target::Object),
+            )
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11585,6 +11594,9 @@ impl Game {
 
     /// `id` was just turned face up: its "when this creature is turned face up" triggers (CR 708.8).
     fn turned_face_up(&mut self, id: ObjId) {
+        if self.w4c_pay2.on {
+            self.w4c_pay2_note_turned_up(id); // Gift of Doom (game/w4c_pay2.rs)
+        }
         if self.obj(id).zone != Zone::Battlefield || self.lost_abilities(id) {
             return;
         }
@@ -11835,6 +11847,9 @@ impl Game {
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
         }
+        if f.w4c_pay2_exiled_mv_x && !self.w4c_pay2_exiled_ok(item, x) {
+            return false; // Shelob, Dread Weaver (game/w4c_pay2.rs)
+        }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
         }
@@ -11849,6 +11864,9 @@ impl Game {
         }
         if self.w4ca.on {
             self.w4ca2_pushed(&mut item); // game/w4c_actcost2.rs
+        }
+        if self.w4c_pay2.on {
+            self.w4c_pay2_pushed(&mut item); // the die rolled for its cost (game/w4c_pay2.rs)
         }
         if self.w3cf.on && item.kind == StackKind::SpellCopy {
             self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)
@@ -11901,6 +11919,9 @@ impl Game {
             return true;
         }
         let def = self.def_of(c);
+        if self.w4c_pay2.on && mode.alt && def.morph.is_some() {
+            return true; // cast face down: no targets (Gift of Doom)
+        }
         let ability = if mode.kicked {
             def.kicked_spell.as_ref().or(def.spell.as_ref())
         } else if mode.alt && def.overload_spell.is_some() {
@@ -15829,6 +15850,10 @@ impl Game {
                     v.extend(self.w4ca_offers(p, id, n)); // game/w4c_actcost.rs
                     continue;
                 }
+                if a.w4c_pay2.asks() {
+                    v.extend(self.w4c_pay2_offers(p, id, n)); // game/w4c_pay2.rs
+                    continue;
+                }
                 if a.w3c_h.takes_x() {
                     // X counters removed or energy paid (game/w3c_h.rs): each X with a legal target.
                     for x in self.w3ch_cost_xs(p, id, n) {
@@ -16328,6 +16353,7 @@ impl Game {
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
             if o.face_down
+                && self.defs[o.def].mana_ext.w4c_pay2.morph.is_none() // game/w4c_pay2.rs offers those
                 && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
                 && !self.lppa.forests.contains(&id)
             {
@@ -16884,6 +16910,9 @@ impl Game {
         }
         if self.w4ca.on {
             self.w4ca_pay(p, id, n, x); // game/w4c_actcost.rs
+        }
+        if self.w4c_pay2.on {
+            self.w4c_pay2_pay(p, id, &a, victim); // game/w4c_pay2.rs
         }
         self.obj_mut(id).incubation -= a.remove_incubation;
         if a.once {
@@ -19285,6 +19314,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::Activate(id, 0)) if self.w4c_pay2_morph_cost(id).is_some() => {
+                self.w4c_pay2_begin_turn_up(p, id); // Fathom Seer, Gift of Doom (game/w4c_pay2.rs)
+            }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w4c_pay2_is_artifact_mana(id, n) => {
                 self.w4c_pay2_tap_artifact(p, id); // Galazeth Prismari (game/w4c_pay2.rs)
             }
@@ -20458,7 +20490,9 @@ impl Game {
             None if mode.alt && def.overload_spell.is_some() => def.overload_spell.as_ref(),
             None => def.spell.as_ref(),
         };
-        let has_targets = ability.is_some_and(|s| !s.targets.is_empty());
+        // An Aura cast face down (Gift of Doom) has no targets: it's a creature spell (CR 708.4).
+        let blank = self.w4c_pay2.on && mode.alt && def.morph.is_some();
+        let has_targets = !blank && ability.is_some_and(|s| !s.targets.is_empty());
         let removal = std::mem::take(&mut self.removal_to_cast);
         if removal > 0 {
             // Quilled Greatwurm has no targets, so costs come next (CR 601.2h).
@@ -22393,6 +22427,12 @@ impl Game {
                         || self.def_of(source).zones.buyback_mana)
                 {
                     self.move_to(source, Zone::Hand); // buyback
+                } else if self.w4c_pay2.on
+                    && r.acts
+                    && self.w4c_pay2_asks_exile(source, r.item.controller, r.item.flashback)
+                {
+                    self.events.push(Event::Resolved { card: source });
+                    return; // Forger's Foundry: exiled or not (game/w4c_pay2.rs)
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
                 }
@@ -25403,6 +25443,18 @@ impl Game {
         ) && self.w3ch_paying_cost()
         {
             return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
+        }
+        if self.w4c_pay2.on
+            && matches!(
+                d,
+                Decision::LpPbAsk {
+                    why: LpPbWhy::W4cPay2Pick(_),
+                    ..
+                }
+            )
+            && self.w4c_pay2_outside()
+        {
+            return self.w4c_pay2_decide(p, a); // asked outside a resolution (game/w4c_pay2.rs)
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -37450,7 +37502,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
             Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),  // game/w4c_mana.rs
-            Effect::LaneW4cPay2(e) => self.w4c_pay2_effect(item, e), // game/w4c_pay2.rs
+            Effect::LaneW4cPay2(e) => self.w4c_pay2_effect(item, legal, e), // game/w4c_pay2.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40655,6 +40707,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4c_pay2.on && self.w4c_pay2_before_priority(p) {
+            return; // "as this enters", "as this is turned face up" (game/w4c_pay2.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -40995,6 +41050,11 @@ impl Game {
                     .any(|x| self.def_of(x).mana_ext.unspent_mana_becomes_red && !self.lost_abilities(x))
             })
             .collect();
+        let red = if self.w4c_pay2.red {
+            self.w4c_pay2_take_red() // Leyline Tyrant (game/w4c_pay2.rs)
+        } else {
+            Default::default()
+        };
         let n = self.n_players();
         for (q, pl) in self.players.iter_mut().enumerate().take(n) {
             if ozai[q] {
@@ -41016,12 +41076,16 @@ impl Game {
                 pl.pool.clear();
             }
         }
+        for (q, m) in red.0 {
+            self.players[q].pool.push(m);
+        }
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }
         if self.w4cmana.on {
             self.w4cmana_empty(&omnath, &kruphix, &ozai); // game/w4c_mana.rs
+            self.w4cmana.pool.extend(red.1); // Leyline Tyrant
         }
         let a = self.active;
         match step {
@@ -41596,6 +41660,9 @@ impl Game {
             }
             Step::Main1 => {
                 self.next_main_mana(a);
+                if self.w4c_pay2.on {
+                    self.w4c_pay2_first_main(a); // Plasm Capture (game/w4c_pay2.rs)
+                }
                 // CR 714.3b: as your precombat main phase begins, a lore counter on each Saga you control.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
