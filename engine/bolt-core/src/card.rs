@@ -2031,6 +2031,9 @@ pub struct ManaExt {
     pub w4c_casting: crate::game::w4c_casting::W4cCastingExt,
     /// Push 4, lane suspend: game/w4c_suspend.rs.
     pub w4c_suspend: crate::game::w4c_suspend::W4cSuspendExt,
+    /// Push 4 core lane restrict's rules on attacking, blocking, casting and drawing, read in
+    /// game/w4c_restrict.rs.
+    pub w4c_restrict: crate::game::w4c_restrict::W4cRestrictExt,
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
