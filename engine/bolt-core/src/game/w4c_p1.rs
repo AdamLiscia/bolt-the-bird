@@ -1037,6 +1037,9 @@ impl Game {
             .partition(|e| e.4 <= turn);
         self.w4p1.delayed = later;
         for (src, zcc, n, p, _) in due {
+            if self.has_left(p) {
+                continue; // CR 800.4d: it isn't put on the stack
+            }
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 source_zcc: Some(zcc),
