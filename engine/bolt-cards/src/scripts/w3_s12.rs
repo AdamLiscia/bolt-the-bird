@@ -549,6 +549,22 @@ pub fn script(name: &str) -> Option<Script> {
         "Kargan Dragonrider" => s(&["As long as you control a Dragon, this creature has flying."], |d, _| {
             static_if(d, StaticCondition::LpPbControlSubtype("Dragon"), Keywords::FLYING);
         }),
+        "Eusocial Engineering" => s(
+            &["Landfall — Whenever a land you control enters, create a 2/2 colorless Robot artifact creature token.", "Warp {1}{G}"],
+            |d, t| {
+                let robot = Effect::CreateToken { who: Who::You, def: t.grown("robot_2_2_artifact"), n: 1 };
+                on(d, When::LandYouControlEnters, vec![], vec![robot]);
+                d.warp = ManaCost::parse("{1}{G}");
+            },
+        ),
+        "Knight Luminary" => s(
+            &["When this creature enters, create a 1/1 white Human Soldier creature token.", "Warp {1}{W}"],
+            |d, t| {
+                let soldier = Effect::CreateToken { who: Who::You, def: t.grown("human_soldier_1_1_white"), n: 1 };
+                on(d, When::Enters, vec![], vec![soldier]);
+                d.warp = ManaCost::parse("{1}{W}");
+            },
+        ),
         _ => None,
     }
 }
@@ -698,4 +714,6 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Kindled Fury",
     "Driver of the Dead",
     "Kargan Dragonrider",
+    "Eusocial Engineering",
+    "Knight Luminary",
 ];

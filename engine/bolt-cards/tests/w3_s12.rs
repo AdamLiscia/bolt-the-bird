@@ -302,7 +302,7 @@ fn every_lane_w3_s12_card_is_supported() {
     // With Great Power . . .: needs enchant "you control" rechecked as a state-based action — an Aura stays on a creature its controller no longer controls.
     // Black Cat, Cunning Thief: needs look at an opponent's top cards and exile some face down to play — no such look, pick and play effect.
     // Shadow of the Goblin: needs trigger on a land played or a spell cast from anywhere but your hand — only the from-exile one covers both.
-    // Silk, Web Weaver: needs web-slinging as a card's own alternative cost — only the granted one exists (GrPdExt::legendary_web_slinging); also a new token, "1/1 green and white Human Citizen creature token".
+    // Silk, Web Weaver: [needs:cost] web-slinging as a card's own alternative cost — only the granted one exists (GrPdExt::legendary_web_slinging); human_citizen_1_1_green_white exists now.
     // Interdimensional Web Watch: needs mana spendable only on spells from exile — no such restriction.
     // Heroes' Hangout: needs "until the end of your next turn" for a chosen card with more than two players — LookTo::PlayFromExile ends two turns later.
     // Web-Warriors: needs a +1/+1 counter on each other creature you control — only CountersAll and the by-subtype one exist.
@@ -310,20 +310,18 @@ fn every_lane_w3_s12_card_is_supported() {
     // Famished Worldsire: [needs:other] devour land — devour takes creatures only; also look at X cards by power and put lands onto the battlefield.
     // Astelli Reclaimer: [needs:count] mana spent to cast it as a target's mana value cap — no such filter on an enters trigger.
     // Emissary Escort: [needs:count] power by the greatest mana value among other artifacts — only an until-end-of-turn pump counts it.
-    // Elegy Acolyte: [needs:keyword-trigger][needs:token=2/2 C Robot artifact creature] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition; also a new token, "2/2 colorless Robot artifact creature token".
+    // Elegy Acolyte: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition (robot_2_2_artifact exists now).
     // Possibility Technician: [needs:zone-cast] an exiled card playable while you control a Kavu — no condition on the permission to play.
     // Cosmogoyf: [needs:count] power and toughness by the cards you own in exile — no such scale.
     // Space-Time Anomaly: [needs:count] mill equal to your life total — no such amount.
-    // Emergency Eject: [needs:branch] destroy, then its controller creates a token even if it wasn't destroyed — DestroyControllerCreatesToken needs it in the graveyard.
+    // Emergency Eject: [needs:other] a token for the destroyed permanent's last controller — after Destroy, Who::ControllerOf gives it to the owner of a stolen permanent; DestroyControllerCreatesToken gives none if it's indestructible.
     // Tractor Beam: [needs:other] enchant creature or Spacecraft — no filter for a creature or a permanent with that subtype.
     // Hylderblade: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
     // Tragic Trajectory: [needs:keyword-trigger] void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition.
-    // Kavaron Harrier: [needs:token=2/2 C Robot artifact creature] a new token — "2/2 colorless Robot artifact creature token".
+    // Kavaron Harrier: [needs:other] sacrifice the created token at end of combat — SacrificeCreatedAtEnd waits for the end step (robot_2_2_artifact exists now).
     // Terrapact Intimidator: [needs:branch] "target opponent may ... if they don't" — OpponentMay only runs the rest when they accept.
-    // Eusocial Engineering: [needs:token=2/2 C Robot artifact creature] a new token — "2/2 colorless Robot artifact creature token".
     // Pull Through the Weft: [needs:other] two "up to" target words in one spell — target_word_break is for triggers only.
     // Survey Mechan: [needs:cost][needs:count] a discount per differently named land you control — no such cost reduction.
-    // Knight Luminary: [needs:token=1/1 W Human Soldier] a new token — "1/1 white Human Soldier creature token".
     // Mechan Shieldmate: [needs:branch] artifact entered under your control this turn condition — no such condition.
     // Comet Crawler: [needs:cost] sacrifice another creature or artifact — MaySacrificeArtifactOrCreature offers the source too.
     // Frontline War-Rager: [needs:count] two or more tapped creatures condition — no such condition.
@@ -1895,4 +1893,74 @@ fn sizzling_changeling_lasts_through_three_opponents_turns() {
         !g.legal_actions().contains(&Action::Cast(bolt)),
         "it ended with that turn"
     );
+}
+
+/// Casts `card` for its warp cost, answering with the first legal action.
+fn cast_warp(g: &mut Game, card: ObjId) {
+    act(g, Action::CastAlternative(card));
+    settle(g);
+    assert_eq!(g.obj(card).zone, Zone::Battlefield);
+}
+
+/// A warped `card` is exiled at the next end step and castable from exile on a later turn.
+fn warp_ends(g: &mut Game, card: ObjId) {
+    while g.step != Step::Cleanup && g.obj(card).zone == Zone::Battlefield {
+        step(g);
+    }
+    assert_eq!((g.step, g.obj(card).zone), (Step::End, Zone::Exile));
+    turn_of(g, g.turn + 2, 0);
+    assert!(g.legal_actions().contains(&Action::Cast(card)));
+}
+
+#[test]
+fn eusocial_engineering_makes_a_robot_for_each_of_your_lands_and_warps() {
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Eusocial Engineering");
+    cast_warp(&mut g, e);
+    assert!(tokens(&g, 0, "Robot").is_empty());
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    assert_eq!((g.power(r[0]), g.toughness(r[0])), (2, 2));
+    assert!(g.types_of(r[0]).artifact && g.types_of(r[0]).creature);
+    assert_eq!(g.colors_of(r[0]), [false; 5]);
+    warp_ends(&mut g, e);
+    assert_eq!(tokens(&g, 0, "Robot").len(), 1, "the Robot stays");
+    // Cast for its mana cost it stays, and an opponent's land doesn't trigger it.
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Eusocial Engineering");
+    cast_with(&mut g, e, first);
+    turn_of(&mut g, 4, 1);
+    let l = hand(&mut g, 1, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+    assert!((0..2).all(|p| tokens(&g, p, "Robot").is_empty()));
+}
+
+#[test]
+fn knight_luminary_brings_a_white_human_soldier_and_warps() {
+    for warp in [true, false] {
+        let mut g = game2();
+        let k = hand(&mut g, 0, "Knight Luminary");
+        if warp {
+            cast_warp(&mut g, k);
+        } else {
+            cast_with(&mut g, k, first);
+        }
+        let s: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(s.len(), 1);
+        assert_eq!((g.power(s[0]), g.toughness(s[0])), (1, 1));
+        assert_eq!(g.colors_of(s[0]), [true, false, false, false, false]);
+        assert!(g.has_subtype(s[0], "Human") && g.has_subtype(s[0], "Soldier"));
+        if warp {
+            warp_ends(&mut g, k);
+        } else {
+            turn_of(&mut g, 4, 1);
+            assert_eq!(g.obj(k).zone, Zone::Battlefield);
+        }
+        assert_eq!(g.obj(s[0]).zone, Zone::Battlefield);
+    }
 }
