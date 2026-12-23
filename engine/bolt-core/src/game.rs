@@ -42394,6 +42394,10 @@ impl Game {
                 return;
             }
         }
+        if let (true, true, Target::Object(id)) = (self.w4c_prevent2.on && amount > 0, unpreventable, target)
+        {
+            self.w4c_prevent2_unpreventable_hit(id); // Unbreathing Horde (game/w4c_prevent2.rs)
+        }
         let amount = amount * self.damage_doubling(source, target);
         let amount = if self.w4c_dmgmod.on {
             self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs

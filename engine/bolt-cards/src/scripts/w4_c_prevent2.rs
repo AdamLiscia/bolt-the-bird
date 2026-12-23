@@ -94,6 +94,7 @@ pub fn script(name: &str) -> Option<Script> {
                 static BOTH: &[N] = &[N::Permanents(W::You, OTHERS), N::Cards(W::You, ZOMBIES)];
                 d.subsystems.w3c_a.enters_counters = Some(N::Sum(BOTH));
                 d.zones.w4c_prevent2.counts_itself_in_graveyard = true;
+                d.zones.w4c_prevent2.phantom_if_unpreventable = true;
                 d.lp_pb.w3c_h.on = true;
                 d.lp_pb.w3c_h.phantom = true;
             },

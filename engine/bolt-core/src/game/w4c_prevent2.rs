@@ -63,6 +63,9 @@ pub struct W4cPrevent2Ext {
     /// "Enters with a counter for each [such] card in your graveyard": it's still in the graveyard as
     /// that is counted, so entering from there it counts itself (Unbreathing Horde).
     pub counts_itself_in_graveyard: bool,
+    /// "Prevent that damage and remove a +1/+1 counter from it" (`W3cHExt::phantom`): the counter goes
+    /// even if the damage can't be prevented (CR 615.12).
+    pub phantom_if_unpreventable: bool,
 }
 
 /// One object, as it was with that zone-change count.
@@ -359,6 +362,14 @@ impl Game {
             .filter(|e| e.0 == id)
             .map_or(0, |e| e.1);
         i32::from(itself) + given
+    }
+
+    /// Damage that can't be prevented is about to be dealt to `id`: the rest of its prevention effect
+    /// still happens (CR 615.12), once for all combat damage dealt at the same time.
+    pub(super) fn w4c_prevent2_unpreventable_hit(&mut self, id: ObjId) {
+        if self.def_of(id).zones.w4c_prevent2.phantom_if_unpreventable {
+            self.w3ch_phantom(id); // game/w3c_h.rs
+        }
     }
 
     /// The cleanup step: "this turn" and "until end of turn" end (CR 514.2).
