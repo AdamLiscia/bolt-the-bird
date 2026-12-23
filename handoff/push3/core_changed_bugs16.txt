@@ -29,3 +29,6 @@ Seshiro the Anointed	bugs16b: triggers once for each Snake that deals combat dam
 @text	if (it|he|she|they) was kicked|if the gift was promised|if you cast (it|him|her|them)\b|was spent to cast (it|this)|[Aa]s [^.]{1,60} enters, choose|\bLevel [23]\b|\bSolved\b|[Hh]arnessed?\b|quest counters? on it	bugs16b: the ability still resolves when its source has left (it was kicked, cast, chosen or levelled up)
 Raging Ravine	bugs16b: its attack trigger still resolves when it has left
 Den of the Bugbear	bugs16b: its attack trigger still makes a Goblin when it has left
+# A card found and put onto the battlefield (not "tapped") enters tapped if it or another permanent says so (CR 614.1c)
+@text	[Ss]earch(es)? [^.]*library[^.]*(onto the battlefield)	bugs16b: a found card that enters tapped (a Triome, or under Blind Obedience) isn't untapped any more
+@text	[Ll]ands? [^.]*enters? tapped\.	bugs16b: enters tapped when a search puts it onto the battlefield

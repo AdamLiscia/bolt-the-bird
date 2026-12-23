@@ -26245,7 +26245,9 @@ impl Game {
                     SearchTo::Hand => self.move_to(c, Zone::Hand),
                     SearchTo::Battlefield { tapped } => {
                         self.move_to(c, Zone::Battlefield);
-                        self.obj_mut(c).tapped = tapped;
+                        if tapped {
+                            self.obj_mut(c).tapped = true; // else as it entered: a Triome enters tapped
+                        }
                     }
                     SearchTo::Top | SearchTo::TopOrTappedIfYouControl(_) => {}
                     SearchTo::Graveyard => self.move_to(c, Zone::Graveyard),
