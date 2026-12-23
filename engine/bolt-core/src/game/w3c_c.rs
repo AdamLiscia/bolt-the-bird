@@ -928,9 +928,15 @@ impl Game {
         let o = self.obj_mut(id);
         match t.then {
             W3cThen::Stays => {}
-            W3cThen::SacrificeAtEnd => o.sacrifice_at_end = true,
+            W3cThen::SacrificeAtEnd => {
+                o.sacrifice_at_end = true;
+                o.sacrifice_at_end_by = Some(item.controller);
+            }
             W3cThen::ExileAtEnd => o.exile_at_end = true,
-            W3cThen::SacrificeAtEndOfCombat => o.sacrifice_end_combat = true,
+            W3cThen::SacrificeAtEndOfCombat => {
+                o.sacrifice_end_combat = true;
+                o.sacrifice_end_combat_by = Some(item.controller);
+            }
             W3cThen::ExileAtEndOfCombat => o.exile_end_combat = true,
         }
     }
