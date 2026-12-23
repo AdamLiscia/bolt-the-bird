@@ -253,6 +253,8 @@ fn can_cast(g: &Game, id: ObjId) -> bool {
 fn every_lane_w3_d2_card_is_supported() {
     supported("Venomthrope"); // keywords only: supported before this lane
                               // Parked:
+                              // Rocksteady, Mutant Marauder: needs target-player choice for Partner with (no hard-wired "you")
+                              // Silvar, Devourer of the Free: needs target-player choice for Partner with (no hard-wired "you")
                               // Burakos, Party Leader: no party-size count for an effect (only a cost reduction and a full-party check).
                               // Curse of Conformity: no static on the enchanted player's nonlegendary creatures (base 3/3, no creature types).
                               // Shard of the Nightbringer: no "loses half their life, you gain that much" without kicker.
@@ -713,44 +715,6 @@ fn lorthos_pays_eight_to_freeze_up_to_eight_permanents() {
             assert!(theirs.iter().all(|&t| !g.obj(t).tapped));
         }
     }
-}
-
-#[test]
-fn rocksteady_finds_bebop_and_grows_a_creature_for_nontokens() {
-    let mut g = game2();
-    let bebop = g.add_card(0, cid("Bebop, Skull & Crossbones"), Zone::Library);
-    let r = hand(&mut g, 0, "Rocksteady, Mutant Marauder");
-    cast_with(&mut g, r, yes_or_first);
-    assert_eq!(g.obj(bebop).zone, Zone::Hand);
-    assert_eq!(g.obj(r).counters, 0, "not for itself");
-    let b = hand(&mut g, 0, "Grizzly Bears");
-    cast_with(&mut g, b, pick(vec![Target::Object(r)]));
-    assert_eq!(g.obj(r).counters, 1);
-    let c = hand(&mut g, 0, "Path of the Ghosthunter");
-    act(&mut g, Action::CastX(c, 1));
-    settle(&mut g);
-    assert_eq!(tokens(&g, 0, "Spirit").len(), 1);
-    assert_eq!(g.obj(r).counters + g.obj(b).counters, 1, "not for a token");
-}
-
-#[test]
-fn silvar_finds_trynn_and_eats_humans() {
-    let mut g = game2();
-    let trynn = g.add_card(0, cid("Trynn, Champion of Freedom"), Zone::Library);
-    let s = hand(&mut g, 0, "Silvar, Devourer of the Free");
-    cast_with(&mut g, s, yes_or_first);
-    assert_eq!(g.obj(trynn).zone, Zone::Hand);
-    let b = put(&mut g, 0, "Grizzly Bears");
-    let h = put(&mut g, 0, "Eternal Witness");
-    assert!(
-        !g.legal_actions().contains(&Action::ActivateWith(s, 0, b)),
-        "a Bear"
-    );
-    act(&mut g, Action::ActivateWith(s, 0, h));
-    settle(&mut g);
-    assert_eq!(g.obj(h).zone, Zone::Graveyard);
-    assert_eq!(g.power(s), 5);
-    assert!(g.keywords(s).has(Keywords::INDESTRUCTIBLE));
 }
 
 #[test]

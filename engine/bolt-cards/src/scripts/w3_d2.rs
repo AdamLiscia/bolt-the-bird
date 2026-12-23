@@ -135,18 +135,6 @@ pub fn script(name: &str) -> Option<Script> {
             effects.extend((0..8).map(Effect::TapFreeze));
             d.triggers.push(Trigger { when: When::Attacks, ability: up_to(vec![permanent; 8], effects) });
         }),
-        // Partner with as Kamber, the Plunderer's (you're the target player).
-        "Rocksteady, Mutant Marauder" => s(&["Partner with Bebop, Skull & Crossbones", "Whenever another nontoken creature you control enters, put a +1/+1 counter on target creature."], |d, _| {
-            may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Bebop, Skull & Crossbones"]), SearchTo::Hand)]);
-            on(d, When::AnotherNontokenCreatureYouControlEnters, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
-        }),
-        // Partner with as Kamber, the Plunderer's (you're the target player).
-        "Silvar, Devourer of the Free" => s(&["Partner with Trynn, Champion of Freedom", "Sacrifice a Human: Put a +1/+1 counter on Silvar. It gains indestructible until end of turn."], |d, _| {
-            may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Trynn, Champion of Freedom"]), SearchTo::Hand)]);
-            let effects = vec![Effect::CountersSelf { n: 1 }, Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }];
-            let n = activated(d, "", false, vec![], effects);
-            d.activated[n].sacrifice_subtype = Some("Human");
-        }),
         "Bloodhall Priest" => s(&["Whenever this creature enters or attacks, if you have no cards in hand, this creature deals 2 damage to any target.", "Madness {1}{B}{R}"], |d, _| {
             for when in [When::Enters, When::Attacks] {
                 conditional(d, when, Condition::HandSizeExactly(0), vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
@@ -217,8 +205,6 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Five Hundred Year Diary",
     "Numot, the Devastator",
     "Lorthos, the Tidemaker",
-    "Rocksteady, Mutant Marauder",
-    "Silvar, Devourer of the Free",
     "Bloodhall Priest",
     "Unshakable Tail",
     "Fantastic Elasticity",
