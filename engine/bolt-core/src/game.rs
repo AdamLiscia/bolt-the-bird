@@ -22154,7 +22154,8 @@ impl Game {
                 return;
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
-            // color choice below: a Siege put onto the battlefield another way gets no mode.
+            // color choice below; one put onto the battlefield another way: before the next priority
+            // (`Game::lppd_ask_enter_choice`).
             if r.acts && self.def_of(source).unleash && self.obj(source).zone == Zone::Battlefield {
                 self.ask(r.item.controller, Decision::Unleash { card: source });
                 return;
@@ -24799,11 +24800,8 @@ impl Game {
             if a == Action::Yes {
                 self.add_counters(card, 1);
             }
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.lppd.enter_choices.retain(|e| e.0 != card); // asked
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::FlashbackSacrifice { left }, Action::Pick(c)) = (&d, a) {
@@ -25291,11 +25289,7 @@ impl Game {
             let o = self.obj_mut(card);
             o.chosen_type = Some(t);
             o.fellowship = n;
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
@@ -25387,6 +25381,9 @@ impl Game {
         if let (Decision::ChooseEnterMode { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).chosen_mode = Some(m);
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
+                if let (Some(q), Some(c)) = (self.lppd.enter_then.take(), self.after_choice.as_mut()) {
+                    c.1 = q; // who gets priority after it (game/lp_pd.rs)
+                }
                 return; // which opponent, more than two players (game/mp_pd.rs)
             }
             let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
@@ -25399,11 +25396,7 @@ impl Game {
         }
         if let (Decision::ChooseCardType { card }, Action::Mode(t)) = (&d, a) {
             self.obj_mut(*card).chosen_card_type = Some(t);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
@@ -25415,11 +25408,7 @@ impl Game {
                 return;
             }
             self.obj_mut(*card).chosen_number = Some(n);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {

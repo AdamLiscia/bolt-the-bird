@@ -399,7 +399,7 @@ fn an_elf_with_shroud_is_one_of_heritage_druids_three() {
 fn counters(g: &mut Game, c: ObjId, plus: i32, stun: i32) {
     let o = &mut g.objects[c.0 as usize];
     o.counters = plus;
-    o.stun = stun.try_into().unwrap();
+    o.stun = stun;
 }
 
 /// CR 122.1, 701.10e: only the kind of counter named is doubled.
