@@ -515,6 +515,41 @@ fn divine_visitation_makes_creature_tokens_angels() {
     assert_eq!(tokens(&g, 0, "Angel").len(), 2);
 }
 
+/// An X/X token is a 4/4 Angel too: X was the size of the token it would have been.
+#[test]
+fn divine_visitation_with_an_x_x_token() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Divine Visitation");
+        put(&mut g, 0, "Metallurgic Summonings");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_at(&mut g, bolt, Target::Player(n - 1));
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Construct").is_empty());
+        let angels = tokens(&g, 0, "Angel");
+        assert_eq!(angels.len(), 1, "{n} seats");
+        assert_eq!((g.power(angels[0]), g.toughness(angels[0])), (4, 4), "{n} seats");
+        // With X 0 it lives.
+        let typhoon = hand(&mut g, 0, "Shark Typhoon");
+        act(
+            &mut g,
+            Action::ActivateX {
+                id: typhoon,
+                n: 0,
+                victim: None,
+                x: 0,
+            },
+        );
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Shark").is_empty());
+        let angels = tokens(&g, 0, "Angel");
+        assert_eq!(angels.len(), 2, "{n} seats");
+        for a in angels {
+            assert_eq!((g.power(a), g.toughness(a)), (4, 4), "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn divine_visitation_and_added_tokens() {
     for (answer, angels, squirrels) in [(Action::Yes, 4, 0), (Action::No, 2, 2)] {

@@ -153,9 +153,9 @@ pub struct W4cReplaceState {
     held: Vec<Held>,
     releasing: bool,
     group: Option<Group>,
-    /// Token copies already changed, whose copy exceptions the effect may set after they entered:
-    /// changed once more before the next effect.
-    clean: Vec<(ObjId, u32, usize)>,
+    /// Tokens already changed, whose copy exceptions or size (an X/X token's) the effect may set after
+    /// they entered: put right before the next effect. (token, zcc, what it is, whether it's a copy)
+    clean: Vec<(ObjId, u32, usize, bool)>,
     /// Between `move_to`'s two hooks.
     moving: Vec<Rider>,
     /// Exiled, waiting for the question whose effect it was.
@@ -280,9 +280,15 @@ impl Game {
 
     /// Settles what needs no choice and asks the first question that does.
     fn w4r_ask_next(&mut self) -> bool {
-        for (id, zcc, def) in std::mem::take(&mut self.w4r.clean) {
-            if self.obj(id).zone == Zone::Battlefield && self.obj(id).zcc == zcc {
+        for (id, zcc, def, copy) in std::mem::take(&mut self.w4r.clean) {
+            let o = self.obj(id);
+            if o.zone != Zone::Battlefield || o.zcc != zcc {
+                continue;
+            }
+            if copy {
                 self.w4r_become(id, def, None);
+            } else if o.def == def {
+                self.obj_mut(id).copy_base_pt = None; // the X/X was the other token's
             }
         }
         self.w4r_losing_next() || self.w4r_tokens_next() || self.w4r_riders_next()
@@ -474,10 +480,8 @@ impl Game {
             if !(extra && self.w4r.main_creature) {
                 // It's this token in every order the effects could apply.
                 self.w4r_become(id, def, None);
-                if from == Zone::Hand {
-                    let zcc = self.obj(id).zcc;
-                    self.w4r.clean.push((id, zcc, def));
-                }
+                let zcc = self.obj(id).zcc;
+                self.w4r.clean.push((id, zcc, def, from == Zone::Hand));
                 return false;
             }
         }
