@@ -384,11 +384,8 @@ impl Game {
         let mut n = 0;
         if o.zone == Zone::Battlefield {
             let hammer = |x: &ObjId| self.w4c_want8_ext(*x).doubles_equipped;
-            n += self
-                .w4c_want8_attached(source)
-                .iter()
-                .filter(|x| hammer(x))
-                .count();
+            let on_it = self.w4c_want8_attached(source);
+            n += on_it.into_iter().filter(hammer).count();
         }
         n += self
             .permanents(o.controller)
