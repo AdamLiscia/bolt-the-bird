@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:49. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:54. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -281,7 +281,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest2 | 20a7f076 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 639cf0f8 | HOLD: fixes from a review are being written |
+| cmdhand | 8777f241 | not compiled; also covers fill4: Clara Oswald |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | not compiled |
 | skipslots | f3b4ca0a | not compiled |
