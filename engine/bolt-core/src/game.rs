@@ -11645,7 +11645,13 @@ impl Game {
             return false;
         }
         let on_stack = self.obj(x).zone == Zone::Stack; // a spell's own X counts (CR 202.3e)
-        let mv = |g: &Game| if on_stack { g.w4bugs3_spell_mv(x) } else { g.def_of(x).cost.mana_value() };
+        let mv = |g: &Game| {
+            if on_stack {
+                g.w4bugs3_spell_mv(x)
+            } else {
+                g.def_of(x).cost.mana_value()
+            }
+        };
         if f.mana_value_is_x && mv(self) != item.x as u32 {
             return false;
         }
@@ -20342,8 +20348,9 @@ impl Game {
         if self.def_of(card).x_is_snow_spent {
             item.x = self.snow_paid.min(u8::MAX as u32) as u8;
         }
+        // "That spell's mana value" (game/w4c_bugs3.rs).
         let spell_mv = self.w4bugs3_item_mv(&item);
-        self.obj_mut(card).w4bugs3_spell_mv = spell_mv; // "that spell's mana value" (game/w4c_bugs3.rs)
+        self.obj_mut(card).w4bugs3_spell_mv = spell_mv;
         // Buyback—sacrifice N permanents of a subtype (Walk the Aeons): tapped ones first.
         if let (true, Some((sub, n))) = (item.kicked, self.def_of(card).buyback_sacrifice) {
             let mut victims: Vec<ObjId> = self
@@ -41397,7 +41404,13 @@ impl Game {
         }
         // CR 514.2: "all damage marked on permanents (including phased-out permanents)".
         let phased_out: Vec<ObjId> = self.phased_out.iter().map(|e| e.0).collect();
-        for id in self.battlefield.iter().copied().chain(phased_out).collect::<Vec<_>>() {
+        for id in self
+            .battlefield
+            .iter()
+            .copied()
+            .chain(phased_out)
+            .collect::<Vec<_>>()
+        {
             let o = self.obj_mut(id);
             o.damage = 0;
             o.deathtouched = false;
