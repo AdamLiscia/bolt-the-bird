@@ -277,62 +277,59 @@ fn lib(g: &Game, p: usize) -> usize {
 #[test]
 fn every_lane_w3_s9_card_is_supported() {
     // Parked, one line per card in list order.
-    // Unwelcome Sprite: needs surveil order choice
-    // Nameless Inversion: needs lose creature types until end of turn — the +3/-3 exists, nothing removes all creature types
-    // Barbed Bloodletter: needs wither until end of turn — wither is only a printed flag, it can't be granted
-    // Brambleback Brute: needs choosing which counter to remove as a cost — the engine picks the kind for "Remove a counter from this creature"
-    // Secret of Bloodbending: needs waterbend — no waterbend spell cost; also no control of a player during one combat phase
-    // Avatar Aang // Aang, Master of Elements: needs waterbend — no "whenever you waterbend, earthbend, firebend, or airbend" trigger; also needs firebending
-    // Spirit Water Revival: needs waterbend — no optional waterbend spell cost
-    // Foggy Swamp Visions: needs waterbend — no waterbend {X} spell cost
-    // Diligent Zookeeper: needs scale by creature types — nothing counts a creature's own types for a static
-    // Benevolent River Spirit: needs waterbend — no waterbend spell cost
-    // Master Pakku: needs scale by Lesson cards in your graveyard — no "mill X, X the Lesson cards in your graveyard"
-    // Buzzard-Wasp Colony: needs a dead creature's counters put on the source — `PutDeadCountersOn` only takes a target slot, and its trigger includes the source's own death
-    // Lo and Li, Twin Tutors: needs lifelink for spells you control — a static reaches permanents only, not Lesson spells
-    // Combustion Man: needs "unless its controller has it deal damage to them" — no Decision for the target's controller to take the damage instead
-    // The Boulder, Ready to Rumble: needs earthbend X — earthbend takes a fixed number, not the creatures with power 4 or greater
-    // Leaves from the Vine: needs "a creature or Lesson card in your graveyard" condition — only a creature-card count exists
-    // Bitter Work: needs "whenever you attack a player with a creature with power 4 or greater" trigger — no attack trigger filtered by power
-    // Hermitic Herbalist: needs Lesson-only mana — mana can be limited to creature spells, not to Lesson spells
-    // Uncle Iroh: needs firebending — no mana that lasts until end of combat
-    // Razor Rings: needs life gain equal to excess damage — excess damage is only counted for tokens
-    // Giant Koi: needs waterbend — no waterbend activation cost
-    // Watery Grasp: needs waterbend — no waterbend activation cost; also no "its owner shuffles it into their library" for the enchanted creature
-    // Foggy Swamp Hunters: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
-    // Messenger Hawk: needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
-    // Spider-Verse: needs a copy of a permanent spell you cast from outside your hand — no such trigger-and-copy, and the legend rule is off only for all your permanents, not for Spiders
-    // Origin of Spider-Man: needs a permanent type change on a target ("becomes a legendary Spider Hero") — chapter II
-    // Mysterio, Master of Illusion: needs new token: a 3/3 blue Illusion Villain creature token — also needs exiling those tokens when the source leaves
-    // Electro, Assaulting Battery: needs unspent red mana kept between steps — only green can be kept; also no "you may pay {X}. When you do" on leaving
-    // Kraven the Hunter: needs "a creature with the greatest power among its controller's dies" trigger — no dies trigger compares power
-    // Symbiote Spider-Man: needs giving a target this card's other abilities for good — Find New Host
-    // Urban Retreat: needs "return a tapped creature you control" as an activation cost — also no "put this card from your hand onto the battlefield"
-    // Scorpion, Seething Striker: needs a target creature connives — only the source connives, or a target by a count
-    // Superior Foes of Spider-Man: needs playable until you exile another card with the source — exiled cards are playable for fixed durations only
-    // Wall Crawl: needs "can't be blocked by creatures with defender" — no evasion against a keyword
-    // Spider-Girl, Legacy Hero: needs new token: a 1/1 green and white Human Citizen creature token
-    // Thwip!: needs "if the target has a creature type" rider — no life gain gated by the target's subtype
-    // Skyward Spider: needs "as long as it's modified" static condition — modified is only a scope for your creatures
-    // Weftwalking: needs "the first spell each player casts during each of their turns may be cast free" — no such alternative cost
-    // Adagia, Windswept Bastion: needs a token copy "except it's legendary" — token copies can only drop legendary
-    // The Seriema: needs a static on other tapped legendary creatures — the tapped scope has no legendary filter
-    // Memorial Vault: needs "exile the top X cards, X one plus the sacrificed artifact's mana value" — no exile-to-play by a sacrificed card's mana value
-    // Bioengineered Future: needs "enters with an additional +1/+1 counter for each land that entered this turn" — no count of lands that entered under your control this turn
-    // Pinnacle Emissary: needs new token: a 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."
-    // Dawnstrike Vanguard: needs "if you control two or more tapped creatures" condition — no count of tapped creatures as a condition
-    // Cerebral Download: needs surveil order choice
-    // Scrounge for Eternity: needs a creature-or-Spacecraft card target — graveyard filters can't join a card type and a subtype
-    // Full Bore: needs "if it was cast for its warp cost" rider — nothing checks how the target was cast
-    // Roving Actuator: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition
-    // Close Encounter: needs "choose a creature you control or a warped creature card you own in exile" as an additional cost
-    // Lashwhip Predator: needs a cost reduction for "your opponents control three or more creatures" — no such Reduction
-    // Biomechan Engineer: needs new token: a 2/2 colorless Robot artifact creature token
-    // All-Fates Scroll: needs draw X by differently named lands — the count is only a condition
-    // Starport Security: needs a conditional activated-cost reduction — "costs {2} less if you control a creature with a +1/+1 counter on it"
+    // Unwelcome Sprite: [needs:choice] needs surveil order choice
+    // Nameless Inversion: [needs:other] needs lose creature types until end of turn — the +3/-3 exists, nothing removes all creature types
+    // Barbed Bloodletter: [needs:other] needs wither until end of turn — wither is only a printed flag, it can't be granted
+    // Brambleback Brute: [needs:choice] needs choosing which counter to remove as a cost — the engine picks the kind for "Remove a counter from this creature"
+    // Secret of Bloodbending: [needs:cost] needs waterbend — no waterbend spell cost; also no control of a player during one combat phase
+    // Avatar Aang // Aang, Master of Elements: [needs:cost] needs waterbend — no "whenever you waterbend, earthbend, firebend, or airbend" trigger; also needs firebending
+    // Spirit Water Revival: [needs:cost] needs waterbend — no optional waterbend spell cost
+    // Foggy Swamp Visions: [needs:cost] needs waterbend — no waterbend {X} spell cost
+    // Diligent Zookeeper: [needs:count] needs scale by creature types — nothing counts a creature's own types for a static
+    // Benevolent River Spirit: [needs:cost] needs waterbend — no waterbend spell cost
+    // Master Pakku: [needs:count] needs scale by Lesson cards in your graveyard — no "mill X, X the Lesson cards in your graveyard"
+    // Buzzard-Wasp Colony: [needs:counters] needs a dead creature's counters put on the source — `PutDeadCountersOn` only takes a target slot, and its trigger includes the source's own death
+    // Lo and Li, Twin Tutors: [needs:other] needs lifelink for spells you control — a static reaches permanents only, not Lesson spells
+    // Combustion Man: [needs:branch] needs "unless its controller has it deal damage to them" — no Decision for the target's controller to take the damage instead
+    // The Boulder, Ready to Rumble: [needs:count] needs earthbend X — earthbend takes a fixed number, not the creatures with power 4 or greater
+    // Leaves from the Vine: [needs:count] needs "a creature or Lesson card in your graveyard" condition — only a creature-card count exists
+    // Bitter Work: [needs:other] needs "whenever you attack a player with a creature with power 4 or greater" trigger — no attack trigger filtered by power
+    // Hermitic Herbalist: [needs:cost] needs Lesson-only mana — mana can be limited to creature spells, not to Lesson spells
+    // Uncle Iroh: [needs:other] needs firebending — no mana that lasts until end of combat
+    // Razor Rings: [needs:count] needs life gain equal to excess damage — excess damage is only counted for tokens
+    // Giant Koi: [needs:cost] needs waterbend — no waterbend activation cost
+    // Watery Grasp: [needs:cost] needs waterbend — no waterbend activation cost; also no "its owner shuffles it into their library" for the enchanted creature
+    // Foggy Swamp Hunters: [needs:count] needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
+    // Messenger Hawk: [needs:count] needs "drawn two or more cards this turn" static condition — the count exists, no StaticCondition reads it
+    // Spider-Verse: [needs:copy] needs a copy of a permanent spell you cast from outside your hand — no such trigger-and-copy, and the legend rule is off only for all your permanents, not for Spiders
+    // Origin of Spider-Man: [needs:other] needs a permanent type change on a target ("becomes a legendary Spider Hero") — chapter II
+    // Mysterio, Master of Illusion: [needs:token=3/3 blue Illusion Villain] needs new token: a 3/3 blue Illusion Villain creature token — also needs exiling those tokens when the source leaves
+    // Electro, Assaulting Battery: [needs:cost] needs unspent red mana kept between steps — only green can be kept; also no "you may pay {X}. When you do" on leaving
+    // Kraven the Hunter: [needs:other] needs "a creature with the greatest power among its controller's dies" trigger — no dies trigger compares power
+    // Symbiote Spider-Man: [needs:other] needs giving a target this card's other abilities for good — Find New Host
+    // Urban Retreat: [needs:cost] needs "return a tapped creature you control" as an activation cost — also no "put this card from your hand onto the battlefield"
+    // Scorpion, Seething Striker: [needs:other] needs a target creature connives — only the source connives, or a target by a count
+    // Superior Foes of Spider-Man: [needs:zone-cast] needs playable until you exile another card with the source — exiled cards are playable for fixed durations only
+    // Wall Crawl: [needs:other] needs "can't be blocked by creatures with defender" — no evasion against a keyword
+    // Thwip!: [needs:count] needs "if the target has a creature type" rider — no life gain gated by the target's subtype
+    // Skyward Spider: [needs:branch] needs "as long as it's modified" static condition — modified is only a scope for your creatures
+    // Weftwalking: [needs:cost] needs "the first spell each player casts during each of their turns may be cast free" — no such alternative cost
+    // Adagia, Windswept Bastion: [needs:copy] needs a token copy "except it's legendary" — token copies can only drop legendary
+    // The Seriema: [needs:other] needs a static on other tapped legendary creatures — the tapped scope has no legendary filter
+    // Memorial Vault: [needs:zone-cast] needs "exile the top X cards, X one plus the sacrificed artifact's mana value" — no exile-to-play by a sacrificed card's mana value
+    // Bioengineered Future: [needs:counters] needs "enters with an additional +1/+1 counter for each land that entered this turn" — no count of lands that entered under your control this turn
+    // Pinnacle Emissary: [needs:token=1/1 colorless Drone artifact with flying and "This token can block only creatures with flying.] needs new token: a 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."
+    // Dawnstrike Vanguard: [needs:count] needs "if you control two or more tapped creatures" condition — no count of tapped creatures as a condition
+    // Cerebral Download: [needs:choice] needs surveil order choice
+    // Scrounge for Eternity: [needs:other] needs a creature-or-Spacecraft card target — graveyard filters can't join a card type and a subtype
+    // Full Bore: [needs:branch] needs "if it was cast for its warp cost" rider — nothing checks how the target was cast
+    // Roving Actuator: [needs:keyword-trigger] needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition
+    // Close Encounter: [needs:cost] needs "choose a creature you control or a warped creature card you own in exile" as an additional cost
+    // Lashwhip Predator: [needs:cost] needs a cost reduction for "your opponents control three or more creatures" — no such Reduction
+    // All-Fates Scroll: [needs:count] needs draw X by differently named lands — the count is only a condition
+    // Starport Security: [needs:cost] needs a conditional activated-cost reduction — "costs {2} less if you control a creature with a +1/+1 counter on it"
     // Thaumaton Torpedo: [needs:cost] activated cost {3} less if you attacked with a Spacecraft this turn — no conditional activated-cost reduction
     // Terra, Magical Adept // Esper Terra: [needs:copy][needs:other] Esper Terra copies a target nonlegendary enchantment and adds lore counters to a Saga copy; Terra puts up to one milled enchantment card into your hand
-    // Moogles' Valor: [needs:token=1/2 W Moogle with lifelink] one for each creature you control
     // Summon: Leviathan: [needs:other] "return each creature that isn't a Kraken, Leviathan, Merfolk, Octopus, or Serpent", and a turn-long attack trigger for those types
     // Summon: Primal Odin: [needs:other] a creature gaining "whenever this creature deals combat damage to a player, that player loses the game"
     // Vaan, Street Thief: [needs:zone-cast][needs:branch] cast the exiled card or else create a Treasure; also a trigger on casting a spell you don't own
@@ -1189,4 +1186,74 @@ fn sandworm_destroys_a_land_and_its_controller_may_fetch() {
         assert_eq!(g.obj(fetched).zone == Zone::Battlefield, take);
         assert_eq!(g.obj(fetched).tapped, take);
     }
+}
+
+fn is_citizen(g: &Game, x: ObjId) -> bool {
+    (g.power(x), g.toughness(x)) == (1, 1)
+        && g.def_of(x).colors == [true, false, false, false, true]
+        && g.has_subtype(x, "Human")
+        && g.has_subtype(x, "Citizen")
+        && g.types_of(x).creature
+}
+
+#[test]
+fn spider_girl_flies_on_your_turn_and_leaves_a_citizen() {
+    for spell in ["Murder", "Unsummon"] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Spider-Girl, Legacy Hero");
+        assert!(g.keywords(c).has(Keywords::FLYING));
+        cast_at(&mut g, spell, vec![Target::Object(c)]);
+        assert_ne!(g.obj(c).zone, Zone::Battlefield);
+        let made = tokens(&g, 0, "Human Citizen");
+        assert_eq!(made.len(), 1, "{spell}");
+        assert!(is_citizen(&g, made[0]));
+    }
+    let mut g = game2();
+    let c = put(&mut g, 0, "Spider-Girl, Legacy Hero");
+    advance(&mut g, |g| g.active == 1 && g.step == Step::Main1);
+    assert!(!g.keywords(c).has(Keywords::FLYING), "your turn only");
+}
+
+#[test]
+fn moogles_valor_counts_your_creatures_once_and_guards_them_all() {
+    let mut g = game2();
+    let mine = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Elves")];
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    cast_at(&mut g, "Moogles' Valor", vec![]);
+    let m = tokens(&g, 0, "Moogle");
+    assert_eq!(m.len(), 2, "one for each creature you had");
+    for &x in &m {
+        assert_eq!((g.power(x), g.toughness(x)), (1, 2));
+        assert_eq!(g.def_of(x).colors, [true, false, false, false, false]);
+        assert!(g.keywords(x).has(Keywords::LIFELINK) && g.has_subtype(x, "Moogle"));
+        assert!(g.keywords(x).has(Keywords::INDESTRUCTIBLE), "the new ones too");
+    }
+    assert!(mine.iter().all(|&x| g.keywords(x).has(Keywords::INDESTRUCTIBLE)));
+    assert!(!g.keywords(theirs).has(Keywords::INDESTRUCTIBLE));
+    advance(&mut g, |g| g.active == 1 && g.step == Step::Main1);
+    assert!(
+        !g.keywords(mine[0]).has(Keywords::INDESTRUCTIBLE),
+        "until end of turn"
+    );
+    // No creatures: no Moogles.
+    let mut g = game2();
+    cast_at(&mut g, "Moogles' Valor", vec![]);
+    assert!(tokens(&g, 0, "Moogle").is_empty());
+}
+
+#[test]
+fn biomechan_engineer_brings_a_lander_then_draws_two_and_builds_a_robot() {
+    let mut g = game2();
+    let c = cast_at(&mut g, "Biomechan Engineer", vec![]);
+    assert_eq!(tokens(&g, 0, "Lander").len(), 1);
+    assert!(tokens(&g, 0, "Robot").is_empty());
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(c, 0)); // not {T}: a new creature can
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 2);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    assert_eq!((g.power(r[0]), g.toughness(r[0])), (2, 2));
+    assert_eq!(g.def_of(r[0]).colors, [false; 5]);
+    assert!(g.types_of(r[0]).artifact && g.types_of(r[0]).creature && !g.obj(r[0]).tapped);
 }

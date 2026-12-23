@@ -312,110 +312,106 @@ fn prefer(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
 fn every_lane_w3_s11_card_is_supported() {
     // Parked, one line each.
     // Tokens the pool doesn't have:
-    // Boggart Mischief: needs token — 1/1 black and red Goblin creature token
-    // Elder Auntie: needs token — 1/1 black and red Goblin creature token
-    // Desculpting Blast: needs token — 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."; also "if it was attacking"
-    // Gravpack Monoist: needs token — tapped 2/2 colorless Robot artifact creature token
-    // Robotics Mastery: needs token — 1/1 colorless Robot artifact creature token with flying
-    // Draconautics Engineer: needs token — 4/4 red Dinosaur Dragon creature token with flying
-    // Crescent Island Temple: needs token — 1/1 red Monk creature token with prowess (the pool's Monk is colorless)
+    // Desculpting Blast: [needs:token=1/1 colorless Drone artifact with flying and "This token can block only creatures with flying.] needs token — 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."; also "if it was attacking"
+    // Robotics Mastery: [needs:token=1/1 colorless Robot artifact with flying] needs token — 1/1 colorless Robot artifact creature token with flying
+    // Draconautics Engineer: [needs:token=4/4 red Dinosaur Dragon with flying] needs token — 4/4 red Dinosaur Dragon creature token with flying
+    // Crescent Island Temple: [needs:token=1/1 red Monk with prowess (the pool's Monk is colorless)] needs token — 1/1 red Monk creature token with prowess (the pool's Monk is colorless)
     // Speed:
-    // Gastal Raider: needs speed — start your engines and max speed
-    // Racers' Scoreboard: needs speed — start your engines and max speed
-    // Lightwheel Enhancements: needs speed — start your engines and max speed
-    // Starting Column: needs speed — start your engines and max speed
+    // Gastal Raider: [needs:keyword-trigger] needs speed — start your engines and max speed
+    // Racers' Scoreboard: [needs:keyword-trigger] needs speed — start your engines and max speed
+    // Lightwheel Enhancements: [needs:keyword-trigger] needs speed — start your engines and max speed
+    // Starting Column: [needs:keyword-trigger] needs speed — start your engines and max speed
     // Void:
-    // Interceptor Mechan: needs void — a nonland permanent left the battlefield or a spell was warped this turn
-    // Chorale of the Void: needs void — a nonland permanent left the battlefield or a spell was warped this turn
+    // Interceptor Mechan: [needs:keyword-trigger] needs void — a nonland permanent left the battlefield or a spell was warped this turn
+    // Chorale of the Void: [needs:keyword-trigger] needs void — a nonland permanent left the battlefield or a spell was warped this turn
     // Mounts and Vehicles:
-    // Lagorin, Soul of Alacria: needs "attacks while saddled" — no trigger or condition reads saddled
-    // Brightfield Glider: needs "attacks while saddled" — no trigger or condition reads saddled
-    // Gilded Ghoda: needs "attacks while saddled" — no trigger or condition reads saddled
-    // Cloudspire Coordinator: needs a count of Mounts and Vehicles that entered this turn — for X tokens
-    // Cloudspire Captain: needs a "Mounts and Vehicles you control" scope — two statics would count one that is both twice
-    // Thunderous Velocipede: needs enters-with counters by mana value — on other creatures and Vehicles
-    // Caradora, Heart of Alacria: needs "one more +1/+1 counter" for Vehicles — the flag covers creatures only
-    // Spectacular Pileup: needs "creatures and Vehicles lose indestructible, then destroy them" — no effect for either half
+    // Lagorin, Soul of Alacria: [needs:keyword-trigger] needs "attacks while saddled" — no trigger or condition reads saddled
+    // Brightfield Glider: [needs:keyword-trigger] needs "attacks while saddled" — no trigger or condition reads saddled
+    // Gilded Ghoda: [needs:keyword-trigger] needs "attacks while saddled" — no trigger or condition reads saddled
+    // Cloudspire Coordinator: [needs:count] needs a count of Mounts and Vehicles that entered this turn — for X tokens
+    // Cloudspire Captain: [needs:other] needs a "Mounts and Vehicles you control" scope — two statics would count one that is both twice
+    // Thunderous Velocipede: [needs:counters] needs enters-with counters by mana value — on other creatures and Vehicles
+    // Caradora, Heart of Alacria: [needs:counters] needs "one more +1/+1 counter" for Vehicles — the flag covers creatures only
+    // Spectacular Pileup: [needs:other] needs "creatures and Vehicles lose indestructible, then destroy them" — no effect for either half
     // Dynamic look at the top X:
-    // Seismic Sense: needs look at the top X — X the lands you control
-    // Consult the Star Charts: needs look at the top X — X the lands you control
+    // Seismic Sense: [needs:count] needs look at the top X — X the lands you control
+    // Consult the Star Charts: [needs:count] needs look at the top X — X the lands you control
     // Station, Spacecraft and Planets:
-    // Fell Gravship: needs an untargeted return of a creature or Spacecraft card — no such pick
-    // Systems Override: needs "if it's a Spacecraft, ten charge counters, removed at end step" — no such effect
-    // Invasive Maneuvers: needs "5 damage instead if you control a Spacecraft" — no conditional amount
-    // Focus Fire: needs damage of 2 plus your creatures and Spacecraft — no such count
+    // Fell Gravship: [needs:other] needs an untargeted return of a creature or Spacecraft card — no such pick
+    // Systems Override: [needs:branch] needs "if it's a Spacecraft, ten charge counters, removed at end step" — no such effect
+    // Invasive Maneuvers: [needs:count] needs "5 damage instead if you control a Spacecraft" — no conditional amount
+    // Focus Fire: [needs:count] needs damage of 2 plus your creatures and Spacecraft — no such count
     // Auras and Equipment:
-    // Pain for All: needs "enchanted creature deals damage equal to its power" and "is dealt damage" — neither exists for an Aura
-    // Meltstrider's Resolve: needs "enchanted creature fights" — the fight effects take the source or two slots
-    // New Horizons: needs "enchanted land has {T}: Add two mana of any one color" — the flag gives one mana
-    // Aettir and Priwen: needs equipped base power and toughness equal to your life total — no such scale
-    // Magitek Scythe: needs "must be blocked this turn" on a target — only on the source or an enchanted creature
-    // Cursecloth Wrappings: needs embalm granted to a graveyard card — no embalm for a target
-    // Gilgamesh, Master-at-Arms: needs look at six, any number of Equipment onto the battlefield, then attach one — no such look
-    // Costume Closet: needs "a modified creature you control leaves the battlefield" — no such trigger
+    // Pain for All: [needs:other] needs "enchanted creature deals damage equal to its power" and "is dealt damage" — neither exists for an Aura
+    // Meltstrider's Resolve: [needs:other] needs "enchanted creature fights" — the fight effects take the source or two slots
+    // New Horizons: [needs:other] needs "enchanted land has {T}: Add two mana of any one color" — the flag gives one mana
+    // Aettir and Priwen: [needs:count] needs equipped base power and toughness equal to your life total — no such scale
+    // Magitek Scythe: [needs:other] needs "must be blocked this turn" on a target — only on the source or an enchanted creature
+    // Cursecloth Wrappings: [needs:cost] needs embalm granted to a graveyard card — no embalm for a target
+    // Gilgamesh, Master-at-Arms: [needs:count] needs look at six, any number of Equipment onto the battlefield, then attach one — no such look
+    // Costume Closet: [needs:other] needs "a modified creature you control leaves the battlefield" — no such trigger
     // Avatar cards:
-    // Toph, Hardheaded Teacher: needs "if that spell is a Lesson" on a cast trigger — no check of the spell's subtype
-    // Dai Li Agents: needs drain by the creatures you control with +1/+1 counters — no such count
-    // Long Feng, Grand Secretariat: needs one trigger for a creature or land you control dying — a land creature would trigger both halves
-    // Fire Nation Cadets: needs "as long as a Lesson card is in your graveyard" — no such condition
-    // Earth Kingdom General: needs "you put +1/+1 counters on a creature" with the number — the trigger there counts any counters on anything
-    // Earthen Ally: needs the number of colors among Allies you control — no such count
-    // Fire Lord Zuko: needs "a permanent you control enters from exile" — no such trigger
-    // Crashing Wave: needs waterbend {X} as an additional cost — no such cost
-    // Serpent of the Pass: needs a reduction by noncreature, nonland cards in your graveyard and flash with Lessons — neither exists
-    // Planetarium of Wan Shi Tong: needs a free cast from the top of your library once each turn — no such permission
-    // Ty Lee, Chi Blocker: needs "doesn't untap for as long as you control this" — no such lock
-    // Raven Eagle: needs exile from a graveyard with a Clue if it was a creature card — no such check
-    // Turtle-Duck: needs base power alone until end of turn — the effect sets toughness too
+    // Toph, Hardheaded Teacher: [needs:other] needs "if that spell is a Lesson" on a cast trigger — no check of the spell's subtype
+    // Dai Li Agents: [needs:counters] needs drain by the creatures you control with +1/+1 counters — no such count
+    // Long Feng, Grand Secretariat: [needs:other] needs one trigger for a creature or land you control dying — a land creature would trigger both halves
+    // Fire Nation Cadets: [needs:branch] needs "as long as a Lesson card is in your graveyard" — no such condition
+    // Earth Kingdom General: [needs:counters] needs "you put +1/+1 counters on a creature" with the number — the trigger there counts any counters on anything
+    // Earthen Ally: [needs:count] needs the number of colors among Allies you control — no such count
+    // Fire Lord Zuko: [needs:other] needs "a permanent you control enters from exile" — no such trigger
+    // Crashing Wave: [needs:cost] needs waterbend {X} as an additional cost — no such cost
+    // Serpent of the Pass: [needs:cost] needs a reduction by noncreature, nonland cards in your graveyard and flash with Lessons — neither exists
+    // Planetarium of Wan Shi Tong: [needs:zone-cast] needs a free cast from the top of your library once each turn — no such permission
+    // Ty Lee, Chi Blocker: [needs:other] needs "doesn't untap for as long as you control this" — no such lock
+    // Raven Eagle: [needs:branch] needs exile from a graveyard with a Clue if it was a creature card — no such check
+    // Turtle-Duck: [needs:count] needs base power alone until end of turn — the effect sets toughness too
     // Costs and casting:
-    // Kindle the Inner Flame: needs flashback with behold three as a cost — no such cost
-    // Scarlet Spider, Ben Reilly: needs web-slinging as a cost with the returned creature's mana value — only granted web-slinging exists
-    // Wickerfolk Indomitable: needs a graveyard cast paying 2 life and a sacrifice — no such cost
-    // Steelswarm Operator: needs mana for artifact spells only and for artifact abilities only — the one flag allows both
-    // The Emperor of Palamecia: needs "then if it has three or more +1/+1 counters, transform it" — no such check
-    // The Gold Saucer: needs "sacrifice two artifacts" as a cost — the engine would pick the second one
-    // Sphinx of the Final Word: needs "instant and sorcery spells you control can't be countered" — flags cover creatures, a color or all spells
+    // Kindle the Inner Flame: [needs:cost] needs flashback with behold three as a cost — no such cost
+    // Scarlet Spider, Ben Reilly: [needs:cost] needs web-slinging as a cost with the returned creature's mana value — only granted web-slinging exists
+    // Wickerfolk Indomitable: [needs:cost] needs a graveyard cast paying 2 life and a sacrifice — no such cost
+    // Steelswarm Operator: [needs:cost] needs mana for artifact spells only and for artifact abilities only — the one flag allows both
+    // The Emperor of Palamecia: [needs:branch] needs "then if it has three or more +1/+1 counters, transform it" — no such check
+    // Sphinx of the Final Word: [needs:other] needs "instant and sorcery spells you control can't be countered" — flags cover creatures, a color or all spells
     // Triggers and conditions:
-    // Squall, SeeD Mercenary: needs a grant to the creature that attacks alone — only exalted reads it
-    // Sabotage Strategist: needs one trigger for the creatures attacking you — the trigger there is one per attacker
-    // Dredger's Insight: needs "artifact and/or creature cards leave your graveyard" on any turn — the trigger is your turn only
-    // Sidequest: Card Collection: needs "eight or more cards in your graveyard" — only threshold's seven
-    // Sidequest: Play Blitzball: needs "a player was dealt 6 or more combat damage this turn" at end of combat — neither exists
-    // Zidane, Tantalus Thief: needs "an opponent gains control of a permanent from you" — no such trigger
-    // Phoenix Fleet Airship: needs "you sacrificed a permanent this turn" and eight permanents of one name — neither exists
-    // Maximum Carnage: needs "attack each combat if able, other than you" — no such requirement
-    // Tiger-Dillo: needs "can't attack or block unless you control another creature with power 4 or greater" — no such flag
+    // Squall, SeeD Mercenary: [needs:keyword-trigger] needs a grant to the creature that attacks alone — only exalted reads it
+    // Sabotage Strategist: [needs:other] needs one trigger for the creatures attacking you — the trigger there is one per attacker
+    // Dredger's Insight: [needs:other] needs "artifact and/or creature cards leave your graveyard" on any turn — the trigger is your turn only
+    // Sidequest: Card Collection: [needs:other] needs "eight or more cards in your graveyard" — only threshold's seven
+    // Sidequest: Play Blitzball: [needs:other] needs "a player was dealt 6 or more combat damage this turn" at end of combat — neither exists
+    // Zidane, Tantalus Thief: [needs:other] needs "an opponent gains control of a permanent from you" — no such trigger
+    // Phoenix Fleet Airship: [needs:other] needs "you sacrificed a permanent this turn" and eight permanents of one name — neither exists
+    // Maximum Carnage: [needs:other] needs "attack each combat if able, other than you" — no such requirement
+    // Tiger-Dillo: [needs:other] needs "can't attack or block unless you control another creature with power 4 or greater" — no such flag
     // Effects:
-    // Adaptive Automaton: needs "this creature is the chosen type" on its own — only Roaming Throne's and Metallic Mimic's flags give it
-    // Impostor Syndrome: needs a copy of a creature that has left — the copy effect does nothing if it died before the trigger resolves
-    // Oreplate Pangolin: needs "another artifact you control enters" — the trigger there counts the source, and a filter on the artifact fizzles if it leaves
-    // Zack Fair: needs all kinds of its counters and an Equipment moved to the target as it is sacrificed — no such effect
-    // Damage Control Crew: needs a graveyard target with mana value 4 or greater — graveyard filters have only a maximum
-    // Valorous Stance: needs a target with toughness 4 or greater — the check there also takes power
-    // Eerie Gravestone: needs "mill four, you may take a creature card" — the return there is not optional
-    // Beetle-Headed Merchants: needs "you may sacrifice another creature or artifact" — the effect there allows the source
-    // Chaos Spewer: needs "if you don't pay, blight 2" — a declined payment can only stop
-    // Strength of Will: needs a granted "whenever this creature is dealt damage" until end of turn — no such grant
-    // Stegron the Dinosaur Man: needs a target that gains a creature type until end of turn — only the source can
-    // Vulture, Scheming Scavenger: needs "other Villains you control gain flying" — the grant there includes the source
-    // Kraven, Proud Predator: needs power equal to the greatest mana value among your permanents — no such scale
-    // Dual-Sun Technique: needs "if it has a +1/+1 counter on it" for a target — no such check
-    // Scout for Survivors: needs up to three targets with a total mana value cap, then counters on them — no such target group
-    // Poison the Waters: needs a chosen discard of an artifact or creature card — the choices there are nonland or other types
-    // Gran Pulse Ochu: needs +1/+1 for each permanent card in your graveyard — no such pump
-    // Riptide Gearhulk: needs a target put into its library third from the top — only the source or a searched card can
-    // Sita Varma, Masked Racer: needs base power and toughness of your others equal to its power — no such effect
-    // Bartz and Boko: needs each other Bird to deal damage equal to its power — no such effect
-    // Golbez, Crystal Collector: needs "each opponent loses life equal to that card's power" — no such effect
-    // Summon: Knights of Round: needs an indestructible counter on each other creature — only on a target or the source
-    // Venat, Heart of Hydaelyn: needs indestructible until your next turn on a target, and a card if it's legendary — neither exists
-    // Zanarkand, Ancient Metropolis: needs a token with a counter for each land you control — the count there is fixed
-    // Dryad Militant: needs exile instead of a graveyard for instants and sorceries — only for all cards
-    // Perfect Intimidation: needs a target player exiling two cards from their hand — no such effect
-    // Sothera, the Supervoid: needs the death trigger where each opponent chooses a creature to exile, and the return when it's sacrificed — neither exists
-    // Ardyn, the Usurper: needs the exiled creature card copied as a 5/5 black Demon — no such copy
+    // Adaptive Automaton: [needs:other] needs "this creature is the chosen type" on its own — only Roaming Throne's and Metallic Mimic's flags give it
+    // Impostor Syndrome: [needs:copy] needs a copy of a creature that has left — the copy effect does nothing if it died before the trigger resolves
+    // Oreplate Pangolin: [needs:other] needs "another artifact you control enters" — the trigger there counts the source, and a filter on the artifact fizzles if it leaves
+    // Zack Fair: [needs:other] needs all kinds of its counters and an Equipment moved to the target as it is sacrificed — no such effect
+    // Damage Control Crew: [needs:other] needs a graveyard target with mana value 4 or greater — graveyard filters have only a maximum
+    // Valorous Stance: [needs:other] needs a target with toughness 4 or greater — the check there also takes power
+    // Eerie Gravestone: [needs:choice] needs "mill four, you may take a creature card" — the return there is not optional
+    // Beetle-Headed Merchants: [needs:choice] needs "you may sacrifice another creature or artifact" — the effect there allows the source
+    // Chaos Spewer: [needs:branch] needs "if you don't pay, blight 2" — a declined payment can only stop
+    // Strength of Will: [needs:other] needs a granted "whenever this creature is dealt damage" until end of turn — no such grant
+    // Stegron the Dinosaur Man: [needs:other] needs a target that gains a creature type until end of turn — only the source can
+    // Vulture, Scheming Scavenger: [needs:other] needs "other Villains you control gain flying" — the grant there includes the source
+    // Kraven, Proud Predator: [needs:count] needs power equal to the greatest mana value among your permanents — no such scale
+    // Dual-Sun Technique: [needs:counters] needs "if it has a +1/+1 counter on it" for a target — no such check
+    // Scout for Survivors: [needs:counters] needs up to three targets with a total mana value cap, then counters on them — no such target group
+    // Poison the Waters: [needs:choice] needs a chosen discard of an artifact or creature card — the choices there are nonland or other types
+    // Gran Pulse Ochu: [needs:count] needs +1/+1 for each permanent card in your graveyard — no such pump
+    // Riptide Gearhulk: [needs:other] needs a target put into its library third from the top — only the source or a searched card can
+    // Sita Varma, Masked Racer: [needs:count] needs base power and toughness of your others equal to its power — no such effect
+    // Bartz and Boko: [needs:other] needs each other Bird to deal damage equal to its power — no such effect
+    // Golbez, Crystal Collector: [needs:count] needs "each opponent loses life equal to that card's power" — no such effect
+    // Summon: Knights of Round: [needs:counters] needs an indestructible counter on each other creature — only on a target or the source
+    // Venat, Heart of Hydaelyn: [needs:branch] needs indestructible until your next turn on a target, and a card if it's legendary — neither exists
+    // Zanarkand, Ancient Metropolis: [needs:count] needs a token with a counter for each land you control — the count there is fixed
+    // Dryad Militant: [needs:other] needs exile instead of a graveyard for instants and sorceries — only for all cards
+    // Perfect Intimidation: [needs:other] needs a target player exiling two cards from their hand — no such effect
+    // Sothera, the Supervoid: [needs:other] needs the death trigger where each opponent chooses a creature to exile, and the return when it's sacrificed — neither exists
+    // Ardyn, the Usurper: [needs:copy] needs the exiled creature card copied as a 5/5 black Demon — no such copy
     // Surveil:
-    // Valkyrie Aerial Unit: needs surveil order choice — kept cards stay in their original order
+    // Valkyrie Aerial Unit: [needs:choice] needs surveil order choice — kept cards stay in their original order
     for name in bolt_cards::scripts::W3_S11_SCRIPTED {
         supported(name);
     }
@@ -1648,4 +1644,158 @@ fn textless_and_keyword_cards_are_supported() {
         assert_eq!((g.power(x), g.toughness(x)), (power, toughness), "{name}");
         assert!(has(&g, x, keywords), "{name}");
     }
+}
+
+fn is_goblin(g: &Game, x: ObjId) -> bool {
+    (g.power(x), g.toughness(x)) == (1, 1)
+        && g.def_of(x).colors == [false, false, true, true, false]
+        && g.has_subtype(x, "Goblin")
+        && g.types_of(x).creature
+}
+
+#[test]
+fn gravpack_monoist_leaves_a_tapped_robot() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Gravpack Monoist");
+    assert!(has(&g, c, Keywords::FLYING));
+    kill(&mut g, c, first);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    assert_eq!((g.power(r[0]), g.toughness(r[0])), (2, 2));
+    assert_eq!(g.def_of(r[0]).colors, [false; 5]);
+    assert!(g.types_of(r[0]).artifact && g.types_of(r[0]).creature && g.obj(r[0]).tapped);
+}
+
+#[test]
+fn elder_auntie_brings_one_black_red_goblin() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Elder Auntie");
+    cast_with(&mut g, c, first);
+    let t = tokens(&g, 0, "Goblin");
+    assert_eq!(t.len(), 1);
+    assert!(is_goblin(&g, t[0]));
+}
+
+#[test]
+fn boggart_mischief_blights_one_for_two_goblins_or_not() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Boggart Mischief");
+        let mut offered = Vec::new();
+        cast_with(&mut g, c, |g| {
+            let l = g.legal_actions();
+            offered.extend(l.iter().copied());
+            if yes && l.contains(&Action::Pick(angel)) {
+                Action::Pick(angel)
+            } else if yes {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert!(offered.contains(&Action::Pick(bears)) && offered.contains(&Action::Pick(angel)));
+        assert!(!offered.contains(&Action::Pick(theirs)));
+        assert_eq!(counters(&g, angel), if yes { -1 } else { 0 });
+        assert_eq!((counters(&g, bears), counters(&g, theirs)), (0, 0));
+        let t = tokens(&g, 0, "Goblin");
+        assert_eq!(t.len(), if yes { 2 } else { 0 });
+        assert!(t.iter().all(|&x| is_goblin(&g, x)));
+    }
+    // Nothing to blight: no tokens.
+    let mut g = game2();
+    put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Boggart Mischief");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    assert!(tokens(&g, 0, "Goblin").is_empty());
+}
+
+#[test]
+fn boggart_mischief_drains_all_three_for_your_goblin_creatures_only() {
+    let mut g = game_n(4);
+    let c = put(&mut g, 0, "Boggart Mischief");
+    let gob = put(&mut g, 0, "Skirk Prospector");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Skirk Prospector");
+    let auntie = hand(&mut g, 0, "Elder Auntie");
+    cast_with(&mut g, auntie, first);
+    let token = tokens(&g, 0, "Goblin")[0];
+    let bolt = |g: &mut Game, x: ObjId| {
+        let b = hand(g, 0, "Lightning Bolt");
+        cast_with(g, b, pick(vec![Target::Object(x)]));
+        assert_ne!(zone(g, x), Zone::Battlefield);
+    };
+    let l = life(&g);
+    bolt(&mut g, bears);
+    bolt(&mut g, theirs);
+    assert_eq!(life(&g), l, "not a Goblin; not yours");
+    bolt(&mut g, gob);
+    assert_eq!(life(&g), [l[0] + 1, l[1] - 1, l[2] - 1, l[3] - 1]);
+    bolt(&mut g, token);
+    assert_eq!(life(&g), [l[0] + 2, l[1] - 2, l[2] - 2, l[3] - 2]);
+    let d = hand(&mut g, 0, "Disenchant");
+    cast_with(&mut g, d, pick(vec![Target::Object(c)]));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert_eq!(
+        life(&g),
+        [l[0] + 2, l[1] - 2, l[2] - 2, l[3] - 2],
+        "a Goblin, but no creature"
+    );
+}
+
+#[test]
+fn the_gold_saucer_flips_for_treasure_and_trades_two_named_artifacts() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "The Gold Saucer");
+    let mana = g.def_of(c).mana.expect("mana");
+    assert!(mana.colorless && mana.colors == [false; 5]);
+    let (mut wins, mut flips) = (0, 24);
+    let l = life(&g);
+    for _ in 0..flips {
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = false;
+        }
+        act(&mut g, Action::Activate(c, 0));
+        assert!(g.obj(c).tapped);
+        let had = tokens(&g, 0, "Treasure").len();
+        settle(&mut g);
+        let now = tokens(&g, 0, "Treasure").len();
+        assert!(now == had || now == had + 1);
+        wins += now - had;
+    }
+    flips -= wins;
+    assert!(wins > 0 && flips > 0, "{wins} won, {flips} lost");
+    assert_eq!(life(&g), l, "a lost flip does nothing");
+    // The player names both artifacts.
+    let mut g = game2();
+    let c = put(&mut g, 0, "The Gold Saucer");
+    let offers = |g: &Game| -> Vec<ObjId> {
+        g.legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateWith(x, 1, v) if x == c => Some(v),
+                _ => None,
+            })
+            .collect()
+    };
+    let a = put(&mut g, 0, "Ornithopter");
+    put(&mut g, 1, "Ornithopter");
+    assert!(offers(&g).is_empty(), "one artifact isn't enough");
+    let keep = put(&mut g, 0, "Ornithopter");
+    let b = put(&mut g, 0, "Ornithopter");
+    assert_eq!(offers(&g).len(), 3);
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::ActivateWith(c, 1, a));
+    assert!(g.legal_actions().contains(&Action::Pick(keep)));
+    act(&mut g, Action::Pick(b));
+    settle(&mut g);
+    assert_eq!(
+        [a, b, keep].map(|x| zone(&g, x)),
+        [Zone::Graveyard, Zone::Graveyard, Zone::Battlefield]
+    );
+    assert_eq!(hand_len(&g, 0), h + 1);
+    assert!(g.obj(c).tapped);
 }

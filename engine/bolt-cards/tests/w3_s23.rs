@@ -1099,3 +1099,21 @@ fn wildheart_invoker_pumps_for_eight() {
     to_seat_one(&mut g);
     assert_eq!(stat(&g, b), (2, 2), "until end of turn");
 }
+
+/// A token copy of a Gate is a Gate that enters.
+#[test]
+fn gateway_sneak_sees_a_token_copy_of_a_gate() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Gateway Sneak");
+    let forest = named(&g, 0, "Forest")[0];
+    let gate = put(&mut g, 1, "Azorius Guildgate");
+    let copy = hand(&mut g, 0, "Flash Photography");
+    cast_with(&mut g, copy, pick(vec![Target::Object(forest)]));
+    assert!(!g.keywords(c).has(Keywords::UNBLOCKABLE), "a copy of a Forest");
+    let copy = hand(&mut g, 0, "Flash Photography");
+    cast_with(&mut g, copy, pick(vec![Target::Object(gate)]));
+    let t = tokens(&g, 0, "Azorius Guildgate");
+    assert_eq!(t.len(), 1);
+    assert!(g.has_subtype(t[0], "Gate"));
+    assert!(g.keywords(c).has(Keywords::UNBLOCKABLE));
+}

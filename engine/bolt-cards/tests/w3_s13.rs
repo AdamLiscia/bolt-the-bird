@@ -277,26 +277,26 @@ fn can_block(g: &Game, x: ObjId) -> bool {
 
 #[test]
 fn every_lane_w3_s13_card_is_supported() {
-    // Dose of Dawnglow: needs conditional mandatory blight — no "blight N if it isn't your main phase" on a spell
-    // Retched Wretch: needs dies trigger on a -1/-1 counter — no return with loss of all abilities
-    // Pitiless Fists: needs enchanted creature fights a target — Fight and FightBetween take the source or a target slot, not the attached creature
-    // Foraging Wickermaw: needs becomes the colour of the mana added — no colour change linked to a mana ability
-    // Fated Firepower: needs damage plus counters replacement — no "that much plus X" for your sources against opponents
-    // Aang's Iceberg: needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
-    // Yue, the Moon Spirit: needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
-    // The Last Agni Kai: needs excess damage of a fight as an amount — also needs unspent red mana kept until end of turn
-    // Aang, at the Crossroads // Aang, Destined Savior: needs delayed trigger at the beginning of the next upkeep — only "your next upkeep" exists
-    // Iroh, Tea Master: needs counters on a token for each permanent you own that opponents control — also a may-donate with a "when you do"
-    // Zuko, Conflicted: needs return under an opponent's control — exile and return only goes to the owner
-    // Southern Air Temple: needs X +1/+1 counters on each creature you control — PerSubtypeYouControl has no CountersAll case
-    // Honest Work: needs Aura that renames the creature and gives it a mana ability — no name change or granted {T}: Add {C}
-    // Fire Navy Trebuchet: needs token "Ballistic Boulder", 2/1 colorless Construct artifact creature with flying — ungrown (tapped and attacking, sacrificed at end step)
-    // Tundra Tank: needs firebending — mana that lasts until end of combat (the pool empties each step)
-    // Fire Sages: needs firebending — mana that lasts until end of combat (the pool empties each step)
-    // Flopsie, Bumi's Buddy: needs can't be blocked by more than one creature for your creatures with power 4 or greater — also power-filtered scope
-    // Toph, the Blind Bandit: needs power equal to the counters on your lands — no such characteristic-defining count
-    // Sokka, Lateral Strategist: needs attack trigger that counts other attackers as they are declared — GateAttackingAtLeast counts again on resolution
-    // First-Time Flyer: needs static on a subtype card in your graveyard — no Lesson-in-graveyard condition
+    // Dose of Dawnglow: [needs:branch] needs conditional mandatory blight — no "blight N if it isn't your main phase" on a spell
+    // Retched Wretch: [needs:other] needs dies trigger on a -1/-1 counter — no return with loss of all abilities
+    // Pitiless Fists: [needs:other] needs enchanted creature fights a target — Fight and FightBetween take the source or a target slot, not the attached creature
+    // Foraging Wickermaw: [needs:other] needs becomes the colour of the mana added — no colour change linked to a mana ability
+    // Fated Firepower: [needs:other] needs damage plus counters replacement — no "that much plus X" for your sources against opponents
+    // Aang's Iceberg: [needs:cost] needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
+    // Yue, the Moon Spirit: [needs:cost] needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
+    // The Last Agni Kai: [needs:cost] needs excess damage of a fight as an amount — also needs unspent red mana kept until end of turn
+    // Aang, at the Crossroads // Aang, Destined Savior: [needs:other] needs delayed trigger at the beginning of the next upkeep — only "your next upkeep" exists
+    // Iroh, Tea Master: [needs:count] needs counters on a token for each permanent you own that opponents control — also a may-donate with a "when you do"
+    // Zuko, Conflicted: [needs:other] needs return under an opponent's control — exile and return only goes to the owner
+    // Southern Air Temple: [needs:counters] needs X +1/+1 counters on each creature you control — PerSubtypeYouControl has no CountersAll case
+    // Honest Work: [needs:other] needs Aura that renames the creature and gives it a mana ability — no name change or granted {T}: Add {C}
+    // Fire Navy Trebuchet: [needs:token=Ballistic Boulder", 2/1 colorless Construct artifact creature with flying] needs token "Ballistic Boulder", 2/1 colorless Construct artifact creature with flying — ungrown (tapped and attacking, sacrificed at end step)
+    // Tundra Tank: [needs:other] needs firebending — mana that lasts until end of combat (the pool empties each step)
+    // Fire Sages: [needs:other] needs firebending — mana that lasts until end of combat (the pool empties each step)
+    // Flopsie, Bumi's Buddy: [needs:other] needs can't be blocked by more than one creature for your creatures with power 4 or greater — also power-filtered scope
+    // Toph, the Blind Bandit: [needs:counters] needs power equal to the counters on your lands — no such characteristic-defining count
+    // Sokka, Lateral Strategist: [needs:other] needs attack trigger that counts other attackers as they are declared — GateAttackingAtLeast counts again on resolution
+    // First-Time Flyer: [needs:branch] needs static on a subtype card in your graveyard — no Lesson-in-graveyard condition
     // Sold Out: [needs:branch] effect if the target was dealt damage this turn — only a target filter exists
     // Foggy Swamp Vinebender: [needs:cost] waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
     // Behold the Sinister Six!: [needs:other] targets with different names — no up-to-six different-name graveyard target slots
@@ -317,7 +317,7 @@ fn every_lane_w3_s13_card_is_supported() {
     // Mm'menon, the Right Hand: [needs:zone-cast] mana spendable only on spells from outside your hand — also granted to your artifacts
     // Requiem Monolith: [needs:other] granted dealt-damage trigger — also that creature's controller's may choice
     // Rust Harvester: [needs:cost] exile an artifact card from your graveyard as a cost — only any card or a creature card
-    // Dyadrine, Synthesis Amalgam: [needs:counters][needs:token=2/2 colorless Robot artifact creature] remove a counter from each of two creatures — also the 2/2 colorless Robot artifact creature token is ungrown
+    // Dyadrine, Synthesis Amalgam: [needs:counters] remove a +1/+1 counter from each of two creatures of your choice, "if you do" (robot_2_2_artifact exists)
     // Syr Vondam, Sunstar Exemplar: [needs:other] trigger on another creature dying or being exiled — no "put into exile" trigger
     // Illvoi Infiltrator: [needs:branch] static on spells cast this turn — no "cast two or more spells" static condition
     // Unravel: [needs:branch] mana spent compared with a target spell's mana value — no such condition
@@ -325,7 +325,7 @@ fn every_lane_w3_s13_card_is_supported() {
     // Voidforged Titan: [needs:branch][needs:keyword-trigger] void — no "nonland permanent left the battlefield or a spell was warped this turn" condition
     // Lithobraking: [needs:branch] may sacrifice an artifact as an effect — only artifact-or-creature exists
     // Territorial Bruntar: [needs:zone-cast] exile from the top until a nonland card, castable this turn — ExileUntilNonlandCastFree is free
-    // Sami, Ship's Engineer: [needs:branch][needs:token=2/2 colorless Robot artifact creature] condition on tapped creatures you control — also the 2/2 colorless Robot artifact creature token is ungrown
+    // Sami, Ship's Engineer: [needs:branch] an "if you control two or more tapped creatures" condition (robot_2_2_artifact exists)
     for name in bolt_cards::scripts::W3_S13_SCRIPTED {
         supported(name);
     }

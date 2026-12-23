@@ -928,6 +928,17 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+"News Helicopter" => s(&["When this creature enters, create a 1/1 green and white Human Citizen creature token."], |d, t| {
+on(d, When::Enters, vec![], vec![token(t.grown("human_citizen_1_1_green_white"), 1)]);
+}),
+"Auxiliary Boosters" => s(&["When this Equipment enters, create a 2/2 colorless Robot artifact creature token and attach this Equipment to it.", "Equipped creature gets +1/+2 and has flying.", "Equip {3}"], |d, t| {
+on(d, When::Enters, vec![], vec![token(t.grown("robot_2_2_artifact"), 1), Effect::AttachToCreated]);
+attached(d, false, 1, 2, Keywords::FLYING);
+equip(d, "{3}");
+}),
+"Sourbread Auntie" => s(&["When this creature enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens."], |d, t| {
+on(d, When::Enters, vec![], vec![Effect::MayBlightThen(2), token(t.grown("goblin_1_1_black_red"), 2)]);
+}),
         _ => None,
     }
 }
@@ -1023,4 +1034,7 @@ pub const W3_S14_SCRIPTED: &[&str] = &[
     "Fang, Fearless l'Cie",
     "Feldon's Cane",
     "Honored Knight-Captain",
+    "News Helicopter",
+    "Auxiliary Boosters",
+    "Sourbread Auntie",
 ];

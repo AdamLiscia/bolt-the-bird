@@ -201,73 +201,73 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_s8_card_is_supported() {
     // Parked, one line per card:
-    // Seven of Nine, Unassimilated: needs discard unless — "unless you control five or more differently named lands"; also base 7/9 for good
-    // Quark, Humble Proprietor: needs can't sacrifice — a static that stops you sacrificing Treasure tokens
-    // Sulu, Space Swashbuckler: needs condition — an Equipment or Spacecraft entered under your control this turn
-    // Romulan Bird-of-Prey: needs condition — hexproof and a trigger only while this isn't a creature
-    // Dominion Infiltration: needs token copies with changelings — X target creatures, hasty changeling copies exiled at the next end step
-    // Branching Timeline: needs differently named lands — reveal the top X, X the differently named lands you control (strange new worlds)
-    // Live Long and Prosper: needs double life — double your life total; no maximum hand size until your next turn
-    // U.S.S. Enterprise-D, Galaxy-Class: needs trigger — charge counters put on this for the first time each turn
-    // Brad Boimler, Eager Ensign: needs counters plus one — a one-turn "that many plus one" for every kind of counter
-    // Saavik, Stoic Student: needs count — creature types among your non-Borg creatures (federation)
-    // Dominion Saboteur: needs copy — enter as a nonlegendary copy with the copied permanent's counters
-    // Erica Ortegas, Plucky Pilot: needs delayed return — "if you do, return a land you control at the next end step"
-    // Sylvia Tilly, Joy of Discovery: needs combined cost — pay {1} and exile a graveyard card as one choice, then a reflexive counter
-    // The Doctor, EMH: needs counters on creatures with counters — a +1/+1 counter on each creature you control with any counter
-    // Pet Sehlat: needs attack restriction — "can't attack alone"
-    // Marooned: needs beam up — "can't be beamed up"
-    // First Contact: needs condition — this is the first spell you've cast this game
-    // Bloodline Recollector // Ancestral Craving: needs condition — three or more creatures died this turn
-    // Avatar of Burgeoning Echoes: needs counters per land — that many +1/+1 counters on a target creature
+    // Seven of Nine, Unassimilated: [needs:count] needs discard unless — "unless you control five or more differently named lands"; also base 7/9 for good
+    // Quark, Humble Proprietor: [needs:other] needs can't sacrifice — a static that stops you sacrificing Treasure tokens
+    // Sulu, Space Swashbuckler: [needs:branch] needs condition — an Equipment or Spacecraft entered under your control this turn
+    // Romulan Bird-of-Prey: [needs:other] needs condition — hexproof and a trigger only while this isn't a creature
+    // Dominion Infiltration: [needs:copy] needs token copies with changelings — X target creatures, hasty changeling copies exiled at the next end step
+    // Branching Timeline: [needs:count] needs differently named lands — reveal the top X, X the differently named lands you control (strange new worlds)
+    // Live Long and Prosper: [needs:other] needs double life — double your life total; no maximum hand size until your next turn
+    // U.S.S. Enterprise-D, Galaxy-Class: [needs:counters] needs trigger — charge counters put on this for the first time each turn
+    // Brad Boimler, Eager Ensign: [needs:counters] needs counters plus one — a one-turn "that many plus one" for every kind of counter
+    // Saavik, Stoic Student: [needs:count] needs count — creature types among your non-Borg creatures (federation)
+    // Dominion Saboteur: [needs:copy] needs copy — enter as a nonlegendary copy with the copied permanent's counters
+    // Erica Ortegas, Plucky Pilot: [needs:branch] needs delayed return — "if you do, return a land you control at the next end step"
+    // Sylvia Tilly, Joy of Discovery: [needs:choice] needs combined cost — pay {1} and exile a graveyard card as one choice, then a reflexive counter
+    // The Doctor, EMH: [needs:counters] needs counters on creatures with counters — a +1/+1 counter on each creature you control with any counter
+    // Pet Sehlat: [needs:other] needs attack restriction — "can't attack alone"
+    // Marooned: [needs:other] needs beam up — "can't be beamed up"
+    // First Contact: [needs:branch] needs condition — this is the first spell you've cast this game
+    // Bloodline Recollector // Ancestral Craving: [needs:branch] needs condition — three or more creatures died this turn
+    // Avatar of Burgeoning Echoes: [needs:counters] needs counters per land — that many +1/+1 counters on a target creature
     // Garruk, Veiled Butcher: [needs:branch][needs:count][needs:multiplayer] −2's Beast only if you sacrificed; −3's card for each opponent who didn't discard two nonland cards; PumpUntilYourNextTurn lasts two turns, too short with 3+ players (the Beast exists now)
-    // Repurposed Enforcer: needs empower X — empower Jace X, X the creatures you control
-    // Extrapolate the Impossible: needs outside the game — cards you own from outside the game
-    // Identity Echo: needs reveal until — a creature or planeswalker card onto the battlefield
-    // Break Under Pressure: needs target player sacrifices — greatest mana value creature or planeswalker, by a target opponent
-    // Flourishing Grapple: needs filter — a red or white creature or planeswalker
-    // Grim Repriser: needs condition — an opponent has been dealt noncombat damage this turn
-    // Eye of Jace: needs condition — threshold checked only as the trigger resolves, after its surveil
-    // Thalia, the Survivor: needs tax — only opponents' noncreature spells cost {1} more
-    // Danitha, Spear of Agony: needs trigger — you cast a spell that targets an opponent or their creature
-    // Marwyn, the Clearcutter: needs activation cost — sacrifice an artifact or land
-    // Fblthp, Knows the Way: needs domain power — power equal to your basic land types (also X basics with different names)
-    // Way of the Paradox: needs trigger — whenever you activate a loyalty ability
-    // Surgical Precision: needs filter — a creature with toughness 4 or greater
-    // Inside Information: needs cast for life — play the exiled cards, paying life equal to mana value
-    // An Unexpected Party // At the Door: needs adventure with X — the engine casts an Adventure half without an X
-    // Rhovanion Rampager: needs amass Army choice (engine picks first Army)
-    // The Misty Mountains Cold: needs sacrifice this, if you do — the Dragon only if the Saga was sacrificed
-    // Dwalin, Weaponmaster: needs hone counters — +1/+0 to the equipped creature for each
-    // Great Ugly-Looking Goblin // Clap! Snap!: needs amass Army choice (engine picks first Army)
-    // Misty Mountains Raider: needs amass Army choice (engine picks first Army)
-    // The Chief Warg: needs trigger-only condition — "whenever you attack while you control" isn't checked again on resolution
-    // Captain America, Super-Soldier: needs shield counters — enters with one, and hexproof while it has one
+    // Repurposed Enforcer: [needs:count] needs empower X — empower Jace X, X the creatures you control
+    // Extrapolate the Impossible: [needs:zone-cast] needs outside the game — cards you own from outside the game
+    // Identity Echo: [needs:other] needs reveal until — a creature or planeswalker card onto the battlefield
+    // Break Under Pressure: [needs:other] needs target player sacrifices — greatest mana value creature or planeswalker, by a target opponent
+    // Flourishing Grapple: [needs:other] needs filter — a red or white creature or planeswalker
+    // Grim Repriser: [needs:branch] needs condition — an opponent has been dealt noncombat damage this turn
+    // Eye of Jace: [needs:other] needs condition — threshold checked only as the trigger resolves, after its surveil
+    // Thalia, the Survivor: [needs:cost] needs tax — only opponents' noncreature spells cost {1} more
+    // Danitha, Spear of Agony: [needs:other] needs trigger — you cast a spell that targets an opponent or their creature
+    // Marwyn, the Clearcutter: [needs:cost] needs activation cost — sacrifice an artifact or land
+    // Fblthp, Knows the Way: [needs:count] needs domain power — power equal to your basic land types (also X basics with different names)
+    // Way of the Paradox: [needs:other] needs trigger — whenever you activate a loyalty ability
+    // Surgical Precision: [needs:other] needs filter — a creature with toughness 4 or greater
+    // Inside Information: [needs:cost] needs cast for life — play the exiled cards, paying life equal to mana value
+    // An Unexpected Party // At the Door: [needs:zone-cast] needs adventure with X — the engine casts an Adventure half without an X
+    // Rhovanion Rampager: [needs:choice] needs amass Army choice (engine picks first Army)
+    // The Misty Mountains Cold: [needs:branch] needs sacrifice this, if you do — the Dragon only if the Saga was sacrificed
+    // Dwalin, Weaponmaster: [needs:counters] needs hone counters — +1/+0 to the equipped creature for each
+    // Great Ugly-Looking Goblin // Clap! Snap!: [needs:choice] needs amass Army choice (engine picks first Army)
+    // Misty Mountains Raider: [needs:choice] needs amass Army choice (engine picks first Army)
+    // The Chief Warg: [needs:other] needs trigger-only condition — "whenever you attack while you control" isn't checked again on resolution
+    // Captain America, Super-Soldier: [needs:counters] needs shield counters — enters with one, and hexproof while it has one
     // Doctor Doom: [needs:other] indestructible as long as you control an artifact creature or a Plan, no such static condition (the Doombot token exists now)
-    // Iron Man Armor: needs animate self — a 0/0 Construct Hero with flying and +1/+1 for each artifact you control
-    // Loki, God of Mischief: needs trigger — a player or permanent becomes the target of an ability you control
-    // Elektra, Daughter of the Hand: needs sneak for creatures — entering tapped and attacking
-    // The Astonishing Ant-Man: needs activation cost — remove any number of +1/+1 counters
-    // Scientist Supreme of A.I.M.: needs filter — an ability from an artifact source
-    // Worlds Within Worlds: needs each player puts creatures — any number from hand, then the exiled cards to hands
-    // Gleaming Bastion: needs land condition — entered this turn or you control a basic land
-    // Mockingbird, Ace Agent: needs trigger — you cast a spell that targets a creature you control
-    // Attuma, Atlantean Warlord: needs trigger — Merfolk attack a player (once for each player, not planeswalkers)
-    // Rewrite History: needs trigger — one or more creatures you control become tapped
-    // Grim Reaper, Lethal Legionnaire: needs finality counter — on a creature returned attacking
-    // Whiplash, Vengeful Engineer: needs count — Equipment attached to the source
-    // Loki Laufeyson: needs power-up — an ability activated once, cheaper the turn it entered
-    // Hellcat, Undying Vigilante: needs return without abilities — returns with a counter, loses all abilities, gains haste
-    // She-Hulk, Jade Defender: needs power-up — an ability activated once, cheaper the turn it entered
-    // Spider-Man, To the Rescue: needs filter — a nonattacking creature
-    // Villainous Hideout: needs connive target — target Villain connives
-    // Aerial Doombot: needs power-up — an ability activated once, cheaper the turn it entered
-    // HULK SMASH!: needs teamwork — tapping creatures with total power 4 as a cost
-    // Vision of Love: needs choice — sacrifice an artifact or discard a card
-    // Powerful Broker: needs another counter of each kind — on a target permanent or player
-    // Test of Priorities: needs surveil order choice
-    // Rogue Artificial Intelligence: needs surveil order choice
-    // A.I.M. Synthoids: needs surveil order choice
+    // Iron Man Armor: [needs:count] needs animate self — a 0/0 Construct Hero with flying and +1/+1 for each artifact you control
+    // Loki, God of Mischief: [needs:other] needs trigger — a player or permanent becomes the target of an ability you control
+    // Elektra, Daughter of the Hand: [needs:cost] needs sneak for creatures — entering tapped and attacking
+    // The Astonishing Ant-Man: [needs:cost] needs activation cost — remove any number of +1/+1 counters
+    // Scientist Supreme of A.I.M.: [needs:other] needs filter — an ability from an artifact source
+    // Worlds Within Worlds: [needs:other] needs each player puts creatures — any number from hand, then the exiled cards to hands
+    // Gleaming Bastion: [needs:branch] needs land condition — entered this turn or you control a basic land
+    // Mockingbird, Ace Agent: [needs:other] needs trigger — you cast a spell that targets a creature you control
+    // Attuma, Atlantean Warlord: [needs:other] needs trigger — Merfolk attack a player (once for each player, not planeswalkers)
+    // Rewrite History: [needs:other] needs trigger — one or more creatures you control become tapped
+    // Grim Reaper, Lethal Legionnaire: [needs:counters] needs finality counter — on a creature returned attacking
+    // Whiplash, Vengeful Engineer: [needs:count] needs count — Equipment attached to the source
+    // Loki Laufeyson: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // Hellcat, Undying Vigilante: [needs:other] needs return without abilities — returns with a counter, loses all abilities, gains haste
+    // She-Hulk, Jade Defender: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // Spider-Man, To the Rescue: [needs:other] needs filter — a nonattacking creature
+    // Villainous Hideout: [needs:other] needs connive target — target Villain connives
+    // Aerial Doombot: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // HULK SMASH!: [needs:cost] needs teamwork — tapping creatures with total power 4 as a cost
+    // Vision of Love: [needs:choice] needs choice — sacrifice an artifact or discard a card
+    // Powerful Broker: [needs:counters] needs another counter of each kind — on a target permanent or player
+    // Test of Priorities: [needs:choice] needs surveil order choice
+    // Rogue Artificial Intelligence: [needs:choice] needs surveil order choice
+    // A.I.M. Synthoids: [needs:choice] needs surveil order choice
     for name in bolt_cards::scripts::W3_S8_SCRIPTED {
         supported(name);
     }
@@ -1056,4 +1056,19 @@ fn black_panther_ignores_token_heroes_and_opponents_heroes() {
         (0..2).all(|p| tokens(&g, p, "Soldier").is_empty()),
         "an opponent's Hero"
     );
+}
+
+/// "Target" twice without "another": one land creature may be both targets (CR 115.3).
+#[test]
+fn genesis_effect_takes_one_land_creature_for_both_targets() {
+    let mut g = game2();
+    let arbor = put(&mut g, 0, "Dryad Arbor");
+    let c = hand(&mut g, 0, "Genesis Effect");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(arbor)));
+    assert!(object_targets(&g).contains(&arbor), "offered for the land too");
+    act(&mut g, Action::Target(Target::Object(arbor)));
+    settle(&mut g);
+    assert_eq!(g.obj(arbor).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "New Planet").len(), 1);
 }

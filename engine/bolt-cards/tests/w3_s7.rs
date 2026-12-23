@@ -201,77 +201,76 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_s7_card_is_supported() {
     // Parked, one line per card:
-    // Scotty, Miracle Worker: needs beam me up — casting from the graveyard by returning a creature is new
-    // Q, Stacking the Deck: needs granted copy ability — an exiled card that gains "exile a card from your hand: copy this card"
-    // Starfleet Academy: needs mana per creature type — an amount equal to the creature types among non-Borg creatures you control
-    // Nyota Uhura, Communications: needs chosen number mana value — OpponentCastsChosenNumber also checks power and toughness
-    // The Wrath of Khan: needs delayed gain control — "at the beginning of the next combat this turn, gain control of that creature"
-    // Kira Nerys, Firebrand: needs enters attacking replacement — creatures you control enter tapped and attacking while you control an attacker
-    // Replicator: needs tapped token copy — a tapped token that's a copy of a target token you control
-    // Collective Drone: needs artifact creature count — power equal to the number of artifact creatures you control
-    // Organic Avulsion Unit: needs artifact creature grant — menace until end of turn to artifact creatures only (GrantYourArtifactsEot covers every artifact)
-    // Ravenous Cosmozoan: needs graveyard type reduction — {1} less for each noncreature, nonland card in your graveyard
-    // Support Mission: needs conditional counter amount — two +1/+1 counters instead of one at five quest counters
-    // Daniels, Temporal Agent: needs bottom from graveyard cost — "put this card from your graveyard on the bottom of your library" as a cost
-    // L'Rell, Fierce Visionary: needs sacrifice another artifact or creature — the cost can't leave out the source
-    // Combadge: needs copy this permanent spell — copying itself on cast, plus an attack trigger counting other Communicator-equipped creatures
-    // Automated Warfare System: needs sacrifice another artifact or creature — MaySacrificeArtifactOrCreature offers the source too
-    // Dahar Master: needs sacrifice another permanent — MaySacrificeNonland offers the source too
-    // Final Frontier: needs beam me up — casting from the graveyard by returning a creature is new
-    // Seasoned Cryomancer: needs reflexive discard count — "when you discard one or more nonland cards this way, tap up to that many target creatures"
+    // Scotty, Miracle Worker: [needs:cost] needs beam me up — casting from the graveyard by returning a creature is new
+    // Q, Stacking the Deck: [needs:copy] needs granted copy ability — an exiled card that gains "exile a card from your hand: copy this card"
+    // Starfleet Academy: [needs:cost] needs mana per creature type — an amount equal to the creature types among non-Borg creatures you control
+    // Nyota Uhura, Communications: [needs:count] needs chosen number mana value — OpponentCastsChosenNumber also checks power and toughness
+    // The Wrath of Khan: [needs:other] needs delayed gain control — "at the beginning of the next combat this turn, gain control of that creature"
+    // Kira Nerys, Firebrand: [needs:other] needs enters attacking replacement — creatures you control enter tapped and attacking while you control an attacker
+    // Replicator: [needs:copy] needs tapped token copy — a tapped token that's a copy of a target token you control
+    // Collective Drone: [needs:count] needs artifact creature count — power equal to the number of artifact creatures you control
+    // Organic Avulsion Unit: [needs:other] needs artifact creature grant — menace until end of turn to artifact creatures only (GrantYourArtifactsEot covers every artifact)
+    // Ravenous Cosmozoan: [needs:cost] needs graveyard type reduction — {1} less for each noncreature, nonland card in your graveyard
+    // Support Mission: [needs:counters] needs conditional counter amount — two +1/+1 counters instead of one at five quest counters
+    // Daniels, Temporal Agent: [needs:cost] needs bottom from graveyard cost — "put this card from your graveyard on the bottom of your library" as a cost
+    // Combadge: [needs:copy] needs copy this permanent spell — copying itself on cast, plus an attack trigger counting other Communicator-equipped creatures
+    // Automated Warfare System: [needs:choice] needs sacrifice another artifact or creature — MaySacrificeArtifactOrCreature offers the source too
+    // Dahar Master: [needs:choice] needs sacrifice another permanent — MaySacrificeNonland offers the source too
+    // Final Frontier: [needs:cost] needs beam me up — casting from the graveyard by returning a creature is new
+    // Seasoned Cryomancer: [needs:count] needs reflexive discard count — "when you discard one or more nonland cards this way, tap up to that many target creatures"
     // Aerid Konstrari: [needs:count] the {6} ability's +X/+0 until end of turn on itself, X the artifacts you control (the Heartwood token exists now)
-    // Chandra, Chill of Compliance: needs conditional surveil — "if you put a noncreature, nonland card into your graveyard this way, put it into your hand"
-    // Loyal Tutor: needs planeswalker search — no SearchFor for a planeswalker card
-    // Dark Matter Manipulator: needs graveyard count scale — +2/+0 for every seven cards in your graveyard
-    // Face Yourself: needs copy with granted ability — copies that sacrifice themselves if you don't control a planeswalker
-    // Puppet Crafting: needs animating Aura — "Enchant artifact or non-Aura enchantment" that makes the permanent a 5/5 Construct creature
-    // Solitary Cell: needs discard legendary cost — "Discard a legendary card" as a cost
-    // Liliana the Faultless: needs creature or planeswalker enters trigger — "another creature or planeswalker you control enters"
-    // Precise Redaction: needs two-color filter — "white or black spell"
-    // Violent Echoes: needs excess damage amount — empower Jace by the excess damage dealt
-    // Desperate Futurescribe: needs scried or surveilled this turn — a counter instead of +1/+1 if you've scried or surveilled
-    // Teyo, Lightshield Expert: needs loyalty counter on target — a loyalty counter on the target if it's a planeswalker
-    // Fblthp, Impossibly Lost: needs opponents dealt combat damage trigger — once per combat damage during your turn, then win with an empty library
-    // Yuriko, Hope from the Shadows: needs surveil order choice
-    // Tinybones, Pocket Nuisance: needs player discards trigger — "whenever a player discards one or more cards"
-    // Koth, the Geomancer: needs entering land subtype check — "if that land is a Mountain, add {R}" within one trigger
-    // Edgar, Moonlit Sovereign: needs cast no spell this turn condition — "if you didn't cast a spell this turn"
-    // Titanbones, Towering Heart: needs self discard trigger — "when you discard this card, you gain 3 life"
-    // Inspired Tethermage: needs loyalty counters trigger — "whenever you put one or more loyalty counters on a planeswalker"
-    // Gollum, Riddle Master: needs odd or even choice — the chosen quality of an opponent's spell's mana value
-    // Settle the Wreckage: needs exile target player's attackers — all attackers one player controls, who may fetch that many basics
-    // The Master of Lake-town: needs life loss mill trigger — "whenever a player loses life, that player mills that many cards"
-    // Last Light of Durin's Day: needs hand or library search — a Dragon card from hand and/or library onto the battlefield
-    // Eagle of the Great Shelf: needs pump per other creature — +1/+1 for each other creature you control
-    // Old Fat Spider Can't See Me: needs saga duration — hexproof and damage prevention for as long as the Saga remains
-    // Bolg of the North: needs excess damage amount — amass by the excess damage dealt to another target creature
-    // Key to the Side-Door: needs discard legendary cost — a legendary card with the same name as a legendary permanent you control
-    // Ori, Keeper of Songs: needs storied — an enduring story for the rest of the game
-    // Uneasy Partings: needs target attacking reduction — {1} less if it targets an attacking nontoken creature
-    // Stir Up Trouble: needs sacrifice or pay cost — "sacrifice an artifact or creature or pay {4}" (only creature-or-pay exists)
-    // Avengers Assemble!: needs attacked with subtype this turn — attacked with a Hero or a Hero entered this turn
-    // Black Widow, Super Spy: needs exile until nonland choice — a counter, or cast the exiled card this turn with mana of any type
-    // Thanos, the Mad Titan: needs power-up — once only, cheaper by its mana cost the turn it entered
-    // Leader, Super-Genius: needs connive replacement — draw a card first whenever your creature would connive
-    // Doom Reigns Supreme: needs free casts from an opponent's library — exile their top five, cast up to two of those spells free
-    // The Scarlet Witch: needs source power reduction — instants and sorceries with mana value 4 or greater cost X less, X her power
-    // Armor Wars: needs turn-long artifact reduction — chapter II, with a "may draw for each artifact" in chapter I
-    // The Ruinous Wrecking Crew: needs choose up to X modes — up to X of four modes as it enters
-    // Wolverine, Fierce Fighter: needs healing damage replacement — damage heals all other damage already dealt to him
-    // Gathering Place: needs conditional mana ability — {G} or {W} only if it entered this turn or you control a basic land
-    // Luke Cage, Power Man: needs attacks alone trigger — "whenever Luke Cage attacks alone"
-    // White Widow, Free Agent: needs artifact or enchantment card filter — "target artifact or enchantment card from your graveyard"
-    // Too Evil to Stay Dead: needs teamwork — tapping creatures with total power 4 or more as an optional cost
-    // Jessica Jones, Private Eye: needs stun counter cost — "Put a stun counter on Jessica Jones" as a cost
-    // Doc Samson, Super Psychiatrist: needs counters plus one of any kind — on every permanent you control, whatever the counter
-    // Rick Jones, Destined Sidekick: needs mill then pick filter — a Hero or enchantment card from among the milled cards
-    // Beast, Erudite Aerialist: needs counters put this turn condition — flying as long as you've put +1/+1 counters on him this turn
-    // Speedball, New Warrior: needs new targets for a spell — any player's spell that targets Speedball, all its targets re-chosen
-    // Viv Vision, Teen Synthezoid: needs power-up — once only, cheaper by its mana cost the turn it entered
-    // Hero in Training: needs another subtype check at resolution — "if you control another Hero" once the source may have left
-    // Cruel Alliance: needs teamwork — tapping creatures with total power 2 or more as an optional cost
-    // Pet Avengers: needs power-up — once only, cheaper by its mana cost the turn it entered
-    // Wakandan Royal Guard: needs another subtype check at resolution — two counters only if the target is another Hero (it can target itself)
+    // Chandra, Chill of Compliance: [needs:branch] needs conditional surveil — "if you put a noncreature, nonland card into your graveyard this way, put it into your hand"
+    // Loyal Tutor: [needs:other] needs planeswalker search — no SearchFor for a planeswalker card
+    // Dark Matter Manipulator: [needs:count] needs graveyard count scale — +2/+0 for every seven cards in your graveyard
+    // Face Yourself: [needs:copy] needs copy with granted ability — copies that sacrifice themselves if you don't control a planeswalker
+    // Puppet Crafting: [needs:other] needs animating Aura — "Enchant artifact or non-Aura enchantment" that makes the permanent a 5/5 Construct creature
+    // Solitary Cell: [needs:cost] needs discard legendary cost — "Discard a legendary card" as a cost
+    // Liliana the Faultless: [needs:other] needs creature or planeswalker enters trigger — "another creature or planeswalker you control enters"
+    // Precise Redaction: [needs:other] needs two-color filter — "white or black spell"
+    // Violent Echoes: [needs:count] needs excess damage amount — empower Jace by the excess damage dealt
+    // Desperate Futurescribe: [needs:branch] needs scried or surveilled this turn — a counter instead of +1/+1 if you've scried or surveilled
+    // Teyo, Lightshield Expert: [needs:counters] needs loyalty counter on target — a loyalty counter on the target if it's a planeswalker
+    // Fblthp, Impossibly Lost: [needs:other] needs opponents dealt combat damage trigger — once per combat damage during your turn, then win with an empty library
+    // Yuriko, Hope from the Shadows: [needs:choice] needs surveil order choice
+    // Tinybones, Pocket Nuisance: [needs:other] needs player discards trigger — "whenever a player discards one or more cards"
+    // Koth, the Geomancer: [needs:other] needs entering land subtype check — "if that land is a Mountain, add {R}" within one trigger
+    // Edgar, Moonlit Sovereign: [needs:branch] needs cast no spell this turn condition — "if you didn't cast a spell this turn"
+    // Titanbones, Towering Heart: [needs:other] needs self discard trigger — "when you discard this card, you gain 3 life"
+    // Inspired Tethermage: [needs:counters] needs loyalty counters trigger — "whenever you put one or more loyalty counters on a planeswalker"
+    // Gollum, Riddle Master: [needs:choice] needs odd or even choice — the chosen quality of an opponent's spell's mana value
+    // Settle the Wreckage: [needs:other] needs exile target player's attackers — all attackers one player controls, who may fetch that many basics
+    // The Master of Lake-town: [needs:other] needs life loss mill trigger — "whenever a player loses life, that player mills that many cards"
+    // Last Light of Durin's Day: [needs:choice] needs hand or library search — a Dragon card from hand and/or library onto the battlefield
+    // Eagle of the Great Shelf: [needs:count] needs pump per other creature — +1/+1 for each other creature you control
+    // Old Fat Spider Can't See Me: [needs:branch] needs saga duration — hexproof and damage prevention for as long as the Saga remains
+    // Bolg of the North: [needs:count] needs excess damage amount — amass by the excess damage dealt to another target creature
+    // Key to the Side-Door: [needs:cost] needs discard legendary cost — a legendary card with the same name as a legendary permanent you control
+    // Ori, Keeper of Songs: [needs:keyword-trigger] needs storied — an enduring story for the rest of the game
+    // Uneasy Partings: [needs:cost] needs target attacking reduction — {1} less if it targets an attacking nontoken creature
+    // Stir Up Trouble: [needs:cost] needs sacrifice or pay cost — "sacrifice an artifact or creature or pay {4}" (only creature-or-pay exists)
+    // Avengers Assemble!: [needs:other] needs attacked with subtype this turn — attacked with a Hero or a Hero entered this turn
+    // Black Widow, Super Spy: [needs:zone-cast] needs exile until nonland choice — a counter, or cast the exiled card this turn with mana of any type
+    // Thanos, the Mad Titan: [needs:cost] needs power-up — once only, cheaper by its mana cost the turn it entered
+    // Leader, Super-Genius: [needs:other] needs connive replacement — draw a card first whenever your creature would connive
+    // Doom Reigns Supreme: [needs:zone-cast] needs free casts from an opponent's library — exile their top five, cast up to two of those spells free
+    // The Scarlet Witch: [needs:cost] needs source power reduction — instants and sorceries with mana value 4 or greater cost X less, X her power
+    // Armor Wars: [needs:cost] needs turn-long artifact reduction — chapter II, with a "may draw for each artifact" in chapter I
+    // The Ruinous Wrecking Crew: [needs:choice] needs choose up to X modes — up to X of four modes as it enters
+    // Wolverine, Fierce Fighter: [needs:other] needs healing damage replacement — damage heals all other damage already dealt to him
+    // Gathering Place: [needs:cost] needs conditional mana ability — {G} or {W} only if it entered this turn or you control a basic land
+    // Luke Cage, Power Man: [needs:keyword-trigger] needs attacks alone trigger — "whenever Luke Cage attacks alone"
+    // White Widow, Free Agent: [needs:other] needs artifact or enchantment card filter — "target artifact or enchantment card from your graveyard"
+    // Too Evil to Stay Dead: [needs:cost] needs teamwork — tapping creatures with total power 4 or more as an optional cost
+    // Jessica Jones, Private Eye: [needs:cost] needs stun counter cost — "Put a stun counter on Jessica Jones" as a cost
+    // Doc Samson, Super Psychiatrist: [needs:choice] needs counters plus one of any kind — on every permanent you control, whatever the counter
+    // Rick Jones, Destined Sidekick: [needs:other] needs mill then pick filter — a Hero or enchantment card from among the milled cards
+    // Beast, Erudite Aerialist: [needs:counters] needs counters put this turn condition — flying as long as you've put +1/+1 counters on him this turn
+    // Speedball, New Warrior: [needs:other] needs new targets for a spell — any player's spell that targets Speedball, all its targets re-chosen
+    // Viv Vision, Teen Synthezoid: [needs:cost] needs power-up — once only, cheaper by its mana cost the turn it entered
+    // Hero in Training: [needs:branch] needs another subtype check at resolution — "if you control another Hero" once the source may have left
+    // Cruel Alliance: [needs:cost] needs teamwork — tapping creatures with total power 2 or more as an optional cost
+    // Pet Avengers: [needs:cost] needs power-up — once only, cheaper by its mana cost the turn it entered
+    // Wakandan Royal Guard: [needs:branch] needs another subtype check at resolution — two counters only if the target is another Hero (it can target itself)
     for name in bolt_cards::scripts::W3_S7_SCRIPTED {
         supported(name);
     }
@@ -955,4 +954,46 @@ fn super_speed_gives_haste_and_first_strike_this_turn() {
     assert!(g.keywords(b).has(Keywords::HASTE) && g.keywords(b).has(Keywords::FIRST_STRIKE));
     advance(&mut g, |g| g.active == 1 && g.step == Step::Main1);
     assert!(g.keywords(b).has(Keywords::HASTE) && !g.keywords(b).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn lrell_makes_a_klingon_each_combat_and_sacrifices_another_to_surveil() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "L'Rell, Fierce Visionary");
+    let victims = |g: &Game| -> Vec<ObjId> {
+        g.legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateWith(x, 0, v) if x == c => Some(v),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(victims(&g).is_empty(), "never herself");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let stone = put(&mut g, 0, "Mind Stone");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let v = victims(&g);
+    assert!(v.contains(&bears) && v.contains(&stone) && v.len() == 2, "{v:?}");
+    assert!(!v.contains(&theirs));
+    let top = library_top(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::ActivateWith(c, 0, stone));
+    assert_eq!(g.obj(stone).zone, Zone::Graveyard, "paid as a cost");
+    let mut asked = false;
+    run(&mut g, |g| {
+        asked |= matches!(g.decision, Some(Decision::Surveil { ref cards }) if cards == &[top]);
+        first(g)
+    });
+    assert!(asked, "surveil 1");
+    // Her combat trigger, on your turn only; the token goes at the end step.
+    assert!(tokens(&g, 0, "Klingon Warrior").is_empty());
+    advance(&mut g, |g| g.step == Step::Main2);
+    let k = tokens(&g, 0, "Klingon Warrior");
+    assert_eq!(k.len(), 1);
+    assert_eq!((g.power(k[0]), g.toughness(k[0])), (2, 1));
+    assert!(g.keywords(k[0]).has(Keywords::HASTE));
+    advance(&mut g, |g| g.active == 1);
+    assert!(tokens(&g, 0, "Klingon Warrior").is_empty(), "sacrificed");
+    advance(&mut g, |g| g.active == 1 && g.step == Step::Main2);
+    assert!(tokens(&g, 0, "Klingon Warrior").is_empty() && tokens(&g, 1, "Klingon Warrior").is_empty());
 }
