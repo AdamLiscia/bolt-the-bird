@@ -4510,6 +4510,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_zonecast2::script(name))
+        .or_else(|| w4_c_permit::script(name))
         .or_else(|| w4_c_p910::script(name))
 }
 
@@ -4980,6 +4981,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_zonecast2;
 pub use w4_c_zonecast2::W4_C_ZONECAST2_SCRIPTED;
+mod w4_c_permit;
+pub use w4_c_permit::W4_C_PERMIT_SCRIPTED;
 mod w4_c_p910;
 pub use w4_c_p910::W4_C_P910_SCRIPTED;
 
@@ -8874,6 +8877,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_zonecast2", W4_C_ZONECAST2_SCRIPTED),
+            ("w4_c_permit", W4_C_PERMIT_SCRIPTED),
             ("w4_c_p910", W4_C_P910_SCRIPTED),
         ]
     }

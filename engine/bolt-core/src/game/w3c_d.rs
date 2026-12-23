@@ -112,6 +112,8 @@ pub enum W3cDSpells {
     NotOwned,
     /// Spells cast from a graveyard or from exile (Doc Aurlock).
     FromGraveyardOrExile,
+    /// Spells you cast from your graveyard (lane permit; Emet-Selch).
+    FromYourGraveyard,
     /// Spells cast from anywhere other than your hand.
     NotFromHand,
     /// Spells that target the permanent the change comes from (Elderwood Scion).
@@ -619,6 +621,9 @@ impl Game {
             W3cDSpells::FromGraveyardOrExile => {
                 matches!(o.zone, Zone::Graveyard | Zone::Exile)
                     || (o.zone == Zone::Stack && (o.graveyard_origin || o.from_exile))
+            }
+            W3cDSpells::FromYourGraveyard => {
+                o.owner == p && (o.zone == Zone::Graveyard || (o.zone == Zone::Stack && o.graveyard_origin))
             }
             W3cDSpells::NotFromHand => !(o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand)),
             W3cDSpells::TargetsSource => {

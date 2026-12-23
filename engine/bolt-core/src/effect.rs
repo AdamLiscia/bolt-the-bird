@@ -4194,6 +4194,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane zonecast2's effects (the next spell, more ways to cast): game/w4c_zonecast2.rs.
     LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
+    /// Push 4 core lane permit's effects (game/w4c_permit.rs).
+    LaneW4cPermit(crate::game::w4c_permit::W4cPermitEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6653,6 +6655,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane permit: "Whenever you cast your first instant or sorcery spell each turn": the
+    /// spell in `extra`, its mana value as the amount and its card types as `x` (game/w4c_permit.rs).
+    W4cPermitFirstInstantOrSorcery,
     /// Cards push 4, core lane p910's trigger events: game/w4c_p910.rs.
     W4cP910(W4cP910When),
 }
@@ -9889,6 +9894,8 @@ pub enum W4cP910When {
     ThisBecomesCrewed,
     /// "Whenever one or more opponents each lose exactly 1 life", in one event.
     OpponentsLoseExactlyOneLife,
+    /// "Whenever one or more opponents lose life", once for one event (lane permit; Emet-Selch).
+    OpponentsLoseLife,
     /// "Whenever an opponent casts their first noncreature spell each turn", about them, with its mana
     /// value as the amount.
     OpponentCastsFirstNoncreature,

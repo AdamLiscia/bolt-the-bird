@@ -265,6 +265,10 @@ enum Kind {
     CopyOrDraw(Box<StackItem>),
     /// Any number, with total mana value up to this.
     TotalMv(u32),
+    /// Lane permit: a commander in the command zone.
+    Commander,
+    /// Lane permit: what else happens if no spell was cast (`Game::w4permit_not_cast`).
+    IfNotCast(Box<StackItem>),
 }
 
 /// A choice being made (`LpPbWhy::W4cZonecast2`).
@@ -960,6 +964,24 @@ impl Game {
         self.free_casts_one = one;
     }
 
+    /// Lane permit (game/w4c_permit.rs): `p` may cast one of these cards free as the ability resolves;
+    /// `command`: from the command zone; `if_not`: the ability, if it does something when they don't.
+    pub(super) fn w4permit_open(
+        &mut self,
+        p: PlayerId,
+        cards: Vec<ObjId>,
+        command: bool,
+        if_not: Option<StackItem>,
+    ) {
+        self.w4zc2.on = true;
+        let kind = match if_not {
+            Some(item) => Kind::IfNotCast(Box::new(item)),
+            None if command => Kind::Commander,
+            None => Kind::Plain,
+        };
+        self.w4zc2_open(p, cards, true, kind);
+    }
+
     /// Zones the open window also takes cards from: the top of a library, for one of the lane's ways
     /// or Djinn of Wishes; graveyards, for The Ur-Sphinx.
     pub(super) fn w4zc2_window_zone(&self, z: Zone) -> bool {
@@ -969,6 +991,7 @@ impl Game {
         match self.w4zc2.open.as_ref().map(|w| &w.kind) {
             Some(Kind::PlayOrExile) => z == Zone::Library,
             Some(Kind::OnePerPlayer(_)) => z == Zone::Graveyard,
+            Some(Kind::Commander) => z == Zone::Command,
             Some(_) => false,
             None => z == Zone::Library && self.w4zc2_library_window(),
         }
@@ -1018,6 +1041,7 @@ impl Game {
                     w.cast.iter().map(|&x| mv(x)).sum::<u32>() + mv(c) <= *most
                 }
                 Kind::Plain | Kind::PlayOrExile | Kind::CopyOrDraw(_) => true,
+                Kind::Commander | Kind::IfNotCast(_) => true,
             }
         });
     }
@@ -1056,6 +1080,8 @@ impl Game {
         };
         match w.kind {
             Kind::Plain | Kind::Energy | Kind::OnePerPlayer(_) | Kind::TotalMv(_) => false,
+            Kind::Commander => false,
+            Kind::IfNotCast(item) => w.cast.is_empty() && self.w4permit_not_cast(*item),
             Kind::PlayOrExile => {
                 for (c, zcc) in w.cards {
                     if self.obj(c).zone == Zone::Library && self.obj(c).zcc == zcc {

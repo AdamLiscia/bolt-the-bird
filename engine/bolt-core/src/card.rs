@@ -2034,6 +2034,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core lane zonecast2's pieces, read in game/w4c_zonecast2.rs.
     pub w4c_zonecast2: crate::game::w4c_zonecast2::W4cZonecast2Ext,
+    /// Push 4 core lane permit's pieces, read in game/w4c_permit.rs.
+    pub w4c_permit: crate::game::w4c_permit::W4cPermitExt,
     /// Cards push 4, core lane p910, read in game/w4c_p910.rs. Kept here, not in `CardDef` itself,
     /// because bolt-cards builds that struct field by field.
     pub w4c_p910: W4cP910Ext,

@@ -186,6 +186,18 @@ impl Game {
     /// more, it triggers, once, for the one who lost exactly 1.
     pub(super) fn w4cp910_life_event(&mut self) {
         let lost = std::mem::take(&mut self.w4cp910.life_lost);
+        if self.w4permit.on && !lost.is_empty() {
+            for q in self.seats() {
+                if !lost.iter().any(|e| e.0 != q) {
+                    continue;
+                }
+                for (x, n, w, _) in self.w4cp910_watchers(q) {
+                    if w == W4cP910When::OpponentsLoseLife {
+                        self.w4cp910_push(q, x, n, About::default()); // lane permit (Emet-Selch)
+                    }
+                }
+            }
+        }
         if lost.iter().any(|e| e.1 == 1) {
             for q in self.seats() {
                 // "one or more opponents each lose exactly 1 life"

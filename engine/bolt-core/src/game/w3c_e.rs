@@ -38,6 +38,8 @@ pub enum W3cEUntil {
     YourNextEndStep,
     /// "For as long as it remains exiled".
     WhileExiled,
+    /// "Until you exile another card with [the source]" (lane permit, game/w4c_permit.rs).
+    AnotherExiled,
 }
 
 /// What casting a card with a permission costs. A land is played either way.
@@ -196,6 +198,8 @@ pub enum W3cEWhile {
     YouControlColor([bool; 5]),
     /// Lane zonecast2's (game/w4c_zonecast2.rs).
     W4zc2(W4zc2While),
+    /// Push 4 core, lane permit (game/w4c_permit.rs).
+    W4cPermit(super::w4c_permit::W4cPermitWhile),
 }
 
 /// A way to cast (or play) cards from a graveyard or from exile.
@@ -238,6 +242,8 @@ pub struct W3cEWay {
     pub any_color: bool,
     /// Sacrifice a land in addition to its other costs (lane zonecast2).
     pub sacrifice_land: bool,
+    /// The cards discarded are land cards: retrace (CR 702.81; lane permit).
+    pub discard_land: bool,
 }
 
 impl W3cEWay {
@@ -292,6 +298,7 @@ impl W3cEWay {
         free: false,
         any_color: false,
         sacrifice_land: false,
+        discard_land: false,
     };
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
@@ -862,6 +869,7 @@ impl Game {
                     W3cEUntil::EndOfTurn => true,
                     W3cEUntil::YourNextTurn => e.player == active && turn > e.turn,
                     W3cEUntil::YourNextEndStep | W3cEUntil::WhileExiled => false,
+                    W3cEUntil::AnotherExiled => false, // ended in game/w4c_permit.rs
                 }
         });
         self.w3ce.grants.clear();
@@ -994,6 +1002,7 @@ impl Game {
                     (0..5).any(|k| colors[k] && own[k])
                 }),
                 W3cEWhile::W4zc2(k) => self.w4zc2_while(k, r.src.map(|e| e.0)), // game/w4c_zonecast2.rs
+                W3cEWhile::W4cPermit(k) => self.w4permit_while(k, p),           // game/w4c_permit.rs
             }
     }
 
@@ -1020,6 +1029,7 @@ impl Game {
                     && (!r.way.life_for_mana
                         || self.players[p].life >= r.way.life + d.cost.mana_value() as i32)
                     && (!r.way.sacrifice_land || !self.w4zc2_lands(p).is_empty())
+                    && (!r.way.discard_land || self.w4permit_lands(p, None) >= r.way.discard as usize)
             })
             .collect()
     }
@@ -1142,6 +1152,11 @@ impl Game {
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
             Action::CastX(_, 1..) if way.free => false, // lane zonecast2
+            Action::CastWith(_, x)
+                if way.discard_land && self.w4permit_lands(p, Some(x)) < way.discard as usize =>
+            {
+                false // the last land card can't pay for both (game/w4c_permit.rs)
+            }
             Action::CastX(c, x) if way.from == W3cEFrom::W4zc2(W4zc2From::QuestGraveyard) => {
                 self.w4zc2_quest_x(p, c, x) // Arcade Gannon (game/w4c_zonecast2.rs)
             }
@@ -1225,6 +1240,7 @@ impl Game {
             return (self.w4zc2_lands(u.player), 1); // game/w4c_zonecast2.rs
         }
         let hand = self.players[u.player].hand.iter().copied();
+        let hand = hand.filter(|&c| !u.from.way.discard_land || self.def_of(c).types.land);
         (hand.filter(|c| !u.discard.contains(c)).collect(), need)
     }
 
@@ -2333,6 +2349,14 @@ impl Game {
     ) {
         self.w3ce.on = true;
         self.w3ce_offer_one(p, source, cards, rest);
+    }
+
+    /// `p` may no longer play the card because of "until you exile another card with [the source]"
+    /// (lane permit).
+    pub(super) fn w3ce_another_exiled(&mut self, p: PlayerId, card: ObjId, zcc: u32) {
+        self.w3ce_end_perms(|_, e| {
+            (e.card, e.zcc, e.player) == (card, zcc, p) && e.play.until == W3cEUntil::AnotherExiled
+        });
     }
 
     /// These players, as lane E's effects find them.

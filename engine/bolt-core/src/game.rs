@@ -167,6 +167,8 @@ pub mod gr_pc11;
 pub mod gr_pd12;
 // Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
 pub mod w4c_zonecast2;
+// Push 4 core, lane permit: permissions to cast and play, on top of lanes E and zonecast2.
+pub mod w4c_permit;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -2698,6 +2700,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
+    /// Core push 4, lane permit (game/w4c_permit.rs).
+    W4cPermit(w4c_permit::W4cPermitWhy),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3667,6 +3671,8 @@ pub struct Game {
     pub w4bugs: w4c_bugs::W4BugsState,
     /// Push 4 core, lane zonecast2: game/w4c_zonecast2.rs. Untouched in games without its cards.
     pub w4zc2: w4c_zonecast2::W4cZonecast2State,
+    /// Push 4 core, lane permit: game/w4c_permit.rs. Untouched in games without its cards.
+    pub w4permit: w4c_permit::W4cPermitState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4184,6 +4190,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
+            w4permit: w4c_permit::W4cPermitState::default(),
         }
     }
 
@@ -4392,6 +4399,7 @@ impl Game {
         self.w4ca_note(def); // game/w4c_actcost.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w4zc2_note_def(def); // game/w4c_zonecast2.rs
+        self.w4permit_note_def(def); // game/w4c_permit.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
     }
@@ -8182,6 +8190,9 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4permit.on {
+            self.w4permit_sacrificed(id, p); // Evendo Brushrazer (game/w4c_permit.rs)
+        }
         if self.has_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
@@ -12039,6 +12050,8 @@ impl Game {
                             && (d.types.artifact || !d.colors.iter().any(|&k| k)))
                         || (s.zones.top_spells_flash_or_flying
                             && (d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
+                        // Elsha of the Infinite (game/w4c_permit.rs)
+                        || (s.mana_ext.w4c_permit.top_noncreature_flash && !d.types.creature)
                 }
             })
         });
@@ -12137,6 +12150,7 @@ impl Game {
                     .any(|x| self.def_of(x).mana_ext.colorless_spells_flash && !self.lost_abilities(x));
             let normal_timing = sorcery_timing
                 || flash_all
+                || (self.w4permit.on && self.w4permit_top_flash(p, c)) // Elsha (game/w4c_permit.rs)
                 || colorless_flash
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
@@ -12322,6 +12336,9 @@ impl Game {
         if !cant_cast {
             self.lppa_kess_actions(p, sorcery_timing, &mut v); // game/lp_pa.rs
             self.lppa_rivaz_actions(p, sorcery_timing, &mut v); // Rivaz of the Claw (game/lp_pa.rs)
+        }
+        if self.w4permit.on && !cant_cast {
+            self.w4permit_adventures(p, sorcery_timing, &mut v); // Hildibrand (game/w4c_permit.rs)
         }
         // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
         if !cant_cast {
@@ -20997,6 +21014,10 @@ impl Game {
         if self.w4zc2.on {
             let types = self.w3ck_cast_types(card, cast_mode);
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
+        }
+        if self.w4permit.on {
+            let types = self.w3ck_cast_types(card, cast_mode);
+            self.w4permit_spell_cast(p, card, types, spell_mv); // game/w4c_permit.rs
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
@@ -35916,6 +35937,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
+            Effect::LaneW4cPermit(e) => self.w4permit_effect(item, legal, e), // game/w4c_permit.rs
             Effect::LaneW4cP910(e) => self.w4cp910_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -41633,6 +41655,9 @@ impl Game {
         self.combat_damage_by_prevented.clear();
         if self.w3ce.on {
             self.w3ce_cleanup(); // game/w3c_e.rs
+        }
+        if self.w4permit.on {
+            self.w4permit_cleanup(); // game/w4c_permit.rs
         }
         for o in &mut self.objects {
             o.flashback_eot = false;
