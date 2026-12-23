@@ -270,7 +270,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | singles | df4e7052 | not compiled; reviewed, no faults |
 | singles2 | 8f969d0b | not compiled |
 | types2 | 164e1384 | HOLD: review faults are being fixed |
-| gypick | 785ad3a9 | HOLD: review faults are being fixed |
+| gypick | 466f54af | not compiled |
 | gyback | 01b73bfc | not compiled |
 | table | 640d6f95 | not compiled |
 | toplib | cb89a692 | not compiled; contains looks2 ca91c716 |
