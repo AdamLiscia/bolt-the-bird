@@ -690,7 +690,11 @@ fn an_aura_exiled_until_something_leaves_comes_back_attached() {
                     let murder = hand(&mut g, 0, "Murder");
                     plan.targets = vec![theirs];
                     cast(&mut g, murder, &plan);
+                    assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "{name}");
                 }
+                // The third spell: a four-mana one and Murder can have tapped all five Plains.
+                put(&mut g, 0, "Plains");
+                put(&mut g, 0, "Plains");
                 let disenchant = hand(&mut g, 0, "Disenchant");
                 act(&mut g, Action::Cast(disenchant));
                 act(&mut g, Action::Target(obj(light)));
