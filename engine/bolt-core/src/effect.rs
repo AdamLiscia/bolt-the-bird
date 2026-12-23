@@ -313,6 +313,8 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core lane cond: the card has a cycling ability (Spellpyre Phoenix). In `Game::slot_ok`.
+    pub w4c_cond_cycling: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -498,6 +500,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_cond_cycling: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
@@ -4182,6 +4185,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core lane cond's effects: game/w4c_cond.rs.
+    LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4967,6 +4972,9 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Push 4 core lane cond: creatures you control with this subtype, the source too if it has it
+    /// ("Rogues you control": Soaring Thought-Thief).
+    W4cCondYourSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -5151,6 +5159,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5562,6 +5572,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6628,6 +6640,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core lane cond: "At the beginning of each end step", while this card is in a graveyard
+    /// (Spellpyre Phoenix).
+    W4cCondEndStepFromGraveyard,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9095,6 +9110,8 @@ pub enum W3cBCond {
     /// The controller's graveyard has at least `n` cards with subtype `sub` ("three or more Lesson
     /// cards in your graveyard").
     GraveyardSubtypeAtLeast { sub: &'static str, n: u8 },
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static crate::game::w4c_cond::W4cCond),
 }
 
 /// Who answers a [`W3cBEffect::May`] or does a [`W3cBEffect::Must`].

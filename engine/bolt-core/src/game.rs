@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
+// Push 4 core, lane cond: conditions usable everywhere (game/w4c_cond.rs).
+pub mod w4c_cond;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core lane cond's state: game/w4c_cond.rs.
+    pub w4ccond: w4c_cond::W4cCondState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4152,6 +4156,7 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4ccond: w4c_cond::W4cCondState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -4350,6 +4355,7 @@ impl Game {
     /// means no object has that card's abilities. Gates are never cleared.
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
+        self.w4c_cond_note_def(def); // game/w4c_cond.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
@@ -5426,6 +5432,9 @@ impl Game {
                             Scope::CreaturesOfChosenColor => {
                                 creature && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
                             }
+                            Scope::W4cCondYourSubtype(sub) => {
+                                mine && creature && self.has_base_subtype(id, sub)
+                            }
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.w3ck_lord_subtype(id, sub)
                             }
@@ -5512,6 +5521,7 @@ impl Game {
                             Some(StaticCondition::Threshold) => {
                                 self.players[so.controller].graveyard.len() >= 7
                             }
+                            Some(StaticCondition::W4cCond(c)) => self.w4c_cond_holds(c, so.controller, src),
                             Some(StaticCondition::Untapped) => !so.tapped,
                             Some(StaticCondition::CountersAtLeast(n)) => so.counters >= n,
                             Some(StaticCondition::LifeAtLeast(n)) => self.players[so.controller].life >= n,
@@ -8783,6 +8793,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w4ccond.on && from == Zone::Battlefield {
+            self.w4c_cond_leaving(id); // last-known information (game/w4c_cond.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -11572,6 +11585,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.w4c_cond_cycling && !self.w4c_cond_has_cycling(x) {
+            return false; // Spellpyre Phoenix (game/w4c_cond.rs)
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
@@ -16735,6 +16751,9 @@ impl Game {
                 self.w3ce_cycling(id); // Abandoned Sarcophagus (game/w3c_e.rs)
             }
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
+            if self.w4ccond.on {
+                self.w4c_cond_discarded_itself(p, id, &a); // cards cycled (game/w4c_cond.rs)
+            }
             let before = self.triggered.len();
             self.fire_source(id, When::YouCycleThis);
             if x > 0 {
@@ -24528,6 +24547,13 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w4c_cond_decide(p, &d, a) {
+            // Push 4 core lane cond (game/w4c_cond.rs).
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {
@@ -35650,6 +35676,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cCond(e) => self.w4c_cond_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -39508,6 +39535,7 @@ impl Game {
     fn condition_holds(&self, ability: &Ability, controller: PlayerId, source: ObjId) -> bool {
         match &ability.condition {
             None => true,
+            Some(Condition::W4cCond(c)) => self.w4c_cond_holds(c, controller, source), // game/w4c_cond.rs
             Some(Condition::CompletedDungeon) => self.completed_a_dungeon(controller),
             Some(Condition::HaveInitiative) => self.initiative.is_some_and(|(q, _)| q == controller),
             Some(Condition::Attacked) => self.attacked_this_turn[controller],
@@ -41128,6 +41156,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
+                }
+                if self.w4ccond.on {
+                    self.w4c_cond_end_step(); // Spellpyre Phoenix (game/w4c_cond.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
