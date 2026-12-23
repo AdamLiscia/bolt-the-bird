@@ -208,8 +208,9 @@ impl Game {
                 let owner = o.owner;
                 self.move_to_under(src, owner);
                 if self.obj(src).zone == Zone::Battlefield {
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 4);
                     let o = self.obj_mut(src);
-                    o.kind_counters = 4; // charge counters
+                    o.kind_counters = n; // charge counters
                                          // Kept as the override too, so it's remembered as a Spirit when it leaves.
                     o.subtype_override = Some("Spirit");
                     let zcc = o.zcc;

@@ -784,7 +784,8 @@ impl Game {
         let g = self.defs[printed].gr_pc;
         let zcc = self.obj(card).zcc;
         if g.copy_vanishing > 0 && self.def_of(card).vanishing == 0 {
-            self.obj_mut(card).kind_counters += g.copy_vanishing as i32;
+            let n = self.w4c_doublers_effect_puts(self.obj(card).controller, card, g.copy_vanishing as i32);
+            self.obj_mut(card).kind_counters += n;
             self.grpc.vanishing.push((card, zcc));
         }
         if g.copy_as_vehicle_crew > 0 {

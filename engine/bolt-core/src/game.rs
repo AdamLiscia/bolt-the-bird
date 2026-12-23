@@ -10036,7 +10036,7 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
+                let x = self.w4c_doublers_effect_puts(self.obj(id).controller, id, x);
                 self.obj_mut(id).kind_counters += x;
             }
             // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
@@ -10046,7 +10046,7 @@ impl Game {
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x);
+                let x = self.w4c_doublers_effect_puts(self.obj(id).controller, id, x);
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
             }

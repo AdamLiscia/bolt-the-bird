@@ -275,7 +275,7 @@ impl Game {
     /// resolving spell cast from its owner's hand.
     pub(super) fn lpr_enters_with_kind_counter_if_cast_from_hand(&mut self, id: ObjId, from: Zone) {
         if from == Zone::Stack && self.obj(id).from_hand {
-            let n = self.vorinclex_scale(self.obj(id).controller, 1); // lane T: Vorinclex
+            let n = self.w4c_doublers_effect_puts(self.obj(id).controller, id, 1);
             self.obj_mut(id).kind_counters += n;
             self.counters_placed(self.obj(id).controller, n);
         }
