@@ -320,6 +320,8 @@ pub enum W3cACount {
     DamageDealtThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
+    /// The number of cards with a cycling ability in your graveyard (lane cycle, game/w4c_cycle.rs).
+    W4cCycleInYourGraveyard,
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -944,6 +946,7 @@ impl Game {
                 .map(|q| self.t8.rad[q].0)
                 .sum(),
             W3cACount::OpponentCount => self.opponents(at.you).count() as i32,
+            W3cACount::W4cCycleInYourGraveyard => self.w4c_cycle_in_graveyard(at.you),
             W3cACount::OpponentsControlling(what) => self
                 .opponents(at.you)
                 .filter(|&q| self.permanents(q).any(|x| self.w3ca_is(x, &what, at)))

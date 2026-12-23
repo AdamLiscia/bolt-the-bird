@@ -727,7 +727,10 @@ impl Game {
             W3cECards::HistoricPermanent => {
                 t.is_permanent() && (t.artifact || t.legendary || self.has_subtype(c, "Saga"))
             }
-            W3cECards::Cycling => d.activated.iter().any(|a| a.from_hand_discard),
+            W3cECards::Cycling => d
+                .activated
+                .iter()
+                .any(|a| super::w3c_d::W3cDAbilityCost::is_cycling(d, a)),
             W3cECards::CreatureNotFromBattlefieldThisTurn => {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }

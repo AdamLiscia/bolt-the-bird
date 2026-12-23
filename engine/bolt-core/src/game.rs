@@ -193,6 +193,8 @@ pub mod w4c_p1;
 pub mod w4c_atktrig;
 // Push 4 core, lane p2b: triggers of other lanes that lane p2 gives (game/w4c_p2b.rs).
 pub mod w4c_p2b;
+// Push 4 core, lane cycle: cycling triggers (game/w4c_cycle.rs).
+pub mod w4c_cycle;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3646,6 +3648,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane cycle's state (game/w4c_cycle.rs).
+    pub w4c_cycle: w4c_cycle::W4cCycleState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4175,6 +4179,7 @@ impl Game {
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
+            w4c_cycle: w4c_cycle::W4cCycleState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
@@ -4392,6 +4397,7 @@ impl Game {
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cat_note_def(def); // game/w4c_atktrig.rs
         self.w4cp2b_note_def(def); // game/w4c_p2b.rs
+        self.w4c_cycle_note_def(def); // game/w4c_cycle.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -16824,6 +16830,9 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X
                 }
+            }
+            if self.w4c_cycle.on {
+                self.w4c_cycle_discarded(p, id, &a); // game/w4c_cycle.rs
             }
         }
         if a.plot && self.obj(id).zone == Zone::Hand {
@@ -35760,6 +35769,7 @@ impl Game {
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
+            Effect::LaneW4cCycle(e) => self.w4c_cycle_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

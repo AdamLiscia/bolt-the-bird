@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane atktrig's effects (game/w4c_atktrig.rs).
     LaneW4cAtktrig(W4cAtktrigEffect),
+    /// Push 4 core, lane cycle's effects (game/w4c_cycle.rs).
+    LaneW4cCycle(crate::game::w4c_cycle::W4cCycleEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6653,6 +6655,8 @@ pub enum When {
     LaneW4cP1(crate::game::w4c_p1::W4cP1When),
     /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
     W4cAtktrig(W4cAtktrigWhen),
+    /// Push 4 core, lane cycle: a player cycles a card (game/w4c_cycle.rs).
+    W4cCycle(crate::game::w4c_cycle::W4cCycleWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
