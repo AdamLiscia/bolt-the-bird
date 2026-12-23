@@ -27,6 +27,10 @@ use super::*;
 #[path = "w4c_restrict2.rs"]
 pub mod w4c_restrict2;
 use w4c_restrict2::W4cRestrict2Effect;
+// Lane fight2: more again.
+#[path = "w4c_fight2.rs"]
+pub mod w4c_fight2;
+use w4c_fight2::W4cFight2Effect;
 
 /// Creatures (or other objects) a rule is about: whose, and which of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +210,8 @@ pub enum W4cRestrictRule {
     CantBlockThese(W4cRestrictWho, W4cRestrictWho),
     /// "Can't attack its owner": planeswalkers its owner controls can still be attacked.
     CantAttackOwner(W4cRestrictWho),
+    /// "Can't attack that player": their planeswalkers can still be attacked.
+    CantAttackPlayer(W4cRestrictWho, u8),
     /// "Can't attack unless defending player controls" a permanent with this subtype.
     NeedsDefenderToControl(W4cRestrictWho, &'static str),
     /// "Must attack with at least one creature each combat if able."
@@ -303,6 +309,8 @@ pub enum W4cRestrictEffect {
     PreventDamageToSource,
     /// Lane restrict2's effects (game/w4c_restrict2.rs).
     Two(W4cRestrict2Effect),
+    /// Lane fight2's effects (game/w4c_fight2.rs).
+    Fight2(W4cFight2Effect),
 }
 
 /// What `LpPbWhy::W4cRestrictPick` asks.
@@ -323,6 +331,8 @@ enum W4cRestrictEnds {
     WhileYouControlSource,
     /// Until the end of this player's next turn: live already.
     ThroughNextTurnOf(PlayerId),
+    /// Its creature's controller's next combat phase: not live until that begins and makes it `Combat`.
+    NextCombat,
     /// That combat of that turn (`Game::combats_this_turn`).
     Combat(u32, u8),
 }
@@ -373,6 +383,10 @@ pub struct W4cRestrictState {
     pairs: Vec<(ObjId, u32, ObjId, u32, u32)>,
     /// Whose counter moves from where to where, while its kind is asked.
     moving: Option<(PlayerId, ObjId, ObjId)>,
+    /// Who may draw a card, and how many they had drawn this turn before.
+    asked_draw: Option<(PlayerId, u32)>,
+    /// (creature, its zcc, who can't sacrifice it, on which turn).
+    kept: Vec<(ObjId, u32, PlayerId, u32)>,
 }
 
 /// One way for a creature to attack.
@@ -450,6 +464,7 @@ impl Game {
                 W4cRestrictEnds::DuringNextTurnOf(_) => false,
                 W4cRestrictEnds::WhileYouControlSource => self.w4rs_still_controls(t),
                 W4cRestrictEnds::ThroughNextTurnOf(_) => true,
+                W4cRestrictEnds::NextCombat => false,
                 W4cRestrictEnds::Combat(n, k) => (n, k) == (self.turn, self.combats_this_turn),
             };
             if live && want(t.rule) {
@@ -637,6 +652,7 @@ impl Game {
                 self.w4rs.turn_rules.push(t);
             }
             W4cRestrictEffect::Two(e) => self.w4rs2_effect(item, legal, e),
+            W4cRestrictEffect::Fight2(e) => self.w4f2_effect(item, legal, e),
             W4cRestrictEffect::ActivePlayerSearches => {
                 if self.no_active_player() {
                     return;
@@ -763,9 +779,11 @@ impl Game {
             W4cRestrictEnds::WhileYouControlSource => true,
             W4cRestrictEnds::ThroughNextTurnOf(q) => !passed.contains(&q),
             W4cRestrictEnds::Combat(n, _) => n == turn,
+            W4cRestrictEnds::NextCombat => true,
         });
         self.w4rs.pairs.retain(|e| e.4 == turn);
         self.w4rs.moving = None;
+        self.w4rs.kept.retain(|e| e.3 == turn);
         self.w4rs.split = None;
     }
 
@@ -1009,6 +1027,7 @@ impl Game {
                 | W4cRestrictRule::CantAttackAlone(_)
                 | W4cRestrictRule::AttacksPastDefenderWhoAttackedYou => true,
                 W4cRestrictRule::OneMustAttack(_) | W4cRestrictRule::CantAttackOwner(_) => true,
+                W4cRestrictRule::CantAttackPlayer(..) => true,
                 W4cRestrictRule::CantAttack(_, W4cRestrictWhom::You) => battle,
                 _ => false,
             })

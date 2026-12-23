@@ -7769,6 +7769,9 @@ impl Game {
         if self.lppd_unsacrificeable(id) {
             return true; // Hithlain Rope (game/lp_pd.rs)
         }
+        if self.w4rs.on && self.w4f2_unsacrificeable(id) {
+            return true; // Call for Aid (game/w4c_fight2.rs)
+        }
         let p = self.obj(id).controller;
         self.step == Step::End
             && self.active == p
@@ -41062,6 +41065,9 @@ impl Game {
                 }
                 if self.w3cg.on {
                     self.w3cg_combat_began(); // Territorial Hellkite (game/w3c_g.rs)
+                }
+                if self.w4rs.on {
+                    self.w4f2_combat_began(); // Trench Behemoth (game/w4c_fight2.rs)
                 }
                 self.fire(a, When::BeginCombatYourTurn, None);
                 self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)

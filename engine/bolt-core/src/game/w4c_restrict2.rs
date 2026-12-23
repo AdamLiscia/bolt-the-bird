@@ -320,6 +320,13 @@ impl Game {
 
     /// `id` can't attack player `q` themselves (Alexios: its owner).
     pub(in crate::game) fn w4rs2_cant_attack_player(&self, id: ObjId, q: PlayerId) -> bool {
+        let barred = self.w4rs_any(id, |r| match r {
+            W4cRestrictRule::CantAttackPlayer(who, x) if x as PlayerId == q => Some(who),
+            _ => None,
+        });
+        if barred {
+            return true; // Call for Aid (game/w4c_fight2.rs)
+        }
         self.obj(id).owner == q
             && self.w4rs_any(id, |r| match r {
                 W4cRestrictRule::CantAttackOwner(who) => Some(who),
