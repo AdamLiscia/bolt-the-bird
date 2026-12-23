@@ -63,6 +63,9 @@ impl Game {
             zcc: self.obj(c).zcc,
             tag,
         });
+        if self.w4b45_window(p, c, tag) {
+            return; // its half or face is chosen first (game/w4c_bugs45.rs)
+        }
         if self.w4b35_asks(p, c) && !self.w4bugs_extra_ways(p, c, base).is_empty() {
             self.w4bugs_cast_with_extras(p, c, base);
         } else {

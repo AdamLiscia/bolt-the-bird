@@ -25,6 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs35;
+mod w4c_bugs45;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -12104,8 +12105,8 @@ impl Game {
             if !self.w4fc_ok(c, FreeFace::Front) {
                 continue; // Narset: "noncreature spells" (game/w4c_freecast.rs)
             }
-            if def.aftermath && self.obj(c).zone == Zone::Graveyard {
-                continue; // only its aftermath half is cast from there
+            if def.aftermath && self.obj(c).zone == Zone::Graveyard && !self.w4fc_said(c) {
+                continue; // only its aftermath half is cast from there, without a permission
             }
             // Whirlwing Stormbrood: sorcery spells and Dragon spells as though they had flash.
             let flash_sd = self
@@ -12401,6 +12402,7 @@ impl Game {
             self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
             self.grpd_pit_actions(p, &mut v); // Into the Pit (game/gr_pd.rs)
         }
+        self.w4b45_actions(p, &mut v); // other halves and faces from a graveyard (game/w4c_bugs45.rs)
         if self.w3ce.on {
             self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
         }
@@ -31720,6 +31722,7 @@ impl Game {
                     if let Some(id) = Game::slot_object(item, legal, n) {
                         if self.obj(id).zone == Zone::Graveyard {
                             self.obj_mut(id).conduit_turn = self.turn;
+                            self.w4fc_allow(&[id], FreeLimit::ANY); // "that card"
                         }
                     }
                 }

@@ -305,19 +305,27 @@ impl Game {
         self.triggered.extend(extra);
     }
 
+    /// Whether `p` may still cast a spell with Kess's permission this turn.
+    pub(super) fn lppa_kess_open(&self, p: PlayerId) -> bool {
+        p == self.active
+            && self.lppa.kess_turn[p] != self.turn
+            && self.lppa.watch.iter().any(|&x| {
+                self.obj(x).zone == Zone::Battlefield
+                    && self.obj(x).controller == p
+                    && self.def_of(x).lp_pa.kess
+                    && !self.lost_abilities(x)
+            })
+    }
+
+    /// Whether `p` may still cast a spell with Rivaz's permission this turn.
+    pub(super) fn lppa_rivaz_open(&self, p: PlayerId) -> bool {
+        p == self.active && self.lppa.rivaz_turn[p] != self.turn && self.lppa_rivaz_of(p).is_some()
+    }
+
     /// Kess: the instant and sorcery cards `p` may cast from their graveyard now
     /// (`Action::CastFromGraveyardAs(card, KESS_CAST)`).
     pub(super) fn lppa_kess_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
-        if self.lppa.watch.is_empty() || p != self.active || self.lppa.kess_turn[p] == self.turn {
-            return;
-        }
-        let kess = self.lppa.watch.iter().any(|&x| {
-            self.obj(x).zone == Zone::Battlefield
-                && self.obj(x).controller == p
-                && self.def_of(x).lp_pa.kess
-                && !self.lost_abilities(x)
-        });
-        if !kess {
+        if !self.lppa_kess_open(p) {
             return;
         }
         let flash_all = self.flash_all(p);

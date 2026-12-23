@@ -1005,7 +1005,7 @@ impl Game {
     }
 
     /// Serra Paragon: one `p` controls whose permission is unused this turn (their own turn).
-    fn grpd_paragon_for(&self, p: PlayerId) -> Option<(ObjId, u8)> {
+    pub(super) fn grpd_paragon_for(&self, p: PlayerId) -> Option<(ObjId, u8)> {
         if p != self.active || self.grpd.paragon_turn[p] == self.turn {
             return None;
         }
@@ -1350,7 +1350,7 @@ impl Game {
         !self.permanents(c).any(|y| y != x && self.def_of(y).name == name)
     }
 
-    fn grpd_tomb_open(&self, p: PlayerId) -> bool {
+    pub(super) fn grpd_tomb_open(&self, p: PlayerId) -> bool {
         let turn = self.turn;
         self.grpd.tomb.iter().any(|e| e.0 == p && e.1 == turn)
     }

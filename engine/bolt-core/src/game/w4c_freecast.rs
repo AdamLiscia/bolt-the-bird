@@ -76,6 +76,9 @@ pub struct W4fcState {
     /// Cards (with their zone-change count) whose back face is free, though their front isn't: "you may
     /// cast Equipment spells this way without paying" (Nahiri, Forged in Fury).
     free_backs: Vec<(ObjId, u32)>,
+    /// While a card (with its zone-change count) cast with a permission waits for its half or face to be
+    /// chosen (game/w4c_bugs45.rs): whether its front, half and back can be cast now, timing included.
+    faces: Option<(ObjId, u32, [bool; 3])>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
     pub(super) that_card: bool,
@@ -115,8 +118,19 @@ impl Game {
         o.cast_free |= free;
     }
 
+    /// `card`'s cast window offers only these of its front, half and back.
+    pub(super) fn w4fc_only(&mut self, card: ObjId, faces: [bool; 3]) {
+        self.w4fc.faces = Some((card, self.obj(card).zcc, faces));
+    }
+
+    /// Whether an effect said what `c` may be cast as.
+    pub(super) fn w4fc_said(&self, c: ObjId) -> bool {
+        self.w4fc_limit(c).is_some()
+    }
+
     /// The free-cast window over `cards` closed.
     pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) {
+        self.w4fc.faces = None;
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
     }
 
@@ -137,7 +151,11 @@ impl Game {
             return None; // it has ended, though the card is still there
         }
         let held = self.w4fc.limits.iter().find(|e| e.0 == c && e.1 == o.zcc);
-        let (limit, front) = held.map(|e| (e.2, e.3))?;
+        let Some((limit, front)) = held.map(|e| (e.2, e.3)) else {
+            // Forgotten Cellar: "you may cast spells from your graveyard this turn".
+            let cellar = self.turn > 0 && self.cellar_turn[o.owner] == self.turn;
+            return (cellar && o.zone == Zone::Graveyard).then_some((FreeLimit::ANY, true));
+        };
         // Maralen, Fae Ascendant counts as the spell is cast (game/lp_pa.rs).
         Some(match self.lppa_maralen_cap(c) {
             Some(max_mv) => {
@@ -151,6 +169,10 @@ impl Game {
     /// Whether `c` may be cast as `face`, by what the effect said. The front of a
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
+        let only = self.w4fc.faces.filter(|e| e.0 == c && e.1 == self.obj(c).zcc);
+        if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
+            return false;
+        }
         match self.w4fc_limit(c) {
             Some((_, front)) if face == FreeFace::Front => front,
             Some((limit, _)) => self.w4fc_fits(c, face, limit),
@@ -158,7 +180,7 @@ impl Game {
         }
     }
 
-    fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
+    pub(super) fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
         let d = self.def_of(c);
         match face {
             FreeFace::Front => {
@@ -285,6 +307,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         W3cECards::Enchantment => t.enchantment,
         W3cECards::Land => t.land,
         W3cECards::Permanent => t.is_permanent(),
+        W3cECards::Planeswalker => t.planeswalker,
         W3cECards::Instant => t.instant,
         W3cECards::InstantOrSorcery => t.instant || t.sorcery,
         W3cECards::CreatureInstantSorceryOrPlaneswalker => {
