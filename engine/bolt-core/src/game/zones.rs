@@ -451,7 +451,7 @@ impl Game {
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+            && self.w4fill7_can_pay_for_back(p, c, &b.cost) // as the back's spell (game/w4c_fill7.rs)
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand

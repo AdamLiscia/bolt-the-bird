@@ -42,6 +42,15 @@ impl Game {
         t.creature && (t.legendary || chosen.is_some_and(|k| self.has_subtype(c, k)))
     }
 
+    /// Whether `p` can pay `cost` for the card `c` in hand cast as its back face. What mana may be spent on
+    /// it is asked with that face up, as it is once it's cast (CR 712.11b): "only to cast a creature spell"
+    /// doesn't pay for the artifact on a creature's back.
+    pub(super) fn w4fill7_can_pay_for_back(&self, p: PlayerId, c: ObjId, cost: &ManaCost) -> bool {
+        let mut g = self.clone();
+        g.obj_mut(c).transformed = true;
+        g.can_pay_for(p, cost, None, PayFor::Spell(c))
+    }
+
     pub(super) fn w4fill7_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cFill7Effect) {
         let src = item.source;
         let power = self.w4c_cond_power_or_last(src, item.source_zcc);
