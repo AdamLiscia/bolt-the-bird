@@ -4511,6 +4511,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_p5::script(name))
         .or_else(|| w4_c_fromexile::script(name))
         .or_else(|| w4_c_addcost::script(name))
+        .or_else(|| w4_c_dmgmod::script(name))
+        .or_else(|| w4_c_prevent::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4982,6 +4984,10 @@ mod w4_c_fromexile;
 pub use w4_c_fromexile::W4_C_FROMEXILE_SCRIPTED;
 mod w4_c_addcost;
 pub use w4_c_addcost::W4_C_ADDCOST_SCRIPTED;
+mod w4_c_dmgmod;
+pub use w4_c_dmgmod::W4_C_DMGMOD_SCRIPTED;
+mod w4_c_prevent;
+pub use w4_c_prevent::W4_C_PREVENT_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8875,6 +8881,8 @@ mod one_script_per_card {
             ("w4_c_p5", W4_C_P5_SCRIPTED),
             ("w4_c_fromexile", W4_C_FROMEXILE_SCRIPTED),
             ("w4_c_addcost", W4_C_ADDCOST_SCRIPTED),
+            ("w4_c_dmgmod", W4_C_DMGMOD_SCRIPTED),
+            ("w4_c_prevent", W4_C_PREVENT_SCRIPTED),
         ]
     }
 
