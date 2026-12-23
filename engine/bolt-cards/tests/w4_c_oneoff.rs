@@ -855,3 +855,40 @@ fn other_cards_do_what_they_did() {
     }
     assert_eq!(g.power(dragon), 9);
 }
+
+/// Strict Proctor's two hooks that are a block, not one line (the top of `decide`, the end of
+/// `put_triggers_on_stack`), without a Proctor: questions and stack order are the usual ones.
+#[test]
+fn without_a_proctor_triggers_and_payments_go_as_before() {
+    let mut g = multi(4);
+    put(&mut g, 2, "Soul Warden");
+    put(&mut g, 0, "Dawn of Hope");
+    put(&mut g, 0, "Soul Warden");
+    let wall = hand(&mut g, 0, "Wall of Omens");
+    act(&mut g, Action::Cast(wall));
+    while g.obj(wall).zone == Zone::Stack {
+        act(&mut g, Action::PassPriority);
+    }
+    // The active player's two triggers, then seat 2's above them (CR 603.3b), and nothing else.
+    let who: Vec<usize> = g.items.iter().map(|i| i.controller).collect();
+    assert_eq!(who, [0, 0, 2]);
+    assert_eq!(g.pending, Pending::Priority(0));
+    let mut asked = Vec::new();
+    let library = g.players[0].library.len();
+    run(&mut g, |g| {
+        asked.push(payer_asked(g));
+        assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+        Action::No
+    });
+    assert_eq!(asked, [Some(0)], "Dawn of Hope's own {2}, once");
+    assert_eq!(library - g.players[0].library.len(), 1, "the Wall's card only");
+    assert_eq!(life(&g), [41, 40, 41, 40]);
+    assert!(!g.w4c_oneoff.on && !g.w4c_oneoff.proctor);
+    // A triggered ability that asks for a target on its way to the stack.
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let saga = hand(&mut g, 0, "Binding the Old Gods");
+    cast_with(&mut g, saga, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert!(!g.w4c_oneoff.proctor);
+}

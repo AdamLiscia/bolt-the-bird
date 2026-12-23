@@ -37,8 +37,6 @@ pub enum W4cOneoffWhen {
     /// "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control"
     /// (Ever-Watching Threshold): once for each time attackers are declared.
     OpponentAttackedYouOrYourPlaneswalker,
-    /// "Whenever enchanted player draws a card" (Curse of Fool's Wisdom), about that player.
-    EnchantedPlayerDraws,
     /// "Whenever a permanent entering causes a triggered ability to trigger" (Strict Proctor), with
     /// [`W4cOneoffEffect::CounterTriggerUnlessPaysTwo`].
     EnteringCausesTrigger,
@@ -75,8 +73,6 @@ pub enum W4cOneoffEffect {
     /// "Redistribute any number of players' life totals": the controller picks whose total each
     /// player gets ([`W4cOneoffAsk::LifeTotalFor`]).
     RedistributeLife,
-    /// "That player loses N life and you gain N life": the player the trigger is about.
-    AboutLosesYouGain(u8),
     /// Strict Proctor: "counter that ability unless its controller pays {2}."
     CounterTriggerUnlessPaysTwo,
 }
@@ -372,27 +368,6 @@ impl Game {
         }
     }
 
-    /// `p` drew a card.
-    pub(super) fn w4c_oneoff_drew(&mut self, p: PlayerId) {
-        if !self.w4c_oneoff.on {
-            return;
-        }
-        for x in self.battlefield.clone() {
-            if self.obj(x).enchanted_player != Some(p) || self.lost_abilities(x) {
-                continue;
-            }
-            for n in 0..self.def_of(x).triggers.len() {
-                if self.def_of(x).triggers[n].when == When::W4cOneoff(W4cOneoffWhen::EnchantedPlayerDraws) {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        about: Some(p),
-                        ..Game::casting(x, self.obj(x).controller)
-                    });
-                }
-            }
-        }
-    }
-
     /// Whether ability `n` of `id` has been activated as often as it may be this turn.
     pub(super) fn w4c_oneoff_spent(&self, id: ObjId, n: usize) -> bool {
         if !self.w4c_oneoff.on {
@@ -542,12 +517,6 @@ impl Game {
                     given: Vec::new(),
                 });
                 self.w4c_oneoff_sands_next();
-            }
-            W4cOneoffEffect::AboutLosesYouGain(n) => {
-                if let Some(q) = item.about {
-                    self.lose_life(q, n as i32);
-                    self.gain_life(p, n as i32);
-                }
             }
             W4cOneoffEffect::CounterTriggerUnlessPaysTwo => {
                 let Some(at) = self.w4c_oneoff_find(item.amount) else {
