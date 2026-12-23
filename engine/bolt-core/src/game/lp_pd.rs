@@ -369,7 +369,10 @@ impl Game {
                     }
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
+                    // Two events: one counter, then one for each card drawn.
+                    let by = item.controller;
+                    let n = self.w4c_doublers_effect_puts(by, src, 1)
+                        + self.w4c_doublers_effect_puts(by, src, n - 1);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
                 }
@@ -1346,7 +1349,7 @@ impl Game {
 
     /// A charge or fuse counter on `src` (doubled as counters are, CR 122.6).
     fn lppd_add_kind_counter(&mut self, src: ObjId, by: PlayerId) {
-        let n = self.doubling(by);
+        let n = self.w4c_doublers_effect_puts(by, src, 1);
         let before = self.obj(src).kind_counters;
         self.obj_mut(src).kind_counters += n;
         self.counters_placed(by, n);

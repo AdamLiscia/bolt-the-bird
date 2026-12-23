@@ -444,10 +444,7 @@ impl Game {
             }
             return;
         }
-        let controller = self.obj(id).controller;
-        let n = self
-            .vorinclex_scale(p, n)
-            .saturating_mul(self.doubling(controller));
+        let n = self.w4c_doublers_effect_puts(p, id, n);
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;

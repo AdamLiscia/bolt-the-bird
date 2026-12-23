@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane doublers: how many counters an effect really puts.
+pub mod w4c_doublers;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -7164,7 +7166,7 @@ impl Game {
         let mut n = 0;
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
-        let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
+        let m = self.w4c_doublers_effect_puts(p, id, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
@@ -33709,8 +33711,9 @@ impl Game {
             Effect::KindCountersSelfAmount => {
                 if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
                     let before = self.obj(src).kind_counters;
-                    self.obj_mut(src).kind_counters += item.amount;
-                    self.counters_placed(item.controller, item.amount);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, item.amount);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                     self.kind_counters_reached(src, before);
                 }
             }
@@ -35786,7 +35789,7 @@ impl Game {
             }
             Effect::KindCounterSelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, n);
                     let before = self.obj(src).kind_counters;
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
