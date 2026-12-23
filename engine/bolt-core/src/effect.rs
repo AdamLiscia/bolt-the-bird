@@ -4164,6 +4164,8 @@ pub enum Effect {
     LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
     /// Push 3, core lane C: copy effects (game/w3c_c.rs).
     LaneW3cC(W3cCEffect),
+    /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
+    LaneW3cG(crate::game::w3c_g::W3cGEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5520,6 +5522,8 @@ pub enum Condition {
     W3cKDefendingPlayerControlsMoreLands,
     /// Push 3, core lane C (game/w3c_c.rs).
     W3cC(W3cIf),
+    /// Push 3 core lane G (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6544,6 +6548,8 @@ pub enum When {
     W3cKPlayerSacrificesAPermanent,
     /// Push 3, core lane C: a permanent this copies enters or dies, in `extra` (game/w3c_c.rs).
     W3cC(W3cWhen),
+    /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
