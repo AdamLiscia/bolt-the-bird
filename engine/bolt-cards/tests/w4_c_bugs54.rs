@@ -531,6 +531,9 @@ fn the_cards_used_here_are_supported() {
         "Surrak, Elusive Hunter",
         "Confusion in the Ranks",
         "Terror of the Peaks",
+        "Hardbristle Bandit",
+        "Siren Stormtamer",
+        "Faerie Artisans",
     ] {
         supported(name);
     }
@@ -965,7 +968,9 @@ fn the_permanent_that_entered_isnt_a_target() {
                 None => put(&mut g, 0, "Grizzly Bears"),
                 Some(_) => put(&mut g, 1, WITCH),
             };
+            let bandit = put(&mut g, 0, "Hardbristle Bandit"); // "Whenever you commit a crime, untap"
             turn_of(&mut g, 3 + q as u32, q);
+            g.objects[bandit.0 as usize].tapped = true;
             let frogs = hand(&mut g, q, FROGS);
             act(&mut g, Action::Cast(frogs));
             let mut asked = 0;
@@ -982,6 +987,8 @@ fn the_permanent_that_entered_isnt_a_target() {
                 }
             });
             assert_eq!(asked, theirs.is_some() as usize);
+            // CR 700.13: a crime if the target is an opponent's.
+            assert_eq!(g.obj(bandit).tapped, theirs.is_none(), "{n} seats, {theirs:?}");
             let was = if theirs.is_some() { 1 } else { 0 };
             let exchanged = theirs != Some(false);
             let now = (g.obj(frogs).controller, g.obj(other).controller);
@@ -1028,5 +1035,61 @@ fn that_creature_can_be_the_target_as_well() {
             let at = if kira { Zone::Battlefield } else { Zone::Graveyard };
             assert_eq!(zone(&g, bears), at, "{n} seats");
         }
+    }
+}
+
+/// Siren Stormtamer: "Counter target spell or ability that targets you or a creature you control." Not for
+/// the creature that entered; for the one targeted, yes.
+#[test]
+fn an_ability_doesnt_target_that_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, 0, "Confusion in the Ranks");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let (mine, theirs) = (
+            put(&mut g, 0, "Siren Stormtamer"),
+            put(&mut g, q, "Siren Stormtamer"),
+        );
+        turn_of(&mut g, 3 + q as u32, q);
+        let frogs = hand(&mut g, q, FROGS);
+        act(&mut g, Action::Cast(frogs));
+        let mut guard = 0;
+        while g.pending != Pending::ChooseTarget(q) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, aim(bears));
+        pass_to(&mut g, q);
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(theirs, 0)),
+            "{n} seats"
+        );
+        pass_to(&mut g, 0);
+        assert!(
+            g.legal_actions().contains(&Action::Activate(mine, 0)),
+            "{n} seats"
+        );
+        settle(&mut g);
+        assert_eq!((g.obj(frogs).controller, g.obj(bears).controller), (0, q));
+    }
+}
+
+/// Faerie Artisans: "Whenever a nontoken creature an opponent controls enters, create a token that's a copy
+/// of that creature". It targets nothing, so it's no crime (CR 700.13).
+#[test]
+fn that_creature_of_an_opponent_is_no_crime() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, 0, "Faerie Artisans");
+        let bandit = put(&mut g, 0, "Hardbristle Bandit");
+        turn_of(&mut g, 3 + q as u32, q);
+        g.objects[bandit.0 as usize].tapped = true;
+        let bears = hand(&mut g, q, "Grizzly Bears");
+        cast_with(&mut g, bears, first);
+        assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1, "{n} seats");
+        assert!(g.obj(bandit).tapped, "no crime, {n} seats");
     }
 }
