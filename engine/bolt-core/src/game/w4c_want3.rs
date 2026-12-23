@@ -467,6 +467,7 @@ impl Game {
 
     /// `continue_resolving`'s hook, before the next effect. True: a question is now pending.
     pub(super) fn w4cw3_before_effect(&mut self) -> bool {
+        self.w4cw3.then = None; // the resolution goes on after the answer, not priority
         if self.w4cw3_ask_next() {
             return true;
         }
@@ -479,6 +480,12 @@ impl Game {
         if self.decision.is_some() || self.is_over() {
             return false;
         }
+        // Still set if the player asked conceded: priority goes where it was going (CR 800.4a).
+        let p = match self.w4cw3.then.take() {
+            Some(q) if self.has_left(q) => self.next_seat(q),
+            Some(q) => q,
+            None => p,
+        };
         if self.w4cw3_ask_next() {
             self.w4cw3.then = Some(p);
             return true;
