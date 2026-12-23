@@ -2036,6 +2036,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core lane convoke (game/w4c_convoke.rs).
     pub w4c_convoke: crate::game::w4c_convoke::W4cConvokeExt,
+    /// Push 4 core, lane type: continuous type changes (game/w4c_type.rs).
+    pub w4c_type: crate::game::w4c_type::W4cTypeExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

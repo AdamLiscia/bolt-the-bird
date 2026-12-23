@@ -107,6 +107,9 @@ pub use game::w4c_singles::{W4cSinglesAsk, W4cSinglesEffect, W4cSinglesExt, W4cS
 pub use game::w4c_types2::{W4cTypes2Effect, W4cTypes2Ext};
 pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 pub use game::w4c_convoke::{W4cConvokeEffect, W4cConvokeExt, W4cConvokeSpells};
+pub use game::w4c_type::{
+    W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
