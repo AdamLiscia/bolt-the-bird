@@ -1283,8 +1283,8 @@ impl Game {
             && !self.grpd_sleeper_options().is_empty()
     }
 
-    /// A new turn of `active`: Karn's +1 animations of theirs end; old permissions go.
-    pub(super) fn grpd_turn_began(&mut self, active: PlayerId) {
+    /// Karn's +1 animations "until your next turn" of player `active` end.
+    pub(super) fn grpd_karn_ends(&mut self, active: PlayerId) {
         let ended: Vec<(ObjId, u32)> = self
             .grpd
             .karn
@@ -1298,6 +1298,11 @@ impl Game {
             }
         }
         self.grpd.karn.retain(|e| e.2 != active);
+    }
+
+    /// A new turn of `active`: Karn's +1 animations of theirs end; old permissions go.
+    pub(super) fn grpd_turn_began(&mut self, active: PlayerId) {
+        self.grpd_karn_ends(active);
         let turn = self.turn;
         self.grpd.tomb.retain(|e| e.1 == turn);
         self.grpd.tomb_cast.clear();

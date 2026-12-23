@@ -14,3 +14,8 @@ Tannuk, Memorial Ensign	bugs87: after it has left and come back in a turn, its c
 Teething Wurmlet	bugs87: after it has left and come back in a turn, its count of resolutions starts over
 Venom Connoisseur	bugs87: after it has left and come back in a turn, its count of resolutions starts over
 Zimone, Mystery Unraveler	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Avatar's Wrath	bugs87: once its controller has left the game, the effect ends when their next turn would have begun, not never
+Karn, the Great Creator	bugs87: once its controller has left the game, the effect ends when their next turn would have begun, not never
+Absorbing Man	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn
+Shapesharer	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn
+Volrath, the Shapestealer	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn

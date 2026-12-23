@@ -4,6 +4,10 @@
 //!   counts for the object that has the ability. CR 400.7: "An object that moves from one zone to another
 //!   becomes a new object with no memory of, or relation to, its previous existence." So the count is
 //!   cleared as a permanent leaves, and what it had left on the stack goes on counting for itself.
+//! - "Until your next turn" of a player who has left the game. CR 800.4m: such effects "will last until
+//!   that turn would have begun. They neither expire immediately nor last indefinitely." Avatar's Wrath
+//!   and Karn, the Great Creator's +1 never ended, "becomes a copy ... until your next turn" (lane C)
+//!   ended with any turn. (Lanes untilnext and untilnext2 have the other durations.)
 
 use super::*;
 
@@ -56,6 +60,13 @@ impl Game {
         *count = count.saturating_add(1);
         *count
     }
+
+    /// `p` has left the game, and their next turn would have begun by now (CR 800.4m).
+    pub(super) fn w4b87_left_players_turn(&mut self, p: PlayerId) {
+        self.lppc.hand_only.retain(|&c| c != p); // Avatar's Wrath
+        self.grpd_karn_ends(p); // Karn, the Great Creator
+        self.w3cc_next_turn_of(p); // copies
+    }
 }
 
 #[cfg(test)]
@@ -63,15 +74,22 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::effect::{GrowPdEffect, LpPcEffect, W3cCEffect, W3cObjs, W3cUntil};
     use crate::{CardDef, Color, Keywords};
 
     const LAND: usize = 0;
     const BEAR: usize = 1;
+    const OGRE: usize = 2;
+    const RELIC: usize = 3; // a noncreature artifact that costs {3}
 
     fn game(n: usize) -> Game {
+        let mut relic = CardDef::creature("Relic", "{3}", 0, 0, Keywords::NONE);
+        (relic.types.creature, relic.types.artifact) = (false, true);
         let defs = vec![
             CardDef::basic_land("Plains", Color::White),
             CardDef::creature("Bear", "{1}{W}", 2, 2, Keywords::NONE),
+            CardDef::creature("Ogre", "{4}{R}", 5, 5, Keywords::NONE),
+            relic,
         ];
         let mut g = Game::empty(Arc::new(defs), 1, 0);
         g.n_players = n as u8;
@@ -121,6 +139,57 @@ mod tests {
             assert_eq!([g.w4b87_resolved(&new), g.w4b87_resolved(&late)], [2, 5]);
             g.turn += 1;
             assert_eq!(g.w4b87_resolved(&new), 1, "a new turn");
+        }
+    }
+
+    #[test]
+    fn a_departed_players_effects_last_until_their_turn_would_have_begun() {
+        // The game is over when one of two players leaves, so with three and four seats.
+        for n in [3, 4] {
+            for leaves in [true, false] {
+                let mut g = game(n);
+                let bear = g.add_card(1, BEAR, Zone::Battlefield);
+                let [becomes, relic] = [OGRE, RELIC].map(|d| g.add_card(1, d, Zone::Battlefield));
+                let item = StackItem {
+                    targets: [bear, becomes, relic]
+                        .map(|x| Chosen::Object(x, g.obj(x).zcc))
+                        .to_vec(),
+                    ..Game::casting(relic, 2)
+                };
+                let copy = W3cCEffect::Become {
+                    who: W3cObjs::Slot(0),
+                    of: W3cObjs::Slot(1),
+                    rider: None,
+                    until: W3cUntil::YourNextTurn,
+                };
+                let hand_only = LpPcEffect::OpponentsCastOnlyFromHandUntilYourNextTurn;
+                g.grpd.on = true; // as a card of that lane does
+                for e in [
+                    Effect::LaneW3cC(copy),
+                    Effect::GrowPd(GrowPdEffect::ArtifactBecomesCreatureMv(2)),
+                    Effect::LaneLpPc(hand_only),
+                ] {
+                    g.run_effect(&item, &[true; 3], e);
+                }
+                if leaves {
+                    g.concede(2);
+                }
+                let on = |g: &Game| {
+                    let only_hand = g.lppc_cast_only_from_hand(1);
+                    [
+                        g.def_of(bear).name == "Ogre",
+                        g.types_of(relic).creature,
+                        only_hand,
+                    ]
+                };
+                assert_eq!(on(&g), [true; 3]);
+                to_main(&mut g, 4);
+                assert_eq!((g.active, on(&g)), (1, [true; 3]), "{n} seats, left: {leaves}");
+                to_main(&mut g, 5);
+                // Seat 2's turn, or the turn of the seat after it.
+                assert_eq!(g.active, if leaves { 3 % n } else { 2 });
+                assert_eq!(on(&g), [false; 3], "{n} seats, left: {leaves}");
+            }
         }
     }
 }

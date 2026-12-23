@@ -1142,8 +1142,13 @@ impl Game {
     pub(super) fn w3cc_turn_began(&mut self, active: PlayerId) {
         self.w3cc.casts.clear();
         if self.w3cc.on {
-            self.w3cc_end(|g, l| matches!(l.ends, Ends::NextTurn(p) if p == active || g.has_left(p)));
+            self.w3cc_next_turn_of(active);
         }
+    }
+
+    /// What lasts until `q`'s next turn is over: it begins, or would have (`w4b87_left_players_turn`).
+    pub(super) fn w3cc_next_turn_of(&mut self, q: PlayerId) {
+        self.w3cc_end(|_, l| l.ends == Ends::NextTurn(q));
     }
 
     /// Ends copies that last only while the copied permanent is tapped.
