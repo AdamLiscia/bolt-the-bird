@@ -231,9 +231,76 @@ fn to_main2(g: &mut Game) {
     });
 }
 
+/// Passes until blockers are declared (or combat ends without them).
+fn to_blocks_or_main2(g: &mut Game) {
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) && g.step != Step::Main2 {
+        act(g, Action::PassPriority);
+    }
+}
+
+fn can_block(g: &Game, id: ObjId) -> bool {
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::Block { blocker, .. } if blocker == id))
+}
+
+/// Goes to the active player's declare attackers and reads whether `id` may attack.
+fn can_attack(g: &mut Game, id: ObjId) -> bool {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) && g.step != Step::Main2 {
+        act(g, Action::PassPriority);
+    }
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::Attack(x) | Action::AttackPlayer(x, _) if x == id))
+}
+
+/// `advance`, saying yes to every "you may".
+fn advance_yes(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Player `p`, whose turn it is, attacks with `a` alone.
+fn attack_as(g: &mut Game, p: usize, a: ObjId) {
+    while g.pending != Pending::DeclareAttackers(p) {
+        act(g, Action::PassPriority);
+    }
+    act(g, Action::Attack(a));
+    act(g, Action::FinishAttacks);
+}
+
 #[test]
 fn every_lane_w3_d9_card_is_supported() {
     // Parked, one line per card (what each is missing):
+    // Redemption Choir: a coven condition (three or more creatures you control with different powers)
+    // Lobelia, Defender of Bag End: exile the top of each opponent's library face down linked to the source, then "you may play a card exiled with it this turn for free"
+    // Electrosiphon: energy equal to the countered spell's mana value
+    // Brotherhood Scribe: a "whenever you get one or more {E}" trigger
+    // Prismatic Strands: prevent all damage from sources of a chosen color this turn; a flashback cost of tapping a white creature
+    // Lasting Tarfire: a "you put a counter on a creature this turn" condition
+    // Cormela, Glamour Thief: a {1}, {T} mana ability whose {U}{B}{R} is spent only on instants and sorceries
+    // Mizzix of the Izmagnus: a cast trigger comparing mana value with your experience counters; an instant/sorcery discount per experience counter
+    // Adipose Offspring: emerge (and X from the sacrificed creature's toughness); token "2/2 white Alien creature token"
+    // Ludevic, Necrogenius: exiling X creature cards from your graveyard as an activation cost
+    // Neriv, Crackling Vanguard: counting differently named tokens you control; cards playable only during turns you attacked with a commander
+    // Bounty Board: bounty counters and a "creature with a bounty counter dies" trigger
+    // Estrid, the Masked: untap your enchanted permanents; token "Mask, a white Aura enchantment token with enchant permanent and umbra armor"; mill then return non-Auras, then Auras
+    // Scarlet Witch, Chaotic Avenger: look at two and exile them face down linked to the source; cast a Hero or noncreature spell from among them for free
+    // Infinite Reflection: your nontoken creatures become (and enter as) copies of the enchanted creature
+    // Triarch Praetorian: an "enters from a graveyard" trigger condition
+    // Dark Apostle: "the next noncreature spell you cast this turn has cascade"
+    // Gargoyle Flock: a "creature entered under your control this turn" condition; token "1/1 blue Tyranid Gargoyle creature token with flying"
+    // Lazotep Reaver: amass that lets the player choose which Army gets the counter (Effect::Amass takes the first)
     for name in bolt_cards::scripts::W3_D9_SCRIPTED {
         supported(name);
     }
@@ -392,4 +459,341 @@ fn notion_rain_surveils_draws_two_and_burns_you() {
     assert_eq!(g.obj(deep).zone, Zone::Hand);
     assert_eq!(hand_len(&g, 0), h - 1 + 2);
     assert_eq!(life(&g), [38, 40]);
+}
+
+#[test]
+fn bounty_agent_destroys_a_legendary_permanent() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Bounty Agent");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let walker = put(&mut g, 1, "Vivien on the Hunt");
+    let legend = put(&mut g, 1, "Captain Lannery Storm");
+    let relic = put(&mut g, 1, "Mirror of Galadriel");
+    act(&mut g, Action::Activate(a, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&legend) && offered.contains(&relic));
+    assert!(
+        !offered.contains(&bear) && !offered.contains(&ring),
+        "not legendary"
+    );
+    assert!(
+        !offered.contains(&walker),
+        "a planeswalker isn't one of the types"
+    );
+    act(&mut g, Action::Target(Target::Object(relic)));
+    settle(&mut g);
+    assert_eq!(g.obj(relic).zone, Zone::Graveyard);
+    assert_eq!(g.obj(legend).zone, Zone::Battlefield);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard, "sacrificed");
+}
+
+#[test]
+fn triskelion_pings_with_its_counters() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Triskelion");
+    cast_with(&mut g, c, first);
+    assert_eq!((g.power(c), g.toughness(c)), (4, 4));
+    for t in [Target::Object(elf), Target::Player(1), Target::Player(1)] {
+        act(&mut g, Action::Activate(c, 0));
+        act(&mut g, Action::Target(t));
+        settle(&mut g);
+    }
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(life(&g), [40, 38]);
+    assert_eq!((g.power(c), g.toughness(c)), (1, 1));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(c, 0)),
+        "no counters left"
+    );
+}
+
+#[test]
+fn mnemonic_wall_may_return_an_instant_or_sorcery() {
+    for take in [true, false] {
+        let mut g = game2();
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        let theirs = graveyard(&mut g, 1, "Lightning Bolt");
+        let c = hand(&mut g, 0, "Mnemonic Wall");
+        act(&mut g, Action::Cast(c));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered.extend(object_targets(g));
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(Target::Object(bolt))) {
+                return Action::Target(Target::Object(bolt));
+            }
+            if take {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(offered, [bolt]);
+        assert_eq!(g.obj(bolt).zone, if take { Zone::Hand } else { Zone::Graveyard });
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn floriferous_vinewall_finds_a_land_in_the_top_six() {
+    let mut g = game2();
+    let seventh = on_top(&mut g, 0, "Mountain");
+    let mut six = vec![on_top(&mut g, 0, "Swamp")];
+    for name in [
+        "Lightning Bolt",
+        "Grizzly Bears",
+        "Sol Ring",
+        "Murder",
+        "Divination",
+    ] {
+        six.push(on_top(&mut g, 0, name));
+    }
+    let c = hand(&mut g, 0, "Floriferous Vinewall");
+    act(&mut g, Action::Cast(c));
+    let mut picks = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        picks.extend(l.iter().filter_map(|a| match a {
+            Action::Pick(x) => Some(*x),
+            _ => None,
+        }));
+        l.into_iter()
+            .find(|a| matches!(a, Action::Pick(_)))
+            .unwrap_or(Action::No)
+    });
+    assert_eq!(picks, [six[0]], "only the land among the six");
+    assert_eq!(g.obj(six[0]).zone, Zone::Hand);
+    assert_eq!(g.players[0].library.last(), Some(&seventh));
+    let bottom: Vec<ObjId> = g.players[0].library[..5].to_vec();
+    assert!(
+        six[1..].iter().all(|x| bottom.contains(x)),
+        "the rest on the bottom"
+    );
+}
+
+/// Casts `card` face down for {3}, then turns it up with its morph action, answering with `f`.
+fn morph_up(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::CastAlternative(card));
+    settle(g);
+    assert_eq!((g.power(card), g.toughness(card)), (2, 2), "face down");
+    act(g, Action::Activate(card, 0));
+    run(g, f);
+}
+
+#[test]
+fn skinthinner_turned_up_destroys_a_nonblack_creature() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let black = put(&mut g, 1, "Vampire Nighthawk");
+    let c = hand(&mut g, 0, "Skinthinner");
+    let mut offered = Vec::new();
+    morph_up(&mut g, c, |g| {
+        offered.extend(object_targets(g));
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert_eq!(offered, [bear], "neither the Nighthawk nor itself");
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(black).zone, Zone::Battlefield);
+    assert_eq!((g.power(c), g.toughness(c)), (2, 1));
+    assert_eq!(untapped_lands(&g, 0), 25 - 3 - 5);
+    // Cast face up, it does nothing.
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Skinthinner");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+}
+
+#[test]
+fn riptide_survivor_turned_up_discards_two_and_draws_three() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Riptide Survivor");
+    let a = hand(&mut g, 0, "Lightning Bolt");
+    let b = hand(&mut g, 0, "Sol Ring");
+    let keep = hand(&mut g, 0, "Grizzly Bears");
+    let h = hand_len(&g, 0);
+    morph_up(&mut g, c, |g| {
+        let l = g.legal_actions();
+        [a, b]
+            .into_iter()
+            .flat_map(|x| [Action::Discard(x), Action::Pick(x)])
+            .find(|x| l.contains(x))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(keep).zone, Zone::Hand);
+    assert_eq!(hand_len(&g, 0), h - 1 - 2 + 3);
+    assert_eq!(untapped_lands(&g, 0), 25 - 3 - 3);
+}
+
+#[test]
+fn boon_satyr_bestowed_pumps_then_becomes_a_creature_again() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Boon Satyr");
+    act(&mut g, Action::CastAlternative(c));
+    act(&mut g, Action::Target(Target::Object(b)));
+    assert_eq!(untapped_lands(&g, 0), 20, "the bestow cost");
+    settle(&mut g);
+    assert_eq!((g.power(b), g.toughness(b)), (6, 4));
+    assert!(!g.types_of(c).creature, "an Aura");
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert!(g.types_of(c).creature);
+    assert_eq!((g.power(c), g.toughness(c)), (4, 2));
+}
+
+#[test]
+fn boon_satyr_has_flash_and_pumps_nothing_as_a_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Boon Satyr");
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0), "the opponent's turn");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert!(g.types_of(c).creature);
+    assert_eq!(g.power(b), 2);
+}
+
+#[test]
+fn maestros_charm_takes_one_of_five_or_drains_or_burns() {
+    let mut g = game2();
+    let sixth = on_top(&mut g, 0, "Island");
+    let five: Vec<ObjId> = [
+        "Lightning Bolt",
+        "Grizzly Bears",
+        "Sol Ring",
+        "Murder",
+        "Divination",
+    ]
+    .into_iter()
+    .map(|n| on_top(&mut g, 0, n))
+    .collect();
+    let c = hand(&mut g, 0, "Maestros Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    let want = five[2];
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(want)) {
+            Action::Pick(want)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(want).zone, Zone::Hand);
+    for &x in five.iter().filter(|&&x| x != want) {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.players[0].library.last(), Some(&sixth));
+
+    let mut g = multi(3);
+    let c = hand(&mut g, 0, "Maestros Charm");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(life(&g), [43, 37, 37]);
+    let w = put(&mut g, 1, "Vivien on the Hunt");
+    let t = put(&mut g, 1, "Frost Titan");
+    let c = hand(&mut g, 0, "Maestros Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&w) && offered.contains(&t));
+    assert!(!g.legal_actions().contains(&Action::Target(Target::Player(1))));
+    let b = put(&mut g, 1, "Kogla, the Titan Ape");
+    act(&mut g, Action::Target(Target::Object(b)));
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield, "7/6");
+    assert_eq!(g.objects[b.0 as usize].damage, 5);
+}
+
+#[test]
+fn sanctuary_lockdown_pumps_humans_and_taps_two_to_tap_one() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sanctuary Lockdown");
+    let a = put(&mut g, 0, "Captain Lannery Storm");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Captain Lannery Storm");
+    assert_eq!((g.power(a), g.toughness(a)), (3, 3));
+    assert_eq!(g.power(bear), 2, "not a Human");
+    assert_eq!(g.power(theirs), 2, "not yours");
+    let uses = |g: &Game| {
+        g.legal_actions()
+            .into_iter()
+            .filter(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if x == s))
+            .collect::<Vec<_>>()
+    };
+    assert!(uses(&g).is_empty(), "one Human isn't two");
+    // Summoning sick Humans can pay: it isn't a {T} ability.
+    let b = g.add_card(0, cid("Weathered Wayfarer"), Zone::Battlefield);
+    let u = uses(&g)[0];
+    act(&mut g, u);
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        offered.extend(object_targets(g));
+        pick(vec![Target::Object(theirs)])(g)
+    });
+    assert_eq!(offered, [theirs]);
+    assert!(g.obj(theirs).tapped && g.obj(a).tapped && g.obj(b).tapped);
+    assert!(!g.obj(bear).tapped);
+    assert_eq!(untapped_lands(&g, 0), 23);
+}
+
+#[test]
+fn selesnya_eulogist_exiles_a_creature_card_and_populates() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Selesnya Eulogist");
+    let rally = hand(&mut g, 0, "Goblin Rally");
+    let dead = graveyard(&mut g, 1, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 1, "Lightning Bolt");
+    // No creature token: the exile happens anyway.
+    act(&mut g, Action::Activate(e, 0));
+    assert_eq!(object_targets(&g), [dead], "creature cards only");
+    act(&mut g, Action::Target(Target::Object(dead)));
+    settle(&mut g);
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    assert_eq!(g.creatures(0).count(), 1, "nothing to populate");
+    cast_with(&mut g, rally, first);
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(e, 0));
+    act(&mut g, Action::Target(Target::Object(mine)));
+    settle(&mut g);
+    assert_eq!(g.obj(mine).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 5);
+}
+
+#[test]
+fn cage_of_hands_stops_attacks_and_blocks_and_returns_to_hand() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cage of Hands");
+    cast_with(&mut g, c, pick(vec![Target::Object(bear)]));
+    attack_with(&mut g, &[mine]);
+    to_blocks_or_main2(&mut g);
+    assert!(!can_block(&g, bear), "caged");
+    turn_of(&mut g, 4, 1);
+    assert!(!can_attack(&mut g, bear));
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    turn_of(&mut g, 6, 1);
+    assert!(can_attack(&mut g, bear), "free again");
+}
+
+#[test]
+fn an_uncaged_bear_could_have_blocked() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack_with(&mut g, &[mine]);
+    to_blocks_or_main2(&mut g);
+    assert!(can_block(&g, bear), "what Cage of Hands' test rules out");
 }
