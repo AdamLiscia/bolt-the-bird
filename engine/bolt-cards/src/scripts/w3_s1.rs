@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{G13Effect, GrowPcEffect, GrowPdEffect, LpPaEffect, LpPbEffect};
+use bolt_core::{G13Effect, G5Effect, GrowPcEffect, GrowPdEffect, LpPaEffect, LpPbEffect, S13Effect};
 
 fn lane(e: LpPaEffect) -> Effect {
     Effect::LaneLpPa(e)
@@ -39,6 +39,12 @@ fn exile_top_until_next_turn() -> Effect {
     Effect::LaneLpPb(LpPbEffect::ExileTopPlayableUntilYourNextTurn {
         creature_subtype: None,
     })
+}
+
+/// "{1}, {T}: Add one mana of any color." (as Talon Gates of Madara, pg_grow_r13_pb).
+fn any_color_for_one(d: &mut CardDef) {
+    let cost = ManaCost::parse("{1}").expect("a mana cost");
+    d.paid_mana = Some((cost, [ManaSource::of(&Color::ALL), ManaSource::default()]));
 }
 
 /// "that creature": the object that caused the trigger.
@@ -423,6 +429,327 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![lane(LpPaEffect::ReturnExtraTapped)]);
             },
         ),
+        // ---- hob ----
+        "Snowslope Hunter" => s(
+            &["Sacrifice another creature or artifact: Exile the top card of your library. You may play it until the end of your next turn. Activate only during your turn and only once each turn."],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![exile_top_until_next_turn()]);
+                let a = &mut d.activated[n];
+                a.sacrifice_artifact_or_creature = true;
+                a.sacrifice_another = true;
+                a.your_turn_only = true;
+                a.once_each_turn = true;
+            },
+        ),
+        "Dwarven Provisioner" => s(&["{3}{W}: Creatures you control get +1/+1 until end of turn."], |d, _| {
+            activated(d, "{3}{W}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
+        }),
+        "Velvetwing Butterflies // Gaze in Wonder" => s(&["Omen: Tap one or two target creatures."], |d, _| {
+            let mut tap = Ability::new(vec![CREATURE, CREATURE], vec![Effect::Tap(0), Effect::Tap(1)]);
+            tap.min_targets = Some(1);
+            omen(d, tap);
+            d.adventure = true;
+        }),
+        "Front Porch Sentries" => s(
+            &["When this creature dies, target creature an opponent controls gets -1/-1 until end of turn."],
+            |d, _| on(d, When::Dies, vec![OPP_CREATURE], vec![Effect::Pump { slot: 0, power: -1, toughness: -1 }]),
+        ),
+        "Dori, Bearer of Friends" => s(&["When Dori enters, create a Treasure token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+        }),
+        "Smaug's Fury" => s(&["Target creature gets +3/+0 and gains reach and first strike until end of turn."], |d, _| {
+            let effects = vec![
+                Effect::Pump { slot: 0, power: 3, toughness: 0 },
+                Effect::Grant { slot: 0, keywords: Keywords::REACH.with(Keywords::FIRST_STRIKE) },
+            ];
+            spell(d, vec![CREATURE], effects);
+        }),
+        // The paid mana ability as Talon Gates of Madara's.
+        "Giant's Boulder" => s(
+            &[
+                "When this artifact enters, scry 2.",
+                "{1}, {T}: Add one mana of any color.",
+                "{7}, {T}, Sacrifice this artifact: Destroy target permanent.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 2 }]);
+                any_color_for_one(d);
+                let permanent = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                let n = activated(d, "{7}", true, vec![permanent], vec![Effect::Destroy(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // ---- msh ----
+        "M.O.D.O.K." => s(
+            &[
+                "Mental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn.",
+                "Designed Only for Killing — Creatures your opponents control get -1/-1.",
+            ],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::ConniveSelf]);
+                d.activated[n].life = 3;
+                d.activated[n].your_turn_only = true;
+                static_on(d, Scope::OpponentsCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = -1;
+                st.toughness = -1;
+            },
+        ),
+        "Agent Phil Coulson" => s(&["{T}: Put a +1/+1 counter on each other Hero you control."], |d, _| {
+            activated(d, "", true, vec![], vec![Effect::CountersOnOtherYourSubtype("Hero")]);
+        }),
+        "Avengers: Under Siege" => s(
+            &[
+                "I — Create two 2/1 black Villain creature tokens with menace.",
+                "II — This Saga deals 2 damage to each non-Villain creature and each opponent.",
+                "III — Create a Treasure token for each Villain you control.",
+            ],
+            |d, t| {
+                let villains = Effect::CreateToken { who: Who::You, def: t.grown("villain_2_1_black_menace"), n: 2 };
+                chapter(d, 1, Ability::new(vec![], vec![villains]));
+                let burn = Effect::LaneLpPb(LpPbEffect::G5(G5Effect::DamageEachCreatureExceptSubtype(2, "Villain")));
+                chapter(d, 2, Ability::new(vec![], vec![burn, damage(2, Recipient::EachOpponent)]));
+                let treasures = Effect::CreateTokensPerYouControl { def: t.treasure, sub: "Villain" };
+                chapter(d, 3, Ability::new(vec![], vec![treasures]));
+            },
+        ),
+        "Arc Reactor" => s(&["Improvise", "This artifact enters tapped.", "{T}: Add {C}{C}{C}."], |d, _| {
+            d.mana_ext.improvise = true;
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            d.mana_amount = 3;
+        }),
+        "Night Nurse, Healer of Heroes" => s(
+            &["When Night Nurse enters, choose target permanent card in your graveyard that was put there from anywhere this turn. Return it to your hand."],
+            |d, _| {
+                let card = Filter { permanent_cards: true, put_there_this_turn: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Yellowjacket, Heartless Marauder" => s(
+            &["Whenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn."],
+            |d, _| {
+                let effects = vec![
+                    Effect::PumpSelf { power: 1, toughness: 0 },
+                    Effect::GrantSelf { keywords: Keywords::LIFELINK },
+                ];
+                on(d, When::AnotherYouControlEntersWithSubtype("Villain"), vec![], effects);
+            },
+        ),
+        "Misty Knight, Hero for Hire" => s(&["{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."], |d, _| {
+            let n = activated(d, "{2}", true, vec![], vec![Effect::DrawPerCardYouDiscardedThisTurn]);
+            d.activated[n].discard_cost = true;
+        }),
+        "The Thing, Ben Grimm" => s(
+            &["Whenever one or more Heroes you control deal damage to a player, put two +1/+1 counters on The Thing."],
+            |d, _| on(d, When::YourSubtypeDealDamageToPlayer("Hero"), vec![], vec![Effect::CountersSelf { n: 2 }]),
+        ),
+        "Agent of Atlas" => s(&["Prowess"], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+        }),
+        "A.I.M. Scientists" => s(&["When this creature enters, it connives.", "Basic landcycling {2}"], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::ConniveSelf]);
+            basic_landcycling(d, "{2}");
+        }),
+        "Hour of Defeat" => s(&["Destroy target creature. Surveil 1."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Destroy(0), Effect::Surveil { n: 1 }]);
+        }),
+        "Stolen Stark Tech" => s(
+            &[
+                "When this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn.",
+                "Equipped creature gets +1/+0.",
+                "Equip {1}",
+            ],
+            |d, _| {
+                let effects = vec![Effect::Attach { slot: 0 }, Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }];
+                on(d, When::Enters, vec![YOUR_CREATURE], effects);
+                attached(d, false, 1, 0, Keywords::NONE);
+                equip(d, "{1}");
+            },
+        ),
+        "Rapid Rescue" => s(
+            &["Mill two cards. You may put a permanent card from among the milled cards into your hand. You gain 2 life."],
+            |d, _| {
+                let mill = Effect::LaneS13(S13Effect::MillMayReturnPermanent(2));
+                spell(d, vec![], vec![mill, Effect::GainLife { who: Who::You, n: 2 }]);
+            },
+        ),
+        "Dependable Quinjet" => s(&["{T}: Add one mana of any color.", "Crew 4"], |d, _| {
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 4;
+        }),
+        "Surveillance Room" => s(
+            &["When this land enters, surveil 1.", "{T}: Add {C}.", "{1}, {T}: Add one mana of any color."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 1 }]);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                any_color_for_one(d);
+            },
+        ),
+        // ---- sos ----
+        "Splatter Technique" => s(
+            &[
+                "Choose one —",
+                "• Draw four cards.",
+                "• Splatter Technique deals 4 damage to each creature and planeswalker.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![draw(4)]),
+                        Ability::new(vec![], vec![damage(4, Recipient::EachCreatureAndPlaneswalker)]),
+                    ],
+                );
+            },
+        ),
+        "Chelonian Tackle" => s(
+            &["Target creature you control gets +0/+10 until end of turn. Then it fights up to one target creature an opponent controls."],
+            |d, _| {
+                let effects = vec![Effect::Pump { slot: 0, power: 0, toughness: 10 }, Effect::FightBetween { a: 0, b: 1 }];
+                let mut a = Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], effects);
+                a.min_targets = Some(1); // the second target is "up to one"
+                d.spell = Some(a);
+            },
+        ),
+        "Strixhaven Skycoach" => s(
+            &[
+                "When this Vehicle enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+                "Crew 2",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
+        "Honorbound Page // Forum's Favor" => s(&["This creature enters prepared."], |d, _| {
+            d.prepare.card = true;
+            d.prepare.enters_prepared = true;
+            let effects = vec![
+                Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                Effect::Grant { slot: 0, keywords: Keywords::FLYING },
+            ];
+            d.omen = Some(bolt_core::Omen {
+                name: "Forum's Favor".into(),
+                cost: ManaCost::parse("{W}").expect("cost"),
+                instant: false,
+                spell: Ability::new(vec![CREATURE], effects),
+            });
+        }),
+        "Chase Inspiration" => s(&["Target creature you control gets +0/+3 and gains hexproof until end of turn."], |d, _| {
+            let effects = vec![
+                Effect::Pump { slot: 0, power: 0, toughness: 3 },
+                Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF },
+            ];
+            spell(d, vec![YOUR_CREATURE], effects);
+        }),
+        "Send in the Pest" => s(
+            &["Each opponent discards a card. You create a 1/1 black and green Pest creature token with \"Whenever this token attacks, you gain 1 life.\""],
+            |d, t| {
+                let pest = Effect::CreateToken { who: Who::You, def: t.grown("pest_bg_attack_life"), n: 1 };
+                spell(d, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }, pest]);
+            },
+        ),
+        "Bogwater Lumaret" => s(&["Whenever this creature or another creature you control enters, you gain 1 life."], |d, _| {
+            for when in [When::Enters, When::AnotherCreatureYouControlEnters] {
+                on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+            }
+        }),
+        "Pterafractyl" => s(
+            &["This creature enters with X +1/+1 counters on it.", "When this creature enters, you gain 2 life."],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+            },
+        ),
+        "Mage Tower Referee" => s(&["Whenever you cast a multicolored spell, put a +1/+1 counter on this creature."], |d, _| {
+            on(d, When::YouCastMulticolored, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        // ---- tmt ----
+        "Does Machines" => s(
+            &[
+                "When this Class enters, mill two cards, draw two cards, then discard two cards.",
+                "{1}{U}: Level 2",
+                "When this Class becomes level 2, return up to two target artifact cards from your graveyard to your hand.",
+                "{4}{U}: Level 3",
+                "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature in addition to its other types.",
+            ],
+            |d, _| {
+                let dig = vec![Effect::Mill { who: Who::You, n: 2 }, draw(2), Effect::Discard { who: Who::You, n: 2 }];
+                on(d, When::Enters, vec![], dig);
+                for (level, cost) in [(2, "{1}{U}"), (3, "{4}{U}")] {
+                    let n = activated(d, cost, false, vec![], vec![Effect::ClassLevelUp(level)]);
+                    d.activated[n].sorcery = true;
+                    d.activated[n].level_up_to = level;
+                }
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let back = up_to(vec![card, card], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+                d.triggers.push(Trigger { when: When::ClassBecomesLevel(2), ability: back });
+                let yours = Filter { controller: Controller::You, ..ARTIFACT };
+                let mut robot = Ability::new(vec![yours], vec![Effect::GrowPd(GrowPdEffect::ThreeCountersRobot(0))]);
+                robot.condition = Some(Condition::ClassLevelAtLeast(3));
+                d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability: robot });
+            },
+        ),
+        "Chrome Dome" => s(
+            &[
+                "Other artifact creatures you control get +1/+0.",
+                "{5}: Create a token that's a copy of another target artifact you control. That token gains haste. Sacrifice it at the beginning of the next end step.",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").power = 1;
+                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
+                let yours = Filter { controller: Controller::You, other: true, ..ARTIFACT };
+                activated(d, "{5}", false, vec![yours], vec![copy]);
+            },
+        ),
+        "Venus, Torn Between Worlds" => s(
+            &[
+                "Whenever Venus is dealt damage, put that many +1/+1 counters on her.",
+                "Whenever a creature you control with a counter on it deals combat damage to a player, you may pay {U}. If you do, draw a card.",
+            ],
+            |d, _| {
+                on(d, When::DealtDamage, vec![], vec![Effect::CountersSelfAmount]);
+                let pay = Effect::MayPay(ManaCost::parse("{U}").expect("a mana cost"));
+                on(d, When::YourCreatureWithCounterDealsCombatDamageToPlayer, vec![], vec![pay, draw(1)]);
+            },
+        ),
+        "East Wind Avatar" => s(
+            &["Alliance — Whenever another creature you control enters, this creature gets +1/+0 until end of turn."],
+            |d, _| on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]),
+        ),
+        // Bebop is no Rhino, so "other Rhinos" is every one.
+        "Bebop, Warthog Warrior" => s(&["Rhinos you control have menace.", "Swampcycling {2}"], |d, _| {
+            static_on(d, Scope::OtherYourSubtype("Rhino"), false, Keywords::MENACE);
+            let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Tunnel Rats" => s(&["{4}{B}: Return this card from your graveyard to the battlefield tapped."], |d, _| {
+            let n = activated(d, "{4}{B}", false, vec![], vec![Effect::ReturnSelfTapped]);
+            d.activated[n].from_graveyard = true;
+        }),
+        "Raphael, Tough Turtle" => s(
+            &["Alliance — Whenever another creature you control enters, Raphael deals 1 damage to target opponent."],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                on(d, When::AnotherCreatureYouControlEnters, vec![opponent], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
+        // ---- ecl ----
+        "Kinsbaile Aspirant" => s(
+            &[
+                "As an additional cost to cast this spell, behold a Kithkin or pay {2}.",
+                "Whenever another creature you control enters, this creature gets +1/+1 until end of turn.",
+            ],
+            |d, _| {
+                d.behold = Behold::OrPay(ManaCost { generic: 2, ..ManaCost::default() });
+                d.mana_ext.behold_subtype = Some("Kithkin");
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -461,4 +788,43 @@ pub const W3_S1_SCRIPTED: &[&str] = &[
     "Tether Technician",
     "Sureshot Sower",
     "Ferocity of the Hunt",
+    "Snowslope Hunter",
+    "Dwarven Provisioner",
+    "Velvetwing Butterflies // Gaze in Wonder",
+    "Front Porch Sentries",
+    "Dori, Bearer of Friends",
+    "Smaug's Fury",
+    "Giant's Boulder",
+    "M.O.D.O.K.",
+    "Agent Phil Coulson",
+    "Avengers: Under Siege",
+    "Arc Reactor",
+    "Night Nurse, Healer of Heroes",
+    "Yellowjacket, Heartless Marauder",
+    "Misty Knight, Hero for Hire",
+    "The Thing, Ben Grimm",
+    "Agent of Atlas",
+    "A.I.M. Scientists",
+    "Hour of Defeat",
+    "Stolen Stark Tech",
+    "Rapid Rescue",
+    "Dependable Quinjet",
+    "Surveillance Room",
+    "Splatter Technique",
+    "Chelonian Tackle",
+    "Strixhaven Skycoach",
+    "Honorbound Page // Forum's Favor",
+    "Chase Inspiration",
+    "Send in the Pest",
+    "Bogwater Lumaret",
+    "Pterafractyl",
+    "Mage Tower Referee",
+    "Does Machines",
+    "Chrome Dome",
+    "Venus, Torn Between Worlds",
+    "East Wind Avatar",
+    "Bebop, Warthog Warrior",
+    "Tunnel Rats",
+    "Raphael, Tough Turtle",
+    "Kinsbaile Aspirant",
 ];
