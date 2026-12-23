@@ -988,7 +988,11 @@ fn a_token_copy_of_millicent_counts_itself() {
     g.move_card(m, Zone::Exile);
     attack(&mut g, &[copy], 1);
     advance(&mut g, |g| g.step == Step::Main2);
-    assert_eq!(tokens(&g, 0, "Spirit").len(), 1, "\"Millicent\" is the token itself");
+    assert_eq!(
+        tokens(&g, 0, "Spirit").len(),
+        1,
+        "\"Millicent\" is the token itself"
+    );
     cast_at(&mut g, 0, "Murder", Target::Object(copy));
     assert_eq!(tokens(&g, 0, "Spirit").len(), 2);
 }
