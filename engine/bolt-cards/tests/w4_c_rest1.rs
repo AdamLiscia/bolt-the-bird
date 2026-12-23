@@ -414,6 +414,25 @@ fn kurbis_enters_with_a_counter_for_each_mana_spent() {
 }
 
 #[test]
+fn a_creature_cast_to_enter_as_kurbis_counts_its_own_mana() {
+    // CR 707.5: the copied card's "enters with" applies to it. Phantasmal Image costs {1}{U}.
+    let mut g = multi(4);
+    let kurbis = put_with(&mut g, 1, "Kurbis, Harvest Celebrant", 5);
+    let image = hand(&mut g, 0, "Phantasmal Image");
+    cast_with(&mut g, image, |g| {
+        let pick = Action::Pick(kurbis);
+        if legal(g, pick) {
+            pick
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.def_of(image).name, "Kurbis, Harvest Celebrant");
+    assert_eq!((zone(&g, image), g.obj(image).counters), (Zone::Battlefield, 2));
+    assert_eq!(g.obj(kurbis).counters, 5);
+}
+
+#[test]
 fn kurbis_shields_another_creature_with_a_counter() {
     let mut g = multi(4);
     let k = cast_x(&mut g, "Kurbis, Harvest Celebrant", 1, first);
@@ -742,6 +761,31 @@ fn genesis_of_the_daleks_counts_its_counters_after_it_left() {
     assert_eq!(tokens(&g, 0, DALEK).len(), 2);
 }
 
+#[test]
+fn genesis_of_the_daleks_chapters_count_the_counters_of_their_own_saga() {
+    // Exiled and returned twice, it's a new object each time (CR 400.7). The first one's chapter counts the
+    // two counters it had, though the second one has left since with one.
+    let mut g = multi(4);
+    let saga = hand(&mut g, 0, "Genesis of the Daleks");
+    act(&mut g, Action::Cast(saga));
+    while zone(&g, saga) != Zone::Battlefield || g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.objects[saga.0 as usize].lore = 2;
+    for waiting in [2, 3] {
+        let flicker = hand(&mut g, 0, "Flicker of Fate");
+        act(&mut g, Action::Cast(flicker));
+        act(&mut g, Action::Target(at(saga)));
+        while zone(&g, flicker) == Zone::Stack || g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!((zone(&g, saga), g.obj(saga).lore), (Zone::Battlefield, 1));
+        assert_eq!(g.items.len(), waiting, "and its own chapter I");
+    }
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, DALEK).len(), 2 + 1 + 1);
+}
+
 // ---- Profane Transfusion ----
 
 #[test]
@@ -767,6 +811,24 @@ fn profane_transfusion_exchanges_two_players_life_totals() {
     cast_with(&mut g, c, first);
     assert_eq!(life(&g), [40; 4]);
     assert!((0..4).all(|q| tokens(&g, q, "Horror").is_empty()));
+}
+
+#[test]
+fn profane_transfusions_horror_enters_with_its_size() {
+    // Elemental Bond: "a creature you control with power 3 or greater enters".
+    for (other, cards) in [(30, 1), (12, 0)] {
+        let mut g = multi(4);
+        g.players[1].life = 12;
+        g.players[2].life = other;
+        put(&mut g, 0, "Elemental Bond");
+        let c = hand(&mut g, 0, "Profane Transfusion");
+        let before = g.players[0].hand.len() - 1;
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(1)));
+        act(&mut g, Action::Target(Target::Player(2)));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before + cards, "12 and {other}");
+    }
 }
 
 // ---- Nicol Bolas ----

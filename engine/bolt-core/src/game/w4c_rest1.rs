@@ -10,10 +10,10 @@
 //!   Genesis of the Daleks. What died this turn and the lore counters of a Saga that left are noted
 //!   as they leave, by the lane's flags.
 //!
-//! The hooks in game.rs run only in a game with a card that has a [`W4cRest1Ext`].
+//! - [`Game::w4c_rest1_create_xx`]: an X/X token that is that size as it enters (Profane Transfusion).
 //!
-//! Accepted limit: a chapter ability of a Saga that left and came back before it resolved counts the
-//! lore counters of the new object (chapter abilities don't record which object they're from).
+//! The first two hooks in game.rs run only in a game with a card that has a [`W4cRest1Ext`], the third
+//! only while such an X/X token is being created.
 
 use super::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 use super::w4c_p3::W4cP3Effect;
@@ -69,6 +69,8 @@ pub struct W4cRest1State {
     together: Vec<(ObjId, i32)>,
     /// (permanent, its zone-change count on the battlefield, its lore counters as it left).
     lore: Vec<(ObjId, u32, u8)>,
+    /// The token being created is this definition as an X/X, and that X.
+    pub token_xx: Option<(usize, i32)>,
 }
 
 impl Game {
@@ -120,7 +122,11 @@ impl Game {
             .is_some_and(|e| e.notes_lore)
         {
             let (zcc, lore) = (self.obj(id).zcc, self.obj(id).lore);
-            self.w4c_rest1.lore.retain(|e| e.0 != id);
+            // Kept while a chapter ability of that object is on the stack (CR 400.7: one that came back
+            // is another object).
+            let items = &self.items;
+            let waits = |z: u32| items.iter().any(|i| i.source == id && i.source_zcc == Some(z));
+            self.w4c_rest1.lore.retain(|e| e.0 != id || waits(e.1));
             self.w4c_rest1.lore.push((id, zcc, lore));
         }
         if to != Zone::Graveyard || !self.types_of(id).creature {
@@ -132,6 +138,23 @@ impl Game {
                 let before = self.w4c_rest1.together.iter().find(|e| e.0 == id).map(|e| e.1);
                 let power = before.unwrap_or(self.obj(id).last_power);
                 self.w4c_rest1.died.push((turn, sub, power));
+            }
+        }
+    }
+
+    /// `p` creates a `def` token as an X/X, X = `n`. It enters with that size, so "a creature with power 3
+    /// or greater enters" sees it (Elemental Bond).
+    pub(super) fn w4c_rest1_create_xx(&mut self, p: PlayerId, def: usize, n: i32) {
+        self.w4c_rest1.token_xx = Some((def, n));
+        self.create_token(p, def);
+        self.w4c_rest1.token_xx = None;
+    }
+
+    /// `id` is on the battlefield, and nothing has triggered yet.
+    pub(super) fn w4c_rest1_token_enters(&mut self, id: ObjId) {
+        if let Some((def, n)) = self.w4c_rest1.token_xx {
+            if self.is_token(id) && self.obj(id).def == def {
+                self.obj_mut(id).copy_base_pt = Some((n, n));
             }
         }
     }
@@ -172,8 +195,11 @@ impl Game {
                 let n = if here {
                     o.lore
                 } else {
-                    let left = self.w4c_rest1.lore.iter().find(|e| e.0 == item.source);
-                    left.map_or(0, |e| e.2)
+                    // The object it's from; one put on the stack only after that left: the last.
+                    let mut left = self.w4c_rest1.lore.clone();
+                    left.retain(|e| e.0 == item.source);
+                    let own = left.iter().find(|e| item.source_zcc == Some(e.1));
+                    own.or(left.last()).map_or(0, |e| e.2)
                 };
                 if n > 0 {
                     let make = W3cADo::Tokens {

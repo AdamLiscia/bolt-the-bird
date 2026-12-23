@@ -9210,6 +9210,9 @@ impl Game {
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
             self.castx_copy_enters(id); // game/w4c_castx.rs
+            if self.w4c_rest1.token_xx.is_some() {
+                self.w4c_rest1_token_enters(id); // an X/X token (game/w4c_rest1.rs)
+            }
             if self.w4c_count4.enters {
                 self.w4c_count4_entered(id); // game/w4c_count4.rs
             }
@@ -25022,6 +25025,9 @@ impl Game {
                 // 707.5, 614.1c): it entered as that card.
                 if self.def_of(card).zones.enters_with_greatest_other_power_counters {
                     self.enter_with_greatest_other_power(card);
+                }
+                if self.w4c_rest1.enters {
+                    self.w4c_rest1_entered(card, Zone::Stack); // Kurbis (game/w4c_rest1.rs)
                 }
                 if eot {
                     // Cursed Mirror: until end of turn, with haste.

@@ -261,10 +261,7 @@ impl Game {
                     return;
                 };
                 let n = (self.players[a].life - self.players[b].life).abs();
-                self.create_token(p, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((n, n));
-                }
+                self.w4c_rest1_create_xx(p, def, n); // game/w4c_rest1.rs
             }
             W4cCount3Effect::MostLandsSacrifice(n) => {
                 let most = self.apnap().map(|q| self.w4c_count3_lands(q)).max().unwrap_or(0);
