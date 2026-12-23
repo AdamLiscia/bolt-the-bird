@@ -40,6 +40,10 @@ pub struct W3cHState {
     /// The kind chosen for a "remove a counter from another creature" cost.
     pub cost_kind: Option<u8>,
     /// Phantom creatures that already lost a counter in this combat damage step (id, zcc, step).
+    /// Delayed triggers for the end of combat: (source, its trigger's number, controller).
+    pub end_of_combat: Vec<(ObjId, usize, PlayerId)>,
+    /// The turn each player last put a counter on a creature.
+    pub put_on_creature_turn: [u32; MAX_SEATS],
     pub phantom_hit: Vec<(ObjId, u32, Step)>,
 }
 
@@ -61,6 +65,8 @@ pub enum W3cHOp {
     May(&'static [Effect]),
     /// `Yes` pays this much energy, then runs these effects.
     PayEnergy(i32, &'static [Effect]),
+    /// Put this many +1/+1 counters on the permanent picked.
+    PutOn(i32),
 }
 
 /// What `LpPbWhy::W3cHPick` asks now, with what each answer means. `No` is offered only where the
@@ -79,6 +85,8 @@ pub enum W3cHAsk {
     CostKind,
     /// `Mode(i)`: the i-th kind of counter the card lists goes on `source`'s target.
     PutKind,
+    /// `Pick` the creature to get the counters.
+    PutOn,
     /// `Mode(n)`: pay n energy; `No`: pay none.
     EnergyAmount,
     /// `Yes`: pay the energy the card asks; `No`: don't.
@@ -317,6 +325,8 @@ impl Game {
                 !(f.other && x == src) && self.target_ok(&f, p, Target::Object(x))
             }
             W3cHSet::YourModifiedCreatures => mine && creature && self.lph_is_modified(x),
+            W3cHSet::YourCreaturesWithPowerPaid => mine && creature && self.power(x) == self.w3ch.removed,
+            W3cHSet::YourCommanderCreatures => mine && creature && self.is_commander(x),
             W3cHSet::YourColorlessCreatures => mine && creature && self.colors_of(x) == [false; 5],
             W3cHSet::YourCreaturesThatStayedBack => {
                 let o = self.obj(x);
@@ -340,6 +350,30 @@ impl Game {
         let (p, src) = (item.controller, item.source);
         match c {
             W3cHCount::Fixed(n) => n,
+            W3cHCount::PowerOfSlot(s) => Game::slot_object(item, legal, s).map_or(0, |x| {
+                if self.obj(x).zone == Zone::Battlefield {
+                    self.power(x)
+                } else {
+                    self.obj(x).last_power
+                }
+            }),
+            W3cHCount::SlotHasSubtype(s, sub) => {
+                i32::from(Game::slot_object(item, legal, s).is_some_and(|x| self.has_subtype(x, sub)))
+            }
+            W3cHCount::FoundAndOpponentHasMoreLands => {
+                let lands = |q: PlayerId| self.permanents(q).filter(|&x| self.types_of(x).land).count();
+                let more = self.opponents(p).any(|q| lands(q) > lands(p));
+                i32::from(self.lppa.found.is_some() && more)
+            }
+            W3cHCount::SuspendedAndOtherTimed => {
+                let timed = |&x: &ObjId| self.obj(x).time_counters > 0;
+                let suspended = self.exile.iter().filter(|&x| self.obj(*x).owner == p && timed(x));
+                let others = self.permanents(p).filter(|&x| x != src && timed(&x));
+                (suspended.count() + others.count()) as i32
+            }
+            W3cHCount::YouPutCounterOnCreatureThisTurn => {
+                i32::from(self.turn > 0 && self.w3ch.put_on_creature_turn[p] == self.turn)
+            }
             W3cHCount::OnSource(k) => self.w3ch_count_on(src, k),
             W3cHCount::OnSlot(s, k) => {
                 Game::slot_object(item, legal, s).map_or(0, |x| self.w3ch_count_on(x, k))
@@ -490,6 +524,12 @@ impl Game {
                 }
             }
         }
+        if k == 9 && n == have {
+            let c = self.obj(id).controller;
+            if self.counter_putter(c) == c {
+                self.fire_source(id, When::W3cH(W3cHWhen::YouRemoveLastOwnCounter));
+            }
+        }
         // Vanishing: "When the last is removed, sacrifice it." (CR 702.63a), done at once as the
         // engine's own upkeep tick does it.
         if k == 11
@@ -542,6 +582,12 @@ impl Game {
             W3cHFrom::Source => vec![item.source],
             W3cHFrom::Slot(s) => Game::slot_object(item, legal, s).into_iter().collect(),
             W3cHFrom::Among(set) => self.w3ch_set(set, item.controller, item.source),
+            W3cHFrom::Attached => self
+                .obj(item.source)
+                .attached_to
+                .map(|a| a.0)
+                .into_iter()
+                .collect(),
         };
         v.into_iter()
             .filter(|&x| self.obj(x).zone == Zone::Battlefield)
@@ -574,6 +620,7 @@ impl Game {
             W3cHOp::MoveTo(_) => W3cHAsk::MoveFrom,
             W3cHOp::Cost { .. } => W3cHAsk::CostKind,
             W3cHOp::PutChoice(_) => W3cHAsk::PutKind,
+            W3cHOp::PutOn(_) => W3cHAsk::PutOn,
             W3cHOp::Energy(_) => W3cHAsk::EnergyAmount,
             W3cHOp::PayEnergy(..) => W3cHAsk::PayEnergy,
             W3cHOp::May(_) => W3cHAsk::May,
@@ -665,6 +712,7 @@ impl Game {
                 return v;
             }
             W3cHOp::May(_) | W3cHOp::PayEnergy(..) => return vec![Action::Yes, Action::No],
+            W3cHOp::PutOn(_) => return k.from.iter().map(|&x| Action::Pick(x)).collect(),
             _ => {}
         }
         let mut v = Vec::new();
@@ -709,6 +757,10 @@ impl Game {
                     self.w3ch_pay_energy(k.player, i32::from(n));
                     self.w3ch_queue(then);
                 }
+            }
+            (W3cHOp::PutOn(n), Action::Pick(x)) => {
+                self.w3ch.pick = None;
+                self.w3ch_put(k.player, x, 0, n);
             }
             (W3cHOp::May(then), a) => {
                 self.w3ch.pick = None;
@@ -854,6 +906,71 @@ impl Game {
                     };
                     self.run_effect(item, legal, e);
                 }
+            }
+            W3cHEffect::ThatPlayerLoses => {
+                for q in self.players_for(item, legal, Who::ThatPlayer) {
+                    if !self.g5_cant_lose(q) && !self.players[q].lost && !self.has_left(q) {
+                        self.lose_game_now(q);
+                    }
+                }
+            }
+            W3cHEffect::GameIsDraw => {
+                self.result = Some(Outcome::Draw);
+                self.pending = Pending::GameOver;
+            }
+            W3cHEffect::AtEndOfCombat(n) => self.w3ch.end_of_combat.push((src, n, p)),
+            W3cHEffect::PutOnChosen { set, count } => {
+                let n = self.w3ch_count(count, item, legal);
+                let from = self.w3ch_set(set, p, src);
+                match from[..] {
+                    _ if n <= 0 => {}
+                    [] => {}
+                    [x] => self.w3ch_put(p, x, 0, n),
+                    _ => {
+                        let mut k = W3cHPick::new(W3cHOp::PutOn(n), src, p);
+                        k.from = from;
+                        self.w3ch_start(k);
+                    }
+                }
+            }
+            W3cHEffect::PutFound { battlefield } => {
+                if let Some(c) = self.lppa.found.take() {
+                    if self.obj(c).zone != Zone::Library {
+                    } else if battlefield {
+                        self.move_to(c, Zone::Battlefield);
+                        self.obj_mut(c).tapped = true;
+                    } else {
+                        self.move_to(c, Zone::Hand);
+                    }
+                }
+            }
+            W3cHEffect::ExileSourceSuspended(n) => {
+                if self.obj(src).zone == Zone::Graveyard && !self.is_token(src) {
+                    self.move_to(src, Zone::Exile);
+                    if self.obj(src).zone == Zone::Exile {
+                        self.obj_mut(src).time_counters = n;
+                    }
+                }
+            }
+            W3cHEffect::ExileAllTokens => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.is_token(x))
+                    .collect();
+                for x in all {
+                    self.move_to(x, Zone::Exile);
+                }
+            }
+            W3cHEffect::ShuffleHandAndGraveyardThenDraw(n) => {
+                let q = &self.players[p];
+                let cards: Vec<ObjId> = q.hand.iter().chain(q.graveyard.iter()).copied().collect();
+                for c in cards {
+                    self.move_to(c, Zone::Library);
+                }
+                self.shuffle_library(p);
+                self.run_effect(item, legal, Effect::Draw { who: Who::You, n });
             }
             W3cHEffect::Repeat { count, e } => {
                 let n = self.w3ch_count(count, item, legal);
@@ -1050,10 +1167,15 @@ impl Game {
     pub(super) fn w3ch_cost_ok(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> bool {
         c.remove
             .is_none_or(|(k, n)| total(&self.w3ch_counters(id), k) >= i32::from(n))
-            && (!c.from_another_creature
-                || self
-                    .creatures(p)
-                    .any(|x| x != id && !self.w3ch_counters(x).is_empty()))
+            && (!c.from_chosen() || !self.w3ch_cost_from(p, id, c).is_empty())
+    }
+
+    /// The permanents a counter can come off for `c`: any `p` controls, or other creatures.
+    pub(super) fn w3ch_cost_from(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| c.from_any_permanent || (x != id && self.types_of(x).creature))
+            .filter(|&x| !self.w3ch_counters(x).is_empty())
+            .collect()
     }
 
     /// The Xs `c` can be paid with: the counters to remove, or the energy to pay.
@@ -1095,7 +1217,7 @@ impl Game {
         if c.energy_x {
             self.w3ch_pay_energy(p, i32::from(x));
         }
-        if let (true, Some(v)) = (c.from_another_creature, victim) {
+        if let (true, Some(v)) = (c.from_chosen(), victim) {
             let k = self
                 .w3ch
                 .cost_kind
@@ -1212,6 +1334,35 @@ impl Game {
         }
     }
 
+    /// `p` put one or more counters on the creature `id`.
+    pub(super) fn w3ch_put_on_creature(&mut self, p: PlayerId, id: ObjId) {
+        self.w3ch.put_on_creature_turn[p] = self.turn;
+        if self.obj(id).controller != p {
+            return;
+        }
+        let w = When::W3cH(W3cHWhen::YouPutCounterOnYourCreatureOnceEachTurn);
+        let before = self.triggered.len();
+        self.fire(p, w, None);
+        let turn = self.turn;
+        let new: Vec<StackItem> = self.triggered.drain(before..).collect();
+        for t in new {
+            if self.obj(t.source).once_each_turn != turn {
+                self.obj_mut(t.source).once_each_turn = turn;
+                self.triggered.push(t);
+            }
+        }
+    }
+
+    /// The end of combat step begins: this lane's delayed triggers (CR 511.2, 603.7).
+    pub(super) fn w3ch_end_of_combat(&mut self) {
+        for (s, n, p) in std::mem::take(&mut self.w3ch.end_of_combat) {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(s, p)
+            });
+        }
+    }
+
     /// `n` +1/+1 counters were just put on the creature `id`, all at once: "whenever you put one or
     /// more +1/+1 counters on a creature you control".
     pub(super) fn w3ch_plus_put(&mut self, id: ObjId, n: i32) {
@@ -1247,6 +1398,14 @@ impl Game {
         let mut plus = 0;
         if !from_hand {
             plus += i32::from(x.enters_plus_unless_cast_from_hand);
+        }
+        if self.types_of(id).creature && self.opponents(p).any(|q| self.life_lost_this_turn[q]) {
+            plus += self
+                .permanents(p)
+                .filter(|&y| y != id && !self.lost_abilities(y))
+                .filter_map(|y| self.def_of(y).lp_pb.w3c_h.others_enter_plus_if_opponent_lost_life)
+                .filter(|sub| self.has_subtype(id, sub))
+                .count() as i32;
         }
         if x.enters_taking_all_counters {
             let all = self.battlefield.clone();
@@ -1813,6 +1972,13 @@ mod tests {
             (
                 W3cHEffect::MayPayEnergy { n: two, then: GAIN },
                 [false, false, true, true],
+            ),
+            (
+                W3cHEffect::PutOnChosen {
+                    set: everywhere,
+                    count: two,
+                },
+                [true, false, false, false],
             ),
             (
                 W3cHEffect::MayPayAnyEnergy { then: GAIN },

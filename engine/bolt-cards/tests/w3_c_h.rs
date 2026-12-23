@@ -321,8 +321,6 @@ fn hands(g: &Game) -> Vec<usize> {
 #[test]
 fn every_lane_w3_c_h_card_is_supported() {
     // Parked:
-    // Lasting Tarfire: [needs:keyword-trigger] "if you put a counter on a creature this turn", which
-    // must also see wither and infect damage's -1/-1 counters.
     // Basri's Lieutenant: [needs:other] protection from multicolored.
     for name in bolt_cards::scripts::W3_C_H_SCRIPTED {
         supported(name);
@@ -1463,5 +1461,803 @@ fn otharri_brings_a_rebel_per_experience() {
         settle(&mut g);
         assert_eq!((o(&g, x).zone, o(&g, x).tapped), (Zone::Battlefield, true));
         assert!(o(&g, rebels[0]).tapped);
+    }
+}
+
+// ---- piece 2: named counters, and what you do with them ----
+
+fn kinds(g: &Game, id: ObjId) -> i32 {
+    g.obj(id).kind_counters
+}
+
+/// Seat 0's commander.
+fn commander(g: &Game) -> ObjId {
+    (0..g.objects.len() as u32)
+        .map(ObjId)
+        .find(|&x| g.is_commander(x) && g.obj(x).owner == 0)
+        .expect("a commander")
+}
+
+fn set_kinds(g: &mut Game, id: ObjId, n: i32) {
+    g.objects[id.0 as usize].kind_counters = n;
+}
+
+#[test]
+fn strixhaven_stadium_counts_points_and_wins() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Strixhaven Stadium");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let pool = g.players[0].pool.len();
+        act(&mut g, Action::Activate(s, 0));
+        assert!(g.items.is_empty(), "a mana ability");
+        assert_eq!((g.players[0].pool.len(), kinds(&g, s)), (pool + 1, 1));
+        combat(&mut g, &[(bear, q)], first);
+        assert_eq!(kinds(&g, s), 2);
+        assert!((0..n).all(|p| !g.players[p].lost));
+        let t = g.turn + n as u32;
+        turn_of(&mut g, t, 0);
+        set_kinds(&mut g, s, 9);
+        attack(&mut g, &[(bear, q)], first);
+        while g.result.is_none() && g.step != Step::Main2 {
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        let lost: Vec<usize> = (0..n).filter(|&p| g.players[p].lost).collect();
+        assert_eq!(lost, vec![q], "that player, no other");
+        assert_eq!(g.result.is_some(), n == 2);
+        assert_eq!(kinds(&g, s), 0);
+    }
+}
+
+#[test]
+fn strixhaven_stadium_loses_a_point_when_you_are_hit() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Strixhaven Stadium");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        set_kinds(&mut g, s, 2);
+        let t = g.turn + q as u32;
+        turn_of(&mut g, t, q);
+        combat(&mut g, &[(bear, 0)], first);
+        assert_eq!((kinds(&g, s), life(&g)[0]), (1, 38));
+        if n == 4 {
+            let t = g.turn + 4;
+            turn_of(&mut g, t, q);
+            combat(&mut g, &[(bear, 3)], first);
+            assert_eq!(kinds(&g, s), 1, "another player was hit");
+        }
+    }
+}
+
+#[test]
+fn midnight_clock_strikes_twelve() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = put(&mut g, 0, "Midnight Clock");
+        let mine = graveyard(&mut g, 0, "Grizzly Bears");
+        let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+        let kept = hand(&mut g, 0, "Serra Angel");
+        activate(&mut g, c, 0, first);
+        assert_eq!(kinds(&g, c), 1);
+        let t = g.turn + 1;
+        turn_of(&mut g, t, 1);
+        assert_eq!(kinds(&g, c), 2, "each upkeep");
+        let others = hands(&g);
+        set_kinds(&mut g, c, 13 - n as i32); // the other seats' upkeeps bring it to 11
+        let t = g.turn + n as u32 - 1;
+        while g.turn < t {
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        drive(&mut g, Step::Draw, first);
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert_eq!(g.players[0].hand.len(), 7 + 1, "seven, then the turn's draw");
+        assert_ne!(g.obj(mine).zone, Zone::Graveyard);
+        assert!(matches!(g.obj(kept).zone, Zone::Library | Zone::Hand));
+        assert_eq!(
+            (g.obj(theirs).zone, g.players[1].hand.len()),
+            (Zone::Graveyard, others[1])
+        );
+    }
+}
+
+#[test]
+fn clockwork_dragon_winds_down_at_end_of_combat() {
+    let mut g = game2();
+    let d = cast(&mut g, "Clockwork Dragon", first);
+    assert_eq!(g.obj(d).counters, 6);
+    g.objects[d.0 as usize].since_turn = 0;
+    attack(&mut g, &[(d, 1)], first);
+    assert_eq!(g.obj(d).counters, 6, "not yet");
+    drive(&mut g, Step::Main2, first);
+    assert_eq!((g.obj(d).counters, life(&g)[1]), (5, 34), "after damage");
+    let t = g.turn + 2;
+    turn_of(&mut g, t, 0);
+    drive(&mut g, Step::Main2, first);
+    assert_eq!(g.obj(d).counters, 5, "it stayed home");
+    activate(&mut g, d, 0, first);
+    assert_eq!(g.obj(d).counters, 6);
+}
+
+#[test]
+fn exploding_barrel_costs_less_per_pressure_counter() {
+    let mut g = game_with(2, 1);
+    let b = put(&mut g, 0, "Exploding Barrel");
+    let foe = put(&mut g, 1, "Blightsteel Colossus");
+    let big = put(&mut g, 1, "Serra Angel");
+    let _ = foe;
+    assert!(!can(&g, Action::Activate(b, 1)), "five lands for {{8}}");
+    set_kinds(&mut g, b, 2);
+    assert!(!can(&g, Action::Activate(b, 1)), "{{6}}");
+    set_kinds(&mut g, b, 3);
+    activate(&mut g, b, 1, pick(vec![obj(big)]));
+    assert_eq!(
+        (g.obj(big).zone, g.obj(b).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    let c = put(&mut g, 0, "Exploding Barrel");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!((kinds(&g, c), g.players[0].pool.len()), (1, 1));
+}
+
+#[test]
+fn astarions_thirst_feeds_a_commander() {
+    let mut g = game2();
+    let foe = put(&mut g, 1, "Serra Angel");
+    plus(&mut g, foe, 1);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    zap(&mut g, "Astarion's Thirst", foe, first);
+    assert_eq!(
+        (g.obj(foe).zone, g.obj(bear).counters),
+        (Zone::Exile, 0),
+        "no commander: just exile"
+    );
+    let c = commander(&g);
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    let foe = put(&mut g, 1, "Serra Angel");
+    plus(&mut g, foe, 1);
+    zap(&mut g, "Astarion's Thirst", foe, first);
+    assert_eq!(
+        (g.obj(c).counters, g.obj(bear).counters),
+        (5, 0),
+        "its power as it was exiled"
+    );
+}
+
+#[test]
+fn enchanted_rivers_grasp_strips_a_creature() {
+    let mut g = game2();
+    let (x, y) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Grizzly Bears"));
+    for c in [x, y] {
+        plus(&mut g, c, 2);
+        g.objects[c.0 as usize].stun = 1;
+        g.objects[c.0 as usize].keyword_counters = Keywords::TRAMPLE;
+    }
+    zap(&mut g, "Enchanted River's Grasp", x, first);
+    let o = g.obj(x);
+    assert_eq!((o.counters, o.stun, o.tapped), (0, 0, true));
+    assert_eq!(g.keywords(x), Keywords::NONE, "no abilities, no keyword counters");
+    assert_eq!((g.obj(y).counters, g.obj(y).stun), (2, 1));
+    let t = g.turn + 1;
+    turn_of(&mut g, t, 1);
+    assert!(g.obj(x).tapped);
+}
+
+#[test]
+fn divine_intervention_draws_the_game() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let d = cast(&mut g, "Divine Intervention", first);
+        assert_eq!(kinds(&g, d), 2);
+        let t = g.turn + n as u32;
+        turn_of(&mut g, t, 0);
+        assert_eq!((kinds(&g, d), g.result), (1, None));
+        while g.result.is_none() && g.turn <= t + n as u32 {
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.turn, t + n as u32);
+        assert_eq!(g.result, Some(bolt_core::Outcome::Draw));
+    }
+}
+
+#[test]
+fn little_bear_grows_only_a_bear() {
+    for (name, n) in [("Grizzly Bears", 1), ("Llanowar Elves", 0)] {
+        let mut g = game2();
+        let x = put(&mut g, 0, name);
+        g.objects[x.0 as usize].tapped = true;
+        let b = cast(&mut g, "Little Bear", pick(vec![obj(x)]));
+        assert_eq!(
+            (g.obj(x).tapped, g.obj(x).counters, g.obj(b).counters),
+            (false, n, 0)
+        );
+    }
+}
+
+#[test]
+fn mikey_and_leo_draw_once_a_turn_for_your_counters() {
+    let mut g = game2();
+    put(&mut g, 0, "Mikey & Leo, Chaos & Order");
+    let m = put(&mut g, 0, "Mikaeus, the Lunarch");
+    plus(&mut g, m, 1);
+    let h = g.players[0].hand.len();
+    activate(&mut g, m, 0, first);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+    g.objects[m.0 as usize].tapped = false;
+    activate(&mut g, m, 0, first);
+    assert_eq!(g.players[0].hand.len(), h + 1, "only once each turn");
+    // An opponent's counter on your creature isn't one you put there.
+    let p = put(&mut g, 1, "Grim Poppet");
+    plus(&mut g, p, -2);
+    let t = g.turn + 1;
+    turn_of(&mut g, t, 1);
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, pick(vec![obj(m)]));
+    assert_eq!(g.players[0].hand.len(), h + 1);
+    assert_eq!(g.obj(m).counters, 2);
+}
+
+#[test]
+fn lasting_tarfire_burns_after_you_put_a_counter_on_a_creature() {
+    for n in [2, 4] {
+        for how in 0..4 {
+            let mut g = multi(n);
+            put(&mut g, 0, "Lasting Tarfire");
+            let foe = put(&mut g, n - 1, "Serra Angel");
+            let m = put(&mut g, 0, "Mikaeus, the Lunarch");
+            plus(&mut g, m, 1);
+            let mut want = vec![40; n];
+            match how {
+                0 => {} // nothing
+                1 => activate(&mut g, m, 0, first),
+                2 => {
+                    // Wither's -1/-1 counters are counters its controller puts.
+                    let b = put(&mut g, 0, "Midnight Banshee");
+                    attack(&mut g, &[(b, n - 1)], first);
+                    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+                        act(&mut g, Action::PassPriority);
+                    }
+                    act(
+                        &mut g,
+                        Action::Block {
+                            blocker: foe,
+                            attacker: b,
+                        },
+                    );
+                }
+                _ => {
+                    let s = put(&mut g, 0, "Strixhaven Stadium");
+                    act(&mut g, Action::Activate(s, 0)); // not on a creature
+                }
+            }
+            drive(&mut g, Step::End, first);
+            if how == 1 || how == 2 {
+                for w in &mut want[1..] {
+                    *w = 38;
+                }
+            }
+            assert_eq!(life(&g), want, "case {how}");
+        }
+    }
+}
+
+#[test]
+fn ede_counts_attackers_against_its_quest_counters() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "ED-E, Lonesome Eyebot");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[(e, 1), (bear, 1)], first);
+    assert_eq!(g.obj(e).quest, 1);
+    let t = g.turn + 2;
+    turn_of(&mut g, t, 0);
+    attack(&mut g, &[(bear, 1)], first);
+    assert_eq!(g.obj(e).quest, 1, "one attacker isn't more than one counter");
+    drive(&mut g, Step::Main2, first);
+    let h = g.players[0].hand.len();
+    activate(&mut g, e, 0, first);
+    assert_eq!((g.players[0].hand.len(), g.obj(e).zone), (h + 2, Zone::Graveyard));
+}
+
+#[test]
+fn feral_ghoul_irradiates_each_opponent() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let f = put(&mut g, 0, "Feral Ghoul");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let foe = put(&mut g, 1, "Grizzly Bears");
+        zap(&mut g, "Murder", foe, first);
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(f).counters, 1, "another creature you control");
+        zap(&mut g, "Murder", f, first);
+        let mut want = vec![3; n];
+        want[0] = 0;
+        assert_eq!(rad(&g), want);
+    }
+}
+
+#[test]
+fn aether_snap_takes_all_counters_and_tokens() {
+    let mut g = game2();
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Serra Angel"));
+    plus(&mut g, a, 2);
+    g.objects[b.0 as usize].stun = 2;
+    g.players[1].energy = 3;
+    let v = put(&mut g, 0, "Midnight Clock");
+    set_kinds(&mut g, v, 3);
+    let al = put(&mut g, 0, "Alharu, Solemn Ritualist");
+    let c = put(&mut g, 0, "Llanowar Elves");
+    plus(&mut g, c, 1);
+    zap(&mut g, "Murder", c, first);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 1);
+    cast(&mut g, "Aether Snap", first);
+    assert_eq!((g.obj(a).counters, g.obj(b).stun, kinds(&g, v)), (0, 0, 0));
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    assert_eq!(
+        (g.obj(al).zone, g.players[1].energy),
+        (Zone::Battlefield, 3),
+        "permanents, not players"
+    );
+}
+
+#[test]
+fn alharu_makes_spirits_for_nontokens_with_plus_counters() {
+    let mut g = game2();
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Elves"));
+    let al = cast(&mut g, "Alharu, Solemn Ritualist", |g| {
+        let l = g.legal_actions();
+        for x in [a, b] {
+            if l.contains(&Action::Target(obj(x))) {
+                return Action::Target(obj(x));
+            }
+        }
+        no_or_first(g)
+    });
+    assert_eq!(
+        (g.obj(a).counters, g.obj(b).counters, g.obj(al).counters),
+        (1, 1, 0)
+    );
+    zap(&mut g, "Murder", a, first);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 1);
+    let s = tokens(&g, 0, "Spirit")[0];
+    plus(&mut g, s, 1);
+    zap(&mut g, "Murder", s, first);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 0, "a token");
+    let clean = put(&mut g, 0, "Grizzly Bears");
+    g.objects[clean.0 as usize].stun = 1;
+    zap(&mut g, "Murder", clean, first);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 0, "no +1/+1 counter");
+}
+
+#[test]
+fn envoy_and_the_fifth_doctor_grow_the_right_creatures() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Victory's Envoy");
+    let (a, foe) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(a).counters, 0, "not their upkeep");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(
+        (g.obj(a).counters, g.obj(e).counters, g.obj(foe).counters),
+        (1, 0, 0)
+    );
+
+    let mut g = game2();
+    let d = put(&mut g, 0, "The Fifth Doctor");
+    let (a, home) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Serra Angel"));
+    g.objects[home.0 as usize].tapped = true;
+    let new = cast(&mut g, "Llanowar Elves", first);
+    attack(&mut g, &[(a, 1)], first);
+    drive(&mut g, Step::End, first);
+    let n = |x| (g.obj(x).counters, g.obj(x).tapped);
+    assert_eq!(
+        (n(d), n(a), n(home), n(new)),
+        ((1, false), (0, true), (1, false), (0, false))
+    );
+}
+
+#[test]
+fn jyscal_investigates_each_end_step_after_a_counter() {
+    let mut g = game2();
+    put(&mut g, 0, "Lord Jyscal Guado");
+    let m = put(&mut g, 0, "Mikaeus, the Lunarch");
+    plus(&mut g, m, 1);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 0);
+    turn_of(&mut g, 5, 0);
+    activate(&mut g, m, 0, first);
+    turn_of(&mut g, 6, 1);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1, "this turn only");
+}
+
+#[test]
+fn the_sphinx_and_helios_one_spend_x_energy() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sphinx of the Revelation");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    zap(&mut g, "Swords to Plowshares", bear, first);
+    assert_eq!(g.players[0].energy, 2);
+    let xs = |g: &Game, id: ObjId, n: usize| -> Vec<u8> {
+        g.legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateX { id: i, n: m, x, .. } if (i, m) == (id, n) => Some(x),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(xs(&g, s, 0), vec![0, 1, 2]);
+    let h = g.players[0].hand.len();
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: s,
+            n: 0,
+            victim: None,
+            x: 2,
+        },
+    );
+    settle(&mut g);
+    assert_eq!((g.players[0].energy, g.players[0].hand.len()), (0, h + 2));
+
+    let mut g = game2();
+    let o = put(&mut g, 0, "HELIOS One");
+    let (two, five) = (put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Serra Angel"));
+    activate(&mut g, o, 0, first);
+    assert_eq!(g.players[0].energy, 1);
+    g.objects[o.0 as usize].tapped = false;
+    g.players[0].energy = 4;
+    assert_eq!(xs(&g, o, 1), vec![2], "only where something has that mana value");
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: o,
+            n: 1,
+            victim: None,
+            x: 2,
+        },
+    );
+    run(&mut g, |g| {
+        assert_eq!(object_targets(g), vec![two]);
+        first(g)
+    });
+    assert_eq!(
+        (g.obj(two).zone, g.obj(o).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!((g.players[0].energy, g.obj(five).zone), (2, Zone::Battlefield));
+}
+
+#[test]
+fn rose_tyler_counts_suspended_cards_and_other_timed_permanents() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Rose Tyler");
+    let (a, b, foe) = (
+        put(&mut g, 0, "Grizzly Bears"),
+        put(&mut g, 0, "Llanowar Elves"),
+        put(&mut g, 1, "Grizzly Bears"),
+    );
+    g.objects[a.0 as usize].time_counters = 3;
+    g.objects[foe.0 as usize].time_counters = 1;
+    plus(&mut g, b, 1);
+    for (p, n) in [(0, 2), (0, 0), (1, 2)] {
+        let c = g.add_card(p, cid("Grizzly Bears"), Zone::Exile);
+        g.objects[c.0 as usize].time_counters = n;
+    }
+    assert_eq!(g.power(r), 2);
+    attack(&mut g, &[(r, 1)], first);
+    assert_eq!(
+        g.obj(r).time_counters,
+        2,
+        "one suspended card of yours, one other permanent"
+    );
+    assert_eq!((g.power(r), g.toughness(r), g.power(a)), (4, 4, 2));
+}
+
+#[test]
+fn nexus_mentality_moves_or_draws_and_with_a_commander_both() {
+    let ready = || {
+        let mut g = game2();
+        let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Elves"));
+        plus(&mut g, a, 2);
+        g.objects[a.0 as usize].stun = 1;
+        let s = hand(&mut g, 0, "Nexus Mentality");
+        (g, a, b, s)
+    };
+    let (mut g, a, b, s) = ready();
+    let modes = |g: &Game| {
+        g.legal_actions()
+            .iter()
+            .filter(|x| matches!(x, Action::CastModal(c, _) if *c == s))
+            .count()
+    };
+    assert_eq!(modes(&g), 2, "no commander: one mode");
+    act(&mut g, Action::CastModal(s, 0));
+    act(&mut g, Action::Target(obj(a)));
+    assert!(!object_targets(&g).contains(&a), "another");
+    act(&mut g, Action::Target(obj(b)));
+    settle(&mut g);
+    assert_eq!((g.obj(a).counters, g.obj(a).stun), (0, 0));
+    assert_eq!((g.obj(b).counters, g.obj(b).stun), (2, 1));
+
+    let (mut g, a, _, s) = ready();
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::CastModal(s, 1));
+    act(&mut g, Action::Target(obj(a)));
+    settle(&mut g);
+    assert_eq!((g.obj(a).counters, g.obj(a).stun), (0, 0));
+    assert_eq!(g.players[0].hand.len(), h - 1 + 3);
+
+    let (mut g, a, b, s) = ready();
+    let c = commander(&g);
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    untap_basics(&mut g);
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::CastModal(s, 2));
+    for t in [a, b, b] {
+        act(&mut g, Action::Target(obj(t)));
+    }
+    settle(&mut g);
+    assert_eq!((g.obj(b).counters, g.obj(b).stun), (0, 0), "moved, then removed");
+    assert_eq!(g.players[0].hand.len(), h - 1 + 3);
+}
+
+#[test]
+fn wakka_breaks_an_artifact_and_shares_a_counter() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let w = put(&mut g, 0, "Wakka, Devoted Guardian");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let ring = put(&mut g, q, "Sol Ring");
+        let other = (n == 4).then(|| put(&mut g, 1, "Sol Ring"));
+        let mine = put(&mut g, 0, "Sol Ring");
+        combat(&mut g, &[(w, q)], |g| {
+            let l = object_targets(g);
+            if !l.is_empty() {
+                assert_eq!(l, vec![ring], "that player's");
+                return Action::Target(obj(ring));
+            }
+            first(g)
+        });
+        assert_eq!(
+            (g.obj(ring).zone, g.obj(mine).zone),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        assert!(other.is_none_or(|x| g.obj(x).zone == Zone::Battlefield));
+        assert_eq!(g.obj(w).counters, 1);
+        drive(&mut g, Step::End, first);
+        assert_eq!((g.obj(bear).counters, g.obj(w).counters), (1, 1));
+        let t = g.turn + n as u32;
+        turn_of(&mut g, t, 0);
+        drive(&mut g, Step::End, first);
+        assert_eq!(g.obj(bear).counters, 1, "no counter on Wakka this turn");
+    }
+}
+
+#[test]
+fn scholar_spends_any_counter_for_a_plains() {
+    for n in [2, 4] {
+        for (behind, yes) in [(false, true), (true, true), (true, false)] {
+            let mut g = multi(n);
+            let s = put(&mut g, 0, "Scholar of New Horizons");
+            assert!(!can(&g, Action::ActivateWith(s, 0, s)), "no counters");
+            plus(&mut g, s, 1);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let foe = put(&mut g, 1, "Grizzly Bears");
+            g.objects[bear.0 as usize].stun = 1;
+            plus(&mut g, foe, 1);
+            if behind {
+                put(&mut g, n - 1, "Forest");
+            }
+            let l = g.legal_actions();
+            assert!(l.contains(&Action::ActivateWith(s, 0, s)), "itself");
+            assert!(!l.contains(&Action::ActivateWith(s, 0, foe)));
+            let (h, b) = (g.players[0].hand.len(), named(&g, 0, "Plains").len());
+            act(&mut g, Action::ActivateWith(s, 0, bear));
+            let mut asked = false;
+            run(&mut g, |g| {
+                if !can(g, Action::Yes) {
+                    return first(g); // the search: find the Plains
+                }
+                asked = true;
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!((g.obj(bear).stun, g.obj(s).counters), (0, 1));
+            assert_eq!(asked, behind, "only while an opponent has more lands");
+            let out = behind && yes;
+            let now = named(&g, 0, "Plains");
+            assert_eq!(now.len(), b + usize::from(out));
+            assert_eq!(g.players[0].hand.len(), h + usize::from(!out));
+            assert_eq!(now.iter().filter(|&&x| g.obj(x).tapped).count(), usize::from(out));
+        }
+    }
+}
+
+#[test]
+fn vampire_socialite_grows_vampires_after_an_opponent_lost_life() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for hurt in [false, true] {
+            let mut g = multi(n);
+            let v = put(&mut g, 0, "Vampire Nighthawk");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let theirs = put(&mut g, q, "Vampire Nighthawk");
+            if hurt {
+                let bolt = hand(&mut g, 0, "Lightning Bolt");
+                cast_with(&mut g, bolt, pick(vec![Target::Player(q)]));
+            }
+            let s = cast(&mut g, "Vampire Socialite", first);
+            let k = i32::from(hurt);
+            assert_eq!((g.obj(v).counters, g.obj(s).counters), (k, 0));
+            assert_eq!((g.obj(bear).counters, g.obj(theirs).counters), (0, 0));
+            let new = cast(&mut g, "Vampire Nighthawk", first);
+            let elf = cast(&mut g, "Llanowar Elves", first);
+            assert_eq!(
+                (g.obj(new).counters, g.obj(elf).counters),
+                (k, 0),
+                "enters with it"
+            );
+        }
+    }
+}
+
+#[test]
+fn aetherstorm_roc_pays_to_grow_and_tap() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for yes in [true, false] {
+            let mut g = multi(n);
+            let r = cast(&mut g, "Aetherstorm Roc", first);
+            cast(&mut g, "Grizzly Bears", first);
+            put(&mut g, 1, "Llanowar Elves");
+            let foe = put(&mut g, q, "Serra Angel");
+            assert_eq!(g.players[0].energy, 2);
+            g.objects[r.0 as usize].since_turn = 0;
+            attack(&mut g, &[(r, q)], |g| {
+                let l = object_targets(g);
+                if !l.is_empty() {
+                    assert!(n == 2 || l == vec![foe], "the defending player's");
+                    return Action::Target(obj(foe));
+                }
+                if yes {
+                    yes_or_first(g)
+                } else {
+                    no_or_first(g)
+                }
+            });
+            assert_eq!((g.obj(r).counters, g.obj(foe).tapped), (i32::from(yes), yes));
+            assert_eq!(g.players[0].energy, if yes { 0 } else { 2 });
+        }
+    }
+}
+
+#[test]
+fn localized_destruction_spares_the_power_you_pay_for() {
+    let mut g = game2();
+    let (a, b, foe) = (
+        put(&mut g, 0, "Grizzly Bears"),
+        put(&mut g, 0, "Serra Angel"),
+        put(&mut g, 1, "Grizzly Bears"),
+    );
+    g.players[0].energy = 3;
+    cast(&mut g, "Localized Destruction", |g| {
+        let l = g.legal_actions();
+        assert!(
+            l.contains(&Action::Mode(4)) && !l.contains(&Action::Mode(5)),
+            "the one just got"
+        );
+        Action::Mode(2)
+    });
+    assert_eq!(g.players[0].energy, 2);
+    let z = |x| g.obj(x).zone;
+    assert_eq!(
+        (z(a), z(b), z(foe)),
+        (Zone::Battlefield, Zone::Graveyard, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn arcbound_ravager_passes_its_counters_on() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let r = cast(&mut g, "Arcbound Ravager", first);
+        assert_eq!((g.obj(r).counters, g.power(r)), (1, 1));
+        let (ring, golem, bear) = (
+            put(&mut g, 0, "Sol Ring"),
+            put(&mut g, 0, "Clockwork Dragon"),
+            put(&mut g, 0, "Grizzly Bears"),
+        );
+        plus(&mut g, golem, 1);
+        act(&mut g, Action::ActivateWith(r, 0, ring));
+        settle(&mut g);
+        assert_eq!((g.obj(r).counters, g.obj(ring).zone), (2, Zone::Graveyard));
+        zap(&mut g, "Murder", r, |g| {
+            let l = object_targets(g);
+            if !l.is_empty() {
+                assert!(l.contains(&golem) && !l.contains(&bear), "an artifact creature");
+                return Action::Target(obj(golem));
+            }
+            if yes {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(g.obj(golem).counters, if yes { 3 } else { 1 });
+    }
+}
+
+#[test]
+fn epochrasite_comes_back_from_the_future() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let e = cast(&mut g, "Epochrasite", first);
+        assert_eq!(g.obj(e).counters, 0, "cast from hand");
+        zap(&mut g, "Murder", e, first);
+        assert_eq!((g.obj(e).zone, g.obj(e).time_counters), (Zone::Exile, 3));
+        let mut t = g.turn;
+        for left in [2, 1] {
+            t += n as u32;
+            turn_of(&mut g, t, 0);
+            assert_eq!(g.obj(e).time_counters, left, "its owner's upkeep");
+        }
+        advance(&mut g, |g| g.obj(e).time_counters == 0);
+        assert_eq!((g.turn, g.active, g.step), (t + n as u32, 0, Step::Upkeep));
+        act(&mut g, Action::Cast(e)); // without paying its mana cost
+        settle(&mut g);
+        assert_eq!((g.obj(e).zone, g.obj(e).counters), (Zone::Battlefield, 3));
+        assert!(g.keywords(e).has(Keywords::HASTE));
+    }
+}
+
+#[test]
+fn village_pillagers_wither_and_loot() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Llanowar Elves");
+        let elf = put(&mut g, n - 1, "Llanowar Elves");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        cast(&mut g, "Village Pillagers", first);
+        assert_eq!(
+            (g.obj(elf).zone, g.obj(bear).counters, g.obj(mine).counters),
+            (Zone::Graveyard, -1, 0)
+        );
+        let t = tokens(&g, 0, "Treasure");
+        assert_eq!(t.len(), 1, "it had a -1/-1 counter");
+        assert!(g.obj(t[0]).tapped);
+        plus(&mut g, mine, 1);
+        zap(&mut g, "Murder", mine, first);
+        let clean = put(&mut g, 1, "Serra Angel");
+        zap(&mut g, "Murder", clean, first);
+        assert_eq!(
+            tokens(&g, 0, "Treasure").len(),
+            1,
+            "not yours, not without a counter"
+        );
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
     }
 }

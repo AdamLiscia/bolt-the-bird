@@ -7720,6 +7720,9 @@ impl Game {
             self.lppa_counters_put(id); // Generous Patron (game/lp_pa.rs)
         }
         let p = self.obj(id).controller;
+        if self.w3ch.on {
+            self.w3ch_put_on_creature(self.counter_putter(p), id); // game/w3c_h.rs
+        }
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
             self.obj_mut(id).counters_put_turn = turn;
@@ -9943,7 +9946,7 @@ impl Game {
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
-            let bonus = if def.lp_pb.w3c_h.on {
+            let bonus = if self.w3ch.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
                 bonus
@@ -15400,12 +15403,9 @@ impl Game {
                     }
                     continue;
                 }
-                if a.w3c_h.from_another_creature {
-                    v.extend(
-                        self.creatures(p)
-                            .filter(|&c| c != id && !self.w3ch_counters(c).is_empty())
-                            .map(|c| Action::ActivateWith(id, n, c)),
-                    );
+                if a.w3c_h.from_chosen() {
+                    let from = self.w3ch_cost_from(p, id, &a.w3c_h);
+                    v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
                 if a.lpcl_ninjutsu {
@@ -16324,7 +16324,7 @@ impl Game {
                 }
             } else if a.lpcl_ninjutsu {
                 self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
-            } else if a.w3c_h.from_another_creature {
+            } else if a.w3c_h.from_chosen() {
                 // Hexavus: `w3ch_pay` takes a counter off it below (game/w3c_h.rs).
             } else if self.obj(v).zone == Zone::Battlefield {
                 self.move_to(v, Zone::Graveyard);
@@ -18773,7 +18773,7 @@ impl Game {
                 }
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
-                if self.activated_of(id, n).w3c_h.from_another_creature =>
+                if self.activated_of(id, n).w3c_h.from_chosen() =>
             {
                 self.w3ch_activate_from(p, id, n, victim) // game/w3c_h.rs
             }
@@ -40426,6 +40426,9 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                if self.w3ch.on {
+                    self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
                 self.combat = None;
                 self.give_priority(a);
             }
@@ -41907,6 +41910,9 @@ impl Game {
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;
                 self.counters_placed(by, amount);
+                if self.w3ch.on && amount > 0 {
+                    self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
+                }
             }
             Target::Player(p) => {
                 let turn = self.turn;

@@ -8828,6 +8828,10 @@ pub enum W3cHSet {
     /// Modified creatures you control (CR 700.9).
     YourModifiedCreatures,
     YourColorlessCreatures,
+    /// Creatures you control with power equal to the {E} just paid.
+    YourCreaturesWithPowerPaid,
+    /// Your commanders that are creatures you control.
+    YourCommanderCreatures,
     /// Creatures you control that didn't attack or enter this turn.
     YourCreaturesThatStayedBack,
 }
@@ -8838,6 +8842,8 @@ pub enum W3cHFrom {
     Source,
     Slot(u8),
     Among(W3cHSet),
+    /// What the source is attached to.
+    Attached,
 }
 
 /// Core lane H: a number an effect or condition reads as it needs it. A permanent that has left the
@@ -8873,6 +8879,17 @@ pub enum W3cHCount {
     CreaturesEnteredUnderYouThisTurn,
     /// Always this number.
     Fixed(i32),
+    /// The slot's power, its last if it left the battlefield (CR 608.2h).
+    PowerOfSlot(u8),
+    /// 1 if the slot's permanent has this subtype.
+    SlotHasSubtype(u8, &'static str),
+    /// 1 if a held search (`SearchTo::LpPaHold`) found a card and an opponent controls more lands
+    /// than you.
+    FoundAndOpponentHasMoreLands,
+    /// Suspended cards you own and other permanents you control with a time counter.
+    SuspendedAndOtherTimed,
+    /// 1 if you put a counter on a creature this turn.
+    YouPutCounterOnCreatureThisTurn,
 }
 
 /// Core lane H's triggers.
@@ -8897,6 +8914,10 @@ pub enum W3cHWhen {
     YouPutPlusCountersOnYourCreature,
     /// "Whenever a creature you control with power N or less enters", the source included.
     YourCreatureEntersWithPowerAtMost(i32),
+    /// "Whenever you put a counter on a creature you control. ... only once each turn."
+    YouPutCounterOnYourCreatureOnceEachTurn,
+    /// "When you remove the last [its own kind of] counter from this".
+    YouRemoveLastOwnCounter,
 }
 
 /// Core lane H's effects ([`Effect::LaneW3cH`], game/w3c_h.rs).
@@ -8973,4 +8994,21 @@ pub enum W3cHEffect {
         def: usize,
         attacking: bool,
     },
+    /// "That player loses the game" (CR 104.3e).
+    ThatPlayerLoses,
+    /// "The game is a draw" (CR 104.4a).
+    GameIsDraw,
+    /// "... at end of combat": the source's trigger number `n` then (CR 603.7).
+    AtEndOfCombat(usize),
+    /// Put that many +1/+1 counters on one permanent of the set, which you choose.
+    PutOnChosen { set: W3cHSet, count: W3cHCount },
+    /// "Shuffle your hand and graveyard into your library, then draw `n` cards."
+    ShuffleHandAndGraveyardThenDraw(u8),
+    /// "Exile all tokens."
+    ExileAllTokens,
+    /// "Exile it with N time counters on it and it gains suspend" (CR 702.62), from the graveyard.
+    ExileSourceSuspended(u8),
+    /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
+    /// hand.
+    PutFound { battlefield: bool },
 }

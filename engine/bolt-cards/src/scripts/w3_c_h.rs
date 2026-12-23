@@ -678,6 +678,407 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![check]);
             },
         ),
+        "Strixhaven Stadium" => s(
+            &[
+                "{T}: Add {C}. Put a point counter on this artifact.",
+                "Whenever a creature deals combat damage to you, remove a point counter from this artifact.",
+                "Whenever a creature you control deals combat damage to an opponent, put a point counter on this artifact. Then if it has ten or more point counters on it, remove them all and that player loses the game.",
+            ],
+            |d, _| {
+                lane(d);
+                d.lp_pb.on_creature_hits_player = true;
+                const SCORE: &[Effect] = &[h(Op::RemoveAll { from: At::Source, kinds: Kinds::OWN }), h(Op::ThatPlayerLoses)];
+                let lose = h(Op::Remove { from: At::Source, kinds: Kinds::OWN, n: 1, up_to: false });
+                let check = h(Op::If { count: Count::OnSource(Kinds::OWN), at_least: 10, then: SCORE, otherwise: &[] });
+                activated(d, "", true, vec![], vec![Effect::AddColorless(1), put_self(Kinds::OWN)]);
+                on(d, When::CreatureDealsCombatDamageToYou, vec![], vec![lose]);
+                on(d, When::LpPbYourCreatureHitsPlayer, vec![], vec![put_self(Kinds::OWN), check]);
+            },
+        ),
+        "Midnight Clock" => s(
+            &[
+                "{T}: Add {U}.",
+                "{2}{U}: Put an hour counter on this artifact.",
+                "At the beginning of each upkeep, put an hour counter on this artifact.",
+                "When the twelfth hour counter is put on this artifact, shuffle your hand and graveyard into your library, then draw seven cards. Exile this artifact.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana = Some(ManaSource::of(&[Color::Blue]));
+                activated(d, "{2}{U}", false, vec![], vec![put_self(Kinds::OWN)]);
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![put_self(Kinds::OWN)]);
+                let strike = vec![h(Op::ShuffleHandAndGraveyardThenDraw(7)), Effect::LaneLpW(LpWEffect::ExileSource)];
+                on(d, When::KindCountersReachOnThis(12), vec![], strike);
+            },
+        ),
+        "Clockwork Dragon" => s(
+            &[
+                "This creature enters with six +1/+1 counters on it.",
+                "Whenever this creature attacks or blocks, remove a +1/+1 counter from it at end of combat.",
+                "{3}: Put a +1/+1 counter on this creature.",
+            ],
+            |d, _| {
+                lane(d);
+                enters_plus(d, 6);
+                let wind_down = h(Op::Remove { from: At::Source, kinds: Kinds::PLUS, n: 1, up_to: false });
+                on(d, When::Never, vec![], vec![wind_down]); // trigger 0: at end of combat
+                for when in [When::Attacks, When::Blocks] {
+                    on(d, when, vec![], vec![h(Op::AtEndOfCombat(0))]);
+                }
+                activated(d, "{3}", false, vec![], vec![GROW]);
+            },
+        ),
+        "Exploding Barrel" => s(
+            &[
+                "{T}: Add one mana of any color. Put a pressure counter on this artifact.",
+                "{8}, {T}, Sacrifice this artifact: It deals 20 damage to target creature. This ability costs {1} less to activate for each pressure counter on this artifact. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                lane(d);
+                activated(d, "", true, vec![], vec![Effect::AddManaAnyColor, put_self(Kinds::OWN)]);
+                let n = activated(d, "{8}", true, vec![CREATURE], vec![damage(20, Recipient::Target(0))]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+                d.activated[n].w3c_h.less_per = Some(Kinds::OWN);
+            },
+        ),
+        "Astarion's Thirst" => s(
+            &[
+                "Exile target creature. Put X +1/+1 counters on a commander creature you control, where X is the power of the creature exiled this way.",
+            ],
+            |d, _| {
+                lane(d);
+                let grow = h(Op::PutOnChosen { set: W3cHSet::YourCommanderCreatures, count: Count::PowerOfSlot(0) });
+                spell(d, vec![CREATURE], vec![Effect::Exile(0), grow]);
+            },
+        ),
+        "Enchanted River's Grasp" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, tap enchanted creature and remove all counters from it.",
+                "Enchanted creature loses all abilities and doesn't untap during its controller's untap step.",
+            ],
+            |d, _| {
+                lane(d);
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let strip = h(Op::RemoveAll { from: At::Attached, kinds: Kinds::Any });
+                on(d, When::Enters, vec![], vec![Effect::TapAttached, strip]);
+                attached(d, false, 0, 0, Keywords::NONE);
+                d.statics.last_mut().expect("just added").lose_abilities = true;
+                d.enchanted_doesnt_untap = true;
+            },
+        ),
+        "Divine Intervention" => s(
+            &[
+                "This enchantment enters with two intervention counters on it.",
+                "At the beginning of your upkeep, remove an intervention counter from this enchantment.",
+                "When you remove the last intervention counter from this enchantment, the game is a draw.",
+            ],
+            |d, _| {
+                lane(d);
+                d.zones.enters_with_kind_counters = 2;
+                let tick = h(Op::Remove { from: At::Source, kinds: Kinds::OWN, n: 1, up_to: false });
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![tick]);
+                on(d, When::W3cH(W3cHWhen::YouRemoveLastOwnCounter), vec![], vec![h(Op::GameIsDraw)]);
+            },
+        ),
+        "Little Bear" => s(
+            &[
+                "When this creature enters, untap another target creature you control. If that creature is a Bear, put a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                lane(d);
+                const GROW_IT: &[Effect] = &[Effect::Counters { slot: 0, n: 1 }];
+                let bear = h(Op::If { count: Count::SlotHasSubtype(0, "Bear"), at_least: 1, then: GROW_IT, otherwise: &[] });
+                on(d, When::Enters, vec![OTHER_YOURS], vec![Effect::UntapTarget(0), bear]);
+            },
+        ),
+        "Mikey & Leo, Chaos & Order" => s(
+            &[
+                "Whenever you put a counter on a creature you control, draw a card. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::W3cH(W3cHWhen::YouPutCounterOnYourCreatureOnceEachTurn), vec![], vec![DRAW]);
+            },
+        ),
+        "Lasting Tarfire" => s(
+            &[
+                "At the beginning of each end step, if you put a counter on a creature this turn, this enchantment deals 2 damage to each opponent.",
+            ],
+            |d, _| {
+                lane(d);
+                let burn = Effect::Damage { amount: 2, kicked: None, to: Recipient::EachOpponent };
+                let put = Condition::W3cHAtLeast(Count::YouPutCounterOnCreatureThisTurn, 1);
+                conditional(d, When::EndStep { your_turn_only: false }, put, vec![], vec![burn]);
+            },
+        ),
+        "ED-E, Lonesome Eyebot" => s(
+            &[
+                "ED-E My Love — Whenever you attack, if the number of attacking creatures is greater than the number of quest counters on ED-E, put a quest counter on it.",
+                "{2}, Sacrifice ED-E: Draw a card, then draw an additional card for each quest counter on ED-E.",
+            ],
+            |d, _| {
+                lane(d);
+                let more = Condition::W3cHAtLeast(Count::AttackersPastQuestCounters, 1);
+                conditional(d, When::YouAttack, more, vec![], vec![put_self(Kinds::QUEST)]);
+                let n = activated(d, "{2}", false, vec![], vec![DRAW, with(Count::OnSource(Kinds::QUEST), &DRAW)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Feral Ghoul" => s(
+            &[
+                "Whenever another creature you control dies, put a +1/+1 counter on this creature.",
+                "When this creature dies, each opponent gets a number of rad counters equal to its power.",
+            ],
+            |d, _| {
+                lane(d);
+                const RAD: Effect = rad(Who::EachOpponent, false, 1, 0);
+                rad_trigger(d);
+                on(d, When::AnotherCreatureYouControlDies, vec![], vec![GROW]);
+                on(d, When::Dies, vec![], vec![with(Count::SourcePower, &RAD)]);
+            },
+        ),
+        "Aether Snap" => s(
+            &[
+                "Remove all counters from all permanents and exile all tokens.",
+            ],
+            |d, _| {
+                lane(d);
+                const EVERYTHING: Filter = Filter { any_permanent: true, ..Filter::ANY };
+                let strip = h(Op::RemoveAll { from: At::Among(W3cHSet::Filter(&EVERYTHING)), kinds: Kinds::Any });
+                spell(d, vec![], vec![strip, h(Op::ExileAllTokens)]);
+            },
+        ),
+        "Alharu, Solemn Ritualist" => s(
+            &[
+                "When Alharu enters, put a +1/+1 counter on each of up to two other target creatures.",
+                "Whenever a nontoken creature you control with a +1/+1 counter on it dies, create a 1/1 white Spirit creature token with flying.",
+                "Partner",
+            ],
+            |d, t| {
+                lane(d);
+                let grow = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OTHER_CREATURE; 2], grow) });
+                let yours = W3cHWhen::CreatureDiesWith { whose: Controller::You, nontoken: true, kinds: Kinds::PLUS };
+                on(d, When::W3cH(yours), vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
+            },
+        ),
+        "Victory's Envoy" => s(
+            &[
+                "At the beginning of your upkeep, put a +1/+1 counter on each other creature you control.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![grow_each(W3cHSet::Filter(&OTHER_YOURS), 1)]);
+            },
+        ),
+        "The Fifth Doctor" => s(
+            &[
+                "Peaceful Coexistence — At the beginning of your end step, put a +1/+1 counter on each creature you control that didn't attack or enter this turn. Untap those creatures.",
+            ],
+            |d, _| {
+                lane(d);
+                let grow = h(Op::PutEach { set: W3cHSet::YourCreaturesThatStayedBack, n: 1, untap: true });
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![grow]);
+            },
+        ),
+        "Lord Jyscal Guado" => s(
+            &[
+                "At the beginning of each end step, if you put a counter on a creature this turn, investigate.",
+            ],
+            |d, t| {
+                lane(d);
+                let put = Condition::W3cHAtLeast(Count::YouPutCounterOnCreatureThisTurn, 1);
+                let clue = Effect::Investigate { def: t.clue, n: 1 };
+                conditional(d, When::EndStep { your_turn_only: false }, put, vec![], vec![clue]);
+            },
+        ),
+        "Sphinx of the Revelation" => s(
+            &[
+                "Whenever you gain life, you get that many {E} .",
+                "{W}{U}{U}, {T}, Pay X {E}: Draw X cards.",
+            ],
+            |d, _| {
+                lane(d);
+                const ENERGY: Effect = Effect::Energy(1);
+                on(d, When::YouGainLife, vec![], vec![with(Count::EventAmount, &ENERGY)]);
+                let n = activated(d, "{W}{U}{U}", true, vec![], vec![with(Count::X, &DRAW)]);
+                d.activated[n].w3c_h.energy_x = true;
+            },
+        ),
+        "HELIOS One" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: You get {E} .",
+                "{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value X. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                activated(d, "{1}", true, vec![], vec![Effect::Energy(1)]);
+                let nonland = Filter { creatures: false, players: false, planeswalkers: false, spells: false, nonland_permanents: true, mana_value_is_x: true, ..Filter::ANY };
+                let n = activated(d, "{3}", true, vec![nonland], vec![Effect::Destroy(0)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].w3c_h.energy_x = true;
+            },
+        ),
+        "Rose Tyler" => s(
+            &[
+                "Rose Tyler gets +1/+1 for each time counter on it.",
+                "Bad Wolf — Whenever Rose Tyler attacks, put a time counter on it for each suspended card you own and each other permanent you control with a time counter on it.",
+                "Doctor's companion",
+            ],
+            |d, _| {
+                lane(d);
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness, st.scale) = (1, 1, Some(Scale::W3cHPerCounterOnSource(Kinds::TIME)));
+                const TIME: Effect = put_self(Kinds::TIME);
+                on(d, When::Attacks, vec![], vec![with(Count::SuspendedAndOtherTimed, &TIME)]);
+                // "Doctor's companion" is a deck-building rule (CR 702.124m), nothing in play.
+            },
+        ),
+        "Nexus Mentality" => s(
+            &[
+                "Choose one. If you control a commander as you cast this spell, you may choose both instead.",
+                "• Move all counters from target nonland permanent you control onto another target nonland permanent you control.",
+                "• Remove all counters from target nonland permanent you control. Draw a card for each counter removed this way.",
+            ],
+            |d, _| {
+                lane(d);
+                let from = Filter { controller: Controller::You, ..OPP_NONLAND };
+                let again = Filter { other: true, ..from }; // its own "target", so it may be one of the first two
+                let shift = h(Op::MoveAll { from: 0, to: 1 });
+                let strip = |slot| vec![h(Op::RemoveAll { from: At::Slot(slot), kinds: Kinds::Any }), with(Count::Removed, &DRAW)];
+                let both = [vec![shift], strip(2)].concat();
+                d.modes = vec![
+                    Ability::new(vec![from, from], vec![shift]),
+                    Ability::new(vec![from], strip(0)),
+                    Ability::new(vec![from, from, again], both),
+                ];
+                d.last_mode_needs_commander = true;
+            },
+        ),
+        "Wakka, Devoted Guardian" => s(
+            &[
+                "Whenever Wakka deals combat damage to a player, destroy up to one target artifact that player controls and put a +1/+1 counter on Wakka.",
+                "Blitzball Captain — At the beginning of your end step, if a counter was put on Wakka this turn, put a +1/+1 counter on each other creature you control.",
+            ],
+            |d, _| {
+                lane(d);
+                let theirs = Filter { controller: Controller::Opponent, mp_that_player: true, ..ARTIFACT };
+                let hit = up_to(vec![theirs], vec![Effect::Destroy(0), GROW]);
+                d.triggers.push(Trigger { when: When::DealsCombatDamageToPlayer, ability: hit });
+                let put = Condition::W3cHAtLeast(Count::CounterPutOnSourceThisTurn, 1);
+                let grow = grow_each(W3cHSet::Filter(&OTHER_YOURS), 1);
+                conditional(d, When::EndStep { your_turn_only: true }, put, vec![], vec![grow]);
+            },
+        ),
+        "Scholar of New Horizons" => s(
+            &[
+                "This creature enters with a +1/+1 counter on it.",
+                "{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle.",
+            ],
+            |d, _| {
+                lane(d);
+                enters_plus(d, 1);
+                const HAND: Effect = h(Op::PutFound { battlefield: false });
+                const OUT: &[Effect] = &[h(Op::PutFound { battlefield: true })];
+                let plains = SearchFor::LandTypes { types: [true, false, false, false, false], basic: false };
+                let may = h(Op::May { count: Count::FoundAndOpponentHasMoreLands, at_least: 1, then: OUT });
+                // Put onto the battlefield, the card is no longer held for the hand.
+                let n = activated(d, "", true, vec![], vec![search(plains, SearchTo::LpPaHold), may, HAND]);
+                d.activated[n].w3c_h.from_any_permanent = true;
+            },
+        ),
+        "Vampire Socialite" => s(
+            &[
+                "When this creature enters, if an opponent lost life this turn, put a +1/+1 counter on each other Vampire you control.",
+                "As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.",
+            ],
+            |d, _| {
+                lane(d);
+                const VAMPIRES: Filter = Filter { subtype: Some("Vampire"), ..OTHER_YOURS };
+                let grow = grow_each(W3cHSet::Filter(&VAMPIRES), 1);
+                conditional(d, When::Enters, Condition::OpponentLostLifeThisTurn, vec![], vec![grow]);
+                d.lp_pb.w3c_h.others_enter_plus_if_opponent_lost_life = Some("Vampire");
+            },
+        ),
+        "Aetherstorm Roc" => s(
+            &[
+                "Whenever this creature or another creature you control enters, you get {E} .",
+                "Whenever this creature attacks, you may pay {E}{E}. If you do, put a +1/+1 counter on it and tap up to one target creature defending player controls.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Enters, vec![], vec![Effect::Energy(1)]);
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::Energy(1)]);
+                let theirs = Filter { mp_that_player: true, ..OPP_CREATURE }; // the defending player's
+                const THEN: &[Effect] = &[GROW, Effect::Tap(0)];
+                let pay = h(Op::MayPayEnergy { n: Count::Fixed(2), then: THEN });
+                d.triggers.push(Trigger { when: When::Attacks, ability: up_to(vec![theirs], vec![pay]) });
+            },
+        ),
+        "Localized Destruction" => s(
+            &[
+                "You get {E} , then you may pay one or more {E}. If you do, each creature you control with power equal to the amount of {E} paid this way gains indestructible until end of turn.",
+                "Destroy all creatures.",
+            ],
+            |d, _| {
+                lane(d);
+                const SAVE: &[Effect] = &[h(Op::PumpEach {
+                    set: W3cHSet::YourCreaturesWithPowerPaid,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::INDESTRUCTIBLE,
+                })];
+                spell(d, vec![], vec![Effect::Energy(1), h(Op::MayPayAnyEnergy { then: SAVE }), Effect::DestroyAllCreatures]);
+            },
+        ),
+        "Arcbound Ravager" => s(
+            &[
+                "Sacrifice an artifact: Put a +1/+1 counter on this creature.",
+                "Modular 1",
+            ],
+            |d, _| {
+                lane(d);
+                let n = activated(d, "", false, vec![], vec![GROW]);
+                d.activated[n].sacrifice_artifact = true;
+                enters_plus(d, 1); // modular 1 (CR 702.43a)
+                const SHARE: Effect = Effect::Counters { slot: 0, n: 1 };
+                let machine = Filter { artifact_cards: true, ..CREATURE };
+                may(d, When::Dies, vec![machine], vec![with(Count::OnSource(Kinds::PLUS), &SHARE)]);
+            },
+        ),
+        "Epochrasite" => s(
+            &[
+                "This creature enters with three +1/+1 counters on it if you didn't cast it from your hand.",
+                "When this creature dies, exile it with three time counters on it and it gains suspend.",
+            ],
+            |d, _| {
+                lane(d);
+                d.lp_pb.w3c_h.enters_plus_unless_cast_from_hand = 3;
+                on(d, When::Dies, vec![], vec![h(Op::ExileSourceSuspended(3))]);
+            },
+        ),
+        "Village Pillagers" => s(
+            &[
+                "Wither",
+                "When this creature enters, it deals 1 damage to each creature your opponents control.",
+                "Whenever a creature an opponent controls with a counter on it dies, you create a tapped Treasure token.",
+            ],
+            |d, t| {
+                lane(d);
+                d.lp_r.wither = true;
+                let sweep = Effect::DamageEachOpponentAndTheirs { amount: 1, player: false, planeswalkers: false };
+                on(d, When::Enters, vec![], vec![sweep]);
+                let theirs = W3cHWhen::CreatureDiesWith { whose: Controller::Opponent, nontoken: false, kinds: Kinds::Any };
+                on(d, When::W3cH(theirs), vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -724,4 +1125,33 @@ pub const W3_C_H_SCRIPTED: &[&str] = &[
     "Confiscation Coup",
     "Ardbert, Warrior of Darkness",
     "Lily Bowen, Raging Grandma",
+    "Strixhaven Stadium",
+    "Midnight Clock",
+    "Clockwork Dragon",
+    "Exploding Barrel",
+    "Astarion's Thirst",
+    "Enchanted River's Grasp",
+    "Divine Intervention",
+    "Little Bear",
+    "Mikey & Leo, Chaos & Order",
+    "Lasting Tarfire",
+    "ED-E, Lonesome Eyebot",
+    "Feral Ghoul",
+    "Aether Snap",
+    "Alharu, Solemn Ritualist",
+    "Victory's Envoy",
+    "The Fifth Doctor",
+    "Lord Jyscal Guado",
+    "Sphinx of the Revelation",
+    "HELIOS One",
+    "Rose Tyler",
+    "Nexus Mentality",
+    "Wakka, Devoted Guardian",
+    "Scholar of New Horizons",
+    "Vampire Socialite",
+    "Aetherstorm Roc",
+    "Localized Destruction",
+    "Arcbound Ravager",
+    "Epochrasite",
+    "Village Pillagers",
 ];

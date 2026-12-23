@@ -4818,6 +4818,8 @@ pub struct W3cHCost {
     pub remove_all: Option<crate::effect::W3cHKinds>,
     /// "Remove a counter from another creature you control": the creature, then the kind.
     pub from_another_creature: bool,
+    /// "Remove a counter from a permanent you control", as above.
+    pub from_any_permanent: bool,
     /// "Pay X {E}" (`Action::ActivateX`).
     pub energy_x: bool,
     /// "Costs {1} less to activate for each [kind] counter on this".
@@ -4825,6 +4827,11 @@ pub struct W3cHCost {
 }
 
 impl W3cHCost {
+    /// Whether the counter comes off a permanent the player names (`Action::ActivateWith`).
+    pub fn from_chosen(&self) -> bool {
+        self.from_another_creature || self.from_any_permanent
+    }
+
     /// Whether X is chosen from counters or energy.
     pub fn takes_x(&self) -> bool {
         self.remove_x.is_some() || self.remove_all.is_some() || self.energy_x
@@ -4841,6 +4848,9 @@ pub struct W3cHExt {
     /// "Enters with a [kind] counter on it if you cast it from your hand."
     pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
     /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
+    /// "As long as an opponent lost life this turn, each other [subtype] you control enters with an
+    /// additional +1/+1 counter on it."
+    pub others_enter_plus_if_opponent_lost_life: Option<&'static str>,
     pub enters_plus_unless_cast_from_hand: u8,
     /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
     /// it for each counter removed this way."
