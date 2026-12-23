@@ -40426,9 +40426,10 @@ impl Game {
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
-                self.w4p4_end_step(); // Synthetic Destiny (game/w4c_p4.rs)
-                                      // Ilharg: "Return that creature to your hand at the beginning of the next end step."
-                                      // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
+                // Synthetic Destiny (game/w4c_p4.rs).
+                self.w4p4_end_step();
+                // Ilharg: "Return that creature to your hand at the beginning of the next end step."
+                // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
                 let warped: Vec<ObjId> = self
                     .battlefield
                     .iter()
