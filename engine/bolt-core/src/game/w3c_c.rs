@@ -1226,8 +1226,8 @@ impl Game {
             }
             W3cIf::PowerAtLeast(n) => self.power(source) >= n,
             W3cIf::PermanentCardsInYourGraveyard(n) => {
-                let cards = self.players[p].graveyard.iter();
-                cards.filter(|&&c| self.def_of(c).types.is_permanent()).count() >= n as usize
+                let cards = self.w4c_bugs61_cards(p);
+                cards.filter(|&c| self.def_of(c).types.is_permanent()).count() >= n as usize
             }
         }
     }

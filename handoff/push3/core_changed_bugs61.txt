@@ -28,3 +28,22 @@ Tarmogoyf	bugs61: kindred counts as a card type in the graveyards, a dead token 
 Barrowgoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
 Polygoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
 Deluge of Doom	bugs61: kindred counts as a card type in your graveyard
+#
+# Other counts of cards in a graveyard: a token still there is no card (CR 111.6, 108.2b).
+Roiling Terrain	bugs61: a token land it destroys no longer adds 1 damage
+Mortivore	bugs61: a dead token no longer counts for its size until the next state-based check
+Nighthowler	bugs61: a dead token no longer counts for its size until the next state-based check
+Lhurgoyf	bugs61: a dead token no longer counts for its size until the next state-based check
+Necrogoyf	bugs61: a dead token no longer counts for its size until the next state-based check
+Sewer Nemesis	bugs61: a dead token no longer counts for its size until the next state-based check
+Lord of Extinction	bugs61: a dead token no longer counts for its size until the next state-based check
+Consuming Aberration	bugs61: a dead token no longer counts for its size until the next state-based check
+Wight of the Reliquary	bugs61: a dead token no longer counts for its size until the next state-based check
+Jarad, Golgari Lich Lord	bugs61: a dead token no longer counts for its size until the next state-based check
+Moon-Vigil Adherents	bugs61: a dead token no longer counts for its size until the next state-based check
+Fiend Artisan	bugs61: a dead token no longer counts for its size until the next state-based check
+# These three count after a state-based check in every way of playing them that was found, so nothing should differ:
+# Bygone Marvels' "if" is read as its trigger is put on the stack, after the check that removes the Treasures that paid.
+Bygone Marvels	bugs61: a dead token is no permanent card (no difference expected)
+Crypt of Agadeem	bugs61: a dead token is no creature card (no difference expected)
+Deathbloom Ritualist	bugs61: a dead token is no creature card (no difference expected)

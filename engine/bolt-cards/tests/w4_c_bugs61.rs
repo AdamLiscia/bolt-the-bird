@@ -541,3 +541,138 @@ fn deluge_of_doom_counts_kindred() {
         }
     }
 }
+
+/// A token that was just put into its owner's graveyard: no state-based check yet.
+fn dead_token(g: &mut Game, p: usize, name: &str) {
+    let t = token(g, p, name);
+    g.move_card(t, Zone::Graveyard);
+    assert!(g.is_token(t) && g.players[p].graveyard.contains(&t));
+}
+
+/// Seat 0 activates the first ability of `x`, whose one color is black; a black Zombie token dies while it
+/// resolves. The mana it made.
+fn mana_made(g: &mut Game, x: ObjId, f: impl Fn(&Game) -> Action) -> usize {
+    act(g, Action::Activate(x, 0));
+    // Everyone else passes, so the next pass resolves it.
+    for _ in 1..g.n_players() {
+        act(g, Action::PassPriority);
+    }
+    dead_token(g, 0, "Zombie");
+    let before = g.players[0].pool.len();
+    act(g, Action::PassPriority);
+    while matches!(g.pending, Pending::Decide(_)) {
+        let a = f(g);
+        act(g, a);
+    }
+    assert!(g.items.is_empty());
+    g.players[0].pool.len() - before
+}
+
+/// "{2}, {T}: Add {B} for each black creature card in your graveyard." and "{T}: Add X mana of any one color,
+/// where X is the number of creature cards in your graveyard."
+#[test]
+fn mana_per_creature_card_counts_no_token() {
+    for name in ["Crypt of Agadeem", "Deathbloom Ritualist"] {
+        supported(name);
+        for n in [2, 4] {
+            let mut g = multi(n);
+            let x = put(&mut g, 0, name);
+            fill(&mut g, &["Blood Artist", "Blood Artist", "Opt"]);
+            assert_eq!(mana_made(&mut g, x, first), 2, "{name}, {n} seats");
+        }
+    }
+}
+
+/// "Destroy target land, then Roiling Terrain deals damage to that land's controller equal to the number of
+/// land cards in that player's graveyard."
+#[test]
+fn roiling_terrain_does_not_count_a_token_land() {
+    supported("Roiling Terrain");
+    for (n, q) in [(2, 1), (4, 2)] {
+        for is_token in [false, true] {
+            let mut g = multi(n);
+            graveyard(&mut g, q, "Forest");
+            let land = match is_token {
+                true => token(&mut g, q, "Forest Dryad"),
+                false => put(&mut g, q, "Forest"),
+            };
+            assert!(g.types_of(land).land);
+            let c = hand(&mut g, 0, "Roiling Terrain");
+            cast_with(&mut g, c, pick(vec![Target::Object(land)]));
+            assert_ne!(zone(&g, land), Zone::Battlefield);
+            let lost = if is_token { 1 } else { 2 };
+            assert_eq!(g.players[q].life, 40 - lost, "token: {is_token}");
+        }
+    }
+}
+
+/// "Descend 8 - When you cast this spell, if there are eight or more permanent cards in your graveyard, copy
+/// this spell twice." The Treasures that paid for it are gone before the count, and are no cards.
+#[test]
+fn bygone_marvels_does_not_count_the_treasures_that_paid_for_it() {
+    supported("Bygone Marvels");
+    for n in [2, 4] {
+        for (there, back) in [(7, 1), (8, 3)] {
+            let mut g = multi(n);
+            leave_untapped(&mut g, 0);
+            let paid = [token(&mut g, 0, "Treasure"), token(&mut g, 0, "Treasure")];
+            let cards: Vec<ObjId> = (0..there).map(|_| graveyard(&mut g, 0, "Plains")).collect();
+            let c = hand(&mut g, 0, "Bygone Marvels"); // {G}{G}
+            act(&mut g, Action::Cast(c));
+            let mut next = cards.iter();
+            run(&mut g, |g| match g.pending {
+                Pending::ChooseTarget(_) => at_object(*next.next().expect("a card")),
+                _ => no_or_first(g),
+            });
+            assert!(paid.iter().all(|&t| zone(&g, t) != Zone::Battlefield));
+            let hand = cards.iter().filter(|&&x| zone(&g, x) == Zone::Hand);
+            assert_eq!(hand.count(), back, "{there} cards");
+        }
+    }
+}
+
+/// Power and toughness by the cards in graveyards: a dead token isn't one of them.
+#[test]
+fn creatures_sized_by_graveyards_count_no_token() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        for p in 0..n {
+            graveyard(&mut g, p, "Bear Cub");
+        }
+        let all: Vec<ObjId> = [
+            "Mortivore",
+            "Nighthowler",
+            "Lhurgoyf",
+            "Necrogoyf",
+            "Lord of Extinction",
+            "Consuming Aberration",
+            "Wight of the Reliquary",
+            "Jarad, Golgari Lich Lord",
+            "Moon-Vigil Adherents",
+            "Fiend Artisan",
+            "Sewer Nemesis",
+        ]
+        .into_iter()
+        .map(|name| {
+            supported(name);
+            put(&mut g, 0, name)
+        })
+        .collect();
+        let sizes = |g: &Game| -> Vec<(i32, i32)> { all.iter().map(|&x| pt(g, x)).collect() };
+        let before = sizes(&g);
+        for p in 0..n {
+            dead_token(&mut g, p, "Zombie");
+        }
+        assert_eq!(sizes(&g), before, "{n} seats");
+        for p in 0..n {
+            graveyard(&mut g, p, "Bear Cub");
+        }
+        for (i, (now, then)) in sizes(&g).iter().zip(&before).enumerate() {
+            assert!(
+                now.0 > then.0,
+                "{}: a creature card counts",
+                g.def_of(all[i]).name
+            );
+        }
+    }
+}

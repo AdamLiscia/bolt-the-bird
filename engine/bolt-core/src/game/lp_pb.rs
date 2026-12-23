@@ -1671,10 +1671,9 @@ impl Game {
     pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId, src: ObjId) -> usize {
         use crate::effect::ManaCount;
         match count {
-            ManaCount::LpPbCreatureCardsInYourGraveyard => self.players[p]
-                .graveyard
-                .iter()
-                .filter(|&&x| self.def_of(x).types.creature)
+            ManaCount::LpPbCreatureCardsInYourGraveyard => self
+                .w4c_bugs61_cards(p)
+                .filter(|&x| self.def_of(x).types.creature)
                 .count(),
             ManaCount::LpPbYourCreaturesWithDefender => self
                 .creatures(p)

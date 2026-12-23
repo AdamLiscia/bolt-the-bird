@@ -530,10 +530,10 @@ impl Game {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     let q = self.obj(x).controller;
                     self.destroy(x);
-                    let n = self.players[q]
-                        .graveyard
-                        .iter()
-                        .filter(|&&c| self.def_of(c).types.land)
+                    // A token land just destroyed is no card (CR 111.6).
+                    let n = self
+                        .w4c_bugs61_cards(q)
+                        .filter(|&c| self.def_of(c).types.land)
                         .count() as i32;
                     if n > 0 {
                         self.deal_damage(src, Target::Player(q), n);

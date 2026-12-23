@@ -129,11 +129,9 @@ impl Game {
     pub(super) fn lpn_scale(&self, scale: Scale, src: ObjId) -> usize {
         let so = self.obj(src);
         match scale {
-            Scale::LpNCreatureCardsInAllGraveyards => self
-                .players
-                .iter()
-                .flat_map(|pl| pl.graveyard.iter())
-                .filter(|&&c| self.types_of(c).creature)
+            Scale::LpNCreatureCardsInAllGraveyards => (0..self.players.len())
+                .flat_map(|p| self.w4c_bugs61_cards(p))
+                .filter(|&c| self.types_of(c).creature)
                 .count(),
             Scale::LpNCardsInChosenPlayersGraveyard => {
                 let q = if so.chosen_mode == Some(1) {
@@ -144,7 +142,7 @@ impl Game {
                     self.mppd_chosen_opponent(src)
                         .unwrap_or_else(|| self.next_seat(so.controller))
                 };
-                self.players[q].graveyard.len()
+                self.w4c_bugs61_cards(q).count()
             }
             Scale::LpNCrabsOozesHorrorsYouControl => self
                 .permanents(so.controller)

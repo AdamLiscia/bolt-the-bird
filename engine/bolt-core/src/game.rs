@@ -5730,7 +5730,8 @@ impl Game {
                                 Some(self.players.iter().map(|pl| pl.hand.len()).sum())
                             }
                             Some(Scale::PerCardInAllGraveyards) => {
-                                Some(self.players.iter().map(|pl| pl.graveyard.len()).sum())
+                                let all = 0..self.players.len();
+                                Some(all.map(|p| self.w4c_bugs61_cards(p).count()).sum())
                             }
                             Some(Scale::PerSlimeCounterOnIt) => Some(o.slime.max(0) as usize),
                             Some(Scale::PerCreatureEnteredUnderYourControlThisTurn) => {
@@ -6479,7 +6480,7 @@ impl Game {
             let c = self.obj(id).controller;
             b += self
                 .opponents(c)
-                .map(|q| self.players[q].graveyard.len() as i32)
+                .map(|q| self.w4c_bugs61_cards(q).count() as i32)
                 .sum::<i32>();
         }
         if d.pt_lands {
@@ -6512,10 +6513,9 @@ impl Game {
         }
         if d.pt_per_graveyard_creature {
             let p = self.obj(id).controller;
-            b += self.players[p]
-                .graveyard
-                .iter()
-                .filter(|&&c| self.types_of(c).creature)
+            b += self
+                .w4c_bugs61_cards(p)
+                .filter(|&c| self.types_of(c).creature)
                 .count() as i32;
         }
         b
@@ -35948,10 +35948,9 @@ impl Game {
                         .iter()
                         .filter(|&&x| self.has_subtype(x, s))
                         .count(),
-                    crate::effect::ManaCount::CreatureCardsOfColorInYourGraveyard(k) => self.players[p]
-                        .graveyard
-                        .iter()
-                        .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
+                    crate::effect::ManaCount::CreatureCardsOfColorInYourGraveyard(k) => self
+                        .w4c_bugs61_cards(p)
+                        .filter(|&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
                     crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
                     lane_pb => self.lppb_mana_count(lane_pb, p, src), // game/lp_pb.rs
