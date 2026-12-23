@@ -392,8 +392,21 @@ impl Game {
     // ---- steps and phases ----
 
     fn w4dc_in_combat(&self) -> bool {
+        Game::w4dc_combat_step(self.step)
+    }
+
+    /// Hook in `Game::end_step`, `next` being the step that follows (perhaps a skipped one): as the
+    /// combat phase ends, so does what lasts "until end of combat" (CR 511.2: not as the end of combat
+    /// step begins). From the last step to another combat phase's first, too.
+    pub(super) fn w4dc_combat_left(&mut self, next: Step) {
+        if self.w4dc_in_combat() && (self.step == Step::EndCombat || !Game::w4dc_combat_step(next)) {
+            self.w4dc.powers.clear();
+        }
+    }
+
+    fn w4dc_combat_step(s: Step) -> bool {
         matches!(
-            self.step,
+            s,
             Step::BeginCombat
                 | Step::DeclareAttackers
                 | Step::DeclareBlockers

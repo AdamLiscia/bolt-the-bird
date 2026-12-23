@@ -4,3 +4,11 @@ kwcounters2 (a81f389e or later): its `has_counter` (game.rs) knows every kind of
   Keep its `has_counter`. In game/w4c_dmgchange.rs make the body of `w4dc_any_counter` just
   `self.has_counter(x)` (or call `has_counter` at its two uses and delete it). Until then a creature whose
   only counter is of a named kind isn't doubled by Raphael, the Muscle.
+
+control (79a2f2a5 or later): its `w4c_control_combat_left` (Tahngarth) ends control as the combat phase ends,
+  as `w4dc_combat_left` here ends Serene Master's exchange. Its call is at the top of `Game::enter`; ours is in
+  `Game::end_step`, just before `w4dc_skipped`. Move control's call next to ours: when Fatespinner's player
+  skips the main phase after combat, `end_step` passes over it without `enter`, `self.step` becomes Main2, and
+  a hook in `enter` never sees the combat phase end. `Game::enter` is otherwise reached from combat only by
+  ending the turn or the combat phase (`end_the_turn`, `w4dc_end_combat`): the first needs control's call too,
+  the second goes through `end_step`.

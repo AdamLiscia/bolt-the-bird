@@ -40892,6 +40892,7 @@ impl Game {
                 return;
             }
         };
+        self.w4dc_combat_left(next); // Serene Master (game/w4c_dmgchange.rs)
         if let Some(step) = self.w4dc_skipped(next) {
             self.step = step; // Fatespinner (game/w4c_dmgchange.rs)
             return self.end_step();
@@ -41278,7 +41279,6 @@ impl Game {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }
                 self.combat = None;
-                self.w4dc.powers.clear(); // Serene Master (game/w4c_dmgchange.rs)
                 self.give_priority(a);
             }
             Step::Cleanup => {
