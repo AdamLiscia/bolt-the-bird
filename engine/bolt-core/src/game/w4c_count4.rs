@@ -181,9 +181,6 @@ pub struct W4cCount4State {
     pub tapped_picks: bool,
     /// `Decision::MayCreatureFromHand` is asked by `CreatureFromHandCountersIfX`, of this player.
     pub entering: Option<PlayerId>,
-    /// `Decision::UntapLandsUpTo` is asked by this lane's effect: lands other players control too. Set
-    /// or cleared as each such effect starts.
-    pub any_lands: bool,
     /// What `ReturnTapped` returned.
     pub returned: Vec<(ObjId, u32)>,
 }
@@ -499,7 +496,6 @@ impl Game {
             }
             W4cCount4Effect::UntapLandsUpTo(c) => {
                 let n = n_of(self, c).min(255) as u8;
-                self.w4c_count4.any_lands = true; // "untap up to X lands": anyone's
                 self.ask_untap_lands(p, n);
             }
             W4cCount4Effect::MillAmountTakeLands => {

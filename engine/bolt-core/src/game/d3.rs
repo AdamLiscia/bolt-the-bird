@@ -857,23 +857,16 @@ impl Game {
             })
     }
 
-    /// Tapped lands `p` may untap (`Decision::UntapLandsUpTo`): those they control, and for lane
-    /// count4's effect then everyone else's.
+    /// Tapped lands `p` controls.
     pub(super) fn tapped_lands(&self, p: PlayerId) -> Vec<ObjId> {
-        let others = self
-            .seats()
-            .into_iter()
-            .filter(|&q| q != p && self.w4c_count4.any_lands);
-        std::iter::once(p)
-            .chain(others)
-            .flat_map(|q| self.permanents(q))
+        self.permanents(p)
             .filter(|&l| self.types_of(l).land && self.obj(l).tapped)
             .collect()
     }
 
     /// Asks `p` to untap up to `n` more lands (`Decision::UntapLandsUpTo`), if any is tapped.
     pub(super) fn ask_untap_lands(&mut self, p: PlayerId, n: u8) {
-        if n > 0 && !self.tapped_lands(p).is_empty() {
+        if n > 0 && self.w4c_untaplands_any_tapped() {
             self.ask(p, Decision::UntapLandsUpTo { left: n });
         }
     }

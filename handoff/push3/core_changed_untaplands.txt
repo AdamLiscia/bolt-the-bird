@@ -1,0 +1,10 @@
+# Lane untaplands (push 4 core): live cards whose behaviour changes. "Untap up to N lands" can untap other players' lands, and the player picks. New answer to the question: `Yes`, all of your own tapped lands (offered when they fit).
+Snap	other players' lands can be picked too
+Frantic Search	other players' lands can be picked too
+Treachery	other players' lands can be picked too
+Rewind	the player picks the lands, other players' too (before: the first four of your own)
+Peregrine Drake	the player picks the lands, other players' too (before: the first five of your own)
+Cloud of Faeries	the player picks the lands, other players' too (before: the first two of your own)
+Palinchron	the player picks the lands, other players' too (before: the first seven of your own)
+# These four don't ask when no other player has a tapped land and all of yours untap, or yours are all the same basic land.
+# TO DO AT MERGE: Great Whale (lane u17, "up to seven lands") and Finale of Revelation (lane gaps2, "up to five lands") use Effect::UntapLands(7) and Effect::UntapLands(5).

@@ -871,7 +871,19 @@ fn prophetic_bolt_deals_4_and_takes_one_of_the_top_four() {
 
 #[test]
 fn rewind_counters_and_untaps_four_lands() {
-    let (g, nw, _) = counter_whisper("Rewind", &[]);
+    let mut g = table();
+    let nw = hand(&mut g, 0, "Night's Whisper");
+    let rewind = hand(&mut g, 0, "Rewind");
+    act(&mut g, Action::Cast(nw));
+    act(&mut g, Action::Cast(rewind));
+    act(&mut g, Action::Target(obj(nw)));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let tapped: Vec<ObjId> = g.permanents(0).filter(|&x| g.obj(x).tapped).collect();
+    let picks: Vec<Action> = tapped[2..].iter().map(|&l| Action::Pick(l)).collect();
+    resolve_all(&mut g, &picks);
+    assert!(g.obj(tapped[0]).tapped && g.obj(tapped[1]).tapped, "the player picks");
     assert_eq!(g.obj(nw).zone, Zone::Graveyard);
     let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
     assert_eq!(tapped, 2, "six tapped for the two spells, four untapped");

@@ -190,6 +190,7 @@ pub mod w3c_d;
 pub mod w4c_count2;
 // Push 4 core, lane count4: counts for the precon cards (game/w4c_count4.rs).
 pub mod w4c_count4;
+mod w4c_untaplands; // push 4, lane untaplands
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2184,8 +2185,9 @@ pub enum Decision {
     /// Liliana of the Dark Realms' -3 as it resolves: `Mode(0)` gives `card` +`n`/+`n` until end of
     /// turn, `Mode(1)` -`n`/-`n` (`n` counted on resolution).
     PumpOrShrink { card: ObjId, n: i32 },
-    /// `Pick` a tapped land you control to untap (`left` more, this one included), or `No` to stop
-    /// (Treachery: "untap up to five lands").
+    /// `Pick` a tapped land, anyone's, to untap (`left` more, this one included), `Yes` to untap all
+    /// your own tapped ones and stop (offered if that's at most `left`), or `No` to stop
+    /// (Treachery: "untap up to five lands"; game/w4c_untaplands.rs).
     UntapLandsUpTo { left: u8 },
     /// Bloodline Bidding: `Mode(i)` names `options[i]`; all creature cards of that type in your
     /// graveyard return to the battlefield.
@@ -24362,12 +24364,7 @@ impl Game {
                 .filter(|&c| Some(c) != *first)
                 .map(Action::Pick)
                 .collect(),
-            Decision::UntapLandsUpTo { .. } => self
-                .tapped_lands(p)
-                .into_iter()
-                .map(Action::Pick)
-                .chain([Action::No])
-                .collect(),
+            Decision::UntapLandsUpTo { left } => self.w4c_untaplands_options(p, *left),
             Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
@@ -27677,6 +27674,7 @@ impl Game {
                 self.untap_by_effect(l);
                 self.ask_untap_lands(p, left - 1);
             }
+            (Decision::UntapLandsUpTo { .. }, Action::Yes) => self.w4c_untaplands_all_yours(p),
             (Decision::UntapLandsUpTo { .. }, _) => {}
             (Decision::PumpOrShrink { card, n }, Action::Mode(m)) => {
                 if self.obj(card).zone == Zone::Battlefield {
@@ -30752,16 +30750,7 @@ impl Game {
                     self.move_to(l, Zone::Hand);
                 }
             }
-            Effect::UntapLands(n) => {
-                let lands: Vec<ObjId> = self
-                    .permanents(item.controller)
-                    .filter(|&x| self.types_of(x).land && self.obj(x).tapped)
-                    .take(n as usize)
-                    .collect();
-                for l in lands {
-                    self.untap_by_effect(l);
-                }
-            }
+            Effect::UntapLands(n) => self.w4c_untaplands(item.controller, n), // game/w4c_untaplands.rs
             Effect::MayLandFromHand => {
                 let p = item.controller;
                 if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
@@ -33895,10 +33884,7 @@ impl Game {
                     }
                 }
             }
-            Effect::UntapLandsUpToChosen(n) => {
-                self.w4c_count4.any_lands = false;
-                self.ask_untap_lands(item.controller, n)
-            }
+            Effect::UntapLandsUpToChosen(n) => self.ask_untap_lands(item.controller, n),
             Effect::EnterTheInfinite => {
                 let p = item.controller;
                 for _ in 0..self.players[p].library.len() {

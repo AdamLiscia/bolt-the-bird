@@ -1956,6 +1956,9 @@ fn tribute_to_the_world_tree_draws_for_big_and_grows_small() {
     let turtle = hand(&mut g, 0, "Aegis Turtle");
     play(&mut g, turtle, false, &[], &[]);
     assert_eq!(g.power(turtle), 2, "two +1/+1 counters");
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false; // only Palinchron's own seven: it doesn't ask which
+    }
     let pal = hand(&mut g, 0, "Palinchron");
     play(&mut g, pal, false, &[], &[]);
     assert_eq!(g.players[0].hand.len(), n + 1, "power 4: a card");
@@ -2546,6 +2549,9 @@ fn sarkhans_unsealing_burns_for_big_creature_spells() {
     let ghoul = hand(&mut g, 0, "Hungry Ghoul");
     play(&mut g, ghoul, false, &[], &[]); // power 2: nothing
     assert_eq!(g.players[1].life, 40);
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false; // only Palinchron's own seven: it doesn't ask which
+    }
     let pal = hand(&mut g, 0, "Palinchron"); // power 4
     act(&mut g, Action::Cast(pal));
     resolve_all(&mut g, &[Action::Target(Target::Player(1))]);

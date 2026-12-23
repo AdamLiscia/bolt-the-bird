@@ -1669,7 +1669,8 @@ pub enum Effect {
     LifeBecomesCreatureCount,
     /// Return all lands to their owners' hands (Sunder).
     BounceAllLands,
-    /// Untap up to `n` lands (your own tapped lands, the engine's choice; Palinchron).
+    /// Untap up to `n` lands (Palinchron). The player picks them, as with `UntapLandsUpToChosen`, unless
+    /// there's nothing to choose (game/w4c_untaplands.rs).
     UntapLands(u8),
     /// You may put a land card from your hand onto the battlefield (Broken Bond).
     MayLandFromHand,
@@ -4001,7 +4002,7 @@ pub enum Effect {
     ReanimateTapped(u8),
     /// The permanent in `slot` becomes all colors until end of turn (Tam, Mindful First-Year).
     BecomeAllColorsEot(u8),
-    /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
+    /// Untap up to `n` lands, the player picking each (`Decision::UntapLandsUpTo`;
     /// Treachery: 5; Frantic Search: 3).
     UntapLandsUpToChosen(u8),
     /// Enter the Infinite: draw cards equal to the number in your library, then put a card from

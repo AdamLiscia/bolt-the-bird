@@ -690,7 +690,7 @@ fn shriekwood_devourer_untaps_any_players_lands() {
     let tree = put(&mut g, 0, "Shriekwood Devourer");
     let land = |g: &Game, p: usize, n: usize| -> Vec<ObjId> {
         let lands = g.permanents(p).filter(|&x| g.types_of(x).land);
-        lands.take(n).collect()
+        lands.step_by(5).take(n).collect() // a Plains, an Island, a Swamp
     };
     let (mine, theirs) = (land(&g, 0, 2), land(&g, 2, 3));
     for &l in mine.iter().chain(&theirs) {
@@ -705,7 +705,8 @@ fn shriekwood_devourer_untaps_any_players_lands() {
         asked += 1;
         if asked == 1 {
             assert_eq!(g.pending, Pending::Decide(0));
-            assert_eq!(g.legal_actions().len(), 2 + 3 + 1, "each tapped land, or no more");
+            let n = g.legal_actions().len();
+            assert_eq!(n, 1 + 2 + 3 + 1, "all yours, each tapped land, or no more");
             return Action::Pick(want);
         }
         Action::No
