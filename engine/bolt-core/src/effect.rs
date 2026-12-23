@@ -4157,6 +4157,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, fenric (game/w4c_fenric.rs).
+    LaneW4cFenric(crate::game::w4c_fenric::W4cFenricEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -9322,6 +9324,8 @@ pub enum W3cOnly {
     WithACounter,
     /// "With the same name as this creature."
     SameName,
+    /// "Named Fenric" (game/w4c_fenric.rs).
+    W4cFenric,
 }
 
 /// What happens to a token later.

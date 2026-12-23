@@ -209,6 +209,38 @@ impl Game {
         without.map_or(form, |g| g.1)
     }
 
+    /// `id` shows its copiable values changed by `edit`, on both faces; its copies don't (an effect
+    /// that isn't a copy effect, CR 707.2: game/w4c_fenric.rs).
+    pub(super) fn w3cc_show_changed(&mut self, id: ObjId, edit: fn(&mut CardDef)) {
+        if self.w3cc.applying {
+            return; // `w3cc_show` does it once the new form is in
+        }
+        let without = self.w3cc_ungained(self.obj(id).w3cc.form);
+        let mut d = match without {
+            0 => self.defs[self.obj(id).def].clone(),
+            n => self.w3cc_form_def(n).clone(),
+        };
+        edit(&mut d);
+        if let Some(back) = d.back.as_deref_mut() {
+            edit(back);
+        }
+        self.w3cc.on = true;
+        let known = (1..=self.w3cc.forms.len() as u32)
+            .find(|&f| self.w3cc.gained.contains(&(f, without)) && *self.w3cc_form_def(f) == d);
+        let form = known.unwrap_or_else(|| {
+            self.w3cc.forms.push(Arc::new(d));
+            let form = self.w3cc.forms.len() as u32;
+            self.w3cc.gained.push((form, without));
+            form
+        });
+        self.obj_mut(id).w3cc.form = form;
+    }
+
+    /// Ends `w3cc_show_changed` for `id`.
+    pub(super) fn w3cc_show_unchanged(&mut self, id: ObjId) {
+        self.obj_mut(id).w3cc.form = self.w3cc_ungained(self.obj(id).w3cc.form);
+    }
+
     /// The number of the form with these values, new if there's none.
     fn w3cc_intern(&mut self, d: CardDef) -> u32 {
         self.w3cc.on = true;
@@ -236,6 +268,9 @@ impl Game {
                 }
             }
             return (o.def, None);
+        }
+        if o.face_down && self.w4c_fenric.on {
+            return (o.def, Some(self.w4c_fenric_face_down_copied(id)));
         }
         if o.face_down {
             return (o.def, Some(self.def_of(id).clone())); // CR 708.2: a 2/2 with no name
@@ -1049,6 +1084,9 @@ impl Game {
         self.w3cc.applying = false;
         flags.put(self.obj_mut(id));
         self.obj_mut(id).w3cc.form = form;
+        if self.w4c_fenric.on {
+            self.w4c_fenric_again(id); // its new name stays (game/w4c_fenric.rs)
+        }
         self.resync_static_source(id);
     }
 
@@ -1283,6 +1321,7 @@ impl Game {
             W3cOnly::NonAura => !self.def_of(x).aura && !self.has_subtype(x, "Aura"),
             W3cOnly::WithACounter => self.has_counter(x),
             W3cOnly::SameName => self.def_of(x).name == self.def_of(source).name,
+            W3cOnly::W4cFenric => self.name_of(x) == w4c_fenric::FENRIC,
         }
     }
 

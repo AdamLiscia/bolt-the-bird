@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core: a new name from an effect (game/w4c_fenric.rs).
+pub mod w4c_fenric;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3630,6 +3632,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, fenric: game/w4c_fenric.rs. Untouched in games without its card.
+    pub w4c_fenric: w4c_fenric::W4cFenricState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4154,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_fenric: w4c_fenric::W4cFenricState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4570,6 +4575,11 @@ impl Game {
     #[cold]
     #[inline(never)]
     fn face_down_def_of(&self, id: ObjId) -> &'static CardDef {
+        if self.w4c_fenric.on {
+            if let Some(d) = self.w4c_fenric_face_down(id) {
+                return d; // named by an effect (game/w4c_fenric.rs)
+            }
+        }
         if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
             return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
         }
@@ -4699,6 +4709,9 @@ impl Game {
                 snow: t.snow,
                 ..Types::default()
             };
+        }
+        if self.w4c_fenric.on && self.w4c_fenric_named(id) {
+            t.legendary = true; // over a copy's "isn't legendary" (game/w4c_fenric.rs)
         }
         if self.treasure_form(id) {
             // Vraska's -2: "loses all other card types" (supertypes stay, CR 205.1b).
@@ -4919,6 +4932,9 @@ impl Game {
 
     /// Its name now: its card's, or a copy's that keeps its own name (Sakashima the Impostor).
     pub fn name_of(&self, id: ObjId) -> &str {
+        if self.w4c_fenric.on && self.w4c_fenric_named(id) {
+            return w4c_fenric::FENRIC; // game/w4c_fenric.rs
+        }
         match self.copy_printed(id) {
             Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => &p.name,
             _ => &self.def_of(id).name,
@@ -10459,6 +10475,9 @@ impl Game {
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
             self.w3cc_left_triggers();
+            if self.w4c_fenric.on {
+                self.w4c_fenric_left(id); // game/w4c_fenric.rs
+            }
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -19833,6 +19852,9 @@ impl Game {
             self.lppd_note_entering(of); // lane PD (game/lp_pd.rs)
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
             self.note_target_tax(of); // a copy of Charix or Jubilant Skybonder
+        }
+        if self.w4c_fenric.on {
+            self.w4c_fenric_again(id); // its new name stays (game/w4c_fenric.rs)
         }
     }
 
@@ -37142,6 +37164,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cFenric(e) => self.w4c_fenric_effect(item, legal, e), // game/w4c_fenric.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41337,6 +41360,9 @@ impl Game {
                 self.resync_static_source(id);
                 if self.obj(id).printed_def == Some(before) {
                     self.obj_mut(id).printed_def = None;
+                }
+                if self.w4c_fenric.on {
+                    self.w4c_fenric_again(id); // its new name stays (game/w4c_fenric.rs)
                 }
             }
         }
