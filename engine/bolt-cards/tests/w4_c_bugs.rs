@@ -2433,3 +2433,50 @@ fn a_creature_with_shroud_can_be_tapped_for_a_cost() {
         assert!(g.obj(e).tapped && !g.obj(forest).tapped);
     }
 }
+
+// ---------------------------------------------------------------- "return a card" isn't optional
+
+/// Whether the player may decline to take a card, at the first `LookPick` of what's on the stack.
+fn may_decline(g: &mut Game) -> bool {
+    let mut asked = None;
+    run(g, |g| {
+        if asked.is_none() && matches!(g.decision, Some(Decision::LookPick { .. })) {
+            asked = Some(can(g, Action::No));
+        }
+        first(g)
+    });
+    asked.expect("the choice of a card")
+}
+
+#[test]
+fn a_mandatory_return_from_the_graveyard_cannot_be_declined() {
+    for n in [2, 4] {
+        for (name, optional) in [
+            ("Grapple with the Past", true),
+            ("Eccentric Farmer", true),
+            ("Pothole Mole", true),
+            ("Inspiration from Beyond", false),
+            ("Ghostly Dancers", false),
+        ] {
+            supported(name);
+            let mut g = multi(n);
+            for card in ["Murder", "Grizzly Bears", "Rancor", "Forest"] {
+                graveyard(&mut g, 0, card);
+            }
+            let c = hand(&mut g, 0, name);
+            act(&mut g, Action::Cast(c));
+            assert_eq!(may_decline(&mut g), optional, "{name}");
+        }
+        supported("Takenuma, Abandoned Mire");
+        let mut g = multi(n);
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let t = hand(&mut g, 0, "Takenuma, Abandoned Mire");
+        let channel = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(c, _) if *c == t))
+            .expect("channel");
+        act(&mut g, channel);
+        assert!(!may_decline(&mut g), "Takenuma");
+    }
+}
