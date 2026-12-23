@@ -329,6 +329,9 @@ pub enum LpPdSlot {
     /// "for each [player], target ...": choosing can't stop while another player still has a
     /// legal target (one target for each player who has one).
     Each,
+    /// "any number of target ... controlled by different players": as `EachUpTo`, and on resolution a
+    /// target is legal while no other one is controlled by the same player (game/w4c_reveal.rs).
+    EachDifferentPlayer,
 }
 
 /// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
@@ -4184,6 +4187,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
+    /// Push 4, lane reveal: "reveal until", game/w4c_reveal.rs.
+    LaneW4cReveal(crate::game::w4c_reveal::W4cRevealEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6641,6 +6646,12 @@ pub enum When {
     /// "Whenever one or more creatures you control deal combat damage to a player", for an ability
     /// about "them" (Descendants' Fury): once per player, `about`.
     W4cP4YourCreaturesHitPlayer,
+    /// Push 4, lane reveal: "At the beginning of enchanted player's upkeep", that player as `about`
+    /// (Curse of Unbinding; game/w4c_reveal.rs).
+    W4cRevealEnchantedPlayersUpkeep,
+    /// "Enchanted creature has 'At the beginning of your upkeep, ...'" (Shifting Shadow): the
+    /// creature's controller controls it, with the creature as the triggering object.
+    W4cRevealHostsUpkeep,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

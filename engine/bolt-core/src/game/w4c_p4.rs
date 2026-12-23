@@ -50,6 +50,8 @@ pub enum W4cP4Count {
     EnteringPower,
     /// The loyalty counters on the source, as it last existed if it's gone.
     SourceLoyalty,
+    /// What lane A's `Keep` stored earlier in this resolution ("that many", of what was just exiled).
+    Kept,
 }
 
 /// Which cards match, by what's printed on them. Types anything adds to cards in a library count too
@@ -76,6 +78,8 @@ pub enum W4cP4Match {
     Not(&'static W4cP4Match),
     All(&'static [W4cP4Match]),
     AnyOf(&'static [W4cP4Match]),
+    /// Shares a card type with the permanent `W4cRevealEffect::PutOnBottomNotingTypes` moved.
+    SharesCardTypeWithBottomed,
 }
 
 /// Whose library.
@@ -165,6 +169,9 @@ pub enum W4cP4Rest {
     Stay,
     /// Shuffled into the library.
     Shuffle,
+    /// "Put that card onto the battlefield and the rest on the bottom ... in a random order", with
+    /// [`W4cP4From::Until`] one card: that card isn't one of the rest even if it couldn't enter.
+    BottomRandomButFound,
 }
 
 /// Whether a take happens.
@@ -338,6 +345,8 @@ pub struct W4cP4State {
     /// "Until end of turn, whenever a creature you control deals combat damage to a player": (source,
     /// its zone-change count, trigger, controller, turn).
     hits_this_turn: Vec<(ObjId, u32, usize, PlayerId, u32)>,
+    /// Lane reveal (game/w4c_reveal.rs).
+    pub reveal: w4c_reveal::W4cRevealState,
 }
 
 /// Subtypes that aren't creature types, beyond `NONCREATURE_SUBTYPES`.
@@ -368,6 +377,7 @@ impl Game {
                 None => 0,
             },
             W4cP4Count::SourceLoyalty => self.obj(item.source).loyalty,
+            W4cP4Count::Kept => self.w3ca.kept,
         };
         n.max(0) as usize // CR 107.1b
     }
@@ -403,6 +413,7 @@ impl Game {
             W4cP4Match::Not(m) => !self.w4p4_matches(item, c, *m),
             W4cP4Match::All(ms) => ms.iter().all(|&m| self.w4p4_matches(item, c, m)),
             W4cP4Match::AnyOf(ms) => ms.iter().any(|&m| self.w4p4_matches(item, c, m)),
+            W4cP4Match::SharesCardTypeWithBottomed => self.w4c_reveal_shares_card_type(c),
         }
     }
 
@@ -962,20 +973,7 @@ impl Game {
         // The engine moves them one by one. What changes how others enter doesn't apply to what
         // enters with it (CR 614.12: Grumgully's counters), so it moves last; what stops or doubles
         // enters triggers does see those (Yarok, Torpor Orb), so it moves first.
-        cards.sort_by_key(|&c| {
-            let d = self.def_of(c);
-            if d.entering_triggers_again.is_some() || d.suppresses_triggers.is_some() {
-                0
-            } else if d.other_subtype_enter_bonus.is_some()
-                || d.subtype_enters_with_counter.is_some()
-                || d.other_non_subtype_enters_with_counter.is_some()
-                || d.your_nontoken_creatures_have_riot
-            {
-                2
-            } else {
-                1
-            }
-        });
+        cards.sort_by_key(|&c| self.w4p4_enter_order(c));
         if tapped {
             self.grpd.enter_tapped.extend(&cards); // tapped as they enter (CR 614.1c)
         }
@@ -1004,6 +1002,41 @@ impl Game {
         self.entered_together(&entered);
         self.w4p4_see_each_other(&entered);
         entered
+    }
+
+    fn w4p4_enter_order(&self, c: ObjId) -> u8 {
+        let d = self.def_of(c);
+        if d.entering_triggers_again.is_some() || d.suppresses_triggers.is_some() {
+            0
+        } else if d.other_subtype_enter_bonus.is_some()
+            || d.subtype_enters_with_counter.is_some()
+            || d.other_non_subtype_enters_with_counter.is_some()
+            || d.your_nontoken_creatures_have_riot
+        {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Puts these creature cards onto the battlefield at the same time, each under its player's control
+    /// (game/w4c_reveal.rs).
+    pub(super) fn w4p4_enter_under(&mut self, mut cards: Vec<(ObjId, PlayerId)>) {
+        cards.sort_by_key(|&(c, _)| self.w4p4_enter_order(c)); // as in `w4p4_enter`
+        let mut entered = Vec::new();
+        for (c, p) in cards {
+            self.move_to_under(c, p);
+            if self.obj(c).zone == Zone::Battlefield {
+                entered.push(c);
+            }
+        }
+        self.entered_together(&entered);
+        self.w4p4_see_each_other(&entered);
+    }
+
+    /// The cards the last look took (game/w4c_reveal.rs).
+    pub(super) fn w4p4_last_taken(&self) -> Vec<ObjId> {
+        self.w4p4.taken.clone()
     }
 
     /// CR 603.6a: permanents that enter at the same time each see the others enter. As `entered` were
@@ -1066,6 +1099,15 @@ impl Game {
             }
             W4cP4Rest::Stay => {}
             W4cP4Rest::Shuffle => self.shuffle_library(p),
+            W4cP4Rest::BottomRandomButFound => {
+                // The card found is the last one revealed.
+                let found = now.cards.last().copied().filter(|&c| match now.look.from {
+                    W4cP4From::Until(m, _) => self.w4p4_matches(&now.item, c, m),
+                    W4cP4From::Top(_) => false,
+                });
+                let rest = rest.into_iter().filter(|&c| Some(c) != found).collect();
+                self.put_among_rest(p, rest, false);
+            }
         }
     }
 
@@ -1137,6 +1179,7 @@ impl Game {
         };
         let d = &self.defs[def];
         self.w4p4.on |= needs(d) || d.back.as_deref().is_some_and(needs);
+        self.w4c_reveal_note_def(def);
     }
 
     /// Whether `card` can't be cast with this X ("X can't be greater than the number of players in
@@ -1244,6 +1287,7 @@ impl Game {
     /// An end step begins: this lane's delayed triggers for "the next end step" (CR 603.7, 513.1).
     /// Nothing unless `ExileYourCreaturesThenAtEndStep` left one.
     pub(super) fn w4p4_end_step(&mut self) {
+        self.w4c_reveal_end_step();
         for (source, n, p, amount) in std::mem::take(&mut self.w4p4.at_end_step) {
             if !self.has_left(p) {
                 self.triggered.push(StackItem {

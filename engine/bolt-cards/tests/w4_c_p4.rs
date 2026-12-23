@@ -333,10 +333,6 @@ fn every_lane_p4_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_P4_SCRIPTED {
         supported(name);
     }
-    // Waiting for push 3's lanes (the claims are kept):
-    // Muxus, Goblin Grandee: [needs:count] its attack line's +1/+1 for each other Goblin you control
-    // Thranduil, Sindarin Liege: [needs:token=elf_1_1_green] and its spell half
-    // Heroes' Podium: [needs:count] +1/+1 for each other legendary creature, relative to each one
 }
 
 // ---- all matching cards to hand ----

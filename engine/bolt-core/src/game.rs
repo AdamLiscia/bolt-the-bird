@@ -188,6 +188,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4, lane p4: the top cards of a library (game/w4c_p4.rs).
 pub mod w4c_p4;
+// Push 4, lane reveal: "reveal until" (game/w4c_reveal.rs).
+pub mod w4c_reveal;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -35691,6 +35693,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
+            Effect::LaneW4cReveal(e) => self.w4c_reveal_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41240,6 +41243,10 @@ impl Game {
                     });
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
+                // Shifting Shadow, Curse of Unbinding (game/w4c_reveal.rs).
+                if self.w4p4.reveal.on {
+                    self.w4c_reveal_upkeep(a);
+                }
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
                                                   // "if [this] is in the command zone" (Oloro): its owner's cards there.
                 for c in self.command.clone() {
