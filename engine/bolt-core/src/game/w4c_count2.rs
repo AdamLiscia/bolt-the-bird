@@ -2,9 +2,9 @@
 //!
 //! - [`W4cCount2Count`]: more numbers, each usable wherever a [`W3cACount`] is
 //!   ([`W4cCount2Count::count`]).
-//! - (for now, see the end of the file) [`W4cCount2Ext::enters_x`]: "when this enters" abilities whose X is the X it was cast with, or
-//!   the times it was kicked (CR 107.3m). The number is fixed as the ability triggers, so it's still
-//!   right once the permanent has left.
+//! - [`W4cCount2Ext::enters_x`], for now (see the end of the file): "when this enters" abilities
+//!   whose X is the X it was cast with, or the times it was kicked (CR 107.3m). The number is fixed
+//!   as the ability triggers, so it's still right once the permanent has left. [enters-x]
 //! - [`W4cCount2Effect`]: a required sacrifice whose creature is counted afterwards, discards counted
 //!   by mana value, sacrifices by several players as one event, and a few effects that take a count.
 //!
@@ -54,6 +54,10 @@ pub enum W4cCount2Count {
     DiscardedThisWay,
     /// Their total mana value.
     DiscardedManaValue,
+    /// Your opponents who control at least this many more lands than you.
+    OpponentsAheadInLands(u8),
+    /// Spells you've cast this turn from anywhere other than your hand. The card sets `counts_casts`.
+    SpellsCastNotFromHand,
 }
 
 impl W4cCount2Count {
@@ -101,6 +105,29 @@ pub enum W4cCount2Effect {
     PumpLandCreatures(W3cACount),
     /// That much mana in any combination of colors. An ability with it is a mana ability.
     ManaAnyCombination(W3cACount),
+    /// Search your library for up to that many basic lands, put them onto the battlefield, then
+    /// shuffle. With none you still search and shuffle.
+    SearchBasics(W3cACount),
+    /// Each player for whom the count (`W3cAWho::Each`) is above 0 does that with their own number,
+    /// the lands entering tapped. Every number is taken before the first search; in turn order.
+    EachSearchesBasicsTapped(W3cACount),
+    /// The next of those searches.
+    SearchBasicsNext,
+    /// Search your library for any number of lands, exile them, then shuffle.
+    SearchLandsToExile,
+    /// The rest of `SearchLandsToExile`: if you searched, the source's base power and toughness
+    /// each become the number of cards exiled.
+    ExileFoundSetBasePt,
+    /// Exile the creature in slot 0; you draw cards equal to its power; at the beginning of your next
+    /// upkeep, the source's trigger with this number returns it.
+    ExileDrawPowerReturnNextUpkeep(usize),
+    /// That trigger: return the card under its owner's control. If you don't, the rest doesn't happen.
+    ReturnExiled,
+    /// "Discard cards equal to that creature's toughness", after `ReturnExiled`.
+    DiscardReturnedToughness,
+    /// Until end of turn, the source's power and toughness are each the number of creature cards in
+    /// its controller's graveyard, as it changes; after `Effect::BecomeCreatureUntilEotWith`.
+    PtIsYourGraveyardCreatures,
 }
 
 impl W4cCount2Effect {
@@ -123,6 +150,22 @@ pub struct W4cCount2Ext {
     pub enters_x: Option<W4cCount2EntersX>, // [enters-x]
     /// It has a [`W4cCount2Effect::SacrificeCreature`]: sacrifices are noted.
     pub counts_sacrificed: bool,
+    /// It counts [`W4cCount2Count::SpellsCastNotFromHand`]: casts are noted.
+    pub counts_casts: bool,
+}
+
+/// A card to return at a player's next upkeep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cCount2Return {
+    pub player: PlayerId,
+    /// (turn, upkeep of that turn) as it was exiled: a later upkeep of the player's is the next one.
+    pub since: (u32, u8),
+    /// The trigger: its source and number there.
+    pub source: ObjId,
+    pub trigger: usize,
+    /// The exiled card and its zone-change count.
+    pub card: ObjId,
+    pub zcc: u32,
 }
 
 /// [`W4cCount2Effect::OpponentsSacrifice`] in progress.
@@ -152,6 +195,17 @@ pub struct W4cCount2State {
     /// The hand before the last discard: (card, its zone-change count).
     pub hand: Vec<(ObjId, u32)>,
     pub picks: Option<W4cCount2Picks>,
+    /// Some object has been a card with `counts_casts` (never cleared).
+    pub casts: bool,
+    /// (turn, player) of each spell cast this turn from anywhere but its caster's hand.
+    pub cast_elsewhere: Vec<(u32, PlayerId)>,
+    /// The basic land searches still to come: (player, how many).
+    pub searches: VecDeque<(PlayerId, u8)>,
+    /// Their lands enter tapped.
+    pub searches_tapped: bool,
+    pub returns: Vec<W4cCount2Return>,
+    /// (permanent, its zone-change count, turn) of `PtIsYourGraveyardCreatures`.
+    pub animated: Vec<(ObjId, u32, u32)>,
 }
 
 impl Game {
@@ -164,6 +218,7 @@ impl Game {
         {
             self.w4c_count2.enters |= e.enters_x.is_some(); // [enters-x]
             self.w4c_count2.sacrifices |= e.counts_sacrificed;
+            self.w4c_count2.casts |= e.counts_casts;
         }
     }
 
@@ -242,6 +297,17 @@ impl Game {
             W4cCount2Count::DiscardedManaValue => {
                 discarded().map(|x| self.def_of(x).cost.mana_value() as i32).sum()
             }
+            W4cCount2Count::OpponentsAheadInLands(by) => {
+                let lands = |q| self.permanents(q).filter(|&x| self.types_of(x).land).count();
+                let least = lands(you) + by as usize;
+                self.opponents(you).filter(|&q| lands(q) >= least).count() as i32
+            }
+            W4cCount2Count::SpellsCastNotFromHand => self
+                .w4c_count2
+                .cast_elsewhere
+                .iter()
+                .filter(|&&e| e == (self.turn, you))
+                .count() as i32,
         }
     }
 
@@ -357,6 +423,80 @@ impl Game {
             .expect("resolving")
             .remaining
             .push_front(Effect::LaneW4cCount2(e));
+    }
+
+    // ---- Records ----
+
+    /// `p` cast `card` (`Object::from_hand` is set by then).
+    pub(super) fn w4c_count2_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        let turn = self.turn;
+        self.w4c_count2.cast_elsewhere.retain(|e| e.0 == turn);
+        if !self.obj(card).from_hand {
+            self.w4c_count2.cast_elsewhere.push((turn, p));
+        }
+    }
+
+    /// The base power and toughness of `id` under `PtIsYourGraveyardCreatures`. An effect that has set
+    /// them since (`eot_creature` is no longer 0/0) wins.
+    pub(super) fn w4c_count2_animated_pt(&self, id: ObjId) -> Option<(i32, i32)> {
+        let entry = (id, self.obj(id).zcc, self.turn);
+        if !self.w4c_count2.animated.contains(&entry) || self.lost_abilities(id) {
+            return None;
+        }
+        self.eot_creature(id).filter(|e| (e.1, e.2) == (0, 0))?;
+        let graveyard = &self.players[self.obj(id).controller].graveyard;
+        let n = graveyard
+            .iter()
+            .filter(|&&c| self.def_of(c).types.creature && !self.is_token(c))
+            .count() as i32;
+        Some((n, n))
+    }
+
+    /// `p`'s upkeep begins: what's to return at it.
+    pub(super) fn w4c_count2_upkeep(&mut self, p: PlayerId) {
+        let now = self.upkeeps_this_turn;
+        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4c_count2.returns)
+            .into_iter()
+            .partition(|r| r.player == p && r.since < now);
+        self.w4c_count2.returns = wait;
+        for r in due {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(r.trigger),
+                extra: Some(r.card),
+                amount: r.zcc as i32,
+                ..Game::casting(r.source, r.player)
+            });
+        }
+    }
+
+    /// The next player of `searches` searches.
+    fn w4c_count2_next_search(&mut self) {
+        while let Some((q, n)) = self.w4c_count2.searches.pop_front() {
+            if self.has_left(q) {
+                continue;
+            }
+            if !self.w4c_count2.searches.is_empty() {
+                self.w4c_count2_queue(&W4cCount2Effect::SearchBasicsNext);
+            }
+            // "Up to 0": nothing can be found, but the library is searched and shuffled.
+            let what = if n == 0 {
+                SearchFor::Named(&[])
+            } else {
+                SearchFor::BasicLand
+            };
+            let to = SearchTo::Battlefield {
+                tapped: self.w4c_count2.searches_tapped,
+            };
+            self.ask(
+                q,
+                Decision::Search {
+                    what,
+                    to,
+                    left: n.max(1),
+                },
+            );
+            return;
+        }
     }
 
     // ---- Effects ----
@@ -489,6 +629,108 @@ impl Game {
                 let n = self.w4c_count2_n(c, item, legal) as usize;
                 let any = ManaSource::of(&crate::Color::ALL);
                 self.players[p].pool.extend(std::iter::repeat_n(any, n));
+            }
+            W4cCount2Effect::SearchBasics(c) => {
+                let n = self.w4c_count2_n(c, item, legal).min(255) as u8;
+                self.w4c_count2.searches = VecDeque::from([(p, n)]);
+                self.w4c_count2.searches_tapped = false;
+                self.w4c_count2_next_search();
+            }
+            W4cCount2Effect::EachSearchesBasicsTapped(c) => {
+                let players = self.w4c_count2_turn_order(W4cCount2Who::Everyone, p);
+                self.w4c_count2.searches = players
+                    .into_iter()
+                    .map(|q| {
+                        let n = self.w4c_count2_w3ca_count(c, p, src, Some((item, legal)), Some(q));
+                        (q, n.clamp(0, 255) as u8)
+                    })
+                    .filter(|e| e.1 > 0)
+                    .collect();
+                self.w4c_count2.searches_tapped = true;
+                self.w4c_count2_next_search();
+            }
+            W4cCount2Effect::SearchBasicsNext => self.w4c_count2_next_search(),
+            W4cCount2Effect::SearchLandsToExile => {
+                self.lppd.held.clear();
+                let d = Decision::Search {
+                    what: SearchFor::Land,
+                    to: SearchTo::LpPdHold,
+                    left: u8::MAX,
+                };
+                self.ask(p, d);
+            }
+            W4cCount2Effect::ExileFoundSetBasePt => {
+                let mut n = 0;
+                for c in std::mem::take(&mut self.lppd.held) {
+                    if self.obj(c).zone == Zone::Library {
+                        self.move_to(c, Zone::Exile);
+                        n += i32::from(self.obj(c).zone == Zone::Exile);
+                    }
+                }
+                // Not if a Leonin Arbiter or a Stranglehold kept you from searching.
+                let searched = self.lppd.arbiter_refused != Some(self.lppd_search_key(p));
+                if here && searched {
+                    let change = TypeChange {
+                        turn: u32::MAX,
+                        base_pt: Some((n, n)),
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(src, change);
+                }
+            }
+            W4cCount2Effect::ExileDrawPowerReturnNextUpkeep(trigger) => {
+                let Some(c) = Game::slot_object(item, legal, 0) else {
+                    return;
+                };
+                let n = self.power(c).clamp(0, 255) as u8;
+                self.move_to(c, Zone::Exile);
+                if self.obj(c).zone == Zone::Exile && !self.is_token(c) {
+                    let (turn, k) = self.upkeeps_this_turn;
+                    let since = (self.turn, if turn == self.turn { k } else { 0 });
+                    self.w4c_count2.returns.push(W4cCount2Return {
+                        player: p,
+                        since,
+                        source: src,
+                        trigger,
+                        card: c,
+                        zcc: self.obj(c).zcc,
+                    });
+                }
+                if n > 0 {
+                    self.run_effect(item, legal, Effect::Draw { who: Who::You, n });
+                }
+            }
+            W4cCount2Effect::ReturnExiled => {
+                let exiled = item
+                    .extra
+                    .filter(|&c| self.obj(c).zone == Zone::Exile && self.obj(c).zcc as i32 == item.amount);
+                if let Some(c) = exiled {
+                    self.move_to(c, Zone::Battlefield);
+                }
+                if exiled.is_none_or(|c| self.obj(c).zone != Zone::Battlefield) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
+            W4cCount2Effect::DiscardReturnedToughness => {
+                let Some(c) = item.extra else {
+                    return;
+                };
+                let toughness = if self.obj(c).zone == Zone::Battlefield {
+                    self.toughness(c)
+                } else {
+                    self.obj(c).last_toughness
+                };
+                let n = toughness.clamp(0, 255) as u8;
+                if n > 0 {
+                    self.run_effect(item, legal, Effect::Discard { who: Who::You, n });
+                }
+            }
+            W4cCount2Effect::PtIsYourGraveyardCreatures => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    let entry = (src, self.obj(src).zcc, self.turn);
+                    self.w4c_count2.animated.retain(|e| e.2 == entry.2 && e.0 != src);
+                    self.w4c_count2.animated.push(entry);
+                }
             }
         }
     }

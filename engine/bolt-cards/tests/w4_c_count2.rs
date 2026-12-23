@@ -723,7 +723,267 @@ fn malfegors_opponents_choose_before_anything_dies() {
     assert_eq!(asked, [vec![1; cards], vec![3; cards]].concat(), "in turn order");
 }
 
+// ---- Counted searches ----
+
+/// The lands seat `p` controls: all of them, and the tapped ones.
+fn lands(g: &Game, p: usize) -> (usize, usize) {
+    let all: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    let tapped = all.iter().filter(|x| g.objects[x.0 as usize].tapped).count();
+    (all.len(), tapped)
+}
+
+#[test]
+fn surveyors_scope_finds_one_land_per_player_far_ahead() {
+    let mut g = game_with(4, 1);
+    let scope = put(&mut g, 0, "Surveyor's Scope");
+    for (q, n) in [(1, 2), (2, 3), (3, 1)] {
+        put_n(&mut g, q, "Island", n);
+    }
+    let n = library(&g, 0);
+    activate(&mut g, scope, 0, first);
+    assert_eq!((zone(&g, scope), lands(&g, 0)), (Zone::Exile, (7, 0)));
+    assert_eq!(n - library(&g, 0), 2);
+}
+
+#[test]
+fn surveyors_scope_may_find_fewer_or_none() {
+    let mut g = game_with(4, 1);
+    let scopes = put_n(&mut g, 0, "Surveyor's Scope", 2);
+    put_n(&mut g, 1, "Island", 2);
+    activate(&mut g, scopes[0], 0, no_or_first);
+    assert_eq!(lands(&g, 0).0, 5);
+    // Nobody is two ahead: still a search, which finds nothing.
+    put(&mut g, 0, "Island");
+    let mut asked = 0;
+    activate(&mut g, scopes[1], 0, |g| {
+        asked += 1;
+        assert_eq!(g.legal_actions(), vec![Action::No]);
+        Action::No
+    });
+    assert_eq!((asked, lands(&g, 0).0), (1, 6));
+}
+
+#[test]
+fn scholarship_sponsor_brings_everyone_up_to_the_most_lands() {
+    let mut g = game_with(4, 1);
+    for (q, n) in [(1, 3), (2, 1), (3, 2)] {
+        put_n(&mut g, q, "Island", n); // 5, 8, 6 and 7 lands
+    }
+    let mut asked = Vec::new();
+    play(&mut g, "Scholarship Sponsor", |g| {
+        let Pending::Decide(q) = g.pending else {
+            panic!("{:?}", g.pending);
+        };
+        asked.push(q);
+        // Seat 2 stops after one.
+        if asked.iter().filter(|&&x| x == 2).count() == 2 {
+            no_or_first(g)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(asked, vec![0, 0, 0, 2, 2, 3]);
+    assert_eq!(lands(&g, 0), (8, 4 + 3), "four paid for it");
+    assert_eq!([1, 2, 3].map(|q| lands(&g, q)), [(8, 0), (7, 1), (8, 1)]);
+}
+
+/// Trench Gorger's trigger: "you may" is `yes`, Leonin Arbiter isn't paid, and `n` lands are found.
+fn gorge(g: &mut Game, yes: bool, n: usize) -> ObjId {
+    let mut found = 0;
+    play(g, "Trench Gorger", move |g| match g.decision {
+        Some(Decision::MayPay { .. }) => Action::No,
+        Some(Decision::Search { .. }) if found < n => {
+            found += 1;
+            first(g)
+        }
+        Some(Decision::Search { .. }) => Action::No,
+        _ if yes => yes_or_first(g),
+        _ => no_or_first(g),
+    })
+}
+
+#[test]
+fn trench_gorger_is_as_big_as_its_meal() {
+    let mut g = game_with(2, 10);
+    let n = library(&g, 0);
+    let gorger = gorge(&mut g, true, 9);
+    assert_eq!((pt(&g, gorger), n - library(&g, 0)), ((9, 9), 9));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(pt(&g, gorger), (9, 9), "for good");
+}
+
+#[test]
+fn trench_gorger_may_find_nothing_or_not_search() {
+    let mut g = game_with(2, 10);
+    let gorger = gorge(&mut g, false, 0);
+    assert_eq!(pt(&g, gorger), (6, 6));
+    let hungry = gorge(&mut g, true, 0);
+    assert_eq!(zone(&g, hungry), Zone::Graveyard, "0/0");
+}
+
+#[test]
+fn trench_gorger_kept_from_searching_stays_as_it_is() {
+    let mut g = game_with(2, 10);
+    put(&mut g, 1, "Leonin Arbiter");
+    let gorger = gorge(&mut g, true, 0);
+    assert_eq!(pt(&g, gorger), (6, 6));
+}
+
+// ---- One card each ----
+
+#[test]
+fn surge_of_brilliance_counts_spells_from_elsewhere() {
+    let mut g = game_with(2, 10);
+    let foretold = hand(&mut g, 0, "Surge of Brilliance");
+    activate(&mut g, foretold, 0, first);
+    assert_eq!(zone(&g, foretold), Zone::Exile);
+    let n = library(&g, 0);
+    play(&mut g, "Surge of Brilliance", first);
+    assert_eq!(n - library(&g, 0), 0, "from hand, and nothing else was cast");
+    let bello = g.commanders[0].expect("a commander");
+    cast_with(&mut g, bello, first);
+    play(&mut g, "Surge of Brilliance", first);
+    assert_eq!(n - library(&g, 0), 1, "the commander");
+    turn_of(&mut g, 5, 0);
+    let n = library(&g, 0);
+    cast_with(&mut g, foretold, first);
+    assert_eq!(n - library(&g, 0), 1, "itself, and nothing from an earlier turn");
+}
+
+#[test]
+fn svogthos_is_as_big_as_its_controllers_graveyard() {
+    let mut g = game2();
+    let tomb = put(&mut g, 0, "Svogthos, the Restless Tomb");
+    let ravine = put(&mut g, 0, "Raging Ravine");
+    graveyard_n(&mut g, 0, "Grizzly Bears", 2);
+    graveyard(&mut g, 0, "Murder");
+    graveyard_n(&mut g, 1, "Grizzly Bears", 4);
+    activate(&mut g, tomb, 0, first);
+    activate(&mut g, ravine, 0, first);
+    assert_eq!((pt(&g, tomb), pt(&g, ravine)), ((2, 2), (3, 3)));
+    let types = g.types_of(tomb);
+    assert!(types.land && types.creature);
+    assert!(g.has_subtype(tomb, "Plant") && g.has_subtype(tomb, "Zombie"));
+    assert_eq!(g.colors_of(tomb), [false, false, true, false, true]);
+    graveyard(&mut g, 0, "Serra Angel");
+    assert_eq!(pt(&g, tomb), (3, 3), "as the graveyard changes");
+    g.objects[tomb.0 as usize].controller = 1;
+    assert_eq!(pt(&g, tomb), (4, 4), "its controller's");
+    g.objects[tomb.0 as usize].controller = 0;
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(tomb).creature);
+}
+
+#[test]
+fn svogthos_dies_with_an_empty_graveyard() {
+    let mut g = game2();
+    let tomb = put(&mut g, 0, "Svogthos, the Restless Tomb");
+    activate(&mut g, tomb, 0, first);
+    assert_eq!(zone(&g, tomb), Zone::Graveyard);
+}
+
+/// On to `turn`'s upkeep, its triggers on the stack and nothing resolved yet.
+fn upkeep_triggers(g: &mut Game, turn: u32) {
+    advance(g, |g| {
+        assert!(
+            g.turn <= turn && (g.turn, g.step) != (turn, Step::Main1),
+            "no trigger"
+        );
+        (g.turn, g.step) == (turn, Step::Upkeep) && !g.items.is_empty()
+    });
+}
+
+#[test]
+fn vanish_into_memory_returns_it_to_its_owner_and_discards() {
+    let mut g = game_n(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    g.objects[angel.0 as usize].controller = 1; // stolen
+    let n = library(&g, 0);
+    play(&mut g, "Vanish into Memory", pick(vec![Target::Object(angel)]));
+    assert_eq!((zone(&g, angel), n - library(&g, 0)), (Zone::Exile, 4));
+    upkeep_triggers(&mut g, 7);
+    assert_eq!(zone(&g, angel), Zone::Exile);
+    let n = hn(&g, 0);
+    assert!(n >= 4, "{n}");
+    settle(&mut g);
+    assert_eq!((zone(&g, angel), hn(&g, 0)), (Zone::Battlefield, n - 4));
+    assert_eq!(g.objects[angel.0 as usize].controller, 2);
+}
+
+#[test]
+fn vanish_into_memory_on_a_token_only_draws() {
+    let mut g = game2();
+    let jyoti = put(&mut g, 0, "Jyoti, Moag Ancient");
+    g.commander_casts[0] = 1;
+    play(&mut g, "Cloudshift", pick(vec![Target::Object(jyoti)]));
+    let dryad = tokens(&g, 0, "Forest Dryad")[0];
+    let n = library(&g, 0);
+    play(&mut g, "Vanish into Memory", pick(vec![Target::Object(dryad)]));
+    assert_eq!(n - library(&g, 0), 1);
+    assert!(!asked_in_upkeep(&mut g), "nothing returns, nothing is discarded");
+    assert!(tokens(&g, 0, "Forest Dryad").is_empty());
+}
+
+#[test]
+fn vanish_into_memory_in_your_upkeep_waits_for_the_next_one() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let vanish = hand(&mut g, 0, "Vanish into Memory");
+    advance(&mut g, |g| {
+        (g.turn, g.step) == (5, Step::Upkeep) && g.pending == Pending::Priority(0)
+    });
+    cast_with(&mut g, vanish, pick(vec![Target::Object(bear)]));
+    turn_of(&mut g, 5, 0);
+    assert_eq!(zone(&g, bear), Zone::Exile);
+    upkeep_triggers(&mut g, 7);
+    settle(&mut g);
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
+}
+
 // ---- Existing cards at this lane's hooks ----
+
+/// Barter in Blood after Malfegor: each creature is sacrificed as it's chosen, as before this lane.
+#[test]
+fn existing_edicts_still_sacrifice_one_by_one() {
+    let mut g = game_with(3, 10);
+    let theirs = [1, 2].map(|q| put_n(&mut g, q, "Grizzly Bears", 12));
+    let mine = put_n(&mut g, 0, "Grizzly Bears", 3);
+    play(&mut g, "Malfegor", first);
+    let alive = |g: &Game, v: &[ObjId]| v.iter().filter(|&&x| zone(g, x) == Zone::Battlefield).count();
+    let before = [&theirs[0], &theirs[1]].map(|v| alive(&g, v));
+    assert!(before.iter().all(|&n| n > 3), "{before:?}");
+    let all: Vec<ObjId> = mine.iter().chain(&theirs[0]).chain(&theirs[1]).copied().collect();
+    let mut left = Vec::new();
+    let start = alive(&g, &all);
+    play(&mut g, "Barter in Blood", |g| {
+        assert!(matches!(g.decision, Some(Decision::SacrificeCreatures { .. })));
+        left.push(start - alive(g, &all));
+        let bear = all
+            .iter()
+            .map(|&x| Action::Pick(x))
+            .find(|a| g.legal_actions().contains(a));
+        bear.expect("a Grizzly Bears")
+    });
+    assert_eq!(left, vec![0, 1, 2, 3, 4, 5]);
+    assert_eq!(alive(&g, &mine), 1);
+    assert_eq!(
+        [&theirs[0], &theirs[1]].map(|v| alive(&g, v)),
+        before.map(|n| n - 2)
+    );
+}
+
+/// This lane's variant in each shared type is one reference, or a byte: a type with a bigger variant
+/// than that didn't grow. `Scale` has no variant of this lane's (its size: tests in w3c_a.rs).
+#[test]
+fn shared_types_didnt_grow() {
+    use std::mem::size_of;
+    let reference = size_of::<&bolt_core::game::w4c_count2::W4cCount2Effect>();
+    let one_reference = 2 * reference; // with the variant's number
+    assert!(size_of::<bolt_core::Effect>() > one_reference);
+    assert!(size_of::<bolt_core::game::w3c_a::W3cACount>() > one_reference);
+    assert!(size_of::<bolt_core::Condition>() > one_reference);
+    assert!(size_of::<bolt_core::Scale>() <= 24);
+}
 
 #[test]
 fn existing_cards_are_unchanged_beside_this_lanes() {

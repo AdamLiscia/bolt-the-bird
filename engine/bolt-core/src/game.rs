@@ -6577,6 +6577,11 @@ impl Game {
                 return pt; // Porcelain Gallery (game/grow13.rs)
             }
         }
+        if !self.w4c_count2.animated.is_empty() {
+            if let Some(pt) = self.w4c_count2_animated_pt(id) {
+                return pt; // Svogthos, the Restless Tomb (game/w4c_count2.rs)
+            }
+        }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
             return (p, t);
         }
@@ -20651,6 +20656,9 @@ impl Game {
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
+        if self.w4c_count2.casts {
+            self.w4c_count2_spell_cast(p, card); // Surge of Brilliance (game/w4c_count2.rs)
+        }
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
@@ -41225,6 +41233,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                }
+                if !self.w4c_count2.returns.is_empty() {
+                    self.w4c_count2_upkeep(a); // Vanish into Memory (game/w4c_count2.rs)
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic

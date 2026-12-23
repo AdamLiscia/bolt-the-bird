@@ -22,23 +22,17 @@ use bolt_core::LpBEffect;
 // `Effect::LaneW4cSunburst(W4cSunburstEffect::DamageEachCreaturePerColor)`. Its test must show that the player is asked
 // when fewer colors are possible
 // Cataclysmic Prospecting: `counts_desert_mana: true`, then a tapped Treasure for each of `desert`
-// The next three: the bugs lane's general fix for X in a permanent's own "when this enters" ability (CR 107.3m).
-// Kinetic Ooze (needs X, in a filter and in counts): and lane targets (`skippable`, as Betor), and "the rest only if":
-//   d.enters_with_x_counters = true;
-//   slot 0: Filter { mana_value_at_most_x: true, ..ARTIFACT_OR_ENCHANTMENT }, skippable; slots 1 on: Filter { other: true,
-//   ..CREATURE }, skippable; min_targets Some(0)
-//   vec![Effect::Destroy(0), run(C::XAtLeast(5).count(), Do::Draw(W::You)), then only if X is 10 or more:
-//   Effect::DoubleCounters(1), Effect::DoubleCounters(2), ...]
-// The Goose Mother (needs X, in a count): and lane p1 ("you may sacrifice a Food"):
+// The Goose Mother (needs X, in a count): lane castx's general fix for X in a permanent's own "when this enters"
+// ability (CR 107.3m), and lane p1 ("you may sacrifice a Food"):
 //   d.enters_with_x_counters = true;
 //   on(d, When::Enters, vec![], vec![run(N::HalfUp(&N::X), Do::Tokens { who: W::You, def: t.food })]);
 //   on(d, When::Attacks, vec![], vec![<lane p1's "you may sacrifice a Food. If you do">, draw(1)]);
-// Lightkeeper of Emeria (needs the kicks, in a count):
-//   d.mana_ext.multikicker = ManaCost::parse("{W}");
-//   on(d, When::Enters, vec![], vec![run(N::Times(2, &N::X), Do::GainLife(W::You))]); // with X the kicks
 // Parked:
-// Impact Resonance: [needs:ruling] no official ruling says whether a source's damage to one recipient is added up over
-// the turn or X is the largest single hit
+// Impact Resonance: [needs:ruling] is a source's damage to one recipient added up over the turn, or is X its largest
+// single hit? The official note doesn't say: "Impact Resonance looks at the entire turn to see the greatest amount of
+// damage dealt from a single source to a single permanent or player." (Gatherer note.) A judge forum moderator says the
+// largest hit: "6 is the greatest single amount of damage dealt in any one instance by any one source to any one
+// permanent or player." (Forum answer, 2015, not marked official: apps.magicjudges.org/forum/topic/17344.)
 
 /// Count on resolution, then do it (lane A).
 fn run(n: N, what: Do) -> Effect {
@@ -71,7 +65,7 @@ fn enters_x(d: &mut CardDef, x: W4cCount2EntersX) {
     );
 }
 
-/// "Foretell {cost}", as pg_d2's.
+/// "Foretell {cost}", as pg_d1's.
 fn foretell(d: &mut CardDef, cost: &str) {
     d.mana_ext.foretell = ManaCost::parse(cost);
     let n = activated(d, "{2}", false, vec![], vec![]);
@@ -83,6 +77,7 @@ const YOUR_UPKEEP: When = When::Upkeep { your_turn_only: true };
 const YOUR_END: When = When::EndStep { your_turn_only: true };
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 const EACH_HAND: N = N::Hand(W::Each);
+const EACH_LANDS: N = N::Permanents(W::Each, What::LAND);
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -284,6 +279,76 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![E::DiscardHand.effect(), sacrifice]);
             },
         ),
+        // ---- Counted searches ----
+        "Surveyor's Scope" => s(
+            &["{T}, Exile this artifact: Search your library for up to X basic land cards, where X is the number of players who control at least two more lands than you. Put those cards onto the battlefield, then shuffle."],
+            |d, _| {
+                let search = E::SearchBasics(C::OpponentsAheadInLands(2).count()).effect();
+                let n = activated(d, "", true, vec![], vec![search]);
+                d.activated[n].exile_self = true;
+            },
+        ),
+        "Scholarship Sponsor" => s(
+            &["When this creature enters, each player who controls fewer lands than the player who controls the most lands searches their library for a number of basic land cards less than or equal to the difference, puts those cards onto the battlefield tapped, then shuffles."],
+            |d, _| {
+                static MOST_LANDS: N = N::LaneW4cCount2(&C::GreatestAmong(W4cCount2Who::Everyone, &EACH_LANDS));
+                let difference = C::Less(&MOST_LANDS, &EACH_LANDS).count();
+                on(d, When::Enters, vec![], vec![E::EachSearchesBasicsTapped(difference).effect()]);
+            },
+        ),
+        "Trench Gorger" => s(
+            &["When this creature enters, you may search your library for any number of land cards, exile them, then shuffle. If you do, this creature has base power and base toughness each equal to the number of cards exiled this way."],
+            |d, _| {
+                let fx = vec![E::SearchLandsToExile.effect(), E::ExileFoundSetBasePt.effect()];
+                may(d, When::Enters, vec![], fx);
+            },
+        ),
+        // ---- One card each ----
+        "Surge of Brilliance" => s(
+            &[
+                "Paradox — Draw a card for each spell you've cast this turn from anywhere other than your hand.",
+                "Foretell {1}{U}",
+            ],
+            |d, _| {
+                ext(
+                    d,
+                    W4cCount2Ext {
+                        counts_casts: true,
+                        ..W4cCount2Ext::default()
+                    },
+                );
+                spell(d, vec![], vec![run(C::SpellsCastNotFromHand.count(), Do::Draw(W::You))]);
+                foretell(d, "{1}{U}");
+            },
+        ),
+        "Svogthos, the Restless Tomb" => s(
+            &[
+                "{T}: Add {C}.",
+                "{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 0,
+                    toughness: 0,
+                    subtypes: &["Plant", "Zombie"],
+                    keywords: Keywords::NONE,
+                    colors: Some([false, false, true, false, true]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                let pt = E::PtIsYourGraveyardCreatures.effect();
+                activated(d, "{3}{B}{G}", false, vec![], vec![animate, pt]);
+            },
+        ),
+        "Vanish into Memory" => s(
+            &["Exile target creature. You draw cards equal to that creature's power. At the beginning of your next upkeep, return that card to the battlefield under its owner's control. If you do, discard cards equal to that creature's toughness."],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![E::ExileDrawPowerReturnNextUpkeep(0).effect()]);
+                let back = vec![E::ReturnExiled.effect(), E::DiscardReturnedToughness.effect()];
+                on(d, When::Never, vec![], back);
+            },
+        ),
         _ => None,
     }
 }
@@ -306,4 +371,10 @@ pub const W4_C_COUNT2_SCRIPTED: &[&str] = &[
     "Xathrid Demon",
     "Spellbound Dragon",
     "Malfegor",
+    "Surveyor's Scope",
+    "Scholarship Sponsor",
+    "Trench Gorger",
+    "Surge of Brilliance",
+    "Svogthos, the Restless Tomb",
+    "Vanish into Memory",
 ];
