@@ -1010,6 +1010,30 @@ fn concerted_effort_shares_protection_from_everything() {
     assert!(!t.contains(&bear) && t.contains(&late));
 }
 
+/// Sword of Wealth and Power's protection from instants and from sorceries is shared too.
+#[test]
+fn concerted_effort_shares_protection_from_instants_and_sorceries() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Concerted Effort");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let sword = put(&mut g, 0, "Sword of Wealth and Power");
+        attach(&mut g, sword, lions);
+        turn_of(&mut g, 4, 1);
+        for spell in ["Swords to Plowshares", "Feed the Swarm"] {
+            let late = put(&mut g, 0, "Bear Cub");
+            let c = hand(&mut g, 1, spell);
+            act(&mut g, Action::Cast(c));
+            let t = object_targets(&g);
+            assert!(t.contains(&late), "{n} seats: {spell}");
+            assert!(!t.contains(&bear) && !t.contains(&lions), "{n} seats: {spell}");
+            act(&mut g, Action::Target(obj(late)));
+            settle(&mut g);
+        }
+    }
+}
+
 #[test]
 fn darksteel_angel_stops_minus_counters_and_losing() {
     let mut g = game2();

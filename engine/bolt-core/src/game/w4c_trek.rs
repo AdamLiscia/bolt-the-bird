@@ -857,6 +857,9 @@ impl Game {
                     let d = self.def_of(a);
                     types |= d.attached_type_protection; // Unquestioned Authority
                     if !self.lost_abilities(a) {
+                        if d.gr_pc.w3c_c.equipped_protected_from_spells {
+                            types |= 1 << 3 | 1 << 6; // Sword of Wealth and Power: instants, sorceries
+                        }
                         let sub = d.lp_dk.grants_protection_from_subtype; // Katilda's Rising Dawn
                         other.extend(sub.map(W4cTrekProtection::Subtype));
                     }
