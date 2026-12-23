@@ -1,0 +1,16 @@
+# Core lane bugs24 (core-w4-bugs24): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Made by a script from the card scripts. Not run against games.
+Argent Sphinx	bugs24: returns under the controller's control, not the owner's
+Blasphemous Act	bugs24: every player's creatures count for the cost (three or more players)
+Blur	bugs24: returns under its owner's control
+Charming Prince	bugs24: targets what you own, whoever controls it
+Displace	bugs24: returns under its owner's control
+Displacer Kitten	bugs24: returns under its owner's control
+Ephemerate	bugs24: returns under its owner's control
+Open the Vaults	bugs24: every graveyard, not only seats 0 and 1 (three or more players)
+Rise of the Dark Realms	bugs24: every graveyard, not only seats 0 and 1 (three or more players)
+Sheoldred // The True Scriptures	bugs24: every graveyard, not only seats 0 and 1 (three or more players)
+Teleportation Circle	bugs24: returns under its owner's control
+The Mind Stone	bugs24: returns under its owner's control
+Vanquish the Horde	bugs24: every player's creatures count for the cost (three or more players)
+Venser, the Sojourner	bugs24: targets what you own, whoever controls it
