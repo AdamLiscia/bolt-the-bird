@@ -1,0 +1,489 @@
+//! Cards push 4, core lane bugs27: evolve triggers only for a bigger creature, who puts the counters a
+//! permanent enters with, what "double the number of +1/+1 counters" doubles, and Gallia's counter.
+//! Engine: game/w4c_bugs27.rs. Helpers copied from tests/w4_c_scales2.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
+use common::obj;
+use std::sync::{Arc, Mutex};
+
+thread_local! {
+    /// The sources of the abilities that triggered in this test, one entry for each time.
+    static LOG: std::cell::RefCell<Vec<ObjId>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Applies `a`, noting what triggered.
+fn act(g: &mut Game, a: Action) -> Vec<Event> {
+    let events = common::act(g, a);
+    LOG.with(|l| {
+        l.borrow_mut().extend(events.iter().filter_map(|e| match e {
+            Event::Triggered { source } => Some(*source),
+            _ => None,
+        }));
+    });
+    events
+}
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    // Empty hands: no discards in cleanup steps, and hand sizes count what a test did.
+    for p in 0..n {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, answering with `f`. Played through,
+/// not `start_turn`, which skips the cleanup step's "until end of turn".
+fn turn_with(g: &mut Game, turn: u32, q: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !((g.turn, g.active, g.step) == (turn, q, Step::Main1)
+        && g.items.is_empty()
+        && g.pending == Pending::Priority(q))
+    {
+        guard += 1;
+        assert!(guard < 5000, "stuck at {:?}", g.pending);
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    turn_with(g, turn, q, first);
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn o(g: &Game, id: ObjId) -> &bolt_core::game::Object {
+    g.obj(id)
+}
+
+fn plus(g: &mut Game, id: ObjId, n: i32) {
+    g.objects[id.0 as usize].counters += n;
+}
+
+/// Passes to `step` of the active player's turn, answering everything with `f`; no attacks or blocks.
+fn drive(g: &mut Game, step: Step, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.step != step || !matches!(g.pending, Pending::Priority(_)) || !g.items.is_empty() {
+        guard += 1;
+        assert!(guard < 1000, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Declares the attacks (creature, seat) and resolves what triggers, answering with `f`.
+fn attack(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    for &(c, q) in who {
+        let a = if g.multi_combat {
+            Action::AttackPlayer(c, q)
+        } else {
+            Action::Attack(c)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    run(g, f);
+}
+
+/// `attack`, then the rest of combat with no blocks, to the second main phase.
+fn combat(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    attack(g, who, &mut f);
+    drive(g, Step::Main2, f);
+}
+
+/// Seat 0's basic lands untap, so that each spell a test casts can be paid for.
+fn untap_basics(g: &mut Game) {
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in named(g, 0, land) {
+            g.objects[id.0 as usize].tapped = false;
+        }
+    }
+}
+
+/// Seat 0 casts `spell` at `t` and everything resolves, answering with `f`.
+fn zap(g: &mut Game, spell: &str, t: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    untap_basics(g);
+    let s = hand(g, 0, spell);
+    act(g, Action::Cast(s));
+    act(g, Action::Target(obj(t)));
+    run(g, &mut f);
+}
+
+/// Seat 0 casts `name` from hand; the permanent it became.
+fn cast(g: &mut Game, name: &str, f: impl FnMut(&Game) -> Action) -> ObjId {
+    untap_basics(g);
+    let c = hand(g, 0, name);
+    cast_with(g, c, f);
+    c
+}
+
+fn activate(g: &mut Game, id: ObjId, n: usize, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Activate(id, n));
+    run(g, f);
+}
+
+// ---- the table: every enters-with path ----
+
+const V: &str = "Vampire Nighthawk";
+const SCALES: &str = "Hardened Scales";
+const GRUMGULLY: &str = "Grumgully, the Generous";
+const MIMIC: &str = "Metallic Mimic";
+const VORINCLEX: &str = "Vorinclex, Monstrous Raider";
+const LAEZEL: &str = "Lae'zel, Vlaakith's Champion";
+const SEASON: &str = "Doubling Season";
+
+/// The opponent the tests point at: seat 2 at four seats, not the next one.
+fn far(n: usize) -> usize {
+    if n > 2 {
+        2
+    } else {
+        1
+    }
+}
+
+/// Seat 0's Lightning Bolt to the far opponent: three damage to them this turn.
+fn bolt_far(g: &mut Game) {
+    let q = far(g.n_players());
+    untap_basics(g);
+    let bolt = hand(g, 0, "Lightning Bolt");
+    cast_with(g, bolt, pick(vec![Target::Player(q)]));
+}
+
+/// How many times `source` triggered since the log was last cleared.
+fn triggered(source: ObjId) -> usize {
+    LOG.with(|l| l.borrow().iter().filter(|&&s| s == source).count())
+}
+
+fn clear_log() {
+    LOG.with(|l| l.borrow_mut().clear());
+}
+
+/// Life the opponents of seat 0 lost.
+fn lost(g: &Game) -> i32 {
+    (1..g.n_players()).map(|p| 40 - g.players[p].life).sum()
+}
+
+const ALL_WILL_BE_ONE: &str = "All Will Be One";
+
+/// A game with `others` under seat 0's control.
+fn table(n: usize, others: &[&str]) -> Game {
+    let mut g = game_with(n, 8);
+    for other in others {
+        put(&mut g, 0, other);
+    }
+    g
+}
+
+fn counters(g: &Game, id: ObjId) -> i32 {
+    o(g, id).counters
+}
+
+// ---- evolve (CR 702.100) ----
+
+/// Seat 0 casts `name`; stops with `source`'s ability on the stack.
+fn cast_until_triggered(g: &mut Game, name: &str, source: ObjId) -> ObjId {
+    untap_basics(g);
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while !g.items.iter().any(|i| i.source == source) {
+        guard += 1;
+        assert!(guard < 100, "{name}: no trigger, at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    c
+}
+
+/// "Whenever a creature you control enters, if that creature has greater power or toughness than
+/// this creature": with an equal or smaller one it doesn't trigger at all (CR 603.4).
+#[test]
+fn evolve_triggers_only_for_a_bigger_creature() {
+    for n in [2, 4] {
+        for (name, power, toughness) in [
+            ("Experiment One", 1, 1),
+            ("Ray Fillet, Wave Warrior", 0, 2),
+            ("Pollywog Prodigy", 1, 3),
+            ("Fathom Mage", 1, 1),
+            ("Hulkling, Burgeoning Bruiser", 2, 3),
+            ("Gyre Sage", 1, 2),
+            ("Scurry Oak", 1, 2),
+            ("Dinosaur Egg", 0, 3),
+        ] {
+            for (other, p, t) in [
+                ("Llanowar Elves", 1, 1),
+                ("Grizzly Bears", 2, 2),
+                ("Wall of Omens", 0, 4),
+                ("Serra Angel", 4, 4),
+            ] {
+                let mut g = table(n, &[]);
+                let c = put(&mut g, 0, name);
+                assert_eq!((g.power(c), g.toughness(c)), (power, toughness), "{name}");
+                clear_log();
+                cast(&mut g, other, first);
+                let bigger = p > power || t > toughness;
+                assert_eq!(counters(&g, c), i32::from(bigger), "{name}, {other}, {n} seats");
+                // The Mage and the Oak have another ability that sees the counter.
+                let own = 1 + usize::from(["Fathom Mage", "Scurry Oak"].contains(&name));
+                let want = if bigger { own } else { 0 };
+                assert_eq!(triggered(c), want, "{name}, {other}, {n} seats");
+            }
+        }
+    }
+}
+
+/// The creature is compared with the counters it entered with, riot's included.
+#[test]
+fn evolve_sees_the_counters_the_creature_entered_with() {
+    for n in [2, 4] {
+        for helper in [GRUMGULLY, "Rhythm of the Wild"] {
+            let mut g = table(n, &[helper]);
+            let sage = put(&mut g, 0, "Gyre Sage"); // 1/2
+            let elves = cast(&mut g, "Llanowar Elves", first);
+            assert_eq!(counters(&g, elves), 1, "{helper}");
+            assert_eq!(counters(&g, sage), 1, "{helper}, {n} seats: a 2/2");
+        }
+    }
+}
+
+/// The comparison is made again as evolve resolves.
+#[test]
+fn evolve_checks_again_as_it_resolves() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let sage = put(&mut g, 0, "Gyre Sage");
+        cast_until_triggered(&mut g, "Grizzly Bears", sage);
+        plus(&mut g, sage, 1); // now 2/3
+        settle(&mut g);
+        assert_eq!(counters(&g, sage), 1, "{n} seats: no longer smaller");
+    }
+}
+
+/// Evolve doesn't target the creature: if it has left, its last known power and toughness count
+/// (CR 608.2h).
+#[test]
+fn evolve_uses_the_last_known_size_of_a_creature_that_left() {
+    for n in [2, 4] {
+        for (grown, want) in [(0, 1), (1, 1)] {
+            let mut g = table(n, &[]);
+            let sage = put(&mut g, 0, "Gyre Sage");
+            let bears = cast_until_triggered(&mut g, "Grizzly Bears", sage);
+            plus(&mut g, sage, grown);
+            zap(&mut g, "Lightning Bolt", bears, first);
+            assert_eq!(o(&g, bears).zone, Zone::Graveyard);
+            assert_eq!(counters(&g, sage), want, "{n} seats, {grown} on it already");
+        }
+    }
+}
