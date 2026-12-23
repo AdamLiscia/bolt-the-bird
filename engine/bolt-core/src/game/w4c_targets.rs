@@ -795,6 +795,9 @@ impl Game {
                 }
             }
             W4cTargetsEffect::Distribute { among, n, may } => {
+                if self.has_left(p) {
+                    return; // conceded at "you may": this was to run again
+                }
                 let left = match n {
                     W4cTargetsNumber::X => self.w4ct_x(item) as i32,
                     W4cTargetsNumber::LastPlusCountersOnSource => self.obj(item.source).last_counters.0,
@@ -939,6 +942,14 @@ impl Game {
         self.decision = None;
         self.close_free_casts();
         true
+    }
+
+    /// `Game::after_concede`: whoever was asked something has left. A choice of this lane's is over, and
+    /// the next question isn't taken for it.
+    pub(super) fn w4ct_asked_left(&mut self) {
+        if let Some(W4cTargetsAsk::Distribute { .. }) = self.w4ct.ask.take() {
+            self.w4b12.placing.clear(); // the counters chosen so far
+        }
     }
 
     /// "When you do, ...": `source`'s trigger `n` (CR 603.12a).
