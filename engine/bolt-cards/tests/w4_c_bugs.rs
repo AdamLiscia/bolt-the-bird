@@ -2613,3 +2613,66 @@ fn a_single_graveyard_limits_only_the_graveyard_targets() {
         assert_eq!((g.obj(one).zone, g.obj(two).zone), (Zone::Exile, Zone::Exile));
     }
 }
+
+// ---------------------------------------------------------------- "a Snake" and "one or more Pirates"
+
+/// `attacks` (attacker, the seat it attacks) are declared and unblocked; how many of `x`'s triggers
+/// are on the stack once combat damage has been dealt.
+fn triggers_after_damage(g: &mut Game, attacks: &[(ObjId, usize)], x: ObjId) -> usize {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &(a, q) in attacks {
+        let how = if g.n_players() == 2 {
+            Action::Attack(a)
+        } else {
+            Action::AttackPlayer(a, q)
+        };
+        act(g, how);
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| {
+        g.step == Step::CombatDamage && matches!(g.pending, Pending::Priority(_) | Pending::Decide(_))
+    });
+    g.items.iter().filter(|i| i.source == x).count()
+}
+
+#[test]
+fn seshiro_triggers_for_each_snake() {
+    // Seshiro: "Whenever a Snake you control deals combat damage to a player, you may draw a card."
+    // CR 603.2c: once for each Snake, not once for all of them.
+    supported("Seshiro the Anointed");
+    supported("Sosuke, Son of Seshiro");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let seshiro = put(&mut g, 0, "Seshiro the Anointed");
+        let sosuke = put(&mut g, 0, "Sosuke, Son of Seshiro");
+        assert_eq!(
+            triggers_after_damage(&mut g, &[(seshiro, q), (sosuke, q)], seshiro),
+            2
+        );
+    }
+}
+
+#[test]
+fn francisco_explores_once_for_each_player_hit() {
+    // Francisco: "Whenever one or more Pirates you control deal damage to a player, Francisco
+    // explores." CR 603.2c: once for each player.
+    supported("Francisco, Fowl Marauder");
+    supported("Captain Lannery Storm");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for (other, times) in [(q, 1), (1, if n == 2 { 1 } else { 2 })] {
+            let mut g = multi(n);
+            let francisco = put(&mut g, 0, "Francisco, Fowl Marauder");
+            let storm = put(&mut g, 0, "Captain Lannery Storm");
+            let attacks = [(francisco, q), (storm, other)];
+            assert_eq!(
+                triggers_after_damage(&mut g, &attacks, francisco),
+                times,
+                "{n} {other}"
+            );
+        }
+    }
+}
