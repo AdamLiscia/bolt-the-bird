@@ -119,6 +119,9 @@ impl From<Arc<Vec<CardDef>>> for W4cMutateDefs {
     }
 }
 
+/// The pool only: `defs.iter()`, `defs.len()` and `defs.get(i)` don't see this game's merged definitions,
+/// so `defs.get(i)` with a merged one's number is silently `None`. For any definition an object has or a
+/// copy takes, use `defs[i]` ([`Index`] below), which finds both.
 impl Deref for W4cMutateDefs {
     type Target = Arc<Vec<CardDef>>;
 
