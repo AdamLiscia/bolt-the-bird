@@ -1,0 +1,16 @@
+Push 4 core, lane tokens, part 2 B: the Commander pool's cards that shared a token with cards of another colour.
+Format: card | pool | old token | new token | what differs. 7 cards, all in CMD only.
+P/T, types and abilities already matched the print.
+
+These four make a token with another number (approved by Adam on 2026-12-23, as reported by the Bird Manager session):
+Ajani, Caller of the Pride | CMD | t.cat_2 (colorless) | grown cat_2_2_white (existing) | token number, and white
+Rhys the Redeemed | CMD | t.elf_warrior (green) | grown elf_warrior_1_1_green_white (new) | token number, and green and white
+Scouring Swarm | CMD | t.insect (colorless) | grown insect_1_1_black_flying (existing) | token number, and black
+Sharding Sphinx | CMD | t.thopter (colorless) | grown thopter_1_1_blue_artifact_flying (new) | token number, and blue
+
+These three keep their token's number:
+Esika's Chariot | CMD | t.cat_2 (colorless) | t.cat_2 (green in CMD) | colour only
+Infestation Sage | CMD | t.insect (colorless) | t.insect (black and green in CMD) | colour only
+Jolrael, Mwonvuli Recluse | CMD | t.cat_2 (colorless) | t.cat_2 (green in CMD) | colour only
+
+No existing card or token is renumbered. The two new tokens are the last two rows of assets/CMD_oracle_ext.json.

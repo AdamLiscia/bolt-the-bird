@@ -1,0 +1,3 @@
+# Lane restrict2: no live card changes. Every hook waits for Game::w4rs.on, which only this lane's and
+# lane restrict's cards turn on. (Encore's "attacks that opponent" now also holds in a game with one of
+# lane restrict's attack rules; no such game was live.)

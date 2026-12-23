@@ -1220,6 +1220,7 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1363,6 +1364,7 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -2524,6 +2526,9 @@ impl Game {
     /// modal backs) all check it, and `cant_cast_now` carries Rule of Law's half.
     #[inline]
     pub(super) fn lppb_spell_locked(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.w4c_p11.locks.is_empty() && self.w4c_p11_spell_locked(p, self.def_of(c).types.creature) {
+            return true; // Hope of Ghirapur (game/w4c_p11.rs)
+        }
         self.lppb.lock_seen && self.lppb_spell_locked_as(p, self.def_of(c).types.creature)
     }
 
