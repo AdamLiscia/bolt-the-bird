@@ -184,6 +184,21 @@ pub struct W4cSearchState {
 }
 
 impl Game {
+    /// The library cards `viewer` is looking at while `W4cSearchAsk::PayLifeLookAgain` asks them, the
+    /// top one first. Nobody else may see them, so for every other player there are none. A view of
+    /// the game takes them from here, never from the decision.
+    pub fn w4csearch_looked_at(&self, viewer: PlayerId) -> &[ObjId] {
+        match (&self.pending, &self.decision) {
+            (Pending::Decide(p), Some(Decision::LaneW4cSearch { ask, .. })) if *p == viewer => {
+                match ask.as_ref() {
+                    W4cSearchAsk::PayLifeLookAgain { cards, .. } => cards,
+                    _ => &[],
+                }
+            }
+            _ => &[],
+        }
+    }
+
     pub(super) fn w4csearch_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cSearchEffect) {
         let p = item.controller;
         let src = item.source;

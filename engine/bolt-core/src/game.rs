@@ -8210,6 +8210,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
+        pinned.extend(self.w4csearch_looked_at(viewer)); // game/w4c_search.rs
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such

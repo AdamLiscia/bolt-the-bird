@@ -139,6 +139,45 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature enters, search your library for up to X Plains cards, where X is the number of players who control more lands than you. Reveal those cards, put them into your hand, then shuffle."],
             |d, _| on(d, When::Enters, vec![], vec![go(W4cSearchEffect::Search(&ORESKOS_EXPLORER))]),
         ),
+        // ---- Into libraries ----
+        "Memory Lapse" => s(
+            &["Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard."],
+            |d, _| spell(d, vec![SPELL], vec![go(W4cSearchEffect::CounterToTopOfLibrary(0))]),
+        ),
+        "Oblation" => s(
+            &["The owner of target nonland permanent shuffles it into their library, then draws two cards."],
+            |d, _| {
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                spell(d, vec![nonland], vec![go(W4cSearchEffect::OwnerShufflesInThenDraws { slot: 0, draw: 2 })]);
+            },
+        ),
+        "Elixir of Immortality" => s(
+            &["{2}, {T}: You gain 5 life. Shuffle this artifact and your graveyard into their owner's library."],
+            |d, _| {
+                let gain = Effect::GainLife { who: Who::You, n: 5 };
+                activated(d, "{2}", true, vec![], vec![gain, go(W4cSearchEffect::ShuffleSourceAndGraveyardIn)]);
+            },
+        ),
+        "Portent" => s(
+            &[
+                "Look at the top three cards of target player's library, then put them back in any order. You may have that player shuffle.",
+                "Draw a card at the beginning of the next turn's upkeep.",
+            ],
+            |d, _| {
+                let trigger = d.triggers.len();
+                let effects = [
+                    W4cSearchEffect::LookAtTopReorder { slot: 0, n: 3 },
+                    W4cSearchEffect::MayHaveShuffle(0),
+                    W4cSearchEffect::AtNextTurnsUpkeep { trigger },
+                ];
+                spell(d, vec![Filter::PLAYER], effects.map(go).to_vec());
+                on(d, When::Never, vec![], vec![draw(1)]); // only from the delayed entry
+            },
+        ),
+        "Lim-Dûl's Vault" => s(
+            &["Look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order."],
+            |d, _| spell(d, vec![], vec![go(W4cSearchEffect::LookPayLifeRepeat { n: 5, life: 1 })]),
+        ),
         _ => None,
     }
 }
@@ -151,4 +190,9 @@ pub const W4_C_SEARCH_SCRIPTED: &[&str] = &[
     "Dwarven Recruiter",
     "Unlucky Cabbage Merchant",
     "Oreskos Explorer",
+    "Memory Lapse",
+    "Oblation",
+    "Elixir of Immortality",
+    "Portent",
+    "Lim-Dûl's Vault",
 ];

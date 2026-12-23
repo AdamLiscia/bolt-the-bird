@@ -11,7 +11,8 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, When, Zone,
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, W4cSearchAsk,
+    When, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -732,7 +733,601 @@ fn oreskos_explorer_counts_players_with_more_lands_on_resolution() {
     }
 }
 
+// ---- Memory Lapse ----
+
+/// A spell card `owner` owns that `p` may cast from exile, with any mana.
+fn stolen_spell(g: &mut Game, owner: usize, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(owner, cid(name), Zone::Exile);
+    let o = &mut g.objects[c.0 as usize];
+    o.playable = Some((p, u32::MAX));
+    o.any_color_mana = true;
+    c
+}
+
+/// Seat `q` casts Memory Lapse on `spell` and it resolves; what's under it stays on the stack.
+fn lapse(g: &mut Game, q: usize, spell: ObjId) -> ObjId {
+    let c = hand(g, q, "Memory Lapse");
+    until_priority(g, q);
+    act(g, Action::Cast(c));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::Target(obj(spell)));
+    }
+    while zone(g, c) == Zone::Stack {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(zone(g, c), Zone::Graveyard);
+    c
+}
+
+#[test]
+fn memory_lapse_puts_the_spell_on_top_of_its_owners_library() {
+    for n in [2, 4] {
+        for stolen in [false, true] {
+            let owner = if stolen { far(n) } else { 0 };
+            let mut g = game_n(n);
+            let bears = if stolen {
+                stolen_spell(&mut g, owner, 0, "Grizzly Bears")
+            } else {
+                hand(&mut g, 0, "Grizzly Bears")
+            };
+            let sizes: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+            act(&mut g, Action::Cast(bears));
+            assert_eq!(g.obj(bears).controller, 0);
+            lapse(&mut g, 1, bears);
+            assert!(g.items.is_empty());
+            assert_eq!(g.players[owner].library.last(), Some(&bears), "{n} {stolen}");
+            for p in 0..n {
+                let more = usize::from(p == owner);
+                assert_eq!(g.players[p].library.len(), sizes[p] + more, "seat {p}");
+                assert!(!g.players[p].graveyard.contains(&bears));
+            }
+        }
+    }
+}
+
+#[test]
+fn memory_lapse_leaves_an_uncounterable_spell_on_the_stack() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let niv = hand(&mut g, 0, "Niv-Mizzet, Parun");
+        act(&mut g, Action::Cast(niv));
+        lapse(&mut g, 1, niv);
+        assert_eq!(zone(&g, niv), Zone::Stack);
+        assert_eq!(g.items.len(), 1, "where it was");
+        settle(&mut g);
+        assert_eq!(zone(&g, niv), Zone::Battlefield);
+    }
+}
+
+#[test]
+fn memory_lapse_on_a_copy_moves_no_card() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = far(n);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(q)));
+        let twin = hand(&mut g, 0, "Twincast");
+        act(&mut g, Action::Cast(twin));
+        let mut guard = 0;
+        while zone(&g, twin) != Zone::Graveyard || !matches!(g.pending, Pending::Priority(_)) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.decision);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                Pending::ChooseTarget(_) => Action::Target(obj(bolt)),
+                _ => no_or_first(&g), // the copy keeps its target
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.items.len(), 2, "the copy, over the Bolt");
+        let sizes: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+        lapse(&mut g, 1, bolt);
+        assert_eq!(g.items.len(), 1, "the copy is gone");
+        settle(&mut g);
+        assert_eq!(g.players[q].life, 37, "only the Bolt itself");
+        assert_eq!(zone(&g, bolt), Zone::Graveyard);
+        for p in 0..n {
+            assert_eq!(g.players[p].library.len(), sizes[p]);
+        }
+    }
+}
+
+#[test]
+fn memory_lapse_on_a_flashback_spell_exiles_it() {
+    let mut g = game2();
+    let think = graveyard(&mut g, 0, "Think Twice");
+    act(&mut g, Action::CastFlashback(think));
+    lapse(&mut g, 1, think);
+    assert_eq!(zone(&g, think), Zone::Exile, "CR 702.34a");
+}
+
+#[test]
+fn memory_lapse_on_a_commander_and_its_countering_is_seen() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 1, "Baral, Chief of Compliance");
+        let c = g.commanders[0].expect("a commander");
+        act(&mut g, Action::Cast(c));
+        let before = g.players[1].library.len();
+        lapse(&mut g, 1, c);
+        assert_eq!(zone(&g, c), Zone::Command, "CR 903.9");
+        settle(&mut g);
+        assert_eq!(
+            g.players[1].library.len(),
+            before - 1,
+            "Baral: a spell was countered"
+        );
+    }
+}
+
+// ---- Oblation ----
+
+/// Seat 0 casts Oblation on `x` and it resolves. Library and hand sizes before and after.
+fn oblation(g: &mut Game, x: ObjId) -> Vec<(i64, i64)> {
+    let sizes = |g: &Game| -> Vec<(i64, i64)> {
+        let size = |p: usize| (g.players[p].library.len() as i64, g.players[p].hand.len() as i64);
+        (0..g.n_players()).map(size).collect()
+    };
+    let c = hand(g, 0, "Oblation");
+    act(g, Action::Cast(c));
+    let before = sizes(g);
+    let mut lands = 0;
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        let offered = object_targets(g);
+        lands = offered.iter().filter(|&&c| g.def_of(c).types.land).count();
+    }
+    run(g, pick(vec![obj(x)]));
+    assert_eq!(lands, 0, "nonland permanents only");
+    let after = sizes(g);
+    before
+        .iter()
+        .zip(after)
+        .map(|(b, a)| (a.0 - b.0, a.1 - b.1))
+        .collect()
+}
+
+#[test]
+fn oblation_asks_the_owner_not_the_controller() {
+    for n in [2, 4] {
+        // Seat 0 controls the creature the far seat owns; then the far seat's own; then seat 0's.
+        for (owner, stolen) in [(far(n), true), (far(n), false), (0, false)] {
+            let mut g = game_n(n);
+            let bears = put(&mut g, owner, "Grizzly Bears");
+            if stolen {
+                steal(&mut g, bears);
+            }
+            let order = g.players[owner].library.clone();
+            let change = oblation(&mut g, bears);
+            for p in 0..n {
+                // One in and two out.
+                let expected = if p == owner { (-1, 2) } else { (0, 0) };
+                assert_eq!(change[p], expected, "{n}: seat {p}, owner {owner}");
+            }
+            // It may have been drawn again.
+            assert!(matches!(zone(&g, bears), Zone::Library | Zone::Hand));
+            assert_eq!(g.obj(bears).owner, owner);
+            assert_ne!(g.players[owner].library[..20], order[..20], "shuffled");
+        }
+    }
+}
+
+#[test]
+fn oblation_on_a_token_or_a_commander_still_draws_two() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = game_n(n);
+        let maker = hand(&mut g, 0, "Unlucky Cabbage Merchant");
+        cast_with(&mut g, maker, first);
+        let food = tokens(&g, 0, "Food")[0];
+        g.objects[food.0 as usize].controller = q; // seat 0 still owns it
+        let order = g.players[0].library.clone();
+        let change = oblation(&mut g, food);
+        assert_eq!(change[0], (-2, 2), "a token goes nowhere: {n}");
+        assert_eq!(change[q], (0, 0));
+        assert!(!g.players[0].library.contains(&food));
+        assert_eq!(tokens(&g, q, "Food").len(), 0);
+        assert_ne!(g.players[0].library[..20], order[..20], "CR 701.24c");
+
+        let c = g.commanders[0].expect("a commander");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(oblation(&mut g, c)[0], (-2, 2));
+        assert_eq!(zone(&g, c), Zone::Command);
+    }
+}
+
+// ---- Elixir of Immortality ----
+
+#[test]
+fn elixir_of_immortality_shuffles_itself_and_your_graveyard_in() {
+    for n in [2, 4] {
+        let q = far(n);
+        for owner in [0, q] {
+            let mut g = game_n(n);
+            let elixir = put(&mut g, owner, "Elixir of Immortality");
+            steal(&mut g, elixir);
+            let mine = [
+                graveyard(&mut g, 0, "Lightning Bolt"),
+                graveyard(&mut g, 0, "Grizzly Bears"),
+            ];
+            let theirs = graveyard(&mut g, q, "Opt");
+            let orders: Vec<Vec<ObjId>> = (0..n).map(|p| g.players[p].library.clone()).collect();
+            act(&mut g, Action::Activate(elixir, 0));
+            assert_eq!(zone(&g, elixir), Zone::Battlefield, "not a cost");
+            settle(&mut g);
+            assert_eq!(g.players[0].life, 45);
+            for c in mine {
+                assert!(g.players[0].library.contains(&c));
+            }
+            assert!(g.players[0].graveyard.is_empty());
+            // The Elixir to its owner's library, the graveyard to yours (ruling, 2011-09-22).
+            assert!(g.players[owner].library.contains(&elixir), "{n}: owner {owner}");
+            assert_eq!(zone(&g, theirs), Zone::Graveyard, "yours only");
+            for p in 0..n {
+                let lib = &g.players[p].library;
+                let same = lib[..20] == orders[p][..20];
+                assert_eq!(same, p != 0 && p != owner, "seat {p}'s is shuffled");
+            }
+        }
+    }
+}
+
+#[test]
+fn elixir_of_immortality_destroyed_in_response() {
+    for n in [2, 4] {
+        let q = far(n);
+        for owner in [0, q] {
+            let mut g = game_n(n);
+            let elixir = put(&mut g, owner, "Elixir of Immortality");
+            steal(&mut g, elixir);
+            let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+            let kill = hand(&mut g, 0, "Disenchant");
+            act(&mut g, Action::Activate(elixir, 0));
+            act(&mut g, Action::Cast(kill));
+            run(&mut g, pick(vec![obj(elixir)]));
+            assert_eq!(g.players[0].life, 45);
+            assert_eq!(zone(&g, bolt), Zone::Library);
+            // Only as a card of your graveyard, if it's yours (CR 400.7).
+            let expected = if owner == 0 {
+                Zone::Library
+            } else {
+                Zone::Graveyard
+            };
+            assert_eq!(zone(&g, elixir), expected, "{n}: owner {owner}");
+        }
+    }
+}
+
+// ---- Portent ----
+
+/// Five different cards on top of `p`'s library, the top one first.
+fn five(g: &mut Game, p: usize) -> [ObjId; 5] {
+    let mut v = [
+        "Opt",
+        "Lightning Bolt",
+        "Grizzly Bears",
+        "Serra Angel",
+        "Llanowar Elves",
+    ]
+    .map(|name| top(g, p, name));
+    v.reverse();
+    v
+}
+
+/// The top `k` cards of `p`'s library, the top one first.
+fn tops(g: &Game, p: usize, k: usize) -> Vec<ObjId> {
+    g.players[p].library.iter().rev().take(k).copied().collect()
+}
+
+#[test]
+fn portent_orders_any_players_top_three_and_may_have_them_shuffle() {
+    for n in [2, 4] {
+        for q in [0, far(n)] {
+            for shuffle in [false, true] {
+                let mut g = game_n(n);
+                let [a, b, c, d, _] = five(&mut g, q);
+                let orders: Vec<Vec<ObjId>> = (0..n).map(|p| g.players[p].library.clone()).collect();
+                let card = hand(&mut g, 0, "Portent");
+                act(&mut g, Action::Cast(card));
+                act(&mut g, Action::Target(Target::Player(q)));
+                let mut order = [c, a].into_iter();
+                let mut asks = 0;
+                run(&mut g, |g| {
+                    assert_eq!(asked(g), 0, "the caster looks and chooses");
+                    match &g.decision {
+                        Some(Decision::ScryOrder { .. }) => {
+                            assert!(!picks(g).contains(&d), "three cards");
+                            Action::Pick(order.next().unwrap())
+                        }
+                        Some(Decision::LaneW4cSearch { ask, .. }) => {
+                            asks += 1;
+                            assert_eq!(**ask, W4cSearchAsk::MayHaveShuffle { player: q });
+                            assert_eq!(tops(g, q, 4), [c, a, b, d], "put back first");
+                            assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+                            if shuffle {
+                                Action::Yes
+                            } else {
+                                Action::No
+                            }
+                        }
+                        other => panic!("{other:?}"),
+                    }
+                });
+                assert_eq!((order.len(), asks), (0, 1));
+                assert_eq!(tops(&g, q, 4) == [c, a, b, d], !shuffle);
+                assert_eq!(g.players[q].library.len(), orders[q].len());
+                for p in (0..n).filter(|&p| p != q) {
+                    assert_eq!(g.players[p].library, orders[p], "seat {p}'s is untouched");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn portent_draws_once_at_the_next_turns_upkeep() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let card = hand(&mut g, 0, "Portent");
+        cast_with(&mut g, card, pick(vec![Target::Player(far(n))]));
+        let before = g.players[0].hand.len();
+        // Seat 1's upkeep: whoever's turn is next, not the caster's.
+        advance(&mut g, |g| {
+            g.turn == 4 && g.step == Step::Upkeep && !g.items.is_empty()
+        });
+        assert_eq!(g.active, 1);
+        assert_eq!(g.players[0].hand.len(), before, "a trigger, on the stack");
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before + 1);
+        turn_of(&mut g, 5, if n == 2 { 0 } else { 2 });
+        let own_draw = usize::from(n == 2);
+        assert_eq!(g.players[0].hand.len(), before + 1 + own_draw, "once");
+    }
+}
+
+/// `p`'s library is just its top `k` cards.
+fn cut_library(g: &mut Game, p: usize, k: usize) {
+    let at = g.players[p].library.len() - k;
+    let gone: Vec<ObjId> = g.players[p].library.drain(..at).collect();
+    for c in gone {
+        g.objects[c.0 as usize].zone = Zone::Exile;
+        g.players[p].exile.push(c);
+    }
+}
+
+#[test]
+fn portent_on_a_small_library() {
+    for k in 0..3 {
+        let mut g = game_n(4);
+        five(&mut g, 2);
+        cut_library(&mut g, 2, k);
+        let card = hand(&mut g, 0, "Portent");
+        cast_with(&mut g, card, pick(vec![Target::Player(2)]));
+        assert_eq!(g.players[2].library.len(), k);
+        assert_eq!(zone(&g, card), Zone::Graveyard);
+    }
+}
+
+// ---- Lim-Dûl's Vault ----
+
+/// The cards `PayLifeLookAgain` is about, if that's what's asked.
+fn looking(g: &Game) -> Option<Vec<ObjId>> {
+    match &g.decision {
+        Some(Decision::LaneW4cSearch { ask, .. }) => match ask.as_ref() {
+            W4cSearchAsk::PayLifeLookAgain { cards, .. } => Some(cards.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[test]
+fn lim_duls_vault_looks_again_for_a_life_each_time_and_stops_when_you_say() {
+    for n in [2, 4] {
+        for again in 0..3usize {
+            let mut g = game_n(n);
+            five(&mut g, 0);
+            five(&mut g, 0);
+            let first_five = five(&mut g, 0);
+            let before = g.players[0].library.clone();
+            let life_before = life(&g);
+            let vault = hand(&mut g, 0, "Lim-Dûl's Vault");
+            act(&mut g, Action::Cast(vault));
+            let mut looked: Vec<Vec<ObjId>> = Vec::new();
+            let mut last: Vec<ObjId> = Vec::new();
+            run(&mut g, |g| {
+                assert_eq!(asked(g), 0);
+                if let Some(cards) = looking(g) {
+                    assert_eq!(cards, tops(g, 0, 5));
+                    assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+                    looked.push(cards);
+                    return if looked.len() <= again {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    };
+                }
+                match &g.decision {
+                    // The first picked is the highest of them: put them back in the same order.
+                    Some(Decision::BottomOrder { .. }) => first(g),
+                    // The last picked first.
+                    Some(Decision::ScryOrder { .. }) => {
+                        let c = *picks(g).last().unwrap();
+                        last.push(c);
+                        Action::Pick(c)
+                    }
+                    other => panic!("{other:?}"),
+                }
+            });
+            assert_eq!(looked.len(), again + 1);
+            assert_eq!(looked[0], first_five);
+            for (k, cards) in looked.iter().enumerate() {
+                // The next five each time, none of them seen before.
+                let at = before.len() - 5 * k;
+                let mut expected = before[at - 5..at].to_vec();
+                expected.reverse();
+                assert_eq!(*cards, expected, "look {k}");
+            }
+            assert_eq!(g.players[0].life, life_before[0] - again as i32);
+            assert_eq!(life(&g)[1..], life_before[1..]);
+            // On top: the last five, as ordered. The rest was shuffled.
+            assert_eq!(last.len(), 4);
+            assert_eq!(tops(&g, 0, 4), last);
+            assert!(looked[again].contains(&tops(&g, 0, 5)[4]));
+            let lib = &g.players[0].library;
+            assert_eq!(lib.len(), before.len());
+            assert_ne!(lib[..20], before[..20], "shuffled");
+        }
+    }
+}
+
+#[test]
+fn lim_duls_vault_stops_asking_a_player_who_cant_pay() {
+    // One life: once. A life total that can't change (Teferi's Protection): never.
+    for (life, locked, asks) in [(1, false, 1), (2, false, 2), (20, true, 0)] {
+        let mut g = game_n(4);
+        let first_five = five(&mut g, 0);
+        g.players[0].life = life;
+        if locked {
+            g.life_locked_until[0] = Some(u32::MAX);
+        }
+        let vault = hand(&mut g, 0, "Lim-Dûl's Vault");
+        act(&mut g, Action::Cast(vault));
+        let mut n = 0;
+        while zone(&g, vault) == Zone::Stack {
+            n += usize::from(looking(&g).is_some());
+            let a = match g.pending {
+                Pending::Decide(_) => first(&g),
+                _ => Action::PassPriority,
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(n, asks, "{life} life");
+        if locked {
+            assert_eq!(g.players[0].life, life);
+            let mut top = tops(&g, 0, 5);
+            let mut all = first_five.to_vec();
+            top.sort_by_key(|c| c.0);
+            all.sort_by_key(|c| c.0);
+            assert_eq!(top, all, "still looked at and ordered");
+        }
+    }
+}
+
+#[test]
+fn lim_duls_vault_with_a_small_library() {
+    for k in 0..4 {
+        let mut g = game2();
+        five(&mut g, 0);
+        cut_library(&mut g, 0, k);
+        let vault = hand(&mut g, 0, "Lim-Dûl's Vault");
+        act(&mut g, Action::Cast(vault));
+        let mut asks = 0;
+        run(&mut g, |g| match looking(g) {
+            Some(cards) => {
+                assert_eq!(cards.len(), k);
+                asks += 1;
+                if asks == 1 {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            None => first(g),
+        });
+        assert_eq!(asks, if k == 0 { 0 } else { 2 }, "{k} cards");
+        assert_eq!(g.players[0].library.len(), k);
+    }
+}
+
+#[test]
+fn only_the_caster_sees_the_cards_under_lim_duls_vault() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        // Their names occur nowhere else, so a guess that keeps them gives them away.
+        let cards = five(&mut g, 0);
+        let vault = hand(&mut g, 0, "Lim-Dûl's Vault");
+        act(&mut g, Action::Cast(vault));
+        while looking(&g).is_none() {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.w4csearch_looked_at(0), cards);
+        for p in 1..n {
+            assert!(g.w4csearch_looked_at(p).is_empty(), "seat {p}");
+        }
+        // The actions name no card.
+        assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+        let defs = |g: &Game| cards.map(|c| g.obj(c).def);
+        let real = defs(&g);
+        for p in 0..n {
+            let kept = (0..20).all(|seed| {
+                let mut guess = g.clone();
+                guess.determinize(p, seed);
+                defs(&guess) == real
+            });
+            assert_eq!(kept, p == 0, "what seat {p} is given to think with");
+        }
+        // Nor does the log, all the way through.
+        run(&mut g, first_no_after_one_look());
+        for e in &g.take_events() {
+            if let Event::Moved { card, .. } | Event::Drew { card, .. } = e {
+                assert!(!cards.contains(card), "{e:?}");
+            }
+        }
+        assert!(g.w4csearch_looked_at(0).is_empty(), "no longer");
+    }
+}
+
+/// `Yes` to the first look again, `No` after it.
+fn first_no_after_one_look() -> impl FnMut(&Game) -> Action {
+    let mut asks = 0;
+    move |g| {
+        if looking(g).is_none() {
+            return first(g);
+        }
+        asks += 1;
+        if asks == 1 {
+            Action::Yes
+        } else {
+            Action::No
+        }
+    }
+}
+
 // ---- Existing cards ----
+
+#[test]
+fn existing_attack_triggers_are_unchanged_by_the_attack_hook() {
+    let play = |watch: bool| {
+        let mut g = game2();
+        g.w4csearch.attack_watch = watch;
+        let riders = [
+            put(&mut g, 0, "Hellrider"),
+            put(&mut g, 0, "Hero of Bladehold"),
+            put(&mut g, 0, "Grizzly Bears"),
+        ];
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        for c in riders {
+            act(&mut g, Action::Attack(c));
+        }
+        act(&mut g, Action::FinishAttacks);
+        let waiting = g.items.len() + g.triggered.len();
+        settle(&mut g);
+        let soldiers = g.permanents(0).filter(|&x| g.is_token(x)).count();
+        (waiting, soldiers, life(&g), g.take_events().len(), g.rng_state())
+    };
+    let plain = play(false);
+    assert_eq!(
+        (plain.1, plain.2[1]),
+        (2, 37),
+        "one damage for each of the three attackers"
+    );
+    assert_eq!(play(true), plain);
+}
 
 #[test]
 fn an_existing_search_is_unchanged() {

@@ -6,9 +6,9 @@ use std::sync::Arc;
 use bolt_core::fuzz::{random_deck, random_game};
 use bolt_core::rng::Rng;
 use bolt_core::{
-    Ability, Action, Activated, CardDef, Color, Decision, Effect, Game, Keywords, ManaCost, ObjId, Pending,
-    SearchFor, SearchTo, Step, Trigger, W4cSearchAsk, W4cSearchCount, W4cSearchEffect, W4cSearchSpec,
-    W4cSearchTo, W4cSearchWhat, W4cSearchWho, When, Who, Zone,
+    Ability, Action, Activated, CardDef, Color, Decision, Effect, Filter, Game, Keywords, ManaCost, ObjId,
+    Pending, SearchFor, SearchTo, Step, Target, Trigger, W4cSearchAsk, W4cSearchCount, W4cSearchEffect,
+    W4cSearchSpec, W4cSearchTo, W4cSearchWhat, W4cSearchWho, When, Who, Zone,
 };
 
 const MOUNTAIN: usize = 0;
@@ -22,7 +22,11 @@ const LOCK: usize = 7; // 1/1: your opponents can't search libraries
 const CALL: usize = 8; // {R} sorcery: any number of Mountains on top in any order
 const FAIR: usize = 9; // {R} sorcery: each player searches for a Mountain, to hand
 const PLAIN: usize = 10; // {R} sorcery: the engine's own search, for a Mountain, to hand
-const DEFS: usize = 11;
+const VAULT: usize = 11; // {R} sorcery: Lim-Dûl's Vault, two cards at a time for 1 life
+const SIFT: usize = 12; // {R} sorcery: Portent
+const TUCK: usize = 13; // {R} sorcery: Oblation, on a creature
+const POTION: usize = 14; // 1/1 with Elixir of Immortality's shuffle as "{0}: ..."
+const DEFS: usize = 15;
 
 const MOUNTAINS: W4cSearchWhat = W4cSearchWhat::Card(SearchFor::BasicLand);
 const KINGS: W4cSearchSpec = W4cSearchSpec {
@@ -62,6 +66,32 @@ fn defs() -> Vec<CardDef> {
     });
     let mut lock = CardDef::creature("Lock", "{R}", 1, 1, k);
     lock.gr_pc.opponents_cant_search = true;
+    let mut sift = CardDef::spell(
+        "Sift",
+        "{R}",
+        false,
+        Ability::new(
+            vec![Filter::PLAYER],
+            vec![
+                go(W4cSearchEffect::LookAtTopReorder { slot: 0, n: 3 }),
+                go(W4cSearchEffect::MayHaveShuffle(0)),
+                go(W4cSearchEffect::AtNextTurnsUpkeep { trigger: 0 }),
+            ],
+        ),
+    );
+    sift.triggers.push(Trigger {
+        when: When::Never,
+        ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+    });
+    let out = W4cSearchEffect::OwnerShufflesInThenDraws { slot: 0, draw: 2 };
+    let tuck = Ability::new(vec![Filter::CREATURE], vec![go(out)]);
+    let mut potion = CardDef::creature("Potion", "{R}", 1, 1, k);
+    potion.activated.push(Activated {
+        mana: ManaCost::default(),
+        ability: Ability::new(vec![], vec![go(W4cSearchEffect::ShuffleSourceAndGraveyardIn)]),
+        once: true,
+        ..Activated::default()
+    });
     let v = vec![
         CardDef::basic_land("Mountain", Color::Red),
         king,
@@ -82,8 +112,16 @@ fn defs() -> Vec<CardDef> {
                 kicked_n: None,
             },
         ),
+        sorcery("Vault", go(W4cSearchEffect::LookPayLifeRepeat { n: 2, life: 1 })),
+        sift,
+        CardDef::spell("Tuck", "{R}", false, tuck),
+        potion,
     ];
     assert_eq!(v.len(), DEFS);
+    assert_eq!(
+        (v[TUCK].name.as_str(), v[POTION].name.as_str()),
+        ("Tuck", "Potion")
+    );
     v
 }
 
@@ -316,6 +354,103 @@ fn each_way_of_searching_is_one_search() {
         });
         let seen = g.players[0].life + g.players[1].life - 40;
         assert_eq!(seen, who, "{def}");
+    }
+}
+
+// ---- PayLifeLookAgain, MayHaveShuffle ----
+
+#[test]
+fn looking_again_is_asked_each_time_and_shown_to_one_player() {
+    let mut g = game();
+    let a = g.add_card(0, SMALL, Zone::Library);
+    let b = g.add_card(0, BIG, Zone::Library);
+    let size = g.players[0].library.len();
+    cast(&mut g, VAULT);
+    let mut looks = Vec::new();
+    run(&mut g, |g| match ask(g) {
+        Some(W4cSearchAsk::PayLifeLookAgain { cards, n: 2, life: 1 }) => {
+            assert_eq!(g.pending, Pending::Decide(0));
+            assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+            assert_eq!(g.w4csearch_looked_at(0), cards);
+            assert!(g.w4csearch_looked_at(1).is_empty());
+            looks.push(cards.clone());
+            if looks.len() < 3 {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        }
+        // The first picked goes under the library first, so the other ends at the very bottom.
+        Some(other) => panic!("{other:?}"),
+        None => Action::Pick(picks(g)[0]),
+    });
+    assert_eq!(looks.len(), 3);
+    assert_eq!(looks[0], [b, a]);
+    assert_eq!(g.players[0].life, 18);
+    let lib = &g.players[0].library;
+    assert_eq!(lib.len(), size);
+    assert_eq!(
+        [lib[size - 1], lib[size - 2]],
+        looks[2][..],
+        "the last two, as ordered"
+    );
+}
+
+#[test]
+fn may_have_shuffle_is_the_casters_choice_about_the_other_library() {
+    for shuffle in [false, true] {
+        let mut g = game();
+        for def in [SMALL, BIG, KING] {
+            g.add_card(1, def, Zone::Library);
+        }
+        let mine = g.players[0].library.clone();
+        cast(&mut g, SIFT);
+        act(&mut g, Action::Target(Target::Player(1)));
+        let mut ordered = Vec::new();
+        let mut asked = 0;
+        run(&mut g, |g| {
+            assert_eq!(g.pending, Pending::Decide(0));
+            match ask(g) {
+                Some(W4cSearchAsk::MayHaveShuffle { player: 1 }) => {
+                    asked += 1;
+                    ordered = g.players[1].library.clone();
+                    if shuffle {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    }
+                }
+                Some(other) => panic!("{other:?}"),
+                None => Action::Pick(picks(g)[0]),
+            }
+        });
+        assert_eq!(asked, 1);
+        assert_eq!(g.players[1].library != ordered, shuffle);
+        assert_eq!(g.players[0].library, mine);
+    }
+}
+
+// ---- Existing cards ----
+
+#[test]
+fn a_card_with_the_attack_trigger_changes_nothing_until_it_triggers() {
+    // The same games with the hook off and on: here nothing's power is ever 1000.
+    let mut plain = defs();
+    let mut hooked = defs();
+    plain[KING].triggers.clear();
+    hooked[KING].triggers[0].when = When::W4cSearchYouAttackWithPowerAtLeast(1000);
+    let (plain, hooked) = (Arc::new(plain), Arc::new(hooked));
+    let spells: Vec<usize> = (KING..DEFS).collect();
+    for seed in 0..40 {
+        let mut rng = Rng::new(seed);
+        let mut a = random_deck(&[MOUNTAIN], &spells, &mut rng);
+        a[39] = KING;
+        let b = random_deck(&[MOUNTAIN], &spells, &mut rng);
+        let run = |d: &Arc<Vec<CardDef>>| {
+            let r = random_game(d.clone(), [&a, &b], seed, true).unwrap_or_else(|e| panic!("{e}"));
+            (r.outcome, r.turns, r.actions, r.capped)
+        };
+        assert_eq!(run(&plain), run(&hooked), "seed {seed}");
     }
 }
 
