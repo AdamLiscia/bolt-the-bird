@@ -27,6 +27,7 @@ mod w4c_bugs;
 // Push 4, lane bugs11: rules that were right for two players only: game/w4c_bugs11.rs.
 pub mod w4c_bugs11;
 mod w4c_bugs11b;
+mod w4c_bugs11c;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type

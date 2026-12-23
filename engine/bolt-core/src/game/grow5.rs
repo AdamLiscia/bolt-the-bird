@@ -476,7 +476,7 @@ impl Game {
     }
 
     /// Asks the next question of the pick in progress, or finishes it.
-    fn g5_pick_next(&mut self) {
+    pub(super) fn g5_pick_next(&mut self) {
         let Some(k) = self.lppb.g5.pick.as_ref() else {
             return;
         };

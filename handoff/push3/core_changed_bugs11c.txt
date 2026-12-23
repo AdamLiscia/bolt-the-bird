@@ -2,3 +2,13 @@
 Rakdos, Patron of Chaos	bugs11c: you draw two cards when they don't sacrifice, not one per player; also when they leave the game instead of answering
 Charismatic Conqueror	bugs11c: you create the token when they leave the game instead of answering
 Malik, Grim Manipulator	bugs11c: its secret choice is over when a chooser leaves the game
+Curator of Destinies	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Riddles in the Dark	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Steam Augury	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Burning-Rune Demon	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Gifts Ungiven	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Intuition	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Realms Uncharted	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Ecological Appreciation	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Emergent Ultimatum	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Dawnbreak Reclaimer	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses

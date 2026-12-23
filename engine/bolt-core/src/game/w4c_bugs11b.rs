@@ -171,13 +171,17 @@ impl Game {
                 self.w4c_bugs11b_declined(q, &d);
             }
             Decision::ChooseOpponent { .. } | Decision::ChoosePlayer { .. } => self.after_choice = None,
+            // Winnowing among them, and Mythos of Snapdax below (`KeepNonlandOfTypeFor`): the one
+            // who chooses for everybody is the spell's controller. CR 800.4g has the controller pick
+            // someone else to choose, so with them gone it says nothing; no rule covers it. The
+            // effect ends, and nobody sacrifices.
             Decision::PickOneOf { .. } => {
                 self.lppc.risky_pick = None;
                 self.grpc.winnow = None;
                 self.grpc.korvecdal = false;
                 self.grpc.study = false;
             }
-            _ => {}
+            d => self.w4c_bugs11c_another_chooses(d),
         }
     }
 
@@ -213,6 +217,7 @@ impl Game {
                 Some(G5PickKind::WarOrPeace | G5PickKind::ChooseType) => self.g5_round_advance(),
                 // Their card left with them: on to the next owner's.
                 Some(G5PickKind::TopOrBottom) => self.g5_decide(source, q, Action::Yes),
+                Some(G5PickKind::IntuitionGive) => self.w4c_bugs11c_intuition_again(),
                 _ => {}
             },
             LpPbWhy::G13Pick => {

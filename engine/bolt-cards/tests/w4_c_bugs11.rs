@@ -1328,3 +1328,167 @@ fn maliks_secret_choice_is_over_when_a_chooser_leaves() {
         }
     }
 }
+
+// ---- Lane bugs11c: another opponent chooses (CR 800.4g) ----
+//
+// The Comprehensive Rules effective November 6, 2026, word for word:
+//
+// "800.4f If an object requires a player who has left the game to pay a cost or choose whether to
+// pay a cost, that cost is not paid."
+//
+// "800.4g If an object requires a player who has left the game to make a choice other than whether
+// to pay a cost, the controller of the object chooses another player to make that choice. If the
+// original choice was to be made by an opponent of the controller of the object, that player
+// chooses another opponent if possible."
+
+/// Every live card on which an opponent makes a choice for its controller's effect.
+const AN_OPPONENT_CHOOSES: [&str; 10] = [
+    "Curator of Destinies",
+    "Riddles in the Dark",
+    "Steam Augury",
+    "Burning-Rune Demon",
+    "Gifts Ungiven",
+    "Intuition",
+    "Realms Uncharted",
+    "Ecological Appreciation",
+    "Emergent Ultimatum",
+    "Dawnbreak Reclaimer",
+];
+
+/// Answers that make opponent `q` the one who chooses.
+fn aimed_at(g: &Game, q: usize) -> Vec<Action> {
+    let mut v = vec![Action::Target(Target::Player(q)), Action::ChoosePlayer(q)];
+    v.extend(g.players[q].graveyard.iter().map(|&c| Action::Pick(c)));
+    v
+}
+
+/// Player 0 of four plays `name`, up to opponent `q`'s choice.
+fn an_opponent_chooses(name: &str, q: usize) -> Game {
+    let mut g = stocked();
+    for card in [
+        "Island",
+        "Swamp",
+        "Forest",
+        "Lightning Bolt",
+        "Llanowar Elves",
+        "Grizzly Bears",
+    ] {
+        library(&mut g, 0, card);
+    }
+    if name == "Dawnbreak Reclaimer" {
+        put(&mut g, 0, name);
+        advance(&mut g, |g| g.step == Step::End && !g.items.is_empty());
+    } else {
+        let c = hand(&mut g, 0, name);
+        let cast = if name == "Ecological Appreciation" {
+            Action::CastX(c, 3)
+        } else {
+            Action::Cast(c)
+        };
+        act(&mut g, cast);
+    }
+    let prefer = aimed_at(&g, q);
+    up_to_question(&mut g, &prefer, |p, _| p != 0);
+    assert_eq!(g.pending, Pending::Decide(q), "{name}");
+    g
+}
+
+fn answers(g: &Game) -> Vec<String> {
+    let mut v: Vec<String> = g.legal_actions().iter().map(|a| format!("{a:?}")).collect();
+    v.sort();
+    v
+}
+
+/// Player 0's cards outside the library, by zone.
+fn where_yours_are(g: &Game) -> Vec<String> {
+    let mut v: Vec<String> = (0..g.objects.len())
+        .map(|i| ObjId(i as u32))
+        .filter(|&c| g.obj(c).owner == 0 && g.obj(c).zone != Zone::Library)
+        .map(|c| format!("{:?} {}", g.obj(c).zone, g.def_of(c).name))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Four seats: opponent 2 concedes in the middle of the resolution, instead of choosing or after
+/// the first of two cards. You choose another opponent, who gets the whole choice, and it ends as
+/// if they had been the one from the start.
+#[test]
+fn another_opponent_chooses_when_the_first_concedes() {
+    for name in AN_OPPONENT_CHOOSES {
+        let mut want = an_opponent_chooses(name, 3);
+        settle(&mut want, &[]);
+        let mut after_one_card = false;
+        for picked_one in [false, true] {
+            let mut g = an_opponent_chooses(name, 2);
+            let all = answers(&g);
+            assert!(all.len() > 1, "{name}: a choice");
+            if picked_one {
+                let a = first(&g);
+                act(&mut g, a);
+                if g.pending != Pending::Decide(2) {
+                    continue; // one answer was all
+                }
+                after_one_card = true;
+            }
+            g.concede(2);
+            assert_eq!(g.pending, Pending::Decide(0), "{name}: you choose who");
+            assert!(
+                matches!(g.decision, Some(Decision::ChooseOpponent { .. })),
+                "{name}: {:?}",
+                g.decision
+            );
+            assert_eq!(
+                g.legal_actions(),
+                [Action::ChoosePlayer(1), Action::ChoosePlayer(3)],
+                "{name}"
+            );
+            act(&mut g, Action::ChoosePlayer(3));
+            assert_eq!(g.pending, Pending::Decide(3), "{name}: they choose");
+            assert_eq!(answers(&g), all, "{name}: from the start");
+            settle(&mut g, &[]);
+            assert_eq!(where_yours_are(&g), where_yours_are(&want), "{name}");
+        }
+        let two = ["Gifts Ungiven", "Realms Uncharted", "Ecological Appreciation"];
+        assert_eq!(after_one_card, two.contains(&name), "{name}");
+    }
+}
+
+/// With one opponent left there is nobody else to choose: they're asked at once.
+#[test]
+fn the_only_opponent_left_chooses_unasked() {
+    for name in AN_OPPONENT_CHOOSES {
+        let mut g = an_opponent_chooses(name, 2);
+        let all = answers(&g);
+        g.concede(1);
+        assert_eq!(g.pending, Pending::Decide(2), "{name}: still theirs");
+        g.concede(2);
+        assert_eq!(g.pending, Pending::Decide(3), "{name}");
+        assert_eq!(answers(&g), all, "{name}");
+        settle(&mut g, &[]);
+        assert!(!g.is_over(), "{name}");
+    }
+}
+
+/// The new one leaves too: you choose again. When you leave, nobody chooses and the game goes on.
+#[test]
+fn another_chooser_can_leave_and_so_can_you() {
+    for name in AN_OPPONENT_CHOOSES {
+        let mut g = an_opponent_chooses(name, 2);
+        g.concede(2);
+        act(&mut g, Action::ChoosePlayer(3));
+        g.concede(3);
+        assert_eq!(g.pending, Pending::Decide(1), "{name}: the last opponent");
+
+        let mut g = an_opponent_chooses(name, 2);
+        g.concede(2);
+        g.concede(0);
+        assert!(!g.is_over(), "{name}");
+        assert!(
+            !matches!(g.pending, Pending::Decide(_)),
+            "{name}: {:?}",
+            g.decision
+        );
+        settle(&mut g, &[]);
+    }
+}
