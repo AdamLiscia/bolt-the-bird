@@ -411,3 +411,6 @@ Zurgo, Thunder's Decree	BUGS: its controller chooses what the creature created o
 
 # "Attacking that player or a planeswalker they control".
 Adeline, Resplendent Cathar	BUGS: her controller chooses whether the token attacks the player or a planeswalker
+
+# A land card with morph can be cast face down for {3} (CR 702.37c); until now it could only be played.
+Zoetic Cavern	BUGS: may be cast face down with morph
