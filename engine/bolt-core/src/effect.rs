@@ -126,6 +126,10 @@ pub struct Filter {
     pub grpd_mana_value_at_most_energy: bool,
     /// Spells with a single target only (Imp's Mischief).
     pub single_target: bool,
+    /// Core lane C: spells whose one target is a permanent or player (Radiate).
+    pub w3cc_one_target: bool,
+    /// Core lane C: a target only like this.
+    pub w3cc: W3cOnly,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
     /// during your main phase").
     pub only_in_your_main_phase: bool,
@@ -423,6 +427,8 @@ impl Filter {
         grpd_power_at_most_source_power: false,
         grpd_mana_value_at_most_energy: false,
         single_target: false,
+        w3cc_one_target: false,
+        w3cc: W3cOnly::Any,
         only_in_your_main_phase: false,
         attacking: false,
         spell_instant_or_sorcery: false,
@@ -4156,6 +4162,8 @@ pub enum Effect {
     W3cPCopySpellOrAbility(u8),
     /// Push 3 core, lane A: an effect that takes a count (game/w3c_a.rs).
     LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
+    /// Push 3, core lane C: copy effects (game/w3c_c.rs).
+    LaneW3cC(W3cCEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5510,6 +5518,8 @@ pub enum Condition {
     /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
     /// `OpponentControlsMoreLands` (game/w3c_k.rs).
     W3cKDefendingPlayerControlsMoreLands,
+    /// Push 3, core lane C (game/w3c_c.rs).
+    W3cC(W3cIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6532,6 +6542,8 @@ pub enum When {
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
     W3cKPlayerSacrificesAPermanent,
+    /// Push 3, core lane C: a permanent this copies enters or dies, in `extra` (game/w3c_c.rs).
+    W3cC(W3cWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8913,4 +8925,428 @@ pub enum W3cBAct {
     SacrificeCreature(Option<&'static str>),
     /// Discard this many cards of their choice (`Decision::Discard`).
     Discard(u8),
+}
+
+/// What a copy is "except" (CR 707.9b): changes the copied card's definition into the copy's. The
+/// changes are part of the copy's copiable values. The script's own builders (`on`, `activated`,
+/// `static_on`) work in it, so "and it has this ability" is the function that gives the card itself
+/// that ability. Helpers: `w3c_also`, `w3c_set_pt` and the rest in game/w3c_c.rs.
+#[derive(Clone, Copy)]
+pub struct W3cRider(pub fn(&mut crate::card::CardDef));
+
+impl PartialEq for W3cRider {
+    fn eq(&self, other: &W3cRider) -> bool {
+        std::ptr::fn_addr_eq(self.0, other.0)
+    }
+}
+
+impl Eq for W3cRider {}
+
+impl std::fmt::Debug for W3cRider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("W3cRider")
+    }
+}
+
+/// Core lane C's copy effects ([`Effect::LaneW3cC`]), resolved in game/w3c_c.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cCEffect {
+    /// "Create a token that's a copy of ..., except ...", and what happens to it.
+    Tokens(W3cTokens),
+    /// `who` become a copy of the first of `of`, except `rider`, until `until` (CR 707.2). With
+    /// `of: Found`, a permanent exiled just before is copied as it last was.
+    Become {
+        who: W3cObjs,
+        of: W3cObjs,
+        rider: Option<W3cRider>,
+        until: W3cUntil,
+    },
+    /// Exile these; they're `W3cObjs::Found` for the rest of the resolution. With `stop`, if none
+    /// was exiled the rest of the ability doesn't happen ("If you do"). `Extra` is the card of the
+    /// creature that died, still in the graveyard.
+    Exile { what: W3cObjs, stop: bool },
+    /// More than two players: this token was created attacking; its controller chooses which
+    /// opponent (CR 508.4). Queued by `Tokens`.
+    ChooseAttacked(crate::game::ObjId),
+    /// Copy a spell on the stack `n` times; you may choose new targets for each copy (CR 707.10). A
+    /// copy of a permanent spell becomes a token (CR 707.10f), and it alone takes these: `rider` is
+    /// what it's "except" and `gains` what it gains, which a copy of it won't have.
+    CopySpell {
+        of: W3cSpell,
+        n: W3cTimes,
+        rider: Option<W3cRider>,
+        gains: Option<W3cRider>,
+    },
+    /// "Copy that spell for each other ... that the spell could target. Each copy targets a different
+    /// one of those." Its controller controls the copies.
+    CopyForEach { of: W3cSpell, each: W3cEach },
+    /// Exile an instant or sorcery card at random from your graveyard, "exiled with" the source
+    /// (`W3cObjs::Linked`).
+    ExileRandomSpell,
+    /// Copy each of these cards. You (or with `caster` the player who cast the trigger's spell) may
+    /// cast any number of the copies without paying their mana costs.
+    CastCopies { of: W3cObjs, caster: bool },
+    /// Exile the trigger's spell, "exiled with" the source (`W3cObjs::Linked`).
+    ExileSpell,
+    /// "Each other player may copy that spell and may choose new targets for the copy they control":
+    /// each player but the caster of the trigger's spell, in turn order.
+    OthersMayCopy,
+    /// `OthersMayCopy` once all have answered.
+    OthersCopy,
+    /// The rest happens only if this is so as it resolves.
+    OnlyIf(W3cIf),
+    /// Exile the source, then return it to the battlefield under its owner's control.
+    BlinkSource,
+    /// The rest happens only if this much mana was spent to cast the trigger's spell.
+    OnlyIfSpent(i32),
+    /// "You may pay this any number of times. When you pay this cost one or more times, ...": the
+    /// source's trigger `first` if it's paid once, the one after that if twice, up to `most` times.
+    PayRepeatedly {
+        cost: crate::mana::ManaCost,
+        first: usize,
+        most: u8,
+    },
+    /// The rest of `PayRepeatedly`, once more paid.
+    PaidRepeatedly {
+        cost: crate::mana::ManaCost,
+        first: usize,
+        most: u8,
+    },
+    /// Tempting offer, after your own copy: each opponent may create a token that's a copy of the
+    /// permanent in this slot; you create another for each who does (Tempt with Reflections).
+    Tempt(u8),
+    /// The rest of `Tempt`, more than two players: every opponent has answered.
+    Tempted(u8),
+    /// The source and the creature in `slot` each get +`power`/+0 and these keywords until end of
+    /// turn.
+    PumpBoth {
+        slot: u8,
+        power: i32,
+        keywords: crate::card::Keywords,
+    },
+}
+
+/// Some objects a copy effect is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cObjs {
+    Source,
+    Slot(u8),
+    /// Every legal target, in slot order.
+    Slots,
+    /// The trigger's object (`StackItem::extra`): "that creature".
+    Extra,
+    /// What the source is attached to.
+    Attached,
+    /// What this resolution's last [`W3cCEffect::Exile`] exiled.
+    Found,
+    /// The cards exiled "until this leaves the battlefield" by the source (`Game::links`).
+    Linked,
+    /// The creatures the player in this slot controls.
+    CreaturesOf(u8),
+    /// Each creature but the one in slot 0 (or, for an Aura with no target, the enchanted one).
+    OtherCreatures {
+        yours: bool,
+        nontoken: bool,
+    },
+    /// Each artifact you control but the one in slot 0.
+    YourOtherArtifacts,
+    YourArtifacts,
+    /// Each token you control with this subtype.
+    YourSubtypeTokens(&'static str),
+    /// Each token you control that entered this turn: a creature, or of the source's chosen type.
+    YourTokensEnteredThisTurn {
+        creature: bool,
+        chosen_type: bool,
+    },
+    /// Each attacking creature you control but the source.
+    YourOtherAttackers,
+}
+
+/// How long a permanent is a copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cUntil {
+    ForGood,
+    EndOfTurn,
+    YourNextTurn,
+    /// "For as long as that creature remains tapped."
+    CopiedUntaps,
+}
+
+/// How many copies of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cCount {
+    N(u8),
+    X,
+    /// The cards you've discarded this turn.
+    DiscardedThisTurn,
+    /// The creatures the source's defending player controls.
+    DefendersCreatures,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHaste {
+    No,
+    /// "It gains haste": for as long as it's on the battlefield (not a copiable value).
+    Gains,
+    UntilEndOfTurn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cAttack {
+    No,
+    /// "Tapped and attacking": its controller chooses which opponent.
+    Choose,
+    /// Tapped and attacking the player the trigger is about, else the source's defending player.
+    ThatPlayer,
+    /// One for each opponent but the player the source is attacking, attacking that opponent; none
+    /// if it's attacking a planeswalker.
+    EachOtherOpponent,
+}
+
+/// A target restriction ([`Filter::w3cc`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum W3cOnly {
+    #[default]
+    Any,
+    NonAura,
+    WithACounter,
+    /// "With the same name as this creature."
+    SameName,
+}
+
+/// What happens to a token later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cThen {
+    Stays,
+    /// "... at the beginning of the next end step."
+    SacrificeAtEnd,
+    ExileAtEnd,
+    SacrificeAtEndOfCombat,
+    ExileAtEndOfCombat,
+}
+
+/// [`W3cCEffect::Tokens`]. Start from [`W3cTokens::of`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cTokens {
+    /// For each of these, `n` token copies of it.
+    pub of: W3cObjs,
+    pub n: W3cCount,
+    pub rider: Option<W3cRider>,
+    pub who: W3cWho,
+    /// Copy the permanent as it last was on the battlefield (a creature that died), not its card.
+    pub lki: bool,
+    pub tapped: bool,
+    pub attacking: W3cAttack,
+    pub haste: W3cHaste,
+    pub then: W3cThen,
+    /// +1/+1 counters each enters with.
+    pub counters: u8,
+    /// "Put this many +1/+1 counters on it", once it's there.
+    pub then_counters: u8,
+}
+
+impl W3cTokens {
+    /// One token that's a copy of each of `of`.
+    pub const fn of(of: W3cObjs) -> W3cTokens {
+        W3cTokens {
+            of,
+            n: W3cCount::N(1),
+            rider: None,
+            who: W3cWho::You,
+            lki: false,
+            tapped: false,
+            attacking: W3cAttack::No,
+            haste: W3cHaste::No,
+            then: W3cThen::Stays,
+            counters: 0,
+            then_counters: 0,
+        }
+    }
+
+    pub const fn effect(self) -> Effect {
+        Effect::LaneW3cC(W3cCEffect::Tokens(self))
+    }
+}
+
+/// What else happens as a permanent enters as a copy ([`crate::card::W3cEnter`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cEnterExtra {
+    None,
+    /// "Enter tapped as a copy".
+    Tapped,
+    /// "If it's a creature, it enters with N additional +1/+1 counters on it."
+    CountersIfCreature(u8),
+    /// "When you do, tap the copied creature and it doesn't untap during its controller's untap
+    /// step for as long as you control this creature."
+    TapCopiedHoldsWhileYouControl,
+}
+
+/// Who creates the tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cWho {
+    You,
+    These(Who),
+    /// "Each player other than its controller": the controller of what was just exiled.
+    NotFoundsController,
+    /// "That creature's controller": of the trigger's object, or as it was when it triggered.
+    ExtrasController,
+}
+
+/// "Whenever another nontoken creature you control dies" and the like ([`When::W3cC`]): the
+/// permanent is the trigger's `extra`, so the ability still resolves (and copies it as it last was)
+/// once it's gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cWhen {
+    Enters(W3cWhich),
+    Dies(W3cWhich),
+    /// "Whenever a nontoken creature you control deals combat damage to a player".
+    HitsAPlayer(W3cWhich),
+    /// "When enchanted creature dies".
+    AttachedDies(W3cWhich),
+    /// "When you cast this spell while ...": checked as it's cast, not again as it resolves.
+    YouCastThisWhile(W3cIf),
+    /// "Whenever you cast [such a spell]": the spell is `extra`.
+    YouCast(W3cCast),
+    /// "Whenever you discard a creature card" (`yours` is ignored).
+    YouDiscard(W3cWhich),
+}
+
+/// Which permanent. Each `true` must hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cWhich {
+    /// "Another": not the source.
+    pub other: bool,
+    pub nontoken: bool,
+    pub creature: bool,
+    pub artifact: bool,
+    pub legendary: bool,
+    /// `Some(true)`: you control it; `Some(false)`: an opponent does.
+    pub yours: Option<bool>,
+    pub subtype: Option<&'static str>,
+}
+
+impl W3cWhich {
+    /// Any creature.
+    pub const CREATURE: W3cWhich = W3cWhich {
+        other: false,
+        nontoken: false,
+        creature: true,
+        artifact: false,
+        legendary: false,
+        yours: None,
+        subtype: None,
+    };
+    /// "Another nontoken creature you control".
+    pub const YOUR_OTHER_NONTOKEN_CREATURE: W3cWhich = W3cWhich {
+        other: true,
+        nontoken: true,
+        yours: Some(true),
+        ..W3cWhich::CREATURE
+    };
+}
+
+/// An ability's condition ([`Condition::W3cC`]), checked as it triggers and as it resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cIf {
+    /// "If it isn't a token."
+    NotAToken,
+    /// "If you don't control a planeswalker."
+    NoPlaneswalker,
+    /// "If you've cast a noncreature spell this turn."
+    CastNoncreatureThisTurn,
+    /// Its power is this or greater.
+    PowerAtLeast(i32),
+    PermanentCardsInYourGraveyard(u8),
+    GainedLifeThisTurn,
+    ControlCommander,
+    ControlCreature,
+}
+
+/// The spell [`W3cCEffect::CopySpell`] copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cSpell {
+    /// The source, by "when you cast this spell", as it was cast (it may have left the stack).
+    This,
+    /// The trigger's spell, while it's on the stack.
+    Extra,
+    Slot(u8),
+}
+
+/// How many times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cTimes {
+    N(u8),
+    /// "For each time you've cast your commander from the command zone this game."
+    CommanderCasts,
+    /// The spell's X.
+    X,
+    /// Once, or twice if this spell was cast from a graveyard.
+    TwiceFromGraveyard,
+}
+
+/// What [`W3cCEffect::CopyForEach`] copies the spell for: each one other than its target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cEach {
+    /// Creatures the spell's controller controls.
+    CreatureItsControllerControls,
+    PermanentOrPlayer,
+}
+
+/// The kinds of spell in a [`W3cCast`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cKind {
+    Any,
+    InstantOrSorcery,
+    Creature,
+}
+
+/// The spells "whenever you cast ..." counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cCast {
+    pub kind: W3cKind,
+    /// With one of these subtypes; empty: any.
+    pub subtypes: &'static [&'static str],
+    /// Cast from there (your graveyard).
+    pub from: Option<crate::game::Zone>,
+    /// With {X} in its mana cost.
+    pub has_x: bool,
+    pub flying: bool,
+    /// Its only target is this permanent.
+    pub targets_only_this: bool,
+    /// The first one that fits this turn.
+    pub first: bool,
+    /// Whoever casts it.
+    pub anyone: bool,
+    /// Cast by the player this is attached to.
+    pub enchanted_player: bool,
+    /// A card, not a copy of one.
+    pub card: bool,
+    pub nonlegendary: bool,
+    /// An artifact, legendary or Saga spell (CR 700.6).
+    pub historic: bool,
+    /// It targets an artifact or land.
+    pub targets_artifact_or_land: bool,
+    /// Its mana value (X included) is this creature's power.
+    pub mana_value_is_power: bool,
+}
+
+impl W3cCast {
+    pub const fn of(kind: W3cKind) -> W3cCast {
+        W3cCast {
+            kind,
+            subtypes: &[],
+            from: None,
+            has_x: false,
+            flying: false,
+            targets_only_this: false,
+            first: false,
+            anyone: false,
+            enchanted_player: false,
+            card: false,
+            nonlegendary: false,
+            historic: false,
+            targets_artifact_or_land: false,
+            mana_value_is_power: false,
+        }
+    }
 }
