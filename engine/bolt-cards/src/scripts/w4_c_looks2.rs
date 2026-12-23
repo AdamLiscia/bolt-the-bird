@@ -103,7 +103,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{X}: Look at the top X cards of your library, then put them back in any order.",
             ],
             |d, _| {
-                activated(d, "{3}{U}{U}", false, vec![], vec![Effect::ShuffleYourLibrary]);
+                activated(d, "{3}{U}{U}", false, vec![], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::ShuffleYourLibrary)]);
                 let top = look!(How::Look, From::Top(N::X), [Take::new(Many::All, M::Any, To::Top)], Rest::Stay);
                 activated(d, "{X}", false, vec![], vec![top]);
             },
