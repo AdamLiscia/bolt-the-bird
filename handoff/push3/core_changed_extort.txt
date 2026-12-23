@@ -1,0 +1,1 @@
+Crypt Ghast	extort: with more than two players you gain the total life your opponents lost, not 1
