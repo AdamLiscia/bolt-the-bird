@@ -5,6 +5,8 @@
 //! - "Once each turn": `Object::once_each_turn`, `Object::activated_turn`, `Object::exerted_turn` and
 //!   the modes of `Game::modes_chosen` are gone as it enters. What the old one had done is kept for its
 //!   abilities still on the stack ([`Game::w4bugs60_once`]).
+//! - So are the turns noted for a planeswalker's loyalty ability (CR 606.3), a Devotee's mana, the
+//!   first counters and the first time it's targeted, Koma's "can't be activated" and the attacks.
 //! - "If this is the second time this ability has resolved this turn", and "the exiled card": lane
 //!   bugs39 keeps the old object's. One that has left but isn't back still has them itself
 //!   ([`Game::w4bugs60_is_back`]).
@@ -24,6 +26,13 @@ impl Game {
         o.w4bugs39_last.once = std::mem::take(&mut o.once_each_turn);
         o.activated_turn = None;
         o.exerted_turn = None;
+        o.loyalty_turn = 0;
+        o.filter_used_turn = 0;
+        o.counter_trigger_turn = 0;
+        o.counters_put_turn = 0;
+        o.kira_targeted_turn = 0;
+        o.activations_stopped_turn = 0;
+        o.attacks_turn = (0, 0);
     }
 
     /// Which object the source of `item` was: its zone-change count.

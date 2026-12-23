@@ -796,3 +796,90 @@ fn stalking_leonins_ability_knows_the_chosen_player_once_it_has_left() {
         }
     }
 }
+
+// ---------------------------------------------------------------- 5. other things noted for a turn
+
+#[test]
+fn a_blinked_planeswalker_can_use_a_loyalty_ability_again() {
+    supported("Ajani, Caller of the Pride");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ajani = put(&mut g, 0, "Ajani, Caller of the Pride");
+        g.objects[ajani.0 as usize].loyalty = 4;
+        let plus = Action::Loyalty(ajani, 0);
+        act(&mut g, plus);
+        settle(&mut g);
+        assert!(!g.legal_actions().contains(&plus), "once each turn");
+        blink(&mut g, ajani, Blink::Kitten);
+        settle(&mut g);
+        assert_eq!(g.obj(ajani).loyalty, 4, "{n} seats");
+        assert!(
+            g.legal_actions().contains(&plus),
+            "{n} seats: another planeswalker"
+        );
+        act(&mut g, plus);
+        settle(&mut g);
+        assert!(!g.legal_actions().contains(&plus), "{n} seats: once for that one");
+    }
+}
+
+#[test]
+fn a_blinked_exemplar_of_light_draws_again() {
+    supported("Exemplar of Light");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let angel = put(&mut g, 0, "Exemplar of Light");
+        let drawn = |g: &mut Game| {
+            let before = g.players[0].hand.len();
+            gain_two(g, angel);
+            settle(g);
+            g.players[0].hand.len() - before
+        };
+        assert_eq!((drawn(&mut g), drawn(&mut g)), (1, 0), "{n} seats");
+        blink(&mut g, angel, Blink::Scrollshift);
+        assert_eq!((drawn(&mut g), drawn(&mut g)), (1, 0), "{n} seats");
+    }
+}
+
+#[test]
+fn a_blinked_devotee_makes_its_mana_again() {
+    supported("Mardu Devotee");
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        for _ in 0..8 {
+            put(&mut g, 0, "Plains");
+        }
+        let devotee = put(&mut g, 0, "Mardu Devotee");
+        let bolts: Vec<ObjId> = (0..2).map(|_| hand(&mut g, 0, "Lightning Bolt")).collect();
+        let them = || pick(vec![Target::Player(1)]);
+        cast_with(&mut g, bolts[0], them());
+        let next = Action::Cast(bolts[1]);
+        assert!(!g.legal_actions().contains(&next), "{n} seats: once each turn");
+        blink(&mut g, devotee, Blink::Scrollshift);
+        settle(&mut g);
+        assert!(g.legal_actions().contains(&next), "{n} seats");
+        cast_with(&mut g, bolts[1], them());
+        assert_eq!(life(&g)[1], 34, "{n} seats");
+    }
+}
+
+/// `Effect::StopIfDoneThisTurn`, `Effect::MarkDoneThisTurn`: "Do this only once each turn."
+#[test]
+fn a_terrasymbiosis_blinked_in_response_has_its_own_once() {
+    supported("Terrasymbiosis");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let web = put(&mut g, 0, "Terrasymbiosis");
+        let mikaeus = put(&mut g, 0, "Mikaeus, the Lunarch");
+        g.objects[mikaeus.0 as usize].counters = 1;
+        for (blinked, want) in [(true, 1), (false, 1), (false, 0)] {
+            g.objects[mikaeus.0 as usize].tapped = false;
+            activate(&mut g, mikaeus); // a +1/+1 counter on Mikaeus
+            until_there(&mut g, web);
+            if blinked {
+                blink(&mut g, web, Blink::Scrollshift);
+            }
+            assert_eq!(offers(&mut g), want, "{n} seats, blinked {blinked}");
+        }
+    }
+}

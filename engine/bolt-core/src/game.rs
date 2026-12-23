@@ -38424,14 +38424,14 @@ impl Game {
                 }
             }
             Effect::StopIfDoneThisTurn => {
-                let (zcc, turn) = (self.obj(src).zcc, self.turn);
+                let (zcc, turn) = (self.w4bugs60_zcc(item), self.turn);
                 self.done_once_turn.retain(|e| e.2 == turn);
                 if self.done_once_turn.iter().any(|e| e.0 == src && e.1 == zcc) {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
             Effect::MarkDoneThisTurn => {
-                let (zcc, turn) = (self.obj(src).zcc, self.turn);
+                let (zcc, turn) = (self.w4bugs60_zcc(item), self.turn);
                 self.done_once_turn.push((src, zcc, turn));
             }
             Effect::Discover(x) => self.discover(item.controller, x),

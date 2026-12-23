@@ -7,10 +7,8 @@ Call the Bloodline	bugs60: once it has left and come back, "once each turn" star
 Chittering Skitterling	bugs60: once it has left and come back, "once each turn" starts again
 Combat Celebrant	bugs60: once it has left and come back, "once each turn" starts again
 Crossbones, Malicious Mercenary	bugs60: once it has left and come back, "once each turn" starts again
-Cruel Revival	bugs60: once it has left and come back, "once each turn" starts again
 DOT-7 Repair Squad	bugs60: once it has left and come back, "once each turn" starts again
 Dark Knight's Greatsword	bugs60: once it has left and come back, "once each turn" starts again
-Darksteel Monolith	bugs60: once it has left and come back, "once each turn" starts again
 Deep Gnome Terramancer	bugs60: once it has left and come back, "once each turn" starts again
 Desolation Prowler	bugs60: once it has left and come back, "once each turn" starts again
 Donal, Herald of Wings	bugs60: once it has left and come back, "once each turn" starts again
@@ -18,13 +16,13 @@ Elvish Warmaster	bugs60: once it has left and come back, "once each turn" starts
 Fang, Fearless l'Cie	bugs60: once it has left and come back, "once each turn" starts again
 Flying Octobot	bugs60: once it has left and come back, "once each turn" starts again
 G'raha Tia	bugs60: once it has left and come back, "once each turn" starts again
+Gala Greeters	bugs60: once it has left and come back, "once each turn" starts again
+Galadriel, Light of Valinor	bugs60: once it has left and come back, "once each turn" starts again
 Hollowmurk Siege	bugs60: once it has left and come back, "once each turn" starts again
 Hologram Stalker	bugs60: once it has left and come back, "once each turn" starts again
 Ingenious Smith	bugs60: once it has left and come back, "once each turn" starts again
 Instill Energy	bugs60: once it has left and come back, "once each turn" starts again
 Invigorating Hot Spring	bugs60: once it has left and come back, "once each turn" starts again
-Kambal, Profiteering Mayor	bugs60: once it has left and come back, "once each turn" starts again
-Karador, Ghost Chieftain	bugs60: once it has left and come back, "once each turn" starts again
 Kirol, Attentive First-Year	bugs60: once it has left and come back, "once each turn" starts again
 Kishla Skimmer	bugs60: once it has left and come back, "once each turn" starts again
 Kraven's Cats	bugs60: once it has left and come back, "once each turn" starts again
@@ -40,11 +38,13 @@ Nykthos Paragon	bugs60: once it has left and come back, "once each turn" starts 
 Ondu Spiritdancer	bugs60: once it has left and come back, "once each turn" starts again
 Pride of the Clouds	bugs60: once it has left and come back, "once each turn" starts again
 Prudent Fateseer // Peer Review	bugs60: once it has left and come back, "once each turn" starts again
+Quirion Ranger	bugs60: once it has left and come back, "once each turn" starts again
 Ramos, Dragon Engine	bugs60: once it has left and come back, "once each turn" starts again
 Saheeli, Consul of Oversight	bugs60: once it has left and come back, "once each turn" starts again
 Sand Scout	bugs60: once it has left and come back, "once each turn" starts again
 Sarah Jane Smith	bugs60: once it has left and come back, "once each turn" starts again
 Scavenger's Talent	bugs60: once it has left and come back, "once each turn" starts again
+Scryb Ranger	bugs60: once it has left and come back, "once each turn" starts again
 Sefris of the Hidden Ways	bugs60: once it has left and come back, "once each turn" starts again
 Skyscribing	bugs60: once it has left and come back, "once each turn" starts again
 Snowslope Hunter	bugs60: once it has left and come back, "once each turn" starts again
@@ -58,6 +58,7 @@ Vash, Freelance Archaeologist	bugs60: once it has left and come back, "once each
 Vivi Ornitier	bugs60: once it has left and come back, "once each turn" starts again
 Wall of Roots	bugs60: once it has left and come back, "once each turn" starts again
 Well Rested	bugs60: once it has left and come back, "once each turn" starts again
+Wirewood Symbiote	bugs60: once it has left and come back, "once each turn" starts again
 Captain Michael Burnham	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
 Jake Sisko, War Correspondent	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
 Nissa, Leyline Tamer	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
@@ -72,3 +73,86 @@ Journey to Nowhere	bugs60: the cards it exiled are those of the object that exil
 Oblivion Ring	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
 Pit of Offerings	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
 Stalking Leonin	bugs60: more than two players: finds the chosen player also once it has left
+Ajani Goldmane	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ajani, Caller of the Pride	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ajani, Mentor of Heroes	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ajani, Sleeper Agent	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ajani, Strength of the Pride	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ajani, the Greathearted	bugs60: once it has left and come back, its loyalty abilities can be used again
+Aminatou, the Fateshifter	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ashiok, Nightmare Muse	bugs60: once it has left and come back, its loyalty abilities can be used again
+Chandra, Dressed to Kill	bugs60: once it has left and come back, its loyalty abilities can be used again
+Chandra, Flameshaper	bugs60: once it has left and come back, its loyalty abilities can be used again
+Chandra, Legacy of Fire	bugs60: once it has left and come back, its loyalty abilities can be used again
+Chandra, Novice Pyromancer	bugs60: once it has left and come back, its loyalty abilities can be used again
+Domri Rade	bugs60: once it has left and come back, its loyalty abilities can be used again
+Domri, Anarch of Bolas	bugs60: once it has left and come back, its loyalty abilities can be used again
+Elspeth Resplendent	bugs60: once it has left and come back, its loyalty abilities can be used again
+Elspeth Tirel	bugs60: once it has left and come back, its loyalty abilities can be used again
+Elspeth, Storm Slayer	bugs60: once it has left and come back, its loyalty abilities can be used again
+Elspeth, Sun's Champion	bugs60: once it has left and come back, its loyalty abilities can be used again
+Freyalise, Llanowar's Fury	bugs60: once it has left and come back, its loyalty abilities can be used again
+Garruk Wildspeaker	bugs60: once it has left and come back, its loyalty abilities can be used again
+Garruk, Cursed Huntsman	bugs60: once it has left and come back, its loyalty abilities can be used again
+Garruk, Primal Hunter	bugs60: once it has left and come back, its loyalty abilities can be used again
+Jace Beleren	bugs60: once it has left and come back, its loyalty abilities can be used again
+Jace, Wielder of Mysteries	bugs60: once it has left and come back, its loyalty abilities can be used again
+Jace, the Mind Sculptor	bugs60: once it has left and come back, its loyalty abilities can be used again
+Jace, the Perfected Mind	bugs60: once it has left and come back, its loyalty abilities can be used again
+Kaito, Cunning Infiltrator	bugs60: once it has left and come back, its loyalty abilities can be used again
+Karn, the Great Creator	bugs60: once it has left and come back, its loyalty abilities can be used again
+Kaya, Geist Hunter	bugs60: once it has left and come back, its loyalty abilities can be used again
+Kiora, Behemoth Beckoner	bugs60: once it has left and come back, its loyalty abilities can be used again
+Liliana of the Dark Realms	bugs60: once it has left and come back, its loyalty abilities can be used again
+Liliana, Death Wielder	bugs60: once it has left and come back, its loyalty abilities can be used again
+Liliana, Dreadhorde General	bugs60: once it has left and come back, its loyalty abilities can be used again
+Liliana, Untouched by Death	bugs60: once it has left and come back, its loyalty abilities can be used again
+Lolth, Spider Queen	bugs60: once it has left and come back, its loyalty abilities can be used again
+Narset, Parter of Veils	bugs60: once it has left and come back, its loyalty abilities can be used again
+Nicol Bolas, Planeswalker	bugs60: once it has left and come back, its loyalty abilities can be used again
+Nissa of Shadowed Boughs	bugs60: once it has left and come back, its loyalty abilities can be used again
+Nissa, Ascended Animist	bugs60: once it has left and come back, its loyalty abilities can be used again
+Nissa, Voice of Zendikar	bugs60: once it has left and come back, its loyalty abilities can be used again
+Nissa, Who Shakes the World	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ob Nixilis Reignited	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ob Nixilis, the Hate-Twisted	bugs60: once it has left and come back, its loyalty abilities can be used again
+Oko, Thief of Crowns	bugs60: once it has left and come back, its loyalty abilities can be used again
+Professor Dellian Fel	bugs60: once it has left and come back, its loyalty abilities can be used again
+Professor Onyx	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ral, Crackling Wit	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ral, Storm Conduit	bugs60: once it has left and come back, its loyalty abilities can be used again
+Saheeli, Sublime Artificer	bugs60: once it has left and come back, its loyalty abilities can be used again
+Sarkhan Unbroken	bugs60: once it has left and come back, its loyalty abilities can be used again
+Sarkhan, Dragonsoul	bugs60: once it has left and come back, its loyalty abilities can be used again
+Sivitri, Dragon Master	bugs60: once it has left and come back, its loyalty abilities can be used again
+Tamiyo, Field Researcher	bugs60: once it has left and come back, its loyalty abilities can be used again
+Teferi, Master of Time	bugs60: once it has left and come back, its loyalty abilities can be used again
+Teferi, Temporal Pilgrim	bugs60: once it has left and come back, its loyalty abilities can be used again
+Teferi, Time Raveler	bugs60: once it has left and come back, its loyalty abilities can be used again
+Tevesh Szat, Doom of Fools	bugs60: once it has left and come back, its loyalty abilities can be used again
+Tezzeret, Cruel Captain	bugs60: once it has left and come back, its loyalty abilities can be used again
+The Aetherspark	bugs60: once it has left and come back, its loyalty abilities can be used again
+The Theorist, Jace Beleren	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ugin, Eye of the Storms	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ugin, the Ineffable	bugs60: once it has left and come back, its loyalty abilities can be used again
+Ugin, the Spirit Dragon	bugs60: once it has left and come back, its loyalty abilities can be used again
+Venser, the Sojourner	bugs60: once it has left and come back, its loyalty abilities can be used again
+Vivien Reid	bugs60: once it has left and come back, its loyalty abilities can be used again
+Vivien on the Hunt	bugs60: once it has left and come back, its loyalty abilities can be used again
+Vivien, Monsters' Advocate	bugs60: once it has left and come back, its loyalty abilities can be used again
+Vraska, Betrayal's Sting	bugs60: once it has left and come back, its loyalty abilities can be used again
+Wrenn and Seven	bugs60: once it has left and come back, its loyalty abilities can be used again
+Xenagos, the Reveler	bugs60: once it has left and come back, its loyalty abilities can be used again
+Abzan Devotee	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Barrels of Blasting Jelly	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Danny Pink	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Exemplar of Light	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+G'raha Tia, Scion Reborn	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Jeskai Devotee	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Kira, Great Glass-Spinner	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Mardu Devotee	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Stalwart Successor	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Sultai Devotee	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Temur Devotee	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Terrasymbiosis	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
+Three Tree Mascot	bugs60: once it has left and come back, "once each turn" or "the first time each turn" starts again
