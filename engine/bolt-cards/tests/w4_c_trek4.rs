@@ -519,3 +519,130 @@ fn chekov_with_abundance_leaves_the_order_to_you() {
         assert_eq!(asked, want, "{seats} seats");
     }
 }
+
+// ---- Lieutenant Nyota Uhura ----
+
+const KNIGHT: &str = "Foulmire Knight // Profane Insight"; // {B} creature, {2}{B} instant
+
+/// Uhura's ability, aimed at `q`, to its free cast (or, if there's nothing to cast, resolved).
+fn strange_new_worlds(g: &mut Game, uhura: ObjId, q: usize) {
+    act(g, Action::Activate(uhura, 0));
+    let mut guard = 0;
+    while !(g.items.is_empty() && matches!(g.pending, Pending::Priority(_)))
+        && !matches!(g.pending, Pending::FreeCast(_))
+    {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => pick(vec![Target::Player(q)])(g),
+        };
+        act(g, a);
+    }
+}
+
+/// The casts a free-cast window offers.
+fn casts(g: &Game) -> Vec<Action> {
+    let mut v = g.legal_actions();
+    v.retain(|a| *a != Action::PassPriority);
+    v.sort_by_key(|a| format!("{a:?}"));
+    v
+}
+
+/// X is five here (each basic land's name once): an instant or sorcery spell among the five cards,
+/// an adventurer card's Adventure included, and the other cards on the bottom of that library.
+#[test]
+fn uhura_casts_one_instant_or_sorcery_spell_of_an_opponents() {
+    for seats in [2, 4] {
+        for adventure in [false, true] {
+            let mut g = game_n(seats);
+            let q = seats - 1;
+            let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+            let sixth = top(&mut g, q, "Divination");
+            let bear = top(&mut g, q, "Grizzly Bears");
+            let forest = top(&mut g, q, "Forest");
+            let knight = top(&mut g, q, KNIGHT);
+            let divination = top(&mut g, q, "Divination");
+            let murder = top(&mut g, q, "Murder"); // nothing to kill but Uhura: it can still be cast
+            let sizes: Vec<usize> = (0..seats).map(|p| g.players[p].library.len()).collect();
+            strange_new_worlds(&mut g, uhura, q);
+            assert_eq!(g.pending, Pending::FreeCast(0), "{seats} seats");
+            assert!(o(&g, uhura).tapped);
+            let mut want = vec![
+                Action::Cast(divination),
+                Action::Cast(murder),
+                Action::CastOmen(knight),
+            ];
+            want.sort_by_key(|a| format!("{a:?}"));
+            assert_eq!(casts(&g), want, "not the Knight itself, nor the sixth card");
+            let (cast, other, spell) = if adventure {
+                (knight, divination, Action::CastOmen(knight))
+            } else {
+                (divination, knight, Action::Cast(divination))
+            };
+            act(&mut g, spell);
+            settle(&mut g);
+            assert_eq!(g.players[0].hand.len(), if adventure { 1 } else { 2 }, "you drew");
+            if adventure {
+                assert_eq!(zone(&g, cast), Zone::Exile, "on an adventure");
+            } else {
+                assert!(g.players[q].graveyard.contains(&cast), "its owner's graveyard");
+            }
+            let mut rest = vec![bear, forest, other, murder];
+            rest.sort_by_key(|c| c.0);
+            assert_eq!(bottom(&g, q, 4), rest, "{seats} seats");
+            assert_eq!(g.players[q].library.last(), Some(&sixth));
+            assert_eq!(g.players[q].library.len(), sizes[q] - 1);
+            for p in 1..q {
+                assert_eq!(g.players[p].library.len(), sizes[p]);
+            }
+        }
+    }
+}
+
+/// "You may": all of them go to the bottom. X counts names, not lands: a sixth name is a sixth card.
+#[test]
+fn uhura_counts_differently_named_lands_and_may_cast_nothing() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        let q = 1;
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+        put(&mut g, 0, "Command Tower");
+        put(&mut g, 0, "Command Tower");
+        let seventh = top(&mut g, q, "Murder");
+        let divination = top(&mut g, q, "Divination");
+        let mut six = vec![divination];
+        for _ in 0..5 {
+            six.push(top(&mut g, q, "Grizzly Bears"));
+        }
+        let size = g.players[q].library.len();
+        strange_new_worlds(&mut g, uhura, q);
+        assert_eq!(casts(&g), [Action::Cast(divination)], "{seats} seats");
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        six.sort_by_key(|c| c.0);
+        assert_eq!(bottom(&g, q, 6), six, "{seats} seats");
+        assert_eq!(g.players[q].library.last(), Some(&seventh));
+        assert_eq!(g.players[q].library.len(), size);
+        assert!(g.exile.is_empty());
+    }
+}
+
+/// No instant or sorcery spell among them: nothing is asked. Only an opponent can be the target.
+#[test]
+fn uhura_finds_nothing_to_cast() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats); // libraries of Plains
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+        let q = seats - 1;
+        let size = g.players[q].library.len();
+        strange_new_worlds(&mut g, uhura, q);
+        assert!(matches!(g.pending, Pending::Priority(_)));
+        assert_eq!(g.players[q].library.len(), size, "{seats} seats");
+        assert!(g.exile.is_empty());
+        let mut g = game_n(seats);
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura");
+        act(&mut g, Action::Activate(uhura, 0));
+        assert!(!can(&g, Action::Target(Target::Player(0))));
+    }
+}
