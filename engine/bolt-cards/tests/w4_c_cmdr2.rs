@@ -875,6 +875,335 @@ fn nalia_needs_all_four() {
     assert!(!g.keywords(nalia).has(Keywords::DEATHTOUCH));
 }
 
+// ---- Winter, Cynical Opportunist ----
+
+/// To seat 0's end step, answering each question with the next of `answers` (then `No` or the first
+/// legal action).
+fn winter_end(g: &mut Game, answers: &[Action]) -> usize {
+    let mut asked = 0;
+    drive(g, Step::End, |g| {
+        let a = answers.get(asked).copied().unwrap_or_else(|| no_or_first(g));
+        asked += 1;
+        assert!(can(g, a), "{a:?} of {:?}", g.legal_actions());
+        a
+    });
+    asked
+}
+
+#[test]
+fn winter_mills_three_as_it_attacks() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let winter = put(&mut g, 0, "Winter, Cynical Opportunist");
+        attack(&mut g, &[(winter, n - 1)], first);
+        assert_eq!(g.players[0].graveyard.len(), 3, "{n} seats");
+        assert!((1..n).all(|q| g.players[q].graveyard.is_empty()));
+    }
+}
+
+#[test]
+fn winter_exiles_four_card_types_and_puts_one_back_with_finality() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Winter, Cynical Opportunist");
+        let [bear, bolt, ring, tremors, plains] = [
+            "Runeclaw Bear",
+            "Lightning Bolt",
+            "Sol Ring",
+            "Impact Tremors",
+            "Plains",
+        ]
+        .map(|c| graveyard(&mut g, 0, c));
+        let mut chosen = Vec::new();
+        let mut offered = Vec::new();
+        drive(&mut g, Step::End, |g| {
+            let next = [bear, bolt, ring, tremors].get(chosen.len()).copied();
+            // `No` at any time while picking; `Yes` only with four types.
+            if g.obj(bear).zone == Zone::Graveyard {
+                assert!(can(g, Action::No));
+                assert_eq!(can(g, Action::Yes), next.is_none());
+                let Some(c) = next else {
+                    return Action::Yes;
+                };
+                chosen.push(c);
+                return Action::Pick(c);
+            }
+            offered = picks(g);
+            Action::Pick(bear)
+        });
+        // The Bolt isn't a permanent card.
+        offered.sort();
+        let mut want = vec![bear, ring, tremors];
+        want.sort();
+        assert_eq!(offered, want, "{n} seats");
+        assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+        assert!(g.obj(bear).finality);
+        for c in [bolt, ring, tremors] {
+            assert_eq!(g.obj(c).zone, Zone::Exile);
+        }
+        assert_eq!(g.obj(plains).zone, Zone::Graveyard, "not picked");
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Exile, "finality");
+    }
+}
+
+#[test]
+fn winter_may_decline_and_needs_four_types() {
+    let cards = ["Runeclaw Bear", "Lightning Bolt", "Sol Ring", "Impact Tremors"];
+    // Declined after picking: nothing is exiled.
+    let mut g = game2();
+    put(&mut g, 0, "Winter, Cynical Opportunist");
+    let c = cards.map(|c| graveyard(&mut g, 0, c));
+    assert_eq!(
+        winter_end(&mut g, &[Action::Pick(c[0]), Action::Pick(c[1]), Action::No]),
+        3
+    );
+    assert!(c.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+    // Three types: no question. Two creatures are one type.
+    let mut g = game2();
+    put(&mut g, 0, "Winter, Cynical Opportunist");
+    for c in &cards[..3] {
+        graveyard(&mut g, 0, c);
+    }
+    graveyard(&mut g, 0, "Serra Angel");
+    assert_eq!(winter_end(&mut g, &[]), 0);
+    // Kindred is a card type (CR 308): a kindred instant is two.
+    let mut g = game2();
+    put(&mut g, 0, "Winter, Cynical Opportunist");
+    let c = ["Nameless Inversion", "Runeclaw Bear", "Sol Ring"].map(|c| graveyard(&mut g, 0, c));
+    let mut answers: Vec<Action> = c.iter().map(|&x| Action::Pick(x)).collect();
+    answers.extend([Action::Yes, Action::Pick(c[2])]);
+    assert_eq!(winter_end(&mut g, &answers), 5);
+    assert_eq!(g.obj(c[2]).zone, Zone::Battlefield);
+    // Not in an opponent's end step.
+    let mut g = game2();
+    put(&mut g, 1, "Winter, Cynical Opportunist");
+    for c in cards {
+        graveyard(&mut g, 1, c);
+    }
+    assert_eq!(winter_end(&mut g, &[]), 0);
+}
+
+#[test]
+fn winter_attaches_the_aura_it_puts_onto_the_battlefield() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Winter, Cynical Opportunist");
+        let theirs = put(&mut g, n - 1, "Runeclaw Bear");
+        let c = ["Pacifism", "Lightning Bolt", "Sol Ring", "Plains"].map(|c| graveyard(&mut g, 0, c));
+        let mut answers: Vec<Action> = c.iter().map(|&x| Action::Pick(x)).collect();
+        answers.extend([Action::Yes, Action::Pick(c[0]), Action::Pick(theirs)]);
+        assert_eq!(winter_end(&mut g, &answers), 7, "{n} seats");
+        assert_eq!(g.obj(c[0]).zone, Zone::Battlefield);
+        assert_eq!(g.obj(c[0]).attached_to.map(|a| a.0), Some(theirs));
+        assert!(g.obj(c[0]).finality);
+    }
+}
+
+// ---- Estrid, the Masked ----
+
+/// A planeswalker for `p` with `loyalty`.
+fn walker(g: &mut Game, p: usize, name: &str, loyalty: i32) -> ObjId {
+    let w = put(g, p, name);
+    g.objects[w.0 as usize].loyalty = loyalty;
+    w
+}
+
+fn loyalty_ability(g: &mut Game, w: ObjId, n: usize, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Loyalty(w, n));
+    run(g, f);
+}
+
+#[test]
+fn estrid_untaps_each_enchanted_permanent_you_control() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let estrid = walker(&mut g, 0, "Estrid, the Masked", 3);
+        let [enchanted, plain, equipped, theirs] = [0, 0, 0, n - 1].map(|p| put(&mut g, p, "Runeclaw Bear"));
+        // Whoever controls the Aura.
+        for (p, c) in [(n - 1, enchanted), (0, theirs)] {
+            let a = put(&mut g, p, "Pacifism");
+            attach(&mut g, a, c);
+        }
+        let blade = put(&mut g, 0, "Bonesplitter");
+        attach(&mut g, blade, equipped);
+        for c in [enchanted, plain, equipped, theirs] {
+            g.objects[c.0 as usize].tapped = true;
+        }
+        loyalty_ability(&mut g, estrid, 0, first);
+        assert_eq!(g.obj(estrid).loyalty, 5);
+        let tapped = [enchanted, plain, equipped, theirs].map(|c| g.obj(c).tapped);
+        assert_eq!(tapped, [false, true, true, true], "{n} seats");
+    }
+}
+
+#[test]
+fn estrid_masks_another_permanent_which_survives_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let estrid = walker(&mut g, 0, "Estrid, the Masked", 3);
+        let bear = put(&mut g, 0, "Runeclaw Bear");
+        let theirs = put(&mut g, n - 1, "Sol Ring");
+        let land = named(&g, 0, "Plains")[0];
+        let mut offered = Vec::new();
+        loyalty_ability(&mut g, estrid, 1, |g| {
+            offered = object_targets(g);
+            Action::Target(obj(bear))
+        });
+        assert_eq!(g.obj(estrid).loyalty, 2);
+        assert!([bear, theirs, land].iter().all(|x| offered.contains(x)));
+        assert!(!offered.contains(&estrid), "another");
+        let masks = tokens(&g, 0, "Mask");
+        assert_eq!(masks.len(), 1, "{n} seats");
+        assert_eq!(g.obj(masks[0]).attached_to.map(|a| a.0), Some(bear));
+        assert_eq!(g.colors_of(masks[0]), [true, false, false, false, false]);
+        assert!(g.has_subtype(masks[0], "Aura") && g.types_of(masks[0]).enchantment);
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+        assert!(tokens(&g, 0, "Mask").is_empty());
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn estrids_mask_stays_on_an_enchantment() {
+    let mut g = game2();
+    let estrid = walker(&mut g, 0, "Estrid, the Masked", 3);
+    let tremors = put(&mut g, 0, "Impact Tremors");
+    loyalty_ability(&mut g, estrid, 1, pick(vec![obj(tremors)]));
+    assert_eq!(tokens(&g, 0, "Mask").len(), 1);
+    zap(&mut g, "Vindicate", tremors, first);
+    assert_eq!(g.obj(tremors).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Mask").is_empty());
+}
+
+#[test]
+fn estrid_returns_the_enchantments_and_then_the_auras() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let estrid = walker(&mut g, 0, "Estrid, the Masked", 7);
+        let courser = graveyard(&mut g, 0, "Courser of Kruphix"); // there already: returned too
+        let theirs = graveyard(&mut g, n - 1, "Impact Tremors");
+        let [bolt, bear, tremors, rancor, eidolon] = [
+            "Lightning Bolt",
+            "Runeclaw Bear",
+            "Impact Tremors",
+            "Rancor",
+            "Eidolon of Blossoms",
+        ]
+        .map(|c| top(&mut g, 0, c));
+        top(&mut g, 0, "Plains");
+        top(&mut g, 0, "Plains");
+        let mut hosts = Vec::new();
+        loyalty_ability(&mut g, estrid, 2, |g| {
+            if can(g, Action::Pick(eidolon)) {
+                hosts = picks(g);
+                Action::Pick(eidolon)
+            } else {
+                first(g)
+            }
+        });
+        for c in [courser, tremors, eidolon, rancor] {
+            assert_eq!(g.obj(c).zone, Zone::Battlefield, "{n} seats");
+        }
+        for c in [bolt, bear, theirs, estrid] {
+            assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        }
+        // The Aura saw the creatures that had just returned.
+        hosts.sort();
+        let mut want = vec![courser, eidolon];
+        want.sort();
+        assert_eq!(hosts, want);
+        assert_eq!(g.obj(rancor).attached_to.map(|a| a.0), Some(eidolon));
+    }
+}
+
+// ---- Ob Nixilis of the Black Oath ----
+
+#[test]
+fn ob_nixilis_drains_and_makes_a_demon() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ob = walker(&mut g, 0, "Ob Nixilis of the Black Oath", 3);
+        loyalty_ability(&mut g, ob, 0, first);
+        assert_eq!(g.obj(ob).loyalty, 5);
+        let mut want = vec![39; n];
+        want[0] = 40 + n as i32 - 1;
+        assert_eq!(life(&g), want, "{n} seats");
+        let mut g = multi(n);
+        let ob = walker(&mut g, 0, "Ob Nixilis of the Black Oath", 3);
+        loyalty_ability(&mut g, ob, 1, first);
+        assert_eq!(g.obj(ob).loyalty, 1);
+        assert_eq!(life(&g)[0], 38);
+        let d = tokens(&g, 0, "Demon");
+        assert_eq!(d.len(), 1);
+        assert_eq!((g.power(d[0]), g.toughness(d[0])), (5, 5));
+        assert!(g.keywords(d[0]).has(Keywords::FLYING));
+    }
+}
+
+/// The emblem abilities offered now: the emblem and the creature to sacrifice.
+fn emblem_uses(g: &Game) -> Vec<(ObjId, ObjId)> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::ActivateWith(e, 0, v) if g.w4c_cmdr2.emblems.contains(&e) => Some((e, v)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn ob_nixilis_leaves_an_emblem_that_turns_creatures_into_life_and_cards() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ob = walker(&mut g, 0, "Ob Nixilis of the Black Oath", 8);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let wall = put(&mut g, 0, "Wall of Omens");
+        put(&mut g, n - 1, "Runeclaw Bear");
+        assert!(emblem_uses(&g).is_empty());
+        loyalty_ability(&mut g, ob, 2, first);
+        assert_eq!(g.obj(ob).zone, Zone::Graveyard, "{n} seats: loyalty 0");
+        assert_eq!(g.emblems.len(), 1);
+        assert_eq!(g.emblems[0].0, 0);
+        let uses = emblem_uses(&g);
+        let mut victims: Vec<ObjId> = uses.iter().map(|u| u.1).collect();
+        victims.sort();
+        let mut want = vec![angel, wall];
+        want.sort();
+        assert_eq!(victims, want, "your creatures only");
+        let emblem = uses[0].0;
+        let lands = untapped_lands(&g);
+        act(&mut g, Action::ActivateWith(emblem, 0, angel));
+        assert_eq!(g.obj(angel).zone, Zone::Graveyard, "a cost");
+        settle(&mut g);
+        assert_eq!(lands - untapped_lands(&g), 2);
+        assert_eq!((life(&g)[0], g.players[0].hand.len()), (44, 4), "{n} seats");
+        // In an opponent's turn too, and that opponent can't use it. X is 0 for the Wall.
+        while g.active == 0 || !matches!(g.pending, Pending::Priority(_)) {
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.pending, Pending::Priority(1));
+        assert!(emblem_uses(&g).is_empty());
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        untap_basics(&mut g);
+        assert_eq!(emblem_uses(&g), vec![(emblem, wall)]);
+        let cards = g.players[0].hand.len();
+        act(&mut g, Action::ActivateWith(emblem, 0, wall));
+        settle(&mut g);
+        assert_eq!((life(&g)[0], g.players[0].hand.len()), (44, cards));
+    }
+}
+
 // ---- from the command zone ----
 
 #[test]
@@ -887,6 +1216,9 @@ fn each_commander_is_cast_from_the_command_zone_with_its_tax() {
             ("Davros, Dalek Creator", 4),
             ("Frodo, Adventurous Hobbit", 2),
             ("Nalia de'Arnise", 3),
+            ("Winter, Cynical Opportunist", 4),
+            ("Estrid, the Masked", 4),
+            ("Ob Nixilis of the Black Oath", 5),
         ] {
             let mut g = multi(n);
             from_the_command_zone(&mut g, name, mv);
