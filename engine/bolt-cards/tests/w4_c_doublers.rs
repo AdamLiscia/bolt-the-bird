@@ -726,16 +726,46 @@ fn a_plus_loyalty_cost_is_not_doubled_by_doubling_season() {
 #[test]
 fn treasure_map_puts_a_landmark_counter() {
     check(1, |g| {
+        // The third counter turns it over, so All Will Be One's damage counts what was put.
+        put(g, 0, "All Will Be One");
         let map = put(g, 0, "Treasure Map // Treasure Cove");
-        activate(g, map, 0, first);
-        // Three or more: three were removed as it transformed.
-        let spent = if g.def_of(map).name == "Treasure Cove" {
-            3
-        } else {
-            0
-        };
-        kinds(g, map) + spent
+        let before = life(g)[1];
+        activate(g, map, 0, pick(vec![Target::Player(1)]));
+        let put = before - life(g)[1];
+        let cove = g.def_of(map).name == "Treasure Cove";
+        assert_eq!(cove, put >= 3);
+        assert_eq!(kinds(g, map), if cove { 0 } else { put });
+        put
     });
+}
+
+#[test]
+fn treasure_map_removes_all_its_landmark_counters() {
+    // "Then if there are three or more landmark counters on it, remove those counters": all of them,
+    // also the fourth one that a proliferate made possible.
+    let mut g = game2();
+    let map = put(&mut g, 0, "Treasure Map // Treasure Cove");
+    g.objects[map.0 as usize].kind_counters = 2;
+    cast(&mut g, "Contentious Plan", |g| {
+        let l = g.legal_actions();
+        let this = Action::Pick(map);
+        if l.contains(&this) {
+            this
+        } else {
+            Action::Yes // no more
+        }
+    });
+    assert_eq!(
+        kinds(&g, map),
+        3,
+        "proliferated; only its own ability turns it over"
+    );
+    assert_ne!(g.def_of(map).name, "Treasure Cove");
+    untap_basics(&mut g);
+    activate(&mut g, map, 0, first);
+    assert_eq!(g.def_of(map).name, "Treasure Cove");
+    assert_eq!(kinds(&g, map), 0, "a fourth was put, and none is left");
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 3);
 }
 
 // ---- other counters an effect puts on a permanent ----
