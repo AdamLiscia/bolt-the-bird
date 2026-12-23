@@ -7158,7 +7158,10 @@ impl Game {
             9 => o.kind_counters += 1,
             10 => o.slime += 1,
             11 => o.time_counters = o.time_counters.saturating_add(1),
-            12 => o.shield_counters = o.shield_counters.saturating_add(1),
+            12 => {
+                o.shield_counters = o.shield_counters.saturating_add(1);
+                self.w4c_bugs4.shields = true; // game/w4c_bugs4.rs
+            }
             13 => o.loyalty += 1,
             _ => return 0,
         }
@@ -21962,7 +21965,9 @@ impl Game {
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
-        self.w4c_bugs4.hit_so_far.clear();
+        if self.w4c_bugs4.shields {
+            self.w4c_bugs4.hit_so_far.clear();
+        }
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
@@ -32679,6 +32684,7 @@ impl Game {
                     if !self.is_commander(id) {
                         let (p, before) = (item.controller, self.obj(id).controller);
                         self.obj_mut(id).shield_counters += 1;
+                        self.w4c_bugs4.shields = true; // game/w4c_bugs4.rs
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));

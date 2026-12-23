@@ -31,6 +31,9 @@ pub struct W4cBugs4Ext {
 /// Lane bugs4's part of the game.
 #[derive(Clone, Debug, Default)]
 pub struct W4cBugs4State {
+    /// A permanent has been given a shield counter in this game: set wherever one is put, never unset.
+    /// While it's false, damage events aren't kept track of ([`Game::run_effect`]).
+    pub shields: bool,
     /// The damage being dealt now.
     pub event: W4cBugs4Event,
     /// The permanents hit so far by the resolving spell or ability with `damage_at_once`.
@@ -56,6 +59,10 @@ impl Game {
             return true;
         }
         let used = self.use_shield_counter(id);
+        debug_assert!(
+            !used || self.w4c_bugs4.shields,
+            "a shield counter put without `shields`"
+        );
         if used && together {
             self.w4c_bugs4.event.shield_hit.push(hit);
         }
@@ -74,8 +81,20 @@ impl Game {
         done
     }
 
-    /// One effect of `item`: its damage is one event, or part of one with `damage_at_once`.
+    /// Runs one effect of `item`: every effect of every game comes through here, so without a shield
+    /// counter in the game this is one test of a bool and the call.
+    #[inline]
     pub(super) fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
+        if !self.w4c_bugs4.shields {
+            return self.w4b4_run_effect(item, legal, e);
+        }
+        self.w4b4_run_effect_with_shields(item, legal, e);
+    }
+
+    /// `run_effect` with shield counters about: the effect's damage is one event, or part of one with
+    /// `damage_at_once`.
+    #[inline(never)]
+    fn w4b4_run_effect_with_shields(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         if !self.w4b4_damage_at_once(item) {
             return self.w4b4_together(|g| g.w4b4_run_effect(item, legal, e));
         }

@@ -744,6 +744,7 @@ fn twinflame_tyrant_that_lost_its_abilities_doubles_nothing() {
 fn shielded(g: &mut Game, p: usize, name: &str, n: u8) -> ObjId {
     let id = put(g, p, name);
     g.objects[id.0 as usize].shield_counters = n;
+    g.w4c_bugs4.shields = true; // as the engine does wherever it puts one
     id
 }
 
@@ -766,6 +767,24 @@ fn a_shield_counter_prevents_damage_and_stops_destruction() {
         assert_eq!(marks(&g, angel), (0, 0));
         bolt(&mut g, 0, obj(angel));
         assert_eq!(marks(&g, angel), (3, 0), "nothing left to prevent it");
+    }
+}
+
+/// Shield counters put by cards, not by the test: damage events are kept track of from then on.
+#[test]
+fn a_shield_counter_from_a_card_turns_the_damage_events_on() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = put(&mut g, q, "Serra Angel");
+        bolt(&mut g, 0, Target::Player(q));
+        assert!(!g.w4c_bugs4.shields, "none so far");
+        // Shield Broker: a shield counter on the Angel, and seat 0 controls it while it has one.
+        cast_new(&mut g, "Shield Broker", pick(vec![obj(angel)]));
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+        assert!(g.w4c_bugs4.shields);
+        bolt(&mut g, 0, obj(angel));
+        assert_eq!(marks(&g, angel), (0, 0));
     }
 }
 
