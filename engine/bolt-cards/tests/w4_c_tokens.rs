@@ -2254,6 +2254,266 @@ fn the_assassin_makes_the_player_it_hits_lose() {
     }
 }
 
+/// Seat 0's next upkeep, with a trigger on the stack.
+fn to_own_upkeep(g: &mut Game) {
+    advance(g, |g| {
+        g.turn > 3
+            && g.active == 0
+            && g.step == Step::Upkeep
+            && !g.items.is_empty()
+            && g.pending == Pending::Priority(0)
+    });
+}
+
+#[test]
+fn goblin_kaboomist_lays_a_mine_then_risks_itself() {
+    for seats in [2, 4] {
+        for (coin, survives) in [(0, true), (1, false)] {
+            let mut g = multi(seats);
+            let gob = put(&mut g, 0, "Goblin Kaboomist");
+            to_own_upkeep(&mut g);
+            assert_eq!(g.turn as usize, 3 + seats, "only at your own upkeep");
+            assert!(tokens(&g, 0, "Land Mine").is_empty());
+            force(&mut g, &[(2, coin)]);
+            settle(&mut g);
+            let mine = tokens(&g, 0, "Land Mine");
+            assert_eq!(mine.len(), 1, "whatever the coin says");
+            assert!(g.types_of(mine[0]).artifact && !g.types_of(mine[0]).creature);
+            assert_eq!(g.obj(gob).zone == Zone::Battlefield, survives, "coin {coin}");
+            assert_eq!(g.obj(gob).damage, 0);
+            assert_eq!(life(&g), vec![40; seats]);
+        }
+    }
+}
+
+#[test]
+fn goblin_kaboomist_gone_in_response_still_leaves_a_mine() {
+    let mut g = multi(4);
+    let gob = put(&mut g, 0, "Goblin Kaboomist");
+    to_own_upkeep(&mut g);
+    force(&mut g, &[(2, 1)]);
+    murder(&mut g, gob);
+    assert_eq!(tokens(&g, 0, "Land Mine").len(), 1);
+    assert_eq!(g.obj(gob).zone, Zone::Graveyard);
+}
+
+#[test]
+fn the_land_mine_hits_an_attacker_without_flying() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let mine = put_token(&mut g, 0, "land_mine");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let angel = put(&mut g, q, "Serra Angel");
+        let home = put(&mut g, q, "Savannah Lions");
+        let own = put(&mut g, 0, "Grizzly Bears");
+        let blow_up = Action::Activate(mine, 0);
+        assert!(!g.legal_actions().contains(&blow_up), "nothing attacks");
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(q));
+        attack_with(&mut g, &[bears, angel], 0, first);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        assert_eq!(g.step, Step::DeclareAttackers);
+        act(&mut g, blow_up);
+        assert_eq!(object_targets(&g), [bears], "not the flier, nor those at home");
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert!(tokens(&g, 0, "Land Mine").is_empty(), "sacrificed");
+        assert_eq!(g.permanents(0).filter(|&x| g.obj(x).tapped).count(), 1, "{{R}}");
+        for x in [angel, home, own] {
+            assert_eq!(g.obj(x).zone, Zone::Battlefield);
+        }
+    }
+}
+
+#[test]
+fn vrondiss_may_make_a_dragon_spirit_when_dealt_damage() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        for yes in [true, false] {
+            let mut g = multi(seats);
+            let v = put(&mut g, q, "Vrondiss, Rage of Ancients");
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(bolt));
+            advance(&mut g, |g| {
+                matches!(g.pending, Pending::ChooseTarget(_)) || g.items.is_empty()
+            });
+            act(&mut g, Action::Target(obj(v)));
+            run(&mut g, |g| {
+                assert_eq!(g.pending, Pending::Decide(q), "its controller is asked");
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            let made = tokens(&g, q, "Dragon Spirit");
+            assert_eq!(made.len(), usize::from(yes));
+            assert!(tokens(&g, 0, "Dragon Spirit").is_empty());
+            assert_eq!(g.obj(v).damage, 3);
+            for t in made {
+                assert_eq!((g.power(t), g.toughness(t)), (5, 4));
+                assert_eq!(g.colors_of(t), RG);
+            }
+        }
+    }
+}
+
+/// Two creatures deal it damage at the same time: it's dealt damage once (CR 603.2c).
+#[test]
+fn vrondiss_blocked_by_two_makes_one_dragon_spirit() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let v = put(&mut g, 0, "Vrondiss, Rage of Ancients");
+        let (a, b) = (put(&mut g, q, "Savannah Lions"), put(&mut g, q, "Llanowar Elves"));
+        attack_with(&mut g, &[v], q, first);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        for x in [a, b] {
+            act(
+                &mut g,
+                Action::Block {
+                    blocker: x,
+                    attacker: v,
+                },
+            );
+        }
+        act(&mut g, Action::FinishBlocks);
+        let mut asked = 0;
+        fight(&mut g, |g| {
+            if g.legal_actions().contains(&Action::Yes) {
+                asked += 1;
+                return Action::Yes;
+            }
+            first(g)
+        });
+        assert_eq!((g.obj(v).zone, g.obj(v).damage), (Zone::Battlefield, 3));
+        assert_eq!(
+            (asked, tokens(&g, 0, "Dragon Spirit").len()),
+            (1, 1),
+            "{seats} seats"
+        );
+    }
+}
+
+#[test]
+fn vrondiss_may_ping_itself_when_you_roll() {
+    for seats in [2, 4] {
+        for (ping, spirit) in [(true, true), (true, false), (false, false)] {
+            let mut g = multi(seats);
+            let v = put(&mut g, 0, "Vrondiss, Rage of Ancients");
+            let theirs = put(&mut g, 1, "Vrondiss, Rage of Ancients");
+            let roller = hand(&mut g, 0, "Earth-Cult Elemental");
+            act(&mut g, Action::Cast(roller));
+            advance(&mut g, |g| {
+                g.obj(roller).zone == Zone::Battlefield && !g.items.is_empty()
+            });
+            force(&mut g, &[(20, 14)]); // a 15: each opponent sacrifices a permanent
+            let mut asked = 0;
+            run(&mut g, |g| {
+                if !g.legal_actions().contains(&Action::Yes) {
+                    return first(g);
+                }
+                assert_eq!(g.pending, Pending::Decide(0), "you rolled");
+                asked += 1;
+                if [ping, spirit][asked - 1] {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!(asked, 1 + usize::from(ping), "the roll, then the damage");
+            assert_eq!(g.obj(v).damage, i32::from(ping));
+            assert_eq!(g.obj(theirs).damage, 0);
+            assert_eq!(tokens(&g, 0, "Dragon Spirit").len(), usize::from(spirit));
+        }
+    }
+}
+
+#[test]
+fn the_dragon_spirit_goes_once_it_deals_damage() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        // To a player.
+        let mut g = multi(seats);
+        let t = put_token(&mut g, 0, "dragon_spirit_5_4_red_green");
+        attack_with(&mut g, &[t], q, first);
+        assert_eq!(tokens(&g, 0, "Dragon Spirit").len(), 1);
+        finish_combat(&mut g);
+        assert_eq!(life(&g)[q], 35);
+        assert!(tokens(&g, 0, "Dragon Spirit").is_empty());
+        // To a creature that blocks it.
+        let mut g = multi(seats);
+        let t = put_token(&mut g, 0, "dragon_spirit_5_4_red_green");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        attack_with(&mut g, &[t], q, first);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: bears,
+                attacker: t,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        fight(&mut g, first);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert!(tokens(&g, 0, "Dragon Spirit").is_empty());
+        assert_eq!(life(&g)[q], 40);
+    }
+}
+
+#[test]
+fn nettling_nuisance_gives_the_player_it_hits_a_goaded_pirate() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let n = put(&mut g, 0, "Nettling Nuisance");
+        let seer = put(&mut g, 0, "Faerie Seer");
+        attack_with(&mut g, &[n, seer], q, first);
+        finish_combat(&mut g);
+        assert_eq!(life(&g)[q], 36);
+        let made: Vec<usize> = (0..seats).map(|p| tokens(&g, p, "Pirate").len()).collect();
+        let want: Vec<usize> = (0..seats).map(|p| usize::from(p == q)).collect();
+        assert_eq!(made, want, "one, for the player hit");
+        let pirate = tokens(&g, q, "Pirate")[0];
+        assert_eq!((g.power(pirate), g.toughness(pirate)), (4, 2));
+        assert_eq!(g.colors_of(pirate), R);
+        // Goaded for good: still on that player's second turn from now, Nuisance gone.
+        murder(&mut g, n);
+        let turn = g.turn + (q + seats) as u32;
+        let mut guard = 0;
+        while (g.turn, g.pending) != (turn, Pending::DeclareAttackers(q)) {
+            guard += 1;
+            assert!(guard < 2000, "stuck at {:?}", g.pending);
+            let l = g.legal_actions();
+            let quiet = [Action::FinishAttacks, Action::FinishBlocks, Action::PassPriority];
+            let a = quiet.into_iter().find(|a| l.contains(a)).unwrap_or(l[0]);
+            act(&mut g, a);
+        }
+        assert!(g.is_goaded(pirate));
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::FinishAttacks), "it attacks if able");
+        if seats > 2 {
+            assert!(
+                !l.contains(&Action::AttackPlayer(pirate, 0)),
+                "a player other than you"
+            );
+            assert!(l.contains(&Action::AttackPlayer(pirate, 3)));
+        }
+    }
+}
+
+#[test]
+fn nettling_nuisance_triggers_for_each_player_hit_and_only_for_faeries() {
+    let mut g = multi(4);
+    let n = put(&mut g, 0, "Nettling Nuisance");
+    let seer = put(&mut g, 0, "Faerie Seer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for (a, q) in [(n, 1), (seer, 2), (bears, 3)] {
+        act(&mut g, Action::AttackPlayer(a, q));
+    }
+    act(&mut g, Action::FinishAttacks);
+    finish_combat(&mut g);
+    let made: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Pirate").len()).collect();
+    assert_eq!(made, [0, 1, 1, 0], "the Bears aren't a Faerie");
+}
+
 #[test]
 fn every_lane_tokens_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_TOKENS_SCRIPTED {
