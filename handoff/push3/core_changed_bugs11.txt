@@ -46,3 +46,21 @@ Chittering Witch	bugs11: one Rat for each opponent
 Tymna the Weaver	bugs11: X is the number of opponents dealt combat damage this turn
 # Item 4
 Y'shtola, Night's Blessed	bugs11: looks at every player's lost life
+# Item 6
+Arachnogenesis	bugs11: X counts the creatures attacking you, not those attacking others
+Jaheira's Respite	bugs11: X counts the creatures attacking you, not those attacking others
+Soul Snare	bugs11: its target attacks you or your planeswalker, not somebody else
+# Item 7
+Zenith Chronicler	bugs11: every player but the caster draws
+# Item 8
+Steel Hellkite	bugs11: destroys the permanents of the players it hit
+# Item 10
+Veteran Explorer	bugs11: each player searches once when somebody has left
+# Item 11: MAY CHANGE TWO-PLAYER GAMES (approved): a permanent you control but don't own goes back to
+# its owner.
+Displacer Kitten	bugs11: returns the permanent under its owner's control (two players too)
+The Mind Stone	bugs11: returns the permanent under its owner's control (two players too)
+Displace	bugs11: returns each creature under its owner's control (two players too)
+Blur	bugs11: returns the creature under its owner's control (two players too)
+Ephemerate	bugs11: returns the creature under its owner's control (two players too)
+Teleportation Circle	bugs11: returns the permanent under its owner's control (two players too)
