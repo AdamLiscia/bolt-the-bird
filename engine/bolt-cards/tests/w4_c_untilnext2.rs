@@ -435,6 +435,80 @@ fn until_your_next_end_step_ends_with_an_extra_turn() {
     }
 }
 
+/// On seat 1's turn 4, seat 0 (holding priority) has `play` exile the Lightning Bolt on top of its
+/// library until its next end step, then takes an extra turn. It may cast the Bolt until that turn's
+/// end step.
+fn ends_with_the_extra_turn(n: usize, name: &str, play: impl Fn(&mut Game)) {
+    let mut g = multi(n);
+    turn_of(&mut g, 4, 1);
+    my_priority(&mut g);
+    let bolt = top(&mut g, 0, "Lightning Bolt");
+    play(&mut g);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile, "{name}, {n} seats");
+    g.extra_turns.push(0);
+    turn_of(&mut g, 5, 0);
+    assert!(
+        can(&g, Action::Cast(bolt)),
+        "{name}, {n} seats: before that end step"
+    );
+    turn_of(&mut g, 6, if n == 2 { 0 } else { 2 });
+    my_priority(&mut g);
+    assert!(!can(&g, Action::Cast(bolt)), "{name}, {n} seats: after it");
+}
+
+#[test]
+fn haste_magics_card_is_playable_to_the_extra_turns_end_step() {
+    for n in [2, 4] {
+        ends_with_the_extra_turn(n, "Haste Magic", |g| {
+            let bears = put(g, 0, "Grizzly Bears");
+            let magic = hand(g, 0, "Haste Magic");
+            act(g, Action::Cast(magic));
+            run(g, want(vec![at_object(bears)]));
+        });
+    }
+}
+
+#[test]
+fn intis_card_is_playable_to_the_extra_turns_end_step() {
+    for n in [2, 4] {
+        ends_with_the_extra_turn(n, "Inti", |g| {
+            put(g, 0, "Inti, Seneschal of the Sun");
+            // Drawn and discarded; the Bolt is the top card then.
+            top(g, 0, "Plains");
+            top(g, 0, "Plains");
+            let search = hand(g, 0, "Frantic Search");
+            act(g, Action::Cast(search));
+            settle(g);
+        });
+    }
+}
+
+#[test]
+fn dragonhawks_cards_and_damage_come_with_the_extra_turns_end_step() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Vedalken Orrery"); // spells as though they had flash
+        turn_of(&mut g, 4, 1);
+        my_priority(&mut g);
+        let bolt = top(&mut g, 0, "Lightning Bolt");
+        let hawk = hand(&mut g, 0, "Dragonhawk, Fate's Tempest");
+        act(&mut g, Action::Cast(hawk));
+        settle(&mut g);
+        assert_eq!(g.obj(bolt).zone, Zone::Exile, "one creature with power 4 or more");
+        g.extra_turns.push(0);
+        turn_of(&mut g, 5, 0);
+        assert!(can(&g, Action::Cast(bolt)), "{n} seats: before that end step");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: no damage yet");
+        turn_of(&mut g, 6, if n == 2 { 0 } else { 2 });
+        let lives: Vec<i32> = (0..n).map(|q| if q == 0 { 40 } else { 38 }).collect();
+        assert_eq!(life(&g), lives, "{n} seats: 2 for the card still exiled");
+        my_priority(&mut g);
+        assert!(!can(&g, Action::Cast(bolt)), "{n} seats: after it");
+        turn_of(&mut g, 7, if n == 2 { 1 } else { 3 });
+        assert_eq!(life(&g), lives, "{n} seats: only once");
+    }
+}
+
 // ---- 4. Every other duration kept as a turn number, set as its effect sets it ----
 
 /// Turn 3 at 4 seats: each of seat 0's durations expects its next turn to be turn 7.
