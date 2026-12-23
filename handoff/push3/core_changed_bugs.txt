@@ -132,3 +132,7 @@ Sudden Substitution	BUGS: an attacker whose blocker is removed from combat stays
 Volatile Stormdrake	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
 Wrong Turn	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
 Zedruu the Greathearted	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+
+# A creature that has left combat no longer counts as blocking or blocked (CR 506.4).
+Sting, the Glinting Dagger	BUGS: no first strike from a Goblin or Orc that has left combat
+Tinder Wall	BUGS: targets only a creature it is still blocking

@@ -106,6 +106,10 @@ impl Game {
         self.pending.player() == Some(p) || self.chooser() == Some(p)
     }
 
+    pub(super) fn w4bugs_is_blocking(&self, b: ObjId) -> bool {
+        self.combat.as_ref().is_some_and(|c| c.is_blocking(b))
+    }
+
     /// CR 510.4: the attacking and blocking creatures with first strike or double strike now, as
     /// the combat damage step begins. Any at all means a first-strike damage step comes first.
     /// A blocker stays a blocking creature when what it blocked is gone (CR 509.1g).
@@ -184,6 +188,12 @@ impl Game {
 }
 
 impl Combat {
+    /// Whether `b` is blocking `a` now: `blocks` keeps the pairs of creatures that have left combat
+    /// (CR 506.4, 509.1h).
+    pub(super) fn w4bugs_blocks_now(&self, b: ObjId, a: ObjId) -> bool {
+        self.is_blocking(b) && self.attackers.contains(&a) && self.blocks.contains(&(b, a))
+    }
+
     /// `x` is about to be removed from combat with its `blocks` entries: what it was blocking stays
     /// blocked (CR 509.1h).
     pub(super) fn w4bugs_removed(&mut self, x: ObjId) {

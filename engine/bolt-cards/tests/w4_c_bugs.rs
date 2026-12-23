@@ -1578,3 +1578,82 @@ fn an_attacker_that_left_after_its_blocker_is_no_longer_blocked() {
         assert_eq!(life(&g), vec![40; n]);
     }
 }
+
+// ---------------------------------------------------------------- "blocked by" a creature that's gone
+
+/// `g`'s `equipment` attached to `c`.
+fn attached(g: &mut Game, p: usize, equipment: &str, c: ObjId) -> ObjId {
+    supported(equipment);
+    let e = put(g, p, equipment);
+    g.objects[e.0 as usize].attached_to = Some((c, g.obj(c).zcc));
+    e
+}
+
+#[test]
+fn sting_stops_giving_first_strike_once_the_goblin_has_left_combat() {
+    // "Equipped creature has first strike as long as it's blocking or blocked by a Goblin or Orc."
+    // CR 506.4: a creature that left the battlefield, or came back as a new object, isn't blocking.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            // The Goblin blocks, with a creature that stays.
+            let mut g = multi(n);
+            let bear = put(&mut g, 0, "Ordinary Bear");
+            attached(&mut g, 0, "Sting, the Glinting Dagger", bear);
+            let goblin = put(&mut g, q, "Goblin Bushwhacker");
+            let crab = put(&mut g, q, "Fortress Crab");
+            assert!(!g.keywords(bear).has(Keywords::FIRST_STRIKE));
+            to_blocked(&mut g, &[bear], &[(goblin, bear), (crab, bear)]);
+            assert!(
+                g.keywords(bear).has(Keywords::FIRST_STRIKE),
+                "blocked by a Goblin"
+            );
+            take_away(&mut g, q, goblin, how);
+            assert!(!g.keywords(bear).has(Keywords::FIRST_STRIKE), "{how}");
+            assert_eq!(next_step(&mut g), Step::CombatDamage, "{how}: no first strike");
+        }
+        // The Goblin attacks and is blocked by the creature with Sting.
+        for how in ["Murder", "Cloudshift"] {
+            let mut g = multi(n);
+            let goblin = put(&mut g, 0, "Goblin Bushwhacker");
+            let crab = put(&mut g, q, "Fortress Crab");
+            attached(&mut g, q, "Sting, the Glinting Dagger", crab);
+            to_blocked(&mut g, &[goblin], &[(crab, goblin)]);
+            assert!(g.keywords(crab).has(Keywords::FIRST_STRIKE), "blocking a Goblin");
+            in_response(&mut g, how, goblin);
+            assert!(!g.keywords(crab).has(Keywords::FIRST_STRIKE), "{how}");
+        }
+    }
+}
+
+#[test]
+fn tinder_wall_hits_only_what_it_is_blocking_now() {
+    // "{R}, Sacrifice this creature: It deals 2 damage to target creature it's blocking."
+    supported("Tinder Wall");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for moved in ["", "the Wall", "the attacker"] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let wall = put(&mut g, q, "Tinder Wall");
+            to_blocked(&mut g, &[bears], &[(wall, bears)]);
+            match moved {
+                "the Wall" => respond(&mut g, q, "Cloudshift", None, wall),
+                "the attacker" => in_response(&mut g, "Cloudshift", bears),
+                _ => {}
+            }
+            priority_to(&mut g, q);
+            let shoot = g
+                .legal_actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Activate(x, _) if *x == wall));
+            assert_eq!(shoot.is_some(), moved.is_empty(), "{moved} left and returned");
+            if let Some(a) = shoot {
+                act(&mut g, a);
+                assert_eq!(object_targets(&g), vec![bears]);
+                run(&mut g, pick(vec![obj(bears)]));
+                assert!(!alive(&g, bears) && !alive(&g, wall), "2 damage, once sacrificed");
+            }
+        }
+    }
+}

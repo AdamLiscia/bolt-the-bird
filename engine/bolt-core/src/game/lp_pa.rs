@@ -2103,7 +2103,7 @@ impl Game {
         self.combat.as_ref().is_some_and(|k| {
             k.blocks
                 .iter()
-                .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
+                .any(|&(b, a)| k.w4bugs_blocks_now(b, a) && ((b == c && of(a)) || (a == c && of(b))))
         })
     }
 
