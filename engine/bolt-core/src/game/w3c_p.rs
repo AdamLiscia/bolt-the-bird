@@ -711,6 +711,30 @@ impl Game {
         )
     }
 
+    /// Whether the creatures picked for `spell`'s convoke and mana for the rest pay `cost`. `None`:
+    /// none were asked for.
+    pub(super) fn w3cp_picks_pay(
+        &mut self,
+        p: PlayerId,
+        cost: &ManaCost,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+    ) -> Option<bool> {
+        let PayFor::Spell(card) = spell else {
+            return None;
+        };
+        let picked = self.w3cp.convoke.as_ref().filter(|c| c.item.source == card)?;
+        let chosen = picked.chosen.clone();
+        let bill = ConvokeBill {
+            p,
+            cost: *cost,
+            exclude,
+            spell,
+            creatures: Vec::new(),
+        };
+        Some(self.w3cp_convoke_way(&bill, &chosen).is_some())
+    }
+
     /// Pays a spell's mana cost with the creatures picked for its convoke. False: none were asked
     /// for, so the engine pays as it did.
     pub(super) fn w3cp_pays_convoke(

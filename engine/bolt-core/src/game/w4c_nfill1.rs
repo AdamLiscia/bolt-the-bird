@@ -15,7 +15,8 @@
 //!   tapped, with a delayed trigger for when it becomes untapped or leaves ([`W4cNfill1Hold`]; its
 //!   "you may choose not to untap" is lane control's).
 //! - Jason Bright: "whenever a Zombie or Mutant you control dies, if its power was different from its base
-//!   power", both as it last existed (CR 603.10a), so worked out just before it leaves.
+//!   power", both as it last existed (CR 603.10a). What dies together is moved one at a time, so it's
+//!   worked out for the whole battlefield before the first of them leaves ([`W4cNfill1State::seen`]).
 //!
 //! The hooks in the rest of the engine sit behind [`W4cNfill1State::on`], set only when a card with a
 //! [`W4cNfill1Ext`] is in the game (Jason Bright's behind [`W4cNfill1State::power_changed`]); The Pandorica's behind a hold being there.
@@ -58,13 +59,25 @@ pub enum W4cNfill1Ask {
 /// The creatures to sacrifice being chosen.
 #[derive(Clone, Debug)]
 struct W4cNfill1Small {
-    options: Vec<ObjId>,
-    chosen: Vec<ObjId>,
+    /// Each with its zone-change count: one may leave with its owner while the question is open.
+    options: Vec<(ObjId, u32)>,
+    chosen: Vec<(ObjId, u32)>,
     token: usize,
 }
 
+/// A creature that would trigger `When::W4cNfill1YoursDiesPowerChanged` if it died now.
+#[derive(Clone, Debug)]
+struct W4cNfill1Dying {
+    /// The creature and the trigger's source, each with its zone-change count.
+    creature: (ObjId, u32),
+    source: (ObjId, u32),
+    trigger: usize,
+    /// The ability, if the source has it as a copy: it's its own card again once it has left.
+    ability: Option<Ability>,
+}
+
 /// A permanent phased out by The Pandorica, until its delayed trigger triggers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct W4cNfill1Hold {
     /// The permanent and The Pandorica, each with its zone-change count.
     held: (ObjId, u32),
@@ -72,6 +85,8 @@ pub(super) struct W4cNfill1Hold {
     /// The ability's controller, who controls the delayed trigger too (CR 603.7d).
     player: PlayerId,
     trigger: usize,
+    /// That trigger's ability: a copy of The Pandorica that left is its own card again.
+    ability: Option<Ability>,
     /// The source has been tapped since: it can become untapped.
     tapped: bool,
     /// "For as long as [the source] remains tapped" still lasts; once over, over (CR 611.2b).
@@ -90,8 +105,15 @@ pub struct W4cNfill1State {
     small: Option<W4cNfill1Small>,
     /// A card with `When::W4cNfill1YoursDiesPowerChanged` has been in the game (never cleared).
     pub(super) power_changed: bool,
-    /// Those triggers for a permanent on its way to the graveyard: it, their source and number.
-    dying: Vec<(ObjId, ObjId, usize)>,
+    /// The creatures looked at before the first permanent of the current event left, each with its
+    /// zone-change count, and what triggers for those that die. Emptied by the next event
+    /// ([`Game::w4c_nfill1_new_event`]).
+    seen: Vec<(ObjId, u32)>,
+    dying: Vec<W4cNfill1Dying>,
+    /// Those triggers of a copy that's leaving, already waiting: kept while it becomes its own card.
+    kept: Vec<StackItem>,
+    /// The effect being carried out is a `Destroy`: another right after it is of the same event.
+    destroying: bool,
     /// Empty but for The Pandorica's.
     pub(super) holds: Vec<W4cNfill1Hold>,
 }
@@ -177,6 +199,11 @@ impl Game {
             return false;
         }
         self.w4c_nfill1.holding = true;
+        // The player picked what convokes (CR 702.51a): those creatures and no others.
+        if let Some(enough) = self.w3cp_picks_pay(p, cost, exclude, spell) {
+            self.w4c_nfill1.holding = enough;
+            return enough;
+        }
         // As `can_pay_for`, without its last resort (2 life for {B}).
         let (mut rest, _, _, _, _) = self.after_creature_mana(p, cost, spell);
         if !self.rmana.pool.is_empty() {
@@ -252,19 +279,84 @@ impl Game {
         }
     }
 
-    /// Hook of `Game::move_to`: `id` is about to go from the battlefield to a graveyard. Its power, base
-    /// power and types are still what they were, and so are the sources (its own trigger included).
-    pub(super) fn w4c_nfill1_dying(&mut self, id: ObjId) {
+    /// What leaves from now on doesn't leave together with what did before.
+    pub(super) fn w4c_nfill1_new_event(&mut self) {
+        if self.w4c_nfill1.power_changed {
+            self.w4c_nfill1.seen.clear();
+            self.w4c_nfill1.dying.clear();
+            self.w4c_nfill1.destroying = false;
+        }
+    }
+
+    /// Hook of `Game::continue_resolving`: `e` is next. One effect's permanents leave together, and so
+    /// do those of "destroy six target creatures", a `Destroy` for each.
+    pub(super) fn w4c_nfill1_next_effect(&mut self, e: Effect) {
+        let destroys = matches!(e, Effect::Destroy(_));
+        if !(destroys && self.w4c_nfill1.destroying) {
+            self.w4c_nfill1_new_event();
+        }
+        self.w4c_nfill1.destroying = destroys;
+    }
+
+    /// Hook of `Game::move_to`: `id` is about to go from the battlefield to `to`. If it's the first of
+    /// its event, everything is still there as it last existed (CR 603.10a, 704.3).
+    pub(super) fn w4c_nfill1_leaving(&mut self, id: ObjId, to: Zone) {
+        if matches!(to, Zone::Battlefield | Zone::Left | Zone::Gone) {
+            return;
+        }
+        if self.w4c_nfill1.seen.is_empty() {
+            let all: Vec<ObjId> = self.battlefield.clone();
+            for x in all {
+                if self.types_of(x).creature {
+                    self.w4c_nfill1_look_at(x);
+                }
+            }
+        }
+        // It came, or became a creature, since.
+        if !self.w4c_nfill1.seen.contains(&(id, self.obj(id).zcc)) {
+            self.w4c_nfill1_look_at(id);
+        }
+        // A copy's triggers that wait to go on the stack (for what died just before it, of the same
+        // event) would be dropped as it becomes its own card again.
+        if self.obj(id).printed_def.is_some() {
+            let zcc = self.obj(id).zcc + 1;
+            for mut t in std::mem::take(&mut self.triggered) {
+                let ability = match t.kind {
+                    StackKind::Trigger(n) if t.source == id => self.def_of(id).triggers.get(n),
+                    _ => None,
+                }
+                .filter(|a| matches!(a.when, When::W4cNfill1YoursDiesPowerChanged(_)))
+                .map(|a| a.ability.clone());
+                if ability.is_some() {
+                    t = self.w4c_nfill1_with_ability(t, zcc, ability);
+                    self.w4c_nfill1.kept.push(t);
+                } else {
+                    self.triggered.push(t);
+                }
+            }
+        }
+    }
+
+    /// Notes what triggers if `id` dies: its power, base power, types and controller are as they last
+    /// were, and so are the sources (its own trigger included).
+    fn w4c_nfill1_look_at(&mut self, id: ObjId) {
+        let creature = (id, self.obj(id).zcc);
+        self.w4c_nfill1.seen.push(creature);
         if !self.types_of(id).creature || self.power(id) == self.w4c_scope_base_pt(id).0 {
             return;
         }
-        let p = self.obj(id).controller;
         let mut found = Vec::new();
-        for src in self.permanents(p) {
+        for src in self.permanents(self.obj(id).controller) {
             for (n, t) in self.def_of(src).triggers.iter().enumerate() {
                 if let When::W4cNfill1YoursDiesPowerChanged(subtypes) = t.when {
                     if subtypes.iter().any(|s| self.has_subtype(id, s)) && !self.lost_abilities(src) {
-                        found.push((id, src, n));
+                        let copy = self.obj(src).printed_def.is_some();
+                        found.push(W4cNfill1Dying {
+                            creature,
+                            source: (src, self.obj(src).zcc),
+                            trigger: n,
+                            ability: copy.then(|| t.ability.clone()),
+                        });
                     }
                 }
             }
@@ -272,19 +364,50 @@ impl Game {
         self.w4c_nfill1.dying.extend(found);
     }
 
-    /// Hook of `Game::move_to`: `id` died, `p` controlled it.
-    pub(super) fn w4c_nfill1_died(&mut self, id: ObjId, p: PlayerId) {
-        for (x, src, n) in std::mem::take(&mut self.w4c_nfill1.dying) {
-            if x == id {
-                self.triggered.push(StackItem {
-                    kind: StackKind::Trigger(n),
-                    extra: Some(id),
-                    ..Game::casting(src, p)
-                });
-            } else {
-                self.w4c_nfill1.dying.push((x, src, n));
-            }
+    /// Hook of `Game::zone_triggers`: `id`, which `p` controlled, left the battlefield and is its own
+    /// card again if it was a copy.
+    pub(super) fn w4c_nfill1_left(&mut self, id: ObjId, died: bool, p: PlayerId) {
+        let kept = std::mem::take(&mut self.w4c_nfill1.kept);
+        self.triggered.extend(kept);
+        if !died {
+            return;
         }
+        let was = (id, self.obj(id).zcc - 1);
+        let (died, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4c_nfill1.dying)
+            .into_iter()
+            .partition(|d| d.creature == was);
+        self.w4c_nfill1.dying = rest;
+        for d in died {
+            let src = d.source.0;
+            let zcc = self.obj(src).zcc;
+            // The source died too, itself or first of the same event.
+            let gone = zcc != d.source.1;
+            let item = StackItem {
+                kind: StackKind::Trigger(d.trigger),
+                extra: Some(id),
+                ..Game::casting(src, p)
+            };
+            let item = self.w4c_nfill1_with_ability(item, zcc, d.ability.filter(|_| gone));
+            self.triggered.push(item);
+        }
+    }
+
+    /// `item`, a trigger about to be waiting, with `ability` as what it does whatever its source is once
+    /// its zone-change count is `zcc` (as `w3cc_left` keeps a copy's; CR 603.10a). `None`: as its source
+    /// has it.
+    fn w4c_nfill1_with_ability(
+        &mut self,
+        mut item: StackItem,
+        zcc: u32,
+        ability: Option<Ability>,
+    ) -> StackItem {
+        if let (StackKind::Trigger(n), Some(a)) = (item.kind, ability) {
+            let src = item.source;
+            item.source_zcc = Some(zcc);
+            self.trigger_snapshots.retain(|e| !(e.0 == src && e.2 == n));
+            self.trigger_snapshots.push((src, zcc, n, a));
+        }
+        item
     }
 
     // ---------------------------------------------------------------- held phased out
@@ -313,14 +436,21 @@ impl Game {
             .any(|h| h.lasts && self.w4c_nfill1_source_tapped(h) && self.w4c_nfill1_goes_with(y, h.held))
     }
 
-    /// `h`'s delayed trigger triggers, once (CR 603.7b).
-    fn w4c_nfill1_hold_over(&mut self, h: &W4cNfill1Hold) {
-        self.triggered.push(StackItem {
+    /// `h`'s delayed trigger triggers, once (CR 603.7b). That of a player who left isn't put on the
+    /// stack (CR 800.4d): the permanent then phases in as any other does.
+    fn w4c_nfill1_hold_over(&mut self, h: W4cNfill1Hold) {
+        if self.has_left(h.player) {
+            return;
+        }
+        let item = StackItem {
             kind: StackKind::Trigger(h.trigger),
             extra: Some(h.held.0),
             amount: h.held.1 as i32,
             ..Game::casting(h.source.0, h.player)
-        });
+        };
+        let zcc = self.obj(h.source.0).zcc;
+        let item = self.w4c_nfill1_with_ability(item, zcc, h.ability);
+        self.triggered.push(item);
     }
 
     /// Hook of `Game::became_untapped`.
@@ -328,7 +458,7 @@ impl Game {
         let now = (id, self.obj(id).zcc);
         for h in std::mem::take(&mut self.w4c_nfill1.holds) {
             if h.source == now {
-                self.w4c_nfill1_hold_over(&h);
+                self.w4c_nfill1_hold_over(h);
             } else {
                 self.w4c_nfill1.holds.push(h);
             }
@@ -336,15 +466,13 @@ impl Game {
     }
 
     /// Hook of `Game::give_priority`, before triggers go on the stack: sources that left, or became
-    /// untapped by an effect that doesn't say so.
+    /// untapped by an effect that doesn't say so. The effect goes on without the player who made it
+    /// (another player's Pandorica goes back to its owner, still tapped).
     pub(super) fn w4c_nfill1_look_at_holds(&mut self) {
         for mut h in std::mem::take(&mut self.w4c_nfill1.holds) {
-            if self.has_left(h.player) {
-                continue; // CR 800.4a: the trigger would be theirs
-            }
             let tapped = self.obj(h.source.0).tapped;
             if !self.w4c_nfill1_source_there(&h) || (h.tapped && !tapped) {
-                self.w4c_nfill1_hold_over(&h);
+                self.w4c_nfill1_hold_over(h);
                 continue;
             }
             h.tapped = tapped;
@@ -394,11 +522,13 @@ impl Game {
                 self.untap_by_effect(id);
                 let q = self.obj(id).controller;
                 self.phase_out(id, q);
+                let ability = self.def_of(src).triggers.get(trigger).map(|t| t.ability.clone());
                 let mut h = W4cNfill1Hold {
                     held: (id, self.obj(id).zcc),
                     source: (src, self.obj(src).zcc),
                     player: p,
                     trigger,
+                    ability,
                     tapped: self.obj(src).tapped,
                     lasts: true,
                 };
@@ -414,12 +544,13 @@ impl Game {
                 }
             }
             W4cNfill1Effect::SacrificeSmallForTokens(token) => {
-                let options: Vec<ObjId> = self
+                let options: Vec<(ObjId, u32)> = self
                     .creatures(p)
                     .filter(|&c| {
                         let (power, toughness) = self.w4c_scope_base_pt(c);
                         (power <= 1 || toughness <= 1) && !self.cant_be_sacrificed_by(c, p)
                     })
+                    .map(|c| (c, self.obj(c).zcc))
                     .collect();
                 if !options.is_empty() {
                     self.w4c_nfill1.small = Some(W4cNfill1Small {
@@ -453,12 +584,24 @@ impl Game {
                 let Some(k) = self.w4c_nfill1.small.as_ref() else {
                     return vec![Action::No];
                 };
-                let left = k.options.iter().filter(|x| !k.chosen.contains(x));
-                left.map(|&x| Action::Pick(x))
+                let left = self.w4c_nfill1_small_left(k).into_iter();
+                left.map(|x| Action::Pick(x.0))
                     .chain(std::iter::once(Action::No))
                     .collect()
             }
         }
+    }
+
+    /// The creatures that can still be chosen: not those that left with their owner since (CR 800.4a).
+    fn w4c_nfill1_small_left(&self, k: &W4cNfill1Small) -> Vec<(ObjId, u32)> {
+        let open = k.options.iter().copied().filter(|x| !k.chosen.contains(x));
+        open.filter(|&x| self.w4c_nfill1_still_there(x)).collect()
+    }
+
+    /// Whether `x` is still the same permanent, and not phased out.
+    fn w4c_nfill1_still_there(&self, x: (ObjId, u32)) -> bool {
+        let o = self.obj(x.0);
+        o.zone == Zone::Battlefield && o.zcc == x.1 && !self.phased_out_now(x.0)
     }
 
     pub(super) fn w4c_nfill1_decide(
@@ -474,8 +617,8 @@ impl Game {
                     return;
                 };
                 if let Action::Pick(c) = a {
-                    k.chosen.push(c);
-                    if k.chosen.len() < k.options.len() {
+                    k.chosen.push((c, self.obj(c).zcc));
+                    if !self.w4c_nfill1_small_left(&k).is_empty() {
                         self.w4c_nfill1.small = Some(k);
                         return self.w4c_nfill1_ask(source, player, ask);
                     }
@@ -487,13 +630,21 @@ impl Game {
 
     /// The chosen creatures are sacrificed at once; that many tokens come next.
     fn w4c_nfill1_sacrifice_small(&mut self, p: PlayerId, k: W4cNfill1Small) {
-        for &c in &k.chosen {
+        let chosen: Vec<ObjId> = k
+            .chosen
+            .iter()
+            .copied()
+            .filter(|&x| self.w4c_nfill1_still_there(x) && self.obj(x.0).controller == p)
+            .map(|x| x.0)
+            .collect();
+        self.w4c_nfill1_new_event();
+        for &c in &chosen {
             self.move_to(c, Zone::Graveyard);
         }
-        for &c in &k.chosen {
+        for &c in &chosen {
             self.sacrificed(c, p);
         }
-        let n = k.chosen.len().min(255) as u8;
+        let n = chosen.len().min(255) as u8;
         if n > 0 {
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.push_front(Effect::CreateToken {

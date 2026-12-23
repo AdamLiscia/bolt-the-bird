@@ -508,6 +508,40 @@ fn the_payer_doesnt_waste_tezzerets_discount() {
     assert_eq!(tapped.count(), 2, "its full {{2}}");
 }
 
+/// CR 702.51a: "you may tap an untapped creature you control rather than pay that mana". Which creatures
+/// convoke is the player's choice, whatever the payer does about the discount.
+#[test]
+fn saving_tezzerets_discount_taps_no_creature_the_player_didnt_pick() {
+    for (mountains, convoking) in [(2, 0), (2, 1), (4, 0), (3, 1)] {
+        let mut g = game_with(4, 0);
+        put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+        let ring = put(&mut g, 0, "Sol Ring");
+        for _ in 0..mountains {
+            put(&mut g, 0, "Mountain");
+        }
+        let bears = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+        let stoke = hand(&mut g, 0, "Stoke the Flames"); // {2}{R}{R}
+        act(&mut g, Action::Cast(stoke));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert!(matches!(g.decision, Some(Decision::W3cPConvoke { .. })));
+        for &x in &bears[..convoking] {
+            act(&mut g, Action::Pick(x));
+        }
+        if matches!(g.decision, Some(Decision::W3cPConvoke { .. })) {
+            act(&mut g, Action::Yes);
+        }
+        let tapped = bears.iter().filter(|&&x| g.obj(x).tapped).count();
+        assert_eq!(tapped, convoking, "{mountains} Mountains");
+        assert_eq!(
+            g.obj(ring).tapped,
+            mountains + convoking < 4,
+            "only if the rest can't pay: {mountains} Mountains, {convoking} convoking"
+        );
+        settle(&mut g);
+        assert_eq!(life(&g), [40, 36, 40, 40]);
+    }
+}
+
 #[test]
 fn tezzeret_draws_two_and_discards_two_or_an_artifact() {
     let mut g = game_n(4);
@@ -636,6 +670,33 @@ fn angelic_aberration_trades_creatures_with_base_one_or_less() {
         assert!(!g.colors_of(x).iter().any(|&c| c));
     }
     assert!(!g.colors_of(angel).iter().any(|&c| c), "devoid");
+}
+
+/// CR 800.4a: what a player who leaves owns leaves with them, chosen already or not.
+#[test]
+fn angelic_aberration_forgets_creatures_whose_owner_leaves_during_the_choice() {
+    let mut g = multi(4);
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let memnite = put(&mut g, 0, "Memnite");
+    let stolen = [put(&mut g, 2, "Llanowar Elves"), put(&mut g, 2, "Memnite")];
+    for x in stolen {
+        g.objects[x.0 as usize].controller = 0;
+    }
+    let angel = hand(&mut g, 0, "Angelic Aberration");
+    act(&mut g, Action::Cast(angel));
+    pass_until(&mut g, |g| asked(g).is_some());
+    assert_eq!(picks(&g).len(), 4);
+    act(&mut g, Action::Pick(stolen[0]));
+    g.concede(2);
+    assert_eq!(asked(&g), Some((W4cNfill1Ask::SacrificeSmall, 0)));
+    assert_eq!(picks(&g), [elves, memnite], "seat 2's other one has left too");
+    act(&mut g, Action::Pick(elves));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(zone(&g, elves), Zone::Graveyard);
+    assert_eq!(zone(&g, memnite), Zone::Battlefield);
+    assert!(stolen.iter().all(|&x| zone(&g, x) == Zone::Left));
+    assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 1);
 }
 
 #[test]
@@ -793,7 +854,7 @@ fn the_pandorica_keeps_a_permanent_away_while_it_stays_tapped() {
 
 #[test]
 fn the_pandoricas_trigger_uses_the_stack_when_it_untaps_or_leaves() {
-    for spell in ["Dramatic Reversal", "Disenchant"] {
+    for spell in ["Dramatic Reversal", "Disenchant", "Into the Roil"] {
         supported(spell);
         let mut g = game_n(4);
         let angel = put(&mut g, 2, "Serra Angel");
@@ -811,6 +872,58 @@ fn the_pandoricas_trigger_uses_the_stack_when_it_untaps_or_leaves() {
         assert!(!g.phased_out_now(angel));
         assert_eq!(g.obj(angel).controller, 2);
     }
+}
+
+/// A copy that leaves is its own card again, but what it had triggers (CR 603.10a).
+#[test]
+fn a_copy_of_the_pandorica_brings_the_permanent_back_as_it_leaves() {
+    let mut g = game_n(4);
+    let original = put(&mut g, 1, "The Pandorica");
+    let angel = put(&mut g, 2, "Serra Angel");
+    let steel = hand(&mut g, 0, "Sculpting Steel");
+    act(&mut g, Action::Cast(steel));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let copy = Action::Pick(original);
+        if l.contains(&copy) {
+            copy
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.def_of(steel).name, "The Pandorica");
+    act(&mut g, Action::Activate(steel, 0));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert!(g.phased_out_now(angel) && g.obj(steel).tapped);
+    zap(&mut g, "Disenchant", steel, first);
+    assert_eq!(g.def_of(steel).name, "Sculpting Steel");
+    assert_eq!(zone(&g, steel), Zone::Graveyard);
+    assert!(!g.phased_out_now(angel), "at once, not in seat 2's untap step");
+    assert_eq!((g.turn, g.obj(angel).controller), (3, 2));
+}
+
+/// CR 800.4d: a trigger that a player who left would control isn't put on the stack. "It can't phase in
+/// for as long as The Pandorica remains tapped" goes on: another player owns it.
+#[test]
+fn the_pandorica_goes_on_holding_when_the_player_who_used_it_leaves() {
+    let mut g = multi(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let box_ = put(&mut g, 1, "The Pandorica");
+    g.objects[box_.0 as usize].controller = 0;
+    act(&mut g, Action::Activate(box_, 0));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert!(g.phased_out_now(angel) && g.obj(box_).tapped);
+    g.concede(0);
+    assert_eq!((zone(&g, box_), g.obj(box_).controller), (Zone::Battlefield, 1));
+    assert!(g.obj(box_).tapped);
+    turn_with(&mut g, 4, 1, no_or_first);
+    turn_with(&mut g, 5, 2, no_or_first);
+    assert!(g.obj(box_).tapped && g.phased_out_now(angel), "still held");
+    turn_with(&mut g, 7, 1, yes_or_first);
+    assert!(!g.obj(box_).tapped);
+    assert!(g.phased_out_now(angel), "nobody's trigger");
+    turn_of(&mut g, 8, 2);
+    assert!(!g.phased_out_now(angel), "as any phased-out permanent");
 }
 
 /// "For as long as The Pandorica remains tapped" does nothing if it's untapped already (CR 611.2b): the
@@ -916,4 +1029,130 @@ fn jason_bright_sacrifices_a_creature_for_a_counter_and_flying() {
     turn_of(&mut g, 4, 1);
     assert!(!g.keywords(jason).has(Keywords::FLYING));
     assert_eq!(g.power(jason), 3);
+}
+
+/// Seat 0 casts `spell`, its targets being `at`; how many cards each seat's hand changed by.
+fn drawn_by(g: &mut Game, spell: &str, at: &[ObjId]) -> Vec<isize> {
+    supported(spell);
+    untap_basics(g);
+    let before = hands(g);
+    let s = hand(g, 0, spell);
+    act(g, Action::Cast(s));
+    let mut left = at.to_vec();
+    run(g, move |g| {
+        let l = g.legal_actions();
+        let next = left.iter().position(|&x| l.contains(&Action::Target(obj(x))));
+        next.map_or(l[0], |i| Action::Target(obj(left.remove(i))))
+    });
+    assert_eq!(zone(g, s), Zone::Graveyard);
+    (0..before.len())
+        .map(|p| hands(g)[p] as isize - before[p] as isize)
+        .collect()
+}
+
+/// CR 603.10a, 704.3: creatures that die together each look back to when all of them, and Jason Bright,
+/// were still there, whichever the engine moves first.
+#[test]
+fn jason_bright_sees_creatures_die_together_with_him_and_their_lord() {
+    // Destroyed by one effect, by one for each target, and by state-based actions.
+    for spell in ["Damnation", "Hex", "Blasphemous Act"] {
+        // Jason first, then two with counters and a plain one.
+        let mut g = game_n(4);
+        let jason = put(&mut g, 0, "Jason Bright, Glowing Prophet");
+        let grown = [put(&mut g, 0, "Gravecrawler"), put(&mut g, 0, "Gravecrawler")];
+        for x in grown {
+            plus(&mut g, x, 1);
+        }
+        let plain = put(&mut g, 0, "Gravecrawler");
+        let theirs = [put(&mut g, 2, "Gravecrawler"), put(&mut g, 2, "Grizzly Bears")];
+        plus(&mut g, theirs[0], 1);
+        let all = [jason, grown[0], grown[1], plain, theirs[0], theirs[1]];
+        assert_eq!(drawn_by(&mut g, spell, &all), [2, 0, 0, 0], "{spell}");
+        assert!(all.iter().all(|&x| zone(&g, x) == Zone::Graveyard), "{spell}");
+        // The lord first: a plain Gravecrawler and Jason had +1/+1 from it, itself nothing.
+        let mut g = game_n(4);
+        let lord = put(&mut g, 0, "Lord of the Undead");
+        let crawler = put(&mut g, 0, "Gravecrawler");
+        let jason = put(&mut g, 0, "Jason Bright, Glowing Prophet");
+        let others: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let mut all = vec![lord, crawler, jason];
+        all.extend(&others);
+        assert_eq!(drawn_by(&mut g, spell, &all), [2, 0, 0, 0], "{spell}");
+        assert!(all.iter().all(|&x| zone(&g, x) == Zone::Graveyard), "{spell}");
+    }
+}
+
+/// What dies later is looked at anew: not as it was when something else died.
+#[test]
+fn jason_bright_forgets_a_lord_that_died_before() {
+    let mut g = game_n(2);
+    put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let lord = put(&mut g, 0, "Lord of the Undead");
+    let crawler = put(&mut g, 0, "Gravecrawler");
+    assert_eq!(g.power(crawler), 3);
+    assert_eq!(drawn_as_it_dies(&mut g, lord), [0, 0]);
+    assert_eq!(drawn_as_it_dies(&mut g, crawler), [0, 0]);
+    // With the lord still there, and with an Equipment.
+    put(&mut g, 0, "Lord of the Undead");
+    let crawler = put(&mut g, 0, "Gravecrawler");
+    assert_eq!(drawn_as_it_dies(&mut g, crawler), [1, 0]);
+    let mut g = game_n(2);
+    put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let crawler = put(&mut g, 0, "Gravecrawler");
+    let axe = put(&mut g, 0, "Bonesplitter");
+    let zcc = g.obj(crawler).zcc;
+    g.objects[axe.0 as usize].attached_to = Some((crawler, zcc));
+    assert_eq!(g.power(crawler), 4);
+    assert_eq!(drawn_as_it_dies(&mut g, crawler), [1, 0]);
+}
+
+/// The same for a copy of him, which is its own card again once it has died.
+#[test]
+fn a_copy_of_jason_bright_sees_creatures_die_together_with_it() {
+    let mut g = game_n(4);
+    let jason = put(&mut g, 2, "Jason Bright, Glowing Prophet");
+    let meta = hand(&mut g, 0, "Phyrexian Metamorph");
+    act(&mut g, Action::Cast(meta));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let copy = Action::Pick(jason);
+        if l.contains(&copy) {
+            copy
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.def_of(meta).name, "Jason Bright, Glowing Prophet");
+    let mut zombies: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Gravecrawler")).collect();
+    for &x in &zombies {
+        plus(&mut g, x, 1);
+    }
+    plus(&mut g, meta, 1);
+    // Two before it and two after, and itself.
+    let last = zombies.split_off(2);
+    let mut order = zombies;
+    order.push(meta);
+    order.extend(last);
+    order.push(jason);
+    assert_eq!(drawn_by(&mut g, "Hex", &order), [5, 0, 0, 0]);
+    assert_eq!(g.def_of(meta).name, "Phyrexian Metamorph");
+}
+
+/// Angelic Aberration's creatures are sacrificed together too.
+#[test]
+fn jason_bright_sees_a_lord_sacrificed_together_with_a_zombie() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let lord = put(&mut g, 0, "Undead Warchief"); // 1/1, and +2/+1 for each Zombie of yours
+    let crawler = put(&mut g, 0, "Gravecrawler");
+    assert_eq!((g.power(lord), g.power(crawler)), (3, 4));
+    let before = hands(&g)[0];
+    let angel = hand(&mut g, 0, "Angelic Aberration");
+    act(&mut g, Action::Cast(angel));
+    pass_until(&mut g, |g| asked(g).is_some());
+    act(&mut g, Action::Pick(lord));
+    act(&mut g, Action::Pick(crawler));
+    settle(&mut g);
+    assert_eq!(zone(&g, crawler), Zone::Graveyard);
+    assert_eq!(hands(&g)[0], before + 2);
 }
