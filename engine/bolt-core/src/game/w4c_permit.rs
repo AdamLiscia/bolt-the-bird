@@ -11,6 +11,11 @@
 //! - **An Adventure from a graveyard** (Hildibrand Manderville).
 //! - **The top card of a library with flash** (Elsha of the Infinite).
 //!
+//! Known limit: a card in exile that may be played (Superior Foes, Furious Rise, Unstable Amulet, Evendo
+//! Brushrazer) is offered as its front face only, not as its Adventure or a modal card's nonland back (CR
+//! 716.3, 712.8b), and retrace (Deeproot Historian) doesn't offer an Adventure: lane E's ways and
+//! permissions know only the front (game/w3c_e.rs `cast_card`, `half_here` in game.rs).
+//!
 //! Every hook in game.rs is behind [`W4cPermitState::on`], set once a card with [`W4cPermitExt::on`] is
 //! in the game.
 //!
