@@ -1182,6 +1182,47 @@ fn stumpsquall_hydra_shares_with_commanders() {
 }
 
 #[test]
+fn stumpsquall_hydra_gets_at_least_one_counter() {
+    // CR 608.2d: each object the counters are distributed among gets at least one. "Any number" is said
+    // of the commanders only, so the Hydra is always one of them (our reading, no ruling found).
+    for x in [1, 3] {
+        for (mut g, q) in tables() {
+            let mine = commander(&mut g, 0, "Serra Angel");
+            let theirs = commander(&mut g, q, "Serra Angel");
+            let hydra = hand(&mut g, 0, "Stumpsquall Hydra");
+            act(&mut g, Action::CastX(hydra, x));
+            to_decision(&mut g);
+            for _ in 1..x {
+                assert_eq!(g.legal_actions().len(), 3);
+                act(&mut g, Action::Pick(theirs));
+            }
+            assert_eq!(g.legal_actions(), [Action::Pick(hydra)], "X = {x}");
+            act(&mut g, Action::Pick(hydra));
+            settle(&mut g);
+            assert_eq!(counters(&g, &[hydra, mine, theirs]), [1, 0, x as i32 - 1]);
+        }
+    }
+}
+
+#[test]
+fn stumpsquall_hydra_with_a_counter_leaves_the_last_one_free() {
+    for (mut g, q) in tables() {
+        let mine = commander(&mut g, 0, "Serra Angel");
+        let theirs = commander(&mut g, q, "Serra Angel");
+        let hydra = hand(&mut g, 0, "Stumpsquall Hydra");
+        act(&mut g, Action::CastX(hydra, 2));
+        to_decision(&mut g);
+        act(&mut g, Action::Pick(hydra));
+        let l = g.legal_actions();
+        let want = [mine, theirs, hydra].map(Action::Pick);
+        assert!(l.len() == 3 && want.iter().all(|a| l.contains(a)), "{l:?}");
+        act(&mut g, Action::Pick(mine));
+        settle(&mut g);
+        assert_eq!(counters(&g, &[hydra, mine, theirs]), [1, 1, 0]);
+    }
+}
+
+#[test]
 fn stumpsquall_hydra_that_left_still_helps_commanders() {
     for (mut g, q) in tables() {
         let mine = commander(&mut g, 0, "Serra Angel");
