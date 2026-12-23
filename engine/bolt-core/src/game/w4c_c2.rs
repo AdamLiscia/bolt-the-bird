@@ -1179,3 +1179,22 @@ impl Game {
         }
     }
 }
+
+/// For lane copy3 (game/w4c_copy3.rs).
+impl Game {
+    /// Whether the top entry is an ability that's just being activated, not a copy of one. Asked before
+    /// `w4c2_pushed` sees the entry.
+    pub(super) fn w4c2_being_activated(&self) -> bool {
+        match (self.items.last(), &self.w4c2.paying) {
+            (Some(i), Some(a)) => i.source == a.id && i.kind == StackKind::Activated(a.n),
+            _ => false,
+        }
+    }
+
+    /// Reference `n` means `item`, as it is now.
+    pub(super) fn w4c2_renote(&mut self, n: i32, item: &StackItem) {
+        if let Some(r) = self.w4c2.refs.iter_mut().find(|r| r.n == n) {
+            r.item.clone_from(item);
+        }
+    }
+}

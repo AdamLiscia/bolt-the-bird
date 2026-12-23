@@ -4189,6 +4189,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4, core lane copy2: storm-like copies and copies of cards elsewhere (game/w4c_copy2.rs).
     LaneW4cCopy2(W4cCopy2Effect),
+    /// Push 4, core lane copy3: delayed copies and the Kenriths (game/w4c_copy3.rs).
+    LaneW4cCopy3(W4cCopy3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6645,6 +6647,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Push 4, core lane copy2 (game/w4c_copy2.rs).
     W4cCopy2(W4cCopy2When),
+    /// Push 4, core lane copy3 (game/w4c_copy3.rs).
+    W4cCopy3(W4cCopy3When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9983,4 +9987,52 @@ pub enum W4cCopy2When {
     CardsLeftYourGraveyard,
     /// "Whenever you cast a spell that targets only a single creature you control."
     CastTargetingOneOfYours,
+}
+
+/// Core lane copy3's effects ([`Effect::LaneW4cCopy3`]), resolved in game/w4c_copy3.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy3Effect {
+    /// "When you next [`what`] this turn, copy that spell or ability" this many times; you may choose
+    /// new targets for the copies.
+    CopyNext { what: W4cCopy3Next, times: u8 },
+    /// Copy that ability as many times as the trigger's X says: the engine's own triggers use it.
+    CopyThatAbilityX,
+    /// The rest happens only if that ability was put onto the stack: one removed for want of a target
+    /// can't be copied.
+    IfThatAbilityWasPutOnTheStack,
+    /// "Exile [this spell]", which does nothing for a copy: its card may still be on the stack.
+    ExileThisSpell,
+    /// "During [the player in this slot]'s next turn, each creature that player controls attacks if
+    /// able." (Rowan Kenrith)
+    AttacksDuringNextTurn(u8),
+    /// The source deals `n` damage to each tapped creature the player in `slot` controls.
+    DamageTappedCreatures { slot: u8, n: u8 },
+    /// "Until your next turn, [the creature in `slot`] has base power and toughness P/T and loses all
+    /// abilities." (Will Kenrith)
+    LosesAbilitiesUntilYourNextTurn { slot: u8, power: i8, toughness: i8 },
+    /// "Until your next turn, instant, sorcery, and planeswalker spells [the player in `slot`] casts
+    /// cost {N} less to cast." (Will Kenrith)
+    SpellsCostLessUntilYourNextTurn { slot: u8, less: u8 },
+}
+
+/// What [`W4cCopy3Effect::CopyNext`] waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy3Next {
+    /// "Cast a spell with {X} in its mana cost or activate an ability with {X} in its activation cost."
+    XSpellOrAbility,
+    /// "Cast an instant spell, cast a sorcery spell, or activate a loyalty ability."
+    InstantSorceryOrLoyalty,
+}
+
+/// Core lane copy3's triggers ([`When::W4cCopy3`]). "That spell" and "that ability" are what the
+/// trigger remembers, for `W4cC2Effect::CopyThatSpell` and `CopyThatAbility`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy3When {
+    /// "Whenever a creature entering under an opponent's control causes a triggered ability of that
+    /// creature to trigger" (Aboleth Spawn).
+    OpponentsEnteringCreatureTriggers,
+    /// Only of an emblem (`EmblemKind::Triggered`): "Whenever you cast an instant or sorcery spell."
+    EmblemCastInstantOrSorcery,
+    /// Only of an emblem: "Whenever you activate an ability that isn't a mana ability."
+    EmblemActivate,
 }

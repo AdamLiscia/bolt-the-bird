@@ -182,6 +182,7 @@ pub mod w3c_a;
 pub mod w3c_c;
 pub mod w4c_c2;
 pub mod w4c_copy2;
+pub mod w4c_copy3;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3648,6 +3649,8 @@ pub struct Game {
     pub w4c2: w4c_c2::W4cC2State,
     /// Push 4, core lane copy2 (game/w4c_copy2.rs).
     pub w4copy2: w4c_copy2::W4cCopy2State,
+    /// Push 4, core lane copy3 (game/w4c_copy3.rs).
+    pub w4copy3: w4c_copy3::W4cCopy3State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4165,6 +4168,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w4c2: w4c_c2::W4cC2State::default(),
             w4copy2: w4c_copy2::W4cCopy2State::default(),
+            w4copy3: w4c_copy3::W4cCopy3State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -4302,6 +4306,9 @@ impl Game {
         if !self.lppa.watch.is_empty() && self.lppa_goaded(id) {
             return true; // Baeloth Barrityl (game/lp_pa.rs)
         }
+        if self.w4copy3.on && !self.w4copy3_goaders(id).is_empty() {
+            return true; // Mocking Doppelganger (game/w4c_copy3.rs)
+        }
         self.goaded
             .iter()
             .any(|&(x, z, until, _)| x == id && z == zcc && self.turn < until)
@@ -4376,6 +4383,7 @@ impl Game {
         self.w4c2_note_def(def); // game/w4c_c2.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4copy2_note_def(def); // game/w4c_copy2.rs
+        self.w4copy3_note_def(def); // game/w4c_copy3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9161,6 +9169,9 @@ impl Game {
                 }
             }
         }
+        if self.w4copy3.on {
+            self.w4copy3_entered(before, id); // Aboleth Spawn (game/w4c_copy3.rs)
+        }
     }
 
     /// Hushbringer, Doorkeeper Thrull, Elesh Norn: the triggers `id` moving from `from` to `to`
@@ -10678,6 +10689,9 @@ impl Game {
                 } else {
                     v.extend(self.loop_mana_moves(p));
                 }
+                if self.w4copy3.on {
+                    self.w4copy3_mana_moves(p, &mut v); // Magus Lucea Kane (game/w4c_copy3.rs)
+                }
                 v
             }
             Pending::DeclareAttackers(p) if self.multi_combat_now() => self.multi_attack_actions(p),
@@ -11808,6 +11822,9 @@ impl Game {
             }
         }
         self.items.push(item);
+        if self.w4copy3.on {
+            self.w4copy3_pushed(); // game/w4c_copy3.rs
+        }
         if self.w4c2.on {
             self.w4c2_pushed(); // game/w4c_c2.rs
         }
@@ -13870,6 +13887,9 @@ impl Game {
                 }
             }
         }
+        if self.w4copy3.on {
+            n += self.w4copy3_discount(p, c, mode); // Will Kenrith (game/w4c_copy3.rs)
+        }
         // Will, Scion of Peace: white and/or blue spells, {X} less, X the life gained this turn.
         if self.wu_discount_turn[p] == self.turn && self.turn > 0 && (def.colors[0] || def.colors[1]) {
             n += self.life_gained_this_turn[p].max(0) as usize;
@@ -14280,6 +14300,9 @@ impl Game {
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                            if self.w4copy3.on {
+                                self.w4copy3_tapped_for_mana(p, id, Game::only_colorless(&all[i].1));
+                            }
                         }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
@@ -14453,6 +14476,10 @@ impl Game {
             if first_unit {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
+                if self.w4copy3.on {
+                    self.w4copy3_tapped_for_mana(p, id, Game::only_colorless(&all[i]));
+                    // game/w4c_copy3.rs
+                }
             }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
@@ -14741,6 +14768,9 @@ impl Game {
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
+        if self.w4copy3.on {
+            self.w4copy3_tapped_for_mana(p, id, c == 5); // Magus Lucea Kane (game/w4c_copy3.rs)
+        }
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
                 self.become_tapped(partner);
@@ -20931,6 +20961,9 @@ impl Game {
         }
         if self.w4copy2.on {
             self.w4copy2_spell_cast(&item); // game/w4c_copy2.rs
+        }
+        if self.w4copy3.on {
+            self.w4copy3_spell_cast(&item); // game/w4c_copy3.rs
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
@@ -35781,6 +35814,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW4cC2(e) => self.w4c2_effect(item, legal, e),
             Effect::LaneW4cCopy2(e) => self.w4copy2_effect(item, legal, e), // game/w4c_copy2.rs
+            Effect::LaneW4cCopy3(e) => self.w4copy3_effect(item, legal, e), // game/w4c_copy3.rs
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -40765,6 +40799,9 @@ impl Game {
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
+        }
+        if self.w4copy3.on {
+            self.w4copy3_turn_began(active); // the Kenriths (game/w4c_copy3.rs)
         }
         if !self.lppc.hand_only.is_empty() {
             self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)

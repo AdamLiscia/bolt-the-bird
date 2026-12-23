@@ -124,6 +124,9 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                if self.w4copy3.on {
+                    self.w4copy3_turn_began(q); // "until your next turn" (game/w4c_copy3.rs)
+                }
             }
         }
     }
@@ -978,6 +981,9 @@ impl Game {
             }
         }
         v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
+        if self.w4copy3.on {
+            v.extend(self.w4copy3_goaders(id)); // Mocking Doppelganger (game/w4c_copy3.rs)
+        }
         v
     }
 

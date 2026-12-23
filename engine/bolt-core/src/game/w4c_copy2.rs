@@ -101,6 +101,8 @@ struct Seen {
 enum Granted {
     Conspire,
     Replicate(ManaCost),
+    /// Replicate by tapping an untapped permanent with this subtype (lane copy3).
+    ReplicateTapping(&'static str),
 }
 
 /// The spell being cast and what its caster chose for the abilities it's given.
@@ -138,6 +140,12 @@ pub enum W4cCopy2Why {
     Replicate { card: ObjId, cost: ManaCost, max: u8 },
     /// `Pick` which of the tokens just created the copy of spell number `spell` targets.
     WhichToken { tokens: Vec<ObjId>, spell: i32 },
+    /// Replicate by tapping (lane copy3): `Pick` an untapped `what` to tap, once more, or `No`.
+    ReplicateTapping {
+        card: ObjId,
+        what: &'static str,
+        options: Vec<ObjId>,
+    },
 }
 
 fn ask_why(why: W4cCopy2Why) -> Decision {
@@ -518,6 +526,9 @@ impl Game {
                 v.push(Granted::Replicate(*cost));
             }
         }
+        if self.w4copy3.on {
+            v.extend(self.w4copy3_replicates(p, card, mode));
+        }
         v
     }
 
@@ -578,6 +589,13 @@ impl Game {
                         continue;
                     }
                     W4cCopy2Why::Replicate { card, cost, max }
+                }
+                Granted::ReplicateTapping(what) => {
+                    let options = self.w4copy3_replicate_taps(what);
+                    if options.is_empty() {
+                        continue;
+                    }
+                    W4cCopy2Why::ReplicateTapping { card, what, options }
                 }
             };
             self.ask(p, ask_why(why));
@@ -700,6 +718,11 @@ impl Game {
             }
             W4cCopy2Why::Replicate { max, .. } => (0..=*max).map(Action::Amount).collect(),
             W4cCopy2Why::WhichToken { tokens, .. } => picks(tokens),
+            W4cCopy2Why::ReplicateTapping { options, .. } => {
+                let mut v = picks(options);
+                v.push(Action::No);
+                v
+            }
         }
     }
 
@@ -735,6 +758,18 @@ impl Game {
             (W4cCopy2Why::Conspire { .. } | W4cCopy2Why::Replicate { .. }, _) => {
                 return self.w4copy2_cast_on();
             }
+            (W4cCopy2Why::ReplicateTapping { what, .. }, Action::Pick(x)) => {
+                if let Some(o) = self.w4copy2.offer.as_mut() {
+                    o.taps.push(x);
+                    o.todo.insert(0, Granted::ReplicateTapping(what)); // once more?
+                    match o.replicated.iter_mut().find(|r| r.0 == ManaCost::default()) {
+                        Some(r) => r.1 = r.1.saturating_add(1),
+                        None => o.replicated.push((ManaCost::default(), 1)),
+                    }
+                }
+                return self.w4copy2_cast_on();
+            }
+            (W4cCopy2Why::ReplicateTapping { .. }, _) => return self.w4copy2_cast_on(),
             (W4cCopy2Why::LandType { of }, Action::Mode(n)) => {
                 if let Some(&land) = NONBASIC_LAND_TYPE_CHOICES.get(n as usize) {
                     self.w4copy2_lands_become(p, land, of);
@@ -976,6 +1011,53 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+/// For lane copy3 (game/w4c_copy3.rs).
+impl Game {
+    /// Whether the top entry is a loyalty ability that's just being activated, not a copy of one. Asked
+    /// before `w4copy2_pushed` sees the entry.
+    pub(super) fn w4copy2_being_activated(&self) -> bool {
+        let top = self.items.last();
+        top.is_some_and(|i| self.w4copy2.paying == Some(i.source) && matches!(i.kind, StackKind::Loyalty(_)))
+    }
+
+    /// A trigger that is no card's own.
+    pub(super) fn w4copy2_lane_trigger(&mut self, source: ObjId, p: PlayerId, e: Effect, amount: i32, x: u8) {
+        self.w4copy2_own_trigger(source, p, e, amount, x);
+    }
+
+    /// The replicate abilities `card` has itself or is given for its own mana cost.
+    fn w4copy3_replicates(&self, p: PlayerId, card: ObjId, mode: CastMode) -> Vec<Granted> {
+        let tapping = self.def_of(card).gr_pc.w4c_copy3.replicate_tapping;
+        let mut v: Vec<Granted> = tapping.map(Granted::ReplicateTapping).into_iter().collect();
+        let t = self.w3ck_cast_types(card, mode.mode);
+        let cost = self.w4copy3_mana_cost(card, mode.mode);
+        if let Some(cost) = cost.filter(|_| t.instant || t.sorcery) {
+            let givers = self
+                .permanents(p)
+                .filter(|&x| self.def_of(x).gr_pc.w4c_copy3.grants_replicate_mana_cost)
+                .filter(|&x| !self.lost_abilities(x) && !self.phased_out_now(x))
+                .count();
+            // The X chosen for the spell is the X of its replicate cost too.
+            v.extend(std::iter::repeat_n(
+                Granted::Replicate(cost.with_x(mode.x)),
+                givers,
+            ));
+        }
+        v
+    }
+
+    /// The permanents that can be tapped for replicate now, the spell's cost still payable without them.
+    fn w4copy3_replicate_taps(&self, what: &str) -> Vec<ObjId> {
+        let Some(o) = &self.w4copy2.offer else {
+            return Vec::new();
+        };
+        self.permanents(o.p)
+            .filter(|&x| !self.obj(x).tapped && !self.phased_out_now(x) && self.has_subtype(x, what))
+            .filter(|&x| !o.taps.contains(&x) && self.w4copy2_payable(o, &[x], None))
+            .collect()
     }
 }
 

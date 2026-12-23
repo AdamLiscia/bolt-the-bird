@@ -1518,6 +1518,24 @@ pub struct W4cCopy2Ext {
     pub only_declare_blockers: bool,
 }
 
+/// A card's core lane copy3 pieces (see [`GrowPcExt::w4c_copy3`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cCopy3Ext {
+    /// "Replicate—Tap an untapped [subtype] you control." (Psionic Ritual: Horror)
+    pub replicate_tapping: Option<&'static str>,
+    /// "Each instant and sorcery spell you cast has replicate. The replicate cost is equal to its mana
+    /// cost." (Djinn Illuminatus)
+    pub grants_replicate_mana_cost: bool,
+    /// Its mana ability, which adds only {C}, goes on: "When you next cast a spell with {X} in its mana
+    /// cost or activate an ability with {X} in its activation cost this turn, copy that spell or
+    /// ability." (Magus Lucea Kane)
+    pub mana_copies_next_x: bool,
+    /// "Other creatures with the same name as this creature are goaded."
+    pub goads_same_name: bool,
+    /// The copy it may enter as has `goads_same_name` (Mocking Doppelganger); it doesn't itself.
+    pub enters_goading: bool,
+}
+
 /// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W4cC2Ext {
@@ -4866,6 +4884,8 @@ pub struct GrowPcExt {
     pub w4c_c2: W4cC2Ext,
     /// Push 4, core lane copy2's pieces, read in game/w4c_copy2.rs.
     pub w4c_copy2: W4cCopy2Ext,
+    /// Push 4, core lane copy3's pieces, read in game/w4c_copy3.rs.
+    pub w4c_copy3: W4cCopy3Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
