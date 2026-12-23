@@ -8,6 +8,8 @@
 //!   "If an Aura is entering the battlefield and there is no legal object or player for it to enchant,
 //!   the Aura remains in its current zone, unless that zone is the stack." The question is lane
 //!   bugs8's (game/w4c_bugs8.rs), `Decision::AuraEntersAttachedTo`.
+//! - "Whenever this creature attacks" (`When::Attacks`) doesn't trigger for a creature that lost its
+//!   abilities: a condition in `Game::declare_attacker`, as every other attack trigger has.
 
 use super::*;
 

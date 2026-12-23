@@ -331,3 +331,49 @@ fn attack(g: &mut Game, c: ObjId, q: usize) {
 fn advance_to_attacks(g: &mut Game) {
     advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
 }
+
+// ---------------------------------------------------------------- 2. attack triggers that were lost
+
+#[test]
+fn a_creature_that_lost_its_abilities_has_no_attack_trigger() {
+    for n in [2, 4] {
+        for lost in [None, Some("Kenrith's Transformation"), Some("Darksteel Mutation")] {
+            let mut g = multi(n);
+            let titan = put(&mut g, 0, "Grave Titan");
+            if let Some(aura) = lost {
+                supported(aura);
+                enchant(&mut g, 0, aura, titan);
+            }
+            let before = zombies(&g);
+            attack(&mut g, titan, n - 1);
+            resolve(&mut g, &Plan::default());
+            let made = zombies(&g) - before;
+            assert_eq!(made, if lost.is_some() { 0 } else { 2 }, "{n} seats, {lost:?}");
+        }
+    }
+}
+
+#[test]
+fn an_attack_trigger_is_back_once_the_abilities_are() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let titan = put(&mut g, 0, "Grave Titan");
+        let aura = enchant(&mut g, 0, "Kenrith's Transformation", titan);
+        let trophy = hand(&mut g, 0, "Disenchant");
+        supported("Disenchant");
+        let plan = Plan {
+            targets: vec![aura],
+            ..Plan::default()
+        };
+        cast(&mut g, trophy, &plan);
+        assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+        let before = zombies(&g);
+        attack(&mut g, titan, n - 1);
+        resolve(&mut g, &Plan::default());
+        assert_eq!(zombies(&g) - before, 2, "{n} seats");
+    }
+}
+
+fn zombies(g: &Game) -> usize {
+    g.permanents(0).filter(|&x| g.def_of(x).name == "Zombie").count()
+}

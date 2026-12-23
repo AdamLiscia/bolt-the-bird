@@ -17630,7 +17630,7 @@ impl Game {
         // CR 508.3a: "whenever this creature attacks".
         let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
         for (n, w) in whens.into_iter().enumerate() {
-            if w == When::Attacks {
+            if w == When::Attacks && !self.lost_abilities(c) {
                 self.triggered.push(StackItem {
                     source: c,
                     controller: self.active,
