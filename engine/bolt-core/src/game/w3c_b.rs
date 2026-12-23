@@ -229,7 +229,7 @@ impl Game {
             W3cBAct::PayMana(_) | W3cBAct::PayGenericGreatestPowerYouControl => true,
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s).is_some(),
             W3cBAct::PayLife(n) => self.players[p].life >= n,
-            W3cBAct::SacrificeSource => sacrificeable(item.source),
+            W3cBAct::SacrificeSource => self.w4bugs28_source_there(item) && sacrificeable(item.source),
             W3cBAct::SacrificeSlot(s) => Game::slot_object(item, legal, s).is_some_and(sacrificeable),
             W3cBAct::SacrificeCreature(sub) => !self.w3cb_sacrificeable_creatures(p, sub).is_empty(),
             W3cBAct::Discard(n) => self.players[p].hand.len() >= n as usize,
@@ -246,9 +246,12 @@ impl Game {
             | W3cBAct::PayGenericSlotManaValue(_) => {}
             W3cBAct::PayLife(n) => self.lose_life(p, n),
             W3cBAct::SacrificeSource => {
-                let id = item.source;
-                self.move_to(id, Zone::Graveyard);
-                self.sacrificed(id, p);
+                // Not the object its card has become since (CR 400.7).
+                if self.w4bugs28_source_there(item) {
+                    let id = item.source;
+                    self.move_to(id, Zone::Graveyard);
+                    self.sacrificed(id, p);
+                }
             }
             W3cBAct::SacrificeSlot(s) => {
                 if let Some(id) = Game::slot_object(item, legal, s) {
