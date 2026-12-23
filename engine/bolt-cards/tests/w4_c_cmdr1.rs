@@ -1429,3 +1429,114 @@ fn blitz_is_paid_for_even_when_the_spell_could_be_free() {
         assert!(g.keywords(maw).has(Keywords::HASTE));
     }
 }
+
+// ---------------------------------------------------------------- Blitz with a limited permission
+// CR 118.9b: "An effect that allows you to cast a spell may require a certain alternative cost to be paid."
+// One that names no cost leaves the choice, so blitz goes with it and the permission is used up.
+
+const HENZIE: &str = "Henzie \"Toolbox\" Torre";
+
+/// Every way of lane E's kind offered for `c`.
+fn ways(g: &Game, c: ObjId) -> Vec<Action> {
+    let ours =
+        |a: &Action| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY);
+    g.legal_actions().into_iter().filter(ours).collect()
+}
+
+/// Casts `c` with the last of them (those with blitz come after the others) for `cost` mana.
+fn blitz_with(g: &mut Game, c: ObjId, cost: usize) {
+    untap_all(g, 0);
+    let lands = untapped_lands(g, 0);
+    let a = *ways(g, c).last().expect("offered with blitz");
+    act(g, a);
+    let a = first(g);
+    assert_ne!(a, Action::PassPriority);
+    act(g, a);
+    settle(g);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(lands - untapped_lands(g, 0), cost);
+    assert!(g.keywords(c).has(Keywords::HASTE), "it has blitz");
+    assert!(g.obj(c).sacrifice_at_end);
+}
+
+#[test]
+fn blitz_goes_with_the_fourth_doctors_permission_and_uses_it_up() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "The Fourth Doctor");
+        let first_one = on_top(&mut g, 0, "Juggernaut");
+        assert_eq!(ways(&g, first_one).len(), 1, "without Henzie, {n} seats");
+        put(&mut g, 0, HENZIE);
+        assert_eq!(
+            ways(&g, first_one).len(),
+            2,
+            "for its mana cost or its blitz cost"
+        );
+        blitz_with(&mut g, first_one, 4);
+        assert_eq!(tokens(&g, 0, "Food").len(), 1, "{n} seats");
+        let next = on_top(&mut g, 0, "Juggernaut");
+        assert!(ways(&g, next).is_empty(), "once each turn, {n} seats");
+    }
+}
+
+#[test]
+fn blitz_goes_with_karadors_permission_and_uses_it_up() {
+    let karador = |c| Action::CastFromGraveyardAs(c, bolt_core::game::KARADOR_CAST);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, HENZIE);
+        put(&mut g, 0, "Karador, Ghost Chieftain");
+        let small = graveyard(&mut g, 0, "Grizzly Bears");
+        let maw = graveyard(&mut g, 0, "Colossal Dreadmaw");
+        assert!(ways(&g, small).is_empty(), "mana value 2");
+        assert!(g.legal_actions().contains(&karador(maw)));
+        let mut h = g.clone();
+        blitz_with(&mut g, maw, 6);
+        assert!(!g.legal_actions().contains(&karador(small)), "used, {n} seats");
+
+        act(&mut h, karador(small));
+        settle(&mut h);
+        untap_all(&mut h, 0);
+        assert!(ways(&h, maw).is_empty(), "used the other way round, {n} seats");
+    }
+}
+
+#[test]
+fn blitz_goes_with_muldrothas_permission_for_one_type() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, HENZIE);
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        let maw = graveyard(&mut g, 0, "Colossal Dreadmaw");
+        let other = graveyard(&mut g, 0, "Serra Angel");
+        let juggernaut = graveyard(&mut g, 0, "Juggernaut");
+        assert_eq!(
+            ways(&g, juggernaut).len(),
+            2,
+            "as its artifact or as its creature, {n} seats"
+        );
+        blitz_with(&mut g, maw, 6);
+        untap_all(&mut g, 0);
+        assert!(ways(&g, other).is_empty(), "the creature of this turn, {n} seats");
+        assert_eq!(ways(&g, juggernaut).len(), 1, "an artifact still");
+        blitz_with(&mut g, juggernaut, 4);
+    }
+}
+
+#[test]
+fn blitz_goes_with_yawgmoths_will_any_number_of_times() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, HENZIE);
+        let maw = graveyard(&mut g, 0, "Colossal Dreadmaw");
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        assert!(ways(&g, maw).is_empty(), "nothing lets you, {n} seats");
+        let will = hand(&mut g, 0, "Yawgmoth's Will");
+        cast_with(&mut g, will, first);
+        blitz_with(&mut g, maw, 6);
+        blitz_with(&mut g, angel, 5);
+        to_end_step(&mut g);
+        settle(&mut g);
+        assert_eq!(g.obj(maw).zone, Zone::Exile, "exiled instead, {n} seats");
+    }
+}
