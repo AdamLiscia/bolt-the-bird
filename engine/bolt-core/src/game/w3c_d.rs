@@ -321,41 +321,13 @@ impl W3cDAmount {
     }
 }
 
-/// A cost change worked out for one spell: the reductions still to apply. With no lane D card in the
-/// game it's all zeros and changes nothing.
+/// What lane D's pieces change in the cost of one spell. `Game::spell_cost` adds `more` with every other
+/// increase and then takes `less` off with the other reductions, from the generic mana only (CR 601.2f,
+/// 118.7a). With no lane D card in the game it's all zeros and changes nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct W3cDChange {
-    more: u32,
-    less: u32,
-    /// The generic mana before the increases `Game::spell_cost` adds last.
-    before: u8,
-}
-
-impl W3cDChange {
-    /// CR 601.2f: the increases, then the reductions, from the generic mana only. What's left of the
-    /// reductions stays, for [`W3cDChange::take_from_later`].
-    fn apply(&mut self, cost: &mut ManaCost) {
-        cost.generic = (cost.generic as u32 + self.more).min(255) as u8;
-        self.more = 0;
-        let n = self.less.min(cost.generic as u32);
-        cost.generic -= n as u8;
-        self.less -= n;
-    }
-
-    /// More increases come next (Thalia, Grand Arbiter: `Game::spell_cost` adds them last).
-    pub(super) fn mark(&mut self, cost: &ManaCost) {
-        self.before = cost.generic;
-    }
-
-    /// The generic mana those increases added can be reduced by what's left too.
-    pub(super) fn take_from_later(&mut self, cost: &mut ManaCost) {
-        if self.less == 0 {
-            return;
-        }
-        let n = self.less.min(cost.generic.saturating_sub(self.before) as u32);
-        cost.generic -= n as u8;
-        self.less -= n;
-    }
+    pub(super) more: u32,
+    pub(super) less: u32,
 }
 
 impl Game {
@@ -692,25 +664,14 @@ impl Game {
             .filter(move |c| c.player == p && c.turn == self.turn)
     }
 
-    /// `Game::spell_cost`: lane D's changes, made to `cost`. Returns what's left of the reductions.
-    pub(super) fn w3cd_change_cost(
+    /// What lane D's pieces change in the cost of `c`, cast by `p` in `mode` with these targets.
+    pub(super) fn w3cd_spell_change(
         &self,
         p: PlayerId,
         c: ObjId,
         mode: CastMode,
         targets: &[Chosen],
-        cost: &mut ManaCost,
     ) -> W3cDChange {
-        if !self.w3cd.on {
-            return W3cDChange::default();
-        }
-        let mut change = self.w3cd_spell_change(p, c, mode, targets);
-        change.apply(cost);
-        change
-    }
-
-    /// What lane D's pieces change in the cost of `c`, cast by `p` in `mode` with these targets.
-    fn w3cd_spell_change(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> W3cDChange {
         let mut change = W3cDChange::default();
         if !self.w3cd.on {
             return change;

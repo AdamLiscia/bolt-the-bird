@@ -10,7 +10,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{Chosen, StackKind, MAX_SEATS};
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -506,6 +506,80 @@ fn monastery_siege_dragons_taxes_opponents_aiming_at_you_or_yours() {
     }
 }
 
+/// CR 601.2f: the increases first, then the reductions, which take the generic mana those added too.
+#[test]
+fn discounts_take_from_every_tax() {
+    // (the permanent of seat `far`'s, it's their turn, what seat 0's Lightning Bolt costs for a target
+    // that's taxed, with one Goblin Electromancer)
+    let taxes = [
+        ("Monastery Siege", false, 2),
+        ("Thalia, Guardian of Thraben", false, 1),
+        ("Thalia, the Survivor", false, 1),
+        ("Grand Arbiter Augustin IV", false, 1),
+        ("God-Pharaoh's Statue", false, 2),
+        ("Jubilant Skybonder", false, 2),
+        ("Charix, the Raging Isle", false, 2),
+        ("Syr Elenora, the Discerning", false, 2),
+        ("Elderwood Scion", false, 2),
+        ("Kopala, Warden of Waves", false, 2),
+        ("Defense Grid", true, 3),
+        ("Tithe Taker", true, 1),
+    ];
+    for n in [2, 4] {
+        let q = far(n);
+        for (name, their_turn, want) in taxes {
+            let mut g = multi(n);
+            let tax = put(&mut g, q, name);
+            if name == "Monastery Siege" {
+                g.objects[tax.0 as usize].chosen_mode = Some(1);
+            }
+            let at = match name {
+                "Charix, the Raging Isle"
+                | "Syr Elenora, the Discerning"
+                | "Elderwood Scion"
+                | "Kopala, Warden of Waves" => tax,
+                _ => put(&mut g, q, "Serra Angel"), // it has flying
+            };
+            put(&mut g, 0, "Goblin Electromancer");
+            if their_turn {
+                turn_of(&mut g, q);
+                until_priority(&mut g, 0);
+            }
+            let card = hand(&mut g, 0, "Lightning Bolt");
+            assert_eq!(paid(&g, 0, Action::Cast(card), &[at]), want, "{name}, {n} seats");
+        }
+    }
+}
+
+#[test]
+fn discounts_take_from_a_spells_own_increase() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        for _ in 0..3 {
+            put(&mut g, 0, "Goblin Electromancer");
+        }
+        let dragon = put(&mut g, far(n), "Shivan Dragon");
+        let bears = put(&mut g, far(n), "Grizzly Bears");
+        let prey = hand(&mut g, 0, "Dragon's Prey"); // {2}{B}
+        assert_eq!(
+            paid(&g, 0, Action::Cast(prey), &[dragon]),
+            2,
+            "2 + 2 - 3, and {{B}}"
+        );
+        assert_eq!(paid(&g, 0, Action::Cast(prey), &[bears]), 1);
+        // Aven Interrupter: {2} more from a graveyard.
+        put(&mut g, far(n), "Aven Interrupter");
+        let twice = graveyard(&mut g, 0, "Think Twice"); // flashback {2}{U}
+        assert_eq!(paid(&g, 0, Action::CastFlashback(twice), &[]), 2);
+        // Redirect Lightning: {R}, and {2} or 5 life.
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_at(&mut g, Action::Cast(bolt), &[Target::Player(1)]);
+        let redirect = hand(&mut g, 0, "Redirect Lightning");
+        assert_eq!(paid(&g, 0, Action::Cast(redirect), &[bolt]), 1);
+        assert_eq!(paid(&g, 0, Action::CastAlternative(redirect), &[bolt]), 1);
+    }
+}
+
 #[test]
 fn monastery_siege_doesnt_tax_its_controller_or_in_khans_mode() {
     let mut g = game2();
@@ -716,6 +790,37 @@ fn counterflux_overloaded_counters_each_spell_you_dont_control() {
         want[1] = 37; // your own Bolt still resolves
         assert_eq!(life(&g), want, "{n} seats");
         assert!(bolts.iter().all(|&b| zone(&g, b) == Zone::Graveyard));
+    }
+}
+
+/// A copy's source is the original card, but it's its own controller's spell.
+#[test]
+fn counterflux_and_taigam_tell_a_copy_from_the_original() {
+    for n in [2, 4] {
+        for taigam in [0, 1] {
+            let (mut g, bolts) = bolts(n);
+            put(&mut g, taigam, "Taigam, Ojutai Master");
+            // Seat 1's copy of seat 0's Bolt, at seat 0.
+            let original = g
+                .items
+                .iter()
+                .find(|i| i.source == bolts[0])
+                .expect("on the stack");
+            let mut copy = original.clone();
+            copy.kind = StackKind::SpellCopy;
+            copy.controller = 1;
+            copy.targets = vec![Chosen::Player(0)];
+            g.items.push(copy);
+            let card = hand(&mut g, 0, "Counterflux");
+            act(&mut g, Action::CastAlternative(card));
+            settle(&mut g);
+            let mut want = vec![40; n];
+            want[1] = 37; // seat 0's own Bolt
+            if taigam == 1 {
+                want[0] -= 6; // seat 1's Bolt and its copy can't be countered
+            }
+            assert_eq!(life(&g), want, "{n} seats, seat {taigam}'s Taigam");
+        }
     }
 }
 

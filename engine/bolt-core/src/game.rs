@@ -13317,11 +13317,6 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
             // Lightstall Inquisitor
         }
-        if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
-            // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
-            let d = self.lppd_flashback_delta(p);
-            cost.generic = (cost.generic as i32 + d).clamp(0, 255) as u8;
-        }
         if let (
             Some(
                 ExtraCost::SacrificeCreatureOrPay(m)
@@ -13332,6 +13327,18 @@ impl Game {
         ) = (&def.extra_cost, mode.extra)
         {
             cost = add_costs(&cost, m);
+        }
+        if self.grpc.on {
+            cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
+        }
+        // CR 601.2f: every increase first, then the reductions, so that none of those is lost.
+        let w3cd = self.w3cd_spell_change(p, c, mode, targets); // game/w3c_d.rs
+        let more = self.spell_cost_increases(p, c, mode, targets);
+        cost.generic = (cost.generic as u32 + more + w3cd.more).min(255) as u8;
+        if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
+            // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
+            let d = self.lppd_flashback_delta(p);
+            cost.generic = (cost.generic as i32 + d).clamp(0, 255) as u8;
         }
         let less = match &def.reduction {
             Some(Reduction::IfYouControl(sub, n)) => {
@@ -13610,29 +13617,14 @@ impl Game {
                 .fold(0u8, |a, b| a.saturating_add(b));
             cost.generic = cost.generic.saturating_sub(ugin);
         }
-        // Dragon's Prey: "This spell costs {2} more to cast if it targets a Dragon."
-        if let Some(Reduction::MoreIfTargetsSubtype(sub, n)) = def.reduction {
-            let hits = targets
-                .iter()
-                .any(|t| matches!(t, &Chosen::Object(x, _) if self.has_subtype(x, sub)));
-            if hits {
-                cost.generic = cost.generic.saturating_add(n);
-            }
-        }
-        // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
-        cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
-        // Charix, the Raging Isle (lane P): "cost {2} more" for each targeted Charix.
-        cost.generic = cost.generic.saturating_add(self.lpp_targeted_tax(p, targets));
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
         // March of Swirling Mist: {2} less for each blue card exiled.
         cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
         if self.grpc.on {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
             cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
-            cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
-            cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
-        let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
+        cost.generic = cost.generic.saturating_sub(w3cd.less.min(255) as u8);
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -13665,26 +13657,6 @@ impl Game {
             cost.twobrid = [0; 5];
             cost.colorless = 0;
         }
-        w3cd.mark(&cost);
-        if !def.types.creature || mode.mode == Some(OMEN_MODE) {
-            // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|&&x| !self.lost_abilities(x))
-                .map(|&x| self.def_of(x).mana_ext.noncreature_spell_tax as u32)
-                .sum();
-            cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
-        }
-        if !self.lppa.watch.is_empty() {
-            cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
-            // Tithe Taker
-        }
-        if self.grpd.on {
-            cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
-            // Grand Arbiter (game/gr_pd.rs)
-        }
-        w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
         if !self.lppb.assist_credit.is_empty() {
             cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
@@ -13700,6 +13672,48 @@ impl Game {
             self.w3cf_offered(mode, &mut cost); // game/w3c_f.rs
         }
         cost
+    }
+
+    /// What the effects that make spells cost more add to `c`, cast by `p` in `mode` with these targets,
+    /// in generic mana (lane D's own: `W3cDChange::more`).
+    fn spell_cost_increases(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> u32 {
+        let def = self.def_of(c);
+        let mut more = 0u32;
+        // Dragon's Prey: "This spell costs {2} more to cast if it targets a Dragon."
+        if let Some(Reduction::MoreIfTargetsSubtype(sub, n)) = def.reduction {
+            let hits = targets
+                .iter()
+                .any(|t| matches!(t, &Chosen::Object(x, _) if self.has_subtype(x, sub)));
+            if hits {
+                more += n as u32;
+            }
+        }
+        // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
+        more += self.lpd_targeted_tax(p, targets) as u32;
+        // Charix, the Raging Isle (lane P): "cost {2} more" for each targeted Charix.
+        more += self.lpp_targeted_tax(p, targets) as u32;
+        if self.grpc.on {
+            more += self.grpc11_tax(p) as u32; // Defense Grid
+        }
+        if !def.types.creature || mode.mode == Some(OMEN_MODE) {
+            // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
+            more += self
+                .battlefield
+                .iter()
+                .filter(|&&x| !self.lost_abilities(x))
+                .map(|&x| self.def_of(x).mana_ext.noncreature_spell_tax as u32)
+                .sum::<u32>();
+        }
+        if !self.lppa.watch.is_empty() {
+            more += self.lppa_opponent_tax(p) as u32; // Tithe Taker
+        }
+        if self.grpd.on {
+            more += self.grpd_opponent_tax(p) as u32; // Grand Arbiter (game/gr_pd.rs)
+        }
+        if self.w3ce.on {
+            more += self.w3ce_cost_more(c); // Aven Interrupter (game/w3c_e.rs)
+        }
+        more
     }
 
     /// The d1 theme's static spell-cost reductions (see [`crate::card::ManaExt`]) from `p`'s permanents,

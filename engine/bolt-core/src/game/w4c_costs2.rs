@@ -5,7 +5,9 @@
 //!   cast, added to core lane D's change (game/w3c_d.rs).
 //! - Avatar of Fury and Monastery Siege: a condition and a kind of spell in lane D's own enums.
 //! - Firespout: which of red and green was spent. The engine pays by itself, so when the lands that
-//!   paid could have made different colors, the player says which they were.
+//!   paid could have made different colors, the player says which they were. Known limit: that's asked as
+//!   Firespout resolves, though it's settled as the cost is paid (CR 601.2h), so nobody knows it while
+//!   they can still respond.
 //! - Taigam, Ojutai Master: rebound given to a spell on the stack, and what can't be countered.
 //! - Bone Miser's three discard triggers, Magus of the Vineyard's trigger in every first main phase,
 //!   Counterflux's overload, Divergent Transformations, and Fireball's even division.
@@ -238,10 +240,11 @@ impl Game {
         let (d, t) = (self.def_of(id), self.types_of(id));
         // An adventure or Omen half is an instant or sorcery, whatever the card is.
         let half = !d.zones.room
-            && self
-                .items
-                .iter()
-                .any(|i| i.kind == StackKind::Spell && i.source == id && i.mode == Some(OMEN_MODE));
+            && self.items.iter().any(|i| {
+                matches!(i.kind, StackKind::Spell | StackKind::SpellCopy)
+                    && i.source == id
+                    && i.mode == Some(OMEN_MODE)
+            });
         (half || t.instant || t.sorcery || self.has_subtype(id, "Dragon"))
             && self.permanents(self.obj(id).controller).any(|x| {
                 self.def_of(x)
@@ -250,6 +253,19 @@ impl Game {
                     .instants_sorceries_dragons_uncounterable
                     && !self.lost_abilities(x)
             })
+    }
+
+    /// Whether the copy `it` on the stack can't be countered. Its source is the original card, which may
+    /// be somebody else's or gone from the stack: the copy is looked at as its own controller's, and
+    /// nothing an effect said about the original as it was cast applies to it (CR 707.10).
+    fn w4c_costs2_copy_uncounterable(&mut self, it: &StackItem) -> bool {
+        let o = self.obj_mut(it.source);
+        let was = (o.zone, o.controller, o.cast_uncounterable);
+        (o.zone, o.controller, o.cast_uncounterable) = (Zone::Stack, it.controller, false);
+        let safe = self.uncounterable(it.source);
+        let o = self.obj_mut(it.source);
+        (o.zone, o.controller, o.cast_uncounterable) = was;
+        safe
     }
 
     /// The spell `card` has resolved. If it gained rebound, it's exiled to be cast again (CR
@@ -318,10 +334,15 @@ impl Game {
                 for i in (0..self.items.len()).rev() {
                     let it = self.items[i].clone();
                     let spell = it.kind == StackKind::Spell;
-                    if it.controller == p
-                        || !(spell || it.kind == StackKind::SpellCopy)
-                        || self.uncounterable(it.source)
-                    {
+                    if it.controller == p || !(spell || it.kind == StackKind::SpellCopy) {
+                        continue;
+                    }
+                    let safe = if spell {
+                        self.uncounterable(it.source)
+                    } else {
+                        self.w4c_costs2_copy_uncounterable(&it)
+                    };
+                    if safe {
                         continue;
                     }
                     self.items.remove(i); // a copy just leaves the stack

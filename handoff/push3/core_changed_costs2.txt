@@ -1,0 +1,17 @@
+# Push 4 core, lane costs2: live behaviour that changes on purpose. Format: Card<TAB>cause.
+Thalia, Guardian of Thraben	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Thalia, the Survivor	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Grand Arbiter Augustin IV	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+God-Pharaoh's Statue	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Tithe Taker	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Defense Grid	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Jubilant Skybonder	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Charix, the Raging Isle	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Syr Elenora, the Discerning	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Elderwood Scion	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Kopala, Warden of Waves	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Aura of Silence	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Aven Interrupter	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Dragon's Prey	cost increases come before every reduction (CR 601.2f): a reduction the spell's own generic mana didn't use up now takes from this increase too
+Redirect Lightning	its {2} is an additional cost, so reductions take from it too; paid with 5 life, taxes and reductions apply to its {R} as to any spell (CR 601.2f)
+Catalyst Stone	its {2} less comes after other increases, so it takes from them too (CR 601.2f)

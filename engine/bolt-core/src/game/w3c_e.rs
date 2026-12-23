@@ -1278,6 +1278,27 @@ impl Game {
         way.mana
     }
 
+    /// Aven Interrupter: how much more `c` costs its caster, cast from a graveyard or from exile.
+    /// `Game::spell_cost` adds it before the reductions (CR 601.2f).
+    pub(super) fn w3ce_cost_more(&self, c: ObjId) -> u32 {
+        let o = self.obj(c);
+        let from_there = match o.zone {
+            Zone::Stack => o.graveyard_origin || o.from_exile,
+            zone => matches!(zone, Zone::Graveyard | Zone::Exile),
+        };
+        if !from_there {
+            return 0;
+        }
+        let p = self.w3ce_caster(c);
+        self.battlefield
+            .iter()
+            .filter(|&&x| self.obj(x).controller != p)
+            .map(|&x| (x, self.def_of(x).zones.w3c_e.opponents_graveyard_exile_tax as u32))
+            .filter(|&(x, n)| n > 0 && !self.lost_abilities(x))
+            .map(|(_, n)| n)
+            .sum()
+    }
+
     /// The spell's cost with this lane's changes.
     pub(super) fn w3ce_cost(&self, c: ObjId, mut cost: ManaCost) -> ManaCost {
         let o = self.obj(c);
@@ -1296,21 +1317,12 @@ impl Game {
             any_type |= e.play.mana == W3cEMana::AnyType;
         }
         let p = self.w3ce_caster(c);
-        let from_there = match o.zone {
-            Zone::Stack => o.graveyard_origin || o.from_exile,
-            zone => matches!(zone, Zone::Graveyard | Zone::Exile),
-        };
-        for x in self.battlefield.iter().copied() {
-            let e = &self.def_of(x).zones.w3c_e;
-            if e.opponents_graveyard_exile_tax == 0 && e.not_owned_less == 0 || self.lost_abilities(x) {
-                continue;
-            }
-            if self.obj(x).controller == p {
-                if o.owner != p {
-                    cost.generic = cost.generic.saturating_sub(e.not_owned_less);
+        if o.owner != p {
+            for x in self.permanents(p) {
+                let less = self.def_of(x).zones.w3c_e.not_owned_less;
+                if less > 0 && !self.lost_abilities(x) {
+                    cost.generic = cost.generic.saturating_sub(less);
                 }
-            } else if from_there {
-                cost.generic = cost.generic.saturating_add(e.opponents_graveyard_exile_tax);
             }
         }
         if any_type {
