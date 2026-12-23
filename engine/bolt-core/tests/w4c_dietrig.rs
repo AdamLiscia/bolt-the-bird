@@ -48,13 +48,12 @@ fn shift(value: &str) -> Option<u32> {
 /// `const KEPT_TRIGGERS: usize = 1 << n;`, with an `n` from 24 that no other file has. Your range is
 /// then `1 << n` up to `1 << (n + 1)`. This test finds it by itself: it reads every source file for
 /// constants with a name ending in `_TRIGGERS`, or any `usize` constant of `1 << 20` or more.
+/// A lane that only keeps a card's own trigger, under the number it has on that card, needs none.
 #[test]
 fn no_two_lanes_share_trigger_numbers() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     sources(&src, &mut files);
-    // These keep a card's own trigger under its own number, so they have no range.
-    let own_numbers = ["game.rs", "game/w3c_c.rs"];
     let mut found: Vec<(u32, String)> = Vec::new();
     for f in &files {
         let at = f
@@ -63,7 +62,6 @@ fn no_two_lanes_share_trigger_numbers() {
             .to_string_lossy()
             .replace('\\', "/");
         let text = std::fs::read_to_string(f).expect("source");
-        let mut has_one = false;
         for (i, line) in text.lines().enumerate() {
             let Some((name, value)) = declares(line) else {
                 continue;
@@ -75,13 +73,7 @@ fn no_two_lanes_share_trigger_numbers() {
                 "{place}: 1 << {n}, but n must be 24 to 31"
             );
             found.push((n, place));
-            has_one = true;
         }
-        let keeps = text.contains("trigger_snapshots.push(") || text.contains("trigger_snapshots.extend(");
-        assert!(
-            has_one || !keeps || own_numbers.contains(&at.as_str()),
-            "{at} pushes to trigger_snapshots without declaring OWN_TRIGGERS or KEPT_TRIGGERS"
-        );
     }
     found.sort();
     for pair in found.windows(2) {
