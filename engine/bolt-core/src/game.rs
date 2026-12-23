@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane W: teamwork (game/w3c_w.rs).
+pub mod w3c_w;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,19 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane W: teamwork (game/w3c_w.rs), asked as `card` is cast in `mode`: tap any
+    /// number of creatures you control with total power N or more. `Pick` another creature to tap,
+    /// `Yes` (offered once the `chosen` ones' power is enough) to pay with them, `No` not to. `No`
+    /// goes back to before the cast (nothing paid) if it was cast with `Action::CastKicked` or has no
+    /// legal target without teamwork; else the spell is cast without teamwork.
+    W3cWTeamwork {
+        card: ObjId,
+        mode: CastMode,
+        chosen: Vec<ObjId>,
+    },
+    /// Lane W (Earth's Mightiest Heroes): "put any number of creature cards from among [the revealed
+    /// `cards`] onto the battlefield": `Pick` one more, or `Yes` when done.
+    W3cWPutCreatures { cards: Vec<ObjId>, chosen: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3561,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane W: teamwork (game/w3c_w.rs).
+    pub w3cw: w3c_w::W3cWState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4066,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cw: w3c_w::W3cWState::default(),
         }
     }
 
@@ -11550,6 +11568,9 @@ impl Game {
             return true;
         }
         let def = self.def_of(c);
+        if mode.alt && !mode.kicked && def.zones.w3c_w_teamwork > 0 && self.w3cw_alt_can_target(p, c, mode) {
+            return true; // teamwork's wider target (game/w3c_w.rs)
+        }
         let ability = if mode.kicked {
             def.kicked_spell.as_ref().or(def.spell.as_ref())
         } else if mode.alt && def.overload_spell.is_some() {
@@ -12228,6 +12249,9 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let mut v = self.cast_modes_base(p, c, from_graveyard);
+        if self.def_of(c).zones.w3c_w_teamwork > 0 {
+            self.w3cw_cast_mode(p, c, &mut v); // using teamwork (game/w3c_w.rs)
+        }
         // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
         // cost for a card in hand without one of its own (CR 118.9).
         if self.lppb.g5.alt_seen
@@ -14544,6 +14568,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.w3cw.paying.is_some() {
+            self.w3cw_reserve(spell, &mut v); // tapped for teamwork instead (game/w3c_w.rs)
         }
         v
     }
@@ -18164,6 +18191,9 @@ impl Game {
             self.cast_snapshot = None;
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
+        if matches!(action, Action::Cast(_) | Action::CastModal(..)) {
+            self.w3cw_note(action); // teamwork offered beside it (game/w3c_w.rs)
+        }
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
@@ -19473,6 +19503,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.def_of(card).zones.w3c_w_teamwork > 0 && self.w3cw_offer(p, card, mode) {
+            return; // which creatures to tap for teamwork (game/w3c_w.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -19743,6 +19776,9 @@ impl Game {
         }
         self.obj_mut(card).controller = p;
         self.obj_mut(card).kicked = mode.kicked;
+        if self.def_of(card).zones.w3c_w_teamwork > 0 {
+            self.obj_mut(card).kicked = false; // teamwork isn't a kicker (game/w3c_w.rs)
+        }
         self.obj_mut(card).x = mode.x;
         let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
         let item = StackItem {
@@ -19869,6 +19905,9 @@ impl Game {
             for t in self.lpec_alt_list(p, card, 1, taps) {
                 self.become_tapped(t);
             }
+        }
+        if self.w3cw.paying.is_some() {
+            self.w3cw_pay(card); // teamwork's creatures, before the mana (game/w3c_w.rs)
         }
         let arena_red = self.lppc_red_before(p); // Arena of Glory (game/lp_pc.rs)
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
@@ -23984,6 +24023,9 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            d @ (Decision::W3cWTeamwork { .. } | Decision::W3cWPutCreatures { .. }) => {
+                self.w3cw_answers(p, d)
+            }
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24243,6 +24285,10 @@ impl Game {
             let (card, mode) = (*card, *mode);
             self.obj_mut(card).delve = n;
             return self.cast_now(p, card, mode);
+        }
+        if let Decision::W3cWTeamwork { card, mode, chosen } = &d {
+            let (card, mode, chosen) = (*card, *mode, chosen.clone());
+            return self.w3cw_teamwork_answered(p, card, mode, chosen, a); // game/w3c_w.rs
         }
         if let (Decision::ChooseLoyaltyX { source, n }, Action::Amount(x)) = (&d, a) {
             let (source, n) = (*source, *n);
@@ -27268,6 +27314,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::W3cWPutCreatures { cards, chosen }, a) => self.w3cw_put_creatures(p, cards, chosen, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -36572,6 +36619,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cW(e) => self.w3cw_effect(item, legal, e), // game/w3c_w.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

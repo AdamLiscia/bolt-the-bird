@@ -1659,6 +1659,7 @@ impl Game {
                 d.activated.iter().any(|a| a.tap) || (ty.creature && d.mana.is_some())
                 // a dork's {T}: Add
             }
+            C::W3cWToughnessAtLeast4 => !creature_here || self.toughness(x) >= 4,
         }
     }
 

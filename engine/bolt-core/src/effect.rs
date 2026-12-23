@@ -363,6 +363,8 @@ pub enum LpPdCheck {
     /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
     /// printed activated abilities, mana abilities included.
     HasTapActivatedAbility,
+    /// Push 3 core, lane W: "creature with toughness 4 or greater" (Murdock's Crusade).
+    W3cWToughnessAtLeast4,
 }
 
 impl Filter {
@@ -4142,6 +4144,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane W: the teamwork cards' effects (game/w3c_w.rs).
+    LaneW3cW(crate::game::w3c_w::W3cWEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6500,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever [this creature] becomes tapped to pay a teamwork cost" (Agent Maria Hill; push 3
+    /// core, lane W, game/w3c_w.rs).
+    W3cWTappedForTeamwork,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
