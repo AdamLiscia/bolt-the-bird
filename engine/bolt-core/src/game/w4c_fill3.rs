@@ -132,7 +132,12 @@ impl Game {
 
     /// `card` is being cast for an evoke cost Ashling gave; `zcc` is its zone-change count as a spell.
     pub(super) fn w4cf3_evoked(&mut self, card: ObjId, zcc: u32) {
-        self.w4cf3.evoked.retain(|e| e.0 != card);
+        // Those still on the stack: a countered one doesn't become a permanent.
+        let objects = &self.objects;
+        self.w4cf3.evoked.retain(|&(c, z)| {
+            let o = &objects[c.0 as usize];
+            c != card && o.zone == Zone::Stack && o.zcc == z
+        });
         self.w4cf3.evoked.push((card, zcc));
     }
 
