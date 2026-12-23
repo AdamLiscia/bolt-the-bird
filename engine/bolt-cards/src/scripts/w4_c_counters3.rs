@@ -367,6 +367,21 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![c3(both)]);
             },
         ),
+        "Mari, the Killing Quill" => s(
+            &[
+                "Whenever a creature an opponent controls dies, exile it with a hit counter on it.",
+                "Assassins, Mercenaries, and Rogues you control have deathtouch and \"Whenever this creature deals combat damage to a player, you may remove a hit counter from a card that player owns in exile. If you do, draw a card and create two Treasure tokens.\"",
+            ],
+            |d, t| {
+                const KILLERS: &[&str] = &["Assassin", "Mercenary", "Rogue"];
+                counters3(d);
+                on(d, When::LpVOpponentCreatureDiesIt, vec![], vec![c3(Do::ExileWithHitCounter)]);
+                static_on(d, Scope::W4cCounters3YoursOfTypes(KILLERS), false, Keywords::DEATHTOUCH);
+                let treasures = Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 };
+                let effects = vec![c3(Do::MayTakeHitCounter), DRAW, treasures];
+                on(d, When::W4cCounters3(State::YourTypeHitsPlayer(KILLERS)), vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -395,4 +410,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Myriad Construct",
     "Omarthis, Ghostfire Initiate",
     "Wakanda Forever!",
+    "Mari, the Killing Quill",
 ];

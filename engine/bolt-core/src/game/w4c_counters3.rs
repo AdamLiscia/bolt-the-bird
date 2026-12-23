@@ -84,6 +84,10 @@ pub enum W4cCounters3When {
     LoyaltyAtMost(i32),
     /// "Whenever you put one or more +1/+1 counters on another colorless creature", whoever controls it.
     YouPutPlusOnOtherColorless,
+    /// "[These creature types] you control have 'Whenever this creature deals combat damage to a
+    /// player'". `StackItem::about` is that player, `StackItem::extra` the creature. This card's own
+    /// trigger stands in for the creature's: its controller is the same.
+    YourTypeHitsPlayer(&'static [&'static str]),
 }
 
 /// This lane's effects (`Effect::LaneW4cCounters3`).
@@ -135,6 +139,11 @@ pub enum W4cCounters3Effect {
     /// battlefield with a [keyword] counter on it. You may put a permanent card from among them into
     /// your hand. Put the rest into your graveyard."
     RevealTopFieldAndHand { n: u8, keyword: Keywords },
+    /// "Exile it [`StackItem::extra`, the card that died] with a hit counter on it."
+    ExileWithHitCounter,
+    /// "You may remove a hit counter from a card that player owns in exile. If you do", the effects after
+    /// this one.
+    MayTakeHitCounter,
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -156,6 +165,8 @@ pub enum W4cCounters3Ask {
     RevealedAuraHost,
     /// `Pick` the revealed card to put into your hand, or `No`.
     RevealedToHand,
+    /// `Pick` the card in exile to remove a hit counter from, or `No`.
+    HitCounter,
 }
 
 /// A question of this lane in progress.
@@ -207,6 +218,9 @@ pub enum W4cCounters3Pick {
         cards: Vec<ObjId>,
         from: Vec<ObjId>,
     },
+    HitCounter {
+        from: Vec<ObjId>,
+    },
 }
 
 /// This lane's state on [`Game`].
@@ -224,6 +238,8 @@ pub struct W4cCounters3State {
     pub(super) manifested: Option<(ObjId, u32)>,
     /// The Equipment attached to permanents as they left: (permanent, [Equipment, zone-change count]).
     equipment: Vec<(ObjId, Vec<(ObjId, u32)>)>,
+    /// Cards exiled with a hit counter, with their zone-change count there; one entry per counter.
+    hit: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -435,6 +451,39 @@ impl Game {
         for w in self.permanents(putter).collect::<Vec<_>>() {
             if w != id && !self.lost_abilities(w) && self.def_of(w).triggers.iter().any(|t| t.when == when) {
                 self.fire_source(w, when);
+            }
+        }
+    }
+
+    /// The cards in exile with a hit counter on them.
+    pub fn w4c_counters3_hit_cards(&self) -> impl Iterator<Item = ObjId> + '_ {
+        let there =
+            move |&&(c, zcc): &&(ObjId, u32)| self.obj(c).zone == Zone::Exile && self.obj(c).zcc == zcc;
+        self.w4cc3.hit.iter().filter(there).map(|e| e.0)
+    }
+
+    /// Each creature in `hits` dealt that much combat damage to a player.
+    pub(super) fn w4c_counters3_hits(&mut self, hits: &[(ObjId, i32)]) {
+        for &(a, amount) in hits {
+            if amount <= 0 || self.lost_abilities(a) {
+                continue;
+            }
+            let (c, q) = (self.obj(a).controller, self.defending_player(a));
+            for w in self.permanents(c).collect::<Vec<_>>() {
+                let found = self.def_of(w).triggers.iter().position(|t| match t.when {
+                    When::W4cCounters3(W4cCounters3When::YourTypeHitsPlayer(types)) => {
+                        types.iter().any(|t| self.has_subtype(a, t))
+                    }
+                    _ => false,
+                });
+                if let (Some(n), false) = (found, self.lost_abilities(w)) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(a),
+                        about: Some(q),
+                        ..Game::casting(w, c)
+                    });
+                }
             }
         }
     }
@@ -786,6 +835,30 @@ impl Game {
                     self.w4c_counters3_ask(p, src, W4cCounters3Ask::RevealedToField, pick);
                 }
             }
+            W4cCounters3Effect::ExileWithHitCounter => {
+                if let Some(c) = item.extra {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Graveyard && o.zcc as i32 == item.amount {
+                        self.move_to(c, Zone::Exile);
+                        if self.obj(c).zone == Zone::Exile {
+                            let zcc = self.obj(c).zcc;
+                            self.w4cc3.hit.push((c, zcc));
+                        }
+                    }
+                }
+            }
+            W4cCounters3Effect::MayTakeHitCounter => {
+                let from: Vec<ObjId> = self
+                    .w4c_counters3_hit_cards()
+                    .filter(|&c| item.about == Some(self.obj(c).owner))
+                    .collect();
+                if from.is_empty() {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                } else {
+                    let pick = W4cCounters3Pick::HitCounter { from };
+                    self.w4c_counters3_ask(p, src, W4cCounters3Ask::HitCounter, pick);
+                }
+            }
         }
     }
 
@@ -929,7 +1002,11 @@ impl Game {
             Some(W4cCounters3Pick::Equipment { from, .. } | W4cCounters3Pick::Return { from }) => {
                 from.iter().map(|&x| Action::Pick(x)).collect()
             }
-            Some(W4cCounters3Pick::ToField { from, .. } | W4cCounters3Pick::ToHand { from, .. }) => {
+            Some(
+                W4cCounters3Pick::ToField { from, .. }
+                | W4cCounters3Pick::ToHand { from, .. }
+                | W4cCounters3Pick::HitCounter { from },
+            ) => {
                 let picks = from.iter().map(|&x| Action::Pick(x));
                 picks.chain([Action::No]).collect()
             }
@@ -1002,6 +1079,14 @@ impl Game {
                     self.w4c_counters3_put_marks(player, aura, &keyword_kinds(keyword));
                 }
                 self.w4c_counters3_revealed_to_hand(player, src, cards);
+            }
+            (Some(W4cCounters3Pick::HitCounter { .. }), Action::Pick(c)) => {
+                if let Some(i) = self.w4cc3.hit.iter().position(|e| e.0 == c) {
+                    self.w4cc3.hit.remove(i);
+                }
+            }
+            (Some(W4cCounters3Pick::HitCounter { .. }), _) => {
+                self.resolving.as_mut().expect("resolving").remaining.clear();
             }
             (Some(W4cCounters3Pick::ToHand { cards, .. }), a) => {
                 if let Action::Pick(c) = a {

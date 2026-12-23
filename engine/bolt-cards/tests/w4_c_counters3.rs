@@ -2064,3 +2064,89 @@ fn wakanda_forever_may_take_nothing_and_asks_an_auras_host() {
         assert_eq!(g.power(host), 3);
     }
 }
+
+// ---- Mari, the Killing Quill ----
+
+#[test]
+fn mari_marks_the_dead_and_collects() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let mari = cast(&mut g, "Mari, the Killing Quill", first);
+        g.objects[mari.0 as usize].since_turn = 0;
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        assert!(
+            g.keywords(mari).has(Keywords::DEATHTOUCH),
+            "{n} seats: she's an Assassin"
+        );
+        assert!(!g.keywords(bear).has(Keywords::DEATHTOUCH), "{n} seats");
+        // Yours stay in the graveyard.
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard, "{n} seats");
+        let elf = put(&mut g, q, "Llanowar Elves");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        for x in [elf, theirs] {
+            zap(&mut g, "Murder", x, first);
+            assert_eq!(g.obj(x).zone, Zone::Exile, "{n} seats");
+        }
+        assert_eq!(g.w4c_counters3_hit_cards().collect::<Vec<_>>(), [elf, theirs]);
+        // An exiled card without one isn't offered.
+        let other = g.add_card(q, cid("Memnite"), Zone::Exile);
+        let before = hands(&g)[0];
+        let mut offered = Vec::new();
+        combat(&mut g, &[(mari, q)], |g| {
+            if asked(g) == Some(W4cCounters3Ask::HitCounter) {
+                offered = g.legal_actions();
+                return Action::Pick(theirs);
+            }
+            first(g)
+        });
+        let want = [Action::Pick(elf), Action::Pick(theirs), Action::No];
+        assert_eq!(offered, want, "{n} seats, not {other:?}");
+        assert_eq!(g.w4c_counters3_hit_cards().collect::<Vec<_>>(), [elf]);
+        assert_eq!(g.obj(theirs).zone, Zone::Exile);
+        assert_eq!(hands(&g)[0], before + 1, "{n} seats");
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 2, "{n} seats");
+    }
+}
+
+#[test]
+fn mari_only_looks_at_that_players_cards_and_you_may_decline() {
+    for (n, q) in TABLES {
+        // No card of theirs: nothing is asked and nothing drawn.
+        let mut g = multi(n);
+        let mari = put(&mut g, 0, "Mari, the Killing Quill");
+        let before = hands(&g)[0];
+        combat(&mut g, &[(mari, q)], |g| {
+            assert_ne!(asked(g), Some(W4cCounters3Ask::HitCounter));
+            first(g)
+        });
+        assert_eq!(
+            (hands(&g)[0], tokens(&g, 0, "Treasure").len()),
+            (before, 0),
+            "{n} seats"
+        );
+        // Declined: the counter stays.
+        let mut g = multi(n);
+        let mari = put(&mut g, 0, "Mari, the Killing Quill");
+        let elf = put(&mut g, q, "Llanowar Elves");
+        zap(&mut g, "Murder", elf, first);
+        let before = hands(&g)[0];
+        combat(&mut g, &[(mari, q)], no_or_first);
+        assert_eq!(
+            (hands(&g)[0], tokens(&g, 0, "Treasure").len()),
+            (before, 0),
+            "{n} seats"
+        );
+        assert_eq!(g.w4c_counters3_hit_cards().count(), 1);
+    }
+    // Four seats: seat 1's card is no use when seat 2 is hit.
+    let mut g = multi(4);
+    let mari = put(&mut g, 0, "Mari, the Killing Quill");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    zap(&mut g, "Murder", elf, first);
+    combat(&mut g, &[(mari, 2)], |g| {
+        assert_ne!(asked(g), Some(W4cCounters3Ask::HitCounter));
+        first(g)
+    });
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 0);
+}

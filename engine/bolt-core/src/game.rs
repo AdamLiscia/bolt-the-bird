@@ -5452,6 +5452,10 @@ impl Game {
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.w3ck_lord_subtype(id, sub)
                             }
+                            // Mari (game/w4c_counters3.rs)
+                            Scope::W4cCounters3YoursOfTypes(types) => {
+                                mine && creature && types.iter().any(|t| self.w3ck_lord_subtype(id, t))
+                            }
                             Scope::OtherYourSubtypePermanents(sub) => {
                                 mine && src != id && self.w3ck_lord_subtype(id, sub)
                             }
@@ -42028,6 +42032,9 @@ impl Game {
         }
         if self.w4cc2.on {
             self.w4c_counters2_hits(&hit_player); // Turf War (game/w4c_counters2.rs)
+        }
+        if self.w4cc3.on {
+            self.w4c_counters3_hits(&hit_player); // Mari (game/w4c_counters3.rs)
         }
         if self.lppb.events_seen {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)

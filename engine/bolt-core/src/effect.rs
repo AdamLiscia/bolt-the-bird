@@ -4974,6 +4974,9 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Core lane counters3: creatures you control with any of these creature types, the source included
+    /// (Mari, the Killing Quill).
+    W4cCounters3YoursOfTypes(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
