@@ -812,13 +812,19 @@ fn a_modal_land_on_top_is_played_only_where_lands_are() {
 }
 
 /// CR 702.143a: "They may cast that card after the current turn has ended by paying any foretell cost it has
-/// rather than paying that spell's mana cost." The cost is the card's ({2} less than its mana cost, from
-/// Dream Devourer), whichever half or face the spell is.
+/// rather than paying that spell's mana cost." Dream Devourer: "Its foretell cost is equal to its mana cost
+/// reduced by {2}." Ethereal Valkyrie's ruling: "If you foretell a modal double-faced card, the foretell cost
+/// will be based on the mana cost of the face you cast from exile." The same for a half.
 #[test]
 fn a_foretold_card_is_cast_as_any_half_or_face_for_its_foretell_cost() {
-    let ways: [Way; 2] = [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
+    // Less {2}: Birgi {R}, Harnfel {2}{R}; the Knight {B}, Profane Insight {B}; Boom {R}, Bust {3}{R}.
+    let ways: [(Way, usize, usize); 3] = [
+        ((BIRGI, |c| Action::CastModal(c, 1)), 1, 3),
+        ((KNIGHT, Action::CastOmen), 1, 1),
+        (("Boom // Bust", Action::CastOmen), 1, 4),
+    ];
     for n in [2, 4] {
-        for (name, other) in ways {
+        for ((name, other), front, back) in ways {
             let mut g = multi(n);
             put(&mut g, 0, "Dream Devourer");
             let c = hand(&mut g, 0, name);
@@ -835,9 +841,8 @@ fn a_foretold_card_is_cast_as_any_half_or_face_for_its_foretell_cost() {
             advance(&mut g, |g| {
                 g.turn > turn && g.active == 0 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
             });
-            // {2}{R} and {B}, less {2}: {R}, {B}.
-            assert_eq!(pays(&g, Action::Cast(c)), 1, "{name}");
-            assert_eq!(pays(&g, other(c)), 1, "{name}");
+            assert_eq!(pays(&g, Action::Cast(c)), front, "{name}");
+            assert_eq!(pays(&g, other(c)), back, "{name}");
         }
     }
 }
