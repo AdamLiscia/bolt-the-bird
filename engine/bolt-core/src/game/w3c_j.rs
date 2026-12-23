@@ -672,7 +672,7 @@ impl Game {
             }
             W3cJEffect::CreatureAndOrLandFromHand => self.w3cj_ask_hand(p, W3cJWhy::HandCreature, Vec::new()),
             W3cJEffect::EachMayDiscardHandDraw(n) => {
-                let left = self.apnap().into_iter().collect();
+                let left = self.apnap().collect();
                 self.w3cj_ask_wheel(left, Vec::new(), n);
             }
             W3cJEffect::TopCreaturesTotalManaValue { look, up_to, total } => {

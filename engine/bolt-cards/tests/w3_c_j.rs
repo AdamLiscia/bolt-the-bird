@@ -206,7 +206,7 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_c_j_card_is_supported() {
     // Parked, one line per card:
-    // Dark Leo & Shredder: [needs:token=1/1 black Ninja creature] also: half the player's life if you control five or more Ninjas; attacking Ninjas you control have deathtouch
+    // Dark Leo & Shredder: [needs:token=1/1 black Ninja creature] (on its way: ninja_1_1_black) also: half the player's life if you control five or more Ninjas; attacking Ninjas you control have deathtouch
     // The Last Ronin's Technique: [needs:token=1/1 white Ninja Turtle Spirit creature] also: they enter tapped and attacking if the sneak cost was paid, each attacking a player or planeswalker you choose
     assert_eq!(bolt_cards::scripts::W3_C_J_SCRIPTED.len(), 22);
     for name in bolt_cards::scripts::W3_C_J_SCRIPTED {
@@ -240,10 +240,18 @@ fn to_blocks(g: &mut Game, blocks: &[(ObjId, ObjId)]) {
         let a = match g.pending {
             Pending::DeclareBlockers(_) => {
                 let l = g.legal_actions();
-                match left.iter().position(|&(b, a)| l.contains(&Action::Block(b, a))) {
+                match left.iter().position(|&(b, a)| {
+                    l.contains(&Action::Block {
+                        blocker: b,
+                        attacker: a,
+                    })
+                }) {
                     Some(i) => {
                         let (b, a) = left.remove(i);
-                        Action::Block(b, a)
+                        Action::Block {
+                            blocker: b,
+                            attacker: a,
+                        }
                     }
                     None => Action::FinishBlocks,
                 }
@@ -429,7 +437,7 @@ fn it_attacks_the_player_the_returned_creature_was_attacking() {
         sneak(&mut g, ninja, c[seat - 1]);
         assert_eq!(g.defending_player(ninja), seat);
         finish_combat(&mut g, first);
-        let mut want = vec![39, 39, 39];
+        let mut want = [39, 39, 39];
         want[seat - 1] = 35;
         assert_eq!(life(&g)[1..], want[..], "returned the one attacking seat {seat}");
     }
@@ -629,44 +637,49 @@ fn the_same_card_sneaked_in_again_is_a_new_attacker() {
 
 #[test]
 fn a_copy_of_the_spell_enters_tapped_and_attacking_too() {
-    let mut g = game2();
-    let bear = ready(&mut g, 0, "Runeclaw Bear");
-    let engine = ready(&mut g, 0, "Lithoform Engine");
-    let kunoichi = hand(&mut g, 0, "Turncoat Kunoichi"); // 3/2
-    let a = ready(&mut g, 1, "Colossal Dreadmaw");
-    let b = ready(&mut g, 1, "Serra Angel");
-    attack(&mut g, &[(bear, 1)], &[]);
-    act(&mut g, Action::CastWith(kunoichi, bear));
-    // {4}, {T}: Copy target permanent spell you control.
-    act(&mut g, Action::Activate(engine, 2));
-    let mut want = vec![a, b];
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        if l.contains(&Action::Target(obj(kunoichi))) {
-            return Action::Target(obj(kunoichi));
+    // CR 707.10: the copy's sneak cost was paid too (f3's ruling).
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let bear = ready(&mut g, 0, "Runeclaw Bear");
+        let engine = ready(&mut g, 0, "Lithoform Engine");
+        let kunoichi = hand(&mut g, 0, "Turncoat Kunoichi"); // 3/2
+        let a = ready(&mut g, q, "Colossal Dreadmaw");
+        let b = ready(&mut g, q, "Serra Angel");
+        attack(&mut g, &[(bear, q)], &[]);
+        act(&mut g, Action::CastWith(kunoichi, bear));
+        // {4}, {T}: Copy target permanent spell you control.
+        act(&mut g, Action::Activate(engine, 2));
+        let mut want = vec![a, b];
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(obj(kunoichi))) {
+                return Action::Target(obj(kunoichi));
+            }
+            match want.iter().position(|&x| l.contains(&Action::Target(obj(x)))) {
+                Some(i) => Action::Target(obj(want.remove(i))),
+                None => l[0],
+            }
+        });
+        let both = named(&g, 0, "Turncoat Kunoichi");
+        assert_eq!(both.len(), 2);
+        for &x in &both {
+            assert!(g.obj(x).tapped && attacking(&g, x));
+            assert_eq!(g.defending_player(x), q, "the player the bear was attacking");
+            g.objects[x.0 as usize].damage = 5; // both die now
         }
-        match want.iter().position(|&x| l.contains(&Action::Target(obj(x)))) {
-            Some(i) => Action::Target(obj(want.remove(i))),
-            None => l[0],
-        }
-    });
-    let both = named(&g, 0, "Turncoat Kunoichi");
-    assert_eq!(both.len(), 2);
-    for &x in &both {
-        assert!(g.obj(x).tapped && attacking(&g, x));
-        g.objects[x.0 as usize].damage = 5; // both die now
+        act(&mut g, Action::PassPriority);
+        assert!(named(&g, 0, "Turncoat Kunoichi").is_empty());
+        assert_eq!(
+            (zone(&g, a), zone(&g, b)),
+            (Zone::Exile, Zone::Exile),
+            "both paid: for good"
+        );
     }
-    act(&mut g, Action::PassPriority);
-    assert!(named(&g, 0, "Turncoat Kunoichi").is_empty());
-    assert_eq!(
-        (zone(&g, a), zone(&g, b)),
-        (Zone::Exile, Zone::Exile),
-        "both paid: for good"
-    );
 }
 
 #[test]
 fn a_commander_can_be_sneaked_in_from_the_command_zone() {
+    // CR 118.9, 903.8 (f3's ruling).
     let mut g = game2();
     let bear = ready(&mut g, 0, "Runeclaw Bear");
     let boss = g.add_card(0, cid("Splinter, Hamato Yoshi"), Zone::Command);
@@ -755,14 +768,14 @@ fn donatellos_technique_draws_two() {
         hand(&mut g, 0, "Donatello's Technique"),
         hand(&mut g, 0, "Donatello's Technique"),
     );
-    let lands = untapped_lands(&g, 0);
+    let (h, lands) = (hand_len(&g, 0), untapped_lands(&g, 0));
     cast_with(&mut g, a, first);
-    assert_eq!((hand_len(&g, 0), untapped_lands(&g, 0)), (3, lands - 3));
+    assert_eq!((hand_len(&g, 0), untapped_lands(&g, 0)), (h + 1, lands - 3));
     attack(&mut g, &[(elf, 1)], &[]);
     sneak(&mut g, b, elf);
     assert_eq!(
         (hand_len(&g, 0), untapped_lands(&g, 0)),
-        (5, lands - 4),
+        (h + 3, lands - 4),
         "{{U}}; two cards and the elf"
     );
 }
@@ -926,6 +939,7 @@ fn raphaels_technique_asks_each_player_in_turn_order() {
             hand(&mut g, q, "Plains");
         }
     }
+    let h: Vec<usize> = (0..4).map(|q| hand_len(&g, q)).collect();
     attack(&mut g, &[(elf, 2)], &[]);
     act(&mut g, Action::CastWith(tech, elf));
     let mut asked = Vec::new();
@@ -939,7 +953,7 @@ fn raphaels_technique_asks_each_player_in_turn_order() {
             panic!("{:?}", g.pending)
         };
         // Nobody has discarded yet: all of them decide first.
-        assert!((1..4).all(|x| hand_len(g, x) == 3 && g.players[x].graveyard.is_empty()));
+        assert!((1..4).all(|x| hand_len(g, x) == h[x] && g.players[x].graveyard.is_empty()));
         asked.push(q);
         if q % 2 == 0 {
             Action::Yes
@@ -948,13 +962,16 @@ fn raphaels_technique_asks_each_player_in_turn_order() {
         }
     });
     assert_eq!(asked, [0, 1, 2, 3]);
-    assert_eq!((0..4).map(|q| hand_len(&g, q)).collect::<Vec<_>>(), [7, 3, 7, 3]);
+    assert_eq!(
+        (0..4).map(|q| hand_len(&g, q)).collect::<Vec<_>>(),
+        [7, h[1], 7, h[3]]
+    );
     assert_eq!(
         zone(&g, elf),
         Zone::Graveyard,
         "discarded with the hand it went back to"
     );
-    assert_eq!(g.players[2].graveyard.len(), 3);
+    assert_eq!(g.players[2].graveyard.len(), h[2]);
 }
 
 #[test]
@@ -1424,7 +1441,7 @@ fn ninja_teen_offers_a_cards_own_sneak_cost_too() {
 
 #[test]
 fn a_granted_sneak_is_not_evoke_and_can_be_kicked() {
-    let mut g = game2();
+    let mut g = game_with(2, 8);
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let bear = ready(&mut g, 0, "Runeclaw Bear");
     let drifter = graveyard(&mut g, 0, "Mulldrifter"); // evoke {2}{U}
