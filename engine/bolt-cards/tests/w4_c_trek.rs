@@ -193,6 +193,8 @@ fn turn_with(g: &mut Game, turn: u32, q: usize, mut f: impl FnMut(&Game) -> Acti
         assert!(guard < 5000, "stuck at {:?}", g.pending);
         assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
         let a = match g.pending {
+            // A goaded creature has to attack.
+            Pending::DeclareAttackers(_) if !can(g, Action::FinishAttacks) => first(g),
             Pending::DeclareAttackers(_) => Action::FinishAttacks,
             Pending::DeclareBlockers(_) => Action::FinishBlocks,
             Pending::Priority(_) => Action::PassPriority,
@@ -459,9 +461,9 @@ fn kes_gone_in_response_draws_for_the_counters_she_had() {
         let kes = put(&mut g, 0, "Kes, Evolving Telepath");
         g.objects[kes.0 as usize].time_counters = 3;
         let swords = hand(&mut g, 0, "Swords to Plowshares");
-        while g.step != Step::End || g.items.is_empty() {
-            act(&mut g, Action::PassPriority);
-        }
+        advance(&mut g, |g| {
+            g.step == Step::End && !g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
         act(&mut g, Action::Cast(swords));
         run(&mut g, pick(vec![obj(kes)]));
         assert_eq!(zone(&g, kes), Zone::Exile);
@@ -1674,9 +1676,9 @@ fn tpring_draws_for_each_fighter_that_dies() {
 fn a_fighter_that_dies_later_this_turn_still_draws() {
     for seats in [2, 4] {
         let mut g = multi(seats);
-        let (mine, theirs) = (put(&mut g, 0, "Shivan Dragon"), put(&mut g, 1, "Shivan Dragon"));
+        let (mine, theirs) = (put(&mut g, 0, "Wall of Omens"), put(&mut g, 1, "Wall of Omens"));
         for x in [mine, theirs] {
-            plus(&mut g, x, 5);
+            plus(&mut g, x, 1); // 1/5: both live
         }
         let want = vec![obj(mine), obj(theirs)];
         let mut targets = pick(want);
