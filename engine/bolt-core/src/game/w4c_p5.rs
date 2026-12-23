@@ -44,6 +44,8 @@ pub enum P5Is {
     Modified,
     Equipped,
     Enchanted,
+    /// It's enchanted by an Aura you control (Kaima, the Fractured Calm).
+    EnchantedByYou,
     /// It has all these keywords. In a static this leaves out keywords that other statics give, so
     /// that statics never depend on each other (as `Scope::OtherYourFliers`).
     Has(Keywords),
@@ -196,6 +198,14 @@ impl Game {
             P5Is::Modified => self.lph_is_modified(id),
             P5Is::Equipped => self.lpf_equipped(id),
             P5Is::Enchanted => self.auras_attached_except(id, None) > 0,
+            P5Is::EnchantedByYou => {
+                let on = Some((id, self.obj(id).zcc));
+                self.battlefield.iter().any(|&a| {
+                    let d = self.def_of(a);
+                    let aura = d.aura || d.reanimating_aura;
+                    self.obj(a).attached_to == on && self.obj(a).controller == you && aura
+                })
+            }
             P5Is::Has(k) if settled => self.keywords(id).has(k),
             P5Is::Has(k) => {
                 let o = self.obj(id);

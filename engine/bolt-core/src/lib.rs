@@ -105,6 +105,7 @@ pub use game::w3c_e::{
 };
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
+pub use game::w4c_scope2::{W4cScope2Effect, W4cShield, W4cShieldFrom};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

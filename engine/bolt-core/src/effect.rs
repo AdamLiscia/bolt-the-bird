@@ -6641,6 +6641,11 @@ pub enum When {
     /// "Whenever a [group] attacks": once for each such attacker, in `extra` with its zone-change
     /// count as `amount` (Duskana, the Rage Mother; game/w4c_scope.rs).
     W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever one or more [group] enter": once for a simultaneous batch (Bess, Soul Nourisher;
+    /// game/w4c_scope2.rs).
+    W4cScope2GroupEnters(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever you play a legendary land" (Shanid, Sleepers' Scourge).
+    W4cScope2YouPlayLegendaryLand,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
