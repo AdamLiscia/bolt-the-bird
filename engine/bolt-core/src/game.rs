@@ -12048,7 +12048,10 @@ impl Game {
                 Zone::Hand
             };
             // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
+            // A Room on top of the library: either door (game/w4c_want10.rs).
+            let door = self.w4c_want10.on && self.w4c_want10_top_room(p, c);
+            let castable_half = self.obj(c).zone == omen_zone || door;
+            if let (Some(o), true) = (&def.omen, castable_half && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()

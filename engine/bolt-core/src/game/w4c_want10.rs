@@ -235,6 +235,17 @@ impl Game {
         }
     }
 
+    /// `c`, a Room on top of `p`'s library, may be cast from there: both doors are enchantment spells
+    /// (CR 709.5a). An Adventure's or Omen's half is an instant or sorcery instead.
+    pub(super) fn w4c_want10_top_room(&self, p: PlayerId, c: ObjId) -> bool {
+        self.def_of(c).zones.room
+            && self.obj(c).zone == Zone::Library
+            && self.players[p].library.last() == Some(&c)
+            && self
+                .permanents(p)
+                .any(|x| !self.lost_abilities(x) && self.w4c_want10_top(c, x))
+    }
+
     /// Dragon's Rage Channeler: `id` attacks each combat if able (CR 508.1d).
     pub(super) fn w4c_want10_must_attack(&self, id: ObjId) -> bool {
         self.w4c_want10_ext(id).must_attack_with_delirium
