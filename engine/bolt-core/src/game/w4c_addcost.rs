@@ -734,6 +734,28 @@ impl Game {
             .collect()
     }
 
+    /// A cast in progress was called off, or a new one begins: nothing is picked for it.
+    pub(super) fn w4ac_forget(&mut self) {
+        self.w4ac.picked = None;
+        self.w4cc_forget(); // game/w4c_castcost.rs
+    }
+
+    /// Whether `x` is picked for the cost of the spell `card` being cast: one object pays once (CR
+    /// 601.2h), so no other cost of it, like delve, may use it.
+    pub(super) fn w4ac_picked_for(&self, card: ObjId, x: ObjId) -> bool {
+        let picked = self.w4ac.picked.as_ref();
+        picked.is_some_and(|(c, v)| *c == card && v.contains(&x))
+    }
+
+    /// How many cards of `p`'s graveyard are picked for the cost of the spell `card`.
+    pub(super) fn w4ac_reserved(&self, p: PlayerId, card: ObjId) -> usize {
+        if self.w4ac.picked.is_none() {
+            return 0;
+        }
+        let cards = self.players[p].graveyard.iter();
+        cards.filter(|&&x| self.w4ac_picked_for(card, x)).count()
+    }
+
     /// `mode_affordable` for a cast this lane adds objects or life to; `None` for any other.
     pub(super) fn w4ac_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
         if let Some(ok) = self.w4cc_affordable(p, c, mode) {
@@ -964,9 +986,8 @@ impl Game {
         let (Action::CastWith(c, _) | Action::CastKicked(c) | Action::CastX(c, _)) = a else {
             unreachable!("{a:?} isn't one of lane addcost's casts");
         };
-        self.w4ac.picked = None;
         self.w4ac.web_granted = None;
-        self.w4cc_forget();
+        self.w4ac_forget();
         if mode.mode == Some(FLASH_MODE) {
             self.w4ac.flash = Some(c);
             return self.cast(p, c, CastMode::default());

@@ -19943,6 +19943,7 @@ impl Game {
             .filter(|&&x| x != card)
             .count()
             .saturating_sub(if self.w3ce.on { self.w3ce_reserved(card) } else { 0 })
+            .saturating_sub(self.w4ac_reserved(p, card)) // game/w4c_addcost.rs
             .min(255) as u8
     }
 
@@ -19988,6 +19989,7 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_not_spoken_for(&mut cards); // game/w3c_e.rs
         }
+        cards.retain(|&x| !self.w4ac_picked_for(card, x)); // game/w4c_addcost.rs
         cards.sort_by_key(|&x| {
             let d = self.def_of(x);
             d.flashback.is_some() || d.harmonize || d.activated.iter().any(|a| a.from_graveyard)
