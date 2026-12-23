@@ -813,6 +813,42 @@ fn convert_to_slime_melts_all_three_into_an_ooze() {
     }
 }
 
+/// The Ooze has its size as it enters (CR 111.3), so what looks at its power then sees X.
+#[test]
+fn convert_to_slimes_ooze_enters_with_its_size() {
+    for n in [2, 4] {
+        // (your enchantment or creature that watches, all three destroyed, cards drawn)
+        for (name, all, draws) in [
+            ("Garruk's Uprising", true, 1),
+            ("Garruk's Uprising", false, 0),
+            ("Welcoming Vampire", true, 0),
+            ("Welcoming Vampire", false, 1),
+        ] {
+            let q = aim(n);
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            let ring = put(&mut g, q, "Sol Ring");
+            let angel = put(&mut g, q, "Serra Angel");
+            let arena = put(&mut g, q, "Phyrexian Arena");
+            four_types(&mut g);
+            let c = hand(&mut g, 0, "Convert to Slime");
+            let before: Vec<usize> = (0..n).map(|p| g.players[p].hand.len()).collect();
+            act(&mut g, Action::Cast(c));
+            act(&mut g, Action::Target(on(ring)));
+            for x in [angel, arena] {
+                act(&mut g, if all { Action::Target(on(x)) } else { Action::No });
+            }
+            settle(&mut g);
+            let x = if all { 9 } else { 1 };
+            assert_eq!(oozes(&g), vec![(x, x)]);
+            for p in 0..n {
+                let want = if p == 0 { before[0] - 1 + draws } else { before[p] };
+                assert_eq!(g.players[p].hand.len(), want, "{name}, {x}/{x}, seat {p} of {n}");
+            }
+        }
+    }
+}
+
 /// Without delirium there's no Ooze, and each of the three may be left out.
 #[test]
 fn convert_to_slime_without_delirium_or_with_fewer_targets() {
