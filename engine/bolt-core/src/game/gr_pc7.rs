@@ -372,12 +372,9 @@ impl Game {
         if self.obj(c).zone != Zone::Graveyard {
             return;
         }
-        self.obj_mut(c).enters_with_finality = true;
         self.move_to_under(c, p);
         if self.obj(c).zone == Zone::Battlefield {
             self.obj_mut(c).finality = true;
-        } else {
-            self.obj_mut(c).enters_with_finality = false;
         }
     }
 
