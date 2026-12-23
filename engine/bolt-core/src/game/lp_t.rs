@@ -109,7 +109,7 @@ impl Game {
     /// An Aura card or permanent (by its card, or a bestowed one).
     fn lpt_is_aura_card(&self, a: ObjId) -> bool {
         let d = self.def_of(a);
-        d.aura || d.reanimating_aura || self.obj(a).bestowed
+        d.aura || d.reanimating_aura || self.obj(a).bestowed || self.w4c_ones2_became_aura(a)
     }
 
     /// What the Aura card `aura` could enter attached to for its owner (CR 303.4f), creatures only

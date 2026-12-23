@@ -215,6 +215,8 @@ pub enum W4cControlCheck {
     /// Controlled by a player who was dealt combat damage by this many Pirates this turn (Admiral
     /// Beckett Brass, whose [`W4cControlExt::counts_hits_by`] is "Pirate").
     ControllerHitByPirates(u8),
+    /// Nonattacking (Domineering Will).
+    NotAttacking,
 }
 
 /// This lane's questions (`LpPbWhy::W4cControlPick`).
@@ -1386,6 +1388,7 @@ impl Game {
     pub(super) fn w4c_control_target_ok(&self, check: W4cControlCheck, x: ObjId) -> bool {
         match check {
             W4cControlCheck::NotSourcesOwner => true, // `w4c_control_slot_ok`
+            W4cControlCheck::NotAttacking => !self.combat.as_ref().is_some_and(|k| k.attackers.contains(&x)),
             W4cControlCheck::HumanOrArtifact => self.types_of(x).artifact || self.has_subtype(x, "Human"),
             W4cControlCheck::ControllerHitByPirates(n) => {
                 let q = self.obj(x).controller;

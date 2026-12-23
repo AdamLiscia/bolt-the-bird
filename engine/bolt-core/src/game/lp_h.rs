@@ -351,7 +351,7 @@ impl Game {
                 return false;
             }
             let d = self.def_of(a);
-            let aura = d.aura || d.reanimating_aura || x.bestowed;
+            let aura = d.aura || d.reanimating_aura || x.bestowed || self.w4c_ones2_became_aura(a);
             d.subtypes.iter().any(|s| s == "Equipment") || (aura && x.controller == controller)
         })
     }

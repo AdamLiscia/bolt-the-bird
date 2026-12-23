@@ -5,7 +5,11 @@
 
 use super::*;
 use bolt_core::{LpHEffect, LpPdCheck, SubsystemEffect, W4cOnes2Effect as One, W4cOnes2When};
+use bolt_core::{W4cControlCheck, W4cControlTo as To, W4cControlUntil as Until};
 use bolt_core::{W4cControlDo as Do, W4cControlEffect as Ctl, W4cControlWhat as What};
+use bolt_core::{
+    W4cRestrictEffect, W4cRestrictGoal, W4cRestrictOn, W4cRestrictRule, W4cRestrictUntil, W4cRestrictWho,
+};
 
 const PERMANENT: Filter = Filter {
     players: false,
@@ -19,6 +23,23 @@ const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
 fn lane(e: One) -> Effect {
     Effect::LaneW4cOnes2(e)
+}
+
+/// "When this enchantment enters, it becomes an Aura with enchant creature. Manifest the top card of
+/// your library and attach this enchantment to it. Enchanted creature has [keywords]."
+fn aura_on_manifested(d: &mut CardDef, keywords: Keywords) {
+    uses(d);
+    d.mana_ext.w4c_facedown.card = true;
+    on(d, When::Enters, vec![], vec![lane(One::BecomeAuraOnManifested)]);
+    attached(d, false, 0, 0, keywords);
+}
+
+fn gain(what: What, to: To, until: Until) -> Effect {
+    Effect::LaneW4cControl(Ctl::Gain { what, to, until })
+}
+
+fn rule(rule: W4cRestrictRule, on: W4cRestrictOn, until: W4cRestrictUntil) -> Effect {
+    Effect::LaneW4cRestrict(W4cRestrictEffect::Rule { rule, on, until })
 }
 
 /// Daybound in front, nightbound on the back face, which it returns.
@@ -319,6 +340,76 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(b, 0, Ability::new(vec![], wolf));
             },
         ),
+        "Lightform" => s(
+            &[
+                "When this enchantment enters, it becomes an Aura with enchant creature. Manifest the top card of your library and attach this enchantment to it.",
+                "Enchanted creature has flying and lifelink.",
+            ],
+            |d, _| aura_on_manifested(d, Keywords::FLYING.with(Keywords::LIFELINK)),
+        ),
+        "Cloudform" => s(
+            &[
+                "When this enchantment enters, it becomes an Aura with enchant creature. Manifest the top card of your library and attach this enchantment to it.",
+                "Enchanted creature has flying and hexproof.",
+            ],
+            |d, _| aura_on_manifested(d, Keywords::FLYING.with(Keywords::HEXPROOF)),
+        ),
+        "Assimilate the Wounded" => s(
+            &["For each opponent, assimilate up to one target creature card from that player's graveyard that was put there from the battlefield this turn."],
+            |d, _| {
+                uses(d);
+                let card = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    graveyard: Some(true),
+                    from_battlefield_this_turn: true,
+                    controller: Controller::Opponent, // the graveyard's owner
+                    ..Filter::ANY
+                };
+                let slots = per_player(card, bolt_core::LpPdSlot::EachUpTo);
+                d.spell = Some(up_to(slots, vec![lane(One::AssimilateTargets)]));
+            },
+        ),
+        "The Akroan War" => s(
+            &[
+                "I — Gain control of target creature for as long as this Saga remains on the battlefield.",
+                "II — Until your next turn, creatures your opponents control attack each combat if able.",
+                "III — Each tapped creature deals damage to itself equal to its power.",
+            ],
+            |d, _| {
+                uses(d);
+                d.mana_ext.w4c_control.effects = true;
+                let steal = gain(What::Slot(0), To::You, Until::WhileSourceOnBattlefield);
+                chapter(d, 1, Ability::new(vec![Filter::CREATURE], vec![steal]));
+                let attack = W4cRestrictRule::MustAttack(W4cRestrictWho::OPPONENTS, W4cRestrictGoal::Any);
+                let attack = rule(attack, W4cRestrictOn::Nothing, W4cRestrictUntil::YourNextTurn);
+                chapter(d, 2, Ability::new(vec![], vec![attack]));
+                chapter(d, 3, Ability::new(vec![], vec![lane(One::TappedCreaturesHitThemselves)]));
+            },
+        ),
+        "Domineering Will" => s(
+            &["Target player gains control of up to three target nonattacking creatures until end of turn. Untap those creatures. They block this turn if able."],
+            |d, _| {
+                uses(d);
+                d.mana_ext.w4c_control.effects = true;
+                let calm = Filter { lp_pd_check: LpPdCheck::W4cControl(W4cControlCheck::NotAttacking), ..Filter::CREATURE };
+                let mut effects = Vec::new();
+                for n in 1..=3 {
+                    effects.push(gain(What::Slot(n), To::PlayerInSlot(0), Until::EndOfTurn));
+                }
+                for n in 1..=3 {
+                    effects.push(Effect::UntapTarget(n));
+                }
+                let blocks = W4cRestrictRule::MustBlock(W4cRestrictWho::THIS);
+                for n in 1..=3 {
+                    effects.push(rule(blocks, W4cRestrictOn::Slot(n), W4cRestrictUntil::EndOfTurn));
+                }
+                let mut a = Ability::new(vec![Filter::PLAYER, calm, calm, calm], effects);
+                a.min_targets = Some(1); // the player
+                d.spell = Some(a);
+            },
+        ),
         _ => None,
     }
 }
@@ -345,4 +436,9 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Inquisitor Eisenhorn",
     "Tovolar's Huntmaster",
     "Arlinn, the Pack's Hope",
+    "Lightform",
+    "Cloudform",
+    "Assimilate the Wounded",
+    "The Akroan War",
+    "Domineering Will",
 ];

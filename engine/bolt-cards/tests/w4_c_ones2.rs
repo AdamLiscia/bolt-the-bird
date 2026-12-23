@@ -1495,3 +1495,237 @@ fn arlinn_the_moons_fury() {
         assert_eq!((g.obj(c).loyalty, g.players[0].pool.len()), (6, 2));
     }
 }
+
+/// Offers each of `want` once, in this order, then stops choosing targets.
+fn targets_then_stop(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut left = want;
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if !matches!(g.pending, Pending::ChooseTarget(_)) {
+            return l[0];
+        }
+        if left.is_empty() {
+            assert!(l.contains(&STOP), "{l:?}");
+            return STOP;
+        }
+        let a = Action::Target(left.remove(0));
+        assert!(l.contains(&a), "{a:?} in {l:?}");
+        a
+    }
+}
+const STOP: Action = Action::No;
+
+#[test]
+fn lightform() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let top = g.add_card(0, cid(DRAGON), Zone::Library);
+        let c = hand(&mut g, 0, "Lightform");
+        act(&mut g, Action::Cast(c));
+        while g.obj(c).zone != Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        // Until its ability resolves it isn't an Aura, and stays.
+        assert!(!g.has_subtype(c, "Aura"));
+        settle(&mut g);
+        assert_eq!(g.obj(top).zone, Zone::Battlefield);
+        assert!(g.obj(top).face_down);
+        assert_eq!(g.obj(c).attached_to.map(|x| x.0), Some(top));
+        assert!(g.has_subtype(c, "Aura") && g.types_of(c).enchantment && !g.types_of(c).creature);
+        assert_eq!((g.power(top), g.toughness(top)), (2, 2));
+        for k in [Keywords::FLYING, Keywords::LIFELINK] {
+            assert!(g.keywords(top).has(k));
+        }
+        // Lifelink, a turn cycle later; the attachment lasts.
+        let before = life(&g);
+        attacks_on(&mut g, 3 + n as u32, 0);
+        fight(&mut g, &[hits(n, top)]);
+        assert_eq!((life(&g)[0], life(&g)[1]), (before[0] + 2, before[1] - 2));
+        // The creature dies: the Aura goes to the graveyard.
+        cast_new(&mut g, 0, "Murder", pick(vec![obj(top)]));
+        assert_eq!(g.obj(top).zone, Zone::Graveyard);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert!(!g.has_subtype(c, "Aura"));
+    }
+}
+
+#[test]
+fn lightform_with_an_empty_library_or_gone() {
+    // Nothing to manifest: an Aura attached to nothing (CR 704.5m).
+    let mut g = multi(2);
+    g.players[0].library.clear();
+    let c = cast_new(&mut g, 0, "Lightform", first);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    // Gone before its ability resolves: the card is manifested all the same.
+    let mut g = multi(2);
+    let top = g.add_card(0, cid(DRAGON), Zone::Library);
+    let (c, d) = (hand(&mut g, 0, "Lightform"), hand(&mut g, 0, "Disenchant"));
+    act(&mut g, Action::Cast(c));
+    while g.obj(c).zone != Zone::Battlefield {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, d, pick(vec![obj(c)]));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert!(g.obj(top).zone == Zone::Battlefield && g.obj(top).face_down);
+    assert!(!g.keywords(top).has(Keywords::FLYING));
+}
+
+#[test]
+fn cloudform() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let top = g.add_card(0, cid(DRAGON), Zone::Library);
+        let c = cast_new(&mut g, 0, "Cloudform", first);
+        assert_eq!(g.obj(c).attached_to.map(|x| x.0), Some(top));
+        for k in [Keywords::FLYING, Keywords::HEXPROOF] {
+            assert!(g.keywords(top).has(k));
+        }
+        // An opponent can't target the creature, but can target the Aura.
+        let theirs = put(&mut g, 1, BEAR);
+        let (kill, end) = (hand(&mut g, 1, "Murder"), hand(&mut g, 1, "Disenchant"));
+        act(&mut g, Action::PassPriority);
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(kill));
+        assert_eq!(object_targets(&g), [theirs]);
+        act(&mut g, Action::Target(obj(theirs)));
+        settle(&mut g);
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        cast_with(&mut g, end, pick(vec![obj(c)]));
+        assert_eq!(
+            (g.obj(c).zone, g.obj(top).zone),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        assert!(!g.keywords(top).has(Keywords::HEXPROOF));
+    }
+}
+
+#[test]
+fn assimilate_the_wounded() {
+    for n in [2, 4] {
+        let last = n - 1;
+        let (mut g, v) = table(n, &[(1, BEAR), (1, BEAR), (last, "Elvish Visionary"), (0, BEAR)]);
+        let old = graveyard(&mut g, 1, BEAR); // not from the battlefield
+        for (spell, x) in [
+            ("Murder", v[0]),
+            ("Lightning Bolt", v[2]),
+            ("Lightning Bolt", v[3]),
+        ] {
+            cast_new(&mut g, 0, spell, pick(vec![obj(x)]));
+            assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        }
+        let c = hand(&mut g, 0, "Assimilate the Wounded");
+        act(&mut g, Action::Cast(c));
+        let mut offered = object_targets(&g);
+        offered.sort_unstable();
+        assert_eq!(offered, [v[0], v[2]], "not yours, not {old:?}");
+        assert!(g.legal_actions().contains(&STOP), "up to one");
+        let taken = if n == 2 { vec![v[0]] } else { vec![v[0], v[2]] };
+        for &x in &taken {
+            // One for each opponent.
+            assert!(object_targets(&g).contains(&x));
+            act(&mut g, Action::Target(obj(x)));
+        }
+        settle(&mut g);
+        for x in taken {
+            assert_eq!((g.obj(x).zone, who(&g, x)), (Zone::Battlefield, 0));
+            assert_eq!(g.obj(x).counters, 1);
+            assert!(g.types_of(x).artifact && g.types_of(x).creature && g.has_subtype(x, "Borg"));
+            assert!(!g.has_subtype(x, "Bear") && !g.has_subtype(x, "Elf"));
+        }
+        assert_eq!(g.obj(v[2]).zone == Zone::Battlefield, n == 4);
+        assert_eq!(g.obj(old).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn the_akroan_war() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(1, DRAGON), (1, BEAR), (0, BEAR)]);
+        let around = n as u32;
+        let saga = cast_new(&mut g, 0, "The Akroan War", pick(vec![obj(v[0])]));
+        assert_eq!(who(&g, v[0]), 0);
+        // Nobody has to attack yet.
+        assert!(attacks_on(&mut g, 4, 1).contains(&Action::FinishAttacks));
+        // II: seat 0's creatures needn't attack on their own turn, seat 1's must on theirs.
+        assert!(attacks_on(&mut g, 3 + around, 0).contains(&Action::FinishAttacks));
+        let l = attacks_on(&mut g, 4 + around, 1);
+        assert!(can(&l, v[1]) && !l.contains(&Action::FinishAttacks));
+        act(&mut g, l[0]);
+        act(&mut g, Action::FinishAttacks);
+        // III: the Bear is still tapped and kills itself; the untapped creatures live. Then the Saga
+        // goes, and its owner has the Dragon back.
+        turn_of(&mut g, 3 + 2 * around, 0);
+        assert_eq!(g.obj(v[1]).zone, Zone::Graveyard);
+        assert_eq!((g.obj(v[2]).zone, g.obj(v[2]).damage), (Zone::Battlefield, 0));
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard);
+        assert_eq!((g.obj(v[0]).zone, who(&g, v[0])), (Zone::Battlefield, 1));
+        assert_eq!(g.obj(v[0]).damage, 0);
+    }
+}
+
+#[test]
+fn domineering_will() {
+    for n in [2, 4] {
+        let last = n - 1;
+        let (mut g, v) = table(n, &[(1, BEAR), (1, DRAGON), (last, BEAR)]);
+        tap(&mut g, v[1]);
+        let at_you = if n > 2 {
+            Action::AttackPlayer(v[0], 0)
+        } else {
+            Action::Attack(v[0])
+        };
+        turn_of(&mut g, 4, 1); // seat 1 untaps
+        tap(&mut g, v[1]);
+        attacks_on(&mut g, 4, 1);
+        act(&mut g, at_you);
+        act(&mut g, Action::FinishAttacks);
+        let c = hand(&mut g, 0, "Domineering Will");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(0)));
+        let offered = object_targets(&g);
+        assert!(!offered.contains(&v[0]), "the attacker");
+        assert!(offered.contains(&v[1]) && offered.contains(&v[2]));
+        run(&mut g, targets_then_stop(vec![obj(v[1]), obj(v[2])]));
+        for x in [v[1], v[2]] {
+            assert_eq!((who(&g, x), g.obj(x).tapped), (0, false));
+        }
+        // They block if able.
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(0));
+        assert!(!g.legal_actions().contains(&Action::FinishBlocks));
+        for blocker in [v[1], v[2]] {
+            let attacker = v[0];
+            act(&mut g, Action::Block { blocker, attacker });
+        }
+        act(&mut g, Action::FinishBlocks);
+        turn_of(&mut g, 5, if n == 2 { 0 } else { 2 });
+        assert_eq!(g.obj(v[0]).zone, Zone::Graveyard);
+        assert_eq!(who(&g, v[1]), 1);
+    }
+}
+
+#[test]
+fn domineering_will_for_another_player_and_no_creatures() {
+    let (mut g, v) = table(4, &[(1, DRAGON)]);
+    cast_new(
+        &mut g,
+        0,
+        "Domineering Will",
+        targets_then_stop(vec![Target::Player(2), obj(v[0])]),
+    );
+    assert_eq!(who(&g, v[0]), 2);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(who(&g, v[0]), 1);
+    let (mut g, v) = table(2, &[(1, DRAGON)]);
+    cast_new(
+        &mut g,
+        0,
+        "Domineering Will",
+        targets_then_stop(vec![Target::Player(0)]),
+    );
+    assert_eq!(who(&g, v[0]), 1);
+}

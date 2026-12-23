@@ -12,6 +12,7 @@
 //! [`W4cOnes2Ext::uses`] is added to the game, so any other game runs exactly as before. Questions are
 //! `Decision::LpPbAsk` with `LpPbWhy::W4cOnes2Pick`.
 
+use super::w4c_facedown::{W4cFacedownEffect, W4cFacedownWho};
 use super::*;
 
 /// This lane's static pieces of a card (`ManaExt::w4c_ones2`, boxed: every card definition has it).
@@ -95,6 +96,13 @@ pub enum W4cOnes2Effect {
     /// "Until end of turn, [the source] becomes a power/toughness [subtype] creature": no other card
     /// type (CR 205.1a).
     SourceBecomesCreature(i32, i32, &'static str),
+    /// "It becomes an Aura with enchant creature. Manifest the top card of your library and attach
+    /// [the source] to it."
+    BecomeAuraOnManifested,
+    /// Assimilate each target (game/w4c_gaps1.rs).
+    AssimilateTargets,
+    /// "Each tapped creature deals damage to itself equal to its power."
+    TappedCreaturesHitThemselves,
 }
 
 /// This lane's trigger events (`When::W4cOnes2`).
@@ -157,6 +165,8 @@ pub struct W4cOnes2State {
     drew: Vec<(ObjId, ObjId, u32)>,
     /// Timothar's tokens, with the ability each gained.
     returners: Vec<W4cOnes2Returner>,
+    /// What `BecomeAuraOnManifested` made an Aura, with its zcc.
+    auras: Vec<(ObjId, u32)>,
     /// `CreaturesFlashAndEnterBigger`: whose, and the turn it ends as.
     arlinn: Vec<(PlayerId, u32)>,
     /// Who gets priority after a question asked before it (`W4cOnes2Ask::before_priority`).
@@ -330,6 +340,44 @@ impl Game {
             self.resync_static_source(x);
             self.fire_source(x, When::TransformsIntoThisFace);
             self.lppa_transformed(x);
+        }
+    }
+
+    // ---- enchantments that become Auras ----
+
+    /// Whether `id` became an Aura with enchant creature (Lightform).
+    pub(super) fn w4c_ones2_became_aura(&self, id: ObjId) -> bool {
+        !self.w4co2.auras.is_empty() && self.w4co2.auras.contains(&(id, self.obj(id).zcc))
+    }
+
+    /// Hook of state-based actions: such an Aura attached to nothing goes to its owner's graveyard
+    /// (CR 704.5m). The check before it unattached the ones on something that isn't a creature now.
+    pub(super) fn w4c_ones2_loose_auras(&self, dies: &mut Vec<ObjId>) {
+        for &(x, zcc) in &self.w4co2.auras {
+            let o = self.obj(x);
+            if o.zone == Zone::Battlefield && o.zcc == zcc && o.attached_to.is_none() {
+                dies.push(x);
+            }
+        }
+    }
+
+    fn w4c_ones2_aura_on_manifested(&mut self, item: &StackItem, legal: &[bool]) {
+        let src = item.source;
+        let there = self.still_same_source(item) && self.obj(src).zone == Zone::Battlefield;
+        if there {
+            let objects = &self.objects;
+            self.w4co2
+                .auras
+                .retain(|&(x, zcc)| x != src && objects[x.0 as usize].zcc == zcc);
+            self.w4co2.auras.push((src, self.obj(src).zcc));
+        }
+        // The card is manifested even if the enchantment is gone.
+        let before = self.battlefield.clone();
+        self.w4cfd_effect(item, legal, W4cFacedownEffect::ManifestTop(W4cFacedownWho::You));
+        let made = self.battlefield.iter().copied().find(|x| !before.contains(x));
+        if let (true, Some(x)) = (there, made) {
+            let zcc = self.obj(x).zcc;
+            self.obj_mut(src).attached_to = Some((x, zcc));
         }
     }
 
@@ -760,6 +808,30 @@ impl Game {
             W4cOnes2Effect::InvestigateAmount(def) => {
                 let n = item.amount.clamp(0, u8::MAX as i32) as u8;
                 self.run_effect(item, legal, Effect::Investigate { def, n });
+            }
+            W4cOnes2Effect::BecomeAuraOnManifested => self.w4c_ones2_aura_on_manifested(item, legal),
+            W4cOnes2Effect::AssimilateTargets => {
+                let mut entered = Vec::new();
+                for n in 0..item.targets.len() as u8 {
+                    if let Some(c) = Game::slot_object(item, legal, n) {
+                        self.w4c_gaps1_assimilate(p, c);
+                        entered.push(c);
+                    }
+                }
+                self.entered_together(&entered);
+            }
+            W4cOnes2Effect::TappedCreaturesHitThemselves => {
+                let hits: Vec<(ObjId, i32)> = self
+                    .battlefield
+                    .iter()
+                    .filter(|&&x| self.obj(x).tapped && self.types_of(x).creature)
+                    .map(|&x| (x, self.power(x)))
+                    .collect();
+                for (x, n) in hits {
+                    if n > 0 {
+                        self.deal_damage(x, Target::Object(x), n);
+                    }
+                }
             }
             W4cOnes2Effect::CreaturesFlashAndEnterBigger => {
                 let (turn, until) = (self.turn, self.next_turn_of(p));

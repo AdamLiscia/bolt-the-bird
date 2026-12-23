@@ -5346,6 +5346,9 @@ impl Game {
             "Equipment",
             "Aura",
         ];
+        if s == "Aura" && self.w4c_ones2_became_aura(id) {
+            return true; // Lightform (game/w4c_ones2.rs)
+        }
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
@@ -5661,7 +5664,9 @@ impl Game {
                                         && self.battlefield.iter().any(|&a| {
                                             a != src
                                                 && self.obj(a).attached_to == Some((x, z))
-                                                && (self.def_of(a).aura || self.def_of(a).reanimating_aura)
+                                                && (self.def_of(a).aura
+                                                    || self.def_of(a).reanimating_aura
+                                                    || self.w4c_ones2_became_aura(a))
                                         })
                                 })
                             }
@@ -43383,6 +43388,9 @@ impl Game {
                         }
                     }
                 }
+            }
+            if self.w4co2.on {
+                self.w4c_ones2_loose_auras(&mut dies); // Lightform (game/w4c_ones2.rs)
             }
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)

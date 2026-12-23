@@ -275,7 +275,7 @@ impl Game {
     /// Whether `a` is an Aura (by its card: read from the statics, so no `has_subtype`).
     fn is_aura_card(&self, a: ObjId) -> bool {
         let d = self.def_of(a);
-        d.aura || d.reanimating_aura
+        d.aura || d.reanimating_aura || self.w4c_ones2_became_aura(a)
     }
 
     /// The Auras attached to whatever `src` is attached to (`src` included, if it's an Aura); 0 when
