@@ -4161,6 +4161,8 @@ pub enum Effect {
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
+    /// Push 4 core, lane leaves2 (game/w4c_leaves2.rs).
+    LaneW4cLv(crate::game::w4c_leaves2::W4cLvEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4971,6 +4973,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane leaves2: creatures you control with this subtype, the source too.
+    W4cLvYourSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -5113,6 +5117,8 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane leaves2: the source has at least this many counters, whatever their kinds.
+    W4cLvCountersAtLeast(i32),
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),
@@ -6593,6 +6599,8 @@ pub enum When {
     /// "Whenever a land card is put into your graveyard from anywhere", once for each
     /// (game/w4c_dietrig.rs).
     W4cDrLandCardToYourGraveyard,
+    /// Push 4 core, lane leaves2 (game/w4c_leaves2.rs).
+    LaneW4cLv(crate::game::w4c_leaves2::W4cLvWhen),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

@@ -35,6 +35,8 @@ pub enum W4cP1Event {
     Sacrificed,
     /// "Dies or is put into exile" (from the battlefield).
     DiesOrExiled,
+    /// It's put into exile (lane leaves2).
+    Exiled,
 }
 
 /// Which permanent it is, from the trigger's source.
@@ -340,6 +342,8 @@ pub struct W4cP1State {
     pub this_way: Vec<W4cP1Gone>,
     /// The last controller of each permanent destroyed this way, and whether it was a creature.
     pub destroyed: Vec<(PlayerId, bool)>,
+    /// The number of the event under way (lane leaves2).
+    pub event: u64,
     /// The choice in progress.
     pub pick: Option<W4cP1Pick>,
 }
@@ -356,6 +360,7 @@ impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w4cp1_note_def(&mut self, def: usize) {
         self.w4p1.on |= self.w4cdr_note_def(def); // game/w4c_dietrig.rs
+        self.w4p1.on |= self.w4clv_note_def(def); // game/w4c_leaves2.rs
         let d = &self.defs[def];
         self.w4p1.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             f.triggers
@@ -394,6 +399,7 @@ impl Game {
 
     /// What comes next isn't simultaneous with what came before.
     fn w4cp1_close(&mut self) {
+        self.w4p1.event += 1;
         self.w4p1.open = false;
         self.w4p1.seen.clear();
         self.w4p1.effect = None;
@@ -523,6 +529,19 @@ impl Game {
         if to == Zone::Battlefield {
             return;
         }
+        let dies = match to {
+            Zone::Graveyard => true,
+            Zone::Command => headed == Zone::Graveyard && !self.w4cp1_dies_elsewhere(id),
+            _ => false,
+        };
+        let exiled = match to {
+            Zone::Exile => true,
+            Zone::Command => headed == Zone::Exile || (headed == Zone::Graveyard && !dies),
+            _ => false,
+        };
+        if self.w4lv.on && exiled {
+            self.w4clv_permanent_exiled(); // game/w4c_leaves2.rs
+        }
         // Its waiting triggers, if it's about to stop being the card that has them.
         let o = self.obj(id);
         if o.printed_def.is_some() || o.transformed {
@@ -557,16 +576,6 @@ impl Game {
             let v = self.w4cp1_look(id, &subtypes);
             self.w4p1.seen.push(v);
         }
-        let dies = match to {
-            Zone::Graveyard => true,
-            Zone::Command => headed == Zone::Graveyard && !self.w4cp1_dies_elsewhere(id),
-            _ => false,
-        };
-        let exiled = match to {
-            Zone::Exile => true,
-            Zone::Command => headed == Zone::Exile || (headed == Zone::Graveyard && !dies),
-            _ => false,
-        };
         self.w4p1.leaving.push((id, zcc, dies, exiled));
     }
 
@@ -623,6 +632,7 @@ impl Game {
                     W4cP1Event::Dies => dies,
                     W4cP1Event::Leaves => true,
                     W4cP1Event::DiesOrExiled => dies || exiled,
+                    W4cP1Event::Exiled => exiled,
                     W4cP1Event::Sacrificed => false,
                 };
                 if happened && self.w4cp1_hits(&when, &w, &v) {

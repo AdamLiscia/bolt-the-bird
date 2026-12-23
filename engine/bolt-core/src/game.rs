@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w4c_p1;
 // Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
 pub mod w4c_dietrig;
+// Push 4 core, lane leaves2: exile, graveyard and entering triggers (game/w4c_leaves2.rs).
+pub mod w4c_leaves2;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -2685,6 +2687,8 @@ pub enum LpPbWhy {
     G13Pick,
     /// Push 4 core, lane p1 (game/w4c_p1.rs): which question is in the `W4cP1Ask`.
     W4cP1Pick(w4c_p1::W4cP1Ask),
+    /// Push 4 core, lane leaves2 (game/w4c_leaves2.rs): which question is in the `W4cLvAsk`.
+    W4cLvPick(w4c_leaves2::W4cLvAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3644,6 +3648,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     pub w4dr: w4c_dietrig::W4cDrState,
+    /// Push 4 core, lane leaves2 (game/w4c_leaves2.rs).
+    pub w4lv: w4c_leaves2::W4cLvState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4166,6 +4172,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4dr: w4c_dietrig::W4cDrState::default(),
+            w4lv: w4c_leaves2::W4cLvState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -5520,6 +5527,9 @@ impl Game {
                             Scope::W3cHOtherYourCreaturesWithCounters => {
                                 mine && creature && src != id && !self.w3ch_counters(id).is_empty()
                             }
+                            Scope::W4cLvYourSubtype(sub) => {
+                                mine && creature && self.w3ck_lord_subtype(id, sub)
+                            }
                             Scope::G5CreaturesOfChosenType => {
                                 creature
                                     && so
@@ -5604,6 +5614,7 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            Some(StaticCondition::W4cLvCountersAtLeast(n)) => self.w4clv_counters(src) >= n,
                             // Jetmir, Thunderfoot Baloth (lane J, game/lp_j.rs)
                             Some(StaticCondition::LpJControlCreaturesAtLeast(n)) => {
                                 self.creatures(so.controller).count() >= n as usize
@@ -9112,6 +9123,12 @@ impl Game {
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
+        }
+        if self.w4lv.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4clv_entered(id, from); // game/w4c_leaves2.rs
+        }
+        if self.w4lv.on && to == Zone::Exile && from == Zone::Hand {
+            self.w4clv_cards_exiled(self.obj(id).owner); // game/w4c_leaves2.rs
         }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
@@ -16401,6 +16418,9 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_note_power(id); // scavenge (game/w3c_e.rs)
         }
+        if self.w4lv.on {
+            self.w4clv_activated(id, n); // game/w4c_leaves2.rs
+        }
     }
 
     /// The mana an activation of ability `n` of `id` (`a`) costs, as `pay_activation` pays it:
@@ -19419,6 +19439,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
+                }
+                if self.w4lv.on {
+                    self.w4clv_attackers_declared(); // game/w4c_leaves2.rs
                 }
                 self.attack_triggers_again(before);
                 self.passes = 0;
@@ -35707,6 +35730,7 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cDr(e) => self.w4cdr_effect(item, legal, e),
+            Effect::LaneW4cLv(e) => self.w4clv_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -42268,6 +42292,9 @@ impl Game {
             if amount > 0 && self.lpo_prevents(source, target, amount) {
                 // Take the Bait, Comeuppance (game/lp_o.rs)
                 return self.lpns_damage_prevented(target, amount);
+            }
+            if self.w4lv.on && self.w4clv_prevents(target) {
+                return self.lpns_damage_prevented(target, amount); // Gideon (game/w4c_leaves2.rs)
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {
