@@ -194,6 +194,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
 pub mod w4c_casttrig;
+// Push 4 core, lane count2: more counts (game/w4c_count2.rs).
+pub mod w4c_count2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3658,6 +3660,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane casttrig: game/w4c_casttrig.rs. Untouched in games without its cards.
     pub w4ccasttrig: w4c_casttrig::W4cCasttrigState,
+    /// Push 4 core, lane count2 (game/w4c_count2.rs).
+    pub w4c_count2: w4c_count2::W4cCount2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4175,6 +4179,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4ccasttrig: w4c_casttrig::W4cCasttrigState::default(),
+            w4c_count2: w4c_count2::W4cCount2State::default(),
         }
     }
 
@@ -4385,6 +4390,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4ccasttrig_note_def(def); // game/w4c_casttrig.rs
+        self.w4c_count2_note_def(def); // game/w4c_count2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6609,6 +6615,11 @@ impl Game {
                 return pt; // Porcelain Gallery (game/grow13.rs)
             }
         }
+        if !self.w4c_count2.animated.is_empty() {
+            if let Some(pt) = self.w4c_count2_animated_pt(id) {
+                return pt; // Svogthos, the Restless Tomb (game/w4c_count2.rs)
+            }
+        }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
             return (p, t);
         }
@@ -8185,6 +8196,9 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4c_count2.sacrifices {
+            self.w4c_count2_sacrificed(id); // game/w4c_count2.rs
+        }
         if self.has_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
@@ -10496,6 +10510,9 @@ impl Game {
                     about: None,
                 });
             }
+        }
+        if self.w4c_count2.enters && enters {
+            self.w4c_count2_entered(id); // [enters-x] (game/w4c_count2.rs)
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
@@ -15485,6 +15502,7 @@ impl Game {
                 // Lane GU: Metalworker.
                 | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
                 | Effect::LaneW3cA(w3c_a::W3cAEffect::Mana(..)) // game/w3c_a.rs
+                | Effect::LaneW4cCount2(w4c_count2::W4cCount2Effect::ManaAnyCombination(_))
         )
     }
 
@@ -20720,6 +20738,9 @@ impl Game {
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
+        if self.w4c_count2.casts {
+            self.w4c_count2_spell_cast(p, card); // Surge of Brilliance (game/w4c_count2.rs)
+        }
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
@@ -22969,6 +22990,9 @@ impl Game {
             | Decision::Endure { .. } => {
                 vec![Action::Yes, Action::No]
             }
+            Decision::SacrificeCreatures { .. } if self.w4c_count2.picks.is_some() => {
+                self.w4c_count2_pick_actions(p) // Malfegor (game/w4c_count2.rs)
+            }
             Decision::SacrificeCreatures { .. } => self
                 .creatures(p)
                 .filter(|&c| !self.cant_be_sacrificed(c))
@@ -23856,6 +23880,9 @@ impl Game {
                     .collect();
                 if !self.lppa.forced_sacrifice {
                     v.push(Action::No); // Victimize's is required (game/lp_pa.rs)
+                }
+                if self.w4c_count2.asking {
+                    v.retain(|a| self.w4c_count2_may_sacrifice(a)); // game/w4c_count2.rs
                 }
                 v
             }
@@ -25753,6 +25780,9 @@ impl Game {
                 }
             }
             (Decision::ExileCreature, Action::Pick(c)) => self.move_to(c, Zone::Exile),
+            (Decision::SacrificeCreatures { left }, Action::Pick(c)) if self.w4c_count2.picks.is_some() => {
+                self.w4c_count2_picked(p, c, left); // Malfegor (game/w4c_count2.rs)
+            }
             (Decision::SacrificeCreatures { left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
@@ -35750,6 +35780,7 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
+            Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
@@ -39760,6 +39791,7 @@ impl Game {
             }
             Some(Condition::HandSizeExactly(n)) => self.players[controller].hand.len() == *n as usize,
             Some(Condition::XAtLeast(n)) => self.obj(source).x >= *n,
+            Some(Condition::W4cCount2XAtLeast(n)) => self.w4c_count2_x_at_least(source, *n), // [enters-x]
             Some(Condition::FirstCombatOfTurn) => self.combats_this_turn <= 1,
             Some(Condition::NotExertedThisTurn) => self.obj(source).exerted_turn != Some(self.turn),
             Some(Condition::ControlArtifactsAtLeast(n)) => {
@@ -41321,6 +41353,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                }
+                if !self.w4c_count2.returns.is_empty() {
+                    self.w4c_count2_upkeep(a); // Vanish into Memory (game/w4c_count2.rs)
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic

@@ -320,6 +320,8 @@ pub enum W3cACount {
     DamageDealtThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
+    /// Push 4 core, lane count2's counts (game/w4c_count2.rs).
+    LaneW4cCount2(&'static super::w4c_count2::W4cCount2Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1088,7 +1090,28 @@ impl Game {
                     })
                     .sum()
             }
+            W3cACount::LaneW4cCount2(c) => self.w4c_count2_count(c, at.you, at.source, at.item, at.each),
         }
+    }
+
+    /// A count for lane count2 (game/w4c_count2.rs), not yet clamped at 0; not for a static ability.
+    pub(super) fn w4c_count2_w3ca_count(
+        &self,
+        c: W3cACount,
+        you: PlayerId,
+        source: ObjId,
+        item: Option<(&StackItem, &[bool])>,
+        each: Option<PlayerId>,
+    ) -> i32 {
+        let at = At {
+            you,
+            source,
+            item,
+            each,
+            it: None,
+            continuous: false,
+        };
+        self.w3ca_count(c, &at)
     }
 
     /// Whether `item` triggered on its source leaving the battlefield ("when this creature dies").
