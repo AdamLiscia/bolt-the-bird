@@ -42145,7 +42145,7 @@ impl Game {
             * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
             * self.lppb_doubling(source, target) // Solphim (game/lp_pb.rs)
             * if self.grpc.on { self.grpc_damage_doubling() } else { 1 } // Dictate (game/gr_pc.rs)
-            * if self.w4c_want8.on { self.w4c_want8_doubling(source) } else { 1 } // game/w4c_want8.rs
+            * if self.w4c_want8.on { self.w4c_want8_doubling(source) } else { 1 }
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
