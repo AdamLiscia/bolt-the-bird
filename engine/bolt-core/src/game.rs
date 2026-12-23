@@ -36065,7 +36065,7 @@ impl Game {
                 let due = o.zone == Zone::Battlefield
                     && o.controller == item.controller
                     && o.since_turn < self.turn
-                    && o.since_turn + 2 >= self.turn;
+                    && self.w4c_bugs11_echo_due(src, item.controller);
                 if due {
                     self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
                 }
@@ -40642,6 +40642,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.w4c_bugs11.turn_before[active] = self.lpu.turn_began[active]; // echo (game/w4c_bugs11.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,

@@ -9,6 +9,8 @@ pub struct W4cBugs11State {
     /// How many seats "each player in turn" chains have gone to since a player was last asked
     /// something or an effect began (`Game::w4c_bugs11_after`).
     steps: Steps,
+    /// The turn each player's last turn but this one began, 0 if none (echo).
+    pub turn_before: Seats<u32>,
 }
 
 /// Atomic (not a `Cell`) so `Game` stays `Sync`, as `DefenderProbe`; relaxed, single-threaded use.
@@ -94,6 +96,17 @@ impl Game {
             self.turn + 2
         } else {
             self.turn + 1
+        }
+    }
+
+    /// Echo (CR 702.30a): whether `src` came under `p`'s control since the beginning of `p`'s last
+    /// upkeep. Two players: since the turn before the other player's, as before.
+    pub(super) fn w4c_bugs11_echo_due(&self, src: ObjId, p: PlayerId) -> bool {
+        let since = self.obj(src).since_turn;
+        if self.n_players() > 2 {
+            since >= self.w4c_bugs11.turn_before[p]
+        } else {
+            since + 2 >= self.turn
         }
     }
 }
