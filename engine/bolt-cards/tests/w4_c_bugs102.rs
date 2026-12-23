@@ -360,3 +360,84 @@ fn felidar_sovereign_wins_only_without_an_opponents_angel() {
         }
     }
 }
+
+// ---- afflict: "defending player loses 3 life" (CR 508.5, 702.130a) ----
+
+/// Neheb attacks seat `q` and is blocked: afflict is on the stack, seat 0 has priority.
+fn afflicted(n: usize, q: usize) -> (Game, ObjId) {
+    let mut g = multi(n);
+    let neheb = put(&mut g, 0, "Neheb, the Eternal");
+    let blocker = put(&mut g, q, "Grizzly Bears");
+    attack(&mut g, &[(neheb, q)]);
+    let mut guard = 0;
+    while g.pending != Pending::DeclareBlockers(q) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker,
+            attacker: neheb,
+        },
+    );
+    while matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::FinishBlocks);
+    }
+    assert_eq!((g.items.len(), g.pending), (1, Pending::Priority(0)), "afflict");
+    (g, neheb)
+}
+
+/// Seat 0 casts `name` at `x` with afflict on the stack, and only that resolves.
+fn respond(g: &mut Game, name: &str, x: ObjId) {
+    supported(name);
+    let card = hand(g, 0, name);
+    act(g, Action::Cast(card));
+    act(g, Action::Target(obj(x)));
+    while g.items.len() > 1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn afflict_hits_the_player_it_was_attacking_after_neheb_left_combat() {
+    for n in [2, 4] {
+        for q in 1..n {
+            for answer in [None, Some("Unsummon"), Some("Cloudshift"), Some("Murder")] {
+                let (mut g, neheb) = afflicted(n, q);
+                if let Some(name) = answer {
+                    respond(&mut g, name, neheb);
+                    let c = g.combat.as_ref().expect("combat");
+                    assert!(!c.attackers.contains(&neheb), "{name}");
+                }
+                advance(&mut g, |g| g.items.is_empty() && g.triggered.is_empty());
+                let mut want = vec![40; n];
+                want[q] = 37;
+                assert_eq!(life(&g), want, "{n} seats, seat {q}, {answer:?}");
+            }
+        }
+    }
+}
+
+/// The player it was attacking leaves the game: nobody else loses the life.
+#[test]
+fn afflict_hits_nobody_once_the_attacked_player_has_left() {
+    for q in 1..4 {
+        for bounced in [false, true] {
+            let (mut g, neheb) = afflicted(4, q);
+            if bounced {
+                respond(&mut g, "Unsummon", neheb);
+            }
+            g.concede(q);
+            advance(&mut g, |g| g.items.is_empty() && g.triggered.is_empty());
+            for p in (0..4).filter(|&p| p != q) {
+                assert_eq!(g.players[p].life, 40, "seat {q} left, seat {p}");
+            }
+        }
+    }
+}

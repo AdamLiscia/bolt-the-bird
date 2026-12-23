@@ -19435,7 +19435,16 @@ impl Game {
                     .map(|c| c.attackers.iter().copied().filter(|&a| c.is_blocked(a)).collect())
                     .unwrap_or_default();
                 for a in blocked {
+                    let before = self.triggered.len();
                     self.fire_source(a, When::BecomesBlocked);
+                    if self.n_players() > 2 {
+                        // Afflict's "defending player" is this one after the attacker has left
+                        // combat too (CR 508.5).
+                        let q = self.defending_player(a);
+                        for t in &mut self.triggered[before..] {
+                            t.about = Some(q);
+                        }
+                    }
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
