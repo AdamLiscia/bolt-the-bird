@@ -2560,6 +2560,10 @@ pub enum Decision {
     /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs): which token the Aura or Equipment `card`
     /// returns attached to: `Pick` one of `hosts` (more than one was created).
     W4cGyreturnHost { card: ObjId, hosts: Vec<ObjId> },
+    /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs): what `attacker`, put onto the battlefield
+    /// attacking, attacks (CR 508.4): `ChoosePlayer`, or `Pick` a planeswalker or battle. Asked only
+    /// when there is one of those.
+    W4cGyreturnAttacks { attacker: ObjId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -24534,6 +24538,7 @@ impl Game {
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
             Decision::W4cGyreturnHost { hosts, .. } => hosts.iter().copied().map(Action::Pick).collect(),
+            Decision::W4cGyreturnAttacks { attacker } => self.w4c_gyreturn_attackable(*attacker),
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -27857,6 +27862,7 @@ impl Game {
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
             (Decision::W4cGyreturnHost { card, .. }, a) => self.w4c_gyreturn_host_chosen(p, card, a),
+            (Decision::W4cGyreturnAttacks { attacker }, a) => self.lppa_reselect(attacker, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {

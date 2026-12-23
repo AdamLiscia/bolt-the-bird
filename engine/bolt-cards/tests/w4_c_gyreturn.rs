@@ -554,6 +554,20 @@ fn w4c_gyreturn_host_decision_is_reached_and_answered() {
 }
 
 #[test]
+fn forum_filibusters_host_is_asked_of_a_player_who_concedes() {
+    let (mut g, cards) = filibuster(4, &["Anointed Procession"]);
+    act(&mut g, Action::Target(Target::Object(cards[1])));
+    while !matches!(g.decision, Some(Decision::W4cGyreturnHost { .. })) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.concede(0);
+    let at = g.turn;
+    turn_of(&mut g, at + 1, 1);
+    assert!(tokens(&g, 0, "Inkling").is_empty());
+    ok(&g);
+}
+
+#[test]
 fn venerable_warsingers_target_is_limited_by_the_damage_to_that_player() {
     for (grown, yes) in [(0, true), (2, true), (0, false)] {
         let mut g = four(5);
@@ -683,6 +697,32 @@ fn hofri_copies_a_dead_creature_and_the_token_gives_the_card_back() {
     assert_eq!(g.obj(stolen).zone, Zone::Graveyard);
     assert!(g.players[2].graveyard.contains(&stolen), "its owner's");
     ok(&g);
+}
+
+#[test]
+fn hofri_with_a_commander_that_dies() {
+    for command_zone in [true, false] {
+        let mut g = game_with(4, 9);
+        g.multi_combat = true;
+        put(&mut g, 0, "Hofri Ghostforge");
+        let c = g.commanders[0].expect("a commander");
+        cast_with(&mut g, c, first);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        let m = hand(&mut g, 0, "Murder");
+        let mut answer = pick(t(c));
+        cast_with(&mut g, m, |g: &Game| match &g.decision {
+            Some(Decision::CommanderToCommandZone { .. }) if command_zone => Action::Yes,
+            Some(Decision::CommanderToCommandZone { .. }) => Action::No,
+            _ => answer(g),
+        });
+        let copies = tokens(&g, 0, "Bello, Bard of the Brambles").len();
+        if command_zone {
+            assert_eq!((g.obj(c).zone, copies), (Zone::Command, 0), "it wasn't exiled");
+        } else {
+            assert_eq!((g.obj(c).zone, copies), (Zone::Exile, 1));
+        }
+        ok(&g);
+    }
 }
 
 #[test]
@@ -849,6 +889,30 @@ fn winter_soldier_comes_back_and_may_take_an_equipment() {
 }
 
 #[test]
+fn winter_soldiers_second_activation_attaches_nothing() {
+    let mut g = four(5);
+    let w = graveyard(&mut g, 0, "Winter Soldier, Icy Assassin");
+    let axe = put(&mut g, 0, "Bonesplitter");
+    for _ in 0..2 {
+        let a = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(x, _) if *x == w));
+        act(&mut g, a.expect("his ability"));
+    }
+    let mut asked = 0;
+    run(&mut g, |g: &Game| {
+        assert_eq!(picks(g), vec![axe]);
+        asked += 1;
+        Action::No
+    });
+    assert_eq!(asked, 1, "the second one finds another object");
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(g.obj(axe).attached_to, None);
+    ok(&g);
+}
+
+#[test]
 fn gastal_thrillroller_is_exiled_even_when_it_is_no_creature() {
     let mut g = four(5);
     let v = graveyard(&mut g, 0, "Gastal Thrillroller");
@@ -911,6 +975,87 @@ fn grim_reaper_returns_a_creature_attacking_whom_you_choose() {
     let bears = graveyard(&mut g, 0, "Grizzly Bears");
     attack(&mut g, &[(r, 2)], no_or_first);
     assert_eq!(g.obj(bears).zone, Zone::Graveyard, "not paid");
+}
+
+#[test]
+fn grim_reapers_creature_may_attack_a_planeswalker() {
+    for n in [2, 4] {
+        for at_walker in [true, false] {
+            let mut g = if n == 4 { four(5) } else { game2() };
+            let r = put(&mut g, 0, "Grim Reaper, Lethal Legionnaire");
+            let bears = graveyard(&mut g, 0, "Grizzly Bears");
+            let jace = put(&mut g, n - 1, "Jace, the Mind Sculptor");
+            g.objects[jace.0 as usize].loyalty = 3;
+            put(&mut g, 0, "Jace, the Mind Sculptor"); // never yours
+            let mut want = life(&g);
+            want[1] -= 3;
+            want[n - 1] -= if at_walker { 0 } else { 2 };
+            let mut answer = yes_and(t(bears));
+            let mut asked = 0;
+            attack(&mut g, &[(r, 1)], |g: &Game| match &g.decision {
+                Some(Decision::W4cGyreturnAttacks { attacker }) => {
+                    asked += 1;
+                    assert_eq!((g.pending, *attacker), (Pending::Decide(0), bears));
+                    let mut all: Vec<Action> = (1..n).map(Action::ChoosePlayer).collect();
+                    all.push(Action::Pick(jace));
+                    assert_eq!(g.legal_actions(), all);
+                    if at_walker {
+                        Action::Pick(jace)
+                    } else {
+                        Action::ChoosePlayer(n - 1)
+                    }
+                }
+                _ => answer(g),
+            });
+            assert_eq!((asked, life(&g)), (1, want), "{n} seats");
+            assert_eq!(g.obj(jace).loyalty, if at_walker { 1 } else { 3 });
+            ok(&g);
+        }
+    }
+}
+
+#[test]
+fn olivias_creature_may_attack_a_planeswalker_too() {
+    let mut g = four(5);
+    let o = put(&mut g, 0, "Olivia, Crimson Bride");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    let jace = put(&mut g, 2, "Jace, the Mind Sculptor");
+    g.objects[jace.0 as usize].loyalty = 5;
+    let before = life(&g);
+    let mut answer = yes_and(t(angel));
+    attack(&mut g, &[(o, 1)], |g: &Game| {
+        if can(g, Action::Pick(jace)) {
+            Action::Pick(jace)
+        } else {
+            answer(g)
+        }
+    });
+    assert_eq!(g.obj(jace).loyalty, 1);
+    assert_eq!(life(&g)[2..], before[2..]);
+    assert!(life(&g)[1] < before[1]);
+    ok(&g);
+}
+
+#[test]
+fn the_game_goes_on_when_the_player_choosing_the_attack_concedes() {
+    let mut g = four(5);
+    let r = put(&mut g, 0, "Grim Reaper, Lethal Legionnaire");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 3, "Jace, the Mind Sculptor");
+    declare(&mut g, &[(r, 2)]);
+    let mut answer = yes_and(t(bears));
+    while !matches!(g.decision, Some(Decision::W4cGyreturnAttacks { .. })) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => answer(&g),
+        };
+        act(&mut g, a);
+    }
+    g.concede(0);
+    let at = g.turn;
+    turn_of(&mut g, at + 1, 1);
+    assert_eq!(life(&g)[1..], [40, 40, 40]);
+    ok(&g);
 }
 
 // ---------------------------------------------------------------- cards that were here before

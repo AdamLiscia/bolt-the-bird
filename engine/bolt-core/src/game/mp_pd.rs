@@ -328,7 +328,12 @@ impl Game {
     /// Olivia's returned creature, put onto the battlefield attacking (CR 508.4): with more than
     /// two players and per-attacker combat its controller chooses the opponent it attacks (one
     /// left: them). Combat-lite: it attacks the combat's one defending player, as every attacker.
+    /// With a planeswalker or battle to attack, at any number of players, those are offered too.
     pub(super) fn mppd_choose_attacked(&mut self, c: ObjId) {
+        if !self.w4c_gyreturn_attackable(c).is_empty() {
+            let p = self.obj(c).controller;
+            return self.ask(p, Decision::W4cGyreturnAttacks { attacker: c }); // game/w4c_gyreturn.rs
+        }
         if !self.multi_combat_now() || self.obj(c).zone != Zone::Battlefield {
             return;
         }
