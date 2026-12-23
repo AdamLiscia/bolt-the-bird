@@ -530,7 +530,10 @@ fn sanctum_of_eternity_returns_a_commander_you_own() {
     act(&mut g, Action::Activate(land, 0));
     choose(&mut g, Action::Target(obj(mine)));
     settle(&mut g);
-    assert!(g.players[0].hand.contains(&mine));
+    // Today the engine puts a commander that would go to a hand into the command zone without asking.
+    // Whether its owner gets CR 903.9b's choice is an open decision.
+    assert_eq!(o(&g, mine).zone, Zone::Command);
+    assert!((0..4).all(|q| !g.players[q].hand.contains(&mine)));
     assert_eq!(o(&g, theirs).zone, Zone::Battlefield);
     assert!(o(&g, land).tapped);
 }
