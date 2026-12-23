@@ -753,6 +753,22 @@ impl Game {
         );
     }
 
+    /// Whether every player sees the cards of the choice being made: this lane's `Decision::LookPick`
+    /// about cards that are revealed (CR 701.20a: "To reveal a card, show that card to all players for a
+    /// brief time") or were milled. False for cards that are looked at, which only the player looking
+    /// sees (CR 701.20e), and for every other decision, any other lane's `LookPick` included.
+    pub fn w4p4_cards_public(&self) -> bool {
+        let ours = matches!(
+            self.decision,
+            Some(Decision::LookPick {
+                pick: Pick::W4cP4(_),
+                ..
+            })
+        );
+        let now = self.w4p4.now.as_ref();
+        ours && now.is_some_and(|n| n.look.how != W4cP4How::Look)
+    }
+
     /// [`Pick::W4cP4`]: whether `c` may be picked now.
     pub(super) fn w4p4_offered(&self, c: ObjId) -> bool {
         let Some(now) = self.w4p4.now.as_ref() else {

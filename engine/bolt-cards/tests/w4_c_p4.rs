@@ -1609,3 +1609,74 @@ fn other_cards_play_the_same_with_the_hooks_on() {
     };
     assert_eq!(play(false), play(true));
 }
+
+// ---- who sees the cards ----
+
+/// For each time `run` asks this lane's question: whether the cards are everyone's to see.
+fn public_at_each_question(g: &mut Game, cast: Action) -> Vec<bool> {
+    act(g, cast);
+    assert!(!g.w4p4_cards_public(), "nothing is looked at yet");
+    let mut seen = Vec::new();
+    run(g, |g| {
+        if asks(g).is_some() {
+            assert_eq!(g.pending, Pending::Decide(0), "only the player looking chooses");
+            seen.push(g.w4p4_cards_public());
+        } else {
+            assert!(!g.w4p4_cards_public(), "{:?}", g.decision);
+        }
+        first(g)
+    });
+    assert!(!g.w4p4_cards_public(), "the choice is over");
+    seen
+}
+
+/// CR 701.20a: "To reveal a card, show that card to all players for a brief time." 701.20e: looking at
+/// a card shows it only to the player who looks.
+#[test]
+fn revealed_and_milled_cards_are_public_and_looked_at_cards_are_not() {
+    for n in [2, 4] {
+        // Revealed: a land and a creature, one question each.
+        let mut g = multi(n);
+        top(&mut g, 0, &["Bear Cub", "Forest", "Island"]);
+        let s = hand(&mut g, 0, "Green Sun's Twilight");
+        assert_eq!(public_at_each_question(&mut g, Action::CastX(s, 2)), [true, true]);
+
+        // Milled: they are in the graveyard.
+        let mut g = multi(n);
+        top(&mut g, 0, &["Bear Cub", "Forest", "Island", "Shock"]);
+        let c = hand(&mut g, 0, "Town Greeter");
+        assert_eq!(public_at_each_question(&mut g, Action::Cast(c)), [true]);
+
+        // Looked at, with something to take and with nothing to take.
+        let mut g = multi(n);
+        top(&mut g, 0, &["Bear Cub", "Shock", "Murder", "Murder", "Shock"]);
+        let c = hand(&mut g, 0, "Pulsar Squadron Ace");
+        assert_eq!(public_at_each_question(&mut g, Action::Cast(c)), [false]);
+        let s = hand(&mut g, 0, "Seismic Sense");
+        top(&mut g, 0, &["Bear Cub", "Shock", "Murder"]);
+        assert_eq!(public_at_each_question(&mut g, Action::Cast(s)), [false]);
+    }
+}
+
+/// Another lane's `LookPick` after one of this lane's reveals: this lane says nothing about it.
+#[test]
+fn another_cards_look_isnt_made_public() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        top(&mut g, 0, &["Bear Cub", "Forest"]);
+        let s = hand(&mut g, 0, "Green Sun's Twilight");
+        assert_eq!(public_at_each_question(&mut g, Action::CastX(s, 1)), [true, true]);
+        top(&mut g, 0, &["Bear Cub", "Forest", "Island", "Swamp"]);
+        let t = hand(&mut g, 0, "Midnight Tilling");
+        let mut looks = 0;
+        cast_with(&mut g, t, |g| {
+            if matches!(g.decision, Some(Decision::LookPick { .. })) {
+                looks += 1;
+                assert_eq!(asks(g), None);
+                assert!(!g.w4p4_cards_public());
+            }
+            first(g)
+        });
+        assert_eq!(looks, 1);
+    }
+}

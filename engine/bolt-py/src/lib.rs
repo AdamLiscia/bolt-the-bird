@@ -1049,7 +1049,11 @@ impl Game {
                     }
                     D::ScryOrder { kept, .. } if mine => e.set_item("cards", objs(kept))?,
                     D::Tuck { card } if mine => e.set_item("card", one(*card))?,
-                    D::LookPick { cards, .. } if mine => e.set_item("cards", objs(cards))?,
+                    // Lane p4: revealed or milled cards are public (CR 701.20a), so every seat gets
+                    // them. The network doesn't read "cards" (tests/test_p4_public_identity.py).
+                    D::LookPick { cards, .. } if mine || g.w4p4_cards_public() => {
+                        e.set_item("cards", objs(cards))?
+                    }
                     D::GenesisPick { cards, x } => {
                         e.set_item("cards", objs(cards))?;
                         e.set_item("x", *x)?;

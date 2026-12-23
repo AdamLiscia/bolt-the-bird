@@ -1,0 +1,22 @@
+# Lane p4public, on the tip of p4 (9660f970). Revealed and milled cards are public while a player chooses among them.
+# CR 701.20a: "To reveal a card, show that card to all players for a brief time."
+#
+# - game/w4c_p4.rs: `Game::w4p4_cards_public()`, true at this lane's own LookPick when the look's `how` isn't `Look`.
+# - bolt-py lib.rs: a LookPick's "cards" go to every seat then, else only to the player choosing, as before.
+# Rules of play, legal actions and what the choosing player sees: unchanged.
+#
+# Cards whose choice other seats now see: Gishath, Dihada, Songbirds' Blessing, Green Sun's Twilight (revealed), Eerie
+# Gravestone, Rick Jones, Town Greeter, Leyline Dowser, Vastlands Scavenger's spell (milled); from lane reveal:
+# Genesis Storm, Aethermage's Touch, Kruphix's Insight and its mill effect with a choice.
+# Cards that are only looked at (Telling Time, Heroes' Podium, Tazri, Explorer's Scope, ...) stay with the player looking.
+#
+# The network: by reading, nothing in `decision` changes what encode() gives at two seats;
+# at three or more it uses only "kind", "player" and "purpose". To prove with the engine (NOT RUN YET):
+#   pytest tests/test_p4_public_identity.py
+# and the two digest files described at its top, one from an engine before this change (9660f970) and one after.
+# The raw observation of the OTHER seat isn't identical at these questions (it has "cards"): a gate that hashes whole
+# observations changes only in games where one of the cards above asks its question.
+#
+# Lanes that contain p4's code (079cd629; 9660f970 only moved a comment), GitHub 12-23 evening:
+#   looks2, parked, parked2, pc13b, ready1, rest1, rest3, reveal, set2, targets2, tokcards2, toplib.
+# They get this by merging p4public.
