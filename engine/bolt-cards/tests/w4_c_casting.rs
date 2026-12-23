@@ -486,6 +486,25 @@ fn leonin_shikari_equips_at_instant_speed() {
 }
 
 #[test]
+fn leonin_shikari_covers_equip_commander() {
+    let mut g = multi(4);
+    let suit = put(&mut g, 0, "Unstable Molecule Suit");
+    let a = put(&mut g, 0, "Bello, Bard of the Brambles");
+    let b = put(&mut g, 0, "Ms. Bumbleflower");
+    g.commanders[0] = Some(a);
+    g.partners[0] = Some(b);
+    priority_at(&mut g, 1, Step::Main1, 0);
+    assert!(!can(&g, Action::Activate(suit, 0)));
+    put(&mut g, 0, "Leonin Shikari");
+    priority_at(&mut g, 2, Step::BeginCombat, 0);
+    act(&mut g, Action::Activate(suit, 0));
+    assert!(can(&g, Action::Pick(a)) && can(&g, Action::Pick(b)), "either one");
+    act(&mut g, Action::Pick(b));
+    settle(&mut g);
+    assert_eq!(g.obj(suit).attached_to.map(|x| x.0), Some(b));
+}
+
+#[test]
 fn desert_hits_an_attacker_only_in_the_end_of_combat_step() {
     let mut g = multi(4);
     let desert = put(&mut g, 1, "Desert");

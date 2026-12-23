@@ -250,7 +250,9 @@ impl Game {
                 .any(|e| matches!(e, Effect::SuspendSource(_)));
             return suspend && !self.cant_cast_now(p) && self.w4casting_flash(p, id);
         }
-        self.lpf_is_equip(id, a)
+        // "Equip commander" is an equip ability too (CR 702.6e; lane P asks which commander).
+        let commander = Effect::Subsystem(crate::effect::SubsystemEffect::AttachToYourCommander);
+        (self.lpf_is_equip(id, a) || a.ability.effects.contains(&commander))
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).mana_ext.w4c_casting.equip_any_time && !self.lost_abilities(x))
