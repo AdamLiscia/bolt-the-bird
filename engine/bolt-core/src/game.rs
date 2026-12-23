@@ -186,6 +186,7 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+pub mod w4c_reduce;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2681,6 +2682,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core piece "reduce" (game/w4c_reduce.rs): the cards to discard, the question named by
+    /// `W4cReduceAsk`.
+    W4cReducePick(w4c_reduce::W4cReduceAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core piece "reduce" (game/w4c_reduce.rs).
+    pub w4c_reduce: w4c_reduce::W4cReduceState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_reduce: w4c_reduce::W4cReduceState::default(),
         }
     }
 
@@ -21572,6 +21579,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        if self.w4c_reduce.on {
+            self.w4c_reduce_targeted(item); // Professor Hojo (game/w4c_reduce.rs)
+        }
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
@@ -35686,6 +35696,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW4cReduce(e) => self.w4c_reduce_effect(item, e), // game/w4c_reduce.rs
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {

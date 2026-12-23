@@ -58,6 +58,10 @@ pub enum W3cDCond {
     OpponentAndYouControl(&'static str, &'static str),
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// There are N or more nonland permanents on the battlefield (Hour of Revelation).
+    NonlandPermanents(u8),
+    /// You have N or fewer cards in hand (Arm-Mounted Anchor).
+    CardsInYourHandAtMost(u8),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -85,6 +89,14 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// Each instant and sorcery card in your graveyard (Pteramander).
+    InstantsSorceriesInYourGraveyard,
+    /// Each land card in your graveyard (Rumbleweed).
+    LandCardsInYourGraveyard,
+    /// Each creature that died this turn (Blood for the Blood God!).
+    CreaturesDiedThisTurn,
+    /// Each other artifact you control (Tamiyo's Logbook).
+    OtherArtifactsYouControl,
 }
 
 /// Permanents a lane D count counts.
@@ -192,6 +204,9 @@ pub enum W3cDAbilities {
     TargetsYour(&'static str),
     /// Plotting a card from hand (Doc Aurlock).
     Plotting,
+    /// The first one you activate during your turn that targets a creature you control (Professor
+    /// Hojo).
+    FirstTargetingYourCreature,
 }
 
 /// "[Abilities] [whose] activate cost {N} less (`more`: more) to activate", a permanent's static
@@ -520,6 +535,7 @@ impl Game {
         for f in std::iter::once(d).chain(d.back.as_deref()) {
             self.w3cd.on |= f.mana_ext.w3c_d.reduction.is_some() || !f.mana_ext.w3c_d.spell_costs.is_empty();
             self.w3cd.alts |= f.mana_ext.w3c_d.alt_if.is_some() || f.mana_ext.w3c_d.alt_sacrifice.is_some();
+            self.w4c_reduce.on |= f.triggers.iter().any(|t| t.when == When::W4cReduceTargeted);
             self.w3cd.abilities |= !f.mana_ext.w3c_d.ability_costs.is_empty()
                 || f.activated.iter().any(|a| a.w3c_d_less.is_some());
         }
@@ -622,6 +638,14 @@ impl Game {
                 self.opponents_permanents(p).any(|x| self.has_subtype(x, theirs))
                     && self.permanents(p).any(|x| self.has_subtype(x, yours))
             }
+            W3cDCond::NonlandPermanents(n) => {
+                self.battlefield
+                    .iter()
+                    .filter(|&&x| !self.types_of(x).land)
+                    .count()
+                    >= n as usize
+            }
+            W3cDCond::CardsInYourHandAtMost(n) => self.players[p].hand.len() <= n as usize,
         }
     }
 
@@ -692,6 +716,20 @@ impl Game {
                 .sum(),
             W3cDCount::YourExperienceCounters => self.grpd.experience[p] as usize,
             W3cDCount::PlusCountersOnSource => self.obj(source).counters.max(0) as usize,
+            W3cDCount::InstantsSorceriesInYourGraveyard => self.w3cd_instants_sorceries(p).count(),
+            W3cDCount::LandCardsInYourGraveyard => self.players[p]
+                .graveyard
+                .iter()
+                .filter(|&&c| self.def_of(c).types.land)
+                .count(),
+            W3cDCount::CreaturesDiedThisTurn => match self.creatures_died {
+                (turn, n) if turn == self.turn => n as usize,
+                _ => 0,
+            },
+            W3cDCount::OtherArtifactsYouControl => self
+                .permanents(p)
+                .filter(|&x| x != source && self.types_of(x).artifact)
+                .count(),
             W3cDCount::PowerOfTarget => match targets.first() {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
                 _ => 0,
@@ -1457,6 +1495,10 @@ impl Game {
                     Chosen::Player(_) => false,
                 })
             }
+            W3cDAbilities::FirstTargetingYourCreature => {
+                let you = self.obj(from).controller;
+                self.w4c_reduce_first(you) && self.w4c_reduce_own_creature(you, targets)
+            }
             W3cDAbilities::Plotting => false,
         }
     }
@@ -1543,7 +1585,9 @@ impl Game {
                     self.def_of(x).mana_ext.w3c_d.ability_costs.iter().any(|c| {
                         matches!(
                             c.abilities,
-                            W3cDAbilities::OfSubtypeTargetingSource(_) | W3cDAbilities::TargetsYour(_)
+                            W3cDAbilities::OfSubtypeTargetingSource(_)
+                                | W3cDAbilities::TargetsYour(_)
+                                | W3cDAbilities::FirstTargetingYourCreature
                         ) || c.amount.by_target()
                     })
                 }))
@@ -1636,6 +1680,7 @@ impl Game {
             return;
         }
         self.w3cd.paying = Some((item.source, item.targets.clone()));
+        self.w4c_reduce_paying(item);
         if let StackKind::Loyalty(n) = item.kind {
             self.w3cd_pay_loyalty_tax(item.controller, item.source, n);
         }
@@ -1643,6 +1688,7 @@ impl Game {
 
     pub(super) fn w3cd_ability_paid(&mut self) {
         self.w3cd.paying = None;
+        self.w4c_reduce_paid();
     }
 
     /// Whether `p` can pay for ability `n` of `id` with this victim, X and (if chosen) these targets.
@@ -1808,7 +1854,7 @@ impl Game {
             return;
         }
         let tax = self.w3cd_loyalty_tax(p, id, n);
-        self.w3cd.paying = None;
+        self.w3cd_ability_paid();
         if tax.generic > 0 {
             self.pay_mana_for(p, &tax, None, PayFor::Ability(id));
         }
