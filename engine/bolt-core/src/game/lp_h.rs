@@ -341,7 +341,7 @@ impl Game {
         if o.zone != Zone::Battlefield {
             return false;
         }
-        if self.has_counter(id) {
+        if self.has_counter(id) || self.w4c_modified_other_counter(id) {
             return true;
         }
         let (zcc, controller) = (o.zcc, o.controller);
@@ -354,6 +354,27 @@ impl Game {
             let aura = d.aura || d.reanimating_aura || x.bestowed;
             d.subtypes.iter().any(|s| s == "Equipment") || (aura && x.controller == controller)
         })
+    }
+
+    /// The kinds of counter `has_counter` doesn't look at: those kept on the object, then those kept
+    /// in a list by object and zone-change count (vow, duty, divinity, enlightened, fate, -0/-1).
+    /// Reads no types or statics, as `lph_is_modified` says.
+    fn w4c_modified_other_counter(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.shield_counters > 0
+            || o.time_counters > 0
+            || o.slime > 0
+            || o.corpse_counter
+            || o.kind_counters > 0
+            || o.quest > 0
+            || o.lore > 0
+            || (o.defense > 0 && self.def_of(id).types.battle)
+            || self.vows.iter().any(|v| v.0 == id && v.1 == o.zcc)
+            || self.lpo.duty.iter().any(|d| d.0 == id && d.1 == o.zcc)
+            || self.lpa_has_divinity(id)
+            || self.lpa_enlightened(id)
+            || self.lppc_has_fate(id)
+            || self.lppd_toughness_counters(id) != 0
     }
 
     /// Polukranos, Engine of Ruin: "Whenever ... another nontoken Hydra you control dies" (the

@@ -1,0 +1,10 @@
+Kodama of the West Tree	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Red XIII, Proud Warrior	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Invigorating Hot Spring	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Araña, Heart of the Spider	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+SP//dr, Piloted by Peni	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Thundering Raiju	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Mirror-Style Master	modified: shield, time, slime, corpse, lore, quest, own-kind, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Walking Skyscraper	modified: corpse, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Towashi Guide-Bot	modified: corpse, vow, duty, divinity, enlightened, fate and -0/-1 counters count
+Orochi Merge-Keeper	modified: every kind of counter counts, and anyone's Equipment
