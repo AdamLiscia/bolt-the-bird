@@ -1417,3 +1417,179 @@ fn rimekin_recluse_bounces_up_to_one_other() {
     cast_with(&mut g, c, first);
     assert_eq!(g.obj(c).zone, Zone::Battlefield, "no other creature to return");
 }
+
+// ---- 4 players: the choice points at seat 2, two seats away ----
+
+fn hands(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).map(|p| hand_len(g, p)).collect()
+}
+
+#[test]
+fn four_players_year_of_hell_reaches_every_player() {
+    let mut g = multi(4);
+    let y = hand(&mut g, 0, "Year of Hell");
+    let mut want = hands(&g);
+    cast_with(&mut g, y, first);
+    want[0] -= 1; // the Saga
+    want.iter_mut().for_each(|n| *n += 1);
+    assert_eq!(hands(&g), want);
+    assert_eq!(life(&g), vec![38; 4]);
+}
+
+#[test]
+fn four_players_quarks_bar_pings_each_opponent() {
+    let mut g = multi(4);
+    let l = hand(&mut g, 0, "Quark's Bar");
+    act(&mut g, Action::PlayLand(l));
+    run(&mut g, mode_or_first(0));
+    assert_eq!(life(&g), vec![40, 39, 39, 39]);
+}
+
+#[test]
+fn four_players_hive_mind_coprocessor_draws_when_seat_two_is_hit() {
+    let mut g = multi(4);
+    let h = put(&mut g, 0, "Hive Mind Coprocessor");
+    let before = hands(&g);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::AttackPlayer(h, 2));
+    act(&mut g, Action::FinishAttacks);
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(life(&g), vec![39, 40, 36, 40]);
+    assert_eq!(hands(&g), vec![before[0] + 1, before[1], before[2], before[3]]);
+}
+
+#[test]
+fn four_players_massacre_girl_pings_seat_two() {
+    let mut g = multi(4);
+    let m = put(&mut g, 0, "Massacre Girl, Most Wanted");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let mut offered = Vec::new();
+    cast_with(&mut g, bolt, |g: &Game| {
+        if can(g, Action::Target(obj(mine))) {
+            return Action::Target(obj(mine));
+        }
+        offered = g.legal_actions();
+        pick(vec![Target::Player(2)])(g)
+    });
+    assert_eq!(offered.len(), 3, "each opponent: {offered:?}");
+    assert_eq!(life(&g), vec![41, 40, 39, 40]);
+    assert_eq!(g.power(m), 5, "one trigger for one opponent damaged");
+}
+
+#[test]
+fn four_players_homesickness_draws_for_seat_two() {
+    let mut g = multi(4);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Homesickness");
+    let before = hands(&g);
+    cast_with(&mut g, c, |g: &Game| {
+        [Target::Player(2), obj(a), obj(b)]
+            .into_iter()
+            .map(Action::Target)
+            .find(|&t| can(g, t))
+            .unwrap_or_else(|| first(g))
+    });
+    assert_eq!(
+        hands(&g),
+        vec![before[0] - 1, before[1], before[2] + 2, before[3]]
+    );
+    assert!(g.obj(a).stun == 1 && g.obj(b).stun == 1);
+}
+
+#[test]
+fn four_players_kitsunes_technique_mills_seat_two() {
+    let mut g = multi(4);
+    let libs = |g: &Game| -> Vec<usize> { (0..4).map(|p| g.players[p].library.len()).collect() };
+    let before = libs(&g);
+    let c = hand(&mut g, 0, "Kitsune's Technique");
+    cast_with(&mut g, c, |g: &Game| {
+        assert!(!can(g, Action::Target(Target::Player(0))), "opponents only");
+        pick(vec![Target::Player(2)])(g)
+    });
+    assert_eq!(libs(&g), vec![before[0], before[1], before[2] / 2, before[3]]);
+}
+
+#[test]
+fn four_players_emeritus_of_ideation_recalls_for_seat_two() {
+    let mut g = multi(4);
+    let e = hand(&mut g, 0, "Emeritus of Ideation // Ancestral Recall");
+    cast_with(&mut g, e, first);
+    let before = hands(&g);
+    act(&mut g, Action::CastOmen(e));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(hands(&g), vec![before[0], before[1], before[2] + 3, before[3]]);
+}
+
+/// "An opponent controls": seat 2's permanent is offered and only it is affected.
+#[test]
+fn four_players_an_opponents_permanent_can_be_seat_twos() {
+    let cards = [
+        "U.S.S. Excelsior, Cutting Edge",
+        "Burn, Burn, Tree and Fern",
+        "Troll Negotiations",
+        "Fractal Mascot",
+        "Henchbots",
+    ];
+    for name in cards {
+        let mut g = multi(4);
+        let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let mascot = name == "Fractal Mascot";
+        for b in &bears {
+            g.objects[b.0 as usize].tapped = !mascot;
+        }
+        let c = hand(&mut g, 0, name);
+        cast_with(&mut g, c, |g: &Game| {
+            if can(g, Action::Target(obj(bears[2]))) {
+                assert!(!can(g, Action::Target(obj(bears[0]))), "{name}: not your own");
+                Action::Target(obj(bears[2]))
+            } else {
+                first(g)
+            }
+        });
+        let hit = |g: &Game, p: usize| g.obj(bears[p]).zone != Zone::Battlefield || g.obj(bears[p]).stun > 0;
+        assert!(hit(&g, 2), "{name}");
+        assert!(!hit(&g, 1) && !hit(&g, 3), "{name}");
+    }
+}
+
+#[test]
+fn four_players_kobayashi_maru_hails_seat_two_and_loses_alone() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Kobayashi Maru Scenario");
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let target = obj(bears[2]);
+    upkeep(&mut g, 5, |g: &Game| {
+        if can(g, Action::Mode(0)) {
+            Action::Mode(0)
+        } else {
+            pick(vec![target])(g)
+        }
+    });
+    let zones: Vec<Zone> = bears.iter().map(|&b| g.obj(b).zone).collect();
+    let bf = Zone::Battlefield;
+    assert_eq!(zones, vec![bf, bf, Zone::Hand, bf]);
+    g.start_turn(9, 0);
+    let mut guard = 0;
+    while !g.players[0].lost && guard < 200 {
+        guard += 1;
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => mode_or_first(3)(&g),
+        };
+        act(&mut g, a);
+    }
+    assert!(g.players[0].lost, "Abandon Ship");
+    assert!(!g.is_over(), "the other three play on");
+}
