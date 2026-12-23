@@ -409,7 +409,7 @@ impl Game {
                     return;
                 }
                 self.players[p].energy -= mv;
-                self.w4s2_energy_gone(p, mv); // game/w4c_small2.rs
+                self.w4s2_energy_gone(p, mv);
                 // "Return this enchantment to its owner's hand" (a cost, paid here).
                 if self.obj(src).zone == Zone::Battlefield {
                     self.move_to(src, Zone::Hand);
