@@ -10230,15 +10230,15 @@ impl Game {
                         i += 1;
                     }
                 }
-                let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         let hit = match w {
+                            // As it is on the battlefield (CR 603.6a, 702.73a).
                             When::NontokenYouControlEntersWithSubtype(sub) => {
-                                !entering_token && subs.iter().any(|s| s == sub)
+                                !entering_token && self.has_subtype(id, sub)
                             }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
                             // Core lane H: Ezuri, Overseer of Vault 76.
@@ -10307,7 +10307,7 @@ impl Game {
                     let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::AnotherYouControlEntersWithSubtype(sub) = w {
-                            if subs.iter().any(|s| s == sub) {
+                            if self.has_subtype(id, sub) {
                                 // "that creature": a first `triggering` slot (Be'lakor; lane K).
                                 let targets = self.w3ck_triggering_slot(other, n, id);
                                 self.triggered.push(StackItem {

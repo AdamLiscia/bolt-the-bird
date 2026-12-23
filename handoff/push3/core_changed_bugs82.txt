@@ -1,0 +1,55 @@
+# Push 4 core, lane bugs82 (from a3fa55aa): live behaviour that changes on purpose.
+# Format: 'Card<TAB>cause', as core_changed_cards.txt.
+
+# Every live card with "whenever (this or) another [nontoken] [subtype] you control enters". It now sees the permanent
+# as it is on the battlefield (CR 603.6a): changelings, types other effects give, and noncreature permanents of that
+# type; and it doesn't trigger once it has lost its abilities (CR 113.10).
+Arahbo, the First Fang	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Avatar Enthusiasts	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Ayula, Queen Among Bears	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Beregond of the Guard	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Binding Mummy	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Bloomvine Regent	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Breaching Dragonstorm	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Champion of the Perished	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Corroding Dragonstorm	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Crossbones, Malicious Mercenary	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Darksteel Splicer	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Deeproot Elite	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Earth King's Lieutenant	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Elvish Warmaster	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Encroaching Dragonstorm	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Erkenbrand, Lord of Westfold	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Flying Octobot	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Haru, Hidden Talent	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Heronblade Elite	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Kyler, Sigardian Emissary	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Lord Skitter, Sewer King	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Markov Enforcer	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Marwyn, the Nurturer	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Mausoleum Wanderer	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Nebelgast Herald	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Obyra, Dreaming Duelist	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Ondu Cleric	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Prowler, Clawed Thief	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Qasali Slingers	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Roiling Dragonstorm	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Sarkhan, Dragon Ascendant	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+South Pole Voyager	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Swordsman, Sharp Scoundrel	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Teeming Dragonstorm	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Thalia's Lieutenant	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Wayward Servant	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Yellowjacket, Heartless Marauder	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+Youthful Valkyrie	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
+
+# Arahbo, the First Fang and Darksteel Splicer also trigger for themselves as tokens ("this creature or another nontoken").
+
+# Merge note.
+# core-w4-bugs67 (56bd2f87): nothing overlaps. It changes "enters with" a few lines above in move_to and uses
+# has_subtype on the battlefield, as here.
+# core-w4-p3 (1a043aea): keep this lane's w4b82_subtype_entered and drop w4cp3_entering_subtypes with its call and `subs`
+# in move_to. Kept, it would trigger High Perfect Morcant twice for a changeling. The Vampire that Drana returns needs
+# nothing more: it has "Vampire" in extra_subtypes before it enters, so has_subtype sees it. W4cP3State::entering_vampires
+# then goes too.
+# core-w4-changeling: has_subtype becomes that lane's; nothing here has a list of its own.
