@@ -380,7 +380,7 @@ fn pass_to(g: &mut Game, q: usize) {
 fn orims_thunder_kicked_deals_the_destroyed_permanents_mana_value() {
     for kicked in [false, true] {
         let mut g = game2();
-        let study = put(&mut g, 1, "Rhystic Study"); // mana value 3
+        let tax = put(&mut g, 1, "Propaganda"); // mana value 3
         let ring = put(&mut g, 1, "Sol Ring");
         let angel = put(&mut g, 1, "Serra Angel");
         let c = hand(&mut g, 0, "Orim's Thunder");
@@ -393,7 +393,7 @@ fn orims_thunder_kicked_deals_the_destroyed_permanents_mana_value() {
         play_with(&mut g, how, |g| {
             let l = object_targets(g);
             offers.push(l.clone());
-            let want = if l.contains(&study) { study } else { angel };
+            let want = if l.contains(&tax) { tax } else { angel };
             Action::Target(obj(want))
         });
         assert_eq!(untapped_lands(&g, 0), if kicked { 25 - 4 } else { 25 - 3 });
@@ -402,7 +402,7 @@ fn orims_thunder_kicked_deals_the_destroyed_permanents_mana_value() {
             offers[0].contains(&ring) && !offers[0].contains(&angel),
             "artifact or enchantment"
         );
-        assert_eq!(zone(&g, study), Zone::Graveyard);
+        assert_eq!(zone(&g, tax), Zone::Graveyard);
         assert_eq!(zone(&g, ring), Zone::Battlefield);
         assert_eq!(zone(&g, angel), Zone::Battlefield);
         assert_eq!(g.obj(angel).damage, if kicked { 3 } else { 0 });
@@ -613,6 +613,7 @@ fn giggling_skitterspike_hits_each_opponent_and_becomes_monstrous_once() {
         let bears = put(&mut g, 1, "Grizzly Bears");
         let next = g.turn + 1;
         turn_of(&mut g, next, 1);
+        g.objects[spike.0 as usize].tapped = false; // it attacked
         declare(&mut g, &[bears], 0);
         settle(&mut g);
         advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
@@ -807,12 +808,12 @@ fn find_returns_up_to_two_creature_cards() {
     let theirs = graveyard(&mut g, 1, "Serra Angel");
     let c = hand(&mut g, 0, "Find // Finality");
     act(&mut g, Action::Cast(c));
-    assert_eq!(untapped_lands(&g, 0), 25 - 2, "{{B/G}}{{B/G}}");
     let mut offers = Vec::new();
     run(&mut g, |g| {
         offers.push(object_targets(g));
         pick(vec![obj(angel), obj(bears)])(g)
     });
+    assert_eq!(untapped_lands(&g, 0), 25 - 2, "{{B/G}}{{B/G}}");
     assert!(offers.iter().all(|l| !l.contains(&bolt) && !l.contains(&theirs)));
     assert!(offers[1..].iter().all(|l| !l.contains(&angel)), "another card");
     assert_eq!((zone(&g, angel), zone(&g, bears)), (Zone::Hand, Zone::Hand));

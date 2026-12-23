@@ -126,7 +126,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let when_you_do = Effect::LaneLpPb(LpPbEffect::GrowReflexiveSacrificedPower(1));
                 on(d, When::Enters, vec![], vec![Effect::MaySacrificeAnother, when_you_do]);
-                on(d, When::Never, vec![Filter::ANY], vec![Effect::DamageAmountTo(0)]);
+                on(d, When::Never, vec![Filter::ANY], vec![Effect::DamageAmountToAny(0)]);
                 let copy = W3cTokens { rider: Some(W3cRider(embalmed)), ..W3cTokens::of(W3cObjs::Source) };
                 renew(d, "{5}{R}", vec![], vec![copy.effect()]);
             },
