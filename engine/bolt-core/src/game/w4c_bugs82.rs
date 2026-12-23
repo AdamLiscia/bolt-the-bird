@@ -1,4 +1,4 @@
-//! Push 4 core, lane bugs82: "whenever another [subtype] you control enters" and "whenever this or
+//! Push 4 core, lane bugs82: "whenever (another / a) [subtype] you control enters" and "whenever this or
 //! another nontoken [subtype] you control enters".
 //!
 //! They look at the permanent as it is on the battlefield (CR 603.6a): changelings (CR 702.73a) and
@@ -25,6 +25,7 @@ impl Game {
                     When::NontokenYouControlEntersWithSubtype(sub) => {
                         any == id || (!token && self.has_subtype(id, sub))
                     }
+                    When::SubtypeYouControlEnters(sub) => self.has_subtype(id, sub),
                     When::AnotherYouControlEntersWithSubtype(sub) => any != id && self.has_subtype(id, sub),
                     _ => false,
                 };

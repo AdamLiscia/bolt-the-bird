@@ -10263,7 +10263,6 @@ impl Game {
                             When::AnotherCreatureWithFlyingYouControlEnters => {
                                 any != id && self.keywords(id).has(Keywords::FLYING)
                             }
-                            When::SubtypeYouControlEnters(sub) => self.has_subtype(id, sub),
                             _ => false,
                         };
                         if hit {

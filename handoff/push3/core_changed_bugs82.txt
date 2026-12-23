@@ -43,6 +43,23 @@ Wayward Servant	bugs82: sees changelings, given types and noncreature permanents
 Yellowjacket, Heartless Marauder	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
 Youthful Valkyrie	bugs82: sees changelings, given types and noncreature permanents; not without its abilities
 
+# "Whenever a [subtype] you control enters" already saw changelings: now noncreature permanents of the type too, and
+# nothing once it has lost its abilities.
+Bishop of Wings	bugs82: sees noncreature permanents of the type; not without its abilities
+Dragon's Hoard	bugs82: sees noncreature permanents of the type; not without its abilities
+Essence of Orthodoxy	bugs82: sees noncreature permanents of the type; not without its abilities
+Genghis Frog	bugs82: sees noncreature permanents of the type; not without its abilities
+Lantern Scout	bugs82: sees noncreature permanents of the type; not without its abilities
+Lossarnach Captain	bugs82: sees noncreature permanents of the type; not without its abilities
+Mary Jane Watson	bugs82: sees noncreature permanents of the type; not without its abilities
+Quest for the Goblin Lord	bugs82: sees noncreature permanents of the type; not without its abilities
+Sarkhan, Soul Aflame	bugs82: sees noncreature permanents of the type; not without its abilities
+Seascape Aerialist	bugs82: sees noncreature permanents of the type; not without its abilities
+Seraph Sanctuary	bugs82: sees noncreature permanents of the type; not without its abilities
+Thoughtweft Lieutenant	bugs82: sees noncreature permanents of the type; not without its abilities
+Théoden, King of Rohan	bugs82: sees noncreature permanents of the type; not without its abilities
+Vigilante Justice	bugs82: sees noncreature permanents of the type; not without its abilities
+
 # Arahbo, the First Fang and Darksteel Splicer also trigger for themselves as tokens ("this creature or another nontoken").
 
 # Merge note.
