@@ -1,0 +1,4 @@
+# Push 4 core, lane bugs67 (from a3fa55aa): live behaviour that changes on purpose.
+# Format: 'Card<TAB>cause' or '@text<TAB>regex on oracle text<TAB>cause', as core_changed_cards.txt.
+
+# Fault 1: a granted ability's "Activate only as a sorcery" is kept. No live card has one: nothing changes.

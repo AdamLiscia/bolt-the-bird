@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs67: faults from the review of lane tokens (game/w4c_bugs67.rs).
+mod w4c_bugs67;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -6793,6 +6795,7 @@ impl Game {
             }
             for (n, a) in self.def_of(aura).activated.iter().enumerate() {
                 if a.granted_to_attached
+                    && self.w4b67_sorcery_ok(p, a) // game/w4c_bugs67.rs
                     && (!a.tap_attached || self.can_tap(c))
                     && (!a.untap_attached || self.can_untap_for_cost(c))
                     && self.can_pay_for(
