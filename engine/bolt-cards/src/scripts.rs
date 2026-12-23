@@ -2108,6 +2108,15 @@ pub const GROWN_TOKENS: &[&str] = &[
     "wall_0_4_white_defender_flying",          // Teyo, Geometric Tactician
     "construct_4_4_flying_haste",              // The Fantasticar (nygaard)
     "goblin_army", // amass Goblins: Fearsome Goblin Pair, Goblin-town Flunkies, Misty Mountains Raider, Gathering of Darkness, Rage into the Valley
+    // Cards push 4, lane tokens: the third wanted list.
+    "replicated_ring",                 // Replicating Ring
+    "tyranid_5_5_green",               // Old One Eye
+    "eldrazi_horror_3_2",              // Wharf Infiltrator
+    "kor_warrior_1_1_white",           // Squad Commander
+    "first_mate_ragavan",              // Baral and Kari Zev
+    "horror_x_artifact_not_phyrexian", // Profane Transfusion
+    "primo_the_indivisible",           // Zimone, All-Questioning
+    "survivor_1_1_red",                // Varchild, Betrayer of Kjeldor
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4742,6 +4751,85 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             0,
             Keywords::NONE,
             [false, false, true, false, false],
+        )),
+        // Replicating Ring: a colorless snow artifact token named Replicated Ring with "{T}: Add one mana
+        // of any color."
+        "replicated_ring" => {
+            let mut d = artifact_token("Replicated Ring");
+            d.subtypes.clear();
+            d.types.snow = true;
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            Some(d)
+        }
+        // Old One Eye: a 5/5 green Tyranid creature token.
+        "tyranid_5_5_green" => Some(token(
+            "Tyranid",
+            "Tyranid",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Wharf Infiltrator: a 3/2 colorless Eldrazi Horror creature token.
+        "eldrazi_horror_3_2" => Some(token(
+            "Eldrazi Horror",
+            "Eldrazi Horror",
+            3,
+            2,
+            Keywords::NONE,
+            [false; 5],
+        )),
+        // Squad Commander: a 1/1 white Kor Warrior creature token.
+        "kor_warrior_1_1_white" => Some(token(
+            "Kor Warrior",
+            "Kor Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Baral and Kari Zev: First Mate Ragavan, a legendary 2/1 red Monkey Pirate creature token.
+        "first_mate_ragavan" => {
+            let mut d = token(
+                "First Mate Ragavan",
+                "Monkey Pirate",
+                2,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            d.types.legendary = true;
+            Some(d)
+        }
+        // Profane Transfusion: an X/X colorless Horror artifact creature token (0/0 here: the effect that
+        // makes it sets X). `horror_x_artifact_colorless` is a Phyrexian Horror.
+        "horror_x_artifact_not_phyrexian" => {
+            let mut d = token("Horror", "Horror", 0, 0, Keywords::NONE, [false; 5]);
+            d.types.artifact = true;
+            Some(d)
+        }
+        // Zimone, All-Questioning: Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature
+        // token.
+        "primo_the_indivisible" => {
+            let mut d = token(
+                "Primo, the Indivisible",
+                "Fractal",
+                0,
+                0,
+                Keywords::NONE,
+                [false, true, false, false, true],
+            );
+            d.types.legendary = true;
+            Some(d)
+        }
+        // Varchild, Betrayer of Kjeldor: 1/1 red Survivor creature tokens.
+        "survivor_1_1_red" => Some(token(
+            "Survivor",
+            "Survivor",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
         )),
         _ => None,
     }

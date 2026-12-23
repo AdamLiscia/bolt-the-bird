@@ -6,6 +6,7 @@ use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
 use bolt_core::game::w3c_c::w3c_only_creature_type;
 use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
 use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect, W3cHEffect, W3cHSet};
+use bolt_core::{W3cBCond, W3cBEffect, W3cHCount, W3cHFrom, W3cHKinds};
 
 fn one(def: usize) -> Effect {
     Effect::CreateToken {
@@ -24,6 +25,30 @@ fn amass_goblins(t: &Tokens, n: u8) -> Effect {
     }
 }
 
+/// "Return up to three target land cards from your graveyard to the battlefield tapped. Create that
+/// many [def] tokens.": `n` of them known to be legal so far, the slots from `slot` on still to look at.
+/// The count is taken before the cards move, and the tokens are created all at once.
+fn return_lands_then_tokens(def: usize, slot: u8, n: u8) -> Vec<Effect> {
+    if slot == 3 {
+        let mut all: Vec<Effect> = (0..3).map(Effect::ReturnTapped).collect();
+        if n > 0 {
+            all.push(Effect::CreateToken {
+                who: Who::You,
+                def,
+                n,
+            });
+        }
+        return all;
+    }
+    let rest =
+        |n| -> &'static [Effect] { Box::leak(return_lands_then_tokens(def, slot + 1, n).into_boxed_slice()) };
+    vec![Effect::LaneW3cB(W3cBEffect::If {
+        cond: Box::leak(Box::new(W3cBCond::SlotIsLand(slot))),
+        then: rest(n + 1),
+        otherwise: rest(n),
+    })]
+}
+
 /// "Squad {cost}" (CR 702.157), as w3_c_f's.
 fn squad(d: &mut CardDef, cost: &str) {
     d.mana_ext.multikicker = ManaCost::parse(cost);
@@ -38,6 +63,12 @@ fn prisoner_zero(d: &mut CardDef) {
     d.types.legendary = true;
     w3c_only_creature_type(d, "Alien");
 }
+
+/// "Land card from your graveyard".
+const YOUR_LAND_CARD: Filter = Filter {
+    land_cards: true,
+    ..graveyard_cards(false, Controller::You)
+};
 
 const ATTACKER: Filter = Filter {
     attacking: true,
@@ -495,6 +526,37 @@ pub fn script(name: &str) -> Option<Script> {
             let lose = Effect::LoseLife { who: Who::You, n: 1 };
             spell(d, vec![], vec![draw(1), lose, amass_goblins(t, 2)]);
         }),
+        "Replicating Ring" => s(
+            &[
+                "{T}: Add one mana of any color.",
+                "At the beginning of your upkeep, put a night counter on this artifact. Then if it has eight or more night counters on it, remove all of them and create eight colorless snow artifact tokens named Replicated Ring with \"{T}: Add one mana of any color.\"",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                // Night counters are its own kind of counter (`Object::kind_counters`).
+                d.lp_pb.w3c_h.on = true;
+                let remove = Effect::LaneW3cH(W3cHEffect::RemoveAll { from: W3cHFrom::Source, kinds: W3cHKinds::OWN });
+                let rings = Effect::CreateToken { who: Who::You, def: t.grown("replicated_ring"), n: 8 };
+                let check = Effect::LaneW3cH(W3cHEffect::If {
+                    count: W3cHCount::OnSource(W3cHKinds::OWN),
+                    at_least: 8,
+                    then: Box::leak(Box::new([remove, rings])),
+                    otherwise: &[],
+                });
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::KindCounterSelf(1), check]);
+            },
+        ),
+        "Vengeful Regrowth" => s(
+            &[
+                "Return up to three target land cards from your graveyard to the battlefield tapped. Create that many 4/2 green Plant Warrior creature tokens with reach.",
+                "Flashback {6}{G}{G}",
+            ],
+            |d, t| {
+                let effects = return_lands_then_tokens(t.grown("plant_warrior_4_2_green_reach"), 0, 0);
+                d.spell = Some(up_to(vec![YOUR_LAND_CARD; 3], effects));
+                d.flashback = ManaCost::parse("{6}{G}{G}");
+            },
+        ),
         _ => None,
     }
 }
@@ -540,4 +602,6 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Misty Mountains Raider",
     "Gathering of Darkness",
     "Rage into the Valley",
+    "Replicating Ring",
+    "Vengeful Regrowth",
 ];

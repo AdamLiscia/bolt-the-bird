@@ -521,6 +521,34 @@ fn creature_tokens_are_as_printed() {
             "goblin_army",
             ("Goblin Army", "Goblin Army", (0, 0), B, NO, false, false),
         ),
+        (
+            "tyranid_5_5_green",
+            ("Tyranid", "Tyranid", (5, 5), G, NO, false, false),
+        ),
+        (
+            "eldrazi_horror_3_2",
+            ("Eldrazi Horror", "Eldrazi Horror", (3, 2), C, NO, false, false),
+        ),
+        (
+            "kor_warrior_1_1_white",
+            ("Kor Warrior", "Kor Warrior", (1, 1), W, NO, false, false),
+        ),
+        (
+            "first_mate_ragavan",
+            ("First Mate Ragavan", "Monkey Pirate", (2, 1), R, NO, false, true),
+        ),
+        (
+            "horror_x_artifact_not_phyrexian",
+            ("Horror", "Horror", (0, 0), C, NO, true, false),
+        ),
+        (
+            "primo_the_indivisible",
+            ("Primo, the Indivisible", "Fractal", (0, 0), GU, NO, false, true),
+        ),
+        (
+            "survivor_1_1_red",
+            ("Survivor", "Survivor", (1, 1), R, NO, false, false),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -540,7 +568,11 @@ fn creature_tokens_are_as_printed() {
 
 #[test]
 fn artifact_tokens_are_as_printed() {
-    for (key, name, sub) in [("sword", "Sword", "Equipment"), ("munitions", "Munitions", "")] {
+    for (key, name, sub) in [
+        ("sword", "Sword", "Equipment"),
+        ("munitions", "Munitions", ""),
+        ("replicated_ring", "Replicated Ring", ""),
+    ] {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap();
         assert!(
             d.token && d.types.artifact && !d.types.creature && !d.types.legendary,
@@ -620,6 +652,14 @@ const KEYS: &[&str] = &[
     "wall_0_4_white_defender_flying",
     "construct_4_4_flying_haste",
     "goblin_army",
+    "replicated_ring",
+    "tyranid_5_5_green",
+    "eldrazi_horror_3_2",
+    "kor_warrior_1_1_white",
+    "first_mate_ragavan",
+    "horror_x_artifact_not_phyrexian",
+    "primo_the_indivisible",
+    "survivor_1_1_red",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -2017,6 +2057,99 @@ fn rage_into_the_valley_draws_loses_one_and_amasses() {
     let army = tokens(&g, 0, "Goblin Army");
     assert_eq!(army.len(), 1);
     assert_eq!((g.power(army[0]), g.toughness(army[0])), (2, 2));
+}
+
+#[test]
+fn replicating_ring_makes_eight_snow_rings_at_its_eighth_night_counter() {
+    let mut g = game2();
+    let ring = put(&mut g, 0, "Replicating Ring");
+    assert!(g.def_of(ring).types.snow);
+    g.objects[ring.0 as usize].kind_counters = 6;
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 6, "your upkeep only");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 7);
+    assert!(tokens(&g, 0, "Replicated Ring").is_empty());
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 0, "all of them removed");
+    let rings = tokens(&g, 0, "Replicated Ring");
+    assert_eq!(rings.len(), 8);
+    for r in rings {
+        let d = g.def_of(r);
+        assert!(d.types.snow && d.types.artifact && !d.types.creature);
+        assert_eq!(d.mana, g.def_of(ring).mana, "one mana of any color");
+    }
+}
+
+#[test]
+fn vengeful_regrowth_makes_a_warrior_for_each_land_it_returns() {
+    for want in 0..=3 {
+        let mut g = game_with(2, 8);
+        let lands: Vec<ObjId> = (0..4).map(|_| graveyard(&mut g, 0, "Forest")).collect();
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let theirs = graveyard(&mut g, 1, "Forest");
+        let card = hand(&mut g, 0, "Vengeful Regrowth");
+        let mut chosen = 0;
+        cast_with(&mut g, card, |g| {
+            let offered = object_targets(g);
+            assert!(!offered.contains(&bears) && !offered.contains(&theirs));
+            if chosen < want {
+                chosen += 1;
+                Action::Target(obj(lands[chosen - 1]))
+            } else {
+                Action::No
+            }
+        });
+        for (i, &l) in lands.iter().enumerate() {
+            let o = &g.objects[l.0 as usize];
+            let back = i < want;
+            assert_eq!(o.zone == Zone::Battlefield, back, "{want}: land {i}");
+            assert!(!back || o.tapped);
+        }
+        assert_eq!(tokens(&g, 0, "Plant Warrior").len(), want);
+    }
+}
+
+#[test]
+fn vengeful_regrowth_flashes_back() {
+    let mut g = game_with(2, 8);
+    let land = graveyard(&mut g, 0, "Forest");
+    let card = graveyard(&mut g, 0, "Vengeful Regrowth");
+    act(&mut g, Action::CastFlashback(card));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let want = Action::Target(obj(land));
+        if l.contains(&want) {
+            want
+        } else {
+            Action::No
+        }
+    });
+    assert_eq!(g.objects[card.0 as usize].zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Plant Warrior").len(), 1);
+}
+
+#[test]
+fn vengeful_regrowth_counts_only_lands_still_there() {
+    let mut g = game_with(2, 8);
+    let lands: Vec<ObjId> = (0..2).map(|_| graveyard(&mut g, 0, "Forest")).collect();
+    let card = hand(&mut g, 0, "Vengeful Regrowth");
+    act(&mut g, Action::Cast(card));
+    let mut picks = lands.clone().into_iter();
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = picks.next().map_or(Action::No, |l| Action::Target(obj(l)));
+        act(&mut g, a);
+    }
+    // In response, one of them leaves the graveyard.
+    g.players[0].graveyard.retain(|&c| c != lands[0]);
+    g.exile.push(lands[0]);
+    let gone = &mut g.objects[lands[0].0 as usize];
+    gone.zone = Zone::Exile;
+    gone.zcc += 1;
+    settle(&mut g);
+    assert_eq!(g.objects[lands[0].0 as usize].zone, Zone::Exile);
+    assert_eq!(g.objects[lands[1].0 as usize].zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Plant Warrior").len(), 1);
 }
 
 #[test]
