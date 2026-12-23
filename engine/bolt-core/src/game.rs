@@ -39619,6 +39619,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cAtktrigNoMonarch) => self.monarch.is_none(), // lane atktrig
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }

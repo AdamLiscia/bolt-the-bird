@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// Historic permanent: artifact, legendary or Saga (CR 700.6; Tegan Jovanka; lane atktrig).
+    W4cAtktrigHistoric,
 }
 
 impl Filter {
@@ -5564,6 +5566,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Lane atktrig: "if there is no monarch" (CR 724).
+    W4cAtktrigNoMonarch,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -9800,6 +9804,75 @@ pub enum W4cAtktrigWhen {
     ThisUnblocked,
     /// "Whenever a [subtype] you control attacks and isn't blocked".
     YourSubtypeUnblocked(&'static str),
+    /// "Whenever a creature [of `who`] attacks": once for each such attacker, about it.
+    CreatureAttacks(W4cAtktrigWho),
+    /// "Whenever one or more creatures [of `who`] attack": once each combat.
+    OneOrMoreAttack(W4cAtktrigWho),
+    /// "Whenever one or more creatures [of `who`] attack a player": once for each player attacked,
+    /// about that player.
+    OneOrMoreAttackAPlayer(W4cAtktrigWho),
+    /// "Whenever equipped creature attacks the monarch" (that player, not their planeswalkers),
+    /// about it and them.
+    AttachedAttacksMonarch,
+}
+
+/// Which attacking creatures a [`W4cAtktrigWhen`] event looks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cAtktrigWho {
+    pub whose: W4cAtktrigWhose,
+    pub subtype: Option<&'static str>,
+    pub nontoken: bool,
+    pub keywords: Keywords,
+    pub attackers: W4cAtktrigAttackers,
+}
+
+impl W4cAtktrigWho {
+    /// "A creature you control".
+    pub const YOURS: W4cAtktrigWho = W4cAtktrigWho {
+        whose: W4cAtktrigWhose::Yours,
+        subtype: None,
+        nontoken: false,
+        keywords: Keywords::NONE,
+        attackers: W4cAtktrigAttackers::Any,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigWhose {
+    /// The source itself.
+    This,
+    /// A creature its controller controls.
+    Yours,
+    /// Any player's creature enchanted by an Aura its controller controls.
+    EnchantedByYourAura,
+}
+
+/// How many creatures were declared as attackers in all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigAttackers {
+    Any,
+    /// It "attacks alone" (CR 506.5).
+    One,
+    /// "... and at least one other creature attack".
+    TwoOrMore,
+}
+
+/// What a [`W4cAtktrigEffect`] counts, as it resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigCount {
+    YourCreatures,
+    /// Permanents you control with this creature type.
+    YourSubtype(&'static str),
+    /// The card types among cards in all graveyards.
+    GraveyardCardTypes,
+}
+
+/// What happens to a token this lane creates attacking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigAfter {
+    ExileAtEndOfCombat,
+    /// Sacrificed at the beginning of the next end step (mobilize, CR 702.181a).
+    SacrificeAtNextEndStep,
 }
 
 /// Push 4 core, lane atktrig's effects ([`Effect::LaneW4cAtktrig`]), resolved in
@@ -9851,4 +9924,44 @@ pub enum W4cAtktrigEffect {
     /// "Each player gains control of a nonland permanent of your choice controlled by the player to
     /// their right."
     EachPlayerTakesFromTheRight,
+    /// It gets +P/+T and gains these keywords until end of turn.
+    ItGetsAndGains {
+        power: i32,
+        toughness: i32,
+        keywords: Keywords,
+    },
+    /// It gets +X/+X until end of turn, X the count.
+    ItGetsPer(W4cAtktrigCount),
+    /// Surveil X, X the number of counters on it, of every kind.
+    SurveilPerItsCounters,
+    /// It becomes this color and creature type, with this base power and toughness, in addition to
+    /// its other colors and types until end of turn. `color`: WUBRG.
+    ItBecomes {
+        color: u8,
+        subtypes: &'static [&'static str],
+        power: i32,
+        toughness: i32,
+    },
+    /// The source deals damage equal to the count to the creature in the slot.
+    DamagePerToSlot {
+        count: W4cAtktrigCount,
+        slot: u8,
+    },
+    /// Create a `def` token that's tapped and attacking; you choose what it attacks (CR 508.4).
+    TokenAttacking {
+        def: usize,
+        after: W4cAtktrigAfter,
+    },
+    /// The same, X tokens, X the power of the creature the trigger is about.
+    TokensAttackingPerItsPower {
+        def: usize,
+        after: W4cAtktrigAfter,
+    },
+    /// "Look at defending player's hand. You may put a creature card from it onto the battlefield
+    /// under your control tapped and attacking that player or a planeswalker they control. Return
+    /// that creature to its owner's hand at the beginning of the next end step."
+    CreatureFromDefendersHand,
+    /// "Sacrifice any number of artifacts. When you sacrifice one or more artifacts this way, ...":
+    /// the source's trigger with this number, whose X is how many (CR 603.12).
+    SacrificeArtifactsThen(usize),
 }

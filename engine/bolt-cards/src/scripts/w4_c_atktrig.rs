@@ -3,7 +3,10 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_atktrig.rs.
 
 use super::*;
-use bolt_core::{GrowPcEffect, T8Effect, W4cAtktrigEffect, W4cAtktrigWhen};
+use bolt_core::{
+    GrowPcEffect, LpOEffect, LpPdCheck, T8Effect, W4cAtktrigAfter, W4cAtktrigAttackers, W4cAtktrigCount,
+    W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cAtktrigWhose,
+};
 
 /// One of this lane's effects.
 fn a(e: W4cAtktrigEffect) -> Effect {
@@ -21,6 +24,27 @@ const HAS_ATTACKS: When = When::W4cAtktrig(W4cAtktrigWhen::AttachedAttacks {
     granted: true,
     alone: false,
 });
+
+/// "Whenever a creature you control attacks alone".
+const YOURS_ATTACKS_ALONE: When = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacks(ALONE));
+const ALONE: W4cAtktrigWho = W4cAtktrigWho {
+    attackers: W4cAtktrigAttackers::One,
+    ..W4cAtktrigWho::YOURS
+};
+
+/// "Whenever this creature attacks", knowing its defending player.
+const THIS_ATTACKS: When = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacks(W4cAtktrigWho {
+    whose: W4cAtktrigWhose::This,
+    ..W4cAtktrigWho::YOURS
+}));
+
+fn gains(power: i32, toughness: i32, keywords: Keywords) -> Effect {
+    a(W4cAtktrigEffect::ItGetsAndGains {
+        power,
+        toughness,
+        keywords,
+    })
+}
 
 fn aura_on_creature(d: &mut CardDef) {
     d.aura = true;
@@ -196,6 +220,247 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, unblocked, vec![], vec![a(W4cAtktrigEffect::DefendingPlayerLosesPerGraveyardCard)]);
             },
         ),
+        // ---- Attacks alone, or with others ----
+        "Altar of the Goyf" => s(
+            &[
+                "Whenever a creature you control attacks alone, it gets +X/+X until end of turn, where X is the number of card types among cards in all graveyards.",
+                "Lhurgoyf creatures you control have trample.",
+            ],
+            |d, _| {
+                let types = W4cAtktrigEffect::ItGetsPer(W4cAtktrigCount::GraveyardCardTypes);
+                on(d, YOURS_ATTACKS_ALONE, vec![], vec![a(types)]);
+                // The Altar isn't a creature: the "other" Lhurgoyf creatures are all of them.
+                static_on(d, Scope::OtherYourSubtype("Lhurgoyf"), false, Keywords::TRAMPLE);
+            },
+        ),
+        "Thoughtweft Imbuer" => s(
+            &["Whenever a creature you control attacks alone, it gets +X/+X until end of turn, where X is the number of Kithkin you control."],
+            |d, _| {
+                let kithkin = W4cAtktrigEffect::ItGetsPer(W4cAtktrigCount::YourSubtype("Kithkin"));
+                on(d, YOURS_ATTACKS_ALONE, vec![], vec![a(kithkin)]);
+            },
+        ),
+        "Team Avatar" => s(
+            &[
+                "Whenever a creature you control attacks alone, it gets +X/+X until end of turn, where X is the number of creatures you control.",
+                "{2}{W}, Discard this card: It deals damage equal to the number of creatures you control to target creature.",
+            ],
+            |d, _| {
+                let count = W4cAtktrigCount::YourCreatures;
+                on(d, YOURS_ATTACKS_ALONE, vec![], vec![a(W4cAtktrigEffect::ItGetsPer(count))]);
+                let hit = W4cAtktrigEffect::DamagePerToSlot { count, slot: 0 };
+                let n = activated(d, "{2}{W}", false, vec![CREATURE], vec![a(hit)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Agent 13, Sharon Carter" => s(&["Whenever a creature you control attacks alone, investigate."], |d, t| {
+            on(d, YOURS_ATTACKS_ALONE, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+        }),
+        "Black Widow, Double Agent" => s(
+            &["Whenever a creature you control attacks alone, it gains first strike and menace until end of turn."],
+            |d, _| {
+                let both = Keywords::FIRST_STRIKE.with(Keywords::MENACE);
+                on(d, YOURS_ATTACKS_ALONE, vec![], vec![gains(0, 0, both)]);
+            },
+        ),
+        "Luke Cage, Power Man" => s(
+            &["Unbreakable Skin — Whenever Luke Cage attacks alone, he gets +2/+0 and gains indestructible until end of turn."],
+            |d, _| {
+                let this = W4cAtktrigWho { whose: W4cAtktrigWhose::This, ..ALONE };
+                let alone = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacks(this));
+                on(d, alone, vec![], vec![gains(2, 0, Keywords::INDESTRUCTIBLE)]);
+            },
+        ),
+        "Spider-Man Noir" => s(
+            &["Whenever a creature you control attacks alone, put a +1/+1 counter on it. Then surveil X, where X is the number of counters on it."],
+            |d, _| {
+                let counter = a(W4cAtktrigEffect::ItGetsCounters(1));
+                on(d, YOURS_ATTACKS_ALONE, vec![], vec![counter, a(W4cAtktrigEffect::SurveilPerItsCounters)]);
+            },
+        ),
+        "Sokka, Lateral Strategist" => s(&["Whenever Sokka and at least one other creature attack, draw a card."], |d, _| {
+            let with_others = W4cAtktrigWho {
+                whose: W4cAtktrigWhose::This,
+                attackers: W4cAtktrigAttackers::TwoOrMore,
+                ..W4cAtktrigWho::YOURS
+            };
+            let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(with_others));
+            on(d, attack, vec![], vec![draw(1)]);
+        }),
+        // ---- Which creatures attack, and whom ----
+        "Mavren Fein, Dusk Apostle" => s(
+            &["Whenever one or more nontoken Vampires you control attack, create a 1/1 white Vampire creature token with lifelink."],
+            |d, t| {
+                let vampires = W4cAtktrigWho {
+                    subtype: Some("Vampire"),
+                    nontoken: true,
+                    ..W4cAtktrigWho::YOURS
+                };
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(vampires));
+                let token = Effect::CreateToken { who: Who::You, def: t.vampire_lifelink, n: 1 };
+                on(d, attack, vec![], vec![token]);
+            },
+        ),
+        "Attuma, Atlantean Warlord" => s(
+            &[
+                "Other Merfolk you control get +1/+1.",
+                "Whenever one or more Merfolk you control attack a player, draw a card.",
+            ],
+            |d, _| {
+                lord(d, "Merfolk");
+                let merfolk = W4cAtktrigWho { subtype: Some("Merfolk"), ..W4cAtktrigWho::YOURS };
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttackAPlayer(merfolk));
+                on(d, attack, vec![], vec![draw(1)]);
+            },
+        ),
+        "Killian, Decisive Mentor" => s(
+            &[
+                "Whenever an enchantment you control enters, tap up to one target creature and goad it.",
+                "Whenever one or more creatures that are enchanted by an Aura you control attack, draw a card.",
+            ],
+            |d, _| {
+                d.triggers.push(Trigger {
+                    when: When::EnchantmentYouControlEnters,
+                    ability: up_to(vec![CREATURE], vec![Effect::Tap(0), Effect::Goad(0)]),
+                });
+                let enchanted = W4cAtktrigWho {
+                    whose: W4cAtktrigWhose::EnchantedByYourAura,
+                    ..W4cAtktrigWho::YOURS
+                };
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(enchanted));
+                on(d, attack, vec![], vec![draw(1)]);
+            },
+        ),
+        "J. Jonah Jameson" => s(
+            &[
+                "When J. Jonah Jameson enters, suspect up to one target creature.",
+                "Whenever a creature you control with menace attacks, create a Treasure token.",
+            ],
+            |d, t| {
+                d.triggers.push(Trigger {
+                    when: When::Enters,
+                    ability: up_to(vec![CREATURE], vec![Effect::LaneLpO(LpOEffect::Suspect(0))]),
+                });
+                let menace = W4cAtktrigWho { keywords: Keywords::MENACE, ..W4cAtktrigWho::YOURS };
+                let attacks = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacks(menace));
+                on(d, attacks, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+            },
+        ),
+        "Shadow Puppeteers" => s(
+            &[
+                "Flying, ward {2}",
+                "When this creature enters, create two 1/1 black Faerie Rogue creature tokens with flying.",
+                "Whenever a creature you control with flying attacks, you may have it become a red Dragon with base power and toughness 4/4 in addition to its other colors and types until end of turn.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{2}");
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.faerie_rogue, n: 2 }]);
+                let flier = W4cAtktrigWho { keywords: Keywords::FLYING, ..W4cAtktrigWho::YOURS };
+                let dragon = W4cAtktrigEffect::ItBecomes {
+                    color: Color::Red as u8,
+                    subtypes: &["Dragon"],
+                    power: 4,
+                    toughness: 4,
+                };
+                let attacks = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacks(flier));
+                may(d, attacks, vec![], vec![a(dragon)]);
+            },
+        ),
+        "Tegan Jovanka" => s(
+            &[
+                "Brave Heart — Whenever you attack, target attacking historic creature gets +1/+1 and gains indestructible until end of turn.",
+                "Doctor's companion",
+            ],
+            |d, _| {
+                // "Doctor's companion" is a deck-building rule (CR 702.124m), nothing in play.
+                let historic = Filter {
+                    attacking: true,
+                    lp_pd_check: LpPdCheck::W4cAtktrigHistoric,
+                    ..CREATURE
+                };
+                let pump = Effect::Pump { slot: 0, power: 1, toughness: 1 };
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
+                on(d, When::YouAttack, vec![historic], vec![pump, grant]);
+            },
+        ),
+        "The Spear of Bashenga" => s(
+            &[
+                "When The Spear of Bashenga enters, if there is no monarch, you become the monarch.",
+                "Equipped creature gets +2/+2 and has vigilance.",
+                "Whenever equipped creature attacks the monarch, destroy target tapped nonland permanent that player controls.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                on_if(d, Condition::W4cAtktrigNoMonarch, vec![], vec![Effect::BecomeMonarch]);
+                attached(d, false, 2, 2, Keywords::VIGILANCE);
+                let theirs = Filter {
+                    tapped_only: true,
+                    lppa_about_controls: true,
+                    controller: Controller::Any,
+                    ..OPP_NONLAND
+                };
+                let monarch = When::W4cAtktrig(W4cAtktrigWhen::AttachedAttacksMonarch);
+                on(d, monarch, vec![theirs], vec![Effect::Destroy(0)]);
+                equip(d, "{2}");
+            },
+        ),
+        // ---- Onto the battlefield attacking ----
+        "Infantry Shield" => s(
+            &["Equipped creature has menace and mobilize X, where X is its power.", "Equip {2}"],
+            |d, t| {
+                attached(d, false, 0, 0, Keywords::MENACE);
+                let warriors = W4cAtktrigEffect::TokensAttackingPerItsPower {
+                    def: t.warrior,
+                    after: W4cAtktrigAfter::SacrificeAtNextEndStep,
+                };
+                on(d, HAS_ATTACKS, vec![], vec![a(warriors)]);
+                equip(d, "{2}");
+            },
+        ),
+        "Kari Zev, Skyship Raider" => s(
+            &["Whenever Kari Zev attacks, create Ragavan, a legendary 2/1 red Monkey creature token. Ragavan enters tapped and attacking. Exile that token at end of combat."],
+            |d, t| {
+                let ragavan = W4cAtktrigEffect::TokenAttacking {
+                    def: t.grown("ragavan"),
+                    after: W4cAtktrigAfter::ExileAtEndOfCombat,
+                };
+                on(d, When::Attacks, vec![], vec![a(ragavan)]);
+            },
+        ),
+        "Geist of Saint Traft" => s(
+            &["Whenever Geist of Saint Traft attacks, create a 4/4 white Angel creature token with flying that's tapped and attacking. Exile that token at end of combat."],
+            |d, t| {
+                let angel = W4cAtktrigEffect::TokenAttacking {
+                    def: t.angel_4,
+                    after: W4cAtktrigAfter::ExileAtEndOfCombat,
+                };
+                on(d, When::Attacks, vec![], vec![a(angel)]);
+            },
+        ),
+        "Zara, Renegade Recruiter" => s(
+            &["Whenever Zara attacks, look at defending player's hand. You may put a creature card from it onto the battlefield under your control tapped and attacking that player or a planeswalker they control. Return that creature to its owner's hand at the beginning of the next end step."],
+            |d, _| on(d, THIS_ATTACKS, vec![], vec![a(W4cAtktrigEffect::CreatureFromDefendersHand)]),
+        ),
+        // ---- Sacrifice, then "when you do" ----
+        "Nyssa of Traken" => s(
+            &[
+                "You have no maximum hand size.",
+                "Sonic Booster — Whenever Nyssa of Traken attacks, sacrifice any number of artifacts. When you sacrifice one or more artifacts this way, tap up to that many target creatures and draw that many cards.",
+                "Doctor's companion",
+            ],
+            |d, _| {
+                // "Doctor's companion" is a deck-building rule (CR 702.124m), nothing in play.
+                d.no_max_hand_size = true;
+                on(d, When::Attacks, vec![], vec![a(W4cAtktrigEffect::SacrificeArtifactsThen(1))]);
+                // Trigger 1: "up to that many" as Striding Shotcaller's "up to X", at most twelve.
+                const UP_TO: u8 = 12;
+                let creature = Filter { up_to_x: true, ..CREATURE };
+                let mut tap = up_to(vec![creature; UP_TO as usize], (0..UP_TO).map(Effect::Tap).collect());
+                tap.effects.push(Effect::DrawX);
+                d.triggers.push(Trigger { when: When::Never, ability: tap });
+            },
+        ),
         _ => None,
     }
 }
@@ -216,4 +481,24 @@ pub const W4_C_ATKTRIG_SCRIPTED: &[&str] = &[
     "Stinkdrinker Bandit",
     "Cybermat",
     "Guiltfeeder",
+    "Altar of the Goyf",
+    "Thoughtweft Imbuer",
+    "Team Avatar",
+    "Agent 13, Sharon Carter",
+    "Black Widow, Double Agent",
+    "Luke Cage, Power Man",
+    "Spider-Man Noir",
+    "Sokka, Lateral Strategist",
+    "Mavren Fein, Dusk Apostle",
+    "Attuma, Atlantean Warlord",
+    "Killian, Decisive Mentor",
+    "J. Jonah Jameson",
+    "Shadow Puppeteers",
+    "Tegan Jovanka",
+    "The Spear of Bashenga",
+    "Infantry Shield",
+    "Kari Zev, Skyship Raider",
+    "Geist of Saint Traft",
+    "Zara, Renegade Recruiter",
+    "Nyssa of Traken",
 ];
