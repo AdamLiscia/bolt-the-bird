@@ -100,6 +100,12 @@ impl Game {
         out
     }
 
+    /// Whether the moves on offer are `p`'s to see: the player the pending choice belongs to, and
+    /// whoever makes it for them (CR 722.2; Opposition Agent).
+    pub fn sees_legal_actions(&self, p: PlayerId) -> bool {
+        self.pending.player() == Some(p) || self.chooser() == Some(p)
+    }
+
     /// CR 510.4: the attacking and blocking creatures with first strike or double strike now, as
     /// the combat damage step begins. Any at all means a first-strike damage step comes first.
     /// A blocker stays a blocking creature when what it blocked is gone (CR 509.1g).

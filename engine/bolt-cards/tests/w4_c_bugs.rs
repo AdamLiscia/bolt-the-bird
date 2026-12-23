@@ -1207,3 +1207,64 @@ fn a_card_exiled_face_up_is_seen_by_everyone() {
         assert_eq!(t.moves(bolt), [(Zone::Hand, Zone::Exile, true)]);
     }
 }
+
+#[test]
+fn lier_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Lier, Disciple of the Drowned");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lier, Disciple of the Drowned");
+        let ring = put(&mut g, attacked(n), "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::CastFromGraveyardAs(c, _) if c == vent))
+            .expect("flashback from Lier");
+        act(&mut g, way);
+        act(&mut g, Action::CastModal(vent, 0));
+        run(&mut g, pick(vec![obj(ring)]));
+        assert!(!alive(&g, ring));
+        assert_eq!(g.obj(vent).zone, Zone::Exile);
+    }
+}
+
+// ---------------------------------------------------------------- whose legal moves an observation lists
+
+/// The seats that see the moves on offer; a spectator never does.
+fn told(g: &Game) -> Vec<usize> {
+    assert!(!g.sees_legal_actions(usize::MAX), "a spectator");
+    (0..g.n_players()).filter(|&p| g.sees_legal_actions(p)).collect()
+}
+
+#[test]
+fn only_the_deciding_seat_is_told_the_legal_moves() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        assert_eq!(told(&g), [0]);
+        for p in 1..n {
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.pending, Pending::Priority(p));
+            assert_eq!(told(&g), [p]);
+        }
+    }
+}
+
+#[test]
+fn a_choice_made_for_another_player_is_told_to_both() {
+    // Opposition Agent: its controller searches for the player searching (CR 722.2).
+    supported("Opposition Agent");
+    supported("Wood Elves");
+    for (n, turn) in [(2, 4), (4, 5)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Opposition Agent");
+        turn_of(&mut g, turn, q);
+        assert_eq!(told(&g), [q]);
+        let elves = hand(&mut g, q, "Wood Elves");
+        act(&mut g, Action::Cast(elves));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        assert_eq!((g.pending, g.chooser()), (Pending::Decide(q), Some(0)));
+        assert_eq!(told(&g), [0, q]);
+    }
+}

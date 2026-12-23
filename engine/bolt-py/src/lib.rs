@@ -959,8 +959,13 @@ impl Game {
         Ok(out)
     }
 
-    fn observation<'py>(&self, py: Python<'py>, player: usize) -> PyResult<Bound<'py, PyDict>> {
-        self.seat(player)?;
+    /// `player` None: a spectator, who sees only what every seat sees, and no legal actions.
+    #[pyo3(signature = (player))]
+    fn observation<'py>(&self, py: Python<'py>, player: Option<usize>) -> PyResult<Bound<'py, PyDict>> {
+        let player = match player {
+            Some(p) => self.seat(p)?,
+            None => usize::MAX, // no seat
+        };
         let g = &self.g;
         // A face-down permanent's card is hidden from the other player (CR 708.5): -2.
         let seen = |c: ObjId| -> i64 {
@@ -1413,11 +1418,16 @@ impl Game {
             .map(|i| (id(i.source), seen(i.source), i.controller))
             .collect();
         d.set_item("stack", stack)?;
-        d.set_item("legal_actions", self.legal_actions())?;
+        // Only for the seat the choice belongs to and whoever makes it for them; empty for the rest.
+        let legal: &[Action] = if g.sees_legal_actions(player) {
+            &self.legal
+        } else {
+            &[]
+        };
+        d.set_item("legal_actions", legal.iter().map(encode).collect::<Vec<_>>())?;
         // The card behind each object a move names (-1 where the slot isn't an object), so a move
         // that names a card the player can't otherwise see (a library search) still says which.
-        let legal_cards: Vec<(i64, i64, i64)> = self
-            .legal
+        let legal_cards: Vec<(i64, i64, i64)> = legal
             .iter()
             .map(|a| {
                 let o = objects(a).map(|c| c.map_or(-1, seen));
