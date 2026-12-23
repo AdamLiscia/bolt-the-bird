@@ -27323,14 +27323,9 @@ impl Game {
                     self.ask(p, Decision::MyriadCopy { source, to, rest });
                 }
             }
-            (Decision::MayDrawGainOne { next }, a) => {
+            (Decision::MayDrawGainOne { .. }, a) => {
                 if a == Action::Yes {
-                    self.draw(p);
-                    self.gain_life(p, 1);
-                }
-                if let Some(q) = next {
-                    let after = self.chain_after(q);
-                    self.ask(q, Decision::MayDrawGainOne { next: after });
+                    self.w4c_bugs47_kwain_yes(p); // game/w4c_bugs47.rs
                 }
             }
             (Decision::PayUpkeep { cost, source }, Action::Yes) => {
@@ -32884,11 +32879,7 @@ impl Game {
                     }
                 }
             }
-            Effect::EachPlayerMayDrawGainOne => {
-                let p = item.controller;
-                let next = self.chain_begin(p);
-                self.ask(p, Decision::MayDrawGainOne { next });
-            }
+            Effect::EachPlayerMayDrawGainOne => self.w4c_bugs47_kwain(item.controller),
             Effect::FoxgloveDraw => {
                 let p = item.controller;
                 let d = self.defending_player(src); // Mr. Foxglove attacks

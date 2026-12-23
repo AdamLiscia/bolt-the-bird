@@ -509,3 +509,75 @@ fn mr_foxglove_offers_a_creature_when_no_card_is_drawn() {
         }
     }
 }
+// ---- Kwain: "Each player may draw a card, then each player who drew a card this way gains 1 life." ----
+
+/// Seat 0 activates Kwain; every player says yes and dredges if `dredge`. Who gained how much.
+fn kwain(g: &mut Game, dredge: bool) -> Vec<i32> {
+    let kwain = named(g, 0, "Kwain, Itinerant Meddler")[0];
+    let before = life(g);
+    act(g, Action::Activate(kwain, 0));
+    drive(g, settled, |_, _| dredge, willing);
+    life(g).iter().zip(before).map(|(now, b)| now - b).collect()
+}
+
+#[test]
+fn kwain_gives_life_only_to_those_who_drew() {
+    supported("Kwain, Itinerant Meddler");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            put(&mut g, 0, "Kwain, Itinerant Meddler");
+            if how.is_some() {
+                loam(&mut g, 1);
+            }
+            let mut want = vec![1; n];
+            if how == Some(true) {
+                want[1] = 0;
+            }
+            assert_eq!(kwain(&mut g, how == Some(true)), want, "{n} seats, {how:?}");
+            assert_eq!(held(&g), vec![1; n]);
+        }
+        // Narset: seat 0 has drawn a card this turn, the others haven't.
+        let mut g = table(n);
+        put(&mut g, 0, "Kwain, Itinerant Meddler");
+        put(&mut g, 1, "Narset, Parter of Veils");
+        let mut want = vec![1; n];
+        want[0] = 0;
+        assert_eq!(kwain(&mut g, false), want, "{n} seats");
+    }
+}
+
+/// Seat 1 leaves at its own question, or seat 2 while seat 1 is asked about dredge: the rest are asked.
+#[test]
+fn kwain_asks_the_others_as_a_player_leaves() {
+    for gone in [1, 2] {
+        let mut g = table(4);
+        let kwain = put(&mut g, 0, "Kwain, Itinerant Meddler");
+        if gone == 2 {
+            loam(&mut g, 1);
+        }
+        let before = life(&g);
+        act(&mut g, Action::Activate(kwain, 0));
+        while g.pending != Pending::Decide(1) {
+            let a = if g.pending == Pending::Decide(0) {
+                Action::Yes
+            } else {
+                Action::PassPriority
+            };
+            act(&mut g, a);
+        }
+        if gone == 2 {
+            act(&mut g, Action::Yes);
+            assert!(matches!(g.decision, Some(Decision::Dredge { player: 1, .. })));
+        }
+        g.concede(gone);
+        drive(&mut g, settled, |_, _| false, willing);
+        for q in (0..4).filter(|&q| q != gone) {
+            assert_eq!(
+                (held(&g)[q], life(&g)[q] - before[q]),
+                (1, 1),
+                "seat {gone} left, seat {q}"
+            );
+        }
+    }
+}

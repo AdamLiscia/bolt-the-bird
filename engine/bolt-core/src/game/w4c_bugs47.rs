@@ -40,6 +40,10 @@ pub enum W4cBugs47Step {
     CountPlayers,
     /// Struggle for Project Purity: `p` draws a card for each card they drew.
     DrawPerCard { p: PlayerId },
+    /// Kwain, Itinerant Meddler: `q` may draw a card.
+    MayDraw { q: PlayerId },
+    /// Kwain: each player who said yes and drew a card gains 1 life.
+    LifePerDrawer,
     /// Mr. Foxglove: `p` may put a creature card from their hand onto the battlefield if they drew none.
     CreatureIfNotDrawn { p: PlayerId },
     /// Trade Route Envoy: a +1/+1 counter on `src` if `p` drew no card.
@@ -109,6 +113,23 @@ impl Game {
             .w4c_bugs47_before
             .iter()
             .any(|e| e.0 == p && self.draws_this_turn[p] > e.1)
+    }
+
+    /// Kwain: every player, `p` first, may draw a card; then those who did gain 1 life. Each question is
+    /// an effect of its own, so a player who leaves the game takes only theirs along.
+    pub(super) fn w4c_bugs47_kwain(&mut self, p: PlayerId) {
+        self.t9.w4c_bugs47_before.clear();
+        self.w4c_bugs47_next(W4cBugs47Step::LifePerDrawer);
+        let mut order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
+        while let Some(q) = order.pop() {
+            self.w4c_bugs47_next(W4cBugs47Step::MayDraw { q });
+        }
+    }
+
+    /// Kwain: `q` draws, and it's noted whether they do.
+    pub(super) fn w4c_bugs47_kwain_yes(&mut self, q: PlayerId) {
+        self.t9.w4c_bugs47_before.push((q, self.draws_this_turn[q]));
+        self.draw(q);
     }
 
     /// Whether `e` belongs to Cut a Deal, with two players too: "for each opponent who drew a card
@@ -197,6 +218,16 @@ impl Game {
                 let creature = |&x: &ObjId| self.def_of(x).types.creature;
                 if !self.w4c_bugs47_drew(p) && self.players[p].hand.iter().any(creature) {
                     self.ask(p, Decision::MayCreatureFromHand);
+                }
+            }
+            // `next`: the other players' questions are steps of their own.
+            W4cBugs47Step::MayDraw { q } => self.ask(q, Decision::MayDrawGainOne { next: None }),
+            W4cBugs47Step::LifePerDrawer => {
+                let before = std::mem::take(&mut self.t9.w4c_bugs47_before);
+                for (q, n) in before {
+                    if self.draws_this_turn[q] > n && !self.has_left(q) {
+                        self.gain_life(q, 1);
+                    }
                 }
             }
             W4cBugs47Step::CountPlayers => {
