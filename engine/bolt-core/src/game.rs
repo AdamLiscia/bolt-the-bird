@@ -37249,7 +37249,7 @@ impl Game {
             Effect::DrawIfOpponentCastColorThisTurn { colors, n } => {
                 let turn = self.turn;
                 let cast = |o: PlayerId| (0..5).any(|k| colors[k] && self.color_cast_turn[o][k] == turn);
-                if turn > 0 && self.opponents(item.controller).any(cast) {
+                if turn > 0 && self.opponents_ever(item.controller).any(cast) {
                     self.run_effect(item, legal, Effect::Draw { who: Who::You, n });
                 }
             }

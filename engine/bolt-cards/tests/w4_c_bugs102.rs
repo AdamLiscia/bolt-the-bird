@@ -844,3 +844,69 @@ fn creatures_that_died_under_a_player_who_left_still_died() {
         }
     }
 }
+
+#[test]
+fn veil_of_summer_sees_the_spell_of_an_opponent_who_left() {
+    supported("Veil of Summer");
+    for (n, q, leaves) in actors() {
+        for (spell, seen) in [("Opt", true), ("Shock", false)] {
+            let mut g = multi(n);
+            cast_by(&mut g, q, spell, vec![Target::Player(0)]);
+            if leaves {
+                g.concede(q);
+            }
+            let library = g.players[0].library.len();
+            cast_by(&mut g, 0, "Veil of Summer", vec![]);
+            assert_eq!(
+                library - g.players[0].library.len(),
+                usize::from(seen),
+                "{n} seats, {spell} of seat {q}, leaves: {leaves}"
+            );
+        }
+    }
+}
+
+#[test]
+fn smugglers_share_counts_an_opponent_who_left() {
+    supported("Smuggler's Share");
+    for (n, q, leaves) in actors() {
+        for k in [1, 2] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Smuggler's Share");
+            for _ in 0..k {
+                cast_by(&mut g, q, "Opt", vec![]);
+            }
+            g.lpo.lands_entered[q] = (g.turn, k);
+            if leaves {
+                g.concede(q);
+            }
+            let library = g.players[0].library.len();
+            end_the_turn(&mut g);
+            let why = format!("{n} seats, {k} each of seat {q}, leaves: {leaves}");
+            assert_eq!(library - g.players[0].library.len(), usize::from(k == 2), "{why}");
+            assert_eq!(tokens(&g, 0, "Treasure").len(), usize::from(k == 2), "{why}");
+        }
+    }
+}
+
+#[test]
+fn fast_forward_counts_an_attacked_opponent_who_left() {
+    supported("Fast Forward");
+    for (n, q, leaves) in actors() {
+        let mut g = multi(n);
+        let angel = put(&mut g, 0, "Serra Angel");
+        attack(&mut g, &[(angel, q)]);
+        to_main2(&mut g);
+        assert_eq!(g.players[q].life, 36);
+        if leaves {
+            g.concede(q);
+        }
+        let before = tapped_lands(&g, 0);
+        cast_by(&mut g, 0, "Fast Forward", vec![]);
+        assert_eq!(
+            tapped_lands(&g, 0) - before,
+            4,
+            "{n} seats, seat {q} attacked, leaves: {leaves}"
+        );
+    }
+}

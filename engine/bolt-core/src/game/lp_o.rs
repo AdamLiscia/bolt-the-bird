@@ -218,12 +218,12 @@ impl Game {
             }
             LpOEffect::SmugglersShare { def } => {
                 // For each opponent who drew two or more / had two or more lands enter.
-                for q in self.opponents(p) {
+                for q in self.opponents_ever(p) {
                     if self.draws_this_turn[q] >= 2 {
                         self.draw(p);
                     }
                 }
-                for q in self.opponents(p) {
+                for q in self.opponents_ever(p) {
                     let (t, n) = self.lpo.lands_entered[q];
                     if t == self.turn && n >= 2 {
                         self.create_token(p, def);

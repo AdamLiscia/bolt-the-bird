@@ -1,0 +1,56 @@
+# Push 4 core, lane bugs102 (branch core-w4-bugs102): live behaviour that changes on purpose. By reading the code at a3fa55aa; nothing measured.
+# Only games with three or more players can differ. Formats: core_changed_cards.txt.
+
+# "You win the game" (CR 104.1, 104.2b, 101.2): with an opponent's Platinum Angel, Herald of Eternal Dawn, The Book of Exalted Deeds'
+# Angel or Angel's Grace ("your opponents can't win the game") nothing happens; before, the other opponents lost and left.
+Approach of the Second Sun	BUGS102: nobody loses while an opponent says you can't win
+Call the Spirit Dragons	BUGS102: nobody loses while an opponent says you can't win
+Chance Encounter	BUGS102: nobody loses while an opponent says you can't win
+Darksteel Reactor	BUGS102: nobody loses while an opponent says you can't win
+Epic Struggle	BUGS102: nobody loses while an opponent says you can't win
+Felidar Sovereign	BUGS102: nobody loses while an opponent says you can't win
+Hellkite Tyrant	BUGS102: nobody loses while an opponent says you can't win
+Jace, Wielder of Mysteries	BUGS102: nobody loses while an opponent says you can't win
+Knuckles the Echidna	BUGS102: nobody loses while an opponent says you can't win
+Laboratory Maniac	BUGS102: nobody loses while an opponent says you can't win
+Luck Bobblehead	BUGS102: nobody loses while an opponent says you can't win
+Maze's End	BUGS102: nobody loses while an opponent says you can't win
+Mechanized Production	BUGS102: nobody loses while an opponent says you can't win
+Revel in Riches	BUGS102: nobody loses while an opponent says you can't win
+Simic Ascendancy	BUGS102: nobody loses while an opponent says you can't win
+Test of Endurance	BUGS102: nobody loses while an opponent says you can't win
+Thassa's Oracle	BUGS102: nobody loses while an opponent says you can't win
+Triskaidekaphile	BUGS102: nobody loses while an opponent says you can't win
+Twenty-Toed Toad	BUGS102: nobody loses while an opponent says you can't win
+Platinum Angel	BUGS102: its controller's opponents can't win, so nobody else loses to "you win the game" either
+Herald of Eternal Dawn	BUGS102: its controller's opponents can't win, so nobody else loses to "you win the game" either
+The Book of Exalted Deeds	BUGS102: its controller's opponents can't win, so nobody else loses to "you win the game" either
+Angel's Grace	BUGS102: its caster's opponents can't win, so nobody else loses to "you win the game" either
+
+# Afflict (CR 508.5): the player Neheb was attacking, after it has left combat too; before, the default defender.
+Neheb, the Eternal	BUGS102: afflict after it left combat; its red mana also counts the life lost by an opponent who has left
+
+# What happened this turn to, or was done by, a player who has left the game since counts (CR 800.4i).
+Light Up the Stage	BUGS102: spectacle after an opponent who lost life has left
+Body Count	BUGS102: spectacle after an opponent who lost life has left
+Theater of Horrors	BUGS102: playable after an opponent who lost life has left
+Florian, Voldaren Scion	BUGS102: counts the life lost by an opponent who has left
+Bloodtithe Collector	BUGS102: an opponent who lost life and has left counts
+Ludevic, Necro-Alchemist	BUGS102: another player who lost life and has left counts
+Stromkirk Bloodthief	BUGS102: an opponent who lost life and has left counts
+Bloodchief Ascension	BUGS102: an opponent who lost 2 life and has left counts
+Sygg, River Cutthroat	BUGS102: an opponent who lost 3 life and has left counts
+Chandra's Incinerator	BUGS102: counts the damage dealt to an opponent who has left
+Indoraptor, the Perfect Hybrid	BUGS102: counts the damage dealt to an opponent who has left
+Bloodlord of Vaasgoth	BUGS102: bloodthirst after an opponent who was dealt damage has left
+Spinerock Knoll	BUGS102: counts the damage dealt to an opponent who has left
+Mindbreak Trap	BUGS102: counts the spells of an opponent who has left
+Seedtime	BUGS102: sees the blue spell of an opponent who has left
+Veil of Summer	BUGS102: sees the spell of an opponent who has left
+Heliod, the Radiant Dawn // Heliod, the Warped Eclipse	BUGS102: counts the cards drawn by an opponent who has left
+Smuggler's Share	BUGS102: counts an opponent who has left
+Fast Forward	BUGS102: counts an opponent it attacked who has left
+Spoils of Blood	BUGS102: counts the creatures that died under a player who has left
+Sautekh Immortal	BUGS102: counts the creatures that died under a player who has left
+Bone Devourer	BUGS102: counts the creatures that died under a player who has left
+Deadly Embrace	BUGS102: counts the creatures that died under a player who has left

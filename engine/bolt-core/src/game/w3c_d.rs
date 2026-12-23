@@ -502,7 +502,7 @@ impl Game {
                 if self.n_players() == 2 {
                     usize::from(self.turn > 0 && self.lpu.attacked_player_turn[p] == self.turn)
                 } else {
-                    self.opponents(p)
+                    self.opponents_ever(p)
                         .filter(|&q| self.lpu.attacked_whom.contains(&(p, q, self.turn)))
                         .count()
                 }
