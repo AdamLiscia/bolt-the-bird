@@ -433,10 +433,10 @@ impl Game {
 
     /// Whether `p` may cast the modal double-faced card `c`, in hand or their commander in the command
     /// zone (CR 903.8), as its back face now: a nonland permanent back (not an Aura) with no {X}, at
-    /// its timing (`timing_ok` is sorcery timing or flash for everything; a back with flash ignores
-    /// it), with its cost affordable, priced as the spell it would be (CR 712.8c): the commander tax
+    /// its timing (`sorcery_timing`, or flash of its own or from a permanent), with nothing that forbids
+    /// a spell with its characteristics (CR 712.8c), and with its cost affordable, priced as the spell it would be (CR 712.8c): the commander tax
     /// and cost changes too. Offered as `Action::CastModal(c, 1)` (the front has no modes).
-    pub(super) fn back_face_castable(&self, p: PlayerId, c: ObjId, timing_ok: bool) -> bool {
+    pub(super) fn back_face_castable(&self, p: PlayerId, c: ObjId, sorcery_timing: bool) -> bool {
         let d = &self.defs[self.obj(c).def];
         let Some(b) = d.back.as_ref() else {
             return false;
@@ -447,8 +447,13 @@ impl Game {
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
             && !b.aura
             && b.cost.x == 0
-            && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
+            && (sorcery_timing
+                || b.keywords.has(Keywords::FLASH)
+                || b.types.instant
+                || self.flash_all(p)
+                || self.back_face_flash(p, b))
             && !self.cant_cast_now(p)
+            && !self.back_face_locked(p, b)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)); // Deafening Silence
         if !castable {
             return false;
@@ -456,6 +461,54 @@ impl Game {
         let mut h = self.clone();
         h.obj_mut(c).transformed = true;
         h.mode_affordable(p, c, CastMode::default())
+    }
+
+    /// Whether a permanent lets `p` cast a spell with back face `b`'s characteristics as though it had
+    /// flash (Sigarda's Aid, Valley Floodcaller, Gandalf the White, Yeva, Teferi's +1).
+    fn back_face_flash(&self, p: PlayerId, b: &CardDef) -> bool {
+        let t = &b.types;
+        let colorless = !b.colors.iter().any(|&k| k);
+        let is = |sub: &str| b.subtypes.iter().any(|s| s == sub);
+        (t.sorcery && self.s13_sorcery_flash(p))
+            || (self.grpc.on
+                && (t.creature || t.enchantment)
+                && self.grpc_any(|g| g.creature_enchantment_flash_for_all))
+            || self.permanents(p).any(|x| {
+                let e = self.def_of(x);
+                let grants = (e.zones.colorless_and_artifact_flash && (t.artifact || colorless))
+                    || (e.mana_ext.colorless_spells_flash && colorless)
+                    || (e.flash_sorceries_and_dragons && (t.sorcery || is("Dragon")))
+                    || (e.zones.aura_equipment_flash && is("Equipment"))
+                    || (e.lp_pd.gandalf && (t.legendary || t.artifact))
+                    || (e.lp_pd.noncreature_flash && !t.creature)
+                    || (e.lp_pb.g9_green_creature_flash && t.creature && b.colors[4])
+                    || (e.lp_pb.g9_first_creature_flash
+                        && t.creature
+                        && !self.cast_creature_noncreature[p][0])
+                    || e.lp_pa
+                        .flash_subtype_and_artifacts
+                        .is_some_and(|sub| t.artifact || is(sub));
+                grants && !self.lost_abilities(x)
+            })
+    }
+
+    /// Whether something stops `p` casting a spell with back face `b`'s types or mana value: Nikya,
+    /// Grid Monitor, Void Winnower, Brisela, Sanctum Prelate, Codie, no creature or planeswalker
+    /// spells.
+    fn back_face_locked(&self, p: PlayerId, b: &CardDef) -> bool {
+        let t = &b.types;
+        let mv = b.cost.mana_value();
+        (!t.creature && self.g9_cant_cast_noncreature(p))
+            || (t.creature && self.lppd_cant_cast_creatures(p))
+            || (mv.is_multiple_of(2) && self.even_locked(p))
+            || self.lpx_mv_locked(p, mv)
+            || (!t.creature && self.lppd_prelate_locked(mv))
+            || ((t.creature || t.planeswalker) && self.turn <= self.creature_walker_spells_locked_until)
+            || (self.grpc.on
+                && t.is_permanent()
+                && self
+                    .permanents(p)
+                    .any(|x| self.def_of(x).gr_pc.cant_cast_permanent_spells && !self.lost_abilities(x)))
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand

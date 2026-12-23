@@ -152,7 +152,7 @@ impl Game {
     }
 
     /// The round 2 permanents on the battlefield whose abilities apply, with `f` true.
-    fn grpc_any(&self, f: impl Fn(&GrowPcExt) -> bool) -> bool {
+    pub(super) fn grpc_any(&self, f: impl Fn(&GrowPcExt) -> bool) -> bool {
         self.battlefield
             .iter()
             .any(|&x| f(&self.def_of(x).gr_pc) && !self.lost_abilities(x))

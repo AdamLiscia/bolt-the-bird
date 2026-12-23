@@ -12007,6 +12007,11 @@ impl Game {
             if cant_cast {
                 continue; // Voice of Victory
             }
+            // A modal double-faced card's nonland back face, cast from hand or the command zone: what
+            // stops or allows the front isn't asked, only what does the back (game/zones.rs).
+            if self.back_face_castable(p, c, sorcery_timing) {
+                v.push(Action::CastModal(c, 1));
+            }
             if !def.types.creature && self.g9_cant_cast_noncreature(p) {
                 continue; // Nikya of the Old Ways (game/grow9.rs)
             }
@@ -12040,10 +12045,6 @@ impl Game {
             }
             if def.types.land {
                 continue; // a land with an Adventure (Midgar): only its spell half is cast
-            }
-            // A modal double-faced card's nonland back face, cast from hand (game/zones.rs).
-            if self.back_face_castable(p, c, sorcery_timing || flash_all) {
-                v.push(Action::CastModal(c, 1));
             }
             if def.aftermath && self.obj(c).zone == Zone::Graveyard {
                 continue; // only its aftermath half is cast from there
@@ -12351,12 +12352,14 @@ impl Game {
             | Action::CastFromGraveyardAs(c, _)
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
+                // A back face passed its own locks in `back_face_castable`; these read the front.
+                let back = matches!(*a, Action::CastModal(_, 1)) && self.casts_back_face(c);
                 !self.cast_zone_blocked(p, self.obj(c).zone)
                     && !self.lppb_offer_locked(p, a) // Rule of Law, Deafening Silence (game/lp_pb.rs)
                     && !self.legendary_sorcery_blocked(p, c)
-                    && !self.creature_walker_spell_locked(c)
+                    && (back || !self.creature_walker_spell_locked(c))
                     && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
-                    && (!self.grpc.on || !self.grpc_cast_locked(p, *a)) // Codie (game/gr_pc6.rs)
+                    && (back || !self.grpc.on || !self.grpc_cast_locked(p, *a)) // Codie (game/gr_pc6.rs)
             }
             _ => true,
         });

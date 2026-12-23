@@ -286,3 +286,72 @@ fn a_token_copy_of_the_back_has_its_back_up() {
     assert_eq!(g.def_of(mine[0]).name, "The Sensational She-Hulk");
     assert_eq!(g.def_of(mine[0]).cost.mana_value(), 6);
 }
+
+const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms";
+const TERGRID: &str = "Tergrid, God of Fright // Tergrid's Lantern";
+const ARCHAIC: &str = "Wandering Archaic // Explore the Vastlands";
+
+#[test]
+fn what_forbids_a_spell_reads_the_face_that_is_cast() {
+    // CR 712.8c: (whose permanent, it, the card in seat 0's hand, the front is castable, the back is).
+    // Halvar {2}{W}{W} and Sword {1}{W}; Tergrid {3}{B}{B} and Lantern {3}{B}; King {1}{W}{U} and
+    // Black Panther {4}{W}{U}; Archaic {5} and Explore, a sorcery for {3}.
+    let cases = [
+        (0, "Nikya of the Old Ways", HALVAR, true, false),
+        (0, "Nikya of the Old Ways", TCHALLA, true, true),
+        (0, "Grid Monitor", HALVAR, false, true),
+        (0, "Grid Monitor", TCHALLA, false, false),
+        (1, "Void Winnower", TERGRID, true, false),
+        (1, "Void Winnower", TCHALLA, true, false),
+        (1, "Void Winnower", ARCHAIC, true, true),
+        (1, "Sanctum Prelate", HALVAR, true, false), // 2 is chosen
+        (1, "Sanctum Prelate", ARCHAIC, true, true),
+        (0, "Codie, Vociferous Codex", ARCHAIC, false, true),
+        (0, "Codie, Vociferous Codex", HALVAR, false, false),
+    ];
+    for n in [2, 4] {
+        for (p, lock, card, front, back) in cases {
+            let mut g = game(n, "Ms. Bumbleflower");
+            lands(&mut g);
+            let c = hand(&mut g, 0, card);
+            assert!(
+                can(&g, Action::Cast(c)) && can(&g, Action::CastModal(c, 1)),
+                "{card}"
+            );
+            let l = put(&mut g, p, lock);
+            g.objects[l.0 as usize].chosen_number = (lock == "Sanctum Prelate").then_some(2);
+            assert_eq!(can(&g, Action::Cast(c)), front, "{lock}, {card}: the front");
+            assert_eq!(can(&g, Action::CastModal(c, 1)), back, "{lock}, {card}: the back");
+        }
+    }
+}
+
+#[test]
+fn what_gives_flash_reads_the_face_that_is_cast() {
+    // On seat 1's turn, nothing here is castable without the permanent: (it, the card, front, back).
+    let cases = [
+        ("Sigarda's Aid", HALVAR, false, true), // an Equipment
+        ("Sigarda's Aid", TERGRID, false, false),
+        ("Valley Floodcaller", HALVAR, false, true),
+        ("Valley Floodcaller", ARCHAIC, false, true),
+        ("Valley Floodcaller", JENNIFER, false, false),
+    ];
+    for (grant, card, front, back) in cases {
+        let mut g = game(4, "Ms. Bumbleflower");
+        lands(&mut g);
+        let c = hand(&mut g, 0, card);
+        while !(g.active == 1 && g.step == Step::Main1 && g.pending == Pending::Priority(0)) {
+            let l = g.legal_actions();
+            let pass = l.contains(&Action::PassPriority);
+            act(&mut g, if pass { Action::PassPriority } else { l[0] });
+        }
+        assert!(!can(&g, Action::Cast(c)) && !can(&g, Action::CastModal(c, 1)));
+        put(&mut g, 0, grant);
+        assert_eq!(can(&g, Action::Cast(c)), front, "{grant}, {card}: the front");
+        assert_eq!(
+            can(&g, Action::CastModal(c, 1)),
+            back,
+            "{grant}, {card}: the back"
+        );
+    }
+}
