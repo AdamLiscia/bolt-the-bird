@@ -9,6 +9,7 @@
 mod common;
 
 use bolt_cards::set;
+use bolt_core::effect::{Ability, Effect, Who};
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
     Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, StackKind,
@@ -2478,5 +2479,96 @@ fn a_mandatory_return_from_the_graveyard_cannot_be_declined() {
             .expect("channel");
         act(&mut g, channel);
         assert!(!may_decline(&mut g), "Takenuma");
+    }
+}
+
+// ---------------------------------------------------------------- targets before costs (CR 602.2b)
+
+/// Seat 0 activates `card`'s ability `n`, picking `sacrificed` for its cost and `targets`.
+fn sacrifice_for(g: &mut Game, card: ObjId, n: usize, sacrificed: &[ObjId], targets: Vec<Target>) {
+    act(g, Action::Activate(card, n));
+    for &x in sacrificed {
+        assert!(matches!(
+            g.decision,
+            Some(Decision::SacrificeCreaturesForCost { .. })
+        ));
+        act(g, Action::Pick(x));
+    }
+    for t in targets {
+        assert!(
+            sacrificed.iter().all(|&x| alive(g, x)),
+            "the cost is paid after the targets are chosen"
+        );
+        act(g, Action::Target(t));
+    }
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::No);
+    }
+    assert!(sacrificed.iter().all(|&x| !alive(g, x)), "paid");
+    settle(g);
+}
+
+#[test]
+fn priest_of_forgotten_gods_chooses_targets_before_the_sacrifices() {
+    supported("Priest of Forgotten Gods");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let priest = put(&mut g, 0, "Priest of Forgotten Gods");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        assert!(
+            !can(&g, Action::Activate(priest, 0)),
+            "one other creature isn't enough"
+        );
+        let b = put(&mut g, 0, "Grizzly Bears");
+        sacrifice_for(&mut g, priest, 0, &[a, b], vec![Target::Player(q)]);
+        assert_eq!(g.players[q].life, 38);
+        assert_eq!(g.players[0].life, 40);
+    }
+}
+
+#[test]
+fn whisper_cannot_return_a_creature_sacrificed_for_her_own_cost() {
+    // The target is chosen while the two creatures are still on the battlefield.
+    supported("Whisper, Blood Liturgist");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let whisper = put(&mut g, 0, "Whisper, Blood Liturgist");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Savannah Lions");
+        assert!(!can(&g, Action::Activate(whisper, 0)), "no target");
+        let back = graveyard(&mut g, 0, "Serra Angel");
+        act(&mut g, Action::Activate(whisper, 0));
+        act(&mut g, Action::Pick(a));
+        act(&mut g, Action::Pick(b));
+        assert_eq!(object_targets(&g), vec![back]);
+        act(&mut g, Action::Target(obj(back)));
+        assert!(!alive(&g, a) && !alive(&g, b));
+        settle(&mut g);
+        assert!(alive(&g, back) && !alive(&g, a) && !alive(&g, b));
+    }
+}
+
+#[test]
+fn a_target_sacrificed_for_the_cost_is_illegal_on_resolution() {
+    // Eater of Hope's shape: "Sacrifice two other creatures: ... target creature" (CR 608.2b).
+    for n in [2, 4] {
+        for own in [false, true] {
+            let mut g = multi(n);
+            let eater = custom(&mut g, 0, "Priest of Forgotten Gods", Zone::Battlefield, |d| {
+                let gain = Effect::GainLife { who: Who::You, n: 3 };
+                d.activated[0].ability = Ability::new(vec![Filter::CREATURE], vec![gain]);
+            });
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, 0, "Grizzly Bears");
+            let theirs = put(&mut g, attacked(n), "Grizzly Bears");
+            let target = if own { a } else { theirs };
+            sacrifice_for(&mut g, eater, 0, &[a, b], vec![obj(target)]);
+            assert_eq!(
+                g.players[0].life,
+                if own { 40 } else { 43 },
+                "its own sacrifice: {own}"
+            );
+        }
     }
 }
