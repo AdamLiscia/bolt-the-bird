@@ -628,10 +628,9 @@ impl Game {
             .count()
     }
 
-    /// Vernal Equinox: card `c` is a creature or enchantment spell any player may cast as though it
+    /// Vernal Equinox: any player may cast a spell of these types, creature or enchantment, as though it
     /// had flash.
-    pub(super) fn grpc_flash(&self, c: ObjId) -> bool {
-        let t = self.def_of(c).types;
+    pub(super) fn grpc_flash(&self, t: Types) -> bool {
         (t.creature || t.enchantment) && self.grpc_any(|g| g.creature_enchantment_flash_for_all)
     }
 

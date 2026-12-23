@@ -12084,10 +12084,7 @@ impl Game {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
                 };
-                let flash_sd = self
-                    .permanents(p)
-                    .any(|x| self.def_of(x).flash_sorceries_and_dragons);
-                if (sorcery_timing || flash_all || o.instant || flash_sd)
+                if (sorcery_timing || flash_all || o.instant || self.w4b48_half_flash(p, c))
                     && self.trigger_can_target(&Game::casting(c, p), &o.spell)
                     && self.mode_affordable(p, c, omen_mode)
                 {
@@ -12127,12 +12124,12 @@ impl Game {
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (self.grpc.on && self.grpc11_flash(p, c)) // Flash Photography
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
-                || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
-                || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c)) // Renari (game/lp_pa.rs)
-                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
+                || (self.grpc.on && self.grpc_flash(def.types)) // Vernal Equinox (game/gr_pc.rs)
+                || (!self.lppa.watch.is_empty() && self.lppa_flash(p, def.types, &def.subtypes)) // Renari (game/lp_pa.rs)
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, def.types)) // Gandalf
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
-                || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
+                || (self.lppb.g9.flash_seen && def.types.creature && self.g9_flash(p, def.colors)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).

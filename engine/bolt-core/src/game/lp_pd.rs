@@ -919,8 +919,7 @@ impl Game {
     }
 
     /// Gandalf the White: `p` may cast legendary and artifact spells as though they had flash.
-    pub(super) fn lppd_gandalf_flash(&self, p: PlayerId, c: ObjId) -> bool {
-        let t = &self.def_of(c).types;
+    pub(super) fn lppd_gandalf_flash(&self, p: PlayerId, t: Types) -> bool {
         (t.legendary || t.artifact) && self.lppd_has(p, |e| e.gandalf)
     }
 

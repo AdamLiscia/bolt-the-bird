@@ -74,7 +74,7 @@ impl Game {
             let Some(o) = &self.def_of(id).omen else {
                 continue;
             };
-            let castable = (sorcery_timing || flash_all || o.instant)
+            let castable = (sorcery_timing || flash_all || o.instant || self.w4b48_half_flash(p, id))
                 && self.trigger_can_target(&Game::casting(id, p), &o.spell)
                 && self.mode_affordable(p, id, mode);
             if castable && !v.contains(&Action::CastOmen(id)) {

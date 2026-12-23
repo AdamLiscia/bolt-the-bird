@@ -452,7 +452,10 @@ impl Game {
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
             && !b.aura
             && b.cost.x == 0
-            && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
+            && (timing_ok
+                || b.keywords.has(Keywords::FLASH)
+                || b.types.instant
+                || self.w4b48_flash(p, b.types, b.colors, &b.subtypes))
             && !self.cant_cast_now(p)
             && self.w4fc_back_castable(p, c)
     }

@@ -20,7 +20,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{DISTURB_CAST, MAX_SEATS};
 use bolt_core::{
     Action, CommanderOptions, Decision, Game, Keywords, LpPbWhy, ObjId, Pending, Step, Target, Zone,
 };
@@ -253,6 +253,8 @@ const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // 
 const TERGRID: &str = "Tergrid, God of Fright // Tergrid's Lantern"; // creature {3}{B}{B}; artifact {3}{B}
 const ARCHAIC: &str = "Wandering Archaic // Explore the Vastlands"; // creature {5}; sorcery {3}
 const STUDIOUS: &str = "Studious First-Year // Rampant Growth"; // creature {G}; prepares sorcery {1}{G}
+const KATILDA: &str = "Katilda, Dawnhart Martyr // Katilda's Rising Dawn"; // disturb: an Aura
+const HERMIT: &str = "Malevolent Hermit // Benevolent Geist"; // disturb: a creature
 const SOMNOPHAGE: &str = "Cruel Somnophage // Can't Wake Up"; // creature {1}{B}; sorcery {1}{U}
 const DECADENT: &str = "Decadent Dragon // Expensive Taste"; // creature {2}{R}{R}; instant {2}{B}
 const CLEARCUTTER: &str = "Cradle Clearcutter"; // artifact creature {6}; prototype {2}{G}
@@ -503,7 +505,7 @@ fn a_colorless_spell_is_the_half_that_was_cast() {
             (CLEARCUTTER, Front, 2),
             (CLEARCUTTER, Alternative, 0), // a green prototype (CR 719.3b)
             (HELLKITE, Alternative, 2),    // face down (CR 708.4)
-            (ARCHAIC, Back, 5), // each player gains 3 life
+            (ARCHAIC, Back, 5),            // each player gains 3 life
         ] {
             let count = |g: &Game, _| g.players[0].life;
             let life = seen_by(n, "Forsaken Monument", name, way, count);
@@ -579,6 +581,220 @@ fn a_blue_spell_on_the_stack_is_the_half_that_was_cast() {
                 run(&mut g, pick(vec![obj(c)]));
                 assert_eq!(zone(&g, c), Zone::Graveyard, "{n} seats, {name}: countered");
             }
+        }
+    }
+}
+
+// ----- 3. "As though they had flash" -----
+
+/// With a spell of seat 0's on the stack, `rule` lets seat 0 cast the cards marked `true`, none of which
+/// they could cast then without it.
+fn flash(g: &Game, rule: &str, seat: usize, cases: &[(&str, Way, bool)]) {
+    let n = g.n_players();
+    let mut g = g.clone();
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert_eq!(g.pending, Pending::Priority(0));
+    for &(name, way, allowed) in cases {
+        let mut g = g.clone();
+        let c = hand(&mut g, 0, name);
+        assert!(!can(&g, by(c, way)), "{n} seats, {name} {way:?}: before");
+        put(&mut g, seat, rule);
+        assert_eq!(can(&g, by(c, way)), allowed, "{n} seats, {rule}, {name} {way:?}");
+    }
+}
+
+#[test]
+fn flash_for_a_kind_of_spell_looks_at_the_half_or_face_being_cast() {
+    for n in [2, 4] {
+        let g = multi(n);
+        // "Noncreature spells".
+        flash(
+            &g,
+            "Valley Floodcaller",
+            0,
+            &[
+                (BEANSTALK, Front, false),
+                (BEANSTALK, Half, true),
+                (TWINMAW, Half, true),
+                (BIRGI, Front, false),
+                (BIRGI, Back, true),
+                (ARCHAIC, Back, true),
+                (ARCADE, Front, true),
+                (ARCADE, Half, true),
+                ("Grizzly Bears", Front, false),
+            ],
+        );
+        // "Sorcery spells and Dragon spells": a Room's door is neither.
+        flash(
+            &g,
+            "Whirlwing Stormbrood",
+            0,
+            &[
+                (BEANSTALK, Front, false),
+                (BEANSTALK, Half, true),
+                (TWINMAW, Front, true),
+                (ARCHAIC, Front, false),
+                (ARCHAIC, Back, true),
+                (BIRGI, Back, false),
+                (ARCADE, Front, false),
+                (ARCADE, Half, false),
+            ],
+        );
+        // "Colorless spells".
+        flash(
+            &g,
+            "Skittering Cicada",
+            0,
+            &[
+                (ARKENSTONE, Front, true),
+                (ARKENSTONE, Half, false),
+                (ARCHAIC, Front, true),
+                (ARCHAIC, Back, true),
+                (BIRGI, Back, false),
+            ],
+        );
+        // "Colorless spells and artifact spells".
+        flash(
+            &g,
+            "Liberator, Urza's Battlethopter",
+            0,
+            &[
+                (ARKENSTONE, Half, false),
+                (BIRGI, Front, false),
+                (BIRGI, Back, true),
+                (ARCHAIC, Back, true),
+                (BEANSTALK, Half, false),
+            ],
+        );
+        // "Any player may cast creature and enchantment spells".
+        flash(
+            &g,
+            "Vernal Equinox",
+            foe(n),
+            &[
+                (KNIGHT, Front, true),
+                (BEANSTALK, Half, false),
+                (ARCADE, Half, true),
+                (EGON, Front, true),
+                (BIRGI, Back, false),
+            ],
+        );
+        // "Dragon spells and artifact spells".
+        flash(
+            &g,
+            "Renari, Merchant of Marvels",
+            0,
+            &[
+                (TWINMAW, Front, true),
+                (BEANSTALK, Half, false),
+                (BIRGI, Front, false),
+                (BIRGI, Back, true),
+            ],
+        );
+        // "Legendary spells and artifact spells".
+        flash(
+            &g,
+            "Gandalf the White",
+            0,
+            &[
+                (ARKENSTONE, Front, true),
+                (ARKENSTONE, Half, false),
+                (BIRGI, Front, true),
+                (BIRGI, Back, true),
+                (ARCHAIC, Back, false),
+            ],
+        );
+        // "Green creature spells".
+        flash(
+            &g,
+            "Yeva, Nature's Herald",
+            0,
+            &[
+                ("Grizzly Bears", Front, true),
+                (BIRGI, Front, false),
+                (BEANSTALK, Half, false),
+            ],
+        );
+        // Another player's permanent does nothing for seat 0.
+        flash(
+            &g,
+            "Valley Floodcaller",
+            foe(n),
+            &[(BEANSTALK, Half, false), (BIRGI, Back, false)],
+        );
+    }
+}
+
+/// Teferi, Time Raveler's +1: "you may cast sorcery spells as though they had flash".
+#[test]
+fn teferi_gives_flash_to_sorcery_halves() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let teferi = put(&mut g, 0, "Teferi, Time Raveler");
+        g.objects[teferi.0 as usize].loyalty = 4;
+        act(&mut g, Action::Loyalty(teferi, 0));
+        settle(&mut g);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        for (name, way, allowed) in [
+            (BEANSTALK, Front, false),
+            (BEANSTALK, Half, true),
+            (ARCHAIC, Back, true),
+            (ARCADE, Half, false),
+            (BIRGI, Back, false),
+        ] {
+            let mut g = g.clone();
+            let c = hand(&mut g, 0, name);
+            assert_eq!(can(&g, by(c, way)), allowed, "{n} seats, {name} {way:?}");
+        }
+    }
+}
+
+/// A prepared permanent's sorcery (CR 723.3c).
+#[test]
+fn valley_floodcaller_gives_flash_to_a_prepared_sorcery() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let student = hand(&mut g, 0, STUDIOUS);
+        cast_as(&mut g, student, Front);
+        assert!(can(&g, Action::CastOmen(student)), "{n} seats: prepared");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert!(!can(&g, Action::CastOmen(student)), "{n} seats: a sorcery");
+        put(&mut g, 0, "Valley Floodcaller");
+        assert!(can(&g, Action::CastOmen(student)), "{n} seats");
+        act(&mut g, Action::CastOmen(student));
+        settle(&mut g);
+        assert_eq!(g.players[1].life, 37, "{n} seats: Lightning Bolt resolved too");
+    }
+}
+
+/// Disturb casts the back face: Katilda's Rising Dawn, an Aura; the Benevolent Geist, a creature.
+#[test]
+fn flash_for_a_kind_of_spell_looks_at_the_face_cast_with_disturb() {
+    for n in [2, 4] {
+        for (rule, aura, creature) in [
+            ("Valley Floodcaller", true, false),
+            ("Vernal Equinox", true, true),
+            ("Sigarda's Aid", true, false),
+            ("Liberator, Urza's Battlethopter", false, false),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Grizzly Bears"); // to enchant
+            let katilda = graveyard(&mut g, 0, KATILDA);
+            let hermit = graveyard(&mut g, 0, HERMIT);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, Action::Target(Target::Player(1)));
+            let disturb = |g: &Game, c| can(g, Action::CastFromGraveyardAs(c, DISTURB_CAST));
+            assert!(!disturb(&g, katilda) && !disturb(&g, hermit), "{n} seats: before");
+            put(&mut g, 0, rule);
+            assert_eq!(disturb(&g, katilda), aura, "{n} seats, {rule}");
+            assert_eq!(disturb(&g, hermit), creature, "{n} seats, {rule}");
         }
     }
 }

@@ -3773,16 +3773,15 @@ impl Game {
         }
     }
 
-    /// Renari, Merchant of Marvels: `c` is a spell `p` may cast as though it had flash.
-    pub(super) fn lppa_flash(&self, p: PlayerId, c: ObjId) -> bool {
-        let d = self.def_of(c);
+    /// Renari, Merchant of Marvels: `p` may cast a spell with these types as though it had flash.
+    pub(super) fn lppa_flash(&self, p: PlayerId, t: Types, subtypes: &[String]) -> bool {
         self.lppa_watched().into_iter().any(|x| {
             self.obj(x).controller == p
                 && self
                     .def_of(x)
                     .lp_pa
                     .flash_subtype_and_artifacts
-                    .is_some_and(|sub| d.types.artifact || d.subtypes.iter().any(|s| s == sub))
+                    .is_some_and(|sub| t.artifact || subtypes.iter().any(|s| s == sub))
         })
     }
 

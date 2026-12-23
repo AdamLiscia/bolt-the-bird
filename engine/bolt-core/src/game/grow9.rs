@@ -344,15 +344,12 @@ impl Game {
     }
 
     /// Radagast ("the first creature spell you cast each turn ... as though it had flash") and
-    /// Yeva ("green creature spells as though they had flash"): `c` may be cast at instant speed.
-    pub(super) fn g9_flash(&self, p: PlayerId, c: ObjId) -> bool {
-        let d = self.def_of(c);
-        if !d.types.creature {
-            return false;
-        }
+    /// Yeva ("green creature spells as though they had flash"): a creature spell of these colors may be
+    /// cast at instant speed.
+    pub(super) fn g9_flash(&self, p: PlayerId, colors: [bool; 5]) -> bool {
         self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
             let e = &self.def_of(x).lp_pb;
-            (e.g9_green_creature_flash && d.colors[4])
+            (e.g9_green_creature_flash && colors[4])
                 || (e.g9_first_creature_flash && !self.cast_creature_noncreature[p][0])
         })
     }
