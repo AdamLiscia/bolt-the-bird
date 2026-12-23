@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
 }
@@ -6634,6 +6636,11 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Push 4 core, lane p1: a permanent dying or leaving, as it last was (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1When),
+    /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
+    /// relatives (game/w4c_batch.rs).
+    W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
+    /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
+    W4cBatchYouAttackWithCommanderFromGraveyard,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
