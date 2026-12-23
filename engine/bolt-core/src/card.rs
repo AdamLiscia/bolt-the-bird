@@ -1536,6 +1536,13 @@ pub struct W4cCopy3Ext {
     pub enters_goading: bool,
 }
 
+/// A card's core lane copy4 pieces (see [`GrowPcExt::w4c_copy4`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cCopy4Ext {
+    /// "You may look at the top card of your library any time." See `Game::w4copy4_sees_top`.
+    pub looks_at_top: bool,
+}
+
 /// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W4cC2Ext {
@@ -4886,6 +4893,8 @@ pub struct GrowPcExt {
     pub w4c_copy2: W4cCopy2Ext,
     /// Push 4, core lane copy3's pieces, read in game/w4c_copy3.rs.
     pub w4c_copy3: W4cCopy3Ext,
+    /// Push 4, core lane copy4's pieces, read in game/w4c_copy4.rs.
+    pub w4c_copy4: W4cCopy4Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

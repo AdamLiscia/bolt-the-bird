@@ -4191,6 +4191,8 @@ pub enum Effect {
     LaneW4cCopy2(W4cCopy2Effect),
     /// Push 4, core lane copy3: delayed copies and the Kenriths (game/w4c_copy3.rs).
     LaneW4cCopy3(W4cCopy3Effect),
+    /// Push 4, core lane copy4: copies of milled, revealed and exiled cards (game/w4c_copy4.rs).
+    LaneW4cCopy4(W4cCopy4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6649,6 +6651,8 @@ pub enum When {
     W4cCopy2(W4cCopy2When),
     /// Push 4, core lane copy3 (game/w4c_copy3.rs).
     W4cCopy3(W4cCopy3When),
+    /// Push 4, core lane copy4 (game/w4c_copy4.rs).
+    W4cCopy4(W4cCopy4When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -10035,4 +10039,56 @@ pub enum W4cCopy3When {
     EmblemCastInstantOrSorcery,
     /// Only of an emblem: "Whenever you activate an ability that isn't a mana ability."
     EmblemActivate,
+}
+
+/// Core lane copy4's effects ([`Effect::LaneW4cCopy4`]), resolved in game/w4c_copy4.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy4Effect {
+    /// "Exile that card. If you do, return each other card exiled with [this] to its owner's
+    /// graveyard." The trigger is `W3cWhen::Dies`; "you may" comes before it. (Mimic Vat)
+    ImprintThatCard,
+    /// "Create a token that's a copy of a card exiled with [this]. It gains haste. Exile it at the
+    /// beginning of the next end step." (Mimic Vat)
+    CopyImprinted,
+    /// "Each player reveals the top card of their library. For each creature card revealed this way,
+    /// create a token that's a copy of that card, except [`.0`]. If no creature cards were revealed this
+    /// way, return [this spell] to its owner's hand." (Haunting Imitation)
+    EachRevealsTopCopyCreatures(W3cRider),
+    /// "Each player mills `n` cards. You may exile a creature card from among the cards milled this way.
+    /// If you do, [this] becomes a copy of that card, except [`rider`]." (Shadow Kin)
+    EachMillsMayBecome { n: u8, rider: W3cRider },
+    /// "Exile [the card in this slot]. Creatures you control get +X/+0 until end of turn, where X is that
+    /// card's mana value. Whenever a creature you control deals combat damage to a player this turn, copy
+    /// the exiled card. You may cast the copy without paying its mana cost." (Surge to Victory)
+    SurgeToVictory(u8),
+    /// The delayed trigger of `SurgeToVictory`: only the engine's own triggers use it.
+    CastCopyOfSurgeCard,
+    /// The player in this slot "exiles a card from their hand. If a creature card is exiled this way, that
+    /// player creates a token that's a copy of that card." (Arcane Artisan)
+    ExilesFromHandCopyCreature(u8),
+    /// "Exile all tokens created with [this] at the beginning of the next end step", for
+    /// `When::LeavesBattlefield` only. (Arcane Artisan)
+    ExileCreatedAtNextEnd,
+    /// "You may reveal the top card of your library": the rest happens only if they do.
+    MayRevealTop,
+    /// "If you reveal a creature card this way, [this] becomes a copy of that card until end of turn,
+    /// except [`.0`]." (Vesuvan Drifter)
+    BecomeRevealedTop(W3cRider),
+    /// "Double the value of X" of the spell that set this off. (Unbound Flourishing)
+    DoubleThatX,
+    /// Embalm (CR 702.128): create a token that's a copy of the source card, exiled for the cost, except
+    /// `.0`. Of the card itself, whatever it was a copy of on the battlefield. (Vizier of Many Faces)
+    EmbalmSource(W3cRider),
+}
+
+/// Core lane copy4's triggers ([`When::W4cCopy4`]). "That spell" and "that ability" are what the trigger
+/// remembers, for `W4cC2Effect::CopyThatSpell` and `CopyThatAbility`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy4When {
+    /// "Whenever you cast a permanent spell with a mana cost that contains {X}."
+    CastPermanentSpellWithX,
+    /// "Whenever you cast an instant or sorcery spell, if that spell's mana cost contains {X}."
+    CastInstantOrSorceryWithX,
+    /// "Whenever you activate an ability, if that ability's activation cost contains {X}."
+    ActivateAbilityWithX,
 }

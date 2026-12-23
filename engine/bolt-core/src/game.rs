@@ -183,6 +183,7 @@ pub mod w3c_c;
 pub mod w4c_c2;
 pub mod w4c_copy2;
 pub mod w4c_copy3;
+pub mod w4c_copy4;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -2562,6 +2563,8 @@ pub enum Decision {
     W3cE { source: ObjId, cost: bool },
     /// Push 4, core lane copy2 (game/w4c_copy2.rs): see [`w4c_copy2::W4cCopy2Why`].
     W4cCopy2Ask(Box<w4c_copy2::W4cCopy2Why>),
+    /// Push 4, core lane copy4 (game/w4c_copy4.rs): see [`w4c_copy4::W4cCopy4Why`].
+    W4cCopy4Ask(Box<w4c_copy4::W4cCopy4Why>),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3651,6 +3654,8 @@ pub struct Game {
     pub w4copy2: w4c_copy2::W4cCopy2State,
     /// Push 4, core lane copy3 (game/w4c_copy3.rs).
     pub w4copy3: w4c_copy3::W4cCopy3State,
+    /// Push 4, core lane copy4 (game/w4c_copy4.rs).
+    pub w4copy4: w4c_copy4::W4cCopy4State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4169,6 +4174,7 @@ impl Game {
             w4c2: w4c_c2::W4cC2State::default(),
             w4copy2: w4c_copy2::W4cCopy2State::default(),
             w4copy3: w4c_copy3::W4cCopy3State::default(),
+            w4copy4: w4c_copy4::W4cCopy4State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -4384,6 +4390,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4copy2_note_def(def); // game/w4c_copy2.rs
         self.w4copy3_note_def(def); // game/w4c_copy3.rs
+        self.w4copy4_note_def(def); // game/w4c_copy4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8383,6 +8390,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4copy4_sees_top(viewer)); // Vesuvan Drifter (game/w4c_copy4.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -9130,6 +9138,9 @@ impl Game {
         }
         if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
             self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)
+        }
+        if self.w4copy4.on {
+            self.w4copy4_moved(before, id); // Mimic Vat, Arcane Artisan (game/w4c_copy4.rs)
         }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -11824,6 +11835,9 @@ impl Game {
         self.items.push(item);
         if self.w4copy3.on {
             self.w4copy3_pushed(); // game/w4c_copy3.rs
+        }
+        if self.w4copy4.on {
+            self.w4copy4_pushed(); // Unbound Flourishing (game/w4c_copy4.rs)
         }
         if self.w4c2.on {
             self.w4c2_pushed(); // game/w4c_c2.rs
@@ -20965,6 +20979,9 @@ impl Game {
         if self.w4copy3.on {
             self.w4copy3_spell_cast(&item); // game/w4c_copy3.rs
         }
+        if self.w4copy4.on {
+            self.w4copy4_spell_cast(&item); // Unbound Flourishing (game/w4c_copy4.rs)
+        }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
             self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
@@ -24633,6 +24650,7 @@ impl Game {
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::W4cC2Ask(why) => self.w4c2_answers(p, why), // game/w4c_c2.rs
             Decision::W4cCopy2Ask(why) => self.w4copy2_answers(p, why), // game/w4c_copy2.rs
+            Decision::W4cCopy4Ask(why) => self.w4copy4_answers(p, why), // game/w4c_copy4.rs
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
@@ -24824,6 +24842,9 @@ impl Game {
         }
         if let Decision::W4cCopy2Ask(why) = d {
             return self.w4copy2_decided(p, *why, a); // game/w4c_copy2.rs
+        }
+        if let Decision::W4cCopy4Ask(why) = d {
+            return self.w4copy4_decided(p, *why, a); // game/w4c_copy4.rs
         }
         if let (true, Decision::EnterAsCopy { card }, Action::Pick(of)) = (self.w4c2.on, &d, a) {
             self.w4c2_note_counters(*card, of); // game/w4c_c2.rs
@@ -35815,6 +35836,7 @@ impl Game {
             Effect::LaneW4cC2(e) => self.w4c2_effect(item, legal, e),
             Effect::LaneW4cCopy2(e) => self.w4copy2_effect(item, legal, e), // game/w4c_copy2.rs
             Effect::LaneW4cCopy3(e) => self.w4copy3_effect(item, legal, e), // game/w4c_copy3.rs
+            Effect::LaneW4cCopy4(e) => self.w4copy4_effect(item, legal, e), // game/w4c_copy4.rs
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -41954,6 +41976,9 @@ impl Game {
         for &(a, amount) in &hit_player {
             if self.w3cc.watch {
                 self.w3cc_hit_player(a); // game/w3c_c.rs
+            }
+            if self.w4copy4.on {
+                self.w4copy4_hit_player(a); // Surge to Victory (game/w4c_copy4.rs)
             }
             let controller = self.obj(a).controller;
             let before = self.triggered.len();
