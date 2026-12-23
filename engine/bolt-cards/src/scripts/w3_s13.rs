@@ -180,6 +180,11 @@ on(d, When::LandYouControlEnters, vec![], effects);
 on(d, When::BecomesTapped, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
 on(d, When::LandYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]);
 }),
+        "The Spirit Oasis" => s(&["When The Spirit Oasis enters, draw a card for each Shrine you control.", "Whenever another Shrine you control enters, draw a card."], |d, _| {
+let each = LpPbEffect::PerSubtypeYouControl { sub: "Shrine", mult: 1, e: &Effect::Draw { who: Who::You, n: 0 } };
+on(d, When::Enters, vec![], vec![Effect::LaneLpPb(each)]);
+on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], vec![draw(1)]);
+}),
         _ => None,
     }
 }
@@ -219,4 +224,5 @@ pub const W3_S13_SCRIPTED: &[&str] = &[
     "Sunstar Expansionist",
     "Glacier Godmaw",
     "Seedship Agrarian",
+    "The Spirit Oasis",
 ];

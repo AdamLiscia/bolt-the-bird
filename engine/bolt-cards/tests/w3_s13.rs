@@ -290,7 +290,6 @@ fn every_lane_w3_s13_card_is_supported() {
     // Zuko, Conflicted: needs return under an opponent's control — exile and return only goes to the owner
     // Southern Air Temple: needs X +1/+1 counters on each creature you control — PerSubtypeYouControl has no CountersAll case
     // Honest Work: needs Aura that renames the creature and gives it a mana ability — no name change or granted {T}: Add {C}
-    // The Spirit Oasis: needs subtype-enters trigger for noncreature permanents, tokens included — AnotherYouControlEntersWithSubtype sees only creatures, the other form only nontokens
     // Fire Navy Trebuchet: needs token "Ballistic Boulder", 2/1 colorless Construct artifact creature with flying — ungrown (tapped and attacking, sacrificed at end step)
     // Tundra Tank: needs firebending — mana that lasts until end of combat (the pool empties each step)
     // Fire Sages: needs firebending — mana that lasts until end of combat (the pool empties each step)
@@ -1079,4 +1078,51 @@ fn seedship_agrarian_makes_a_lander_as_it_taps_and_grows() {
     declare(&mut g, &[c]);
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Lander").len(), 1);
+}
+
+#[test]
+fn the_spirit_oasis_draws_for_each_shrine_then_for_each_other_one_that_enters() {
+    for shrines in [0, 2] {
+        let mut g = game2();
+        put(&mut g, 1, "Honden of Seeing Winds"); // an opponent's Shrine never counts
+        for name in ["Honden of Infinite Rage", "Honden of Life's Web"]
+            .into_iter()
+            .take(shrines)
+        {
+            put(&mut g, 0, name);
+        }
+        let o = hand(&mut g, 0, "The Spirit Oasis");
+        let n = hand_len(&g, 0);
+        cast_with(&mut g, o, first);
+        assert_eq!(
+            hand_len(&g, 0),
+            n - 1 + shrines + 1,
+            "itself included, and no second trigger"
+        );
+    }
+    let mut g = game_with(2, 12); // mana for three spells
+    put(&mut g, 0, "The Spirit Oasis");
+    let theirs = put(&mut g, 1, "Go-Shintai of Lost Wisdom");
+    // A noncreature Shrine card, then an enchantment that isn't a Shrine.
+    for (name, drawn) in [("Honden of Cleansing Fire", 1), ("Glorious Anthem", 0)] {
+        let c = hand(&mut g, 0, name);
+        let n = hand_len(&g, 0);
+        cast_with(&mut g, c, first);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{name}");
+        assert_eq!(hand_len(&g, 0), n - 1 + drawn, "{name}");
+    }
+    // A token Shrine counts too.
+    let c = hand(&mut g, 0, "Rite of Replication");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, c, pick(vec![Target::Object(theirs)]));
+    assert_eq!(tokens(&g, 0, "Go-Shintai of Lost Wisdom").len(), 1);
+    assert_eq!(hand_len(&g, 0), n, "-1 cast, +1 drawn");
+    // Not an opponent's.
+    let mut g = game2();
+    put(&mut g, 0, "The Spirit Oasis");
+    turn_of(&mut g, 4, 1);
+    let c = hand(&mut g, 1, "Honden of Cleansing Fire");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, c, first);
+    assert_eq!((g.obj(c).zone, hand_len(&g, 0)), (Zone::Battlefield, n));
 }
