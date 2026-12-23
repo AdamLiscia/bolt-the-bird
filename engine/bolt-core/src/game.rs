@@ -150,6 +150,9 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane fromexile: cards exiled with a permanent, amounts from a card just moved, cards in
+// exile chosen or targeted (game/w4c_fromexile.rs).
+pub mod w4c_fromexile;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -980,6 +983,13 @@ pub struct Combat {
     /// With a first-strike damage step: the attackers and blockers that had first strike or double
     /// strike as it began (CR 510.4, 702.7c). Empty without one.
     pub first_strikers: Vec<ObjId>,
+    /// Blockers that left the battlefield: no longer in combat, even back on the battlefield as a
+    /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
+    /// (CR 509.1h).
+    pub gone_blockers: Vec<ObjId>,
+    /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
+    /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
+    pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
@@ -1005,7 +1015,7 @@ impl Combat {
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
-        self.blocks.iter().any(|&(b, _)| b == blocker)
+        self.blocks.iter().any(|&(b, _)| b == blocker) && !self.gone_blockers.contains(&blocker)
     }
 }
 
@@ -2683,6 +2693,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core lane fromexile (game/w4c_fromexile.rs), the question named by `W4cFromexileAsk`;
+    /// `W4cFromexileState::pick`.
+    W4cFromexilePick(w4c_fromexile::W4cFromexileAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3576,6 +3589,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Core lane fromexile (game/w4c_fromexile.rs).
+    pub w4fe: w4c_fromexile::W4cFromexileState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -3646,6 +3661,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
+    pub w4bugs: w4c_bugs::W4BugsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4127,6 +4144,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4fe: w4c_fromexile::W4cFromexileState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4160,6 +4178,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4bugs: w4c_bugs::W4BugsState::default(),
         }
     }
 
@@ -4368,6 +4387,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4fe_note_def(def); // game/w4c_fromexile.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6625,6 +6645,11 @@ impl Game {
         if let Some(pt) = self.w3ca_cda(id) {
             return pt; // `*` (game/w3c_a.rs)
         }
+        if self.w4fe.on {
+            if let Some(pt) = self.w4fe_cda(id) {
+                return pt; // Bell Borca (game/w4c_fromexile.rs)
+            }
+        }
         (1..=o.stage as usize)
             .rev()
             .find_map(|s| d.stages[s - 1].base_pt)
@@ -6655,6 +6680,7 @@ impl Game {
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
+            + if self.w4fe.on { self.w4fe_power_bonus(id) as i64 } else { 0 } // Drach'Nyen (game/w4c_fromexile.rs)
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -8359,9 +8385,10 @@ impl Game {
             .flat_map(|(a, b)| [a, b])
             .flatten()
             .collect();
-        pinned.extend(&self.free_casts);
+        pinned.extend(self.w4bugs_known_free_casts(viewer)); // game/w4c_bugs.rs
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4fe_revealed()); // revealed in a hand (game/w4c_fromexile.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -8461,6 +8488,7 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             out.push((id, slot));
@@ -8983,6 +9011,9 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                if c.is_blocking(id) {
+                    c.gone_blockers.push(id);
+                }
             }
         }
         if shuffle {
@@ -9069,6 +9100,9 @@ impl Game {
         let before = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+        }
+        if self.w4fe.on {
+            self.w4fe_moved(id, from, to); // game/w4c_fromexile.rs
         }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
@@ -11112,6 +11146,9 @@ impl Game {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
             }
             Target::Object(id) => {
+                if f.w4c_fromexile == w4c_fromexile::W4cFromexileTargets::FaceUpExiledOfThatPlayer {
+                    return self.w4fe_target_ok(id); // Time Reaper (game/w4c_fromexile.rs)
+                }
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
@@ -11426,6 +11463,14 @@ impl Game {
                     .map(|&id| Target::Object(id)),
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
+            .chain(
+                self.exile
+                    .iter()
+                    .filter(|_| {
+                        f.w4c_fromexile == w4c_fromexile::W4cFromexileTargets::FaceUpExiledOfThatPlayer
+                    })
+                    .map(|&id| Target::Object(id)),
+            )
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
@@ -11582,6 +11627,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.w4c_fromexile != w4c_fromexile::W4cFromexileTargets::Any && !self.w4fe_slot_ok(item, f, x) {
+            return false; // game/w4c_fromexile.rs
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
@@ -12694,7 +12742,7 @@ impl Game {
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect();
         }
-        if from_graveyard {
+        if from_graveyard && def.modes.is_empty() {
             // Dread Return: "Flashback—Sacrifice three creatures" needs that many to sacrifice.
             let victims = self.creatures(p).filter(|&x| !self.cant_be_sacrificed(x)).count();
             if (def.flashback_sacrifice as usize) > victims {
@@ -12726,6 +12774,9 @@ impl Game {
             return v;
         }
         if !def.modes.is_empty() {
+            if from_graveyard && !self.w4bugs_modal_flashback(p, c) {
+                return Vec::new(); // castable from there another way, offered as that
+            }
             // Will of the Abzan: both modes only while you control a commander.
             let commander = self.permanents(p).any(|x| self.is_commander(x));
             let last = def.modes.len() - 1;
@@ -12741,6 +12792,7 @@ impl Game {
                     if def.cost.x > 0 {
                         let mode = CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         };
                         return self.some_x_castable(p, c, mode);
@@ -12752,16 +12804,19 @@ impl Game {
                         Action::CastModal(c, m as u8),
                         CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         },
                     )
                 })
                 .collect();
             // Pyrrhic Strike: blighting a creature you control casts both modes.
-            if blight_both && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
+            let harmonizes = from_graveyard && (def.harmonize || self.obj(c).harmonize_eot);
+            if blight_both && !harmonizes && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
                 for x in self.creatures(p).collect::<Vec<_>>() {
                     let mode = CastMode {
                         mode: Some(last as u8),
+                        flashback: from_graveyard,
                         ..CastMode::with(x)
                     };
                     v.push((Action::CastWith(c, x), mode));
@@ -15693,6 +15748,11 @@ impl Game {
                     v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
+                if a.w4c_fromexile_process {
+                    let from = self.w4fe_process_costs(p); // Void Attendant (game/w4c_fromexile.rs)
+                    v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
+                    continue;
+                }
                 if a.lpcl_ninjutsu {
                     // Ninjutsu (game/lp_cl.rs): one way to activate it per unblocked attacker to return.
                     let back = self.lpcl_ninjutsu_returns(p);
@@ -16678,6 +16738,9 @@ impl Game {
         if a.w3c_h != crate::card::W3cHCost::default() {
             self.w3ch_pay(p, id, &a.w3c_h, victim, x); // game/w3c_h.rs
         }
+        if let (true, Some(v)) = (a.w4c_fromexile_process, victim) {
+            self.w4fe_process(v); // game/w4c_fromexile.rs
+        }
         if a.life_x && x > 0 {
             self.pay_life(p, x as i32);
         }
@@ -16767,6 +16830,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.w4bugs_exiled_face_down(id, Some(p), None);
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
@@ -17785,6 +17849,9 @@ impl Game {
         }
         if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
             return false; // Nightkin Ambusher (game/w3c_h.rs)
+        }
+        if self.w4fe.on && self.w4fe_cant_block(blocker, attacker) {
+            return false; // Daxos of Meletis (game/w4c_fromexile.rs)
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -18890,6 +18957,7 @@ impl Game {
                 };
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
+                    mode.flashback = self.w4bugs_modal_flashback(p, c);
                 }
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
@@ -19012,6 +19080,7 @@ impl Game {
                 let max = self.cast_x_max(p);
                 let mode = CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
@@ -19021,6 +19090,7 @@ impl Game {
                 c,
                 CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 },
             ),
@@ -20495,6 +20565,8 @@ impl Game {
         // Blight N: N -1/-1 counters on the named creature instead of sacrificing it.
         let blight = match self.def_of(card).extra_cost {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
+            // A modal one with flashback names the creature too (CR 118.9d).
+            Some(ExtraCost::BlightOrPay(n, _)) if item.mode.is_some() => Some(n),
             _ => None,
         };
         // Bitter Triumph: cast without naming a card, it pays the life.
@@ -21294,6 +21366,7 @@ impl Game {
         self.free_casts_max = 0;
         self.madness_casts.clear();
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
+        self.w4bugs.shown.clear(); // game/w4c_bugs.rs
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
         }
@@ -26395,6 +26468,7 @@ impl Game {
             }
             (Decision::ScrollRackExile { mut exiled }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 exiled.push(c);
                 if self.players[p].hand.is_empty() {
                     self.scroll_rack_finish(p, exiled);
@@ -26532,6 +26606,7 @@ impl Game {
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
+                self.w4bugs_exiled_face_down(c, Some(p), Some(source));
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&x| x != c).collect();
                 self.put_among_rest(p, rest, false);
             }
@@ -31498,6 +31573,7 @@ impl Game {
                         let late = self.active == p && matches!(self.step, Step::End | Step::Cleanup);
                         let zcc = self.obj(c).zcc;
                         self.face_down_to_hand.push((c, zcc, p, self.turn, late));
+                        self.w4bugs_exiled_face_down(c, None, None);
                     }
                 }
             }
@@ -32409,6 +32485,7 @@ impl Game {
                     .collect();
                 if !drawn.is_empty() {
                     for &c in &drawn {
+                        self.w4bugs.shown.push(c);
                         self.obj_mut(c).cast_free = true;
                     }
                     self.free_casts.extend(drawn);
@@ -32775,6 +32852,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
+                    self.w4bugs_exiled_face_down(c, None, None); // Ugin's controller may look: not shown yet
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {
@@ -33426,7 +33504,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.w4bugs_every_player()
                 } else {
                     vec![item.controller]
                 };
@@ -35670,6 +35748,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cFromexile(e) => self.w4fe_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39609,6 +39688,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cFromexile(c)) => self.w4fe_condition(*c, controller, source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -40337,6 +40417,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4fe.on {
+            self.w4fe_before_priority(); // game/w4c_fromexile.rs
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
@@ -41512,7 +41595,7 @@ impl Game {
             let k = self.keywords(a);
             let blockers: Vec<ObjId> = combat
                 .blockers_of(a)
-                .filter(|&b| self.obj(b).zone == Zone::Battlefield)
+                .filter(|&b| self.obj(b).zone == Zone::Battlefield && combat.is_blocking(b))
                 .collect();
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
@@ -41555,6 +41638,8 @@ impl Game {
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
+                && combat.is_blocking(b)
+                && combat.attackers.contains(&a) // not one that left and returned (CR 400.7)
                 && self.deals_damage_now(b, first_strike_step)
             {
                 assigned.push((b, Target::Object(a), power));
@@ -41910,6 +41995,9 @@ impl Game {
         for (a, amount) in hit_player {
             if self.w3cf.on {
                 self.w3cf_combat_damaged(a, amount); // Security Bypass (game/w3c_f.rs)
+            }
+            if self.w4fe.on {
+                self.w4fe_hit(a, amount); // The Omenkeel (game/w4c_fromexile.rs)
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
