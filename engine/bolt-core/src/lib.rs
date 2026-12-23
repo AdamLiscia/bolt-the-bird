@@ -103,6 +103,10 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
+pub use game::w4c_actcost::{
+    W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
+    W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
+};
 pub use game::w4c_dietrig::{W4cDrEffect, W4CDR_BOUNTY, W4CDR_COIN};
 pub use game::w4c_p1::{
     W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
@@ -112,13 +116,7 @@ pub use game::w4c_p4::{
     W4cP4Ask, W4cP4Count, W4cP4Effect, W4cP4Ext, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4If, W4cP4Look,
     W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
 };
-pub use game::w4c_actcost::{
-    W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
-    W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
-};
-pub use game::w4c_phases::{
-    W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase,
-};
+pub use game::w4c_phases::{W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
