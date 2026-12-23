@@ -182,13 +182,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::TRAMPLE);
             },
         ),
-        "Hemosymbic Mite" => s(
-            &["Whenever this creature becomes tapped, another target creature you control gets +X/+X until end of turn, where X is this creature's power."],
-            |d, _| {
-                let other = Filter { other: true, ..YOUR_CREATURE };
-                on(d, When::BecomesTapped, vec![other], vec![Effect::PumpBySourcePower(0)]);
-            },
-        ),
         "Squire's Lightblade" => s(
             &[
                 "When this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.",
@@ -401,18 +394,6 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::Red, Color::White]));
         }),
         // ---- dft ----
-        "Loot, the Pathfinder" => s(
-            &[
-                "Exhaust — {G}, {T}: Add three mana of any one color.",
-                "Exhaust — {U}, {T}: Draw three cards.",
-                "Exhaust — {R}, {T}: Loot deals 3 damage to any target.",
-            ],
-            |d, _| {
-                exhaust(d, "{G}", true, vec![], vec![Effect::AddManaOneColor(3)]);
-                exhaust(d, "{U}", true, vec![], vec![draw(3)]);
-                exhaust(d, "{R}", true, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
-            },
-        ),
         "Repurposing Bay" => s(
             &["{2}, {T}, Sacrifice another artifact: Search your library for an artifact card with mana value equal to 1 plus the sacrificed artifact's mana value, put that card onto the battlefield, then shuffle. Activate only as a sorcery."],
             |d, _| {
@@ -588,7 +569,6 @@ pub const W3_S16_SCRIPTED: &[&str] = &[
     "Uthros Scanship",
     "Molecular Modifier",
     "Atmospheric Greenhouse",
-    "Hemosymbic Mite",
     "Squire's Lightblade",
     "Kavaron Turbodrone",
     "Icecave Crasher",
@@ -610,7 +590,6 @@ pub const W3_S16_SCRIPTED: &[&str] = &[
     "Blitzball Shot",
     "World Map",
     "Rabanastre, Royal City",
-    "Loot, the Pathfinder",
     "Repurposing Bay",
     "Guidelight Synergist",
     "Caelorna, Coral Tyrant",

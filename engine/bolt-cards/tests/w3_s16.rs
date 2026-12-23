@@ -212,6 +212,7 @@ fn every_lane_w3_s16_card_is_supported() {
     // Wedgelight Rammer: [needs:token=2/2 colorless Robot artifact creature] the token
     // Monoist Circuit-Feeder: [needs:count] target gets +X/+0 and another -0/-X, X the number of artifacts you control
     // Cut Propulsion: [needs:other][needs:branch] a creature deals damage equal to its power to itself, twice that with flying
+    // Hemosymbic Mite: [needs:other] last-known power once the source has left — PumpBySourcePower reads its printed power then
     // Tapestry Warden: [needs:other] creatures with toughness greater than power assign combat damage, and station, by toughness
     // Station Monitor: [needs:token=1/1 colorless Drone artifact creature, flying, "This token can block only creatures with flying."] the token
     // Brightspear Zealot: [needs:other] a static condition — as long as you've cast two or more spells this turn
@@ -235,6 +236,7 @@ fn every_lane_w3_s16_card_is_supported() {
     // Retrieve the Esper: [needs:token=3/3 blue Robot Warrior artifact creature][needs:branch] counters on the token if cast from a graveyard
     // Town Greeter: [needs:choice][needs:branch] take a land card from among the milled cards, 2 life if it's a Town
     // The Last Ride: [needs:count] -X/-X where X is your life total
+    // Loot, the Pathfinder: [needs:other] its exhaust mana ability must not use the stack
     // Bulwark Ox: [needs:other] an attacks-while-saddled trigger
     // Quag Feast: [needs:branch] mill two, then destroy if mana value is at most the number of cards in your graveyard
     // District Mascot: [needs:other] an attacks-while-saddled trigger
@@ -698,35 +700,6 @@ fn atmospheric_greenhouse_grows_your_team() {
 }
 
 #[test]
-fn hemosymbic_mite_shares_its_power_when_tapped() {
-    let mut g = game2();
-    let m = put(&mut g, 0, "Hemosymbic Mite");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    let s = put(&mut g, 0, "Lumen-Class Frigate");
-    let growth = hand(&mut g, 0, "Giant Growth");
-    cast_with(&mut g, growth, targeting(m));
-    act(&mut g, Action::ActivateWith(s, 0, m));
-    // Its power is 4; stop before the station ability gives the Frigate counters for +1/+1.
-    let mut guard = 0;
-    while g.power(bear) == 2 {
-        guard += 1;
-        assert!(guard < 50);
-        let a = match g.pending {
-            Pending::ChooseTarget(_) => {
-                assert_eq!(object_targets(&g), vec![bear], "another creature you control");
-                Action::Target(obj(bear))
-            }
-            _ => Action::PassPriority,
-        };
-        act(&mut g, a);
-    }
-    assert_eq!(g.obj(s).kind_counters, 0);
-    assert_eq!(stats(&g, bear), (6, 6));
-    assert_eq!(stats(&g, theirs), (2, 2));
-}
-
-#[test]
 fn squires_lightblade_enters_attached_with_first_strike() {
     let mut g = game2();
     let bear = put(&mut g, 0, "Grizzly Bears");
@@ -1054,6 +1027,26 @@ fn giott_rummages_for_dwarves_and_equipment() {
 }
 
 #[test]
+fn giott_triggers_once_for_each_dwarf_or_equipment() {
+    let mut g = game2();
+    for _ in 0..3 {
+        hand(&mut g, 0, "Colossal Dreadmaw");
+    }
+    let mut total = 0;
+    for name in ["Giott, King of the Dwarves", "Seven Dwarves", "Bonesplitter"] {
+        let before = total;
+        let c = hand(&mut g, 0, name);
+        // Each trigger offers the discard once; declining keeps cards in hand for another offer.
+        cast_with(&mut g, c, |g: &Game| {
+            assert!(can(g, Action::No), "{name}: {:?}", g.legal_actions());
+            total += 1;
+            Action::No
+        });
+        assert_eq!(total, before + 1, "{name}: exactly once");
+    }
+}
+
+#[test]
 fn dwarven_castle_guard_leaves_a_hero() {
     let mut g = game2();
     let d = put(&mut g, 0, "Dwarven Castle Guard");
@@ -1219,34 +1212,6 @@ fn rabanastre_enters_tapped_for_red_or_white() {
 }
 
 // ---- dft ----
-
-#[test]
-fn loot_the_pathfinder_exhausts_each_ability_once() {
-    let mut g = game2();
-    let l = put(&mut g, 0, "Loot, the Pathfinder");
-    let k = g.keywords(l);
-    assert!(k.has(Keywords::DOUBLE_STRIKE) && k.has(Keywords::VIGILANCE) && k.has(Keywords::HASTE));
-    let before = hand_len(&g, 0);
-    activate(&mut g, l, 1, first);
-    assert_eq!(hand_len(&g, 0), before + 3);
-    untap(&mut g, l);
-    assert!(!can(&g, Action::Activate(l, 1)), "exhausted");
-    activate(&mut g, l, 2, pick(vec![Target::Player(1)]));
-    assert_eq!(life(&g), vec![40, 37]);
-    untap(&mut g, l);
-    act(&mut g, Action::Activate(l, 0));
-    run(&mut g, |g: &Game| {
-        assert_eq!(g.legal_actions().len(), 5, "any one color");
-        Action::Mode(2)
-    });
-    let pool = &g.players[0].pool;
-    assert_eq!(pool.len(), 3);
-    assert!(pool
-        .iter()
-        .all(|m| m.colors == [false, false, true, false, false]));
-    untap(&mut g, l);
-    assert!((0..3).all(|n| !can(&g, Action::Activate(l, n))));
-}
 
 #[test]
 fn repurposing_bay_upgrades_another_artifact() {
