@@ -652,3 +652,122 @@ fn additional_costs_other_cards_give_come_after_x() {
         assert_eq!(g.players[q].hand.len(), cards + 2, "the spell and its copy");
     }
 }
+
+// ------------------------------------------------ from hand: buyback and offspring (CR 601.2b)
+
+/// Fanning the Flames from hand: X is in the action, then buyback is asked for.
+#[test]
+fn an_x_spell_from_hand_may_be_bought_back() {
+    supported("Fanning the Flames");
+    for n in seats() {
+        for buyback in [true, false] {
+            let mut g = multi(n);
+            let flames = hand(&mut g, 0, "Fanning the Flames");
+            act(&mut g, Action::CastX(flames, 2));
+            assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(2)]);
+            act(&mut g, Action::Mode(if buyback { 2 } else { 0 }));
+            run(&mut g, pick(vec![Target::Player(n - 1)]));
+            assert_eq!(g.players[n - 1].life, 38);
+            assert_eq!(tapped_lands(&g, 0), if buyback { 7 } else { 4 });
+            let to = if buyback { Zone::Hand } else { Zone::Graveyard };
+            assert_eq!(zone(&g, flames), to);
+        }
+    }
+}
+
+/// With mana for X but not for buyback too, there is nothing to ask.
+#[test]
+fn buyback_that_cannot_be_paid_is_not_asked_for() {
+    for n in seats() {
+        let mut g = multi(n);
+        only_lands(&mut g, &["Mountain"; 6]);
+        let flames = hand(&mut g, 0, "Fanning the Flames");
+        assert_eq!(xs(&g, flames), vec![0, 1, 2, 3, 4]);
+        act(&mut g, Action::CastX(flames, 2));
+        assert_eq!(zone(&g, flames), Zone::Stack);
+        assert!(matches!(g.pending, Pending::ChooseTarget(0)));
+        let mut g = multi(n);
+        only_lands(&mut g, &["Mountain"; 6]);
+        let flames = hand(&mut g, 0, "Fanning the Flames");
+        act(&mut g, Action::CastX(flames, 1));
+        assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(2)]);
+    }
+}
+
+/// An {X} creature spell with Zinnia, from hand.
+#[test]
+fn zinnia_gives_an_x_creature_from_hand_offspring() {
+    supported("Zinnia, Valley's Voice");
+    supported("Hormagaunt Horde");
+    for n in seats() {
+        for offspring in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Zinnia, Valley's Voice");
+            let horde = hand(&mut g, 0, "Hormagaunt Horde");
+            act(&mut g, Action::CastX(horde, 2));
+            assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(2)]);
+            act(&mut g, Action::Mode(if offspring { 2 } else { 0 }));
+            settle(&mut g);
+            assert_eq!((zone(&g, horde), counters(&g, horde)), (Zone::Battlefield, 2));
+            let copies = tokens(&g, 0, "Hormagaunt Horde").len();
+            assert_eq!(copies, usize::from(offspring));
+            assert_eq!(tapped_lands(&g, 0), if offspring { 5 } else { 3 });
+        }
+    }
+}
+
+/// And a commander with {X}, from the command zone.
+#[test]
+fn zinnia_gives_an_x_commander_offspring() {
+    supported("The Master of Keys");
+    for n in seats() {
+        let mut g = game_led_by(n, 5, "The Master of Keys");
+        put(&mut g, 0, "Zinnia, Valley's Voice");
+        let keys = *g.players[0].command.first().expect("the commander");
+        act(&mut g, Action::CastX(keys, 1));
+        assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(2)]);
+        act(&mut g, Action::Mode(2));
+        assert_eq!(zone(&g, keys), Zone::Stack);
+        assert_eq!(tapped_lands(&g, 0), 6);
+    }
+}
+
+/// An {X} spell with no such cost is cast at once, as before: no question, the same mana. Another
+/// player's Zinnia gives it nothing.
+#[test]
+fn an_x_spell_without_such_a_cost_is_cast_as_before() {
+    for n in seats() {
+        for (name, cost) in [
+            ("Stroke of Genius", 5),
+            ("Hormagaunt Horde", 3),
+            ("Meteor Blast", 5),
+        ] {
+            supported(name);
+            let mut g = multi(n);
+            put(&mut g, n - 1, "Zinnia, Valley's Voice");
+            let c = hand(&mut g, 0, name);
+            act(&mut g, Action::CastX(c, 2));
+            assert_eq!(zone(&g, c), Zone::Stack, "{name}");
+            assert!(g.decision.is_none(), "{name}");
+            assert!(!can(&g, Action::Mode(0)), "{name}");
+            if name == "Hormagaunt Horde" {
+                assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+            } else {
+                assert!(matches!(g.pending, Pending::ChooseTarget(0)), "{name}");
+            }
+            settle(&mut g);
+            assert_eq!(tapped_lands(&g, 0), cost, "{name}");
+        }
+    }
+}
+
+/// The X offered for `c`, cast by `Action::CastX`.
+fn xs(g: &Game, c: ObjId) -> Vec<u8> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::CastX(x, n) if x == c => Some(n),
+            _ => None,
+        })
+        .collect()
+}
