@@ -3,7 +3,8 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana as Mana, W3cAOn as On, W3cATo as To, W3cAWhat as What,
+    W3cAWho as W,
 };
 use bolt_core::game::w4c_count4::{W4cCount4Count as C, W4cCount4Effect as E, W4cCount4Ext};
 use bolt_core::{W3cHEffect, W3cHFrom, W3cHKinds, W3cHWhen};
@@ -279,6 +280,45 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], fx);
             },
         ),
+        "Hobgoblin Bandit Lord" => s(
+            &[
+                "Other Goblins you control get +1/+1.",
+                "{R}, {T}: This creature deals damage equal to the number of Goblins that entered the battlefield under your control this turn to any target.",
+            ],
+            |d, _| {
+                lord(d, "Goblin");
+                let e = W4cCount4Ext { counts_entered: true, ..W4cCount4Ext::default() };
+                ext(d, e);
+                let hit = run(C::GoblinsEntered.count(), Do::Damage(To::Slot(0)));
+                activated(d, "{R}", true, vec![Filter::ANY], vec![hit]);
+            },
+        ),
+        "White Lotus Tile" => s(
+            &[
+                "This artifact enters tapped.",
+                "{T}: Add X mana of any one color, where X is the greatest number of creatures you control that have a creature type in common.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                let add = W3cAEffect::Mana(C::GreatestSharedType.count(), Mana::OneColor).effect();
+                activated(d, "", true, vec![], vec![add]);
+            },
+        ),
+        "Kithkeeper" => s(
+            &[
+                "Vivid — When this creature enters, create X 1/1 green and white Kithkin creature tokens, where X is the number of colors among permanents you control.",
+                "Tap three untapped creatures you control: This creature gets +3/+0 and gains flying until end of turn.",
+            ],
+            |d, t| {
+                let kithkin = Do::Tokens { who: W::You, def: t.kithkin };
+                on(d, When::Enters, vec![], vec![run(N::ColorsAmong(W::You, What::ANY), kithkin)]);
+                let pump = Do::Pump { on: On::Source, power: 3, toughness: 0 };
+                let fly = W3cAEffect::Grant(On::Source, Keywords::FLYING).effect();
+                let n = activated(d, "", false, vec![], vec![run(N::Fixed(1), pump), fly]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].tap_named_count = 3;
+            },
+        ),
         _ => None,
     }
 }
@@ -302,4 +342,7 @@ pub const W4_C_COUNT4_SCRIPTED: &[&str] = &[
     "Gyome, Master Chef",
     "Skemfar Shadowsage",
     "Notorious Throng",
+    "Hobgoblin Bandit Lord",
+    "White Lotus Tile",
+    "Kithkeeper",
 ];

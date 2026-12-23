@@ -43,6 +43,9 @@ pub enum W4cCount4Count {
     /// Nontoken creatures that entered the battlefield under your control this turn. The card sets
     /// `counts_entered`.
     NontokenCreaturesEntered,
+    /// Goblins that entered the battlefield under your control this turn. The card sets
+    /// `counts_entered`.
+    GoblinsEntered,
 }
 
 impl W4cCount4Count {
@@ -150,6 +153,8 @@ pub struct W4cCount4Entered {
     pub player: PlayerId,
     /// It entered as a creature, and isn't a token.
     pub nontoken_creature: bool,
+    /// It entered as a Goblin.
+    pub goblin: bool,
 }
 
 /// This lane's state on [`Game`]. The flags: some object has been a card with that piece (never
@@ -302,6 +307,12 @@ impl Game {
                 .iter()
                 .filter(|e| (e.turn, e.player) == (turn, you) && e.nontoken_creature)
                 .count(),
+            W4cCount4Count::GoblinsEntered => self
+                .w4c_count4
+                .entered
+                .iter()
+                .filter(|e| (e.turn, e.player) == (turn, you) && e.goblin)
+                .count(),
         };
         n as i32
     }
@@ -395,6 +406,7 @@ impl Game {
             zcc: o.zcc,
             player: o.controller,
             nontoken_creature: self.types_of(id).creature && !self.is_token(id),
+            goblin: self.has_subtype(id, "Goblin"),
         };
         self.w4c_count4.entered.retain(|e| e.turn == turn);
         self.w4c_count4.entered.push(e);

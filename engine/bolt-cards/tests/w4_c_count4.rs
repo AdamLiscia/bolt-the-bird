@@ -807,6 +807,54 @@ fn notorious_throng_hard_cast_takes_no_turn() {
     assert_eq!(g.active, 1);
 }
 
+#[test]
+fn hobgoblin_bandit_lord_counts_goblins_that_entered() {
+    let mut g = game_n(4);
+    let lord = put(&mut g, 0, "Hobgoblin Bandit Lord");
+    put(&mut g, 0, "Goblin Electromancer"); // there before
+    play(&mut g, "Hordeling Outburst", first);
+    let goblins = tokens(&g, 0, "Goblin");
+    assert_eq!(
+        (goblins.len(), pt(&g, goblins[0]), pt(&g, lord)),
+        (3, (2, 2), (2, 3))
+    );
+    play(&mut g, "Murder", pick(vec![Target::Object(goblins[0])])); // still entered
+    play(&mut g, "Elvish Mystic", first);
+    activate(&mut g, lord, 0, pick(vec![SEAT2]));
+    assert_eq!(moved(&g), vec![0, 0, -3, 0]);
+}
+
+#[test]
+fn white_lotus_tile_adds_one_color_per_shared_type() {
+    let mut g = game2();
+    let tile = play(&mut g, "White Lotus Tile", first);
+    assert!(g.objects[tile.0 as usize].tapped);
+    for name in ["Elvish Mystic", "Changeling Outcast", "Grizzly Bears"] {
+        put(&mut g, 0, name);
+    }
+    g.objects[tile.0 as usize].tapped = false;
+    let before = g.players[0].pool.len();
+    activate(&mut g, tile, 0, first);
+    assert_eq!(g.players[0].pool.len() - before, 2);
+}
+
+#[test]
+fn kithkeeper_makes_kithkin_per_color_and_taps_three() {
+    let mut g = game2();
+    put(&mut g, 0, "Goblin Electromancer"); // blue and red
+    let keeper = play(&mut g, "Kithkeeper", first); // white
+    let kithkin = tokens(&g, 0, "Kithkin");
+    assert_eq!(kithkin.len(), 3);
+    act(&mut g, Action::Activate(keeper, 0));
+    settle(&mut g);
+    assert_eq!(pt(&g, keeper), (6, 3));
+    assert!(g.keywords(keeper).has(Keywords::FLYING));
+    assert_eq!(
+        g.creatures(0).filter(|&x| g.objects[x.0 as usize].tapped).count(),
+        3
+    );
+}
+
 // ---- Existing cards at this lane's hooks ----
 
 #[test]
