@@ -224,6 +224,9 @@ impl Game {
 
     /// A conceding player may have been the one to act: the game moves on without them.
     fn after_concede(&mut self) {
+        if self.w4ctable.on && self.w4c_table_left_choosing() {
+            return; // a target another player chooses (game/w4c_table.rs)
+        }
         let Some(q) = self.pending.player() else {
             return;
         };

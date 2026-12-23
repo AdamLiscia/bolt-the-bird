@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane table: parley, join forces, radiance and others (game/w4c_table.rs).
+pub mod w4c_table;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,8 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane table: what the ask says, with its answers (game/w4c_table.rs).
+    LaneW4cTable(w4c_table::W4cTableAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane table (game/w4c_table.rs).
+    pub w4ctable: w4c_table::W4cTableState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4ctable: w4c_table::W4cTableState::default(),
         }
     }
 
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_table_note_def(def); // game/w4c_table.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7603,6 +7611,9 @@ impl Game {
             let x = item.x as u32;
             return (if x >= 6 { 2 * x } else { x }).min(255) as u8;
         }
+        if let Some(x) = self.w4ctable.on.then(|| self.w4c_table_divide(item)).flatten() {
+            return x; // Ravenous Gigantotherium (game/w4c_table.rs)
+        }
         let a = self.ability_of(item);
         if a.divide_lands {
             let lands = self
@@ -7796,6 +7807,7 @@ impl Game {
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
+            || self.w4ctable.on && self.w4c_table_cant_cast(p) // Innocuous Researcher (game/w4c_table.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -9061,6 +9073,9 @@ impl Game {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
         }
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w4ctable.on {
+            self.w4c_table_moved(before, id, from, to, last_controller); // game/w4c_table.rs
+        }
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
         }
@@ -10777,6 +10792,9 @@ impl Game {
                 {
                     options.clear();
                 }
+                if self.w4ctable.on && self.w4c_table_targets_full(&c.item) {
+                    options.clear(); // Ravenous Gigantotherium (game/w4c_table.rs)
+                }
                 if ability.same_graveyard {
                     if let Some(&Chosen::Object(first, _)) = c.item.targets.first() {
                         let owner = self.obj(first).owner;
@@ -11243,6 +11261,9 @@ impl Game {
             && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
         {
             return false; // Geth's Summons' corrupted
+        }
+        if self.w4ctable.on && f.graveyard.is_some() && self.w4c_table_untargetable_card(id) {
+            return false; // Ground Seal (game/w4c_table.rs)
         }
         if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {
             return false; // lane PD (game/lp_pd.rs)
@@ -21334,6 +21355,9 @@ impl Game {
         let done = c.item.targets.len() >= self.ability_of(&c.item).targets.len() || exact;
         // Lane PD: per-player slots end once no player is left with a legal target (game/lp_pd.rs).
         let done = self.lppd_target_chosen() || done;
+        if self.w4ctable.on && !done {
+            self.w4c_table_next_chooser(); // Mogg Assassin (game/w4c_table.rs)
+        }
         if done {
             self.finish_choosing();
         }
@@ -24517,6 +24541,7 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW4cTable(k) => self.w4c_table_legal(p, *k), // game/w4c_table.rs
         }
     }
 
@@ -24538,6 +24563,12 @@ impl Game {
         let Some(d) = self.w3cp_decide(p, d, a) else {
             return; // game/w3c_p.rs
         };
+        if let (Decision::LaneW4cTable(w4c_table::W4cTableAsk::WhoChoosesTarget), Action::ChoosePlayer(q)) =
+            (&d, a)
+        {
+            self.pending = Pending::ChooseTarget(q); // still being put on the stack (game/w4c_table.rs)
+            return;
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -27809,6 +27840,7 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::LaneW4cTable(_), a) => self.w4c_table_decide(a), // game/w4c_table.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -35656,6 +35688,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cTable(e) => self.w4c_table_effect(item, legal, e), // game/w4c_table.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40305,6 +40338,9 @@ impl Game {
                     remove_counters: 0,
                 });
                 self.pending = Pending::ChooseTarget(who);
+                if self.w4ctable.on {
+                    self.w4c_table_next_chooser(); // Bladegriff Prototype (game/w4c_table.rs)
+                }
                 return false;
             }
             // CR 603.3d: with no legal targets, the ability is removed from the stack.
@@ -41345,6 +41381,9 @@ impl Game {
             .into_iter()
             .partition(|&(_, _, _, p, t)| p == active && turn > t);
         self.control_until_your_next_turn = keep;
+        if self.w4ctable.on {
+            self.w4c_table_new_turn(); // game/w4c_table.rs
+        }
         for (id, zcc, before, _, _) in done {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 let o = self.obj_mut(id);
@@ -41891,6 +41930,9 @@ impl Game {
             self.fire_source(a, When::DealsCombatDamageToPlayer);
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
+            }
+            if self.w4ctable.on {
+                self.w4c_table_hit(before, a); // Crosis, Bladegriff Prototype (game/w4c_table.rs)
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {
