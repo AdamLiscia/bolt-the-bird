@@ -221,7 +221,43 @@ fn leave_untapped(g: &mut Game, p: usize, keep: &[&str]) {
 
 #[test]
 fn every_lane_w3_l14_card_is_supported() {
-    // Parked: see the final report.
+    // Already scripted elsewhere: Kongming, "Sleeping Dragon" (pre_rb).
+    // Parked (each needs a bolt-core piece): Beorn's Hospitality (no permanent "becomes a Bear,
+    // P/T = lands"), Otrimi (no mutate), Malcolm (no Treasure per opponent dealt damage), Hakbal
+    // (no each-Merfolk explores; no "if you don't, draw"), Clive (no exile-and-return transformed),
+    // Dimensional Breach (no upkeep return from the exiled set), Drana, the Last Bloodchief
+    // (defending player chooses), Desynchronization (no bounce of nonhistoric nonland), Emberheart
+    // Challenger (no valiant), Lena (no token per nontoken creature; no indestructible by lesser
+    // power), Strixhaven Stadium (no point counters / mana ability side effect), Eowyn (no "greater
+    // power" target), Sidisi (no exploit), Obosh (no odd-mana-value damage doubling), Esika (no
+    // granted mana ability to legendaries), Bonder's Ornament (no draw for each player with the
+    // name), Curse of Shallow Graves (the "may" belongs to the attacking player), Fain (cost removes
+    // a counter of any kind; only +1/+1 exists), Kirri (two-subtype lord would double on a Plant
+    // Treefolk; no Plant/Treefolk/land graveyard target), Marvo (no clash), Gravespawn Sovereign
+    // (tap_untapped excludes the source, a Zombie), Marshland Bloodcaster (no pay-life alt cost),
+    // Incite Rebellion (no per-player creature-count damage), Nahiri (no enchantment-or-tapped
+    // artifact-or-creature target), Kolvori (no legendary-count static or legendary pick),
+    // Spellbinding Soprano (no encore; no attack-triggered spell discount), Piper Wright (no
+    // investigate that many times), Drach'Nyen (no +X from exiled card's power), Counterpoint (no
+    // free cast from graveyard by countered MV), Grave Peril (no "a nonblack creature enters" from
+    // any player), Rashmi and Ragavan, Hatchery Sliver (no replicate grant), Ranar (no foretell
+    // discount / exile-from-hand trigger), Jaya Ballard (no instant/sorcery-only mana, no emblem),
+    // Mask of Griselbrand (no pay-power-life draw on equipped death), Quick Sliver (no any-player
+    // Sliver flash), Machine God's Effigy (no noncreature-artifact copy), Lunar Hatchling (escape
+    // can't exile a land), Baxter Building (no toughness-4 activation condition), Hourglass of the
+    // Lost (no mana ability that adds a counter), Let the Galaxy Burn (no damage to creatures that
+    // didn't enter this turn), Chandra, Flamecaller (no discard-all-draw-plus-one), Purestrain
+    // Genestealer (no may-remove-own-counter), Iron Monger and Doctor Doom (no connive trigger /
+    // target connives), Taj-Nar Swordsmith (no pay-X Equipment search), Phyrexian Ingester (no
+    // +X/+Y from imprinted creature), Sally Sparrow (no creature flash; no once-a-turn leaves
+    // trigger), Ashnod the Uncaring (no copy of sacrifice-cost abilities), Protection Racket,
+    // Curie (no copy-of-exiled), Battle Hymn (no mana per creature you control on a spell),
+    // Jegantha (no can't-pay-generic mana), Rikku (no move-counter, counter-put unblockable).
+    // Token parks: Rekindling Phoenix ("a 0/1 red Elemental creature token with 'At the beginning
+    // of your upkeep, sacrifice this token and return target card named Rekindling Phoenix from
+    // your graveyard to the battlefield. It gains haste until end of turn.'"), Song of Earendil ("a
+    // 2/2 blue Bird creature token with flying"; also no flying counter on each creature without
+    // flying), Quintorius ("a 3/2 red and white Spirit creature token").
     for name in bolt_cards::scripts::W3_L14_SCRIPTED {
         supported(name);
     }
