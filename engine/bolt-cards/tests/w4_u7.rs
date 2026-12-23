@@ -527,6 +527,7 @@ fn rockface_village_pumps_and_hastens_one_of_its_types_at_sorcery_speed() {
     assert_eq!(object_targets(&g), [lizard], "one of its types, and yours");
     act(&mut g, Action::Target(obj(lizard)));
     settle(&mut g);
+    assert!(g.obj(v).tapped, "tapping it is part of the cost");
     assert_eq!(pt(&g, lizard), (4, 3));
     assert!(g.keywords(lizard).has(Keywords::HASTE));
     to_attackers(&mut g);
@@ -536,11 +537,19 @@ fn rockface_village_pumps_and_hastens_one_of_its_types_at_sorcery_speed() {
     assert!(!g.keywords(lizard).has(Keywords::HASTE));
     act(&mut g, Action::PassPriority);
     assert_eq!(g.pending, Pending::Priority(0));
-    assert!(!g.obj(v).tapped || g.turn == 4);
-    g.objects[v.0 as usize].tapped = false;
+    // Everything untapped, so that only the timing can rule it out.
+    let all: Vec<ObjId> = g.permanents(0).collect();
+    for x in all {
+        g.objects[x.0 as usize].tapped = false;
+    }
     assert!(
         !g.legal_actions().contains(&Action::Activate(v, 1)),
         "only as a sorcery"
+    );
+    turn_of(&mut g, 5, 0);
+    assert!(
+        g.legal_actions().contains(&Action::Activate(v, 1)),
+        "on your own main phase it can be"
     );
 }
 
@@ -589,9 +598,9 @@ fn wild_ricochet_may_leave_the_spell_and_turn_only_the_copy() {
 #[test]
 fn kinsbaile_cavalier_gives_your_knights_double_strike() {
     let mut g = game2();
-    let mine = put(&mut g, 0, "Knight Exemplar");
+    let mine = put(&mut g, 0, "Knight of the White Orchid");
     let bear = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Knight Exemplar");
+    let theirs = put(&mut g, 1, "Knight of the White Orchid");
     let ds = |g: &Game, x| g.keywords(x).has(Keywords::DOUBLE_STRIKE);
     assert!(!ds(&g, mine));
     let k = put(&mut g, 0, "Kinsbaile Cavalier");
@@ -599,6 +608,7 @@ fn kinsbaile_cavalier_gives_your_knights_double_strike() {
     assert!(!ds(&g, bear) && !ds(&g, theirs));
     let m = hand(&mut g, 0, "Murder");
     cast_with(&mut g, m, pick(vec![obj(k)]));
+    assert_eq!(zone(&g, k), Zone::Graveyard);
     assert!(!ds(&g, mine), "it left");
 }
 
