@@ -746,6 +746,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
+    // Whether it has rules text of its own ("no abilities": bolt-core game/w4c_ruxa.rs).
+    def.mana_ext.w4c_ruxa_rules_text = !abilities(o.oracle_text.as_deref().unwrap_or("")).is_empty();
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
         rest.extend(
@@ -1380,6 +1382,7 @@ mod tests {
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
             scripts::W4_C_SKIPSLOTS_SCRIPTED,
+            scripts::W4_C_RUXA_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
