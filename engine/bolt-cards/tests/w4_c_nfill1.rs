@@ -1,0 +1,662 @@
+//! Cards push 4, core lane nfill1. Scripts in src/scripts/w4_c_nfill1.rs. Helpers copied from
+//! tests/w4_c_counters2.rs (core-w4-counters2).
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::LpPbWhy;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::W4cNfill1Ask;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    // Empty hands: no discards in cleanup steps, and hand sizes count what a test did.
+    for p in 0..n {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, answering with `f`. Played through,
+/// not `start_turn`, which skips the cleanup step's "until end of turn".
+fn turn_with(g: &mut Game, turn: u32, q: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !((g.turn, g.active, g.step) == (turn, q, Step::Main1)
+        && g.items.is_empty()
+        && g.pending == Pending::Priority(q))
+    {
+        guard += 1;
+        assert!(guard < 5000, "stuck at {:?}", g.pending);
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    turn_with(g, turn, q, first);
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn o(g: &Game, id: ObjId) -> &bolt_core::game::Object {
+    g.obj(id)
+}
+
+fn plus(g: &mut Game, id: ObjId, n: i32) {
+    g.objects[id.0 as usize].counters += n;
+}
+
+/// Passes to `step` of the active player's turn, answering everything with `f`; no attacks or blocks.
+fn drive(g: &mut Game, step: Step, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.step != step || !matches!(g.pending, Pending::Priority(_)) || !g.items.is_empty() {
+        guard += 1;
+        assert!(guard < 1000, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Declares the attacks (creature, seat) and resolves what triggers, answering with `f`.
+fn attack(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    for &(c, q) in who {
+        let a = if g.multi_combat {
+            Action::AttackPlayer(c, q)
+        } else {
+            Action::Attack(c)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    run(g, f);
+}
+
+/// `attack`, then the rest of combat with no blocks, to the second main phase.
+fn combat(g: &mut Game, who: &[(ObjId, usize)], mut f: impl FnMut(&Game) -> Action) {
+    attack(g, who, &mut f);
+    drive(g, Step::Main2, f);
+}
+
+/// Seat 0's basic lands untap, so that each spell a test casts can be paid for.
+fn untap_basics(g: &mut Game) {
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for id in named(g, 0, land) {
+            g.objects[id.0 as usize].tapped = false;
+        }
+    }
+}
+
+/// Seat 0 casts `spell` at `t` and everything resolves, answering with `f`.
+fn zap(g: &mut Game, spell: &str, t: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    untap_basics(g);
+    let s = hand(g, 0, spell);
+    act(g, Action::Cast(s));
+    act(g, Action::Target(obj(t)));
+    run(g, &mut f);
+}
+
+/// Seat 0 casts `name` from hand; the permanent it became.
+fn cast(g: &mut Game, name: &str, f: impl FnMut(&Game) -> Action) -> ObjId {
+    untap_basics(g);
+    let c = hand(g, 0, name);
+    cast_with(g, c, f);
+    c
+}
+
+fn activate(g: &mut Game, id: ObjId, n: usize, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Activate(id, n));
+    run(g, f);
+}
+
+fn rad(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.t8.rad[p].0).collect()
+}
+
+fn hands(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).map(|p| g.players[p].hand.len()).collect()
+}
+
+/// The lane's question being asked, and whom.
+fn asked(g: &Game) -> Option<(W4cNfill1Ask, usize)> {
+    match g.decision {
+        Some(Decision::LpPbAsk {
+            why: LpPbWhy::W4cNfill1Pick(ask),
+            player,
+            ..
+        }) => Some((ask, player)),
+        _ => None,
+    }
+}
+
+/// Passes priority until `done`.
+fn pass_until(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Passes until someone declares blockers; what can block what.
+fn blocks(g: &mut Game) -> Vec<(ObjId, ObjId)> {
+    pass_until(g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Block { blocker, attacker } => Some((blocker, attacker)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn zone(g: &Game, id: ObjId) -> Zone {
+    g.obj(id).zone
+}
+
+fn untap(g: &mut Game, id: ObjId) {
+    g.objects[id.0 as usize].tapped = false;
+}
+
+/// How many of seat `p`'s lands are tapped.
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+/// The creatures `Pick` offers now.
+fn picks(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Pick(x) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn every_lane_w4_c_nfill1_card_is_supported() {
+    for name in bolt_cards::scripts::W4_C_NFILL1_SCRIPTED {
+        supported(name);
+    }
+}
+
+#[test]
+fn games_without_the_lanes_cards_dont_switch_its_hooks_on() {
+    let mut g = game_n(4);
+    let archive = put(&mut g, 0, "Hedron Archive");
+    assert!(!g.w4c_nfill1.on);
+    assert!(
+        !can(&g, Action::TapForMana(archive, 5)),
+        "tapped by the automatic payer only"
+    );
+    act(&mut g, Action::Activate(archive, 0));
+    assert_eq!(tapped_lands(&g, 0), 2, "the full cost");
+    settle(&mut g);
+    // The payer uses artifacts for a spell as it always did.
+    let mut g = game_with(2, 0);
+    let ring = put(&mut g, 0, "Sol Ring");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, stone, first);
+    assert!(g.obj(ring).tapped);
+}
+
+/// Ruling (2022-02-18): "[...] the first activated ability of an artifact you begin to activate in a
+/// turn [...]. Later ones don't get the discount, even if the first ability you activated didn't cost
+/// any mana."
+#[test]
+fn tezzeret_makes_only_the_turns_first_artifact_ability_cheaper() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let (a, b) = (put(&mut g, 0, "Hedron Archive"), put(&mut g, 0, "Hedron Archive"));
+    act(&mut g, Action::Activate(a, 0));
+    assert_eq!(tapped_lands(&g, 0), 0, "{{2}} less");
+    assert!(!g.obj(b).tapped, "and nothing else paid");
+    settle(&mut g);
+    act(&mut g, Action::Activate(b, 0));
+    assert_eq!(tapped_lands(&g, 0), 2, "the second costs its full {{2}}");
+    settle(&mut g);
+    // Another player's artifacts get nothing, on their own turn or not.
+    let theirs = put(&mut g, 2, "Hedron Archive");
+    turn_of(&mut g, 5, 2);
+    let before = tapped_lands(&g, 2);
+    act(&mut g, Action::Activate(theirs, 0));
+    assert_eq!(tapped_lands(&g, 2), before + 2);
+    settle(&mut g);
+    // "Each turn": also another player's.
+    let own = put(&mut g, 0, "Hedron Archive");
+    untap_basics(&mut g);
+    act(&mut g, Action::PassPriority);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(own, 0));
+    assert_eq!(tapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn tezzerets_discount_covers_generic_mana_only_and_needs_an_artifact() {
+    let mut g = game_n(2);
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let victim = put(&mut g, 1, "Grizzly Bears");
+    let capsule = put(&mut g, 0, "Executioner's Capsule");
+    act(&mut g, Action::Activate(capsule, 0));
+    run(&mut g, pick(vec![obj(victim)]));
+    assert_eq!(tapped_lands(&g, 0), 1, "{{1}}{{B}} less {{2}} is {{B}}");
+    assert_eq!(zone(&g, victim), Zone::Graveyard);
+    // Seven generic mana, with five lands: only the discount makes it possible.
+    let mut g = game_with(2, 1);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let obelisk = put(&mut g, 0, "Unstable Obelisk");
+    assert!(!can(&g, Action::Activate(obelisk, 0)));
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    assert!(can(&g, Action::Activate(obelisk, 0)));
+    act(&mut g, Action::Activate(obelisk, 0));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert_eq!(tapped_lands(&g, 0), 5);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+}
+
+/// Ruling (2022-02-18): "Notably, this does not exclude mana abilities."
+#[test]
+fn tapping_an_artifact_for_mana_uses_tezzerets_discount_up() {
+    let mut g = game_n(2);
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let (a, b) = (put(&mut g, 0, "Hedron Archive"), put(&mut g, 0, "Hedron Archive"));
+    assert!(can(&g, Action::TapForMana(b, 5)), "the player's own choice");
+    act(&mut g, Action::TapForMana(b, 5));
+    assert!(!can(&g, Action::TapForMana(a, 5)), "nothing left to decide");
+    let b2 = put(&mut g, 0, "Wayfarer's Bauble");
+    act(&mut g, Action::Activate(b2, 0));
+    assert_eq!(tapped_lands(&g, 0), 0, "paid with the {{C}}{{C}}");
+    assert!(g.players[0].pool.is_empty(), "all of it: no discount");
+}
+
+/// The automatic payer leaves artifacts alone while the discount is there, if lands can pay.
+#[test]
+fn the_payer_doesnt_waste_tezzerets_discount() {
+    let mut g = game_with(4, 1);
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let archive = put(&mut g, 0, "Hedron Archive");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, stone, first);
+    assert!(!g.obj(ring).tapped && !g.obj(archive).tapped);
+    assert_eq!(tapped_lands(&g, 0), 2);
+    act(&mut g, Action::Activate(archive, 0));
+    assert_eq!(tapped_lands(&g, 0), 2, "still {{2}} less");
+    assert!(!g.obj(ring).tapped);
+    settle(&mut g);
+    // With too few lands the artifacts pay after all, and the discount is gone.
+    let mut g = game_with(4, 0);
+    put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let archive = put(&mut g, 0, "Hedron Archive");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, stone, first);
+    assert!(g.obj(ring).tapped != g.obj(archive).tapped);
+    let bauble = put(&mut g, 0, "Wayfarer's Bauble");
+    act(&mut g, Action::Activate(bauble, 0));
+    let tapped = [ring, archive, stone].iter().filter(|&&x| g.obj(x).tapped);
+    assert_eq!(tapped.count(), 2, "its full {{2}}");
+}
+
+#[test]
+fn tezzeret_draws_two_and_discards_two_or_an_artifact() {
+    let mut g = game_n(4);
+    let tez = put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Loyalty(tez, 0));
+    run(&mut g, |_| Action::Discard(stone));
+    assert_eq!(hands(&g), [3, 0, 0, 0], "one artifact card is enough");
+    turn_of(&mut g, 7, 0);
+    let before = hands(&g)[0];
+    act(&mut g, Action::Loyalty(tez, 0));
+    let mut asked = 0;
+    run(&mut g, |g| {
+        asked += 1;
+        if asked == 1 {
+            Action::Discard(bears)
+        } else {
+            g.legal_actions()[0]
+        }
+    });
+    assert_eq!(asked, 2);
+    assert_eq!(hands(&g)[0], before, "two drawn, two discarded");
+}
+
+/// Ruling (2022-02-18): "If the target of Tezzeret's second loyalty ability is a Vehicle, it will have
+/// its printed power and toughness."
+#[test]
+fn tezzeret_makes_an_artifact_a_creature_for_good() {
+    let mut g = game_n(4);
+    let tez = put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let ring = put(&mut g, 2, "Sol Ring");
+    act(&mut g, Action::Loyalty(tez, 1));
+    assert!(object_targets(&g).contains(&ring), "any player's artifact");
+    run(&mut g, pick(vec![obj(ring)]));
+    let t = g.types_of(ring);
+    assert!(t.artifact && t.creature);
+    assert_eq!((g.power(ring), g.toughness(ring)), (4, 4));
+    turn_of(&mut g, 7, 0);
+    assert!(g.types_of(ring).creature, "it doesn't end");
+    let mut g = game_n(2);
+    let tez = put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    act(&mut g, Action::Loyalty(tez, 1));
+    run(&mut g, pick(vec![obj(copter)]));
+    assert!(g.types_of(copter).creature);
+    assert_eq!((g.power(copter), g.toughness(copter)), (3, 3));
+}
+
+#[test]
+fn tezzerets_emblem_draws_for_each_of_your_artifacts_tapped() {
+    let mut g = game_n(4);
+    let tez = put(&mut g, 0, "Tezzeret, Betrayer of Flesh");
+    g.objects[tez.0 as usize].loyalty = 6;
+    act(&mut g, Action::Loyalty(tez, 2));
+    settle(&mut g);
+    assert_eq!(zone(&g, tez), Zone::Graveyard);
+    let before = hands(&g);
+    let ring = put(&mut g, 0, "Sol Ring");
+    let staff = put(&mut g, 0, "Staff of Domination");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Memnite");
+    // "{4}, {T}: Tap target creature": the staff taps as its cost; a nonartifact creature doesn't count.
+    act(&mut g, Action::Activate(staff, 3));
+    run(&mut g, pick(vec![obj(bears)]));
+    assert!(g.obj(bears).tapped);
+    let rings = g.obj(ring).tapped as usize;
+    assert_eq!(hands(&g)[0], before[0] + 1 + rings);
+    // Another player's artifact doesn't.
+    untap(&mut g, staff);
+    untap_basics(&mut g);
+    let (now, was) = (hands(&g)[0], g.obj(ring).tapped);
+    act(&mut g, Action::Activate(staff, 3));
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert!(g.obj(theirs).tapped);
+    assert_eq!(hands(&g)[0], now + 1 + (g.obj(ring).tapped && !was) as usize);
+    assert_eq!(&hands(&g)[1..], &before[1..]);
+}
+
+/// Rulings (2024-06-07): base power and toughness are the printed ones or those an effect sets, without
+/// "effects that modify power and/or toughness without setting them"; a characteristic-defining ability
+/// ("*/*") is taken into account.
+#[test]
+fn angelic_aberration_trades_creatures_with_base_one_or_less() {
+    let mut g = game_n(4);
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let turtle = put(&mut g, 0, "Aegis Turtle"); // 0/5
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let memnite = put(&mut g, 0, "Memnite");
+    plus(&mut g, memnite, 3); // 4/4, its base still 1/1
+    let theirs = put(&mut g, 2, "Llanowar Elves");
+    // A stolen one counts for its controller, a lent one doesn't.
+    g.objects[theirs.0 as usize].controller = 0;
+    let lent = put(&mut g, 0, "Memnite");
+    g.objects[lent.0 as usize].controller = 3;
+    let angel = hand(&mut g, 0, "Angelic Aberration");
+    act(&mut g, Action::Cast(angel));
+    pass_until(&mut g, |g| asked(g).is_some());
+    assert_eq!(asked(&g), Some((W4cNfill1Ask::SacrificeSmall, 0)));
+    let mut offered = picks(&g);
+    offered.sort();
+    let mut want = vec![elves, turtle, memnite, theirs];
+    want.sort();
+    assert_eq!(offered, want, "not the Bears, nor the 4/4 itself");
+    assert!(can(&g, Action::No));
+    act(&mut g, Action::Pick(memnite));
+    assert_eq!(
+        zone(&g, memnite),
+        Zone::Battlefield,
+        "all at once, after the last choice"
+    );
+    act(&mut g, Action::Pick(theirs));
+    assert_eq!(picks(&g).len(), 2);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(zone(&g, memnite), Zone::Graveyard);
+    assert!(g.players[2].graveyard.contains(&theirs), "its owner's graveyard");
+    assert!([elves, turtle, bears, angel, lent]
+        .iter()
+        .all(|&x| zone(&g, x) == Zone::Battlefield));
+    let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(made.len(), 2, "as many as were sacrificed");
+    for x in made {
+        assert_eq!((g.power(x), g.toughness(x)), (4, 4));
+        assert!(g.keywords(x).has(Keywords::FLYING) && g.keywords(x).has(Keywords::VIGILANCE));
+        assert!(!g.colors_of(x).iter().any(|&c| c));
+    }
+    assert!(!g.colors_of(angel).iter().any(|&c| c), "devoid");
+}
+
+#[test]
+fn angelic_aberration_counts_a_stars_worth_and_may_take_none() {
+    let mut g = game_n(2);
+    for name in ["Grizzly Bears", "Lightning Bolt", "Divination"] {
+        graveyard(&mut g, 1, name);
+    }
+    let goyf = put(&mut g, 0, "Tarmogoyf"); // 3/4 by its own ability
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let angel = hand(&mut g, 0, "Angelic Aberration");
+    act(&mut g, Action::Cast(angel));
+    pass_until(&mut g, |g| asked(g).is_some());
+    assert_eq!(picks(&g), [elves]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert!([goyf, elves].iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+    assert!(!g.permanents(0).any(|x| g.is_token(x)));
+    // Nothing to choose from: no question.
+    let mut g = game_n(2);
+    let angel = hand(&mut g, 0, "Angelic Aberration");
+    act(&mut g, Action::Cast(angel));
+    run(&mut g, |g| panic!("asked {:?}", g.decision));
+    assert_eq!(zone(&g, angel), Zone::Battlefield);
+}

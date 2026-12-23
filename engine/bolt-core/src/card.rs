@@ -2032,6 +2032,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 lane "scope": a card's own protection, "Creatures enter tapped" (game/w4c_scope.rs).
     pub w4c_scope: crate::game::w4c_scope::W4cScopeExt,
+    /// Push 4 core, lane nfill1 (game/w4c_nfill1.rs).
+    pub w4c_nfill1: crate::game::w4c_nfill1::W4cNfill1Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

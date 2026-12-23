@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane SINGLES: pieces one card each needs (game/w4c_singles.rs).
     LaneW4cSingles(crate::game::w4c_singles::W4cSinglesEffect),
+    /// Push 4 core, lane nfill1: the last cards some precons miss (game/w4c_nfill1.rs).
+    LaneW4cNfill1(crate::game::w4c_nfill1::W4cNfill1Effect),
     /// Push 4 lane "scope": more effects on groups of permanents (game/w4c_scope.rs).
     LaneW4cScope(crate::game::w4c_scope::W4cScopeEffect),
 }
@@ -6643,6 +6645,9 @@ pub enum When {
     /// "Whenever a [group] attacks": once for each such attacker, in `extra` with its zone-change
     /// count as `amount` (Duskana, the Rage Mother; game/w4c_scope.rs).
     W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem;
+    /// game/w4c_nfill1.rs).
+    W4cNfill1YourArtifactBecomesTapped,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

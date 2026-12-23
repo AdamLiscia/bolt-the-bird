@@ -88,6 +88,7 @@ impl Game {
             cost.generic = cost.generic.saturating_sub(n.min(room).min(u8::MAX as u32) as u8);
         }
         cost = self.w3cd_ability_less(p, source, a, cost); // game/w3c_d.rs
+        cost = self.w4c_nfill1_less(p, source, cost); // Tezzeret, Betrayer of Flesh (game/w4c_nfill1.rs)
         if self.s13_spend_any_color(p) {
             cost = Game::s13_colored_as_generic(cost);
         }

@@ -192,6 +192,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane SINGLES: pieces one precon card each was missing.
 pub mod w4c_singles;
+// Push 4 core, lane nfill1: the last cards some Commander precons miss (game/w4c_nfill1.rs).
+pub mod w4c_nfill1;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2689,6 +2691,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane nfill1's questions (game/w4c_nfill1.rs).
+    W4cNfill1Pick(w4c_nfill1::W4cNfill1Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3656,6 +3660,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane SINGLES (game/w4c_singles.rs).
     pub w4c_singles: w4c_singles::W4cSinglesState,
+    /// Push 4 core, lane nfill1 (game/w4c_nfill1.rs).
+    pub w4c_nfill1: w4c_nfill1::W4cNfill1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4172,6 +4178,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_singles: w4c_singles::W4cSinglesState::default(),
+            w4c_nfill1: w4c_nfill1::W4cNfill1State::default(),
         }
     }
 
@@ -4382,6 +4389,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_nfill1_note_def(def); // game/w4c_nfill1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6749,6 +6757,9 @@ impl Game {
             self.fire_source(id, When::BecomesTapped);
             if !self.lppa.watch.is_empty() {
                 self.lppa_became_tapped(id); // Magda, Brazen Outlaw (game/lp_pa.rs)
+            }
+            if self.w4c_nfill1.on {
+                self.w4c_nfill1_became_tapped(id); // Tezzeret's emblem (game/w4c_nfill1.rs)
             }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for (c, z, src, n, t) in self.granted_tapped.clone() {
@@ -10705,6 +10716,7 @@ impl Game {
                     v.extend(self.mana_moves(p));
                 } else {
                     v.extend(self.loop_mana_moves(p));
+                    self.w4c_nfill1_mana_moves(p, &mut v); // Tezzeret, Betrayer of Flesh (game/w4c_nfill1.rs)
                 }
                 v
             }
@@ -14168,6 +14180,11 @@ impl Game {
 
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
+        if self.w4c_nfill1.on && self.w4c_nfill1_hold_back(p, cost, exclude, spell) {
+            self.pay_mana_for(p, cost, exclude, spell); // without artifacts (game/w4c_nfill1.rs)
+            self.w4c_nfill1.holding = false;
+            return;
+        }
         if self.w3cp_pays_convoke(p, cost, exclude, spell) {
             return; // with the creatures picked for its convoke (game/w3c_p.rs)
         }
@@ -14263,6 +14280,9 @@ impl Game {
                     .map(|i| all[i].1)
                     .collect();
                 for &f in &used {
+                    self.w4c_nfill1_activated(p, f); // Tezzeret (game/w4c_nfill1.rs)
+                }
+                for &f in &used {
                     self.become_tapped(f);
                 }
                 let units = paid.iter().map(|&i| all[i].1).collect();
@@ -14283,6 +14303,7 @@ impl Game {
                         }
                         self.note_haste_mana(id, spell);
                         self.note_treasure_mana(id, spell);
+                        self.w4c_nfill1_mana_from(p, id, spell); // Tezzeret (game/w4c_nfill1.rs)
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
@@ -14319,6 +14340,7 @@ impl Game {
             // A Devotee turns one mana into one of its colors (once each turn).
             if let Some((devotee, k)) = self.devotee_fix(p, cost, exclude, spell) {
                 self.obj_mut(devotee).filter_used_turn = self.turn;
+                self.w4c_nfill1_activated(p, devotee); // Tezzeret (game/w4c_nfill1.rs)
                 fixed = k;
             }
         }
@@ -14431,6 +14453,7 @@ impl Game {
             }
             self.note_haste_mana(id, spell);
             self.note_treasure_mana(id, spell);
+            self.w4c_nfill1_mana_from(p, id, spell); // Tezzeret (game/w4c_nfill1.rs)
             self.note_path_mana(id, spell);
             let tomb = self.def_of(id).mana_tap_damage;
             if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
@@ -14639,6 +14662,7 @@ impl Game {
             self.pending = Pending::Priority(p);
             return;
         }
+        self.w4c_nfill1_activated(p, id); // Tezzeret (game/w4c_nfill1.rs)
         let mut made: Vec<ManaSource> = self
             .untapped_sources(p)
             .into_iter()
@@ -14915,6 +14939,9 @@ impl Game {
                 }
             }
         }
+        if self.w4c_nfill1.holding {
+            self.w4c_nfill1_hold_sources(p, exclude, spell, &mut v); // game/w4c_nfill1.rs
+        }
         v
     }
 
@@ -15091,6 +15118,7 @@ impl Game {
                     && Some(x) != exclude
                     && !self.lost_abilities(x)
                     && !self.activation_stopped(x)
+                    && !self.w4c_nfill1_held(x) // game/w4c_nfill1.rs
             })
             .take(5)
             .collect();
@@ -15125,6 +15153,7 @@ impl Game {
                 let makes = |m: &&ManaSource| m.colorless || m.colors.iter().any(|&c| c);
                 all.extend(outputs.iter().filter(makes).map(|&m| (None, m)));
             }
+            let bill = self.w4c_nfill1_plan_bill(p, &used, bill, spell); // Tezzeret (game/w4c_nfill1.rs)
             let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
             if mana::pay(&bill, &plain).is_some() {
                 return Some((used, bill, all));
@@ -15151,6 +15180,8 @@ impl Game {
                 || Some(id) == exclude
                 || self.lost_abilities(id)
                 || self.activation_stopped(id)
+                || self.w4c_nfill1_held(id)
+            // game/w4c_nfill1.rs
             {
                 continue;
             }
@@ -15290,6 +15321,7 @@ impl Game {
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
+        self.w4c_nfill1_activated(controller, id); // Tezzeret (game/w4c_nfill1.rs)
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
@@ -16109,7 +16141,13 @@ impl Game {
                         victims
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4c_nfill1_less(p, id, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16146,7 +16184,13 @@ impl Game {
                         victims
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4c_nfill1_less(p, id, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16162,7 +16206,13 @@ impl Game {
                         artifacts
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4c_nfill1_less(p, id, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16176,7 +16226,13 @@ impl Game {
                         tokens
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4c_nfill1_less(p, id, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16525,6 +16581,7 @@ impl Game {
             _ => None,
         };
         let (cost, exclude, source, life) = self.activation_bill(p, id, &a, victim, x, phy);
+        self.w4c_nfill1_activated(p, source); // Tezzeret: this one had the discount (game/w4c_nfill1.rs)
         self.lpf_equip_paid(p, id, &a); // lane F: the first-equip-free bookkeeping
                                         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
                                         // for the mana.
@@ -35736,6 +35793,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
+            Effect::LaneW4cNfill1(e) => self.w4c_nfill1_effect(item, legal, e),   // game/w4c_nfill1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
