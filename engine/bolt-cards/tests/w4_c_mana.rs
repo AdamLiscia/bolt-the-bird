@@ -2030,3 +2030,195 @@ fn offers_match_a_count_of_their_own_1() {
 fn offers_match_a_count_of_their_own_2() {
     offers_match_the_count(150, 300);
 }
+
+#[test]
+fn spectral_searchlight_gives_a_player_of_your_choice_one_mana_of_any_color() {
+    let mut g = game_n(4);
+    let s = put(&mut g, 0, "Spectral Searchlight");
+    assert!(
+        castable(&g, "Kraken Hatchling") && castable(&g, "Savannah Lions"),
+        "yours, automatically"
+    );
+    let base = g.clone();
+    act(&mut g, Action::Activate(s, 0));
+    let l = g.legal_actions();
+    let players: Vec<Action> = (0..4).map(Action::ChoosePlayer).collect();
+    assert!(
+        l.len() == 4 && players.iter().all(|a| l.contains(a)),
+        "any player: {l:?}"
+    );
+    act(&mut g, Action::ChoosePlayer(2));
+    assert!(g.obj(s).tapped && g.items.is_empty());
+    assert_eq!(g.pending, Pending::Priority(0), "a mana ability");
+    assert_eq!(
+        [0, 1, 2, 3].map(|p| floating_of(&g, p)),
+        [(0, 0), (0, 0), (1, 0), (0, 0)]
+    );
+    assert!(!castable(&g, "Savannah Lions"), "it isn't yours");
+    let m = g.players[2].pool[0];
+    assert!(m.colors == [true; 5] && !m.colorless);
+    // Seat 2 gets priority in the same step and spends it as the color it likes, once.
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let opt = hand(&mut g, 2, "Opt");
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(2));
+    for (c, other) in [(bolt, opt), (opt, bolt)] {
+        let mut h = g.clone();
+        assert!(can(&h, Action::Cast(c)));
+        act(&mut h, Action::Cast(c));
+        while matches!(h.pending, Pending::ChooseTarget(_)) {
+            let a = first(&h);
+            act(&mut h, a);
+        }
+        assert_eq!((h.items.len(), floating_of(&h, 2)), (1, (0, 0)));
+        assert!(!can(&h, Action::Cast(other)), "only one mana");
+    }
+    // Unspent, it's gone with the step.
+    advance(&mut g, |g| g.step != Step::Main1);
+    assert_eq!(floating_of(&g, 2), (0, 0));
+    // You may choose yourself.
+    let mut g = base.clone();
+    act(&mut g, Action::Activate(s, 0));
+    act(&mut g, Action::ChoosePlayer(0));
+    assert_eq!(floating(&g), (1, 0));
+    assert!(castable(&g, "Kraken Hatchling") && castable(&g, "Savannah Lions"));
+    // Your Mana Reflection doubles it (you tapped it), whoever gets it.
+    let mut g = base;
+    put(&mut g, 0, "Mana Reflection");
+    act(&mut g, Action::Activate(s, 0));
+    act(&mut g, Action::ChoosePlayer(3));
+    assert_eq!((floating(&g), floating_of(&g, 3)), ((0, 0), (2, 0)));
+}
+
+/// The X offered for a spell half just cast.
+fn amounts(g: &Game) -> Vec<u8> {
+    let l = g.legal_actions();
+    let mut v: Vec<u8> = l
+        .iter()
+        .filter_map(|a| match a {
+            Action::Amount(n) => Some(*n),
+            _ => None,
+        })
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+#[test]
+fn follow_him_investigates_x_times_and_james_is_cast_later() {
+    const JAMES: &str = "James, Wandering Dad // Follow Him";
+    for x in [0, 2] {
+        let mut g = game_n(2);
+        put(&mut g, 0, "Erdwal Illuminator");
+        let lands = puts(&mut g, 0, &["Island"; 4]);
+        let c = hand(&mut g, 0, JAMES);
+        act(&mut g, Action::CastOmen(c));
+        assert_eq!(amounts(&g), [0, 1, 2]);
+        act(&mut g, Action::Amount(x));
+        assert_eq!(tapped(&g, &lands), 2 + x as usize);
+        settle(&mut g);
+        // The Illuminator adds one to the first time each turn, and only to that.
+        let clues = if x == 0 { 0 } else { 3 };
+        assert_eq!(named(&g, 0, "Clue").len(), clues);
+        let (turn, times) = g.investigated_turn[0];
+        assert_eq!(
+            if turn == g.turn { times } else { 0 },
+            clues as u32,
+            "each is an investigation"
+        );
+        assert_eq!(g.obj(c).zone, Zone::Exile, "on an adventure");
+        // The creature, from exile, and only the creature.
+        for &l in &lands {
+            g.objects[l.0 as usize].tapped = false;
+        }
+        assert!(can(&g, Action::Cast(c)) && !can(&g, Action::CastOmen(c)));
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!((g.obj(c).zone, tapped(&g, &lands)), (Zone::Battlefield, 3));
+        assert_eq!((g.power(c), g.toughness(c)), (2, 4));
+        assert_eq!(
+            named(&g, 0, "Clue").len(),
+            clues,
+            "the creature doesn't investigate"
+        );
+    }
+}
+
+#[test]
+fn james_mana_pays_for_abilities_only() {
+    const JAMES: &str = "James, Wandering Dad // Follow Him";
+    let mut g = game_n(2);
+    let j = put(&mut g, 0, JAMES);
+    assert!(!castable(&g, "Sol Ring"));
+    act(&mut g, Action::Activate(j, 0));
+    assert!(g.obj(j).tapped && g.items.is_empty());
+    assert_eq!(floating(&g), (0, 2));
+    assert!(!castable(&g, "Sol Ring") && !castable(&g, "Arcane Signet"));
+    // Not for Follow Him's {X} either.
+    let other = hand(&mut g, 0, JAMES);
+    assert!(!can(&g, Action::CastOmen(other)));
+    puts(&mut g, 0, &["Island", "Island"]);
+    let mut h = g.clone();
+    act(&mut h, Action::CastOmen(other));
+    assert_eq!(amounts(&h), [0]);
+    act(&mut h, Action::Amount(0));
+    assert_eq!(floating(&h), (0, 2));
+    // An ability takes it, before the lands.
+    let s = put(&mut g, 0, "Afterthought Sentry"); // {2}: flying
+    act(&mut g, Action::Activate(s, 0));
+    assert_eq!(floating(&g), (0, 0));
+    assert_eq!(
+        named(&g, 0, "Island")
+            .iter()
+            .filter(|&&x| g.obj(x).tapped)
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn at_the_door_makes_x_dwarves_and_the_party_is_cast_later() {
+    for x in [0, 2] {
+        let mut g = game_n(2);
+        let lands = puts(&mut g, 0, &["Plains"; 5]);
+        let c = hand(&mut g, 0, "An Unexpected Party // At the Door");
+        act(&mut g, Action::CastOmen(c));
+        assert_eq!(amounts(&g), [0, 1, 2]);
+        act(&mut g, Action::Amount(x));
+        assert_eq!(tapped(&g, &lands), 3 + x as usize);
+        settle(&mut g);
+        let dwarves = named(&g, 0, "Dwarf");
+        assert_eq!(dwarves.len(), x as usize);
+        for &d in &dwarves {
+            assert_eq!((g.power(d), g.toughness(d)), (2, 2));
+            assert_eq!(g.colors_of(d), [false, false, false, true, false]);
+        }
+        assert_eq!(g.obj(c).zone, Zone::Exile, "on an adventure");
+        for &l in &lands {
+            g.objects[l.0 as usize].tapped = false;
+        }
+        // The enchantment, naming Dwarf.
+        let trader = put(&mut g, 0, "Dwarven Trader");
+        let theirs = put(&mut g, 1, "Dwarven Trader");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| match &g.decision {
+            Some(Decision::ChooseCreatureType { options, .. }) => {
+                Action::Mode(options.iter().position(|o| o == "Dwarf").expect("Dwarf") as u8)
+            }
+            _ => first(g),
+        });
+        assert_eq!((g.obj(c).zone, tapped(&g, &lands)), (Zone::Battlefield, 4));
+        for &d in &dwarves {
+            assert_eq!((g.power(d), g.toughness(d)), (4, 4));
+        }
+        assert_eq!((g.power(trader), g.toughness(trader)), (3, 3));
+        assert_eq!((g.power(theirs), g.toughness(theirs)), (1, 1), "yours only");
+        assert_eq!(
+            (g.power(bears), g.toughness(bears)),
+            (2, 2),
+            "the chosen type only"
+        );
+    }
+}

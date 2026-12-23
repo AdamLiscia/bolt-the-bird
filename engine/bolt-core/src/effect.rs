@@ -8869,4 +8869,6 @@ pub enum W4cManaEffect {
     NoteHand,
     /// "add that much [mana]. Until end of turn, you don't lose this mana as steps and phases end."
     AddKeptPerDiscard(crate::mana::ManaSource),
+    /// "Investigate X times" (X the spell's X): [`Effect::Investigate`] of `def`, X times.
+    InvestigateX { def: usize },
 }

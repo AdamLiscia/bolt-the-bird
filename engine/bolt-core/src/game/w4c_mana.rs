@@ -1247,6 +1247,10 @@ impl Game {
                 let n = hand.iter().filter(|&&(c, z)| self.obj(c).zcc != z).count() as u32;
                 self.w4cmana_add_kept(p, mana, n);
             }
+            // Its count is a loop: each time is an investigation of its own (CR 701.36).
+            W4cManaEffect::InvestigateX { def } => {
+                self.run_effect(item, &[], Effect::Investigate { def, n: item.x });
+            }
         }
     }
 

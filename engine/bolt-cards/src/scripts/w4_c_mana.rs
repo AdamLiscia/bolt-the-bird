@@ -434,6 +434,37 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealtDamage, vec![], vec![w4c(W4cManaEffect::AddKept(one(Color::Red), W4cManaCount::Amount))]);
             },
         ),
+        // As Victory Chimes: it pays automatically as yours; the ability itself lets you name any
+        // player. The color is that player's to pick, as the mana is spent (as AddManaAnyColor's).
+        "Spectral Searchlight" => s(&["{T}: Choose a player. That player adds one mana of any color they choose."], |d, _| {
+            let any = ManaSource::of(&Color::ALL);
+            d.mana = Some(any);
+            activated(d, "", true, vec![], vec![w4c(W4cManaEffect::ChosenPlayerAdds(any))]);
+        }),
+        // The Adventure as Bramble Familiar's.
+        "James, Wandering Dad // Follow Him" => s(
+            &["{T}: Add {C}{C}. Spend this mana only to activate abilities.", "Omen: Investigate X times."],
+            |d, t| {
+                activated(d, "", true, vec![], vec![add(C, W4cManaCount::Fixed(2), Some(W4cManaUse::Abilities), None)]);
+                omen(d, Ability::new(vec![], vec![w4c(W4cManaEffect::InvestigateX { def: t.clue })]));
+                d.adventure = true;
+            },
+        ),
+        "An Unexpected Party // At the Door" => s(
+            &[
+                "As this enchantment enters, choose a creature type.",
+                "Creatures you control of the chosen type get +2/+2.",
+                "Omen: Create X 2/2 red Dwarf creature tokens.",
+            ],
+            |d, t| {
+                d.choose_creature_type = true;
+                static_on(d, Scope::YourCreaturesOfChosenType, false, Keywords::NONE);
+                let up = d.statics.last_mut().expect("the static");
+                (up.power, up.toughness) = (2, 2);
+                omen(d, Ability::new(vec![], vec![Effect::CreateTokensX { def: t.dwarf_red }]));
+                d.adventure = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -477,4 +508,7 @@ pub const W4_C_MANA_SCRIPTED: &[&str] = &[
     "Qo'noS Quartermaster",
     "Colossal Plow",
     "Raphael, Ninja Destroyer",
+    "Spectral Searchlight",
+    "James, Wandering Dad // Follow Him",
+    "An Unexpected Party // At the Door",
 ];
