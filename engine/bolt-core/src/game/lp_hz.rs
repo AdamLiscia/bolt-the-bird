@@ -25,7 +25,7 @@ impl Game {
                     .filter(|&c| c != src && subs.iter().any(|s| self.has_subtype(c, s)))
                     .count() as i32;
                 if x > 0 {
-                    for q in self.opponents(p) {
+                    for q in self.apnap_opponents(p) {
                         self.lose_life(q, x);
                     }
                     self.gain_life(p, x); // "you gain X life" (not X for each opponent)

@@ -160,7 +160,7 @@ impl Game {
                 if item.amount <= 0 {
                     return;
                 }
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     if Some(q) != hit {
                         self.deal_damage(a, Target::Player(q), item.amount);
                     }

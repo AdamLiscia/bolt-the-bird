@@ -939,7 +939,7 @@ impl Game {
                 self.lppb_fury_next(src, p);
             }
             LpPbEffect::VillainousDiscardOrDamage => {
-                self.lppb.villains = self.opponents(p).collect();
+                self.lppb.villains = self.apnap_opponents(p).collect(); // CR 101.4
                 self.lppb_villain_next(src);
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {

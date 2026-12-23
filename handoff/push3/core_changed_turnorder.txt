@@ -403,3 +403,44 @@ Obyra, Dreaming Duelist	turnorder: the opponents do so in turn order from the ac
 Spellscorn Coven // Take It Back	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
 Knight Paladin	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
 @text	\b[Ee]xtort\b	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+# Added after the review (reviews/turnorder.md). bugs11c 53d71c03 is merged in; core_changed_bugs11.txt, _bugs11b.txt and _bugs11c.txt apply too.
+# MERGE NOTE. bugs50 (42898d2b) adds `self.sacrificed(x, by)` to the loop at the end of `brew_chosen` (Deadly Brew). Keep this branch's
+# version of the function and add bugs50's two lines (`by`, `sacrificed`) to its loop, after the check for `Zone::Left`.
+Deadly Brew	turnorder: every player chooses in turn order from the active player, two seats too; before, the caster chose first
+Sycorax Commander	turnorder: the opponents face the villainous choice in turn order from the active player; shows on another player's turn, 3 or more seats only
+Hydra Omnivore	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Valley Rotcaller	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Kediss, Emberclaw Familiar	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+U.S.S. Prometheus, Prototype	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Summon: Bahamut	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Thundercloud Shaman	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Ob Nixilis, the Ascended	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Commissar Severina Raine	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Arabella, Abandoned Doll	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Thundering Raiju	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Defiling Daemogoth	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Blight Pile	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Deluge of Doom	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Incite Rebellion	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Terisiare's Devastation	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Nova Flame	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Olivia's Wrath	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Within Range	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Mercadia's Downfall	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Volcanic Torrent	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Descent into Avernus	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Syphon Soul	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Creeping Bloodsucker	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Deadly Tempest	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Flaming Tyrannosaurus	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Whiptongue Hydra	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Firebird, Blazing Ranger	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Hope Estheim	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Shepherd of Rot	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Villainous Wrath	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Kaya's Wrath	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Battle of Wolf 359	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Gul Dukat, Colonial Prefect	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+Volcanic Vision	turnorder: the losses, damage, tokens or permanents come in turn order from the active player, not from the controller; shows on another player's turn
+# Winds of Abandon also: if a player leaves while searching, the players after them still search.
+# Trapped Entry (Tomb of Annihilation): the losses come in turn order from the active player. Any card that ventures; only on another player's turn.

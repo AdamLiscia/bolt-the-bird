@@ -28403,22 +28403,17 @@ impl Game {
         }
     }
 
-    /// Deadly Brew: after the caster, the opponent chooses; then both sacrifice, and if the caster
-    /// sacrificed one, they may return another permanent card.
+    /// Deadly Brew: `q` chose `pick`. Each player chooses in turn order from the active player, then
+    /// every pick is sacrificed together (CR 101.4; game/mp_ma.rs), and if the caster sacrificed one
+    /// (`yours`), they may return another permanent card.
     fn brew_chosen(&mut self, caster: PlayerId, q: PlayerId, yours: Option<ObjId>, pick: Option<ObjId>) {
-        if q == caster {
-            self.brew_choose(caster, self.next_seat(caster), pick);
-            return;
-        }
-        // More players: each opponent in turn order chooses; every pick is sacrificed together
-        // once all have chosen (CR 101.4; game/mp_ma.rs).
-        if let Some(next) = self.w4c_bugs11_after(caster, q) {
-            self.mpma.brew_picks.extend(pick);
+        let yours = if q == caster { pick } else { yours };
+        self.mpma.brew_picks.extend(pick);
+        if let Some(next) = self.apnap_after(q) {
             self.brew_choose(caster, next, yours);
             return;
         }
-        let earlier = std::mem::take(&mut self.mpma.brew_picks);
-        for x in yours.into_iter().chain(earlier).chain(pick) {
+        for x in std::mem::take(&mut self.mpma.brew_picks) {
             if self.obj(x).zone == Zone::Left {
                 continue; // whoever chose it has left the game since
             }
@@ -36863,8 +36858,9 @@ impl Game {
                 }
             }
             Effect::EachSacrificeCreatureOrPlaneswalkerMayReturnOther => {
-                let p = item.controller;
-                self.brew_choose(p, p, None);
+                self.mpma.brew_picks.clear();
+                let first = self.w4c_bugs11_first(); // CR 101.4
+                self.brew_choose(item.controller, first, None);
             }
             Effect::WaveOfVitriol => {
                 let mut lands = [0u8; MAX_SEATS];

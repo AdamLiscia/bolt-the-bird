@@ -593,7 +593,10 @@ fn deadly_brew_sacrifices_together_on_another_players_turn() {
         }
         let cards = g.legal_actions();
         let picks = cards.iter().filter(|a| matches!(a, Action::Pick(_))).count();
-        assert_eq!(picks, 1, "{n} seats: the Bears that were there, not the ones sacrificed");
+        assert_eq!(
+            picks, 1,
+            "{n} seats: the Bears that were there, not the ones sacrificed"
+        );
     }
 }
 
@@ -629,7 +632,11 @@ fn leaves(card: &str, how: How, what: &str, who: usize, at: usize) -> (Game, Vec
         ..Seen::default()
     };
     resolve(&mut g, &mut seen, usual, |g| asked_now(g, what) == Some(at));
-    assert_eq!(asked_now(&g, what), Some(at), "{card}: player {at} is never asked");
+    assert_eq!(
+        asked_now(&g, what),
+        Some(at),
+        "{card}: player {at} is never asked"
+    );
     g.concede(who);
     resolve(&mut g, &mut seen, usual, |_| false);
     let mut asked: Vec<usize> = seen
@@ -724,7 +731,10 @@ fn searches_for_basics_go_on() {
 fn no_search_is_left_over() {
     for (who, at) in [(2, 3), (2, 2), (3, 3), (3, 2)] {
         let (g, _) = leaves("Winds of Abandon", Kicked, "BasicsTappedUpTo", who, at);
-        assert!(g.basics_queue.is_empty(), "player {who} leaves as player {at} is asked");
+        assert!(
+            g.basics_queue.is_empty(),
+            "player {who} leaves as player {at} is asked"
+        );
     }
 }
 
