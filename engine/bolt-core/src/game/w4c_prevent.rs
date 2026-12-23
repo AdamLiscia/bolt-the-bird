@@ -14,7 +14,14 @@
 //! once they've left, and with the counters they had as a combat damage step's damage began).
 //!
 //! Order: as in dmgmod, fixed rather than asked. These preventions come after every change that raises
-//! the damage and after dmgmod's own preventions, before Gisela's half and the "next N" shields.
+//! the damage and after dmgmod's own preventions, before Gisela's half and the "next N" shields. Two
+//! exceptions, as the affected player would choose (CR 616.1): their own Chant of Vitu-Ghazi comes
+//! before the preventions that give nothing ([`Game::w4c_prevent_life_first`]), and somebody else's
+//! after the shields that give its caster no life.
+//!
+//! Known limits: between two Chants of other players the older one applies (the affected player would
+//! choose who gains the life), and somebody else's Chant comes before the affected player's own
+//! Deflecting Palm. Inkshield's tokens and Panther Habit's counters come before their own Chant.
 
 use super::w4c_dmgmod::LastSource;
 use super::*;
@@ -156,8 +163,41 @@ impl Game {
         }
     }
 
+    /// Whom damage to `target` affects: that player, or the permanent's controller.
+    fn w4c_prevent_affected(&self, target: Target) -> PlayerId {
+        match target {
+            Target::Player(p) => p,
+            Target::Object(id) => self.obj(id).controller,
+        }
+    }
+
+    /// Whether a shield of the affected player's prevents this damage and gives them life for it. It
+    /// comes before every prevention that gives them nothing, as they'd choose (CR 616.1), but after the
+    /// changes that raise the damage. Inkshield (a token for each 1 damage) stays first.
+    pub(super) fn w4c_prevent_life_first(&self, source: ObjId, target: Target) -> bool {
+        let p = self.w4c_prevent_affected(target);
+        let mut own = self
+            .w4c_prevent
+            .shields
+            .iter()
+            .filter(|l| l.by == p && l.shield.you_gain_that_much)
+            .peekable();
+        if own.peek().is_none() {
+            return false;
+        }
+        let inkshield = self.in_combat_damage
+            && matches!(target, Target::Player(_))
+            && self
+                .combat_shield_tokens
+                .iter()
+                .any(|e| e.0 == p && e.1 == self.turn);
+        let s = self.w4c_prevent_source(source);
+        !inkshield && own.any(|l| self.w4c_prevent_shield_applies(l, &s, target))
+    }
+
     /// Whether this piece prevents this damage (all of it). A Chant of Vitu-Ghazi of the affected
-    /// player's comes first, as they'd choose (CR 616.1); else the oldest shield.
+    /// player's comes first, as they'd choose (CR 616.1), then a shield that gives nobody life, then the
+    /// oldest.
     pub(super) fn w4c_prevent_prevents(
         &mut self,
         source: ObjId,
@@ -173,10 +213,7 @@ impl Game {
             return false;
         }
         let s = self.w4c_prevent_source(source);
-        let affected = match target {
-            Target::Player(p) => p,
-            Target::Object(id) => self.obj(id).controller,
-        };
+        let affected = self.w4c_prevent_affected(target);
         let shields: Vec<Live> = st
             .shields
             .iter()
@@ -194,7 +231,11 @@ impl Game {
         let by = match own {
             Some(l) => Some(l),
             None if colored => None,
-            None => match shields.first() {
+            None => match shields
+                .iter()
+                .find(|l| !l.shield.you_gain_that_much)
+                .or(shields.first())
+            {
                 Some(l) => Some(l),
                 None => return false,
             },
@@ -241,12 +282,14 @@ impl Game {
     }
 
     /// Whether `t` can't be a target of `item`: a player with protection from its source's color,
-    /// whoever controls it (CR 702.16b).
+    /// whoever controls it (CR 702.16b). An emblem's ability has the card that made it as its source
+    /// here, but an emblem is colorless.
     pub(super) fn w4c_prevent_untargetable(&self, item: &StackItem, t: Target) -> bool {
         let Target::Player(q) = t else {
             return false;
         };
         !self.w4c_prevent.protected.is_empty()
+            && !self.w4c_dmgmod_from_emblem(item)
             && self.w4c_prevent_protected(q, &self.w4c_prevent_source(item.source))
     }
 
@@ -619,6 +662,87 @@ mod tests {
         assert_eq!(life(&g), [40, 42, 40]);
         hit(&mut g, a, 2, 2);
         assert_eq!(life(&g), [42, 42, 40], "the older one");
+    }
+
+    #[test]
+    fn a_shield_that_gives_life_comes_before_those_that_dont() {
+        for seats in [2, 4] {
+            let new = || if seats == 2 { board() } else { four() };
+            let last = seats - 1;
+            // As Riot Control on the player and Spore Frog, with damage that's doubled too.
+            for (by, doubled) in [(0, false), (0, true), (last, false)] {
+                let mut g = new();
+                let red = put(&mut g, last, RED);
+                effect(&mut g, by, W4cPreventEffect::ThisTurn(&CREATURES_LIFE));
+                if doubled {
+                    let feud = put(&mut g, 0, FEUD);
+                    let zcc = g.obj(feud).zcc;
+                    g.mppc.sower.push((feud, zcc, 0, last)); // two seats: both are chosen anyway
+                }
+                let turn = g.turn;
+                g.damage_to_player_prevented_turn[0] = Some(turn);
+                g.combat_damage_prevented_turn = Some(turn);
+                let before = g.players[by].life;
+                let gain = match (by, doubled) {
+                    (0, true) => 4,
+                    (0, false) => 2,
+                    _ => 0, // seat 0 doesn't choose the life of somebody else
+                };
+                assert_eq!(hit(&mut g, red, 0, 2), if by == 0 { -gain } else { 0 });
+                assert_eq!(g.players[by].life - before, gain, "{seats} seats, by {by}");
+                combat(&mut g, |g| g.deal_damage(red, Target::Player(0), 2));
+                assert_eq!(g.players[by].life - before, 2 * gain, "combat damage");
+            }
+            // Your creatures too: a token of Emmara's controller's.
+            let mut g = new();
+            put(&mut g, 0, EMMARA);
+            let (red, token) = (put(&mut g, last, RED), put(&mut g, 0, TOKEN));
+            effect(&mut g, 0, W4cPreventEffect::ThisTurn(&CREATURES_LIFE));
+            let before = g.players[0].life;
+            assert_eq!(mark(&mut g, red, token, 3), 0);
+            assert_eq!(g.players[0].life - before, 3);
+        }
+    }
+
+    #[test]
+    fn somebody_elses_life_shield_comes_after_one_that_gives_nothing() {
+        for seats in [2, 4] {
+            for older in [true, false] {
+                let mut g = if seats == 2 { board() } else { four() };
+                let (red, bear) = (put(&mut g, 0, RED), put(&mut g, 1, BEAR));
+                let life = W4cPreventEffect::ThisTurn(&CREATURES_LIFE);
+                if older {
+                    effect(&mut g, 0, life);
+                }
+                effect(&mut g, 1, W4cPreventEffect::ThisTurn(&YOUR_CREATURES));
+                if !older {
+                    effect(&mut g, 0, life);
+                }
+                let before = g.players[0].life;
+                assert_eq!(combat(&mut g, |g| mark(g, red, bear, 1)), 0);
+                assert_eq!(g.players[0].life, before, "{seats} seats, older: {older}");
+                assert_eq!(mark(&mut g, red, bear, 1), 0, "only the Chant's is left");
+                assert_eq!(g.players[0].life, before + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn unpreventable_damage_leaves_a_chosen_sources_shield() {
+        for seats in [2, 4] {
+            for n in [0, lp_pd::HALF_DAMAGE_SHIELD] {
+                let mut g = if seats == 2 { board() } else { four() };
+                let red = put(&mut g, 1, RED);
+                let turn = g.turn;
+                g.damage_shields.push((0, red, red, n, turn)); // as Deflecting Palm, Dark Sphere
+                g.w4c_prevent.this_damage_unpreventable = true;
+                assert_eq!(hit(&mut g, red, 0, 4), 4);
+                assert!(g.triggered.is_empty() && g.damage_shields.len() == 1);
+                g.w4c_prevent.this_damage_unpreventable = false;
+                assert_eq!(hit(&mut g, red, 0, 4), if n == 0 { 0 } else { 2 });
+                assert!(g.damage_shields.is_empty());
+            }
+        }
     }
 
     #[test]

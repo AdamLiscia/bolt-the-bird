@@ -1,0 +1,4 @@
+# Push 4 core, lane prevent: live behaviour that changes on purpose. Format: Card<TAB>cause.
+Deflecting Palm	damage that can't be prevented no longer uses up its shield, and nothing of it is prevented (CR 615.12)
+New Way Forward	damage that can't be prevented no longer uses up its shield, and nothing of it is prevented (CR 615.12)
+Dark Sphere	damage that can't be prevented no longer uses up its shield, and nothing of it is prevented (CR 615.12)

@@ -356,7 +356,7 @@ impl Game {
     }
 
     /// Whether `item` is the triggered ability of an emblem. Its `source` is the card that made it.
-    fn w4c_dmgmod_from_emblem(&self, item: &StackItem) -> bool {
+    pub(super) fn w4c_dmgmod_from_emblem(&self, item: &StackItem) -> bool {
         let StackKind::Trigger(n) = item.kind else {
             return false;
         };
