@@ -2020,7 +2020,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     "marit_lage", // Dark Depths: "Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible"
     "fish_1_1_blue_unblockable", // Exotic Pets: "1/1 blue Fish creature tokens with 'This token can't be blocked.'"
-    "treefolk_x_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
+    "treefolk_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3885,7 +3885,7 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::UNBLOCKABLE,
             [false, true, false, false, false],
         )),
-        "treefolk_x_x_green" => Some(token(
+        "treefolk_x_green" => Some(token(
             "Treefolk",
             "Treefolk",
             0,

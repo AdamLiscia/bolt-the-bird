@@ -144,7 +144,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 static_on(d, Scope::YourCreatures, false, Keywords::REACH);
-                let def = t.grown("treefolk_x_x_green");
+                let def = t.grown("treefolk_x_green");
                 let trees = Do::ThreeTappedLifeGainedTokens { def, counter: Keywords::REACH };
                 let n = activated(d, "", false, vec![], vec![c3(trees)]);
                 d.activated[n].sacrifice_self = true;
