@@ -20909,8 +20909,8 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
-        self.lppb_spell_cast(p, card, spell_mv, cast_types.creature); // lane PB: Vial Smasher
-                                                                      // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        self.lppb_spell_cast(p, card, spell_mv, cast_types); // lane PB: Vial Smasher
+                                                             // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {

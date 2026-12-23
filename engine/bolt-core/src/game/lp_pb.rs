@@ -1555,10 +1555,10 @@ impl Game {
 
     /// Spells `p` casts: Vial Smasher's "Whenever you cast your first spell each turn" (the spell's
     /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
-    /// value 4 or greater" and Lullmage's Familiar's "a kicked spell". `creature`: the half or face that
-    /// was cast is a creature spell.
-    pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32, creature: bool) {
-        if self.lppb.lock_seen && !creature {
+    /// value 4 or greater" and Lullmage's Familiar's "a kicked spell". `types`: of the half or face that
+    /// was cast.
+    pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32, types: Types) {
+        if self.lppb.lock_seen && !types.creature {
             let turn = self.turn;
             let e = &mut self.lppb.noncreature_cast[p];
             *e = if e.0 == turn { (turn, e.1 + 1) } else { (turn, 1) };
@@ -1570,12 +1570,12 @@ impl Game {
             self.lppb_next_bird(p, card);
         }
         if self.lppb.g5.cast_seen {
-            self.g5_spell_cast(p, card, mv); // Imoti, Kolaghan, Helga (game/grow5.rs)
+            self.g5_spell_cast(p, card, mv, types); // Imoti, Kolaghan, Helga (game/grow5.rs)
         }
         if self.lppb.g9.cast_seen {
-            self.g9_spell_cast(p, card); // Magebane, Ruric Thar, Nullstone (game/grow9.rs)
+            self.g9_spell_cast(p, card, !types.creature); // Magebane, Ruric Thar, Nullstone (game/grow9.rs)
         }
-        if self.lppb.g13.cast_seen {
+        if self.lppb.g13.cast_seen && types.creature {
             self.g13_spell_cast(p, card); // Bloodbond March (game/grow13.rs)
         }
         if !self.lppb.assist_credit.is_empty() {

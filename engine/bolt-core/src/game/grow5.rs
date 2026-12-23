@@ -795,9 +795,8 @@ impl Game {
     }
 
     /// `p` cast `card` (mana value `mv`): Imoti, Dragonlord Kolaghan, Helga (`G5State::cast_seen`).
-    pub(super) fn g5_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
-        let d = self.def_of(card);
-        let (creature, walker) = (d.types.creature, d.types.planeswalker);
+    pub(super) fn g5_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32, types: Types) {
+        let (creature, walker) = (types.creature, types.planeswalker);
         let hooked: Vec<(ObjId, G5Hook, usize)> = self
             .battlefield
             .iter()

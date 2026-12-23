@@ -257,9 +257,8 @@ impl Game {
 
     /// Spells cast: Magebane Lizard, Ruric Thar (any player's noncreature spells), Scytheclaw
     /// Raptor (a spell cast off its caster's turn), Nullstone Gargoyle (the first noncreature spell
-    /// of a turn).
-    pub(super) fn g9_spell_cast(&mut self, p: PlayerId, card: ObjId) {
-        let noncreature = !self.types_of(card).creature;
+    /// of a turn). `noncreature`: the half or face that was cast is no creature spell.
+    pub(super) fn g9_spell_cast(&mut self, p: PlayerId, card: ObjId, noncreature: bool) {
         let first = noncreature && self.lppb.g9.noncreature_turn != self.turn;
         if noncreature {
             self.lppb.g9.noncreature_turn = self.turn;

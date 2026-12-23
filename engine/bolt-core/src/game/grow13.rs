@@ -843,9 +843,6 @@ impl Game {
 
     /// Bloodbond March: `p` cast the creature spell `card`.
     pub(super) fn g13_spell_cast(&mut self, p: PlayerId, card: ObjId) {
-        if !self.types_of(card).creature {
-            return;
-        }
         let hooked: Vec<(ObjId, usize)> = self
             .battlefield
             .iter()
