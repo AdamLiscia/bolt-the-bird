@@ -3274,6 +3274,14 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_l14::script(name))
         .or_else(|| w3_l15::script(name))
         .or_else(|| w3_l16::script(name))
+        .or_else(|| w3_d1::script(name))
+        .or_else(|| w3_d2::script(name))
+        .or_else(|| w3_d3::script(name))
+        .or_else(|| w3_d4::script(name))
+        .or_else(|| w3_d5::script(name))
+        .or_else(|| w3_d6::script(name))
+        .or_else(|| w3_d7::script(name))
+        .or_else(|| w3_d8::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3597,6 +3605,22 @@ mod w3_l15;
 pub use w3_l15::W3_L15_SCRIPTED;
 mod w3_l16;
 pub use w3_l16::W3_L16_SCRIPTED;
+mod w3_d1;
+pub use w3_d1::W3_D1_SCRIPTED;
+mod w3_d2;
+pub use w3_d2::W3_D2_SCRIPTED;
+mod w3_d3;
+pub use w3_d3::W3_D3_SCRIPTED;
+mod w3_d4;
+pub use w3_d4::W3_D4_SCRIPTED;
+mod w3_d5;
+pub use w3_d5::W3_D5_SCRIPTED;
+mod w3_d6;
+pub use w3_d6::W3_D6_SCRIPTED;
+mod w3_d7;
+pub use w3_d7::W3_D7_SCRIPTED;
+mod w3_d8;
+pub use w3_d8::W3_D8_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7416,6 +7440,14 @@ mod one_script_per_card {
             ("w3_l14", W3_L14_SCRIPTED),
             ("w3_l15", W3_L15_SCRIPTED),
             ("w3_l16", W3_L16_SCRIPTED),
+            ("w3_d1", W3_D1_SCRIPTED),
+            ("w3_d2", W3_D2_SCRIPTED),
+            ("w3_d3", W3_D3_SCRIPTED),
+            ("w3_d4", W3_D4_SCRIPTED),
+            ("w3_d5", W3_D5_SCRIPTED),
+            ("w3_d6", W3_D6_SCRIPTED),
+            ("w3_d7", W3_D7_SCRIPTED),
+            ("w3_d8", W3_D8_SCRIPTED),
         ]
     }
 

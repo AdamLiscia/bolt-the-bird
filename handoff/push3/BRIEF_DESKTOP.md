@@ -1,0 +1,90 @@
+# Cards push 3: desktop lane brief (lanes D1-D8)
+
+Bolt the Bird is an MTG rules engine in Rust (engine/) with Python bindings. Adam asked on 12-23 for card coding as
+fast as possible on both machines. f3 (on the Mac) is the only merger. You code cards and push your lane branch;
+f3 merges, gates and deploys. Mac lanes L1-L16 hold the top 1,100 cards. You hold ranks 1101-2723, so nothing
+overlaps.
+
+## Setup (one clean worktree per lane, N = 1..8)
+
+    cd ~/bolt-the-bird && git fetch origin cards-w3
+    git worktree add -b lane-w3-dN ~/bolt-w3-dN origin/cards-w3
+
+- `git worktree add` doesn't touch ~/bolt-the-bird's own working tree or its uncommitted files. Don't commit, check
+  out or stash anything in ~/bolt-the-bird, d1-d4 or bolt-d4-next.
+- Base commit: the cards-w3 head that f3 sends with this brief.
+- No checkpoints or data symlinks are needed: the Rust card tests don't read them.
+
+Your files (already wired; edit only these two):
+- `engine/bolt-cards/src/scripts/w3_dN.rs`: a stub today. `script` returns None and `W3_DN_SCRIPTED` is empty.
+  - Rename `_name` to `name`, then add `let s = |lines, build| Some(Script { lines, build });` and a
+    `match name { ... _ => None }` body. Copy the shape of src/scripts/w2_l8.rs.
+  - Keep `W3_DN_SCRIPTED` one name per line, with every match arm in it.
+- `engine/bolt-cards/tests/w3_dN.rs` (new):
+  - Copy the helpers at the top of tests/w2_l8.rs.
+  - Add one behaviour test per card.
+  - Add `every_lane_w3_dN_card_is_supported`, which asserts every name in the list is supported. Put the park lines
+    in a comment in it.
+
+Don't edit scripts.rs, lib.rs, assets/, or anything outside those two files.
+
+Your card list is `handoff/push3/w3_dN.json` in the worktree. It holds precon cards in order of how many NL precons
+want each one; work roughly in that order.
+- Every card is in the CMD pool and is neither scripted nor parked.
+- Skip a card fast if it clearly needs core, and come back to the easy ones.
+- Give each card a one-line verdict; don't re-triage at length.
+
+## Build and check (each lane its own target dir)
+
+    export CARGO_TARGET_DIR=$HOME/bolt-target-w3-dN CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+    cd ~/bolt-w3-dN/engine
+    cargo fmt --all && cargo fmt --all --check \
+      && cargo clippy -p bolt-cards --all-targets -j 2 -- -D warnings \
+      && cargo test -p bolt-cards -j 2 --test w3_dN \
+      && cargo test -p bolt-cards -j 2 --lib
+
+- Batch 3-6 cards per check cycle, and fix every failure in one pass.
+- Use `nice -n 19` on the cargo commands. Adam's other project shares this machine, so watch `free -g` and pause if
+  less than 4 GB is free.
+- **Never:** `cargo test --workspace`, pytest, gates, release builds, or the farm or systemd units. Never touch the
+  desktop's Bolt training or services.
+
+## Rules
+- **Card-only, strictly.** A card is card-only if it can be scripted from Effects, Whens, statics, keywords, tokens and
+  Lp*Effect variants that already exist in bolt-core.
+  - Grep src/scripts/ for the oracle phrase to see how similar cards are done.
+  - If a card needs anything new in bolt-core, PARK it with one line saying what's missing.
+  - No edits under engine/bolt-core, engine/bolt-py, src/, scripts/ or the play encoding.
+- **No approximations, and never let the engine choose for the player.** Every choice the rules give a player must
+  already be a Decision. A cost that taps "the first N untapped creatures" is the engine choosing: park the card.
+  Caps that copy an existing recipe are OK, but list them.
+- **Tokens** must be the printed colour, types, P/T and abilities.
+  - Don't reuse a shared token that differs. t.goblin, t.beast_3, t.cat and the other base shared tokens are
+    colourless.
+  - Grown tokens already in scripts::GROWN_TOKENS are fine: use `t.grown("key")`.
+  - Don't grow tokens or touch assets. Park the card and name the token exactly (name, colour, types, P/T,
+    abilities). f3 grows it at merge.
+- **Two-target spells:** nothing enforces "another target", so two slots can pick the same object. Park any card whose
+  two target slots can overlap (for example creature + creature, as in Bite or Fight) unless the card allows that.
+- No Alchemy (A-) cards. No EDHREC lists.
+- No `#[ignore]` tests, and nothing that reads files outside the repo.
+- **Parks** are one comment line per card in `every_lane_w3_dN_card_is_supported`, as `// Card Name: what's missing`,
+  naming any token exactly. Parks tell f3 what to build in core later and keep the next push from re-triaging.
+
+## Commit and push
+- Commit after every few cards. The message starts "Cards push 3, desktop lane DN: <cards>" and ends with:
+
+      Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+      Claude-Session: https://claude.ai/code/session_01Bo7t9wekNdemtVhJj3U1GN
+
+- Push only a commit whose full check cycle passed: `git push origin lane-w3-dN`. Push after every ~10 cards, so
+  f3 can merge in batches.
+- Never push any other branch. Never force-push. Never print keys. Never touch .env or ~/.config.
+
+## Report (to ae, who relays to f3)
+- **Progress line every ~10 cards:** the lane, the cards, the pushed hash.
+- **Final report when you stop:**
+  - the cards you scripted, with their test names;
+  - the caps;
+  - the parks;
+  - the check results.
