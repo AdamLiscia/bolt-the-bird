@@ -314,14 +314,7 @@ impl Game {
             }
             GrowPcEffect::BelladonnaResolution => {
                 // "If this is the first/second/third time this ability has resolved this turn."
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                let e = match o.resolved_this_turn.1 {
+                let e = match self.w4b87_resolved(item) {
                     1 => Effect::GainLife { who: Who::You, n: 1 },
                     2 => Effect::Draw { who: Who::You, n: 1 },
                     3 => Effect::CountersAll { who: Who::You, n: 1 },

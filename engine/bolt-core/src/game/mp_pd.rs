@@ -117,8 +117,7 @@ impl Game {
                     let old = Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn(subtype);
                     return self.run_effect(item, legal, old);
                 }
-                let turn = self.turn;
-                if self.obj(src).resolved_this_turn.0 == turn {
+                if *self.w4b87_resolutions(item) > 0 {
                     return; // "if you haven't added mana with this ability this turn"
                 }
                 // "Target opponent" (scripted without a target): the opponent `p` chooses.
@@ -130,7 +129,7 @@ impl Game {
                     .filter(|&x| self.has_subtype(x, subtype))
                     .count();
                 if n > 0 {
-                    self.obj_mut(src).resolved_this_turn = (turn, 1);
+                    self.w4b87_resolved(item);
                     self.ask(
                         p,
                         Decision::ManaOfOneColor {

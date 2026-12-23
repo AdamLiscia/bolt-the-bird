@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs87: resolution counts, players who left, "from anywhere": game/w4c_bugs87.rs.
+pub mod w4c_bugs87;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -427,7 +429,8 @@ pub struct Object {
     pub harmonize_eot: bool,
     /// A commander just put into a graveyard or exile whose owner hasn't chosen yet (CR 903.9a).
     pub commander_choice_pending: bool,
-    /// How many times this object's abilities resolved this turn: (turn, count).
+    /// How many times this object's abilities resolved this turn: (turn, count); cleared as it moves
+    /// (`Game::w4b87_leaving`).
     pub resolved_this_turn: (u32, u32),
     /// How many times this commander has been cast from the command zone (its own tax, CR 903.8).
     pub command_zone_casts: u8,
@@ -3642,6 +3645,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs87: game/w4c_bugs87.rs.
+    pub w4b87: w4c_bugs87::W4cBugs87State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4160,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4b87: w4c_bugs87::W4cBugs87State::default(),
         }
     }
 
@@ -8865,6 +8871,7 @@ impl Game {
         // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
             from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
+        self.w4b87_leaving(id, from); // game/w4c_bugs87.rs
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -29316,7 +29323,7 @@ impl Game {
                 self.ask(item.controller, Decision::Search { what, to, left: n });
             }
             Effect::TreasureTwiceThenPayXDamage { treasure, slot } => {
-                let count = self.bump_resolutions(src);
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
                 if count <= 2 {
                     self.create_token(item.controller, treasure);
                 } else {
@@ -31607,15 +31614,9 @@ impl Game {
                 }
             }
             Effect::ManifestDreadFirstElseTurnFaceUp => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
                 let p = item.controller;
-                if self.obj(src).resolved_this_turn.1 == 1 {
+                if count == 1 {
                     let cards: Vec<ObjId> = self.players[p].library.iter().rev().take(2).copied().collect();
                     match cards.len() {
                         0 => {}
@@ -33208,14 +33209,8 @@ impl Game {
                 }
             }
             Effect::DrawIfSecondResolutionThisTurn(n) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                if o.resolved_this_turn.1 == 2 {
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
+                if count == 2 {
                     for _ in 0..n {
                         self.draw(item.controller);
                     }
@@ -33578,14 +33573,8 @@ impl Game {
                 self.copy_next_instant_sorcery.push(entry);
             }
             Effect::CounterOrDoubleOnSecondResolution(slot) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                let second = o.resolved_this_turn.1 == 2;
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
+                let second = count == 2;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let n = if second { self.obj(id).counters } else { 1 };
                     if n > 0 {
@@ -34034,14 +34023,8 @@ impl Game {
                 }
             }
             Effect::StopUnlessNthResolutionThisTurn(n) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                if o.resolved_this_turn.1 != n {
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
+                if count != n {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
@@ -38127,14 +38110,8 @@ impl Game {
                 }
             }
             Effect::GainLifeCountersIfFirstResolutionThisTurn { life, counters } => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                let first = o.resolved_this_turn.1 == 1;
+                let count = self.w4b87_resolved(item); // game/w4c_bugs87.rs
+                let first = count == 1;
                 self.gain_life(item.controller, life);
                 if first {
                     self.add_counters(src, counters);
@@ -38693,14 +38670,13 @@ impl Game {
             }
             Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn(subtype) => {
                 let p = item.controller;
-                let turn = self.turn;
-                if self.obj(src).resolved_this_turn.0 != turn {
+                if *self.w4b87_resolutions(item) == 0 {
                     let n = self
                         .opponents_permanents(p)
                         .filter(|&x| self.has_subtype(x, subtype))
                         .count();
                     if n > 0 {
-                        self.obj_mut(src).resolved_this_turn = (turn, 1);
+                        self.w4b87_resolved(item);
                         self.ask(
                             p,
                             Decision::ManaOfOneColor {
@@ -41296,18 +41272,6 @@ impl Game {
                 self.give_priority(a);
             }
         }
-    }
-
-    /// One more resolution this turn of `id`'s counted ability (`Object::resolved_this_turn`, as
-    /// Ms. Bumbleflower's; Rose Room Treasurer); the count, this one included.
-    fn bump_resolutions(&mut self, id: ObjId) -> u32 {
-        let turn = self.turn;
-        let o = self.obj_mut(id);
-        if o.resolved_this_turn.0 != turn {
-            o.resolved_this_turn = (turn, 0);
-        }
-        o.resolved_this_turn.1 = o.resolved_this_turn.1.saturating_add(1);
-        o.resolved_this_turn.1
     }
 
     /// Mana Drain: as `a`'s main phase begins, the {C} set up before it (`next_main_colorless`).

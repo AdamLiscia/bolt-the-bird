@@ -89,14 +89,7 @@ impl Game {
                 );
             }
             LpGEffect::NissaSecondResolutionReveal => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
-                    (turn, o.resolved_this_turn.1 + 1)
-                } else {
-                    (turn, 1)
-                };
-                if o.resolved_this_turn.1 != 2 {
+                if self.w4b87_resolved(item) != 2 {
                     return;
                 }
                 let mut revealed = Vec::new();

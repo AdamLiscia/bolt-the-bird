@@ -1,0 +1,16 @@
+# Core lane bugs87 (core-w4-bugs87): live behaviour that changes on purpose. Lists made by a script from the card scripts, not run against games.
+Belladonna Took	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Captain Michael Burnham	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Carpet of Flowers	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Jake Sisko, War Correspondent	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Ms. Bumbleflower	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Nissa, Leyline Tamer	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Nissa, Resurgent Animist	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Rose Room Treasurer	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Scythecat Cub	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+South Pole Voyager	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Tannuk, Memorial Ensign	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Teething Wurmlet	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Venom Connoisseur	bugs87: after it has left and come back in a turn, its count of resolutions starts over
+Zimone, Mystery Unraveler	bugs87: after it has left and come back in a turn, its count of resolutions starts over
