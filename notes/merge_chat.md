@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:32. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:34. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -82,6 +82,10 @@ Updated 2026-12-23, 17:32. Only notes that still hold. **Most of these come from
 **ag) cmdhand (02210178) with ready3:** ready3's test `sanctum_of_eternity_returns_a_commander_you_own` expects the old behavior. Set `g.commander_choice = true` after `multi(4)`; after `Target(mine)`, pass until `Decide(0)`; then check that Yes gives `Zone::Command` and No gives `Zone::Hand`. Then uncomment `sanctum_of_eternity_as_printed` in tests/w4_c_cmdhand.rs.
 
 **ah) cmdhand with any lane whose effect moves cards into a library and then looks at the top itself:** that effect should call `cmdhand_then`, so the commander question is asked in between. Draws are covered already.
+
+**ai) staysblocked (da0ec7bf, on bugs-blocked 3f63843d) with control, count4 and type:** whatever removes `x` from combat needs TWO calls before its `blocks` entries go: `w4bugs_removed(x)` and `w4sb_not_attacked(x)`. In control's `w4c_control_out_of_combat`, add both just before `c.blocks.retain(..)`; git shows no conflict there. In `state_based_actions`, `w4sb_leave_combat` comes after `w4ty_tick`. For count4, see handoff/push4/MERGE_staysblocked.md on that branch.
+
+**aj) lastpower (2f430dd5) with bugs39:** one conflict, in `move_to` (game.rs). Take bugs39's side and keep lastpower's three lines (`if self.w4c_lastpower.on ...`). They go BEFORE the point where the leaving card's own static abilities are dropped, otherwise the last power is too low.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -181,7 +185,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | become | b1c17e91 | not compiled |
 | becomes2 | 142a3d91 | not compiled |
 | singles | df4e7052 | not compiled |
-| singles2 | 30e0ad2a | not compiled |
+| singles2 | 8f969d0b | not compiled |
 | types2 | 164e1384 | not compiled |
 | gypick | 785ad3a9 | not compiled |
 | gyback | 01b73bfc | not compiled |
@@ -221,9 +225,10 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | count5 | a1210be8 | not compiled |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
-| lastpower | 13eb978d | not compiled |
+| lastpower | 2f430dd5 | not compiled |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | 6b2035f2 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 91f95cb4 | not compiled |
 | cmdhand | 02210178 | not compiled |
+| staysblocked | da0ec7bf | not compiled |
