@@ -171045,12 +171045,12 @@
   "token": "pirate_4_2_red_cant_block"
  },
  {
-  "token": "sliver_army"
- },
- {
   "token": "wall_0_4_white_defender_flying"
  },
  {
   "token": "construct_4_4_flying_haste"
+ },
+ {
+  "token": "goblin_army"
  }
 ]

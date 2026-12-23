@@ -2105,9 +2105,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_deathtouch_haste",     // Queen Marchesa
     "human_monk_1_1_green_mana",               // Careful Cultivation
     "pirate_4_2_red_cant_block",               // Nettling Nuisance
-    "sliver_army",                             // Lazotep Sliver
     "wall_0_4_white_defender_flying",          // Teyo, Geometric Tactician
     "construct_4_4_flying_haste",              // The Fantasticar (nygaard)
+    "goblin_army", // amass Goblins: Fearsome Goblin Pair, Goblin-town Flunkies, Misty Mountains Raider, Gathering of Darkness, Rage into the Valley
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4712,15 +4712,6 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.cant_block = true;
             Some(d)
         }
-        // Lazotep Sliver: a 0/0 black Sliver Army creature token (amass Slivers).
-        "sliver_army" => Some(token(
-            "Sliver Army",
-            "Sliver Army",
-            0,
-            0,
-            Keywords::NONE,
-            [false, false, true, false, false],
-        )),
         // Teyo, Geometric Tactician: a 0/4 white Wall creature token with defender and flying.
         "wall_0_4_white_defender_flying" => Some(token(
             "Wall",
@@ -4743,6 +4734,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.types.artifact = true;
             Some(d)
         }
+        // Amass Goblins (CR 701.47a): a 0/0 black Goblin Army creature token.
+        "goblin_army" => Some(token(
+            "Goblin Army",
+            "Goblin Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
         _ => None,
     }
 }

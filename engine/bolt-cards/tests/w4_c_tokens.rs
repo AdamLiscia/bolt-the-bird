@@ -510,16 +510,16 @@ fn creature_tokens_are_as_printed() {
             ("Pirate", "Pirate", (4, 2), R, NO, false, false),
         ),
         (
-            "sliver_army",
-            ("Sliver Army", "Sliver Army", (0, 0), B, NO, false, false),
-        ),
-        (
             "wall_0_4_white_defender_flying",
             ("Wall", "Wall", (0, 4), W, wall.with(fly), false, false),
         ),
         (
             "construct_4_4_flying_haste",
             ("Construct", "Construct", (4, 4), C, fly_haste, true, false),
+        ),
+        (
+            "goblin_army",
+            ("Goblin Army", "Goblin Army", (0, 0), B, NO, false, false),
         ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
@@ -617,9 +617,9 @@ const KEYS: &[&str] = &[
     "assassin_1_1_black_deathtouch_haste",
     "human_monk_1_1_green_mana",
     "pirate_4_2_red_cant_block",
-    "sliver_army",
     "wall_0_4_white_defender_flying",
     "construct_4_4_flying_haste",
+    "goblin_army",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -1903,6 +1903,116 @@ fn the_human_monk_taps_for_green_and_the_pirate_cant_block() {
         g.step == Step::Main2
     });
     assert_eq!(life(&g)[1], 38, "unblocked");
+}
+
+#[test]
+fn goblin_town_flunkies_amass_goblins_onto_one_army() {
+    let mut g = game_with(2, 8);
+    for n in 1..=2 {
+        let flunkies = hand(&mut g, 0, "Goblin-town Flunkies");
+        cast_with(&mut g, flunkies, first);
+        assert!(g.keywords(flunkies).has(Keywords::HASTE));
+        let army = tokens(&g, 0, "Goblin Army");
+        assert_eq!(army.len(), 1, "the second one goes onto the first Army");
+        assert_eq!((g.power(army[0]), g.toughness(army[0])), (n, n));
+        assert!(g.has_subtype(army[0], "Goblin") && g.has_subtype(army[0], "Army"));
+        assert_eq!(g.colors_of(army[0]), B);
+    }
+}
+
+#[test]
+fn amassing_goblins_makes_an_army_of_another_kind_a_goblin_too() {
+    let mut g = game_with(2, 8);
+    let zombies = put_token(&mut g, 0, "zombie_army");
+    g.objects[zombies.0 as usize].counters = 3;
+    let theirs = put_token(&mut g, 1, "zombie_army");
+    g.objects[theirs.0 as usize].counters = 1;
+    let pair = put(&mut g, 0, "Fearsome Goblin Pair");
+    murder(&mut g, pair);
+    assert!(tokens(&g, 0, "Goblin Army").is_empty(), "no new token");
+    assert_eq!((g.power(zombies), g.toughness(zombies)), (7, 7));
+    for sub in ["Zombie", "Goblin", "Army"] {
+        assert!(g.has_subtype(zombies, sub), "{sub}");
+    }
+    assert_eq!(g.power(theirs), 1, "an Army you control");
+    assert!(!g.has_subtype(theirs, "Goblin"));
+}
+
+#[test]
+fn misty_mountains_raider_asks_which_army() {
+    for want in [0, 1] {
+        let mut g = game2();
+        put(&mut g, 0, "Misty Mountains Raider");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let armies = [
+            put_token(&mut g, 0, "zombie_army"),
+            put_token(&mut g, 0, "goblin_army"),
+        ];
+        for a in armies {
+            g.objects[a.0 as usize].counters = 1;
+        }
+        let mut asked = vec![];
+        // Whenever you attack: the Raider itself stays home.
+        attack_with(&mut g, &[bears], 1, |g| {
+            asked = g.legal_actions();
+            Action::Pick(armies[want])
+        });
+        assert_eq!(asked, armies.map(Action::Pick), "the player chooses");
+        assert_eq!(g.power(armies[want]), 3);
+        assert_eq!(g.power(armies[1 - want]), 1);
+        assert_eq!(
+            g.has_subtype(armies[0], "Goblin"),
+            want == 0,
+            "only the chosen one"
+        );
+        assert_eq!(tokens(&g, 0, "Goblin Army").len(), 1);
+    }
+}
+
+#[test]
+fn gathering_of_darkness_returns_a_creature_card_or_none_and_amasses() {
+    for take in [true, false] {
+        let mut g = game2();
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let murder = graveyard(&mut g, 0, "Murder");
+        let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+        let card = hand(&mut g, 0, "Gathering of Darkness");
+        let mut offered = vec![];
+        cast_with(&mut g, card, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(obj(bears))) {
+                offered = object_targets(g);
+                assert!(l.contains(&Action::No), "up to one");
+                return if take {
+                    Action::Target(obj(bears))
+                } else {
+                    Action::No
+                };
+            }
+            l[0]
+        });
+        assert_eq!(offered, vec![bears], "only your creature cards");
+        assert_eq!(g.players[0].hand.contains(&bears), take);
+        assert_eq!(g.players[0].graveyard.contains(&bears), !take);
+        assert!(g.players[0].graveyard.contains(&murder));
+        assert!(g.players[1].graveyard.contains(&theirs));
+        let army = tokens(&g, 0, "Goblin Army");
+        assert_eq!(army.len(), 1);
+        assert_eq!((g.power(army[0]), g.toughness(army[0])), (3, 3));
+    }
+}
+
+#[test]
+fn rage_into_the_valley_draws_loses_one_and_amasses() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Rage into the Valley");
+    let (before, cards) = (life(&g), g.players[0].hand.len());
+    cast_with(&mut g, card, first);
+    assert_eq!(g.players[0].hand.len(), cards, "the spell left, one card came");
+    assert_eq!(life(&g), vec![before[0] - 1, before[1]]);
+    let army = tokens(&g, 0, "Goblin Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!((g.power(army[0]), g.toughness(army[0])), (2, 2));
 }
 
 #[test]

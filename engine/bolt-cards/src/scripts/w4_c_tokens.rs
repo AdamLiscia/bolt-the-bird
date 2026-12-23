@@ -15,6 +15,15 @@ fn one(def: usize) -> Effect {
     }
 }
 
+/// "Amass Goblins `n`" (CR 701.47a).
+fn amass_goblins(t: &Tokens, n: u8) -> Effect {
+    Effect::Amass {
+        subtype: "Goblin",
+        n,
+        def: t.grown("goblin_army"),
+    }
+}
+
 /// "Squad {cost}" (CR 702.157), as w3_c_f's.
 fn squad(d: &mut CardDef, cost: &str) {
     d.mana_ext.multikicker = ManaCost::parse(cost);
@@ -466,6 +475,26 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        "Fearsome Goblin Pair" => s(&["When this creature dies, amass Goblins 4."], |d, t| {
+            on(d, When::Dies, vec![], vec![amass_goblins(t, 4)]);
+        }),
+        "Goblin-town Flunkies" => s(&["When this creature enters, amass Goblins 1."], |d, t| {
+            on(d, When::Enters, vec![], vec![amass_goblins(t, 1)]);
+        }),
+        "Misty Mountains Raider" => s(&["Whenever you attack, amass Goblins 2."], |d, t| {
+            on(d, When::YouAttack, vec![], vec![amass_goblins(t, 2)]);
+        }),
+        "Gathering of Darkness" => s(
+            &["Return up to one target creature card from your graveyard to your hand.", "Amass Goblins 3."],
+            |d, t| {
+                let card = graveyard_cards(true, Controller::You);
+                d.spell = Some(up_to(vec![card], vec![Effect::Bounce(0), amass_goblins(t, 3)]));
+            },
+        ),
+        "Rage into the Valley" => s(&["You draw a card and lose 1 life.", "Amass Goblins 2."], |d, t| {
+            let lose = Effect::LoseLife { who: Who::You, n: 1 };
+            spell(d, vec![], vec![draw(1), lose, amass_goblins(t, 2)]);
+        }),
         _ => None,
     }
 }
@@ -506,4 +535,9 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "The Prydwen, Steel Flagship",
     "The Eleventh Hour",
     "Vernal Sovereign",
+    "Fearsome Goblin Pair",
+    "Goblin-town Flunkies",
+    "Misty Mountains Raider",
+    "Gathering of Darkness",
+    "Rage into the Valley",
 ];
