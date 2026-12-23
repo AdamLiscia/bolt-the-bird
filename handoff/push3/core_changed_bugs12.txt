@@ -38,3 +38,6 @@ Ossification	bugs12-7: leaves when control changes
 Saving Grace	bugs12-7: leaves when control changes
 Sheltered by Ghosts	bugs12-7: leaves when control changes
 Super State	bugs12-7: leaves when control changes
+
+# 8: each creature's counters are put on it at once, so a replacement or trigger applies once for each creature
+Blessing of Frost	bugs12-8: distributed counters are one placement for each creature

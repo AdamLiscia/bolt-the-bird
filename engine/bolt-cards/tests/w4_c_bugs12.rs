@@ -590,3 +590,38 @@ fn a_creature_that_phases_out_keeps_its_aura() {
         assert_eq!(g.power(bears), 4, "a counter and the Cartouche");
     }
 }
+
+// ---------------------------------------------------------------- 8. Distributed counters
+
+/// CR 614.1, 122.6: "that many plus one" once for each creature, however many it's given.
+#[test]
+fn distributed_counters_are_put_on_each_creature_at_once() {
+    for n in [2, 4] {
+        for (on_lions, lions_power, bears_power) in [(3, 6, 2), (2, 5, 4)] {
+            let mut g = game_with(n, 0);
+            for land in [
+                "Snow-Covered Forest",
+                "Snow-Covered Forest",
+                "Snow-Covered Island",
+                "Forest",
+            ] {
+                put(&mut g, 0, land);
+            }
+            put(&mut g, 0, "Hardened Scales");
+            let lions = put(&mut g, 0, "Savannah Lions");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let blessing = hand(&mut g, 0, "Blessing of Frost");
+            let before = g.players[0].hand.len();
+            let mut picks = 0;
+            cast_with(&mut g, blessing, |g: &Game| {
+                assert_eq!(g.power(lions), 2, "none until all are distributed");
+                picks += 1;
+                Action::Pick(if picks <= on_lions { lions } else { bears })
+            });
+            assert_eq!(picks, 3, "three snow lands paid");
+            assert_eq!((g.power(lions), g.power(bears)), (lions_power, bears_power));
+            let big = [lions_power, bears_power].iter().filter(|&&p| p >= 4).count();
+            assert_eq!(g.players[0].hand.len(), before - 1 + big);
+        }
+    }
+}

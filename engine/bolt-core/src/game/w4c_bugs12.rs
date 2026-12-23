@@ -27,6 +27,8 @@ pub struct W4cBugs12State {
     archived_now: Option<PlayerId>,
     /// Token copies whose "those tokens plus ..." extras are still to be created.
     copies: Vec<CopiesMade>,
+    /// `Decision::DistributeCounters`: a creature for each counter chosen so far.
+    placing: Vec<ObjId>,
 }
 
 /// Whether the card itself has scavenge (CR 702.97), so its power must be noted as it's exiled.
@@ -154,6 +156,15 @@ impl Game {
             Some(Controller::You) => same,
             Some(Controller::Opponent) => !same,
             _ => true,
+        }
+    }
+    /// The +1/+1 counters are all distributed: each creature gets its own at once (CR 122.6, 614.1).
+    pub(super) fn w4b12_place_counters(&mut self) {
+        let mut picks = std::mem::take(&mut self.w4b12.placing);
+        while let Some(&c) = picks.first() {
+            let before = picks.len();
+            picks.retain(|&x| x != c);
+            self.add_counters(c, (before - picks.len()) as i32);
         }
     }
 }

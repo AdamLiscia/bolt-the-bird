@@ -27014,9 +27014,11 @@ impl Game {
                 }
             }
             (Decision::DistributeCounters { left }, Action::Pick(c)) => {
-                self.add_counters(c, 1);
-                if left > 1 && self.creatures(p).next().is_some() {
+                self.w4b12.placing.push(c);
+                if left > 1 {
                     self.ask(p, Decision::DistributeCounters { left: left - 1 });
+                } else {
+                    self.w4b12_place_counters(); // game/w4c_bugs12.rs
                 }
             }
             (Decision::ReturnOwnCreatureOfColor { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
