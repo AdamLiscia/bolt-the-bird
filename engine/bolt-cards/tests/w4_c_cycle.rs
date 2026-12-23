@@ -617,6 +617,105 @@ fn yidaro_enters_on_your_fourth_cycling_of_that_name() {
     }
 }
 
+/// Passes until only the cycling ability just activated is left of it: its trigger has resolved.
+fn resolve_trigger(g: &mut Game) {
+    assert_eq!(g.items.len(), 2, "the cycling ability and its trigger");
+    while g.items.len() > 1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn yidaro_exiled_instead_still_shuffles_until_the_fourth_time() {
+    let mut g = multi(4);
+    put(&mut g, 2, "Rest in Peace");
+    for n in 1..=4 {
+        let y = hand(&mut g, 0, "Yidaro, Wandering Monster");
+        cycle(&mut g, y);
+        assert_eq!(zone(&g, y), Zone::Exile);
+        let before = g.players[0].library.clone();
+        resolve_trigger(&mut g);
+        assert_eq!(zone(&g, y), Zone::Exile, "{n}: it stays there");
+        let shuffled = g.players[0].library != before;
+        assert_eq!(shuffled, n < 4, "{n}: the fourth time says \"instead\"");
+        settle(&mut g);
+    }
+}
+
+#[test]
+fn an_older_yidaro_trigger_leaves_the_new_card_alone() {
+    let mut g = multi(4);
+    let y = hand(&mut g, 0, "Yidaro, Wandering Monster");
+    cycle(&mut g, y);
+    // In response it goes back to hand and is cycled again.
+    let back = hand(&mut g, 0, "Auroral Procession");
+    act(&mut g, Action::Cast(back));
+    act(&mut g, Action::Target(at(y)));
+    while zone(&g, y) != Zone::Hand {
+        act(&mut g, Action::PassPriority);
+    }
+    cycle(&mut g, y);
+    assert_eq!(g.items.len(), 4);
+    // The second trigger is gone, as if countered by Stifle.
+    let second = g.items.pop().expect("a trigger");
+    assert_eq!(second.source, y);
+    settle(&mut g);
+    assert_eq!(zone(&g, y), Zone::Graveyard, "a new object (CR 400.7)");
+}
+
+#[test]
+fn herald_of_the_forgotten_returns_an_aura_onto_what_you_choose() {
+    let mut g = multi(4);
+    let crater = graveyard(&mut g, 0, "Footfall Crater");
+    let thicket = graveyard(&mut g, 0, "Tranquil Thicket");
+    let land = put(&mut g, 2, "Forest");
+    let herald = hand(&mut g, 0, "Herald of the Forgotten");
+    let mut left = vec![thicket, crater];
+    let mut asked = 0;
+    cast_with(&mut g, herald, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            return left.pop().map_or(Action::No, |x| Action::Target(at(x)));
+        }
+        if let Some(Decision::GraveyardAuraEntersAttachedTo { aura, .. }) = g.decision {
+            asked += 1;
+            assert_eq!((aura, &g.pending), (crater, &Pending::Decide(0)));
+            let legal = g.legal_actions();
+            assert!(!legal.contains(&Action::Pick(thicket)), "it enters with the Aura");
+            return Action::Pick(land);
+        }
+        first(g)
+    });
+    assert_eq!(asked, 1);
+    assert_eq!(zone(&g, thicket), Zone::Battlefield);
+    assert_eq!(zone(&g, crater), Zone::Battlefield);
+    assert_eq!(o(&g, crater).controller, 0);
+    assert_eq!(o(&g, crater).attached_to, Some((land, o(&g, land).zcc)));
+}
+
+#[test]
+fn two_players_lightning_rifts_resolve_in_turn_order_and_a_leavers_is_gone() {
+    let mut g = multi(4);
+    for p in [0, 2, 3] {
+        put(&mut g, p, "Lightning Rift");
+    }
+    g.concede(3);
+    let card = hand(&mut g, 1, "Tranquil Thicket");
+    priority_to(&mut g, 1);
+    cycle(&mut g, card);
+    let before = life(&g)[1];
+    let (mut targeted, mut paid) = (vec![], vec![]);
+    run(&mut g, |g| {
+        match g.pending {
+            Pending::ChooseTarget(p) => targeted.push(p),
+            Pending::Decide(p) => paid.push(p),
+            _ => {}
+        }
+        yes_at(Target::Player(1))(g)
+    });
+    assert_eq!((targeted, paid), (vec![0, 2], vec![2, 0]), "CR 603.3b");
+    assert_eq!(life(&g)[1], before - 4);
+}
+
 #[test]
 fn herald_of_the_forgotten_returns_any_number_if_you_cast_it() {
     let mut g = multi(4);
