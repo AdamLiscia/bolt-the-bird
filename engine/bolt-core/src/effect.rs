@@ -5873,8 +5873,10 @@ pub enum When {
     PlusCountersPutOnThis,
     /// "Whenever you lose life" (every time; the amount travels with the trigger).
     YouLoseLife,
-    /// "Whenever you sacrifice a permanent" (each one).
+    /// "Whenever you sacrifice a permanent" (each one, this one included: CR 603.10a).
     YouSacrifice,
+    /// "Whenever you sacrifice another permanent" (Zhao), each one.
+    YouSacrificeAnother,
     /// "Whenever a player sacrifices another permanent" (any player's, each one).
     PlayerSacrificesAnother,
     /// "Whenever you sacrifice a token".
@@ -6124,6 +6126,8 @@ pub enum When {
     TappedForMana,
     /// "Whenever you sacrifice an artifact or creature" (Ravenous Squirrel), each one.
     YouSacrificeArtifactOrCreature,
+    /// "Whenever you sacrifice another creature or artifact" (Lightless Evangel), each one.
+    YouSacrificeAnotherArtifactOrCreature,
     /// Only as a delayed trigger (`Effect::DelayedThisTurn`): "Whenever a creature you control deals
     /// combat damage to a player or planeswalker this turn" (Flitterwing Nuisance), once for each
     /// creature and each player or planeswalker it deals combat damage to.

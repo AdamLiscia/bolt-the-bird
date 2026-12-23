@@ -532,6 +532,9 @@ pub struct Object {
     /// Classes: the current level (CR 716): 0 and 1 are both level 1; see `Game::class_level`.
     /// Cases: 2 = solved (`Effect::SolveCase`, `Condition::CaseSolved`), below 2 = unsolved.
     pub class_level: u8,
+    /// `class_level` as it last left the battlefield (last known information, CR 603.10a: Scavenger's
+    /// Talent sacrificed).
+    pub last_class_level: u8,
     /// Plotted (CR 702.170): the turn it was plotted and its zone-change count in exile. Castable
     /// from exile on a later turn as a sorcery, free.
     pub plotted: Option<(u32, u32)>,
@@ -3517,9 +3520,9 @@ pub struct Game {
     /// "Creatures without flying can't block this turn" (Sundering Eruption): the turn. A rule of
     /// the turn, not a set of creatures (CR 611.2c).
     pub nonfliers_cant_block_turn: u32,
-    /// Permanents with `When::YouSacrificeNontoken` sacrificed in the event going on, and by whom:
-    /// they see what is sacrificed with them (CR 603.10a). Cleared as the next effect or action
-    /// begins.
+    /// Permanents with triggers sacrificed in the event going on, and by whom: they see themselves
+    /// and what is sacrificed after them in it (CR 603.10a; `Game::fire_sacrificed`). Cleared as the
+    /// next effect or action begins.
     pub sacrificed_watchers: Vec<(ObjId, PlayerId)>,
     /// Semester's End: (card, its zone-change count) to return under its owner's control at the
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
@@ -4510,6 +4513,7 @@ impl Game {
             sacrifice_when_targeted: None,
             upkeep_copy_token: None,
             class_level: 0,
+            last_class_level: 0,
             plotted: None,
             shield_counters: 0,
             return_at_upkeep: None,
@@ -6984,7 +6988,9 @@ impl Game {
     /// Whether trigger `n` of `src` hasn't triggered yet this turn, recording it now ("This ability
     /// triggers only once each turn"; `Game::triggered_once_turn`).
     fn first_trigger_this_turn(&mut self, src: ObjId, n: usize) -> bool {
-        let (zcc, turn) = (self.obj(src).zcc, self.turn);
+        // Gone from the battlefield, it's still the ability of the permanent it was (CR 603.10a).
+        let (o, turn) = (self.obj(src), self.turn);
+        let zcc = o.zcc.saturating_sub(u32::from(o.zone != Zone::Battlefield));
         self.triggered_once_turn.retain(|e| e.3 == turn);
         if self
             .triggered_once_turn
@@ -8161,18 +8167,20 @@ impl Game {
         }
     }
 
-    /// `When::YouSacrificeNontoken` of the permanents `p` sacrificed in this same event, the one just
-    /// sacrificed included: leaving looks back in time (CR 603.10a).
-    fn fire_sacrificed_watchers(&mut self, p: PlayerId) {
+    /// The triggers of the permanents sacrificed in this same event, `id` (just sacrificed) included:
+    /// leaving looks back in time (CR 603.10a). `hit` gets the `When`, who sacrificed that permanent,
+    /// and whether it's `id` itself ("another" says no).
+    fn fire_sacrificed(&mut self, id: ObjId, hit: impl Fn(When, PlayerId, bool) -> bool) {
         for (x, q) in self.sacrificed_watchers.clone() {
-            if q != p || self.obj(x).zone == Zone::Battlefield {
-                continue;
+            if self.obj(x).zone == Zone::Battlefield {
+                continue; // back already, as a new object
             }
-            for n in 0..self.def_of(x).triggers.len() {
-                if self.def_of(x).triggers[n].when == When::YouSacrificeNontoken {
+            let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if hit(w, q, x == id) {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
-                        ..Game::casting(x, p)
+                        ..Game::casting(x, q)
                     });
                 }
             }
@@ -8191,11 +8199,14 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
-        let watches = |t: &crate::effect::Trigger| t.when == When::YouSacrificeNontoken;
-        if self.def_of(id).triggers.iter().any(watches) {
+        if !self.def_of(id).triggers.is_empty() {
             self.sacrificed_watchers.push((id, p));
         }
         self.fire(p, When::YouSacrifice, None);
+        self.fire(p, When::YouSacrificeAnother, None);
+        self.fire_sacrificed(id, |w, q, own| {
+            q == p && (w == When::YouSacrifice || (w == When::YouSacrificeAnother && !own))
+        });
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
         }
@@ -8204,6 +8215,12 @@ impl Game {
         }
         if self.types_of(id).artifact || self.types_of(id).creature {
             self.fire(p, When::YouSacrificeArtifactOrCreature, None);
+            self.fire(p, When::YouSacrificeAnotherArtifactOrCreature, None);
+            self.fire_sacrificed(id, |w, q, own| {
+                q == p
+                    && (w == When::YouSacrificeArtifactOrCreature
+                        || (w == When::YouSacrificeAnotherArtifactOrCreature && !own))
+            });
         }
         for q in self.seats() {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
@@ -8220,7 +8237,7 @@ impl Game {
         } else {
             let before = self.triggered.len();
             self.fire(p, When::YouSacrificeNontoken, None);
-            self.fire_sacrificed_watchers(p);
+            self.fire_sacrificed(id, |w, q, _| q == p && w == When::YouSacrificeNontoken);
             self.fire_opponents_of(p, When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
         }
@@ -8231,6 +8248,7 @@ impl Game {
             for q in self.seats() {
                 self.fire(q, When::PlayersSacrificeCreaturesOnceEachTurn, None);
             }
+            self.fire_sacrificed(id, |w, _, _| w == When::PlayersSacrificeCreaturesOnceEachTurn);
             for t in self.triggered.split_off(before) {
                 if let StackKind::Trigger(n) = t.kind {
                     if self.first_trigger_this_turn(t.source, n) {
@@ -8258,6 +8276,9 @@ impl Game {
                     }
                 }
             }
+            self.fire_sacrificed(id, |w, q, _| {
+                q == p && matches!(w, When::YouSacrificeCreatureOfColor(k) if colors.get(k) == Some(&true))
+            });
         }
         let batch_subs = subs.clone();
         self.fire_batched(
@@ -8960,6 +8981,9 @@ impl Game {
         o.damage = 0;
         o.deathtouched = false;
         o.counters = 0;
+        if from == Zone::Battlefield {
+            o.last_class_level = o.class_level;
+        }
         o.class_level = 0; // a new object: a Class enters at level 1
         o.shield_counters = 0;
         o.citadel_cast = false;
@@ -39606,7 +39630,15 @@ impl Game {
                 !self.def_of(source).subtypes.iter().any(|x| x == sub) && !o.last_subtypes.contains(sub)
             }
             Some(Condition::Threshold) => self.players[controller].graveyard.len() >= 7,
-            Some(Condition::ClassLevelAtLeast(n)) => self.class_level(source) >= *n,
+            Some(Condition::ClassLevelAtLeast(n)) => {
+                let o = self.obj(source);
+                let level = if o.zone == Zone::Battlefield {
+                    o.class_level
+                } else {
+                    o.last_class_level
+                };
+                level.max(1) >= *n
+            }
             Some(Condition::ControlAnother(sub)) => self
                 .creatures(controller)
                 .any(|id| id != source && self.has_subtype(id, sub)),

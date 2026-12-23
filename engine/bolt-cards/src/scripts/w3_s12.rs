@@ -134,7 +134,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // Sacrificed itself, its trigger finds nothing to put the counter on.
         "Pirate Peddlers" => s(&["Whenever you sacrifice another permanent, put a +1/+1 counter on this creature."], |d, _| {
-            on(d, When::YouSacrifice, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            on(d, When::YouSacrificeAnother, vec![], vec![Effect::CountersSelf { n: 1 }]);
         }),
         "Fire Nation Raider" => s(
             &["Raid — When this creature enters, if you attacked this turn, create a Clue token."],
