@@ -621,3 +621,40 @@ fn storm_of_souls_creatures_enter_with_power_one() {
         assert_eq!(g.players[0].hand.len(), 1, "{n} seats");
     }
 }
+
+/// CR 716.3b: "While on the stack as an Adventure, the spell has only its alternative characteristics."
+/// Foulmire Knight costs {B}, Profane Insight {2}{B}; Beanstalk Giant {6}{G}, Fertile Footsteps {2}{G}.
+#[test]
+fn an_adventure_on_the_stack_has_its_own_mana_value() {
+    for n in [2, 4] {
+        for (name, counter, knight, adventure) in [
+            ("Foulmire Knight // Profane Insight", "Minor Misstep", true, false), // 1 or less
+            (
+                "Beanstalk Giant // Fertile Footsteps",
+                "Disdainful Stroke",
+                true,
+                false,
+            ), // 4 or greater
+        ] {
+            for (second, want) in [(false, knight), (true, adventure)] {
+                let mut g = multi(n);
+                let c = hand(&mut g, 0, name);
+                let answer = hand(&mut g, far(n), counter);
+                act(
+                    &mut g,
+                    if second {
+                        Action::CastOmen(c)
+                    } else {
+                        Action::Cast(c)
+                    },
+                );
+                pass_until(&mut g, |g| g.pending == Pending::Priority(far(n)));
+                assert_eq!(
+                    can(&g, Action::Cast(answer)),
+                    want,
+                    "{name}, {n} seats, Adventure: {second}"
+                );
+            }
+        }
+    }
+}
