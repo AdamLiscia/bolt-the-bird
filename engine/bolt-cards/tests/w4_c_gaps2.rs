@@ -941,6 +941,8 @@ fn the_choice_of_a_slime_survives_a_concession() {
     assert_eq!(g.legal_actions(), picks(&slimes));
     act(&mut g, Action::Pick(slimes[1]));
     assert_eq!(slimes.map(|s| g.obj(s).counters), [0, 4]);
+    // CR 117.3b: "The active player receives priority after a spell or ability ... resolves."
+    assert_eq!(g.pending, Pending::Priority(0));
     let (mut g, slimes) = table();
     g.concede(1);
     assert_eq!(g.legal_actions(), picks(&slimes[..1]));
