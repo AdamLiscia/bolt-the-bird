@@ -6496,6 +6496,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 3 core, lane Y (game/w3c_y.rs): "Whenever another artifact you control enters" (the
+    /// artifact as `extra`); with `once_each_turn`, "This ability triggers only once each turn."
+    W3cYAnotherArtifactYouControlEnters { once_each_turn: bool },
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

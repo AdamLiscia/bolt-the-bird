@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane Y: "whenever another artifact you control enters" (game/w3c_y.rs).
+pub mod w3c_y;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane Y: game/w3c_y.rs.
+    pub w3cy: w3c_y::W3cYState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cy: w3c_y::W3cYState::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3cy_note_def(def); // game/w3c_y.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8890,10 +8896,16 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w3cy.on {
+            self.w3cy_entered(id, from, to); // game/w3c_y.rs
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        if self.w3cy.on {
+            self.w3cy_entered_after(before, id, from, to); // game/w3c_y.rs
+        }
         let end = self.triggered.len();
         if self.grpc.on
             && from == Zone::Battlefield
@@ -28389,6 +28401,9 @@ impl Game {
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
+        if self.w3cy.on {
+            self.w3cy_effect_begins(&e); // game/w3c_y.rs
+        }
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }
@@ -39652,6 +39667,9 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        if self.w3cy.on {
+            self.w3cy_flush(); // game/w3c_y.rs
+        }
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),
