@@ -1531,3 +1531,96 @@ fn najeela_puts_no_older_tokens_into_the_attack_when_the_warriors_controller_lef
         assert!(goblins.iter().all(|&x| !g.obj(x).tapped));
     }
 }
+
+/// How the player asked to pay takes the question.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pays {
+    Yes,
+    No,
+    Leaves,
+}
+
+/// Every opponent has a creature and a card in hand; `g` stands at player 0's question to pay. What each
+/// opponent has afterwards: life, creatures, cards in hand.
+fn after_paying(mut g: Game, pays: Pays) -> Vec<(i32, usize, usize)> {
+    let yes: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| *a == Action::Yes || matches!(a, Action::Pick(_)))
+        .collect();
+    match pays {
+        Pays::Yes => act(&mut g, yes[0]),
+        Pays::No => act(&mut g, Action::No),
+        Pays::Leaves => {
+            g.concede(0);
+            Vec::new()
+        }
+    };
+    settle(&mut g, &[]);
+    (1..g.n_players())
+        .map(|q| {
+            let p = &g.players[q];
+            (p.life, g.creatures(q).count(), p.hand.len())
+        })
+        .collect()
+}
+
+fn opponents_with_a_creature_and_a_card(n: usize) -> Game {
+    let mut g = game_n(n);
+    for q in 1..n {
+        put(&mut g, q, "Grizzly Bears");
+        hand(&mut g, q, "Forest");
+    }
+    g
+}
+
+/// CR 800.4f: a cost isn't paid by a player who left instead of answering, so what they'd have
+/// paid for doesn't happen: mana (extort), life (Savra), a counter on a creature (Dream Seizer).
+#[test]
+fn nothing_was_paid_when_the_player_asked_to_pay_leaves() {
+    for n in [2, 4] {
+        for pays in [Pays::Yes, Pays::No, Pays::Leaves] {
+            if n == 2 && pays == Pays::Leaves {
+                continue; // the game is over
+            }
+            let each = |x: (i32, usize, usize)| vec![x; n - 1];
+            let paid = pays == Pays::Yes;
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            put(&mut g, 0, "Crypt Ghast");
+            let elves = hand(&mut g, 0, "Llanowar Elves");
+            act(&mut g, Action::Cast(elves));
+            up_to_question(&mut g, &[], |p, d| p == 0 && matches!(d, Decision::MayPay { .. }));
+            let life = if paid { 39 } else { 40 };
+            assert_eq!(after_paying(g, pays), each((life, 1, 1)), "extort, {n} {pays:?}");
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            put(&mut g, 0, "Savra, Queen of the Golgari");
+            let altar = put(&mut g, 0, "Altar of Dementia");
+            let black = put(&mut g, 0, "Vile Entomber");
+            act(&mut g, Action::ActivateWith(altar, 0, black));
+            up_to_question(&mut g, &[Action::Target(Target::Player(n - 1))], |p, d| {
+                p == 0 && matches!(d, Decision::MayPayLife { .. })
+            });
+            let creatures = usize::from(!paid);
+            assert_eq!(
+                after_paying(g, pays),
+                each((40, creatures, 1)),
+                "Savra, {n} {pays:?}"
+            );
+
+            let mut g = opponents_with_a_creature_and_a_card(n);
+            let seizer = hand(&mut g, 0, "Dream Seizer");
+            g.move_card(seizer, Zone::Battlefield);
+            up_to_question(&mut g, &[], |p, d| {
+                p == 0 && matches!(d, Decision::BlightCreature { .. })
+            });
+            let cards = usize::from(!paid);
+            assert_eq!(
+                after_paying(g, pays),
+                each((40, 1, cards)),
+                "Dream Seizer, {n} {pays:?}"
+            );
+        }
+    }
+}
