@@ -215,6 +215,24 @@ modes(d, vec![
 on(d, When::YouDrawSecond, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
 landcycling(d, "{2}", SearchFor::BasicLand);
 }),
+// "Target creature" and "target land you control" are separate targets, so one land creature may be both (CR 601.2c).
+"Genesis Effect" => s(&["Genesis Effect deals 6 damage to target creature. Destroy target land you control. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""], |d, t| {
+let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, controller: Controller::You, ..Filter::ANY };
+let planet = Effect::CreateTokensTapped { def: t.grown("new_planet"), n: 1 };
+spell(d, vec![CREATURE, land], vec![damage(6, Recipient::Target(0)), Effect::Destroy(1), planet]);
+}),
+// As Ichormoon Gauntlet. MaySacrificeAnother leaves out the planeswalker itself, which matters only if it's a creature.
+"Way of the Deathbringer" => s(&["When Way of the Deathbringer enters, empower Jace 5.", "Planeswalkers you control have \"[−2]: You may sacrifice a creature. If you do, create a 4/4 green Beast creature token with trample.\""], |d, t| {
+on(d, When::Enters, vec![], vec![g13(bolt_core::G13Effect::EmpowerJace { n: 5, def: t.grown("jace_empower") })]);
+let beast = Effect::CreateToken { who: Who::You, def: t.grown("beast_4_4_green_trample"), n: 1 };
+d.your_planeswalkers_have_loyalty = vec![(-2, Ability::new(vec![], vec![Effect::MaySacrificeAnother, beast]))];
+}),
+"Black Panther, Vanguard" => s(&["Whenever another nontoken Hero you control enters, choose one —", "• Create a 1/1 white Soldier creature token.", "• Creatures you control get +1/+1 until end of turn."], |d, t| {
+on_modal(d, When::AnotherNontokenPermanentYouControlEntersWithSubtype("Hero"), None, vec![
+    Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("soldier_1_1_white"), n: 1 }]),
+    Ability::new(vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]),
+]);
+}),
 _ => None,
 }
 }
@@ -256,4 +274,7 @@ pub const W3_S8_SCRIPTED: &[&str] = &[
     "Giant-Sized Flying Ant",
     "Decoy Ploy",
     "Roxxon Brutes",
+    "Genesis Effect",
+    "Way of the Deathbringer",
+    "Black Panther, Vanguard",
 ];

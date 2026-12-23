@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -275,7 +286,7 @@ fn every_lane_w3_d2_card_is_supported() {
     // Oona's Blackguard: the plus-counter combat-damage trigger doesn't carry the damaged player ("that player", 3+ seats).
     // Haldir, Lórien Lieutenant: no pump of other Elves by the source's +1/+1 counters.
     // Archon of Valor's Reach: no card type chosen as it enters that players can't cast.
-    // Mog, Moogle Warrior: no each-player-may-discard with the two riders; token "a 1/2 white Moogle creature token with lifelink".
+    // Mog, Moogle Warrior: no each-player-may-discard with the two riders (its Moogle token is grown now: moogle_1_2_white_lifelink).
     // Admiral Beckett Brass: no "controlled by a player dealt combat damage by three or more Pirates this turn" filter.
     // Abstract Performance: no face-down and face-up piles an opponent chooses from.
     // Master of Predicaments: no guess about a chosen card's mana value.
@@ -302,7 +313,6 @@ fn every_lane_w3_d2_card_is_supported() {
     // Cadric, Soul Kindler: no legend-rule exemption for tokens only, nor a nontoken legendary permanent enters trigger.
     // Saheeli's Directive: no "any number of artifact cards with mana value X or less" from the top X (Genesis Wave's is any permanent).
     // Wakka, Devoted Guardian: no "if a counter was put on this creature this turn" condition.
-    // Trynn, Champion of Freedom: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
     // Haunting Imitation: no each-player top-card reveal that copies the creature cards as 1/1 flying Spirits.
     // Glissa Sunslayer: no "remove up to three counters from target permanent".
     // Turn to Frog: no "loses all abilities until end of turn" for one target (LoseAllAbilities lasts).
@@ -318,7 +328,6 @@ fn every_lane_w3_d2_card_is_supported() {
     // Blazing Sunsteel: no +1/+0 for each opponent, nor an equipped-creature-is-dealt-damage trigger.
     // Vision, Synthezoid Avenger: no "a player casts a spell on a turn that isn't theirs" trigger (another opponent's turn, 3+ seats).
     // Onakke Oathkeeper: no attack tax for planeswalkers only.
-    // Oath of Eorl: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
     // The Master, Multiplied: no legend-rule exemption for creature tokens only, nor "your triggers can't make you sacrifice or exile creature tokens".
     // Great Intelligence's Plan: no villainous choice of discard three or a free spell from hand.
     // Alicia Masters, Skilled Sculptor: no "if you've cast a noncreature spell this turn" condition.
@@ -515,7 +524,6 @@ fn chaos_terminator_lord_gives_another_creature_double_strike() {
 }
 
 /// Discards `card` to seat 0's Bitter Triumph aimed at `target`, and stops at the madness window.
-#[allow(dead_code)]
 fn madness_window(g: &mut Game, card: ObjId, target: ObjId) {
     let bt = hand(g, 0, "Bitter Triumph");
     act(g, Action::CastWith(bt, card));
@@ -538,6 +546,26 @@ fn their_name_is_death_spares_artifact_creatures() {
     assert_eq!(g.obj(a).zone, Zone::Graveyard);
     assert_eq!(g.obj(b).zone, Zone::Graveyard);
     assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn dark_withering_kills_a_nonblack_creature_and_has_madness() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let black = put(&mut g, 1, "Gray Merchant of Asphodel");
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Dark Withering");
+    madness_window(&mut g, c, bait);
+    let lands = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    act(&mut g, Action::CastAlternative(c));
+    let t = object_targets(&g);
+    assert!(t.contains(&bears) && !t.contains(&black));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    let paid = g.permanents(0).filter(|&x| g.obj(x).tapped).count() - lands;
+    assert_eq!(paid, 1, "madness {{B}}");
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(black).zone, Zone::Battlefield);
 }
 
 #[test]
@@ -801,6 +829,31 @@ fn silvar_eats_humans() {
 }
 
 #[test]
+fn bloodhall_priest_burns_with_an_empty_hand() {
+    for extra in [false, true] {
+        let mut g = game2();
+        let p = put(&mut g, 0, "Bloodhall Priest");
+        while let Some(&c) = g.players[0].hand.last() {
+            g.players[0].hand.retain(|&x| x != c);
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        if extra {
+            hand(&mut g, 0, "Plains");
+        }
+        let before = life(&g)[1];
+        attack(&mut g, &[p], pick(vec![Target::Player(1)]));
+        assert_eq!(life(&g)[1], before - if extra { 0 } else { 2 });
+    }
+    let mut g = game2();
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Bloodhall Priest");
+    madness_window(&mut g, p, bait);
+    act(&mut g, Action::CastAlternative(p));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Battlefield);
+}
+
+#[test]
 fn unshakable_tail_investigates_for_milled_creatures_and_returns() {
     let mut g = game2();
     let top = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
@@ -811,11 +864,19 @@ fn unshakable_tail_investigates_for_milled_creatures_and_returns() {
     assert_eq!(clue.len(), 1);
     assert!(!can_activate(&g, t), "only from the graveyard");
     // A noncreature card doesn't investigate.
-    turn_of(&mut g, 5, 1);
-    g.start_turn(6, 0);
+    let (yard, held) = (g.players[0].graveyard.len(), hand_len(&g, 0));
+    turn_of(&mut g, 4, 1);
+    let discarded = held.saturating_sub(7);
+    assert_eq!(hand_len(&g, 0), held - discarded);
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        yard + discarded,
+        "only cleanup's discard"
+    );
+    begin_turn(&mut g, 5, 0);
     run(&mut g, yes_or_first);
     let up = g.players[0].graveyard.len();
-    assert_eq!(up, 2, "a Plains surveilled away");
+    assert_eq!(up, yard + discarded + 1, "a Plains surveilled away");
     assert_eq!(tokens(&g, 0, "Clue").len(), 1);
     let mut g2 = game2();
     let t = graveyard(&mut g2, 0, "Unshakable Tail");
@@ -845,7 +906,7 @@ fn fantastic_elasticity_bounces_or_regrows_and_rebounds() {
     assert_eq!(g.obj(b).zone, Zone::Hand);
     assert_eq!(g.obj(c).zone, Zone::Exile, "rebound");
     // The next upkeep: free, with the mode chosen anew.
-    g.start_turn(5, 0);
+    begin_turn(&mut g, 5, 0);
     let mut guard = 0;
     while !matches!(g.pending, Pending::FreeCast(0)) {
         guard += 1;
@@ -905,4 +966,43 @@ fn markov_enforcer_fights_and_makes_blood() {
     let bolt = hand(&mut g, 0, "Lightning Bolt");
     cast_with(&mut g, bolt, pick(vec![Target::Object(c)]));
     assert_eq!(tokens(&g, 0, "Blood").len(), 2, "it didn't damage that one");
+}
+
+// ---- Token sweep Y1 ----
+
+#[test]
+fn trynn_partner_with_silvar_targets_any_player() {
+    partner_with_any_player("Trynn, Champion of Freedom", "Silvar, Devourer of the Free");
+}
+
+#[test]
+fn trynn_makes_a_human_soldier_only_after_you_attacked() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Trynn, Champion of Freedom");
+    let mut h = g.clone();
+    advance(&mut h, |h| h.active == 1);
+    assert!(tokens(&h, 0, "Human Soldier").is_empty(), "no attack");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(t));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert!(tokens(&g, 0, "Human Soldier").is_empty(), "at the end step");
+    advance(&mut g, |g| g.active == 1);
+    let s = tokens(&g, 0, "Human Soldier");
+    assert_eq!(s.len(), 1);
+    assert_eq!((g.power(s[0]), g.toughness(s[0])), (1, 1));
+    assert_eq!(g.def_of(s[0]).colors, [true, false, false, false, false]);
+    assert_eq!(g.def_of(s[0]).subtypes, ["Human", "Soldier"]);
+    // An opponent's attack doesn't count on their turn, nor on your next one.
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.active == 0);
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(tokens(&g, 0, "Human Soldier").len(), 1);
 }
