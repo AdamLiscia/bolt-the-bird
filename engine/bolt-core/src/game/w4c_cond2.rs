@@ -179,11 +179,7 @@ impl Game {
                 let here = self
                     .permanents(q)
                     .fold(0, |bits, x| bits | type_bits(&self.types_of(x), kindred(x)));
-                let there = self.players[q].graveyard.iter();
-                let all = there.fold(here, |bits, &c| {
-                    bits | type_bits(&self.def_of(c).types, kindred(c))
-                });
-                all.count_ones() as usize
+                (here | self.w4c_cond2_graveyard_types(q)).count_ones() as usize
             }
         }
     }
@@ -287,6 +283,16 @@ impl Game {
                 self.triggered.push(item);
             }
         }
+    }
+
+    /// The card types among cards in `q`'s graveyard, as bits. A token put there is no card (CR 111.6),
+    /// though it stays until state-based actions are checked (CR 111.7).
+    pub(super) fn w4c_cond2_graveyard_types(&self, q: PlayerId) -> u16 {
+        let there = self.players[q].graveyard.iter();
+        there.filter(|&&c| !self.is_token(c)).fold(0, |bits, &c| {
+            let d = self.def_of(c);
+            bits | type_bits(&d.types, d.lp_pa.kindred)
+        })
     }
 
     /// `source` deals `amount` damage to `target`: what is really dealt, more than 0.

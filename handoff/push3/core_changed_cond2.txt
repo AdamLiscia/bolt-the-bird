@@ -1,0 +1,4 @@
+# Lane cond2: live behaviour that changes on purpose. Format: CORE_CHANGED.md. (Lane bugs21's are in its own file.)
+# None: no live card uses `W4cCondCount::GraveyardCardTypes` or `W4cCond2Count::CardTypesAmongPermanentsAndGraveyard`.
+# Their cards come with this train: Obsessive Skinner, Descend upon the Sinful, Demolisher Spawn, Ishkanah, Grafwidow,
+# Fear of Burning Alive (delirium).
