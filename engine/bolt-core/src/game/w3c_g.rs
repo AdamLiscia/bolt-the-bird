@@ -1363,6 +1363,9 @@ impl Game {
                     };
                     self.run_effect(item, legal, search);
                 } else {
+                    if self.w4cacttrig.on {
+                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                    }
                     self.shuffle_library(p);
                 }
             }

@@ -128,6 +128,9 @@ impl Game {
             .is_empty()
         {
             if library {
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                }
                 self.shuffle_library(p);
             }
             return;

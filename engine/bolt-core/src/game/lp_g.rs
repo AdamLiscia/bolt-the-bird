@@ -238,6 +238,9 @@ impl Game {
 
     /// The cards are revealed; an opponent chooses two of them (all of them, if two or fewer).
     fn lpg_realms_found(&mut self, p: PlayerId, found: Vec<ObjId>) {
+        if self.w4cacttrig.on {
+            self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+        }
         if found.len() <= 2 {
             let chosen = found.clone();
             self.lpg_realms_finish(p, found, chosen);

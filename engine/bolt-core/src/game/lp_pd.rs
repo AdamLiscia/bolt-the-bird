@@ -787,6 +787,9 @@ impl Game {
         if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen || self.grpc.on {
             self.lppd.search_ctx = Some(self.lppd_search_key(p));
         }
+        if self.w4cacttrig.on {
+            self.lppd.search_ctx = Some(self.lppd_search_key(p)); // game/w4c_acttrig.rs
+        }
     }
 
     /// Whose library decision `d`, asked of `p`, searches (CR 701.23): every library-search

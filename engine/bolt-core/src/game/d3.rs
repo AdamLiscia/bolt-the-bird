@@ -588,6 +588,9 @@ impl Game {
         picks: u8,
         to_hand: bool,
     ) {
+        if self.w4cacttrig.on {
+            self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+        }
         if self.grpc.on && self.grpc7_different_names_finish(p, &found) {
             return; // Omenpath Journey: exiled with it (game/gr_pc7.rs)
         }
@@ -703,6 +706,9 @@ impl Game {
             .take(n as usize)
             .copied()
             .collect();
+        if self.w4cacttrig.on && n > 0 {
+            self.w4cacttrig_scried(p, cards.len()); // game/w4c_acttrig.rs
+        }
         if !cards.is_empty() {
             self.ask(
                 p,

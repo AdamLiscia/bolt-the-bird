@@ -109,6 +109,9 @@ impl Game {
             }
             LpUEffect::ScionSearch => {
                 if self.lpu_library_dragon_permanents(p).is_empty() {
+                    if self.w4cacttrig.on {
+                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                    }
                     self.shuffle_library(p);
                 } else {
                     self.ask(p, Decision::LpUScionSearch);

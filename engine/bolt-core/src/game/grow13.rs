@@ -364,6 +364,9 @@ impl Game {
                 self.put_among_rest(p, rest, false);
             }
             G13PickKind::LibraryToHand => {
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                }
                 for c in k.chosen {
                     if self.obj(c).zone == Zone::Library {
                         self.move_to(c, Zone::Hand);
@@ -372,6 +375,9 @@ impl Game {
                 self.shuffle_library(p);
             }
             G13PickKind::LibraryToBattlefield => {
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                }
                 for c in k.chosen {
                     if self.obj(c).zone == Zone::Library {
                         self.move_to(c, Zone::Battlefield);

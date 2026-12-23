@@ -178,6 +178,9 @@ pub mod w3c_b;
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
+// Push 4 core, lane acttrig: triggers on surveil, scry, search, shuffle, energy, evolve; exert
+// (game/w4c_acttrig.rs).
+pub mod w4c_acttrig;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
 pub mod w3c_c;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
@@ -2555,6 +2558,8 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane acttrig (game/w4c_acttrig.rs): attackers to exert.
+    LaneW4cActtrig(w4c_acttrig::W4cActtrigAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3622,6 +3627,8 @@ pub struct Game {
     pub grpd: gr_pd::GrowPdState,
     /// Cards push 3, core lane F (keyword triggers): game/w3c_f.rs.
     pub w3cf: w3c_f::W3cFState,
+    /// Push 4 core, lane acttrig: triggers on players' actions, exert (game/w4c_acttrig.rs).
+    pub w4cacttrig: w4c_acttrig::W4cActtrigState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4146,6 +4153,7 @@ impl Game {
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
+            w4cacttrig: w4c_acttrig::W4cActtrigState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cacttrig_note_def(def); // game/w4c_acttrig.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10182,6 +10191,9 @@ impl Game {
                 let controller = self.obj(id).controller;
                 let before = self.triggered.len();
                 self.fire(controller, When::AnotherCreatureYouControlEnters, Some(id));
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_creature_entered(id); // evolve (game/w4c_acttrig.rs)
+                }
                 self.lppa_creature_entered(controller, id); // Inalla's eminence (game/lp_pa.rs)
                 let turn = self.turn;
                 for (w, src, n, who, t) in self.delayed_this_turn.clone() {
@@ -10536,6 +10548,9 @@ impl Game {
             self.draw(p);
             self.draw_replacing = false;
             return;
+        }
+        if self.w4cacttrig.on {
+            self.w4cacttrig_before_draw(p); // River Song: from the bottom (game/w4c_acttrig.rs)
         }
         match self.players[p].library.last().copied() {
             Some(card) => {
@@ -17492,7 +17507,9 @@ impl Game {
             let k = self.keywords(id);
             !o.tapped
                 && !barred
-                && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
+                && (!k.has(Keywords::DEFENDER)
+                    || o.defender_ignored_turn == self.turn
+                    || (self.w4cacttrig.on && self.w4cacttrig_ignores_defender(id))) // Thoughtbound Phantasm
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
                 // Master of Cruelties: "This creature can only attack alone."
@@ -19370,6 +19387,9 @@ impl Game {
                 }
                 self.attack_triggers_again(before);
                 self.passes = 0;
+                if self.w4cacttrig.on && self.w4cacttrig_ask_exert() {
+                    return; // then priority (game/w4c_acttrig.rs)
+                }
                 self.give_priority(self.active);
             }
             (Pending::DeclareBlockers(_), Action::Block { blocker, attacker }) => {
@@ -21995,6 +22015,9 @@ impl Game {
                 let owner = self.obj(source).owner;
                 self.move_to(source, Zone::Library);
                 self.shuffle_library(owner);
+                if self.w4cacttrig.on && r.item.controller == owner {
+                    self.w4cacttrig_shuffled_own(owner); // no longer resolving (game/w4c_acttrig.rs)
+                }
             } else if r.acts
                 && self.def_of(source).mana_ext.enters_discard_land_or_graveyard
                 && self.obj(source).zone == Zone::Stack
@@ -22661,6 +22684,9 @@ impl Game {
         }
         if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
             self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
+        }
+        if self.w4cacttrig.on && self.lppb_censor_search(p, &d) {
+            self.w4cacttrig_searching(p); // River Song (game/w4c_acttrig.rs)
         }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
@@ -24517,6 +24543,7 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW4cActtrig(k) => self.w4cacttrig_legal(k), // game/w4c_acttrig.rs
         }
     }
 
@@ -24524,6 +24551,9 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
+        if self.w4cacttrig.on {
+            self.w4cacttrig_shuffled(p); // Widespread Panic (game/w4c_acttrig.rs)
+        }
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
@@ -27669,6 +27699,9 @@ impl Game {
                                 pl.energy += more.max(0) as u32;
                             }
                         }
+                        if self.w4cacttrig.on && self.players[q].energy > 0 {
+                            self.w4cacttrig_energy(q, m); // once, however many (game/w4c_acttrig.rs)
+                        }
                     }
                 }
                 if rounds > 1 {
@@ -27809,6 +27842,8 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            // Asked with nothing resolving; priority comes next (game/w4c_acttrig.rs).
+            (Decision::LaneW4cActtrig(k), a) => return self.w4cacttrig_decide(p, k, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -27874,6 +27909,9 @@ impl Game {
 
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
+        if self.w4cacttrig.on {
+            self.w4cacttrig_searching(p); // unless its asking said so (game/w4c_acttrig.rs)
+        }
         self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
         self.shuffle_library(p);
         if let (SearchTo::Top, Some(c)) = (to, found) {
@@ -29262,6 +29300,9 @@ impl Game {
                 self.fire(item.controller, When::YouScryOrSurveil, None);
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
+                if self.w4cacttrig.on && n > 0 {
+                    self.w4cacttrig_scried(item.controller, cards.len()); // game/w4c_acttrig.rs
+                }
                 if !cards.is_empty() {
                     self.ask(
                         item.controller,
@@ -29276,6 +29317,9 @@ impl Game {
                 self.fire(item.controller, When::YouScryOrSurveil, None);
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
+                if self.w4cacttrig.on && n > 0 {
+                    self.w4cacttrig_surveiled(item.controller); // game/w4c_acttrig.rs
+                }
                 if !cards.is_empty() {
                     self.ask(item.controller, Decision::Surveil { cards });
                 }
@@ -30073,6 +30117,9 @@ impl Game {
                 {
                     self.ask(p, Decision::SearchMonoNames { picked: Vec::new() });
                 } else {
+                    if self.w4cacttrig.on {
+                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                    }
                     self.shuffle_library(p);
                 }
             }
@@ -30644,6 +30691,9 @@ impl Game {
                 let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
                 self.players[p].energy += n as u32;
                 self.counters_placed(p, n);
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_energy(p, n); // Brotherhood Scribe (game/w4c_acttrig.rs)
+                }
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -31101,6 +31151,9 @@ impl Game {
                 if any {
                     self.ask(p, Decision::HulkSearch { budget: n });
                 } else {
+                    if self.w4cacttrig.on {
+                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
+                    }
                     self.shuffle_library(p);
                 }
             }
@@ -32729,6 +32782,9 @@ impl Game {
                         .take(item.x as usize)
                         .copied()
                         .collect();
+                    if self.w4cacttrig.on && item.x > 0 {
+                        self.w4cacttrig_scried(q, cards.len()); // game/w4c_acttrig.rs
+                    }
                     if !cards.is_empty() {
                         self.ask(
                             q,
@@ -35780,7 +35836,11 @@ impl Game {
                     if self.obj(src).zone == Zone::Battlefield
                         && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
                     {
+                        let had = self.obj(src).counters;
                         self.add_counters(src, 1);
+                        if self.w4cacttrig.on && self.obj(src).counters > had {
+                            self.w4cacttrig_evolved(src); // game/w4c_acttrig.rs
+                        }
                     }
                 }
             }
@@ -37292,6 +37352,9 @@ impl Game {
                     .copied()
                     .filter(|&c| self.picks(c, pick))
                     .collect();
+                if self.w4cacttrig.on && cards.is_empty() {
+                    self.w4cacttrig_searching(p); // not asked (game/w4c_acttrig.rs)
+                }
                 if !cards.is_empty() {
                     self.ask(
                         p,
@@ -37316,6 +37379,9 @@ impl Game {
                     .copied()
                     .filter(|&c| self.picks(c, pick))
                     .collect();
+                if self.w4cacttrig.on && cards.is_empty() {
+                    self.w4cacttrig_searching(p); // not asked (game/w4c_acttrig.rs)
+                }
                 if !cards.is_empty() {
                     self.ask(
                         p,
@@ -39502,6 +39568,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cActtrig(e) => self.w4cacttrig_effect(item, legal, e), // game/w4c_acttrig.rs
         }
     }
 
@@ -40732,6 +40799,9 @@ impl Game {
                     for id in self.permanents(a).collect::<Vec<_>>() {
                         self.obj_mut(id).skip_untap = true;
                     }
+                }
+                if self.w4cacttrig.on && !savor && (self.lppa.watch.is_empty() || !self.lppa_skip_untap()) {
+                    self.w4cacttrig_untap_step(a); // exerted: not in a skipped one (game/w4c_acttrig.rs)
                 }
                 // Drumbellower: "Untap all creatures you control during each other player's untap step."
                 for o in self.opponents(a) {
