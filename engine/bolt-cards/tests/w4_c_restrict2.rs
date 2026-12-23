@@ -668,8 +668,49 @@ fn frost_fair_lure_fish() {
         assert!(!l.contains(&block(v[0], a)) && l.contains(&block(v[1], a)));
     }
     assert!(l.contains(&block(v[0], v[2]))); // not a Fish
-    let d = &g.def_of(c).mana_ext;
-    assert!(d.foretell.is_some());
+}
+
+#[test]
+fn frost_fair_lure_fish_is_foretold_and_cast_on_a_later_turn() {
+    let ready = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Frost Fair Lure Fish");
+        let all = ready(&g);
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!((g.obj(c).zone, ready(&g)), (Zone::Exile, all - 2)); // {2}
+        assert!(!g.legal_actions().contains(&Action::Cast(c))); // not this turn (CR 702.143a)
+        turn_of(&mut g, 3 + n as u32, 0);
+        let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+        // {3}{U}{R}: five lands, one of them for {U} and one for {R}; not the printed {5}{U}{R}.
+        let keep = |g: &mut Game, names: &[&str]| {
+            for &x in &lands {
+                g.objects[x.0 as usize].tapped = true;
+            }
+            for name in names {
+                let mut free = lands.iter().filter(|x| g.def_of(**x).name == *name);
+                let x = *free.find(|x| g.obj(**x).tapped).expect("a land");
+                g.objects[x.0 as usize].tapped = false;
+            }
+        };
+        for short in [
+            ["Island", "Mountain", "Plains", "Plains"].as_slice(), // {4}
+            ["Island", "Plains", "Plains", "Plains", "Plains"].as_slice(), // no {R}
+            ["Mountain", "Plains", "Plains", "Plains", "Plains"].as_slice(), // no {U}
+        ] {
+            keep(&mut g, short);
+            assert!(!g.legal_actions().contains(&Action::Cast(c)), "{short:?}");
+        }
+        keep(&mut g, &["Island", "Mountain", "Plains", "Plains", "Plains"]);
+        cast_with(&mut g, c, first);
+        assert_eq!((g.obj(c).zone, ready(&g)), (Zone::Battlefield, 0));
+        assert_eq!(tokens(&g, 0, "Fish").len(), 2);
+    }
 }
 
 #[test]
