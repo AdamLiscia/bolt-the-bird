@@ -27892,7 +27892,11 @@ impl Game {
 
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
-        self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+        // A forbidden search (Stranglehold, or Leonin Arbiter unpaid) isn't one: only the "then
+        // shuffle" happens (CR 101.2, the cards' rulings). Aven Mindcensor's still is.
+        if self.lppd.arbiter_refused != Some(self.lppd_search_key(p)) {
+            self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+        }
         self.shuffle_library(p);
         if let (SearchTo::Top, Some(c)) = (to, found) {
             let lib = &mut self.players[p].library;

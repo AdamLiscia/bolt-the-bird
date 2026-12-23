@@ -48,3 +48,6 @@ Yedora, Grave Gardener	bugs3 11: a manifested card with morph looks like any oth
 Hunted Bonebrute	bugs3 12: manifested, no ward
 # 15
 @text	\b[Ii]nfect\b|\b[Ww]ither\b	bugs3 15: infect and wither damage is dealt to the creature
+# 16: a forbidden search triggers nothing
+Stranglehold	bugs3 16: a forbidden search triggers nothing
+Leonin Arbiter	bugs3 16: a forbidden search triggers nothing
