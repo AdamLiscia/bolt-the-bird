@@ -521,6 +521,257 @@ fn tidal_barracuda_gives_everyone_flash_but_your_turn_is_yours() {
     assert!(can_cast(&g, mine));
 }
 
+// ---- each way of casting is judged as the spell it makes ----
+
+/// Every way to cast the card `c` from a graveyard or exile.
+fn casts_from(g: &Game, c: ObjId) -> bool {
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::CastFromGraveyard(x) | Action::CastFromGraveyardAs(x, _) if x == c))
+}
+
+#[test]
+fn a_bestowed_spell_is_an_aura_not_a_spirit_or_a_creature_spell() {
+    // CR 702.103d: only its characteristics as modified by bestow count.
+    for source in ["Rattlechains", "Breath of the Sleepless"] {
+        let mut g = multi(4);
+        put(&mut g, 0, source);
+        put(&mut g, 0, "Grizzly Bears");
+        let eidolon = hand(&mut g, 0, "Ghostblade Eidolon");
+        assert!(can(&g, Action::CastAlternative(eidolon)), "at sorcery timing");
+        priority_at(&mut g, 1, Step::Main1, 0);
+        assert!(can_cast(&g, eidolon), "{source}: a Spirit");
+        assert!(!can(&g, Action::CastAlternative(eidolon)), "{source}: an Aura");
+    }
+
+    let mut g = multi(4);
+    let kianne = put(&mut g, 0, "Kianne, Corrupted Memory");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let howler = hand(&mut g, 0, "Nighthowler");
+    priority_at(&mut g, 1, Step::Main1, 0);
+    assert_eq!(g.power(kianne), 2);
+    assert!(!can_cast(&g, howler), "even: noncreature spells");
+    assert!(can(&g, Action::CastAlternative(howler)));
+    g.objects[kianne.0 as usize].counters = 1;
+    assert!(can_cast(&g, howler), "odd: creature spells");
+    assert!(!can(&g, Action::CastAlternative(howler)));
+    g.objects[kianne.0 as usize].counters = 0;
+    act(&mut g, Action::CastAlternative(howler));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(howler).attached_to.map(|x| x.0), Some(bears));
+}
+
+#[test]
+fn halves_and_back_faces_have_their_own_flash() {
+    let mut g = multi(4);
+    let split = hand(&mut g, 0, "Boom // Bust");
+    let student = put(&mut g, 0, "Studious First-Year // Rampant Growth");
+    g.become_prepared(student);
+    let god = hand(&mut g, 0, "Tergrid, God of Fright // Tergrid's Lantern");
+    let hermit = graveyard(&mut g, 0, "Malevolent Hermit // Benevolent Geist");
+    let disturb = Action::CastFromGraveyardAs(hermit, bolt_core::game::DISTURB_CAST);
+    let all = [
+        Action::CastOmen(split),
+        Action::CastOmen(student),
+        Action::CastModal(god, 1),
+        disturb,
+    ];
+    for a in all {
+        assert!(can(&g, a), "at sorcery timing: {a:?}");
+    }
+    priority_at(&mut g, 1, Step::Main1, 0);
+    let ok = |g: &Game| all.map(|a| can(g, a));
+    assert_eq!(ok(&g), [false; 4]);
+    // An artifact back face; a Spirit back face; the halves are neither.
+    let with = |g: &Game, source: &str| {
+        let mut h = g.clone();
+        put(&mut h, 0, source);
+        h
+    };
+    let myr = with(&g, "Shimmer Myr");
+    assert_eq!(ok(&myr), [false, false, true, false]);
+    assert!(!can_cast(&myr, god), "its front isn't an artifact");
+    assert_eq!(ok(&with(&g, "Rattlechains")), [false, false, false, true]);
+    // Noncreature spells (power 2): both halves and the Lantern, not the Geist.
+    let kianne = with(&g, "Kianne, Corrupted Memory");
+    assert_eq!(ok(&kianne), [true, true, true, false]);
+}
+
+#[test]
+fn flash_covers_spells_cast_from_other_zones_too() {
+    // Each permission to cast from a graveyard, in your own combat: only with Tidal Barracuda.
+    for (source, card) in [
+        ("Muldrotha, the Gravetide", "Grizzly Bears"),
+        ("Karador, Ghost Chieftain", "Grizzly Bears"),
+        ("Serra Paragon", "Grizzly Bears"),
+        ("Rivaz of the Claw", "Shivan Dragon"),
+        ("Kess, Dissident Mage", "Divination"),
+        ("Underworld Breach", "Grizzly Bears"),
+        ("Craterhoof Behemoth", "Quilled Greatwurm"),
+        ("Grizzly Bears", "Storied Veteran"),
+    ] {
+        let mut g = multi(4);
+        let x = put(&mut g, 0, source);
+        for _ in 0..4 {
+            graveyard(&mut g, 0, "Forest"); // to exile for Underworld Breach
+        }
+        if card == "Quilled Greatwurm" {
+            g.objects[x.0 as usize].counters = 6;
+        }
+        let c = graveyard(&mut g, 0, card);
+        assert!(casts_from(&g, c), "{source}: at sorcery timing");
+        priority_at(&mut g, 0, Step::BeginCombat, 0);
+        assert!(!casts_from(&g, c), "{source}: no flash");
+        put(&mut g, 0, "Tidal Barracuda");
+        assert!(casts_from(&g, c), "{source}: flash");
+    }
+}
+
+#[test]
+fn flash_covers_yawgmoths_will_the_tomb_and_the_dissident() {
+    let mut g = multi(4);
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let will = hand(&mut g, 0, "Yawgmoth's Will");
+    act(&mut g, Action::Cast(will));
+    settle(&mut g);
+    priority_at(&mut g, 0, Step::BeginCombat, 0);
+    assert!(!casts_from(&g, bears));
+    put(&mut g, 0, "Tidal Barracuda");
+    assert!(casts_from(&g, bears));
+
+    let mut g = multi(4);
+    let journal = put(&mut g, 0, "Tarrian's Journal // The Tomb of Aclazotz");
+    act(&mut g, Action::Activate(journal, 1));
+    settle(&mut g);
+    g.objects[journal.0 as usize].tapped = false;
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(journal, 0));
+    settle(&mut g);
+    assert!(casts_from(&g, bears));
+    priority_at(&mut g, 0, Step::BeginCombat, 0);
+    assert!(!casts_from(&g, bears));
+    put(&mut g, 0, "Tidal Barracuda");
+    assert!(casts_from(&g, bears));
+
+    let mut g = multi(4);
+    let dissident = put(&mut g, 0, "Dawnhand Dissident");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Exile);
+    let zcc = |g: &Game, x| g.obj(x).zcc;
+    g.exiled_with
+        .push((dissident, zcc(&g, dissident), elves, zcc(&g, elves)));
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[hoof.0 as usize].counters = 3;
+    assert!(casts_from(&g, elves));
+    priority_at(&mut g, 0, Step::BeginCombat, 0);
+    assert!(!casts_from(&g, elves));
+    put(&mut g, 0, "Tidal Barracuda");
+    assert!(casts_from(&g, elves));
+}
+
+#[test]
+fn flash_covers_web_slinging_and_into_the_pit() {
+    let mut g = multi(4);
+    let peter = put(&mut g, 0, "Peter Parker // Amazing Spider-Man");
+    act(&mut g, Action::Activate(peter, 0));
+    settle(&mut g);
+    assert_eq!(g.def_of(peter).name, "Amazing Spider-Man");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    let legend = hand(&mut g, 0, "Captain Sisay");
+    let sling = Action::CastWith(legend, bears);
+    assert!(can(&g, sling));
+    priority_at(&mut g, 0, Step::BeginCombat, 0);
+    assert!(!can(&g, sling));
+    put(&mut g, 0, "Raff Capashen, Ship's Mage");
+    assert!(can(&g, sling), "legendary: historic");
+
+    let mut g = multi(4);
+    put(&mut g, 0, "Into the Pit");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library); // on top
+    let pit = Action::CastWith(angel, bears);
+    assert!(can(&g, pit));
+    priority_at(&mut g, 0, Step::BeginCombat, 0);
+    assert!(!can(&g, pit));
+    put(&mut g, 0, "Tidal Barracuda");
+    assert!(can(&g, pit));
+}
+
+#[test]
+fn flash_gives_nothing_to_a_player_who_cant_cast() {
+    // On its controller's turn, Tidal Barracuda's flash doesn't let the others escape a spell.
+    let mut g = multi(4);
+    put(&mut g, 2, "Underworld Breach");
+    for _ in 0..4 {
+        graveyard(&mut g, 2, "Forest");
+    }
+    let bears = graveyard(&mut g, 2, "Grizzly Bears");
+    let veteran = graveyard(&mut g, 2, "Storied Veteran");
+    put(&mut g, 0, "Tidal Barracuda");
+    priority_at(&mut g, 0, Step::BeginCombat, 2);
+    assert!(!casts_from(&g, bears) && !casts_from(&g, veteran));
+    priority_at(&mut g, 1, Step::Upkeep, 2);
+    put(&mut g, 2, "Underworld Breach"); // the first was sacrificed
+    assert!(casts_from(&g, bears) && casts_from(&g, veteran));
+}
+
+// ---- suspending needs the card to be castable (CR 702.62a, 702.62c) ----
+
+#[test]
+fn a_card_you_cant_cast_cant_be_suspended() {
+    let cards = [
+        "Suspended Sentence",
+        "Phthisis",
+        "Inspiring Refrain",
+        "Ancestral Vision",
+    ];
+    let mut g = multi(4);
+    let held = cards.map(|n| hand(&mut g, 0, n));
+    let ok = |g: &Game| held.map(|c| can(g, Action::Activate(c, 0)));
+    assert_eq!(
+        ok(&g),
+        [true; 4],
+        "no target, and not the mana to cast it, is needed"
+    );
+    // One spell each turn, and it was cast.
+    let mut law = g.clone();
+    put(&mut law, 2, "Rule of Law");
+    assert_eq!(ok(&law), [true; 4]);
+    let relic = hand(&mut law, 0, "Bonesplitter");
+    act(&mut law, Action::Cast(relic));
+    settle(&mut law);
+    assert_eq!(ok(&law), [false; 4]);
+    // No spells with even mana values: 4, 6, 6 and 0.
+    let mut even = g.clone();
+    put(&mut even, 1, "Void Winnower");
+    assert_eq!(ok(&even), [false; 4]);
+    // An instant can be suspended on another player's turn, not on the turn of one whose opponents
+    // can't cast spells.
+    put(&mut g, 1, "Voice of Victory");
+    priority_at(&mut g, 1, Step::Main1, 0);
+    assert_eq!(ok(&g), [false; 4]);
+    priority_at(&mut g, 2, Step::Main1, 0);
+    assert_eq!(ok(&g), [true, false, false, false]);
+    walker(&mut g, 3, "Teferi, Time Raveler", 4);
+    assert_eq!(ok(&g), [false; 4], "only as a sorcery");
+}
+
+#[test]
+fn any_flash_permission_lets_you_suspend_a_sorcery_at_instant_speed() {
+    for source in ["Vedalken Orrery", "Tidal Barracuda", "Valley Floodcaller"] {
+        let mut g = multi(4);
+        let phthisis = hand(&mut g, 0, "Phthisis");
+        priority_at(&mut g, 1, Step::Main1, 0);
+        let suspend = Action::Activate(phthisis, 0);
+        assert!(!can(&g, suspend));
+        put(&mut g, 0, source);
+        assert!(can(&g, suspend), "{source}");
+        act(&mut g, suspend);
+        settle(&mut g);
+        assert_eq!(time(&g, phthisis), (Zone::Exile, 5));
+    }
+}
+
 // ---- equip and activate at another time ----
 
 #[test]
@@ -591,6 +842,27 @@ fn desert_hits_an_attacker_only_in_the_end_of_combat_step() {
     // Nothing attacks: no target, so it can't be activated.
     priority_at(&mut g, 1, Step::EndCombat, 1);
     assert!(!can(&g, Action::Activate(desert, 0)));
+}
+
+#[test]
+fn desert_cant_hit_an_attacker_that_regenerated() {
+    let mut g = multi(4);
+    let deserts = [put(&mut g, 1, "Desert"), put(&mut g, 1, "Desert")];
+    let changeling = put(&mut g, 0, "Skeletal Changeling");
+    attack(&mut g, &[(changeling, 2)]);
+    act(&mut g, Action::Activate(changeling, 0));
+    settle(&mut g);
+    priority_at(&mut g, 0, Step::EndCombat, 1);
+    act(&mut g, Action::Activate(deserts[0], 0));
+    assert!(can(&g, Action::Target(Target::Object(changeling))));
+    run(&mut g, pick(vec![Target::Object(changeling)]));
+    assert_eq!(
+        (g.obj(changeling).zone, g.obj(changeling).damage),
+        (Zone::Battlefield, 0)
+    );
+    priority_at(&mut g, 0, Step::EndCombat, 1);
+    // CR 506.4: regenerating removed it from combat.
+    assert!(!can(&g, Action::Activate(deserts[1], 0)));
 }
 
 // ---- planeswalkers ----
@@ -938,6 +1210,29 @@ fn phthisis_drains_power_plus_toughness() {
     act(&mut g, Action::Activate(c, 0));
     settle(&mut g);
     assert_eq!(time(&g, c), (Zone::Exile, 5));
+}
+
+#[test]
+fn phthisis_counts_an_indestructible_creature_and_negative_power() {
+    let mut g = multi(4);
+    let colossus = put(&mut g, 1, "Darksteel Colossus");
+    let loot = put(&mut g, 2, "Loot, the Anomaly");
+    assert_eq!((g.power(loot), g.toughness(loot)), (-2, 4));
+    let third = put(&mut g, 3, "Loot, the Anomaly");
+    g.objects[third.0 as usize].counters = -3;
+    for c in [colossus, loot, third] {
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = false;
+        }
+        let phthisis = hand(&mut g, 0, "Phthisis");
+        cast_with(&mut g, phthisis, pick(vec![Target::Object(c)]));
+    }
+    assert_eq!(g.obj(colossus).zone, Zone::Battlefield);
+    assert_eq!(
+        (g.obj(loot).zone, g.obj(third).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(life(&g), vec![40, 18, 38, 40], "11 + 11; -2 + 4; -5 + 1");
 }
 
 #[test]

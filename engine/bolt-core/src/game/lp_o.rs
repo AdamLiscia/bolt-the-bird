@@ -138,6 +138,7 @@ impl Game {
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
+                    self.w4casting_left_combat(id); // Desert (game/w4c_casting.rs)
                 }
             }
             LpOEffect::ExileEnchanted => {

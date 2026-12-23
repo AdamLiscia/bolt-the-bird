@@ -1,0 +1,10 @@
+# Push 4 core, lane casting: live behaviour that changes on purpose (CR 702.62a, 702.62c). Only when a card can be suspended.
+Ancestral Vision	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Atraxi Warden	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Glimpse of Tomorrow	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Profane Tutor	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Resurgent Belief	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Rift Sower	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Search for Tomorrow	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Star Whale	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission
+Wheel of Fate	can be suspended only while its owner could cast it: not while an effect stops that (Rule of Law, Voice of Victory, Void Winnower), and at instant speed with any flash permission

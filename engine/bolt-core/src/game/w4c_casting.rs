@@ -6,9 +6,11 @@
 //! - Flash permissions ([`W4cCastingFlash`]): which spells, whose, and while what holds (Raff
 //!   Capashen, Quick Sliver, Shimmer Myr). [`Game::w4casting_flash`] is asked wherever the engine
 //!   checks a card's timing. Only the spell as it would be cast counts: a back face or an Adventure
-//!   half by its own types, a face-down spell as a creature spell with no others.
-//! - Instant-speed equip (Leonin Shikari), and suspending a card at any time you could cast it with
-//!   one of these permissions (CR 702.62a).
+//!   half by its own types, a face-down spell as a creature spell with no others, a bestowed one as an
+//!   Aura and not a creature (CR 702.103d). It gives nothing to a player who can't cast spells now.
+//! - Instant-speed equip (Leonin Shikari).
+//! - When a card can be suspended, for every card with suspend: whenever its owner could begin to cast
+//!   it from hand, "can't" effects and every flash source included (CR 702.62a, 702.62c).
 //! - Desert: an ability for the end of combat step only, and its "attacking creature": creatures stay
 //!   in combat until that step ends (CR 511.3), but `Game::combat` is dropped as it begins, so the
 //!   attackers are noted here first.
@@ -145,6 +147,11 @@ const HALF: Look<'static> = Look {
     has: &|_| false,
 };
 
+/// A bestowed spell's subtypes: it's an Aura, and has lost its creature types (CR 702.103b, 205.1a).
+fn aura_only(s: &str) -> bool {
+    s == "Aura"
+}
+
 /// A face-down spell: a creature spell with no name, types or subtypes (CR 708.2a).
 const FACE_DOWN: Look<'static> = Look {
     creature: true,
@@ -165,7 +172,7 @@ impl Game {
     // ---- timing ----
 
     fn w4casting_flash_as(&self, p: PlayerId, l: &Look) -> bool {
-        self.battlefield.iter().any(|&x| {
+        let allowed = self.battlefield.iter().any(|&x| {
             let flash = &self.def_of(x).mana_ext.w4c_casting.flash;
             if flash.is_empty() || self.lost_abilities(x) {
                 return false;
@@ -192,7 +199,8 @@ impl Game {
                         W4cCastingWhile::OpponentsEndStep => self.step == Step::End && self.active != c,
                     }
             })
-        })
+        });
+        allowed && !self.cant_cast_now(p) // CR 101.2: "can't" wins (Tidal Barracuda has both)
     }
 
     /// Whether `p` may cast the card `c`, face up and as its front, as though it had flash.
@@ -207,7 +215,8 @@ impl Game {
                 historic: self.lppc_historic(c),
                 has: &|s| self.has_subtype(c, s),
             },
-        ) || own.is_some_and(|s| self.permanents(p).any(|x| self.has_subtype(x, s)))
+        ) || (own.is_some_and(|s| self.permanents(p).any(|x| self.has_subtype(x, s)))
+            && !self.cant_cast_now(p))
     }
 
     /// `w4casting_flash` for `c`'s back face (a modal double-faced card's, or disturb).
@@ -232,24 +241,115 @@ impl Game {
         self.w4casting_flash_as(p, &HALF)
     }
 
-    /// `c`'s timing comes only from this lane's permission, but `mode` casts it face down, as a
-    /// spell the permission isn't about.
-    pub(super) fn w4casting_face_down_untimely(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
-        mode.alt && self.def_of(c).morph.is_some() && !self.w4casting_flash_as(p, &FACE_DOWN)
+    /// The spell `c` would be, cast for its alternative cost, if that changes what it is (face down
+    /// or bestowed): whether a permission covers that spell. `None`: it's the spell the card is.
+    fn w4casting_changed_flash(&self, p: PlayerId, c: ObjId) -> Option<bool> {
+        let d = self.def_of(c);
+        if d.morph.is_some() {
+            return Some(self.w4casting_flash_as(p, &FACE_DOWN));
+        }
+        // CR 702.103d: "only its characteristics as modified by the bestow ability are evaluated".
+        d.mana_ext.bestow.then(|| {
+            let bestowed = Look {
+                creature: false,
+                artifact: d.types.artifact,
+                historic: d.types.artifact || d.types.legendary,
+                has: &aura_only,
+            };
+            self.w4casting_flash_as(p, &bestowed)
+        })
+    }
+
+    /// Whether some way to cast `c` has its timing from this lane's permissions; `w4casting_way_ok`
+    /// then says which.
+    pub(super) fn w4casting_some_way(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w4casting_flash(p, c) || self.w4casting_changed_flash(p, c) == Some(true)
+    }
+
+    /// Whether this lane's permissions cover `c` cast in `mode`.
+    pub(super) fn w4casting_way_ok(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        let changed = mode.alt.then(|| self.w4casting_changed_flash(p, c)).flatten();
+        changed.unwrap_or_else(|| self.w4casting_flash(p, c))
+    }
+
+    /// Whether `p` may suspend `id` with `a` now, or `None` if `a` isn't suspend: only while they could
+    /// begin to cast the card from their hand (CR 702.62a), without looking at its cost or targets.
+    pub(super) fn w4casting_may_suspend(&self, p: PlayerId, id: ObjId, a: &Activated) -> Option<bool> {
+        let suspend = |e: &Effect| matches!(e, Effect::SuspendSource(_));
+        (a.plot && a.ability.effects.iter().any(suspend))
+            .then(|| !self.w4casting_cast_stopped(p, id) && self.w4casting_cast_timing(p, id))
+    }
+
+    /// An effect says `p` can't cast the card `c` now (CR 702.62c). The checks `Game::priority_actions`
+    /// and `Game::cast_modes_base` make for a card cast as its front, X being 0.
+    fn w4casting_cast_stopped(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let t = d.types;
+        let mv = d.cost.mana_value();
+        let theirs = |f: fn(&CardDef) -> bool| {
+            self.opponents_permanents(p)
+                .any(|x| f(self.def_of(x)) && !self.lost_abilities(x))
+        };
+        let lands = || self.permanents(p).filter(|&x| self.types_of(x).land).count();
+        let teeg = || {
+            let mut all = self.battlefield.iter();
+            all.any(|&x| self.def_of(x).teeg_lock && !self.lost_abilities(x))
+        };
+        self.cant_cast_now(p)
+            || self.cast_zone_blocked(p, self.obj(c).zone)
+            || self.lppb_spell_locked(p, c)
+            || self.legendary_sorcery_blocked(p, c)
+            || self.creature_walker_spell_locked(c)
+            || self.grpc_cast_locked(p, Action::Cast(c))
+            || self.lppd_prelate_forbids(c, 0)
+            || (mv.is_multiple_of(2) && self.even_locked(p))
+            || self.lpx_mv_locked(p, mv)
+            || (t.creature && self.lppd_cant_cast_creatures(p))
+            || (!t.artifact && self.lpgu_nonartifact_locked(p))
+            || (self.lppa.nonphyrexian_cast_turn[p] == self.turn && self.lppa_nonphyrexian_locked(c))
+            || (!t.creature
+                && (self.g9_cant_cast_noncreature(p)
+                    || self.lpc_noncreature_locked(p)
+                    || ((mv >= 4 || d.cost.x > 0) && teeg())
+                    || (theirs(|x| x.opponents_noncreature_mv_at_most_lands) && mv as usize > lands())))
+    }
+
+    /// Whether `p` has the timing to cast the card `c` as its front now. The same list as in
+    /// `Game::priority_actions`, kept in step with it.
+    fn w4casting_cast_timing(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let t = d.types;
+        let flash_sd = || {
+            self.permanents(p)
+                .any(|x| self.def_of(x).flash_sorceries_and_dragons)
+        };
+        let colorless = || {
+            self.permanents(p)
+                .any(|x| self.def_of(x).mana_ext.colorless_spells_flash && !self.lost_abilities(x))
+        };
+        (p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty())
+            || t.instant
+            || d.keywords.has(Keywords::FLASH)
+            || self.flash_all(p)
+            || (!d.colors.iter().any(|&k| k) && colorless())
+            || ((t.sorcery || d.subtypes.iter().any(|s| s == "Dragon")) && flash_sd())
+            || (t.sorcery && self.s13_sorcery_flash(p))
+            || self.colorless_or_artifact_flash(p, c)
+            || self.lps_flash(p, c)
+            || (self.grpc.on && (self.grpc11_flash(p, c) || self.grpc_flash(c)))
+            || (!t.creature && self.lppd_noncreature_flash(p))
+            || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c))
+            || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c))
+            || (d.lp_pd.flash_if_graveyard_mana_values > 0
+                && self.lppd_graveyard_mana_values(p) >= d.lp_pd.flash_if_graveyard_mana_values)
+            || (self.lppb.g9.flash_seen && self.g9_flash(p, c))
+            || (self.grpd.on && self.grpd12_flash(p, c))
+            || (self.w4casting.on && self.w4casting_flash(p, c))
     }
 
     /// Ability `a` of `id`, written "only as a sorcery", may be activated by `p` at instant speed: an
-    /// equip ability with Leonin Shikari, or suspend for a card `p` could cast now with a flash
-    /// permission (CR 702.62a: "if you could begin to cast this card").
+    /// equip ability with Leonin Shikari.
     pub(super) fn w4casting_any_time(&self, p: PlayerId, id: ObjId, a: &Activated) -> bool {
-        if a.plot {
-            let suspend = a
-                .ability
-                .effects
-                .iter()
-                .any(|e| matches!(e, Effect::SuspendSource(_)));
-            return suspend && !self.cant_cast_now(p) && self.w4casting_flash(p, id);
-        }
         // "Equip commander" is an equip ability too (CR 702.6e; lane P asks which commander).
         let commander = Effect::Subsystem(crate::effect::SubsystemEffect::AttachToYourCommander);
         (self.lpf_is_equip(id, a) || a.ability.effects.contains(&commander))
@@ -271,6 +371,11 @@ impl Game {
             .filter(|&c| self.obj(c).zone == Zone::Battlefield)
             .map(|c| (c, self.obj(c).zcc, self.obj(c).controller))
             .collect();
+    }
+
+    /// `id` is removed from combat (CR 506.4), perhaps during the end of combat step.
+    pub(super) fn w4casting_left_combat(&mut self, id: ObjId) {
+        self.w4casting.end_attackers.retain(|e| e.0 != id);
     }
 
     /// `Filter::w4casting_attacking`: `id` is attacking, the end of combat step included.

@@ -12089,7 +12089,7 @@ impl Game {
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
                                                               // Raff Capashen, Quick Sliver (game/w4c_casting.rs).
-            let w4casting_timing = !normal_timing && self.w4casting.on && self.w4casting_flash(p, c);
+            let w4casting_timing = !normal_timing && self.w4casting.on && self.w4casting_some_way(p, c);
             let normal_timing = normal_timing || w4casting_timing;
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
@@ -12169,8 +12169,8 @@ impl Game {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
-                if w4casting_timing && self.w4casting_face_down_untimely(p, c, mode) {
-                    continue; // a face-down spell isn't historic or a Sliver (game/w4c_casting.rs)
+                if w4casting_timing && !self.w4casting_way_ok(p, c, mode) {
+                    continue; // each way as the spell it makes: face down, bestowed (game/w4c_casting.rs)
                 }
                 if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
                     continue; // offering's "any time you could cast an instant"
@@ -12275,15 +12275,12 @@ impl Game {
         let available: i32 = self.creatures(p).map(|c| self.removable_counters(c)).sum();
         for &c in &self.players[p].graveyard {
             let n = self.def_of(c).graveyard_cast_remove_counters;
-            if n > 0
-                && sorcery_timing
-                && available >= n as i32
-                && self.mode_affordable(p, c, CastMode::default())
-            {
+            let timing = sorcery_timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
+            if n > 0 && timing && available >= n as i32 && self.mode_affordable(p, c, CastMode::default()) {
                 v.push(Action::CastFromGraveyard(c));
             }
             if self.def_of(c).cast_from_graveyard_finality
-                && sorcery_timing
+                && timing
                 && self.mode_affordable(p, c, CastMode::default())
             {
                 v.push(Action::CastFromGraveyard(c));
@@ -15560,6 +15557,7 @@ impl Game {
                         && self.items.is_empty())
                     || self.lpf_instant_equip(p, id, a) // Forge Anew (game/lp_f.rs)
                     || (self.w4casting.on && self.w4casting_any_time(p, id, a)); // game/w4c_casting.rs
+                let sorcery_ok = self.w4casting_may_suspend(p, id, a).unwrap_or(sorcery_ok); // CR 702.62a
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
@@ -36959,6 +36957,7 @@ impl Game {
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
+                    self.w4casting_left_combat(id); // Desert (game/w4c_casting.rs)
                     self.untap_by_effect(id);
                 }
             }
@@ -40123,6 +40122,7 @@ impl Game {
             c.attackers.retain(|&a| a != id);
             c.blocks.retain(|b| b.0 != id && b.1 != id);
         }
+        self.w4casting_left_combat(id); // Desert (game/w4c_casting.rs)
         true
     }
 

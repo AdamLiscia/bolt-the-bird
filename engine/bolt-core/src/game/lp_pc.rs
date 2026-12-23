@@ -197,6 +197,7 @@ impl Game {
                         c.unblocked_damage.retain(|&a| a != src);
                         c.attacked.retain(|&(a, _)| a != src);
                     }
+                    self.w4casting_left_combat(src); // Desert (game/w4c_casting.rs)
                 }
             }
             LpPcEffect::ExileTwoFromGraveyardElseSacrificeDraw => {
