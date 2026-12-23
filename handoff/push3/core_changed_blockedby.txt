@@ -39,5 +39,3 @@ Crawlspace	a third attack on its controller is refused by is_legal too (legal_ac
 Basilica Shepherd	its token, having lost its abilities, can block
 Mirrex	its token, having lost its abilities, can block
 Mite Overseer	its token, having lost its abilities, can block
-Realm of Koh	its token, having lost its abilities, can block
-Foggy Swamp Spirit Keeper	its token, having lost its abilities, can block
