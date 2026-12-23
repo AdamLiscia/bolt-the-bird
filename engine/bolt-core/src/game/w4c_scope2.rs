@@ -48,6 +48,8 @@ pub enum W4cShieldFrom {
 pub enum W4cScope2Effect {
     /// Goad the group, and put a +1/+1 counter on the source for each creature goaded.
     GoadGroupCountersSelf(&'static [P5Is]),
+    /// Put a +1/+1 counter on the source, if it's still the same object (CR 400.7).
+    CounterSelf,
     /// The group gets +X/+X until end of turn, X being the +1/+1 counters on the source, as it last
     /// existed on the battlefield if it has left (CR 608.2h).
     PumpGroupPerSourceCounter(&'static [P5Is]),
@@ -96,8 +98,12 @@ pub struct W4cScope2State {
     pub sludge: bool,
     /// Permanents whose creature type was asked for as they entered.
     asked: Vec<(ObjId, u32)>,
-    /// A creature type is being asked for before this player gets priority.
-    pub type_then: Option<PlayerId>,
+    /// This permanent's creature type is being asked for before this player gets priority.
+    pub type_then: Option<(ObjId, PlayerId)>,
+    /// The entry about to resolve, while its targets are checked: it's off the stack by then.
+    pub judged: Option<StackItem>,
+    /// The power and toughness of the tokens `Game::create_token` makes next.
+    pub token_size: Option<(i32, i32)>,
     /// Armed and Armored is asking for the Dwarf, during this resolution (turn, count).
     dwarf: Option<(u32, u32)>,
     /// Armed and Armored is attaching to this Dwarf, during this resolution.
@@ -179,19 +185,36 @@ impl Game {
         }
     }
 
-    /// The mana value of `id`, the X of a spell on the stack included (CR 202.3e).
+    /// The mana value of `id`: a spell's is that of the half or prototype that was cast (CR 202.3d,
+    /// 719.3b), its X included (202.3e); a permanent's that was prototyped is the prototype's.
     fn w4c_scope2_mana_value(&self, id: ObjId) -> i32 {
-        if self.obj(id).eternalized {
+        let (o, d) = (self.obj(id), self.def_of(id));
+        if o.eternalized {
             return 0; // no mana cost
         }
-        let cost = self.def_of(id).cost;
-        let x = self
+        let prototype = d.mana_ext.prototype.map(|p| p.0);
+        let spell = self
             .items
             .iter()
             .chain(self.resolving.as_ref().map(|r| &r.item))
-            .find(|i| matches!(i.kind, StackKind::Spell | StackKind::SpellCopy) && i.source == id)
-            .map_or(0, |i| i.x);
-        cost.mana_value() as i32 + cost.x as i32 * x as i32
+            .chain(self.choosing.as_ref().map(|c| &c.item))
+            .chain(&self.w4c_scope2.judged)
+            .filter(|_| o.zone != Zone::Battlefield)
+            .find(|i| matches!(i.kind, StackKind::Spell | StackKind::SpellCopy) && i.source == id);
+        let Some(i) = spell else {
+            let cost = prototype.filter(|_| o.prototyped).unwrap_or(d.cost);
+            return cost.mana_value() as i32;
+        };
+        let half = d
+            .omen
+            .as_ref()
+            .filter(|_| i.mode == Some(OMEN_MODE) && !d.subsystems.split_card);
+        let cost = match (half, prototype) {
+            (Some(h), _) => h.cost, // an Adventure or Omen
+            (None, Some(c)) if i.alt && d.alt_cost.is_none() => c,
+            _ => self.cast_mana_cost(i), // a split card's half
+        };
+        cost.mana_value() as i32 + cost.x as i32 * i.x as i32
     }
 
     /// "As this creature enters, choose a creature type" for a [`W4cShield`], however it entered,
@@ -199,6 +222,7 @@ impl Game {
     /// card everyone can see, or of one of its controller's cards. Whether it asked; then `p` gets
     /// priority.
     pub(super) fn w4c_scope2_ask_type(&mut self, p: PlayerId) -> bool {
+        self.w4c_scope2.type_then = None; // the player who was asked may have left
         for x in self.battlefield.clone() {
             let zcc = self.obj(x).zcc;
             let typed = self
@@ -215,7 +239,7 @@ impl Game {
             let q = self.obj(x).controller;
             let options = self.w4c_scope2_type_options(q);
             if !options.is_empty() {
-                self.w4c_scope2.type_then = Some(p);
+                self.w4c_scope2.type_then = Some((x, p));
                 self.ask(q, Decision::ChooseCreatureType { card: x, options });
                 return true;
             }
@@ -223,15 +247,21 @@ impl Game {
         false
     }
 
-    /// The types of the creatures on the battlefield first (the list ends at 64), then of the
-    /// creature cards in graveyards, then the ones `q` knows of (`Game::creature_types_known_to`).
+    /// The types of the creatures on the battlefield first (the list ends at 64), then of every
+    /// commander in the command zone, of the creature cards in graveyards, and the ones `q` knows of
+    /// (`Game::creature_types_known_to`). The rules let a player name any creature type (CR 205.3m);
+    /// one that's on none of these isn't offered.
     fn w4c_scope2_type_options(&self, q: PlayerId) -> Vec<String> {
-        let yards = self
-            .seats()
-            .into_iter()
-            .flat_map(|s| self.players[s].graveyard.iter());
+        let mut seen = self.battlefield.clone();
+        for s in self.seats() {
+            let commanders = [self.commanders[s], self.partners[s]].into_iter().flatten();
+            seen.extend(commanders.filter(|&c| self.obj(c).zone == Zone::Command));
+        }
+        for s in self.seats() {
+            seen.extend(self.players[s].graveyard.iter().copied());
+        }
         let mut v: Vec<String> = Vec::new();
-        for &c in self.battlefield.iter().chain(yards) {
+        for c in seen {
             if self.types_of(c).creature {
                 for t in &self.def_of(c).subtypes {
                     if !NONCREATURE_SUBTYPES.contains(&t.as_str()) && !v.contains(t) {
@@ -252,7 +282,7 @@ impl Game {
 
     /// The answer to `w4c_scope2_ask_type`.
     pub(super) fn w4c_scope2_type_chosen(&mut self, card: ObjId, t: String) {
-        let then = self.w4c_scope2.type_then.take().unwrap_or(self.active);
+        let then = self.w4c_scope2.type_then.take().map_or(self.active, |t| t.1);
         self.obj_mut(card).chosen_type = Some(t);
         if self.end_turn {
             self.end_the_turn();
@@ -262,6 +292,16 @@ impl Game {
     }
 
     // ---- triggers ----
+
+    /// `Game::create_token` for tokens whose size the effect gives ("an X/X"): they enter with it
+    /// (CR 614.12), so what triggers for a size sees it.
+    pub(super) fn w4c_scope2_create_sized(&mut self, p: PlayerId, def: usize, x: i32) {
+        self.w4c_scope2.token_size = Some((x, x));
+        self.create_token(p, def);
+        for t in self.last_created.clone() {
+            self.obj_mut(t).copy_base_pt = Some((x, x));
+        }
+    }
 
     /// `id` entered: `When::W4cScope2GroupEnters`.
     pub(super) fn w4c_scope2_entered(&mut self, id: ObjId) {
@@ -557,13 +597,18 @@ impl Game {
                     let zcc = self.obj(id).zcc;
                     self.goaded.push((id, zcc, until, p));
                 }
-                if !ids.is_empty() && self.obj(src).zone == Zone::Battlefield {
-                    self.add_counters(src, ids.len() as i32);
+                if self.still_same_source(item) {
+                    self.add_counters(src, ids.len() as i32); // none unless it's on the battlefield
+                }
+            }
+            W4cScope2Effect::CounterSelf => {
+                if self.still_same_source(item) {
+                    self.add_counters(src, 1);
                 }
             }
             W4cScope2Effect::PumpGroupPerSourceCounter(who) => {
                 let o = self.obj(src);
-                let x = if o.zone == Zone::Battlefield {
+                let x = if o.zone == Zone::Battlefield && self.still_same_source(item) {
                     o.counters
                 } else {
                     o.last_counters.0

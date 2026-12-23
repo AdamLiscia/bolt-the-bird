@@ -726,9 +726,9 @@ impl Game {
         for _ in 0..self.token_doubling(p) {
             let id = self.add_card(p, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            self.obj_mut(id).copy_base_pt = Some((4, 4)); // as it enters (CR 614.12)
             self.move_to(id, Zone::Battlefield);
             let o = self.obj_mut(id);
-            o.copy_base_pt = Some((4, 4));
             o.eternalized = true;
             o.subtype_override = Some("Zombie");
             self.last_created.push(id);

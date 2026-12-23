@@ -98,7 +98,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever Bess attacks, each other creature you control with base power and toughness 1/1 gets +X/+X until end of turn, where X is the number of +1/+1 counters on Bess.",
             ],
             |d, _| {
-                let grow = Effect::CountersSelf { n: 1 };
+                let grow = scope2(W4cScope2Effect::CounterSelf);
                 on(d, When::W4cScope2GroupEnters(OTHER_ONE_ONES), vec![], vec![grow]);
                 let pump = scope2(W4cScope2Effect::PumpGroupPerSourceCounter(OTHER_ONE_ONES));
                 on(d, When::Attacks, vec![], vec![pump]);

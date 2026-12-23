@@ -1434,10 +1434,7 @@ impl Game {
             }
             LpPaEffect::CreateTokenXxX { def } => {
                 let x = item.x as i32;
-                self.create_token(p, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((x, x));
-                }
+                self.w4c_scope2_create_sized(p, def, x);
             }
             LpPaEffect::SpellUncounterable(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
@@ -1530,10 +1527,7 @@ impl Game {
             }
             LpPaEffect::DestroyAllCreaturesThenTokenXxX { def } => {
                 let n = self.lppa_destroy_all_creatures();
-                self.create_token(p, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((n, n));
-                }
+                self.w4c_scope2_create_sized(p, def, n);
             }
             LpPaEffect::EachPoisonedOpponentLoses { poison, n } => {
                 for q in self.opponents(p) {
@@ -1550,10 +1544,7 @@ impl Game {
                     .filter(|&q| self.players[q].poison >= poison as i32)
                     .count();
                 for _ in 0..1 + extra {
-                    self.create_token(p, def);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).copy_base_pt = Some((x, x));
-                    }
+                    self.w4c_scope2_create_sized(p, def, x);
                 }
             }
             LpPaEffect::TopLandsTappedProliferateShort { n, up_to } => {
