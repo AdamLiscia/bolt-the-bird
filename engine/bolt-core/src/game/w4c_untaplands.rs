@@ -8,9 +8,26 @@
 use super::*;
 
 impl Game {
-    /// Whether any land on the battlefield is tapped.
-    pub(super) fn w4c_untaplands_any_tapped(&self) -> bool {
-        self.seats().into_iter().any(|q| !self.tapped_lands(q).is_empty())
+    /// Asks `p` for up to `left` more lands, if there's a tapped one that isn't among `picked`.
+    pub(super) fn w4c_untaplands_ask(&mut self, p: PlayerId, left: u8, picked: Vec<ObjId>) {
+        let more = |q| self.w4c_untaplands_left(q, &picked).next().is_some();
+        if left > 0 && self.seats().into_iter().any(more) {
+            self.ask(p, Decision::UntapLandsUpTo { left, picked });
+        }
+    }
+
+    /// `q`'s tapped lands that aren't among `picked`. A picked one can still be tapped: it lost a stun
+    /// counter instead (CR 122.1d), and one effect doesn't untap it twice.
+    fn w4c_untaplands_left<'a>(&self, q: PlayerId, picked: &'a [ObjId]) -> impl Iterator<Item = ObjId> + 'a {
+        let lands = self.tapped_lands(q).into_iter();
+        lands.filter(move |l| !picked.contains(l))
+    }
+
+    /// `Pick`: untaps `l` and asks for the next.
+    pub(super) fn w4c_untaplands_picked(&mut self, p: PlayerId, left: u8, mut picked: Vec<ObjId>, l: ObjId) {
+        self.untap_by_effect(l);
+        picked.push(l);
+        self.w4c_untaplands_ask(p, left - 1, picked);
     }
 
     /// `Effect::UntapLands`: asks `p`, unless only their own lands are tapped and either all of them
@@ -38,15 +55,15 @@ impl Game {
     }
 
     /// The answers to `Decision::UntapLandsUpTo`: `p`'s own lands first.
-    pub(super) fn w4c_untaplands_options(&self, p: PlayerId, left: u8) -> Vec<Action> {
-        let mut lands = self.tapped_lands(p);
+    pub(super) fn w4c_untaplands_options(&self, p: PlayerId, left: u8, picked: &[ObjId]) -> Vec<Action> {
+        let mut lands: Vec<ObjId> = self.w4c_untaplands_left(p, picked).collect();
         let mut v = Vec::new();
         if !lands.is_empty() && lands.len() <= left as usize {
             v.push(Action::Yes);
         }
         for q in self.seats().into_iter().filter(|&q| q != p) {
             let mut theirs: Vec<ObjId> = Vec::new();
-            for l in self.tapped_lands(q) {
+            for l in self.w4c_untaplands_left(q, picked) {
                 if !theirs.iter().any(|&x| self.w4c_untaplands_alike(x, l)) {
                     theirs.push(l);
                 }
@@ -58,9 +75,10 @@ impl Game {
         v
     }
 
-    /// `Yes`: all of `p`'s own tapped lands.
-    pub(super) fn w4c_untaplands_all_yours(&mut self, p: PlayerId) {
-        for l in self.tapped_lands(p) {
+    /// `Yes`: all the rest of `p`'s own tapped lands.
+    pub(super) fn w4c_untaplands_all_yours(&mut self, p: PlayerId, picked: &[ObjId]) {
+        let lands: Vec<ObjId> = self.w4c_untaplands_left(p, picked).collect();
+        for l in lands {
             self.untap_by_effect(l);
         }
     }

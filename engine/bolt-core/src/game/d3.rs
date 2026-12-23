@@ -866,9 +866,7 @@ impl Game {
 
     /// Asks `p` to untap up to `n` more lands (`Decision::UntapLandsUpTo`), if any is tapped.
     pub(super) fn ask_untap_lands(&mut self, p: PlayerId, n: u8) {
-        if n > 0 && self.w4c_untaplands_any_tapped() {
-            self.ask(p, Decision::UntapLandsUpTo { left: n });
-        }
+        self.w4c_untaplands_ask(p, n, Vec::new()); // game/w4c_untaplands.rs
     }
 
     /// Bloodline Bidding: all creature cards of type `t` in `p`'s graveyard onto the battlefield.

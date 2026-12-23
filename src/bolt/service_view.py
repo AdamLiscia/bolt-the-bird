@@ -382,6 +382,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Return {card_name} to your hand"
     if kind == "No" and d == "ExileYoursUntilLeaves":
         return "Exile no more permanents"
+    if kind == "Yes" and d == "UntapLandsUpTo":
+        return "Untap all your tapped lands"
     if kind == "No" and d == "UntapLandsUpTo":
         return "Untap no more lands"
     if kind == "No" and d == "ReturnLandOrSacrifice":

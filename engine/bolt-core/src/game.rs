@@ -2187,8 +2187,9 @@ pub enum Decision {
     PumpOrShrink { card: ObjId, n: i32 },
     /// `Pick` a tapped land, anyone's, to untap (`left` more, this one included), `Yes` to untap all
     /// your own tapped ones and stop (offered if that's at most `left`), or `No` to stop
-    /// (Treachery: "untap up to five lands"; game/w4c_untaplands.rs).
-    UntapLandsUpTo { left: u8 },
+    /// (Treachery: "untap up to five lands"; game/w4c_untaplands.rs). `picked`: those already chosen,
+    /// which may still be tapped (a stun counter).
+    UntapLandsUpTo { left: u8, picked: Vec<ObjId> },
     /// Bloodline Bidding: `Mode(i)` names `options[i]`; all creature cards of that type in your
     /// graveyard return to the battlefield.
     ReanimateAllOfType { options: Vec<String> },
@@ -24364,7 +24365,7 @@ impl Game {
                 .filter(|&c| Some(c) != *first)
                 .map(Action::Pick)
                 .collect(),
-            Decision::UntapLandsUpTo { left } => self.w4c_untaplands_options(p, *left),
+            Decision::UntapLandsUpTo { left, picked } => self.w4c_untaplands_options(p, *left, picked),
             Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
@@ -27670,11 +27671,12 @@ impl Game {
             (Decision::ChooseTwoCreatures { first: Some(f) }, Action::Pick(c)) => {
                 self.spry_and_mighty(p, f, c)
             }
-            (Decision::UntapLandsUpTo { left }, Action::Pick(l)) => {
-                self.untap_by_effect(l);
-                self.ask_untap_lands(p, left - 1);
+            (Decision::UntapLandsUpTo { left, picked }, Action::Pick(l)) => {
+                self.w4c_untaplands_picked(p, left, picked, l)
             }
-            (Decision::UntapLandsUpTo { .. }, Action::Yes) => self.w4c_untaplands_all_yours(p),
+            (Decision::UntapLandsUpTo { picked, .. }, Action::Yes) => {
+                self.w4c_untaplands_all_yours(p, &picked)
+            }
             (Decision::UntapLandsUpTo { .. }, _) => {}
             (Decision::PumpOrShrink { card, n }, Action::Mode(m)) => {
                 if self.obj(card).zone == Zone::Battlefield {

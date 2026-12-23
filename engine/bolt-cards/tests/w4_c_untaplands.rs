@@ -358,7 +358,7 @@ fn tapped(g: &Game, p: usize) -> Vec<ObjId> {
 /// How many more lands seat 0 may untap, if it's asked now.
 fn asked(g: &Game) -> Option<u8> {
     match (&g.decision, g.pending) {
-        (Some(Decision::UntapLandsUpTo { left }), Pending::Decide(0)) => Some(*left),
+        (Some(Decision::UntapLandsUpTo { left, .. }), Pending::Decide(0)) => Some(*left),
         _ => None,
     }
 }
@@ -564,4 +564,54 @@ fn leaving_the_game_at_the_question_ends_it() {
     assert!(!g.is_over() && g.decision.is_none());
     assert!(is_tapped(&g, theirs));
     g.check_invariants().unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// CR 122.1d: a land with stun counters loses one instead of untapping. It's one of the lands chosen,
+/// and isn't chosen again.
+#[test]
+fn a_stunned_land_loses_one_stun_counter_and_is_not_offered_again() {
+    for n in [2, 4] {
+        for (name, limit) in CARDS {
+            let mut g = game_n(n);
+            let theirs = lands(&g, n - 1, "Forest")[0];
+            tap(&mut g, &[theirs]);
+            g.objects[theirs.0 as usize].stun = 2;
+            cast_until_asked(&mut g, name);
+            let mine = tapped(&g, 0)[0];
+            g.objects[mine.0 as usize].stun = 2;
+            let stun = |g: &Game, x: ObjId| (g.objects[x.0 as usize].stun, is_tapped(g, x));
+            act(&mut g, Action::Pick(mine));
+            assert_eq!(
+                (stun(&g, mine), asked(&g)),
+                ((1, true), Some(limit - 1)),
+                "{name}"
+            );
+            assert!(!g.legal_actions().contains(&Action::Pick(mine)), "{name}");
+            act(&mut g, Action::Pick(theirs));
+            assert_eq!(stun(&g, theirs), (1, true), "{name}");
+            if limit > 2 {
+                let l = g.legal_actions();
+                for x in [mine, theirs] {
+                    assert!(!l.contains(&Action::Pick(x)), "{name}");
+                }
+                act(&mut g, Action::No);
+            }
+            assert_eq!((asked(&g), stun(&g, mine)), (None, (1, true)), "{name}");
+        }
+    }
+}
+
+#[test]
+fn yes_after_a_stunned_land_is_the_others() {
+    let mut g = game_n(4);
+    let theirs = lands(&g, 3, "Forest")[0];
+    tap(&mut g, &[theirs]);
+    cast_until_asked(&mut g, "Palinchron");
+    let mine = tapped(&g, 0)[0];
+    g.objects[mine.0 as usize].stun = 2;
+    act(&mut g, Action::Pick(mine));
+    assert_eq!(asked(&g), Some(6), "the six others");
+    act(&mut g, Action::Yes);
+    assert_eq!((asked(&g), tapped(&g, 0)), (None, vec![mine]));
+    assert_eq!(g.objects[mine.0 as usize].stun, 1);
 }

@@ -883,7 +883,10 @@ fn rewind_counters_and_untaps_four_lands() {
     let tapped: Vec<ObjId> = g.permanents(0).filter(|&x| g.obj(x).tapped).collect();
     let picks: Vec<Action> = tapped[2..].iter().map(|&l| Action::Pick(l)).collect();
     resolve_all(&mut g, &picks);
-    assert!(g.obj(tapped[0]).tapped && g.obj(tapped[1]).tapped, "the player picks");
+    assert!(
+        g.obj(tapped[0]).tapped && g.obj(tapped[1]).tapped,
+        "the player picks"
+    );
     assert_eq!(g.obj(nw).zone, Zone::Graveyard);
     let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
     assert_eq!(tapped, 2, "six tapped for the two spells, four untapped");

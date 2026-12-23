@@ -797,6 +797,7 @@ def test_liliana_emblem_swamp_mana_label():
 def test_treachery_untaps_lands_the_player_picks():
     dec = {"kind": "UntapLandsUpTo", "left": 5}
     assert sv._decision_label(dec, "Pick", 0, "Island") == "Untap Island"
+    assert sv._decision_label(dec, "Yes", 0, "") == "Untap all your tapped lands"
     assert sv._decision_label(dec, "No", 0, "") == "Untap no more lands"
 
 
