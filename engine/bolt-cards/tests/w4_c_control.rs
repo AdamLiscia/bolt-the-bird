@@ -2091,3 +2091,104 @@ fn existing_cards_play_the_same_at_the_later_hooks() {
     same_with_the_lane_on(2, &board, &hands, 8);
     same_with_the_lane_on(4, &board, &hands, 8);
 }
+
+// ---------------------------------------------------------------- a skipped untap step
+
+fn skip_table(n: usize, stasis: bool, board: &[(usize, &str)]) -> (Game, Vec<ObjId>) {
+    let (mut g, v) = table(n, board);
+    if stasis {
+        put(&mut g, 0, "Stasis");
+    }
+    assert!(!g.w4cl.on);
+    (g, v)
+}
+
+#[test]
+fn nothing_phases_in_while_the_untap_step_is_skipped() {
+    // CR 702.26m: "If an effect causes a player to skip their untap step, the phasing event simply
+    // doesn't occur that turn." Seat 0's Stasis goes at their own upkeep, unpaid.
+    for n in [2, 4] {
+        for stasis in [false, true] {
+            let (mut g, v) = skip_table(n, stasis, &[(1, BEAR)]);
+            priority_to(&mut g, 1);
+            cast_new(&mut g, 1, "Slip Out the Back", pick(vec![obj(v[0])]));
+            assert!(g.phased_out_now(v[0]));
+            turn_of(&mut g, 4, 1);
+            assert_eq!(g.phased_out_now(v[0]), stasis, "{n} {stasis}");
+            turn_of(&mut g, 4 + n as u32, 1); // their next one isn't skipped
+            assert!(!g.phased_out_now(v[0]), "{n} {stasis}");
+        }
+    }
+}
+
+#[test]
+fn nothing_phases_in_on_savor_the_moments_turn() {
+    let (mut g, v) = skip_table(2, false, &[(0, BEAR), (0, BIG)]);
+    tap(&mut g, v[1]);
+    cast_new(&mut g, 0, "Slip Out the Back", pick(vec![obj(v[0])]));
+    cast_new(&mut g, 0, "Savor the Moment", first);
+    turn_of(&mut g, 4, 0);
+    assert!(g.phased_out_now(v[0]) && g.obj(v[1]).tapped);
+    turn_of(&mut g, 5, 1);
+    assert!(g.phased_out_now(v[0]));
+    turn_of(&mut g, 6, 0);
+    assert!(!g.phased_out_now(v[0]) && !g.obj(v[1]).tapped);
+}
+
+#[test]
+fn nothing_untaps_during_a_skipped_untap_step() {
+    // "during each other player's untap step": there's none (CR 614.10).
+    let cards = [
+        ("Seedborn Muse", BIG),
+        ("Drumbellower", BIG),
+        ("Unwinding Clock", "Sol Ring"),
+        ("Bender's Waterskin", BIG), // itself
+    ];
+    for n in [2, 4] {
+        for (card, other) in cards {
+            for stasis in [false, true] {
+                let (mut g, v) = skip_table(n, stasis, &[(0, card), (0, other)]);
+                let x = if card == "Bender's Waterskin" { v[0] } else { v[1] };
+                tap(&mut g, x);
+                turn_of(&mut g, 4, 1);
+                assert_eq!(g.obj(x).tapped, stasis, "{n} {card} {stasis}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_skipped_untap_step_isnt_the_next_one() {
+    // "Doesn't untap during its controller's next untap step" waits for one that happens (CR
+    // 614.10a).
+    let (mut g, v) = skip_table(2, false, &[(0, BIG)]);
+    tap(&mut g, v[0]);
+    g.objects[v[0].0 as usize].skip_untap = true;
+    cast_new(&mut g, 0, "Savor the Moment", first);
+    turn_of(&mut g, 6, 0);
+    assert!(g.obj(v[0]).tapped);
+    turn_of(&mut g, 8, 0);
+    assert!(!g.obj(v[0]).tapped);
+}
+
+#[test]
+fn until_your_next_turn_ends_even_if_its_untap_step_is_skipped() {
+    // What's done beside phasing in must still be: Tamiyo, Field Researcher's entry ends (set up by
+    // hand: the creature, its zcc, the source, its trigger, the player), and a land may be played.
+    for stasis in [false, true] {
+        let (mut g, v) = skip_table(2, stasis, &[(1, BEAR), (1, "Tamiyo, Field Researcher")]);
+        let entry = (v[0], g.obj(v[0]).zcc, v[1], 0, 1);
+        g.lppa.combat_damage_draws.push(entry);
+        for turn in [4, 6] {
+            turn_of(&mut g, turn, 1);
+            assert!(g.lppa.combat_damage_draws.is_empty(), "{stasis}");
+            let land = hand(&mut g, 1, "Forest");
+            act(&mut g, Action::PlayLand(land));
+            let another = hand(&mut g, 1, "Forest");
+            assert!(
+                !g.legal_actions().contains(&Action::PlayLand(another)),
+                "{stasis}"
+            );
+        }
+    }
+}
