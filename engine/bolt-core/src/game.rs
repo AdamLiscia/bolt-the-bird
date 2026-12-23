@@ -26256,12 +26256,8 @@ impl Game {
                     SearchTo::Graveyard => self.move_to(c, Zone::Graveyard),
                     SearchTo::BattlefieldTappedStunned => {
                         self.move_to(c, Zone::Battlefield);
-                        let n = self.doubling(p);
-                        let o = self.obj_mut(c);
-                        o.tapped = true;
-                        o.stun += n;
-                        self.counters_placed(p, n);
-                        self.counter_put_on(c);
+                        self.obj_mut(c).tapped = true;
+                        self.w4b93_put(p, c, w4c_bugs93::STUN, 1); // game/w4c_bugs93.rs
                     }
                     SearchTo::BattlefieldTappedUnder(q) => {
                         self.move_to_under(c, q as PlayerId);
@@ -29775,13 +29771,8 @@ impl Game {
                 }
             }
             Effect::StunSelf(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n as i32 * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).stun += n;
-                    let controller = self.obj(src).controller;
-                    self.counters_placed(controller, n);
-                    self.counter_put_on(src);
-                }
+                self.w4b93_put(item.controller, src, w4c_bugs93::STUN, n as i32);
+                // game/w4c_bugs93.rs
             }
             Effect::AdditionalCombatAndMain => {
                 // After this main phase: the combat, then a main phase, then what came next.
@@ -33232,20 +33223,12 @@ impl Game {
                 if plus > 0 {
                     self.add_counters(id, plus);
                 }
-                let extra = stun > 0 || kw != Keywords::NONE;
-                if stun > 0 {
-                    let n = stun * self.doubling(self.obj(id).controller);
-                    self.obj_mut(id).stun += n;
-                    let controller = self.obj(id).controller;
-                    self.counters_placed(controller, n);
-                }
+                self.w4b93_put(item.controller, id, w4c_bugs93::STUN, stun); // game/w4c_bugs93.rs
                 if kw != Keywords::NONE {
                     let o = self.obj_mut(id);
                     o.keyword_counters = o.keyword_counters.with(kw);
                     let controller = self.obj(id).controller;
                     self.counters_placed(controller, 1);
-                }
-                if extra {
                     self.counter_put_on(id);
                 }
             }
@@ -34071,11 +34054,7 @@ impl Game {
             Effect::TapAndStun(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     self.become_tapped(id);
-                    let n = self.doubling(self.obj(id).controller);
-                    self.obj_mut(id).stun += n;
-                    let controller = self.obj(id).controller;
-                    self.counters_placed(controller, n);
-                    self.counter_put_on(id);
+                    self.w4b93_put(item.controller, id, w4c_bugs93::STUN, 1); // game/w4c_bugs93.rs
                 }
             }
             Effect::GateControlPowerAtLeast(n) => {

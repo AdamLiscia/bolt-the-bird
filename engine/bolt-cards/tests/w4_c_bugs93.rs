@@ -321,3 +321,46 @@ fn age_counters() {
 fn zone(g: &Game, x: ObjId) -> Zone {
     g.obj(x).zone
 }
+
+// ---------------------------------------------------------------- stun counters
+
+#[test]
+fn a_stun_counter_on_an_opponents_creature() {
+    tables(|g, far, times| {
+        let elves = put(g, far, "Llanowar Elves");
+        cast_at(g, "Rapier Wit", Target::Object(elves));
+        assert!(g.obj(elves).tapped);
+        assert_eq!(g.obj(elves).stun, times(1));
+        // Their Doubling Season doubles what's put on their creature.
+        put(g, far, SEASON);
+        let bears = put(g, far, "Grizzly Bears");
+        cast_at(g, "Rapier Wit", Target::Object(bears));
+        assert_eq!(g.obj(bears).stun, times(2));
+    });
+}
+
+/// Lae'zel sees only creatures you control.
+#[test]
+fn a_stun_counter_on_your_creature_with_laezel() {
+    tables(|g, far, times| {
+        put(g, 0, LAEZEL);
+        let mine = put(g, 0, "Llanowar Elves");
+        cast_at(g, "Rapier Wit", Target::Object(mine));
+        assert_eq!(g.obj(mine).stun, times(2));
+        let theirs = put(g, far, "Llanowar Elves");
+        cast_at(g, "Rapier Wit", Target::Object(theirs));
+        assert_eq!(g.obj(theirs).stun, times(1));
+    });
+}
+
+/// Slumbering Trudge enters with three stun counters less X.
+#[test]
+fn stun_counters_a_creature_enters_with() {
+    tables(|g, _, times| {
+        let trudge = hand(g, 0, "Slumbering Trudge");
+        act(g, Action::CastX(trudge, 0));
+        settle(g);
+        assert_eq!(g.obj(trudge).stun, times(3));
+        assert!(g.obj(trudge).tapped);
+    });
+}

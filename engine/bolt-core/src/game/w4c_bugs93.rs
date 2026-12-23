@@ -17,6 +17,7 @@ use super::*;
 
 /// The kinds of `Game::counter_kinds_on` the engine puts by number.
 pub(super) const MINUS: u8 = 1;
+pub(super) const STUN: u8 = 2;
 pub(super) const KIND: u8 = 9;
 const LORE: u8 = 14;
 

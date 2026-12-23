@@ -710,8 +710,7 @@ impl Game {
                 self.move_to(src, Zone::Battlefield);
                 self.grpd.enter_tapped.clear();
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).stun += 2;
-                    self.counters_placed(p, 2);
+                    self.w4b93_put(p, src, w4c_bugs93::STUN, 2); // game/w4c_bugs93.rs
                 }
             }
             GrowPdEffect::LosesFirstStrikeEot(slot) => {

@@ -587,10 +587,10 @@ impl Game {
     pub(super) fn grpc_entered(&mut self, id: ObjId) {
         if self.def_of(id).gr_pc.enters_stunned_three_minus_x {
             let x = self.obj(id).x as i32;
-            let o = self.obj_mut(id);
-            o.stun += (3 - x).max(0);
+            let p = self.obj(id).controller;
+            self.w4b93_put(p, id, w4c_bugs93::STUN, 3 - x); // game/w4c_bugs93.rs
             if x <= 2 {
-                o.tapped = true;
+                self.obj_mut(id).tapped = true;
             }
         }
         self.grpc6_entered(id); // Thundermane Dragon's haste (game/gr_pc6.rs)
