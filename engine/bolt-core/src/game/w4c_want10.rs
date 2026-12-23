@@ -8,8 +8,9 @@
 //! - Playing cards from the top of the library: "historic" (Crystal Skull), and a solved Case's
 //!   "lands and creature and enchantment spells" (CR 720, 702.169).
 //! - "Hexproof from each color" (Breaker of Creation, CR 702.11).
-//! - "As an additional cost to cast blue permanent spells, you may pay 2 life" (Defiler of Dreams), as
-//!   Defiler of Vigor's green one.
+//! - "As an additional cost to cast blue permanent spells, you may pay 2 life" (Defiler of Dreams):
+//!   asked as the spell is cast, whatever way (`w4c_want10_asks_life`, from `Game::cast`), once for
+//!   each Defiler. Defiler of Vigor's green one is still a `CastAlternative` of its own.
 //! - "Remove N +1/+1 counters from among creatures you control" as a cost, each one picked (Hopeful
 //!   Initiate).
 //! - "You may sacrifice X Foods. When you do, up to X target ..." (Campsite Cuisine), a reflexive
@@ -106,6 +107,8 @@ pub enum W4cWant10Ask {
     Food,
     /// `Pick` a creature to remove the next +1/+1 counter from, or `No`: don't activate the ability.
     CounterFrom,
+    /// Defiler of Dreams, for the source being cast: `Yes`, pay 2 life for a {U} of its cost, or `No`.
+    LifeForBlue,
 }
 
 /// An activation cost being chosen.
@@ -119,6 +122,16 @@ struct W4cWant10Cost {
     from: Vec<ObjId>,
 }
 
+/// A spell being cast that Defiler of Dreams' life may be paid for.
+#[derive(Clone, Debug)]
+struct W4cWant10Paying {
+    card: ObjId,
+    mode: CastMode,
+    /// How often 2 life is paid, of `max` possible.
+    times: u8,
+    max: u8,
+}
+
 /// The lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cWant10State {
@@ -128,10 +141,23 @@ pub struct W4cWant10State {
     foods: Vec<ObjId>,
     /// Hopeful Initiate: the counters picked so far.
     cost: Option<W4cWant10Cost>,
+    /// Defiler of Dreams: the spell being cast, from the question until its costs are paid.
+    paying: Option<W4cWant10Paying>,
     /// Elspeth Conquers Death: (its controller, how much more, the turn that would be their next).
     taxes: Vec<(PlayerId, u8, u32)>,
     /// Druid Class: (land, its zcc).
     lands: Vec<(ObjId, u32)>,
+}
+
+/// Whether pair `k` of [`crate::mana::PAIRS`] has blue.
+fn blue_pair(k: usize) -> bool {
+    let (a, b) = crate::mana::PAIRS[k];
+    a == 1 || b == 1
+}
+
+/// Whether `cost` has a {U} or a hybrid symbol with it: a card with that cost is blue (CR 105.2).
+fn blue_pips(cost: &ManaCost) -> bool {
+    cost.colored[1] > 0 || cost.twobrid[1] > 0 || (0..10).any(|k| cost.hybrid[k] > 0 && blue_pair(k))
 }
 
 impl Game {
@@ -240,40 +266,168 @@ impl Game {
 
     // ---- costs ----
 
-    /// Defiler of Dreams: `p` may pay 2 life (the offer checks that they have it) for {U} of `c`. Not for a card with another meaning of
-    /// `CastAlternative` (as Defiler of Vigor), nor one Defiler of Vigor already offers this for.
-    pub(super) fn w4c_want10_defiler(&self, p: PlayerId, c: ObjId) -> bool {
+    /// Whether `c`, cast in `mode`, is a blue permanent spell. Cast for its morph cost it's a face-down
+    /// colorless spell (CR 708.2a), for its prototype cost it has that cost's colors, and a Room's
+    /// door has its own.
+    fn w4c_want10_blue_permanent(&self, c: ObjId, mode: CastMode) -> bool {
         let d = self.def_of(c);
-        let has = |green: bool| {
-            self.permanents(p).any(|x| {
-                let e = self.def_of(x);
-                let pays = if green {
-                    e.green_permanents_pay_life_for_g
-                } else {
-                    e.mana_ext.w4c_want10.blue_permanents_pay_life_for_u
-                };
-                pays && !self.lost_abilities(x)
-            })
+        if !self.w3ck_cast_types(c, mode.mode).is_permanent() || (mode.alt && d.morph.is_some()) {
+            return false;
+        }
+        if let (true, Some((_, _, _, colors))) = (mode.alt, d.mana_ext.prototype) {
+            return colors[1];
+        }
+        if d.zones.room && self.colors_of(c).contains(&true) {
+            let cost = match (mode.mode, &d.omen) {
+                (Some(OMEN_MODE), Some(right)) => right.cost,
+                _ => d.subsystems.left_cost.unwrap_or(d.cost),
+            };
+            return blue_pips(&cost);
+        }
+        self.colors_of(c)[1]
+    }
+
+    /// The life casting `c` in `mode` takes anyway: pips paid with life, Defiler of Vigor.
+    fn w4c_want10_other_life(&self, p: PlayerId, c: ObjId, mode: CastMode) -> i32 {
+        let d = self.def_of(c);
+        let pips = Game::phyrexian_pips(d) as i32;
+        let vigor = || {
+            d.colors[4]
+                && self
+                    .permanents(p)
+                    .any(|x| self.def_of(x).green_permanents_pay_life_for_g && !self.lost_abilities(x))
         };
-        d.types.is_permanent()
-            && d.colors[1]
-            && d.cost.colored[1] > 0
-            && d.alt_cost.is_none()
-            && d.lp_pb.sneak.is_none()
-            && d.lp_pb.mayhem.is_none()
-            && d.mana_ext.alt_cost_ext.is_none()
-            && d.mana_ext.escape.is_none()
-            && d.mana_ext.madness.is_none()
-            && d.lp_ns.miracle.is_none()
-            && Game::phyrexian_pips(d) == 0
-            && d.morph.is_none()
-            && d.mana_ext.prototype.is_none()
-            && d.warp.is_none()
-            && d.mana_ext.freerunning.is_none()
-            && d.mana_ext.cleave.is_none()
-            && !self.monolith_alt(p, c)
-            && has(false)
-            && !(d.colors[4] && d.cost.colored[4] > 0 && has(true))
+        if !mode.alt {
+            0
+        } else if pips > 0 {
+            2 * pips
+        } else if vigor() {
+            2
+        } else {
+            0
+        }
+    }
+
+    /// Defiler of Dreams: how many times `p` may pay 2 life for {U} of `c`, cast in `mode`: once for
+    /// each Defiler (CR 118.8a), as long as they have the life and it still saves mana. It's an
+    /// additional cost, so it goes with any way to cast the spell (CR 118.9d). 0 once they chose.
+    pub(super) fn w4c_want10_payments(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
+        if self.w4c_want10.paying.as_ref().is_some_and(|k| k.card == c) || self.life_locked(p) {
+            return 0;
+        }
+        let defilers = self
+            .permanents(p)
+            .filter(|&x| self.w4c_want10_ext(x).blue_permanents_pay_life_for_u && !self.lost_abilities(x))
+            .count() as i32;
+        if defilers == 0 || !self.w4c_want10_blue_permanent(c, mode) {
+            return 0;
+        }
+        let life = self.players[p].life - self.w4c_want10_other_life(p, c, mode);
+        let max = defilers.min(life / 2).clamp(0, 100) as u8;
+        let cost = |n: u8| {
+            let g = self.w4c_want10_if_paid(p, c, mode, n);
+            g.spell_cost(p, c, mode, &[]).mana_value()
+        };
+        let mut n = 0;
+        let mut now = if max > 0 { cost(0) } else { 0 };
+        while n < max {
+            let next = cost(n + 1);
+            if next >= now {
+                break; // no {U} left in the cost
+            }
+            (n, now) = (n + 1, next);
+        }
+        n
+    }
+
+    /// The game as `p` casts `c` having chosen to pay `n` times.
+    fn w4c_want10_if_paid(&self, p: PlayerId, c: ObjId, mode: CastMode, n: u8) -> Game {
+        let mut g = self.clone();
+        g.players[p].life -= 2 * n as i32;
+        g.w4c_want10.paying = Some(W4cWant10Paying {
+            card: c,
+            mode,
+            times: n,
+            max: n,
+        });
+        g
+    }
+
+    /// `mode_affordable` with a choice of payments (`w4c_want10_payments`) still to make: whether one
+    /// of them leaves the spell affordable.
+    pub(super) fn w4c_want10_affordable(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        mode: CastMode,
+        payments: std::ops::RangeInclusive<u8>,
+    ) -> bool {
+        payments
+            .rev() // the cheapest first
+            .any(|n| self.w4c_want10_if_paid(p, c, mode, n).mode_affordable(p, c, mode))
+    }
+
+    /// `p` casts `c` in `mode`: asks about Defiler of Dreams' life first. False: nothing to ask, or
+    /// it's answered.
+    pub(super) fn w4c_want10_asks_life(&mut self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        let max = self.w4c_want10_payments(p, c, mode);
+        if max == 0 {
+            return false;
+        }
+        self.w4c_want10.paying = Some(W4cWant10Paying {
+            card: c,
+            mode,
+            times: 0,
+            max,
+        });
+        self.w4c_want10_ask(c, p, W4cWant10Ask::LifeForBlue);
+        true
+    }
+
+    /// The answer to `W4cWant10Ask::LifeForBlue`: asked again while another payment is possible, then
+    /// the spell is cast.
+    pub(super) fn w4c_want10_life_answered(&mut self, p: PlayerId, a: Action) {
+        let Some(k) = self.w4c_want10.paying.as_mut() else {
+            return self.give_priority(p);
+        };
+        if a == Action::Yes {
+            k.times += 1;
+        }
+        let (c, mode) = (k.card, k.mode);
+        if a == Action::Yes && k.times < k.max {
+            return self.w4c_want10_ask(c, p, W4cWant10Ask::LifeForBlue);
+        }
+        self.cast(p, c, mode);
+    }
+
+    /// Someone gets priority: no spell is being cast (one given up while its costs were chosen).
+    pub(super) fn w4c_want10_nothing_cast(&mut self) {
+        self.w4c_want10.paying = None;
+    }
+
+    /// What Defiler of Dreams takes off `cost`, the cost of `c`: "This effect reduces only the amount
+    /// of blue mana you pay."
+    pub(super) fn w4c_want10_less_blue(&self, c: ObjId, cost: &mut ManaCost) {
+        let paying = self.w4c_want10.paying.as_ref();
+        for _ in 0..paying.filter(|k| k.card == c).map_or(0, |k| k.times) {
+            if cost.colored[1] > 0 {
+                cost.colored[1] -= 1;
+            } else if let Some(k) = (0..10).find(|&k| cost.hybrid[k] > 0 && blue_pair(k)) {
+                cost.hybrid[k] -= 1; // its {U} half chosen (CR 601.2b)
+            } else if cost.twobrid[1] > 0 {
+                cost.twobrid[1] -= 1;
+            }
+        }
+    }
+
+    /// The cost of `c` is fixed (CR 601.2f): the life goes with the mana.
+    pub(super) fn w4c_want10_pay_life(&mut self, p: PlayerId, c: ObjId) {
+        let Some(k) = self.w4c_want10.paying.take().filter(|k| k.card == c) else {
+            return;
+        };
+        for _ in 0..k.times {
+            self.pay_life(p, 2);
+        }
     }
 
     /// Elspeth Conquers Death: how much more a noncreature spell of `p` costs.
@@ -443,6 +597,7 @@ impl Game {
     /// `LpPbWhy::W4cWant10Pick`'s answers.
     pub(super) fn w4c_want10_legal(&self, player: PlayerId, ask: W4cWant10Ask) -> Vec<Action> {
         let picks = match ask {
+            W4cWant10Ask::LifeForBlue => return self.w4c_want10_life_answers(player),
             W4cWant10Ask::Food => self.w4c_want10_foods(player),
             W4cWant10Ask::CounterFrom => self.w4c_want10_counter_creatures(player),
         };
@@ -453,6 +608,22 @@ impl Game {
             .collect()
     }
 
+    /// `Yes` and `No`, each only if the spell can still be paid for after it.
+    fn w4c_want10_life_answers(&self, p: PlayerId) -> Vec<Action> {
+        let Some(k) = &self.w4c_want10.paying else {
+            return vec![Action::No];
+        };
+        let ok = |n| self.w4c_want10_affordable(p, k.card, k.mode, n);
+        let mut v = Vec::new();
+        if ok(k.times + 1..=k.max) {
+            v.push(Action::Yes);
+        }
+        if v.is_empty() || ok(k.times..=k.times) {
+            v.push(Action::No);
+        }
+        v
+    }
+
     pub(super) fn w4c_want10_decide(
         &mut self,
         source: ObjId,
@@ -461,7 +632,8 @@ impl Game {
         a: Action,
     ) {
         match ask {
-            W4cWant10Ask::CounterFrom => {} // `w4c_want10_counter_picked`, before this
+            // `w4c_want10_counter_picked` and `w4c_want10_life_answered`, before this
+            W4cWant10Ask::CounterFrom | W4cWant10Ask::LifeForBlue => {}
             W4cWant10Ask::Food => {
                 if let Action::Pick(c) = a {
                     self.w4c_want10.foods.push(c);

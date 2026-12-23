@@ -13040,16 +13040,6 @@ impl Game {
                         },
                     ));
                 }
-                if self.w4c_want10.on && self.players[p].life >= 2 && self.w4c_want10_defiler(p, c) {
-                    // Defiler of Dreams (game/w4c_want10.rs)
-                    v.push((
-                        Action::CastAlternative(c),
-                        CastMode {
-                            alt: true,
-                            ..CastMode::default()
-                        },
-                    ));
-                }
                 // Fist of Suns: {W}{U}{B}{R}{G} rather than the mana cost (game/lp_pa.rs).
                 if self.lppa_fist_alt(p, c) {
                     v.push((
@@ -13264,12 +13254,6 @@ impl Game {
                 None if def.mana_ext.cleave.is_some() => def.mana_ext.cleave.expect("cleave"),
                 None if self.monolith_alt(p, c) => ManaCost::default(), // Darksteel Monolith
                 None if self.lppa_fist_alt(p, c) => ManaCost::parse("{W}{U}{B}{R}{G}").expect("WUBRG"), // Fist of Suns
-                None if self.w4c_want10.on && self.w4c_want10_defiler(p, c) => {
-                    // Defiler of Dreams: 2 life paid, {U} less (game/w4c_want10.rs).
-                    let mut c = def.cost.with_x(mode.x);
-                    c.colored[1] = c.colored[1].saturating_sub(1);
-                    c
-                }
                 None => {
                     // Defiler of Vigor: 2 life paid, {G} less.
                     let mut c = def.cost.with_x(mode.x);
@@ -13357,6 +13341,9 @@ impl Game {
         ) = (&def.extra_cost, mode.extra)
         {
             cost = add_costs(&cost, m);
+        }
+        if self.w4c_want10.on {
+            self.w4c_want10_less_blue(c, &mut cost); // Defiler of Dreams (game/w4c_want10.rs)
         }
         let less = match &def.reduction {
             Some(Reduction::IfYouControl(sub, n)) => {
@@ -13945,6 +13932,12 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4c_want10.on {
+            let n = self.w4c_want10_payments(p, c, mode); // Defiler of Dreams (game/w4c_want10.rs)
+            if n > 0 {
+                return self.w4c_want10_affordable(p, c, mode, 0..=n);
+            }
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -19932,6 +19925,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.w4c_want10.on && self.w4c_want10_asks_life(p, card, mode) {
+            return; // Defiler of Dreams (game/w4c_want10.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -20331,6 +20327,9 @@ impl Game {
             mode: item.mode,
         };
         let cost = self.spell_cost(p, card, mode, &item.targets);
+        if self.w4c_want10.on {
+            self.w4c_want10_pay_life(p, card); // Defiler of Dreams (game/w4c_want10.rs)
+        }
         // CR 601.2h: additional costs are paid with the mana. Mana first, so a creature can tap for
         // mana and then be sacrificed.
         // Harmonize: the creature tapped to lower the cost can't also tap for mana to pay it.
@@ -25183,6 +25182,14 @@ impl Game {
         } = d
         {
             return self.w4c_want10_counter_picked(player, a); // likewise (game/w4c_want10.rs)
+        }
+        if let Decision::LpPbAsk {
+            player,
+            why: LpPbWhy::W4cWant10Pick(w4c_want10::W4cWant10Ask::LifeForBlue),
+            ..
+        } = d
+        {
+            return self.w4c_want10_life_answered(player, a); // then the spell is cast
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -40391,6 +40398,9 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        if self.w4c_want10.on {
+            self.w4c_want10_nothing_cast(); // game/w4c_want10.rs
+        }
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
