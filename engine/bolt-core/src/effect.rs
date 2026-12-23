@@ -4157,6 +4157,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
+    LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4182,6 +4184,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 lane "scope": more effects on groups of permanents (game/w4c_scope.rs).
+    LaneW4cScope(crate::game::w4c_scope::W4cScopeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4965,6 +4969,9 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
+    /// (`P5Static`, game/w4c_p5.rs).
+    W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
 }
@@ -6580,6 +6587,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
+    /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
+    W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
@@ -6628,6 +6638,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever a [group] attacks": once for each such attacker, in `extra` with its zone-change
+    /// count as `amount` (Duskana, the Rage Mother; game/w4c_scope.rs).
+    W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

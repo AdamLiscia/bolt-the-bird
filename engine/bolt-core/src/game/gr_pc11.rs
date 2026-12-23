@@ -670,6 +670,7 @@ impl Game {
         if o.zone == Zone::Battlefield
             && self.def_of(x).gr_pc.hexproof_from_abilities
             && !self.lost_abilities(x)
+            && !self.w4c_scope_hexless(x)
             && matches!(item.kind, StackKind::Trigger(_) | StackKind::Activated(_))
             && item.controller != o.controller
         {
