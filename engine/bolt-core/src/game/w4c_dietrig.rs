@@ -50,8 +50,9 @@ pub struct W4cDrState {
     /// The counters permanents had as they left this turn: (permanent, its zone-change count after,
     /// the turn, (kind, how many)).
     had: Vec<(ObjId, u32, u32, Vec<(u8, i32)>)>,
-    /// Cards put into graveyards by the event under way.
-    to_graveyard: Vec<ObjId>,
+    /// Cards put into graveyards by the event under way, each with the permanents of its owner that
+    /// were there to see it (their zone-change counts).
+    to_graveyard: Vec<(ObjId, Vec<(ObjId, u32)>)>,
 }
 
 fn uses_lane(e: &Effect) -> bool {
@@ -158,20 +159,29 @@ impl Game {
 
     /// The card `id` was put into its owner's graveyard from anywhere (`Game::move_to`).
     pub(super) fn w4cdr_card_to_graveyard(&mut self, id: ObjId) {
-        self.w4dr.to_graveyard.push(id);
+        let there = self
+            .permanents(self.obj(id).owner)
+            .filter(|&x| {
+                let mut triggers = self.def_of(x).triggers.iter();
+                triggers.any(|t| t.when == When::W4cDrLandCardToYourGraveyard)
+            })
+            .map(|x| (x, self.obj(x).zcc))
+            .collect();
+        self.w4dr.to_graveyard.push((id, there));
     }
 
     /// The event is over: "whenever a land card is put into your graveyard from anywhere" triggers
     /// once for each. It isn't a leaves-the-battlefield trigger, so it doesn't look back in time (CR
-    /// 603.10a): only permanents still there after the event trigger.
+    /// 603.10a): only permanents still there after the event trigger, and only those that were there as
+    /// the card was put there (one effect may mill and then put a card onto the battlefield).
     pub(super) fn w4cdr_event_over(&mut self) {
-        for c in std::mem::take(&mut self.w4dr.to_graveyard) {
+        for (c, there) in std::mem::take(&mut self.w4dr.to_graveyard) {
             if !self.def_of(c).types.land {
                 continue;
             }
             let owner = self.obj(c).owner;
             for x in self.permanents(owner).collect::<Vec<_>>() {
-                if self.lost_abilities(x) {
+                if !there.contains(&(x, self.obj(x).zcc)) || self.lost_abilities(x) {
                     continue;
                 }
                 let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
