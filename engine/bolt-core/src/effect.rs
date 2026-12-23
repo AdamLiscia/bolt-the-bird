@@ -4198,6 +4198,8 @@ pub enum Effect {
     LaneW4cCopy4(W4cCopy4Effect),
     /// Push 4, core lane copy5: the last copy cards (game/w4c_copy5.rs).
     LaneW4cCopy5(W4cCopy5Effect),
+    /// Push 4, core lane copy6: Vesuvan Shapeshifter and Infinite Reflection (game/w4c_copy6.rs).
+    LaneW4cCopy6(W4cCopy6Effect),
     /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
 }
@@ -9429,6 +9431,8 @@ pub enum W3cEnterExtra {
     /// "When you do, tap the copied creature and it doesn't untap during its controller's untap
     /// step for as long as you control this creature."
     TapCopiedHoldsWhileYouControl,
+    /// The copy lasts "until this creature is turned face down". (game/w4c_copy6.rs)
+    UntilTurnedFaceDown,
 }
 
 /// Who creates the tokens.
@@ -10137,6 +10141,16 @@ pub enum W4cCopy5Effect {
     /// "Choose a planeswalker type. Until end of turn, whenever you activate an ability of a planeswalker
     /// of that type, copy that ability. You may choose new targets for the copies." (Leori)
     ChoosePlaneswalkerType,
+}
+
+/// Core lane copy6's effects ([`Effect::LaneW4cCopy6`]), resolved in game/w4c_copy6.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy6Effect {
+    /// "Turn this creature face down." (Vesuvan Shapeshifter)
+    TurnSourceFaceDown,
+    /// "When this Aura enters attached to a creature, each other nontoken creature you control becomes a
+    /// copy of that creature." (Infinite Reflection)
+    OthersBecomeEnchanted,
 }
 
 /// Core lane copy5's triggers ([`When::W4cCopy5`]).

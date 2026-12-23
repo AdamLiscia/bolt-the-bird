@@ -257,6 +257,9 @@ impl Game {
 
     /// `p` turned `id` face up: the triggers of everything else about it.
     pub(super) fn w4cfd_turned_up(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4copy6.on && self.w4copy6_turned_up_by(id, p) {
+            return; // once Vesuvan Shapeshifter's choice is made (game/w4c_copy6.rs)
+        }
         let (turn, zcc, controller) = (self.turn, self.obj(id).zcc, self.obj(id).controller);
         if self.obj(id).zone != Zone::Battlefield {
             return;

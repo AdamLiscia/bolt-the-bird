@@ -4513,6 +4513,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_copy3::script(name))
         .or_else(|| w4_c_copy4::script(name))
         .or_else(|| w4_c_copy5::script(name))
+        .or_else(|| w4_c_copy6::script(name))
         .or_else(|| w4_c_facedown::script(name))
 }
 
@@ -4989,6 +4990,8 @@ mod w4_c_copy4;
 pub use w4_c_copy4::W4_C_COPY4_SCRIPTED;
 mod w4_c_copy5;
 pub use w4_c_copy5::W4_C_COPY5_SCRIPTED;
+mod w4_c_copy6;
+pub use w4_c_copy6::W4_C_COPY6_SCRIPTED;
 mod w4_c_facedown;
 pub use w4_c_facedown::W4_C_FACEDOWN_SCRIPTED;
 
@@ -8886,6 +8889,7 @@ mod one_script_per_card {
             ("w4_c_copy3", W4_C_COPY3_SCRIPTED),
             ("w4_c_copy4", W4_C_COPY4_SCRIPTED),
             ("w4_c_copy5", W4_C_COPY5_SCRIPTED),
+            ("w4_c_copy6", W4_C_COPY6_SCRIPTED),
             ("w4_c_facedown", W4_C_FACEDOWN_SCRIPTED),
         ]
     }

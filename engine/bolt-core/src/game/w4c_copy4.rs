@@ -71,6 +71,8 @@ pub enum W4cCopy4Why {
     ImprintedCard { cards: Vec<ObjId> },
     /// Lane copy5's questions (game/w4c_copy5.rs).
     Copy5(super::w4c_copy5::W4cCopy5Why),
+    /// Lane copy6's questions (game/w4c_copy6.rs).
+    Copy6(super::w4c_copy6::W4cCopy6Why),
 }
 
 fn ask_why(why: W4cCopy4Why) -> Decision {
@@ -238,12 +240,16 @@ impl Game {
             }
             W4cCopy4Why::ImprintedCard { cards } => picks(cards),
             W4cCopy4Why::Copy5(why) => self.w4copy5_answers(p, why),
+            W4cCopy4Why::Copy6(why) => self.w4copy6_answers(why),
         }
     }
 
     pub(super) fn w4copy4_decided(&mut self, p: PlayerId, why: W4cCopy4Why, a: Action) {
         if let W4cCopy4Why::Copy5(why) = why {
             return self.w4copy5_decided(p, why, a); // game/w4c_copy5.rs
+        }
+        if let W4cCopy4Why::Copy6(why) = why {
+            return self.w4copy6_decided(why, a); // game/w4c_copy6.rs
         }
         let item = self.resolving.as_ref().map(|r| r.item.clone());
         match (why, a, item) {
@@ -267,6 +273,7 @@ impl Game {
                 W4cCopy4Why::ExileFromHand { .. }
                 | W4cCopy4Why::MilledCreature { .. }
                 | W4cCopy4Why::Copy5(_)
+                | W4cCopy4Why::Copy6(_)
                 | W4cCopy4Why::ImprintedCard { .. },
                 _,
                 _,

@@ -1560,6 +1560,17 @@ pub struct W4cCopy5Ext {
     pub top_revealed: bool,
 }
 
+/// A card's core lane copy6 pieces (see [`GrowPcExt::w4c_copy6`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cCopy6Ext {
+    /// "As this creature [...] is turned face up, you may choose another creature on the battlefield. If
+    /// you do, until this creature is turned face down, it becomes a copy of that creature": which ones and
+    /// with what exception is `W3cCExt::enter`. (Vesuvan Shapeshifter)
+    pub copies_as_turned_up: bool,
+    /// "Nontoken creatures you control enter as a copy of enchanted creature." (Infinite Reflection)
+    pub creatures_enter_as_enchanted: bool,
+}
+
 /// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W4cC2Ext {
@@ -4916,6 +4927,8 @@ pub struct GrowPcExt {
     pub w4c_copy4: W4cCopy4Ext,
     /// Push 4, core lane copy5's pieces, read in game/w4c_copy5.rs.
     pub w4c_copy5: W4cCopy5Ext,
+    /// Push 4, core lane copy6's pieces, read in game/w4c_copy6.rs.
+    pub w4c_copy6: W4cCopy6Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

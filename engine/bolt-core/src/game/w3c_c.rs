@@ -97,6 +97,8 @@ pub(super) enum Ends {
     NextTurn(PlayerId),
     /// As this permanent (with this zone-change count) stops being tapped.
     Untapped(ObjId, u32),
+    /// As the copy itself is turned face down (game/w4c_copy6.rs).
+    TurnedFaceDown,
 }
 
 /// A copy effect on a permanent, oldest first.
@@ -158,6 +160,9 @@ pub struct W3cCState {
     choices: Option<(ObjId, bool, u8)>,
     /// The objects that are this lane's copies of permanent spells, on the stack.
     spell_copies: Vec<ObjId>,
+    /// What a permanent about to become a copy "until it's turned face down" as it enters is under that
+    /// copy: its definition, `printed_def`, form and flags.
+    under: Option<(usize, Option<usize>, u32, Flags)>,
 }
 
 /// A spell cast this turn, as [`W3cCast`] sees it.
@@ -1166,6 +1171,7 @@ impl Game {
                 o.zcc != z || o.zone != Zone::Battlefield || !o.tapped
             }
             Ends::Legacy | Ends::EndOfTurn | Ends::NextTurn(_) => false,
+            Ends::TurnedFaceDown => false,
         };
         if self.w3cc.layers.iter().any(|l| over(self, l)) {
             self.w3cc_end(over);
@@ -1440,6 +1446,9 @@ impl Game {
     /// `card` would enter as a resolving spell: asks first what it enters as (CR 614.12), so it
     /// enters as the copy. True if asked.
     pub(super) fn w3cc_asks_as_cast(&mut self, card: ObjId, p: PlayerId) -> bool {
+        if self.w4copy6.on && !self.w4copy6_enters_as(card, p).is_empty() {
+            return false; // it ends up a copy of the enchanted creature either way (game/w4c_copy6.rs)
+        }
         if self.def_of(card).gr_pc.w3c_c.enter.is_none() || self.w3cc_enter_options(card).is_empty() {
             return false;
         }
@@ -1487,6 +1496,13 @@ impl Game {
         let own = self.obj(card).def;
         if let Some(of) = of {
             let (def, form) = self.w3cc_copy_of(of, false, true, Some(e.rider), None);
+            if self.w4copy6.on {
+                let o = self.obj(card);
+                self.w3cc.under = Some((own, o.printed_def, o.w3cc.form, Flags::of(o)));
+            }
+            // What a copied face-down creature is stays hidden (game/w4c_copy6.rs).
+            let hidden = self.w4copy6.on && self.obj(of).face_down;
+            let def = if hidden { own } else { def };
             self.w3cc.on = true;
             if as_spell {
                 self.note_def_gates(def);
@@ -1566,6 +1582,7 @@ impl Game {
                     self.enter_add_counters(card, n as i32);
                 }
             }
+            W3cEnterExtra::UntilTurnedFaceDown => self.w3cc_until_face_down(card),
             W3cEnterExtra::TapCopiedHoldsWhileYouControl => {
                 self.become_tapped(of);
                 let (z, zcc) = (self.obj(of).zcc, self.obj(card).zcc);
@@ -1573,6 +1590,54 @@ impl Game {
                 self.w3cc.holds.push((card, zcc, p, of, z));
             }
         }
+    }
+
+    /// The copy `id` just entered as lasts until it's turned face down: under it is what it was before.
+    fn w3cc_until_face_down(&mut self, id: ObjId) {
+        let Some((def, printed, form, flags)) = self.w3cc.under.take() else {
+            return;
+        };
+        let o = self.obj(id);
+        let (zcc, copy) = (
+            o.zcc,
+            Layer {
+                id,
+                zcc: o.zcc,
+                def: o.def,
+                form: o.w3cc.form,
+                flags: Flags::of(o),
+                ends: Ends::TurnedFaceDown,
+            },
+        );
+        self.w3cc.bases.retain(|b| b.id != id);
+        self.w3cc.layers.retain(|l| l.id != id);
+        self.w3cc.bases.push(Base {
+            id,
+            zcc,
+            def,
+            printed,
+            form,
+            mine: false,
+            flags,
+        });
+        self.w3cc.layers.push(copy);
+    }
+
+    /// `id` was turned face down: the copy effect that lasted until then ends.
+    pub(super) fn w3cc_turned_face_down(&mut self, id: ObjId) {
+        self.w3cc_end(|_, l| l.id == id && l.ends == Ends::TurnedFaceDown);
+    }
+
+    /// The form of a copy of a face-down permanent: a 2/2 creature with no name (CR 708.2).
+    pub(super) fn w3cc_face_down_form(&mut self) -> u32 {
+        self.w3cc_intern(face_down_def().clone())
+    }
+
+    /// The definition and form `id` had as it left the battlefield with this zone-change count, if they
+    /// weren't its card's.
+    pub(super) fn w3cc_last_values(&self, id: ObjId, zcc: u32) -> Option<(usize, u32)> {
+        let last = self.obj(id).w3cc.last.filter(|l| l.0 == zcc);
+        last.map(|(_, def, form)| (def, self.w3cc_ungained(form)))
     }
 
     /// Whether `id` is held tapped by a permanent its holder still controls.

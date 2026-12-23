@@ -185,6 +185,7 @@ pub mod w4c_copy2;
 pub mod w4c_copy3;
 pub mod w4c_copy4;
 pub mod w4c_copy5;
+pub mod w4c_copy6;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3667,6 +3668,8 @@ pub struct Game {
     pub w4copy4: w4c_copy4::W4cCopy4State,
     /// Push 4, core lane copy5 (game/w4c_copy5.rs).
     pub w4copy5: w4c_copy5::W4cCopy5State,
+    /// Push 4, core lane copy6 (game/w4c_copy6.rs).
+    pub w4copy6: w4c_copy6::W4cCopy6State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4189,6 +4192,7 @@ impl Game {
             w4copy3: w4c_copy3::W4cCopy3State::default(),
             w4copy4: w4c_copy4::W4cCopy4State::default(),
             w4copy5: w4c_copy5::W4cCopy5State::default(),
+            w4copy6: w4c_copy6::W4cCopy6State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
@@ -4407,6 +4411,7 @@ impl Game {
         self.w4copy3_note_def(def); // game/w4c_copy3.rs
         self.w4copy4_note_def(def); // game/w4c_copy4.rs
         self.w4copy5_note_def(def); // game/w4c_copy5.rs
+        self.w4copy6_note_def(def); // game/w4c_copy6.rs
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
     }
 
@@ -8435,6 +8440,9 @@ impl Game {
             if pinned.contains(&slot) {
                 continue;
             }
+            if self.w4copy6.on && self.w4copy6_redeal(viewer, slot, &pinned, &shown, &mut rng) {
+                continue; // a copy under its face-down status (game/w4c_copy6.rs)
+            }
             let owner = self.obj(slot).owner;
             let p = &self.players[owner];
             let pool = if owner == viewer {
@@ -8516,6 +8524,9 @@ impl Game {
             } else {
                 slot
             }; // game/w4c_facedown.rs
+            if self.w4copy6.on && self.w4copy6_known(id) {
+                continue; // it was turned face down in the open (game/w4c_copy6.rs)
+            }
             out.push((id, slot));
         }
         out
@@ -8778,6 +8789,10 @@ impl Game {
             {
                 to = Zone::Exile;
             }
+        }
+        if self.w4copy6.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            let p = enter_under.unwrap_or(self.obj(id).controller);
+            self.w4copy6_entering(id, p); // Infinite Reflection (game/w4c_copy6.rs)
         }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
@@ -9116,6 +9131,9 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        if self.w4copy6.on && to == Zone::Battlefield && self.w4copy6_entered(id, from, last_controller) {
+            return; // it waits for its controller's choice (game/w4c_copy6.rs)
+        }
         if to == Zone::Battlefield {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
@@ -11590,10 +11608,16 @@ impl Game {
         if self.w4cfd.on {
             self.w4cfd_note_manifest(card); // game/w4c_facedown.rs
         }
+        if self.w4copy6.on {
+            self.w4copy6_note_manifest(card); // game/w4c_copy6.rs
+        }
     }
 
     /// `id` was just turned face up: its "when this creature is turned face up" triggers (CR 708.8).
     fn turned_face_up(&mut self, id: ObjId) {
+        if self.w4copy6.on && self.w4copy6_turning_up(id) {
+            return; // once Vesuvan Shapeshifter's choice is made (game/w4c_copy6.rs)
+        }
         if self.obj(id).zone != Zone::Battlefield || self.lost_abilities(id) {
             return;
         }
@@ -11617,6 +11641,9 @@ impl Game {
     /// Whether an effect can turn `x` face up: a face-down permanent card (CR 701.40c: an instant or
     /// sorcery stays face down).
     fn can_turn_face_up(&self, x: ObjId) -> bool {
+        if self.w4copy6.on && self.w4copy6_stays_down(x) {
+            return false; // game/w4c_copy6.rs
+        }
         self.obj(x).face_down && self.defs[self.obj(x).def].types.is_permanent()
     }
 
@@ -16325,6 +16352,9 @@ impl Game {
         if self.w4cfd.on {
             self.w4cfd_turn_up_options(p, &mut v); // game/w4c_facedown.rs
         }
+        if self.w4copy6.on {
+            self.w4copy6_turn_up_options(p, &mut v); // game/w4c_copy6.rs
+        }
         v
     }
 
@@ -19152,6 +19182,9 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::ActivateX { id, .. }) if self.w4copy6.on && self.w4copy6_odd(id) => {
+                self.w4copy6_turn_up_for_mana(p, id); // game/w4c_copy6.rs
+            }
             (Pending::Priority(p), Action::ActivateX { id, x, .. }) if self.w4cfd_turns_up(id) => {
                 self.w4cfd_turn_up_for_mana(p, id, x); // game/w4c_facedown.rs
             }
@@ -21924,6 +21957,7 @@ impl Game {
                 let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
                 let disguise = self.lppc_disguise_ward(id); // Hunted Bonebrute (game/lp_pc.rs)
                 let disguise = self.w4cfd_disguise_ward(id, disguise); // game/w4c_facedown.rs
+                let disguise = self.w4copy6_disguise_ward(id, disguise); // game/w4c_copy6.rs
                 let tarrasque = if self.grpd.on { self.grpd_ward(id) } else { None }; // game/gr_pd.rs
                 let rith = if self.lppa.watch.is_empty() {
                     Vec::new()
@@ -22169,6 +22203,9 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4copy6.on && self.w4copy6_ask_next() {
+                continue; // what a creature turned face up or entered as (game/w4c_copy6.rs)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -22177,6 +22214,9 @@ impl Game {
             }
             self.w4cfd_new_event(); // game/w4c_facedown.rs
             self.run_effect(&item, &legal, e);
+        }
+        if self.w4copy6.on && self.w4copy6_asks_as_cast() {
+            return; // the spell enters once that's answered (game/w4c_copy6.rs)
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -22276,6 +22316,9 @@ impl Game {
                     }
                 }
                 self.obj_mut(source).was_cast = true;
+                if self.w4copy6.on {
+                    self.w4copy6_alternative_cost(source, r.item.alt); // game/w4c_copy6.rs
+                }
                 // Dash: haste, and back to its owner's hand at the beginning of the next end step.
                 if r.item.alt
                     && self.def_of(source).mana_ext.dash
@@ -35938,6 +35981,7 @@ impl Game {
             Effect::LaneW4cCopy3(e) => self.w4copy3_effect(item, legal, e), // game/w4c_copy3.rs
             Effect::LaneW4cCopy4(e) => self.w4copy4_effect(item, legal, e), // game/w4c_copy4.rs
             Effect::LaneW4cCopy5(e) => self.w4copy5_effect(item, legal, e), // game/w4c_copy5.rs
+            Effect::LaneW4cCopy6(e) => self.w4copy6_effect(item, e),        // game/w4c_copy6.rs
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -40628,6 +40672,9 @@ impl Game {
         }
         if self.w4c2.on && self.w4c2_before_priority(p) {
             return; // which of a source's abilities is the target (game/w4c_c2.rs)
+        }
+        if self.w4copy6.on && self.w4copy6_before_priority(p) {
+            return; // game/w4c_copy6.rs
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
