@@ -215,6 +215,12 @@ pub enum W4cAddcostEffect {
     CreateTokenOrToughnessIfEmerged {
         def: usize,
     },
+    /// The source gets +X/+X until end of turn, X the power of the card exiled with it.
+    SourceGetsExiledCardsPower,
+    /// A card at random exiled with the source goes to its owner's hand. `died`: on its dies trigger.
+    RandomExiledCardToHand {
+        died: bool,
+    },
 }
 
 /// What `LpPbWhy::W4cAddcostPick` asks. Those answered with `Pick` name the next object for the cost
@@ -242,6 +248,8 @@ pub enum W4cAddcostAsk {
     RemoveCounter,
     /// `Yes`: pay life equal to the spell's mana value rather than its mana cost. `No`: pay mana.
     LifeInstead,
+    /// `Yes`: pay {0} rather than the spell's mana cost. `No`: don't.
+    ZeroInstead,
     /// Which kickers to pay: `Mode(0)` none, `Mode(1)` the first, `Mode(2)` the second, `Mode(3)`
     /// both.
     Kickers,
@@ -474,7 +482,7 @@ impl Game {
         cost: ManaCost,
         free: bool,
     ) -> ManaCost {
-        let cost = if self.w4cc_for_life(c) {
+        let cost = if self.w4cc_not_for_mana(c) {
             ManaCost::default()
         } else {
             cost
@@ -1140,6 +1148,7 @@ impl Game {
                 revealed = true;
             }
             self.w4ac_pay_with(p, pay, &picked);
+            self.w4cc_link_exiled(card, &picked);
             if let W4cPay::Sacrifice(_) = pay {
                 item.amount = self.w4ac.power;
             }

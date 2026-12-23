@@ -1373,6 +1373,152 @@ fn stormscape_battlemage_copied_keeps_its_kickers() {
     assert_eq!(life(&g)[0], 46);
 }
 
+// ---------------------------------------------------------------- a choice of costs, {0}, linked exile
+
+#[test]
+fn dusk_mangler_costs_a_creature_a_card_or_life() {
+    for n in [2, 4] {
+        for way in 0..3 {
+            let mut g = multi(n);
+            let card = hand(&mut g, 0, "Dusk Mangler");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let ring = hand(&mut g, 0, "Sol Ring");
+            for q in 1..n {
+                put(&mut g, q, "Serra Angel");
+                hand(&mut g, q, "Sol Ring");
+            }
+            let held: Vec<usize> = (0..n).map(|q| g.players[q].hand.len()).collect();
+            let l = g.legal_actions();
+            let ways = [
+                Action::CastWith(card, bear),
+                Action::CastWith(card, ring),
+                Action::Cast(card),
+            ];
+            assert!(ways.iter().all(|a| l.contains(a)), "{l:?}");
+            act(&mut g, ways[way]);
+            assert_eq!(zone(&g, bear) == Zone::Graveyard, way == 0);
+            assert_eq!(zone(&g, ring) == Zone::Graveyard, way == 1);
+            assert_eq!(life(&g)[0], if way == 2 { 36 } else { 40 });
+            settle(&mut g);
+            for q in 1..n {
+                assert!(named(&g, q, "Serra Angel").is_empty(), "seat {q} of {n}");
+                assert_eq!(g.players[q].hand.len(), held[q] - 1);
+                assert_eq!(life(&g)[q], 36);
+            }
+        }
+    }
+}
+
+#[test]
+fn dusk_mangler_needs_four_life_to_pay_it() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Dusk Mangler");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    g.players[0].life = 3;
+    assert!(
+        !can(&g, Action::Cast(card)) && can(&g, Action::CastWith(card, ring)),
+        "CR 119.4"
+    );
+}
+
+#[test]
+fn redemptor_dreadnought_grows_by_the_exiled_cards_power() {
+    for exiled in [true, false] {
+        let mut g = game2();
+        let card = hand(&mut g, 0, "Redemptor Dreadnought");
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        let ring = graveyard(&mut g, 0, "Sol Ring");
+        assert!(can(&g, Action::Cast(card)) && !can(&g, Action::CastWith(card, ring)));
+        act(
+            &mut g,
+            if exiled {
+                Action::CastWith(card, angel)
+            } else {
+                Action::Cast(card)
+            },
+        );
+        settle(&mut g);
+        assert_eq!(zone(&g, angel) == Zone::Exile, exiled);
+        g.objects[card.0 as usize].since_turn = 0;
+        attack(&mut g, &[(card, 1)]);
+        to_blocks(&mut g, 0);
+        let x = if exiled { 4 } else { 0 };
+        assert_eq!((g.power(card), g.toughness(card)), (4 + x, 4 + x));
+    }
+}
+
+#[test]
+fn gorex_costs_less_for_each_creature_card_and_gives_them_back() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Gorex, the Tombshell");
+    let dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+    graveyard(&mut g, 0, "Sol Ring");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Cast(card)) && l.contains(&Action::CastX(card, 3)));
+    assert!(!l.contains(&Action::CastX(card, 4)), "creature cards only");
+    act(&mut g, Action::CastX(card, 2));
+    run(&mut g, picks_then(&[dead[0], dead[2]], first));
+    assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
+    assert_eq!(zone(&g, dead[1]), Zone::Graveyard);
+    let held = |g: &Game| [0, 2].iter().filter(|&&i| zone(g, dead[i]) == Zone::Hand).count();
+    g.objects[card.0 as usize].since_turn = 0;
+    attack(&mut g, &[(card, 1)]);
+    to_blocks(&mut g, 0);
+    assert_eq!(held(&g), 1, "one at random as it attacks");
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    run(&mut g, answers(&[Target::Object(card)], &[]));
+    assert_eq!(
+        (zone(&g, card), held(&g)),
+        (Zone::Graveyard, 2),
+        "and one as it dies"
+    );
+}
+
+#[test]
+fn rooftop_storm_casts_zombies_for_nothing() {
+    let mut g = game2();
+    put(&mut g, 0, "Rooftop Storm");
+    let zombie = hand(&mut g, 0, "Gorex, the Tombshell");
+    let other = hand(&mut g, 0, "Forgotten Creation");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(zombie));
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::ZeroInstead));
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!((zone(&g, zombie), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+    act(&mut g, Action::Cast(other));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(tapped_lands(&g, 0), 4, "you may");
+    leave_each(&mut g, 0, 0);
+    let last = hand(&mut g, 0, "Forgotten Creation");
+    assert!(
+        can(&g, Action::Cast(last)) && !can(&g, Action::Cast(bear)),
+        "Zombies only"
+    );
+    act(&mut g, Action::Cast(last));
+    assert_eq!(asked(&g), None, "{{0}} is the only way");
+    settle(&mut g);
+    assert_eq!(zone(&g, last), Zone::Battlefield);
+}
+
+#[test]
+fn rooftop_storm_leaves_additional_costs_to_pay() {
+    // CR 118.9d: Skaab Ruinator's three creature cards are still exiled.
+    let mut g = game2();
+    put(&mut g, 0, "Rooftop Storm");
+    let card = hand(&mut g, 0, "Skaab Ruinator");
+    leave_each(&mut g, 0, 0);
+    let dead: Vec<ObjId> = (0..2).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+    assert!(!castable(&g, card));
+    let third = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::CastWith(card, third));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Battlefield);
+    assert!(dead.iter().chain([&third]).all(|&x| zone(&g, x) == Zone::Exile));
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,

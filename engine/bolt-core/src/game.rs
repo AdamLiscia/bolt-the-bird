@@ -39618,6 +39618,7 @@ impl Game {
             Some(Condition::W4cCastcostKickedWith(k)) => self.w4ac_kicked_with(source, *k),
             Some(Condition::W4cCastcostDragon) => self.w4ac_dragon(source),
             Some(Condition::W4cCastcostReplicated) => self.w4cc_if_replicated(source),
+            Some(Condition::W4cCastcostCardExiledWith) => self.w4cc_has_exiled(source),
             Some(Condition::YouCreatedTokenThisTurn) => self.token_created_turn[controller] == self.turn,
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self

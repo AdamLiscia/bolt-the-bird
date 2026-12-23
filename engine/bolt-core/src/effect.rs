@@ -5581,6 +5581,8 @@ pub enum Condition {
     W4cCastcostDragon,
     /// Cards push 4, core lane castcost: the source spell's replicate cost was paid.
     W4cCastcostReplicated,
+    /// Cards push 4, core lane castcost: a card is exiled with the source (Redemptor Dreadnought).
+    W4cCastcostCardExiledWith,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

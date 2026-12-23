@@ -20,6 +20,11 @@
 //! - A permanent's `first_artifact_casualty`, `sagas_replicate` and `exile_conspire`: spells you cast
 //!   have casualty (CR 702.153), replicate or conspire (CR 702.78), each asked about as it's cast.
 //!   `first_historic_convoke`: convoke.
+//! - A permanent's `zombies_for_zero`: {0} rather than a Zombie creature spell's mana cost, asked too.
+//! - `exile_less`: as `counters_less`, exiling creature cards from your graveyard.
+//! - `links_exiled`: the cards exiled for the spell's cost are "exiled with" the permanent.
+//! - `sacrifice_discard_or_life`: "sacrifice a creature, discard a card, or pay N life":
+//!   `Action::CastWith` naming the creature or the card, or `Action::Cast` for the life.
 //! - `Activated::w4c_exile_x_graveyard`: "Exile X cards from your graveyard" in an ability's cost.
 //!
 //! What is asked as a spell is cast comes before the objects and targets (CR 601.2b), and only
@@ -56,6 +61,14 @@ pub struct W4cCastcostExt {
     pub exile_conspire: bool,
     /// "The first historic spell you cast each turn has convoke."
     pub first_historic_convoke: bool,
+    /// "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast."
+    pub zombies_for_zero: bool,
+    /// This much less for each creature card exiled from your graveyard.
+    pub exile_less: u8,
+    /// The cards its additional cost exiles are exiled with the permanent it becomes.
+    pub links_exiled: bool,
+    /// The life in "sacrifice a creature, discard a card, or pay N life".
+    pub sacrifice_discard_or_life: i32,
 }
 
 /// What a player has been asked about the spell being cast, and answered.
@@ -65,6 +78,8 @@ struct Steps {
     x_asked: bool,
     /// Life equal to its mana value rather than its mana cost.
     life: Option<bool>,
+    /// {0} rather than its mana cost.
+    zero: Option<bool>,
     /// The kickers paid: 1 the first, 2 the second.
     kicks: Option<u8>,
     more: Option<u8>,
@@ -86,6 +101,7 @@ impl Steps {
             card,
             x_asked: false,
             life: None,
+            zero: None,
             kicks: None,
             more: None,
             replicate: None,
@@ -184,6 +200,14 @@ impl Game {
         if mode.alt && from_graveyard && self.def_of(c).mana_ext.escape.is_some() {
             return e.escape_objects;
         }
+        if let (true, Some(x), false) = (e.sacrifice_discard_or_life > 0, mode.extra, mode.alt) {
+            let pay = if self.obj(x).zone == Zone::Hand {
+                W4cPay::Discard { land: false }
+            } else {
+                W4cPay::Sacrifice(W4cPermanents::Creature)
+            };
+            return Some(W4cObjects::new(pay, 1));
+        }
         if mode.flashback {
             return None;
         }
@@ -199,25 +223,39 @@ impl Game {
         if let Some(pay) = e.replicate {
             return Some(W4cObjects::x(pay));
         }
+        if e.exile_less > 0 {
+            return Some(W4cObjects::x(W4cPay::ExileCreatureFromGraveyard));
+        }
         (e.counters_less > 0).then(|| W4cObjects::x(W4cPay::RemoveCounter))
     }
 
     /// Whether the spell being cast is paid for with life equal to its mana value.
-    pub(super) fn w4cc_for_life(&self, c: ObjId) -> bool {
+    fn w4cc_for_life(&self, c: ObjId) -> bool {
         self.w4cc_steps(c).is_some_and(|s| s.life == Some(true))
     }
 
-    /// The life `NextSpellForLife` has the cast of `c` pay.
+    /// Whether the spell being cast is paid for with life, or {0}, rather than its mana cost.
+    pub(super) fn w4cc_not_for_mana(&self, c: ObjId) -> bool {
+        self.w4cc_for_life(c) || self.w4cc_steps(c).is_some_and(|s| s.zero == Some(true))
+    }
+
+    /// The life the cast of `c` pays for this lane's costs.
     pub(super) fn w4cc_life(&self, c: ObjId, mode: CastMode) -> i32 {
+        let instead = ext(self.def_of(c)).sacrifice_discard_or_life;
+        let additional = if mode.extra.is_none() || mode.alt {
+            instead
+        } else {
+            0
+        };
         if !self.w4cc_for_life(c) {
-            return 0;
+            return additional;
         }
         let half = self
             .def_of(c)
             .omen
             .as_ref()
             .filter(|_| mode.mode == Some(OMEN_MODE));
-        half.map_or_else(|| self.w4ac_spell_mv(c), |h| h.cost.mana_value() as i32)
+        additional + half.map_or_else(|| self.w4ac_spell_mv(c), |h| h.cost.mana_value() as i32)
     }
 
     /// `cost` with this lane's costs in mana.
@@ -252,21 +290,36 @@ impl Game {
         cost
     }
 
-    /// How much less `c` costs for the counters removed as it's cast.
+    /// How much less `c` costs for the counters removed, or cards exiled, as it's cast.
     pub(super) fn w4cc_less(&self, c: ObjId, mode: CastMode) -> u32 {
         if mode.alt || mode.flashback || mode.mode == Some(OMEN_MODE) {
             return 0;
         }
-        ext(self.def_of(c)).counters_less as u32 * mode.x as u32
+        let e = ext(self.def_of(c));
+        (e.counters_less + e.exile_less) as u32 * mode.x as u32
     }
 
     // ------------------------------------------------------------------ the next spell for life
 
-    /// Whether `p` may pay life rather than the mana cost of `c`, cast in `mode`: an alternative
-    /// cost, so not with another (CR 118.9a) nor for an X other than 0 (CR 107.3b).
+    /// Whether `p` may pay life rather than the mana cost of `c`, cast in `mode`.
     fn w4cc_life_offered(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         let given = (p, self.turn, self.spells_cast[p]);
-        if !self.w4cc().next_for_life.contains(&given) || self.obj(c).zone == Zone::Stack {
+        self.w4cc().next_for_life.contains(&given) && self.w4cc_alternative_fits(p, c, mode)
+    }
+
+    /// Whether `p` may pay {0} rather than the mana cost of `c`, cast in `mode` (Rooftop Storm).
+    fn w4cc_zero_offered(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        self.w4cc_types(c, mode).creature
+            && !self.w4cc_face_down(c, mode) // no subtypes (CR 708.2a)
+            && self.has_subtype(c, "Zombie")
+            && !self.w4cc_granters(p, |e| e.zombies_for_zero).is_empty()
+            && self.w4cc_alternative_fits(p, c, mode)
+    }
+
+    /// Whether the cast of `c` in `mode` can take an alternative cost: not with another (CR 118.9a)
+    /// nor for an X other than 0 (CR 107.3b).
+    fn w4cc_alternative_fits(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.obj(c).zone == Zone::Stack {
             return false;
         }
         let d = self.def_of(c);
@@ -313,17 +366,24 @@ impl Game {
             s.face_down = true;
             return Some(self.w4cc_payable(p, mode, s));
         }
-        if self.w4cc().next_for_life.is_empty()
-            || self.w4cc_steps(c).is_some_and(|s| s.life.is_some())
-            || !self.w4cc_life_offered(p, c, mode)
-        {
+        let known = self.w4cc_steps(c).cloned().unwrap_or_else(|| Steps::new(c));
+        let (zero, life) = (known.zero.unwrap_or(false), known.life.unwrap_or(false));
+        let may_zero = known.zero.is_none() && !life && self.w4cc_zero_offered(p, c, mode);
+        let may_life = known.life.is_none() && !zero && self.w4cc_life_offered(p, c, mode);
+        if !may_zero && !may_life {
             return None;
         }
-        let with = |life| Steps {
+        let with = |zero, life| Steps {
+            zero: Some(zero),
             life: Some(life),
-            ..Steps::new(c)
+            ..known.clone()
         };
-        Some(self.w4cc_payable(p, mode, with(false)) || self.w4cc_payable(p, mode, with(true)))
+        let ok = |s| self.w4cc_payable(p, mode, s);
+        Some(
+            ok(with(zero, life))
+                || (may_zero && ok(with(true, false)))
+                || (may_life && ok(with(false, true))),
+        )
     }
 
     // ------------------------------------------------------------------ asked as it's cast
@@ -352,6 +412,22 @@ impl Game {
             let max = self.cast_x_max(p);
             self.ask(p, Decision::ChooseCastX { card, mode, max });
             return true;
+        }
+        if s.zero.is_none() {
+            let with = |zero| Steps {
+                zero: Some(zero),
+                ..s.clone()
+            };
+            let offered = self.w4cc_zero_offered(p, card, mode) && self.w4cc_payable(p, mode, with(true));
+            if offered && self.w4cc_payable(p, mode, with(false)) {
+                self.w4ac.castcost.steps = Some(s);
+                let options = vec![Action::Yes, Action::No];
+                return self.w4cc_step(p, card, mode, W4cAddcostAsk::ZeroInstead, options);
+            }
+            s.zero = Some(offered);
+        }
+        if s.zero == Some(true) {
+            s.life = Some(false); // one alternative cost
         }
         if s.life.is_none() {
             let with = |life| Steps {
@@ -619,6 +695,7 @@ impl Game {
                 if let Some(s) = self.w4ac.castcost.steps.as_mut() {
                     match (what, a) {
                         (W4cAddcostAsk::LifeInstead, a) => s.life = Some(a == Action::Yes),
+                        (W4cAddcostAsk::ZeroInstead, a) => s.zero = Some(a == Action::Yes),
                         (W4cAddcostAsk::Kickers, Action::Mode(k)) => s.kicks = Some(k),
                         (W4cAddcostAsk::MoreMana, Action::Amount(n)) => s.more = Some(n),
                         (W4cAddcostAsk::Replicate, Action::Amount(n)) => s.replicate = Some(n),
@@ -755,6 +832,38 @@ impl Game {
         self.w4ac_copy_paid(from, id);
     }
 
+    /// The cards `picked` were exiled for the cost of the spell `card`: with `links_exiled`, they're
+    /// exiled with the permanent it becomes.
+    pub(super) fn w4cc_link_exiled(&mut self, card: ObjId, picked: &[ObjId]) {
+        if !ext(self.def_of(card)).links_exiled {
+            return;
+        }
+        let zcc = self.obj(card).zcc + 1;
+        for &x in picked {
+            if self.obj(x).zone == Zone::Exile {
+                let entry = (card, zcc, x, self.obj(x).zcc);
+                self.exiled_with.push(entry);
+            }
+        }
+    }
+
+    /// The cards still in exile that were exiled with `src` when its zone-change count was one of
+    /// `at`.
+    fn w4cc_exiled_with(&self, src: ObjId, at: std::ops::RangeInclusive<u32>) -> Vec<ObjId> {
+        self.exiled_with
+            .iter()
+            .filter(|e| e.0 == src && at.contains(&e.1))
+            .filter(|e| self.obj(e.2).zone == Zone::Exile && self.obj(e.2).zcc == e.3)
+            .map(|e| e.2)
+            .collect()
+    }
+
+    /// "If a card is exiled with it", for a permanent on the battlefield.
+    pub(super) fn w4cc_has_exiled(&self, src: ObjId) -> bool {
+        let zcc = self.obj(src).zcc;
+        self.obj(src).zone == Zone::Battlefield && !self.w4cc_exiled_with(src, zcc..=zcc).is_empty()
+    }
+
     // ------------------------------------------------------------------ counters to remove
 
     /// Creatures `p` controls with a +1/+1 counter more than `chosen` takes from them.
@@ -789,6 +898,8 @@ impl Game {
             self.w4ac_objects(p, c, pay).len()
         } else if e.counters_less > 0 {
             self.w4cc_counters_left(p, &[], usize::MAX).len()
+        } else if e.exile_less > 0 {
+            self.w4ac_objects(p, c, W4cPay::ExileCreatureFromGraveyard).len()
         } else {
             0
         };
@@ -798,6 +909,14 @@ impl Game {
                 ..CastMode::default()
             };
             v.push((Action::CastX(c, x), mode));
+        }
+        if e.sacrifice_discard_or_life > 0 {
+            let creatures = W4cPay::Sacrifice(W4cPermanents::Creature);
+            for pay in [creatures, W4cPay::Discard { land: false }] {
+                for x in self.w4ac_objects(p, c, pay) {
+                    v.push((Action::CastWith(c, x), CastMode::with(x)));
+                }
+            }
         }
         if self.obj(c).cast_free {
             return;
@@ -941,6 +1060,37 @@ impl Game {
                         });
                         self.copied_or_cast_instant_sorcery(p, src);
                     }
+                }
+            }
+            W4cAddcostEffect::SourceGetsExiledCardsPower => {
+                if !self.still_same_source(item) || self.obj(src).zone != Zone::Battlefield {
+                    return;
+                }
+                let zcc = self.obj(src).zcc;
+                let cards = self.w4cc_exiled_with(src, zcc..=zcc);
+                let x: i32 = cards.into_iter().map(|c| self.base_pt(c).0).sum();
+                self.until_eot.push(Modifier {
+                    obj: src,
+                    zcc,
+                    power: x,
+                    toughness: x,
+                    keywords: Keywords::NONE,
+                    dies: None,
+                });
+            }
+            W4cAddcostEffect::RandomExiledCardToHand { died } => {
+                let now = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                // It died: one zone change ago, or two for a commander already back in the command
+                // zone (CR 903.9a).
+                let at = if died {
+                    now.saturating_sub(2)..=now - 1
+                } else {
+                    now..=now
+                };
+                let cards = self.w4cc_exiled_with(src, at);
+                if !cards.is_empty() {
+                    let k = self.rng.below(cards.len());
+                    self.move_to(cards[k], Zone::Hand);
                 }
             }
             W4cAddcostEffect::DamageXToOthersCreaturesWithoutFlying => {

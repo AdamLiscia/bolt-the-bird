@@ -120,6 +120,48 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![exile, lane(W4cAddcostEffect::SpellToBottomOfLibrary)]);
             },
         ),
+        "Dusk Mangler" => s(
+            &[
+                "As an additional cost to cast this spell, sacrifice a creature, discard a card, or pay 4 life.",
+                "When this creature enters, each opponent sacrifices a creature of their choice, discards a card, and loses 4 life.",
+            ],
+            |d, _| {
+                pieces(d).sacrifice_discard_or_life = 4;
+                let who = Who::EachOpponent;
+                let effects = vec![
+                    Effect::SacrificeCreatures { who, n: 1 },
+                    Effect::Discard { who, n: 1 },
+                    Effect::LoseLife { who, n: 4 },
+                ];
+                on(d, When::Enters, vec![], effects);
+            },
+        ),
+        "Redemptor Dreadnought" => s(
+            &[
+                "Fallen Warrior \u{2014} As an additional cost to cast this spell, you may exile a creature card from your graveyard.",
+                "Plasma Incinerator \u{2014} Whenever this creature attacks, if a card is exiled with it, it gets +X/+X until end of turn, where X is the power of the exiled card.",
+            ],
+            |d, _| {
+                let exile = W4cObjects::new(W4cPay::ExileCreatureFromGraveyard, 1);
+                d.mana_ext.w4c_addcost.additional = W4cAdditional::May(exile);
+                pieces(d).links_exiled = true;
+                let pump = vec![lane(W4cAddcostEffect::SourceGetsExiledCardsPower)];
+                conditional(d, When::Attacks, Condition::W4cCastcostCardExiledWith, vec![], pump);
+            },
+        ),
+        "Gorex, the Tombshell" => s(
+            &[
+                "As an additional cost to cast this spell, you may exile any number of creature cards from your graveyard. This spell costs {2} less to cast for each card exiled this way.",
+                "Whenever Gorex attacks or dies, choose a card at random exiled with Gorex and put that card into its owner's hand.",
+            ],
+            |d, _| {
+                pieces(d).exile_less = 2;
+                pieces(d).links_exiled = true;
+                for (when, died) in [(When::Attacks, false), (When::Dies, true)] {
+                    on(d, when, vec![], vec![lane(W4cAddcostEffect::RandomExiledCardToHand { died })]);
+                }
+            },
+        ),
         // ---- a card revealed ----
         // The stack entry's amount is the revealed card's mana value.
         "Disaster Radius" => s(
@@ -285,6 +327,10 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cYouSacrificeAnotherCreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        "Rooftop Storm" => s(
+            &["You may pay {0} rather than pay the mana cost for Zombie creature spells you cast."],
+            |d, _| pieces(d).zombies_for_zero = true,
+        ),
         // "Doctor's companion" is a deck-building rule (CR 702.124m), nothing in play.
         "Ian Chesterton" => s(
             &[
@@ -362,4 +408,8 @@ pub const W4_C_CASTCOST_SCRIPTED: &[&str] = &[
     "Ian Chesterton",
     "Peri Brown",
     "Rassilon, the War President",
+    "Dusk Mangler",
+    "Redemptor Dreadnought",
+    "Gorex, the Tombshell",
+    "Rooftop Storm",
 ];
