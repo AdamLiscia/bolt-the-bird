@@ -136,6 +136,15 @@ impl Game {
 
     // ---- Grip of Chaos ----
 
+    /// The slot of `item`'s target, if it has a single one. "That creature" isn't a target (CR 115.10a:
+    /// "Unless that object or player is identified by the word 'target' ... it's not a target").
+    pub(super) fn w4cb43_single_target(&self, item: &StackItem) -> Option<usize> {
+        let filters = &self.ability_of(item).targets;
+        let target = |s: &usize| filters.get(*s).is_none_or(|f| !f.triggering);
+        let mut slots = (0..item.targets.len()).filter(target);
+        slots.next().filter(|_| slots.next().is_none())
+    }
+
     /// What `t`, legal for `items[i]` with its slot filter `f`, stands for as its random new target: with
     /// abilities among its targets, each entry of `items` that `t` names is one of its own. Never `items[i]`
     /// itself (CR 115.5: "A spell or ability on the stack is an illegal target for itself").
