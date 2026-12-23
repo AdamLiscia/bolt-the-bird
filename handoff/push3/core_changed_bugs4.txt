@@ -133,3 +133,11 @@ Whirlwind of Thought	bugs4: no cast trigger without its abilities
 Wiccan, Rising Magician	bugs4: no cast trigger without its abilities
 Winter, Team Player	bugs4: no cast trigger without its abilities
 Worthy Knight	bugs4: no cast trigger without its abilities
+# 8: no hexproof for its player, no doubling and no repeated triggers once it has lost its abilities (CR 613.1f).
+Crystal Barricade	bugs4: no player hexproof without its abilities
+Metropolis Reformer	bugs4: no player hexproof without its abilities
+Shalai, Voice of Plenty	bugs4: no player hexproof without its abilities
+Sigarda, Heron's Grace	bugs4: no player hexproof without its abilities
+Spirit of the Hearth	bugs4: no player hexproof without its abilities
+Doubling Season	bugs4: no doubling without its abilities
+Windcrag Siege	bugs4: nothing without its abilities; triggers a creature has; every attack trigger

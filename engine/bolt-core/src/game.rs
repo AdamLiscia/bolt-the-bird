@@ -7576,6 +7576,7 @@ impl Game {
                 self.def_of(x)
                     .attack_triggers_again_in_mode
                     .is_some_and(|m| self.obj(x).chosen_mode == Some(m))
+                    && !self.lost_abilities(x)
             })
             .count();
         let new: Vec<StackItem> = self.triggered[before..]
@@ -11084,7 +11085,8 @@ impl Game {
 
     /// Whether player `p` has hexproof (Leyline of Sanctity, or Dawn's Truce this turn).
     fn player_has_hexproof(&self, p: PlayerId) -> bool {
-        self.permanents(p).any(|x| self.def_of(x).player_hexproof)
+        self.permanents(p)
+            .any(|x| self.def_of(x).player_hexproof && !self.lost_abilities(x))
             || (self.turn > 0 && self.player_hexproof_turn[p] == self.turn)
     }
 
@@ -40027,7 +40029,7 @@ impl Game {
     fn doubling(&self, p: PlayerId) -> i32 {
         let n = self
             .permanents(p)
-            .filter(|&x| self.def_of(x).doubles_tokens_and_counters)
+            .filter(|&x| self.def_of(x).doubles_tokens_and_counters && !self.lost_abilities(x))
             .count();
         1 << n.min(10)
     }
