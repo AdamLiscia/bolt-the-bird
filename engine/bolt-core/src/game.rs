@@ -186,8 +186,6 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
-// Push 4 core, lane bugs81 (game/w4c_bugs81.rs).
-mod w4c_bugs81;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -41555,6 +41553,10 @@ impl Game {
             } else {
                 target
             };
+            let before = match target {
+                Target::Player(d) => self.players[d].life,
+                Target::Object(_) => 0,
+            };
             let dealt_from = self.events.len();
             self.deal_damage(source, target, amount);
             // The damage actually dealt to a player: none when it was all prevented (CR 615.1), and
@@ -41592,7 +41594,7 @@ impl Game {
             if let Target::Player(d) = target {
                 // CR 903.10a: combat damage from the opponent's commander.
                 if self.is_commander(source) && self.obj(source).owner != d {
-                    let dealt = self.w4bugs_damage_dealt(dealt_from, source, d); // not the life lost
+                    let dealt = (before - self.players[d].life).max(0);
                     self.commander_damage[d] += dealt;
                     match self
                         .commander_damage_from
