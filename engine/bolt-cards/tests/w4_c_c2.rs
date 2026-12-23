@@ -1521,3 +1521,323 @@ fn parnesse_and_a_copied_permanent_spell() {
     assert_eq!(tokens(&g, 2, "Brass Knuckles").len(), 1);
     assert!(!g.objects.iter().any(|o| o.zone == Zone::Stack));
 }
+
+// ------------------------------------------------------------------------------- after the review
+
+/// Casts Dominion Saboteur as a copy of `of`.
+fn saboteur_of(g: &mut Game, of: ObjId) -> ObjId {
+    let s = hand(g, 0, "Dominion Saboteur");
+    clone_of(g, s, of);
+    assert_eq!(obj(g, s).zone, Zone::Battlefield);
+    assert_eq!(g.def_of(s).name, g.def_of(of).name);
+    s
+}
+
+#[test]
+fn dominion_saboteurs_counters_come_on_top_of_the_copied_cards_own() {
+    let mut g = game2();
+    let hermit = put(&mut g, 1, "Deep Forest Hermit"); // vanishing 3
+    g.objects[hermit.0 as usize].time_counters = 2;
+    let s = saboteur_of(&mut g, hermit);
+    assert_eq!((obj(&g, s).time_counters, obj(&g, hermit).time_counters), (5, 2));
+    let mut g = game2();
+    let spark = put(&mut g, 1, "The Aetherspark");
+    let printed = g.def_of(spark).loyalty.expect("loyalty");
+    g.objects[spark.0 as usize].loyalty = 3;
+    let s = saboteur_of(&mut g, spark);
+    assert_eq!((obj(&g, s).loyalty, obj(&g, spark).loyalty), (printed + 3, 3));
+}
+
+#[test]
+fn dominion_saboteurs_counters_are_doubled_whatever_their_kind() {
+    let mut g = game2();
+    put(&mut g, 0, "Doubling Season");
+    let e = put(&mut g, 1, "Fire Elemental"); // 5/4
+    counters(&mut g, e, -1);
+    g.objects[e.0 as usize].stun = 1;
+    let s = saboteur_of(&mut g, e);
+    assert_eq!((obj(&g, s).counters, obj(&g, s).stun), (-2, 2));
+    assert_eq!((g.power(s), g.toughness(s)), (3, 2));
+}
+
+/// The targets of the copies of spells on the stack, the bottom one first.
+fn copies_on_stack(g: &Game) -> Vec<String> {
+    g.items
+        .iter()
+        .filter(|i| i.kind == bolt_core::game::StackKind::SpellCopy)
+        .map(|i| format!("{:?}", i.targets))
+        .collect()
+}
+
+/// A Bolt at seat 1, spread by `name` with seat 0 always giving the answer `last` or first in the
+/// list; the copies then on the stack, and how often it was asked.
+fn spread(name: &str, last: bool) -> (Game, Vec<String>, usize) {
+    let mut g = game_n(4);
+    let b = bolt(&mut g, P1);
+    let r = hand(&mut g, 0, name);
+    act(&mut g, Action::Cast(r));
+    let mut asked = 0;
+    let mut guard = 0;
+    while copies_on_stack(&g).is_empty() || asks(&g) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = if asks(&g) {
+            known(&g);
+            assert_eq!(g.pending, Pending::Decide(0));
+            asked += 1;
+            l[if last { l.len() - 1 } else { 0 }]
+        } else if l.contains(&Action::Target(on(b))) {
+            Action::Target(on(b))
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    let copies = copies_on_stack(&g);
+    (g, copies, asked)
+}
+
+#[test]
+fn the_copies_go_onto_the_stack_in_the_order_you_choose() {
+    // Radiate: seats 0, 2 and 3. The Performer: itself too.
+    for (name, n) in [("Radiate", 3), ("Radiant Performer", 4)] {
+        let (_, up, asked) = spread(name, false);
+        assert_eq!(
+            (up.len(), asked),
+            (n, n - 1),
+            "{name}: the last one needs no answer"
+        );
+        let (mut g, mut down, _) = spread(name, true);
+        assert_ne!(up, down);
+        down.reverse();
+        assert_eq!(up, down, "{name}");
+        settle(&mut g);
+        assert_eq!(life(&g), [37, 37, 37, 37], "{name}");
+    }
+}
+
+#[test]
+fn the_order_isnt_asked_when_it_cant_matter() {
+    // One copy.
+    let mut g = game2();
+    let b = bolt(&mut g, P1);
+    let r = hand(&mut g, 0, "Radiate");
+    act(&mut g, Action::Cast(r));
+    let mut p = pick(vec![on(b)]);
+    run(&mut g, |g| {
+        assert!(!asks(g));
+        p(g)
+    });
+    assert_eq!(life(&g), [37, 37]);
+    // Three tokens nothing tells apart; then one of them is tapped.
+    for tapped in [false, true] {
+        let mut g = game_with(2, 10);
+        let boss = hand(&mut g, 0, "Siege-Gang Commander");
+        cast_with(&mut g, boss, first);
+        let goblins = tokens(&g, 0, "Goblin");
+        assert_eq!(goblins.len(), 3);
+        g.objects[goblins[2].0 as usize].tapped = tapped;
+        let c = hand(&mut g, 0, "Giant Growth");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(on(boss)));
+        let r = hand(&mut g, 0, "Radiate");
+        act(&mut g, Action::Cast(r));
+        let mut asked = 0;
+        let mut p = pick(vec![on(c)]);
+        run(&mut g, |g| {
+            asked += usize::from(asks(g));
+            p(g)
+        });
+        assert_eq!(asked, if tapped { 2 } else { 0 });
+        for x in goblins {
+            assert_eq!(g.power(x), 4);
+        }
+    }
+}
+
+#[test]
+fn conceding_while_ordering_the_copies_ends_them() {
+    let mut g = game_n(4);
+    let b = bolt(&mut g, P1);
+    let r = hand(&mut g, 0, "Radiate");
+    act(&mut g, Action::Cast(r));
+    let mut guard = 0;
+    while !asks(&g) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = Action::Target(on(b));
+        act(&mut g, if l.contains(&a) { a } else { Action::PassPriority });
+    }
+    act(&mut g, Action::Mode(0));
+    assert!(asks(&g));
+    g.concede(0);
+    assert!(!asks(&g) && copies_on_stack(&g).is_empty());
+    assert!(!g.is_over() && g.pending.player().is_some_and(|q| q != 0));
+    settle(&mut g);
+    assert_eq!(life(&g)[1..], [40, 40, 40]);
+}
+
+#[test]
+fn renegade_bull_counts_the_half_that_was_cast_even_once_its_gone() {
+    // Fire // Ice: {1}{R} and {1}{U}.
+    for (countered, right) in [(false, false), (true, false), (true, true)] {
+        let mut g = game2();
+        let bull = put(&mut g, 0, "Renegade Bull");
+        let c = hand(&mut g, 0, "Fire // Ice");
+        if right {
+            let land = named(&g, 1, "Plains")[0];
+            act(&mut g, Action::CastOmen(c));
+            act(&mut g, Action::Target(on(land)));
+        } else {
+            act(&mut g, Action::Cast(c));
+            while matches!(g.pending, Pending::ChooseTarget(_) | Pending::Divide(_)) {
+                let l = g.legal_actions();
+                let one = Action::Target(P1);
+                let done = l.iter().copied().find(|a| !matches!(a, Action::Target(_)));
+                act(
+                    &mut g,
+                    if l.contains(&one) {
+                        one
+                    } else {
+                        done.unwrap_or(l[0])
+                    },
+                );
+            }
+        }
+        if countered {
+            act(&mut g, Action::PassPriority);
+            let k = hand(&mut g, 1, "Counterspell");
+            act(&mut g, Action::Cast(k));
+            act(&mut g, Action::Target(on(c)));
+            act(&mut g, Action::PassPriority);
+            act(&mut g, Action::PassPriority);
+            assert_eq!(obj(&g, c).zone, Zone::Graveyard);
+            assert_eq!(g.power(bull), 0, "its trigger is still there");
+        }
+        settle(&mut g);
+        assert_eq!(g.power(bull), 2, "countered: {countered}, Ice: {right}");
+    }
+}
+
+#[test]
+fn kalamax_blinked_in_response_was_still_tapped() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kalamax, the Stormsire");
+    g.objects[k.0 as usize].tapped = true;
+    bolt(&mut g, P1);
+    let c = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(on(k)));
+    run(&mut g, pick(vec![P1]));
+    assert_eq!((obj(&g, k).zone, obj(&g, k).tapped), (Zone::Battlefield, false));
+    assert_eq!(life(&g)[1], 34, "the Bolt and its copy");
+}
+
+#[test]
+fn a_copied_trigger_chooses_a_target_without_a_card_of_this_lane() {
+    let mut g = game_with(4, 10);
+    let surge = put(&mut g, 0, "Warstorm Surge");
+    let engine = put(&mut g, 0, "Lithoform Engine");
+    let c = hand(&mut g, 0, "Fire Elemental");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| g.pending == Pending::ChooseTarget(0));
+    act(&mut g, Action::Target(P1));
+    use_at(&mut g, engine, on(surge));
+    assert!(!g.w4c2.on);
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 35, 35, 40]);
+}
+
+#[test]
+fn a_copied_adventure_makes_no_token_without_a_card_of_this_lane() {
+    let mut g = game2();
+    put(&mut g, 0, "Swarm Intelligence");
+    let a = put(&mut g, 1, "Letter of Acceptance");
+    let b = put(&mut g, 1, "Lithoform Engine");
+    let c = hand(&mut g, 0, "Embereth Shieldbreaker // Battle Display");
+    act(&mut g, Action::CastOmen(c));
+    act(&mut g, Action::Target(on(a)));
+    assert!(!g.w4c2.on);
+    run(&mut g, yes_pick(vec![on(b)]));
+    assert_eq!(
+        (obj(&g, a).zone, obj(&g, b).zone),
+        (Zone::Graveyard, Zone::Graveyard),
+        "the spell and its copy"
+    );
+    assert_eq!(obj(&g, c).zone, Zone::Exile);
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).creature).count(), 0);
+}
+
+#[test]
+fn the_peregrine_dynamo_cant_copy_its_own_ability() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "The Peregrine Dynamo");
+    let k = put(&mut g, 0, "Kalamax, the Stormsire");
+    g.objects[k.0 as usize].tapped = true;
+    bolt(&mut g, P1);
+    use_at(&mut g, d, on(k));
+    g.objects[d.0 as usize].tapped = false;
+    let n = targeted(&g, d);
+    act(&mut g, Action::Activate(d, n));
+    assert_eq!(object_targets(&g), [k], "both are there, one is another's");
+}
+
+#[test]
+fn cadric_asks_for_another_nontoken_legend_only() {
+    let mut g = game_with(2, 12);
+    let offers = |g: &mut Game, name: &str| {
+        let c = hand(g, 0, name);
+        let mut n = 0;
+        act(g, Action::Cast(c));
+        run(g, |g| {
+            let l = g.legal_actions();
+            n += usize::from(l.contains(&Action::Yes));
+            yes_or_first(g)
+        });
+        assert_eq!(obj(g, c).zone, Zone::Battlefield);
+        n
+    };
+    assert_eq!(offers(&mut g, "Cadric, Soul Kindler"), 0, "himself");
+    assert_eq!(offers(&mut g, "Fire Elemental"), 0, "not legendary");
+    // Once: not again for the legendary token it makes.
+    assert_eq!(offers(&mut g, "Kalamax, the Stormsire"), 1);
+    assert_eq!(tokens(&g, 0, "Kalamax, the Stormsire").len(), 1);
+    assert_eq!(tokens(&g, 0, "Fire Elemental").len(), 0);
+}
+
+#[test]
+fn parnesse_taxes_abilities_and_each_target_of_a_spell() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Parnesse, the Subtle Brush");
+    let mine = put(&mut g, 0, "Fire Elemental");
+    let m = put(&mut g, 2, "Mogg Fanatic");
+    let taxed = |g: &mut Game| {
+        let mut asked = 0;
+        run(g, |g| {
+            asked += 1;
+            assert_eq!(g.pending, Pending::Decide(2));
+            Action::Yes
+        });
+        asked
+    };
+    let to_seat_2 = |g: &mut Game| {
+        while g.pending != Pending::Priority(2) {
+            act(g, Action::PassPriority);
+        }
+    };
+    to_seat_2(&mut g);
+    use_at(&mut g, m, on(mine));
+    assert_eq!((taxed(&mut g), life(&g)[2], obj(&g, mine).damage), (1, 36, 1));
+    // Fire at seat 0 and at a creature of theirs: once for each.
+    let c = hand(&mut g, 2, "Fire // Ice");
+    to_seat_2(&mut g);
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(P0));
+    act(&mut g, Action::Target(on(mine)));
+    assert_eq!(g.pending, Pending::Divide(2));
+    act(&mut g, Action::Amount(1));
+    assert_eq!((taxed(&mut g), life(&g)[2]), (2, 28));
+    assert_eq!((life(&g)[0], obj(&g, mine).damage), (39, 2));
+}
