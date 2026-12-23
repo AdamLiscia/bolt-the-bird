@@ -424,6 +424,9 @@ impl Game {
             let hits: Vec<_> = self.w4cg2.watched.iter().copied().filter(died).collect();
             self.w4cg2.watched.retain(|e| !died(e));
             for (_, _, spell, p, _) in hits {
+                if self.has_left(p) {
+                    continue; // CR 800.4d
+                }
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(0),
                     extra: Some(id),
