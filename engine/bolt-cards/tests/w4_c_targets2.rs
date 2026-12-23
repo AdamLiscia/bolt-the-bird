@@ -321,8 +321,33 @@ fn krile_baldesion_returns_a_creature_of_the_same_mana_value_once() {
         assert_eq!((zone(&g, elf), zone(&g, bear)), (Zone::Hand, Zone::Graveyard));
         act(&mut g, Action::Cast(bolts[1]));
         act(&mut g, at(q));
+        assert_eq!(g.pending, Pending::Priority(0), "it doesn't trigger (CR 603.2h)");
+        assert_eq!(g.items.len(), 1);
         run(&mut g, yes_or_first);
         assert_eq!(zone(&g, elf2), Zone::Graveyard, "only once each turn");
+    }
+}
+
+#[test]
+fn do_this_only_once_each_turn_doesnt_trigger_again_that_turn() {
+    // CR 603.2h: "This ability triggers only if its source's controller has not yet taken the
+    // indicated action that turn."
+    for name in ["Cosmic Crucible", "G'raha Tia, Scion Reborn"] {
+        for (mut g, _) in tables() {
+            let n = g.n_players() as u32;
+            put(&mut g, 0, name);
+            let cast = |g: &mut Game, on_stack: usize, take: bool| {
+                let stone = hand(g, 0, "Mind Stone");
+                act(g, Action::Cast(stone));
+                assert_eq!(g.items.len(), on_stack, "{name}, {n} seats, turn {}", g.turn);
+                run(g, if take { yes_or_first } else { no_or_first });
+            };
+            cast(&mut g, 2, false); // declined: not taken yet
+            cast(&mut g, 2, true);
+            cast(&mut g, 1, true);
+            turn_of(&mut g, 3 + n, 0);
+            cast(&mut g, 2, true);
+        }
     }
 }
 
@@ -372,6 +397,33 @@ fn tato_farmer_gets_rad_and_plants_a_milled_land() {
         assert_eq!((o.zone, o.tapped, o.controller), (Zone::Battlefield, true, 0));
         assert_eq!(g.t8.rad[0].0, 2, "landfall");
         assert_eq!(g.t8.rad[q].0, 0);
+    }
+}
+
+#[test]
+fn tato_farmer_doesnt_take_a_milled_land_that_came_back_from_the_battlefield() {
+    // CR 400.7: put into the graveyard from the battlefield, it's a new object that wasn't milled.
+    for (mut g, q) in tables() {
+        let farmer = put(&mut g, 0, "Tato Farmer");
+        let plains = on_top(&mut g, q, "Plains");
+        let wilds = on_top(&mut g, q, "Evolving Wilds");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast_with(&mut g, scour, pick(vec![Target::Player(q)]));
+        act(&mut g, Action::Activate(farmer, 0));
+        act(&mut g, target(wilds));
+        run(&mut g, no_or_first);
+        assert_eq!(zone(&g, wilds), Zone::Battlefield);
+        for x in [farmer, wilds] {
+            g.objects[x.0 as usize].tapped = false;
+        }
+        act(&mut g, Action::Activate(wilds, 0));
+        run(&mut g, no_or_first);
+        assert_eq!(
+            (zone(&g, wilds), zone(&g, plains)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        act(&mut g, Action::Activate(farmer, 0));
+        assert_eq!(object_targets(&g), [plains], "milled and not moved since");
     }
 }
 
@@ -931,6 +983,102 @@ fn guff_rewrites_history_skips_a_player_without_a_permanent() {
     assert_eq!((zone(&g, mine), zone(&g, theirs)), (Zone::Exile, Zone::Exile));
 }
 
+#[test]
+fn guff_rewrites_history_finds_a_card_and_not_the_token_shuffled_in() {
+    // CR 111.8: "A token that has left the battlefield can't move to another zone".
+    for n in [2, 4] {
+        for seed in 0..10 {
+            let (mut g, q) = (multi(n), n - 1);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+            let theirs = named(&g, q, "Grizzly Bears")[0];
+            let curse = hand(&mut g, 0, "Curse of the Swine");
+            act(&mut g, Action::CastX(curse, 1));
+            act(&mut g, target(theirs));
+            settle(&mut g);
+            let boar = tokens(&g, q, "Boar")[0];
+            let angel = on_top(&mut g, q, "Serra Angel");
+            let guff = hand(&mut g, 0, "Guff Rewrites History");
+            g.w3cg_seed(seed);
+            act(&mut g, Action::Cast(guff));
+            act(&mut g, target(mine));
+            act(&mut g, target(boar));
+            advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.pending, Pending::FreeCast(q), "{n} seats, seed {seed}");
+            assert_eq!(
+                g.legal_actions(),
+                [Action::PassPriority, Action::Cast(angel)],
+                "{n} seats, seed {seed}"
+            );
+            assert!(!g.players[q].library.contains(&boar) && !g.exile.contains(&boar));
+            act(&mut g, Action::Cast(angel));
+            settle(&mut g);
+            assert_eq!(on_field(&g, &[angel, boar]), [true, false]);
+        }
+    }
+}
+
+#[test]
+fn guff_rewrites_history_goes_on_when_a_player_concedes_in_their_window() {
+    // With two players conceding ends the game.
+    for quitter in 0..4 {
+        let (mut g, c, lost) = guff(4);
+        act(&mut g, Action::Cast(c));
+        for x in &lost {
+            act(&mut g, target(*x));
+        }
+        advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)));
+        for p in 0..4 {
+            assert_eq!(g.pending, Pending::FreeCast(p), "seat {quitter} concedes");
+            if p == quitter {
+                g.concede(p);
+            } else {
+                act(&mut g, Action::Cast(lost[p]));
+            }
+        }
+        assert_eq!(g.items.len(), 3, "the others' spells");
+        while !g.items.is_empty() {
+            assert!(
+                matches!(g.pending, Pending::Priority(_)),
+                "no window is left over: {:?}",
+                g.pending
+            );
+            act(&mut g, Action::PassPriority);
+        }
+        for p in (0..4).filter(|&p| p != quitter) {
+            assert_eq!(zone(&g, lost[p]), Zone::Battlefield, "seat {p}'s");
+        }
+    }
+}
+
+#[test]
+fn guff_rewrites_history_skips_a_target_that_became_illegal() {
+    // CR 608.2b: it isn't shuffled away, and its controller had none "of those permanents".
+    for n in [2, 4] {
+        let (mut g, c, lost) = guff(n);
+        let q = n - 1;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(c));
+        for x in &lost {
+            act(&mut g, target(*x));
+        }
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, target(lost[q]));
+        let mut asked = Vec::new();
+        while asked.len() < n - 1 {
+            if let Pending::FreeCast(p) = g.pending {
+                asked.push(p);
+            }
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(asked, (0..q).collect::<Vec<_>>());
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert_eq!(zone(&g, lost[q]), Zone::Graveyard);
+        assert!(g.exile.iter().all(|&x| g.objects[x.0 as usize].owner != q));
+    }
+}
+
 // ---- distributed counters ----
 
 #[test]
@@ -1036,26 +1184,62 @@ fn stumpsquall_hydra_shares_with_commanders() {
 
 #[test]
 fn stumpsquall_hydra_that_left_still_helps_commanders() {
-    let mut g = game2();
-    let mine = commander(&mut g, 0, "Serra Angel");
-    let hydra = hand(&mut g, 0, "Stumpsquall Hydra");
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::CastX(hydra, 2));
-    advance(&mut g, |g| {
-        zone(g, hydra) == Zone::Battlefield && g.pending == Pending::Priority(0)
-    });
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, target(hydra));
-    to_decision(&mut g);
-    assert_eq!(zone(&g, hydra), Zone::Graveyard);
-    assert!(
-        matches!(g.decision, Some(Decision::May)),
-        "any number may be none"
-    );
-    act(&mut g, Action::Yes);
-    assert_eq!(g.legal_actions(), [Action::Pick(mine)]);
-    settle(&mut g);
-    assert_eq!(counters(&g, &[mine]), [2]);
+    for (mut g, q) in tables() {
+        let mine = commander(&mut g, 0, "Serra Angel");
+        let theirs = commander(&mut g, q, "Serra Angel");
+        let hydra = hand(&mut g, 0, "Stumpsquall Hydra");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::CastX(hydra, 2));
+        advance(&mut g, |g| {
+            zone(g, hydra) == Zone::Battlefield && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, target(hydra));
+        to_decision(&mut g);
+        assert_eq!(zone(&g, hydra), Zone::Graveyard);
+        assert!(
+            matches!(g.decision, Some(Decision::May)),
+            "any number may be none"
+        );
+        act(&mut g, Action::Yes);
+        assert_eq!(g.legal_actions(), [mine, theirs].map(Action::Pick));
+        act(&mut g, Action::Pick(theirs));
+        act(&mut g, Action::Pick(mine));
+        settle(&mut g);
+        assert_eq!(counters(&g, &[mine, theirs]), [1, 1]);
+    }
+}
+
+#[test]
+fn stumpsquall_hydra_blinked_in_response_keeps_the_first_triggers_x() {
+    // CR 107.3m: X is the one chosen for the spell that became the object that triggered. What came
+    // back is a new object (CR 400.7), with an X of 0, and isn't the "it" of the first trigger.
+    for (mut g, q) in tables() {
+        let mine = commander(&mut g, 0, "Serra Angel");
+        let theirs = commander(&mut g, q, "Serra Angel");
+        let hydra = hand(&mut g, 0, "Stumpsquall Hydra");
+        let shift = hand(&mut g, 0, "Cloudshift");
+        act(&mut g, Action::CastX(hydra, 3));
+        advance(&mut g, |g| {
+            zone(g, hydra) == Zone::Battlefield && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Cast(shift));
+        act(&mut g, target(hydra));
+        to_decision(&mut g);
+        assert_eq!(
+            g.items.len(),
+            0,
+            "the new one's trigger had nothing to distribute"
+        );
+        assert_eq!(g.decision, Some(Decision::May));
+        act(&mut g, Action::Yes);
+        assert_eq!(g.legal_actions(), [mine, theirs].map(Action::Pick));
+        for c in [theirs, mine, theirs] {
+            act(&mut g, Action::Pick(c));
+        }
+        settle(&mut g);
+        assert_eq!(counters(&g, &[hydra, mine, theirs]), [0, 1, 2]);
+    }
 }
 
 #[test]
@@ -1080,6 +1264,77 @@ fn vastwood_hydra_leaves_its_counters() {
         settle(&mut g);
         assert_eq!(counters(&g, &bears), [1, 2]);
     }
+}
+
+/// Seat 0's Vastwood Hydra asks, `answers` are given, and seat 0 concedes.
+fn conceded_while_distributing(answers: usize) -> Game {
+    let mut g = multi(4);
+    put(&mut g, 0, "Grizzly Bears");
+    let hydra = hand(&mut g, 0, "Vastwood Hydra");
+    let kill = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::CastX(hydra, 3));
+    settle(&mut g);
+    act(&mut g, Action::Cast(kill));
+    act(&mut g, target(hydra));
+    to_decision(&mut g);
+    for _ in 0..answers {
+        let a = yes_or_first(&g);
+        act(&mut g, a);
+    }
+    assert_eq!(g.pending, Pending::Decide(0));
+    g.concede(0);
+    assert!(
+        matches!(g.pending, Pending::Priority(p) if p != 0) && g.decision.is_none(),
+        "{:?} {:?}",
+        g.pending,
+        g.decision
+    );
+    g
+}
+
+#[test]
+fn a_distribution_left_unfinished_by_a_player_who_conceded_is_over() {
+    // At "you may", at the first counter, and with one chosen.
+    for answers in 0..3 {
+        let mut g = conceded_while_distributing(answers);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let kill = hand(&mut g, 1, "Murder");
+        advance(&mut g, |g| g.pending == Pending::Priority(1));
+        let hydra = put(&mut g, 1, "Vastwood Hydra");
+        g.objects[hydra.0 as usize].counters = 2;
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, target(hydra));
+        to_decision(&mut g);
+        assert_eq!(g.pending, Pending::Decide(1));
+        assert_eq!(g.decision, Some(Decision::May), "asked anew, {answers} answers");
+        act(&mut g, Action::Yes);
+        assert_eq!(g.legal_actions(), [Action::Pick(bear)]);
+        settle(&mut g);
+        assert_eq!(counters(&g, &[bear]), [2]);
+    }
+}
+
+#[test]
+fn numas_payment_isnt_asked_of_another_card_after_a_concession() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Numa, Joraga Chieftain");
+    to_decision(&mut g);
+    assert!(matches!(g.decision, Some(Decision::ChooseNumber { .. })));
+    g.concede(0);
+    turn_of(&mut g, 4, 1);
+    let talion = hand(&mut g, 1, "Talion, the Kindly Lord");
+    act(&mut g, Action::Cast(talion));
+    to_decision(&mut g);
+    assert!(matches!(g.decision, Some(Decision::ChooseNumber { card, .. }) if card == talion));
+    let tapped = |g: &Game| {
+        g.permanents(1)
+            .filter(|&x| g.objects[x.0 as usize].tapped)
+            .count()
+    };
+    let before = tapped(&g);
+    act(&mut g, Action::Amount(3));
+    assert_eq!(g.objects[talion.0 as usize].chosen_number, Some(3));
+    assert_eq!(tapped(&g), before, "nothing is paid");
 }
 
 #[test]
@@ -1167,6 +1422,9 @@ fn yannik_exiles_until_it_leaves_and_shares_the_power() {
             }
             Pending::ChooseTarget(_) if g.legal_actions().contains(&target(bear)) && step == 0 => {
                 step = 1;
+                let l = g.legal_actions();
+                assert!(l.contains(&target(theirs)), "anyone's creatures");
+                assert!(!l.contains(&target(angel)), "the exiled one");
                 target(bear)
             }
             Pending::ChooseTarget(_) if g.legal_actions().contains(&target(yannik)) && step == 1 => {
