@@ -321,3 +321,100 @@ fn a_departed_permanents_trigger_counts_for_what_it_was() {
         );
     }
 }
+
+// ---- "When this is put into a graveyard from anywhere" ----
+
+const KOZILEK: &str = "Kozilek, Butcher of Truth";
+const WURM: &str = "Worldspine Wurm";
+
+/// Seat 0's Kozilek has shuffled its owner's graveyard into their library.
+fn shuffled(g: &Game, x: ObjId, what: &str) {
+    assert_eq!(g.obj(x).zone, Zone::Library, "{what}");
+    assert!(g.players[0].graveyard.is_empty(), "{what}");
+}
+
+#[test]
+fn kozilek_shuffles_though_he_had_lost_his_abilities() {
+    supported(KOZILEK);
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        put(&mut g, q, "Dress Down");
+        let kozilek = put(&mut g, 0, KOZILEK);
+        let c = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, c, aim(vec![kozilek]));
+        shuffled(&g, kozilek, "Dress Down");
+
+        // An Aura that takes them away, and others dying with him.
+        for early in [true, false] {
+            let mut g = multi(n);
+            let bears = [(0, "Grizzly Bears"), (q, "Grizzly Bears")];
+            let kozilek = board(&mut g, 0, KOZILEK, &bears, early);
+            put_on(&mut g, q, "Kenrith's Transformation", kozilek);
+            let c = hand(&mut g, 0, "Day of Judgment");
+            cast_with(&mut g, c, first);
+            shuffled(&g, kozilek, "Kenrith's Transformation");
+        }
+    }
+}
+
+#[test]
+fn worldspine_wurm_without_abilities_shuffles_but_makes_no_wurms() {
+    // "When Worldspine Wurm dies" is a leaves-the-battlefield ability, "from anywhere" isn't.
+    supported(WURM);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, seat(n), "Dress Down");
+        let wurm = put(&mut g, 0, WURM);
+        let c = hand(&mut g, 0, "Murder");
+        let before = g.permanents(0).count();
+        cast_with(&mut g, c, aim(vec![wurm]));
+        assert_eq!(g.obj(wurm).zone, Zone::Library);
+        assert_eq!(g.permanents(0).count(), before - 1, "{n} seats: no Wurm tokens");
+    }
+}
+
+/// `x` is a copy of `name` until it leaves the battlefield.
+fn becomes(g: &mut Game, x: ObjId, name: &str) {
+    let o = &mut g.objects[x.0 as usize];
+    (o.def, o.printed_def) = (cid(name), Some(o.def));
+    assert_eq!(g.def_of(x).name, name);
+}
+
+#[test]
+fn from_anywhere_is_the_card_in_the_graveyards_own() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let kozilek = put(&mut g, 0, KOZILEK);
+        becomes(&mut g, kozilek, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, c, aim(vec![kozilek]));
+        shuffled(&g, kozilek, "a Kozilek that was a copy of a Bear");
+
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        becomes(&mut g, bears, KOZILEK);
+        let c = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, c, aim(vec![bears]));
+        assert_eq!(
+            g.obj(bears).zone,
+            Zone::Graveyard,
+            "a Bear that was a copy of Kozilek"
+        );
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn an_unchanged_kozilek_still_shuffles_once() {
+    for n in [2, 4] {
+        for from in [Zone::Battlefield, Zone::Hand, Zone::Library] {
+            let mut g = multi(n);
+            let kozilek = g.add_card(0, cid(KOZILEK), from);
+            g.move_card(kozilek, Zone::Graveyard);
+            assert_eq!(g.triggered.len() + g.items.len(), 1, "{n} seats, {from:?}");
+            run(&mut g, first);
+            shuffled(&g, kozilek, "from there");
+        }
+    }
+}

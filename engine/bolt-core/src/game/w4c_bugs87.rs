@@ -8,6 +8,11 @@
 //!   that turn would have begun. They neither expire immediately nor last indefinitely." Avatar's Wrath
 //!   and Karn, the Great Creator's +1 never ended, "becomes a copy ... until your next turn" (lane C)
 //!   ended with any turn. (Lanes untilnext and untilnext2 have the other durations.)
+//! - "When this is put into a graveyard from anywhere" is the card's own ability in the graveyard. CR
+//!   603.6c: "An ability that triggers when a card is put into a certain zone “from anywhere” is never
+//!   treated as a leaves-the-battlefield ability, even if an object is put into that zone from the
+//!   battlefield." So it doesn't matter what the permanent was: one that had lost its abilities, was a
+//!   copy, transformed or face down has it if its card does, and a copy of such a card doesn't.
 
 use super::*;
 
@@ -66,6 +71,36 @@ impl Game {
         self.lppc.hand_only.retain(|&c| c != p); // Avatar's Wrath
         self.grpd_karn_ends(p); // Karn, the Great Creator
         self.w3cc_next_turn_of(p); // copies
+    }
+
+    /// `id` is being put into a graveyard: its "from anywhere" triggers. If it was something else on the
+    /// battlefield than its card is, they wait for `w4b87_from_anywhere_late` (true).
+    pub(super) fn w4b87_from_anywhere(&mut self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        let late = o.printed_def.is_some() || o.transformed || o.face_down || self.lpx_is_melded(id);
+        if !late {
+            self.w4b87_fire_from_anywhere(id);
+        }
+        late
+    }
+
+    /// `id` is only its own card now, if it's still in a graveyard.
+    pub(super) fn w4b87_from_anywhere_late(&mut self, id: ObjId) {
+        if self.obj(id).zone == Zone::Graveyard {
+            self.w4b87_fire_from_anywhere(id);
+        }
+    }
+
+    fn w4b87_fire_from_anywhere(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        for n in 0..self.def_of(id).triggers.len() {
+            if self.def_of(id).triggers[n].when == When::PutIntoGraveyardFromAnywhere {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(id, p)
+                });
+            }
+        }
     }
 }
 

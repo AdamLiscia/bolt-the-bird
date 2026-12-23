@@ -19,3 +19,9 @@ Karn, the Great Creator	bugs87: once its controller has left the game, the effec
 Absorbing Man	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn
 Shapesharer	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn
 Volrath, the Shapestealer	bugs87: once its controller has left the game, the copy ends when their next turn would have begun, not with the next turn
+Dread	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)
+Kozilek, Butcher of Truth	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)
+Serra Avatar	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)
+Ulamog, the Infinite Gyre	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)
+Vigor	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)
+Worldspine Wurm	bugs87: its trigger for being put into a graveyard from anywhere doesn't ask what the permanent was (no abilities, a copy)

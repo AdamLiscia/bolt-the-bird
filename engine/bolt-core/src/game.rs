@@ -8819,6 +8819,7 @@ impl Game {
             }
         }
         let turn = self.turn;
+        let mut anywhere_late = false;
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             if self.def_of(id).types.land {
                 self.land_to_graveyard_pending[owner] = true;
@@ -8837,7 +8838,7 @@ impl Game {
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
-            self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
+            anywhere_late = self.w4b87_from_anywhere(id); // Kozilek (game/w4c_bugs87.rs)
             if !self.lppa.watch.is_empty() {
                 self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
             }
@@ -9007,6 +9008,9 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield && !self.lpx.melded.is_empty() {
             let follow = if to == Zone::Command { lpx_uncommanded } else { to };
             self.lpx_left_battlefield(id, follow);
+        }
+        if anywhere_late {
+            self.w4b87_from_anywhere_late(id); // game/w4c_bugs87.rs
         }
     }
 
