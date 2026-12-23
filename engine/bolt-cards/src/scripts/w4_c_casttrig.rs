@@ -6,9 +6,8 @@
 use super::*;
 use bolt_core::game::w3c_a::W3cACount;
 use bolt_core::{
-    GrowPdEffect, LpPaEffect, W3cBAct, W3cBEffect, W3cBWho, W3cDAmount, W3cDCount, W3cDPermanents,
-    W3cDSpellCost, W3cDSpells, W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen, W3cHCount,
-    W3cHEffect, W3cHFrom, W3cHKinds,
+    GrowPdEffect, LpPaEffect, W3cDAmount, W3cDCount, W3cDPermanents, W3cDSpellCost, W3cDSpells, W3cEAfter,
+    W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen, W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds,
 };
 use bolt_core::{
     W4cCasttrigAmount as Amount, W4cCasttrigEffect as Op, W4cCasttrigEvent as Event,
@@ -524,22 +523,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you cast a spell with cascade, put a +1/+1 counter on target artifact or creature.",
             ],
             |d, _| {
-                const TARDIS: &str = "TARDIS";
-                const LIBRARY: &[Effect] = &[Effect::Search {
-                    what: SearchFor::Named(&[TARDIS]),
-                    to: SearchTo::Hand,
-                    n: 1,
-                    kicked_n: None,
-                }];
-                // One in the graveyard: take it, or else search the library.
-                const ASK: &[Effect] = &[Effect::LaneW3cB(W3cBEffect::May {
-                    who: W3cBWho::You,
-                    act: W3cBAct::Choose,
-                    then: &[op(Op::NamedFromGraveyard(TARDIS))],
-                    otherwise: LIBRARY,
-                })];
-                let find = op(Op::IfNamedInGraveyard { name: TARDIS, then: ASK, otherwise: LIBRARY });
-                on(d, When::Enters, vec![], vec![find]);
+                on(d, When::Enters, vec![], vec![op(Op::SearchNamed(&["TARDIS"]))]);
                 let cast = Watch::casts(Spell { cascade: true, ..you(Kind::Any) });
                 let target = Filter { creatures: true, ..ARTIFACT };
                 on(d, cast, vec![target], vec![Effect::Counters { slot: 0, n: 1 }]);

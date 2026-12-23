@@ -7,9 +7,11 @@
 //! - **"You"** is the permanent's controller, or the owner of the card in the graveyard.
 //! - **Casting, not copying** (CR 601.2i): checked once, as the spell has been cast. Mana value counts
 //!   the X chosen (CR 202.3e); a split, Omen or prototyped spell is what was cast.
-//! - **Known cap, mana spent**: `mana_spent` wrongly includes what convoke, improvise and K'rrik's life
-//!   paid, so the parts that read it (`min_mana_spent`, `underpaid`, [`W4cCasttrigAmount::ManaSpent`])
-//!   are off for spells paid that way. Lane bugs3 fixes it at the source; nothing changes here then.
+//! - **Known cap, mana spent**: the engine's `mana_spent`, which `min_mana_spent`, `underpaid` and
+//!   [`W4cCasttrigAmount::ManaSpent`] read, is wrong for some spells. It counts what convoke, improvise
+//!   and K'rrik's life paid (lane bugs3 fixes that at the source). It also counts two for a {2/W} paid
+//!   with one white mana, and leaves out what another player paid through assist (CR 702.132a); no
+//!   lane has those two yet. Nothing changes here once it's right.
 //! - **What the ability learns**: the spell in `extra`, the caster in `about` ("that player"), a number
 //!   in `amount` ([`W4cCasttrigAmount`]).
 //! - **Deaths** use the creature as it last existed (CR 603.10a). A card that reaches the graveyard in
@@ -216,14 +218,16 @@ pub enum W4cCasttrigEffect {
     /// Copy the spell or ability [`W4cCasttrigEvent::YouAimAtOnlyThis`] triggered for, even if it has
     /// left the stack; you may choose new targets for the copy (CR 707.10c).
     CopyCause,
-    /// `then` if a card with this name is in your graveyard, else `otherwise`.
-    IfNamedInGraveyard {
-        name: &'static str,
-        then: &'static [Effect],
-        otherwise: &'static [Effect],
+    /// "Search your library and/or graveyard for a card named [one of these], reveal it, and put it into
+    /// your hand. If you search your library this way, shuffle." Asks whether to search the library
+    /// ([`LpPbWhy::SearchLibraryToo`]).
+    SearchNamed(&'static [&'static str]),
+    /// The graveyard's part of it, once the library was searched (`library`) or not: nothing if a card
+    /// was found there. Declining is having searched only the library.
+    OrFromGraveyard {
+        names: &'static [&'static str],
+        library: bool,
     },
-    /// The card with this name in your graveyard goes to your hand.
-    NamedFromGraveyard(&'static str),
     /// "Untap each creature you control with a counter on it."
     UntapYoursWithCounters,
 }
@@ -243,8 +247,13 @@ pub struct W4cCasttrigState {
     /// The spells cast in turn `casts_turn`, in order.
     pub(super) casts: Vec<Cast>,
     pub casts_turn: u32,
-    /// What each "aim at only this" source is to copy, as it was.
-    pub causes: Vec<(ObjId, StackItem)>,
+    /// What each "aim at only this" source is to copy, as it was: (the source, its zcc, the item). A
+    /// source that left and came back is another object, with its own (CR 400.7).
+    pub causes: Vec<(ObjId, u32, StackItem)>,
+    /// The names being searched for, while the player is asked whether to search the library.
+    pub search: Option<&'static [&'static str]>,
+    /// The cards with those names in the library as it's searched.
+    pub looked: Vec<ObjId>,
 }
 
 /// An ability that watches: whose it is, the card, the trigger's index, the trigger.
@@ -332,14 +341,15 @@ impl Game {
         if !self.condition_holds(&self.def_of(x).triggers[n].ability, p, x) {
             return;
         }
-        let in_graveyard = when.from == W4cCasttrigFrom::Graveyard;
+        let fixed =
+            when.from == W4cCasttrigFrom::Graveyard || when.event == W4cCasttrigEvent::YouAimAtOnlyThis;
         self.triggered.push(StackItem {
             kind: StackKind::Trigger(n),
             extra,
             about,
             amount,
-            // The card as it is in the graveyard now, even if it leaves before this is on the stack.
-            source_zcc: in_graveyard.then_some(self.obj(x).zcc),
+            // The card as it is now, even if it leaves before this is on the stack.
+            source_zcc: fixed.then_some(self.obj(x).zcc),
             ..Game::casting(x, p)
         });
     }
@@ -385,10 +395,10 @@ impl Game {
         }
     }
 
-    /// Whether `card`, being cast by `p`, has cascade (CR 702.85): printed, or given by something,
-    /// which is a cascade ability waiting that is about this spell. Two of those only turn out to have
-    /// given it as they resolve ("the first spell ..."): asked here as they ask then.
-    fn w4ccasttrig_cascade(&self, p: PlayerId, card: ObjId) -> bool {
+    /// Whether `card`, being cast by `p` with these types, has cascade (CR 702.85): printed, or given by
+    /// something, which is a cascade ability waiting that is about this spell. Two of those only turn
+    /// out to have given it as they resolve ("the first spell ..."): asked here as they ask then.
+    fn w4ccasttrig_cascade(&self, p: PlayerId, card: ObjId, types: Types) -> bool {
         let cascade = |a: &Ability| a.effects.contains(&Effect::Cascade);
         let own = |w: When| matches!(w, When::CastThisSpell | When::YouCastThis);
         let triggers = &self.def_of(card).triggers;
@@ -408,7 +418,21 @@ impl Game {
                     })
             }
         };
-        triggers.iter().any(|t| own(t.when) && cascade(&t.ability)) || self.triggered.iter().any(given)
+        // Quandrix, the Proof's triggers just after this is asked, for the same spells (CR 601.2i: at
+        // the same time).
+        let quandrix = |x: ObjId| {
+            !self.lost_abilities(x)
+                && self
+                    .def_of(x)
+                    .triggers
+                    .iter()
+                    .any(|t| t.when == When::YouCastInstantOrSorceryFromHand && cascade(&t.ability))
+        };
+        triggers.iter().any(|t| own(t.when) && cascade(&t.ability))
+            || self.triggered.iter().any(given)
+            || ((types.instant || types.sorcery)
+                && self.obj(card).from_hand
+                && self.permanents(p).any(quandrix))
     }
 
     fn w4ccasttrig_cast(&self, item: &StackItem) -> Cast {
@@ -442,7 +466,7 @@ impl Game {
             colors,
             commander: self.is_commander(card) && self.obj(card).owner == by,
             targets: item.targets.clone(),
-            cascade: self.w4ccasttrig_cascade(by, card),
+            cascade: self.w4ccasttrig_cascade(by, card, self.w3ck_cast_types(card, item.mode)),
             mana_spent: self.obj(card).mana_spent,
             from_hand: self.obj(card).from_hand,
         }
@@ -504,15 +528,16 @@ impl Game {
     /// permanents of its controller that are all it targets. Copies are neither cast nor activated.
     pub(super) fn w4ccasttrig_aimed(&mut self, item: &StackItem) {
         for w in self.w4ccasttrig_watchers() {
-            let this = Chosen::Object(w.1, self.obj(w.1).zcc);
+            let zcc = self.obj(w.1).zcc;
+            let this = Chosen::Object(w.1, zcc);
             if w.3.event == W4cCasttrigEvent::YouAimAtOnlyThis
                 && w.0 == item.controller
                 && !item.targets.is_empty()
                 && item.targets.iter().all(|&t| t == this)
                 && self.first_trigger_this_turn(w.1, w.2)
             {
-                self.w4ccasttrig.causes.retain(|e| e.0 != w.1);
-                self.w4ccasttrig.causes.push((w.1, item.clone()));
+                self.w4ccasttrig.causes.retain(|e| (e.0, e.1) != (w.1, zcc));
+                self.w4ccasttrig.causes.push((w.1, zcc, item.clone()));
                 self.w4ccasttrig_push(w, Some(item.source), None, 0);
             }
         }
@@ -640,9 +665,30 @@ impl Game {
         }
     }
 
-    fn w4ccasttrig_named(&self, p: PlayerId, name: &str) -> Option<ObjId> {
-        let mut cards = self.players[p].graveyard.iter().copied();
-        cards.find(|&c| self.def_of(c).name == name)
+    /// The answer to [`W4cCasttrigEffect::SearchNamed`]'s question. The library is searched first, with
+    /// the engine's own search (what changes or watches searches applies); the graveyard is public.
+    pub(super) fn w4ccasttrig_search(&mut self, p: PlayerId, library: bool) {
+        let Some(names) = self.w4ccasttrig.search.take() else {
+            return;
+        };
+        let what = SearchFor::Named(names);
+        self.w4ccasttrig.looked = if library {
+            self.library_matches(p, what)
+        } else {
+            Vec::new()
+        };
+        if let Some(r) = self.resolving.as_mut() {
+            let rest = W4cCasttrigEffect::OrFromGraveyard { names, library };
+            r.remaining.push_front(Effect::LaneW4cCasttrig(rest));
+            if library {
+                r.remaining.push_front(Effect::Search {
+                    what,
+                    to: SearchTo::Hand,
+                    n: 1,
+                    kicked_n: None,
+                });
+            }
+        }
     }
 
     pub(super) fn w4ccasttrig_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCasttrigEffect) {
@@ -674,16 +720,21 @@ impl Game {
                 self.w4ccasttrig_next(if item.amount >= n { then } else { otherwise });
             }
             W4cCasttrigEffect::DamageThatPlayer(amount) => {
+                let q = self.that_player(item);
+                if self.has_left(q) {
+                    return; // no one to damage (CR 800.4a)
+                }
                 let hit = Effect::Damage {
                     amount,
                     kicked: None,
-                    to: Recipient::Seat(self.that_player(item) as u8),
+                    to: Recipient::Seat(q as u8),
                 };
                 self.run_effect(item, legal, hit);
             }
             W4cCasttrigEffect::CopyCause => {
-                let causes = &self.w4ccasttrig.causes;
-                let Some(cause) = causes.iter().find(|e| e.0 == item.source).map(|e| e.1.clone()) else {
+                let mut causes = self.w4ccasttrig.causes.iter();
+                let mine = causes.find(|e| (e.0, Some(e.1)) == (item.source, item.source_zcc));
+                let Some(cause) = mine.map(|e| e.2.clone()) else {
                     return;
                 };
                 let (p, card, spell) = (item.controller, cause.source, cause.kind == StackKind::Spell);
@@ -697,17 +748,37 @@ impl Game {
                     self.copied_or_cast_instant_sorcery(p, card);
                 }
             }
-            W4cCasttrigEffect::IfNamedInGraveyard {
-                name,
-                then,
-                otherwise,
-            } => {
-                let there = self.w4ccasttrig_named(item.controller, name).is_some();
-                self.w4ccasttrig_next(if there { then } else { otherwise });
+            W4cCasttrigEffect::SearchNamed(names) => {
+                self.w4ccasttrig.search = Some(names);
+                let (p, source) = (item.controller, item.source);
+                let ask = Decision::LpPbAsk {
+                    source,
+                    player: p,
+                    why: LpPbWhy::SearchLibraryToo,
+                };
+                self.ask(p, ask);
             }
-            W4cCasttrigEffect::NamedFromGraveyard(name) => {
-                if let Some(c) = self.w4ccasttrig_named(item.controller, name) {
-                    self.move_to(c, Zone::Hand);
+            W4cCasttrigEffect::OrFromGraveyard { names, library } => {
+                let looked = std::mem::take(&mut self.w4ccasttrig.looked);
+                if looked.iter().any(|&c| self.obj(c).zone != Zone::Library) {
+                    return; // found in the library
+                }
+                let p = item.controller;
+                let graveyard = self.players[p].graveyard.iter().copied();
+                let cards: Vec<ObjId> = graveyard
+                    .filter(|&c| names.contains(&self.def_of(c).name.as_str()))
+                    .collect();
+                if cards.len() == 1 && !library {
+                    // Only the graveyard was searched, a public zone: it's found (CR 701.23b).
+                    self.move_to(cards[0], Zone::Hand);
+                } else if !cards.is_empty() {
+                    let pick = Decision::LookPick {
+                        cards,
+                        pick: Pick::Any,
+                        to: LookTo::Hand,
+                        rest: None,
+                    };
+                    self.ask(p, pick);
                 }
             }
             W4cCasttrigEffect::UntapYoursWithCounters => {

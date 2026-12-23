@@ -721,20 +721,33 @@ fn dogged_detective_returns_on_an_opponents_second_draw() {
     assert_eq!(zone(&g, d), Zone::Hand);
 }
 
+/// Surveils (each answer: into the graveyard) and checks that it was exactly the top `n` cards.
+fn surveils(g: &mut Game, p: usize, n: usize) {
+    let lib = &g.players[p].library;
+    let mut top: Vec<ObjId> = lib[lib.len() - n..].to_vec();
+    let mut binned = Vec::new();
+    run(g, |g| match &g.decision {
+        Some(Decision::Surveil { cards }) => {
+            assert_eq!(g.pending, Pending::Decide(p));
+            binned.push(cards[0]);
+            Action::Yes
+        }
+        _ => first(g),
+    });
+    top.sort_by_key(|c| c.0);
+    binned.sort_by_key(|c| c.0);
+    assert_eq!(binned, top);
+    assert!(top.iter().all(|&c| zone(g, c) == Zone::Graveyard));
+}
+
 #[test]
 fn dogged_detective_surveils_two() {
-    let mut g = game2();
-    let (n, k) = (g.players[0].library.len(), g.players[0].graveyard.len());
-    let d = hand(&mut g, 0, "Dogged Detective");
-    let mut asked = 0;
-    act(&mut g, Action::Cast(d));
-    run(&mut g, |g| {
-        asked += 1;
-        first(g)
-    });
-    assert!(asked > 0);
-    let p = &g.players[0];
-    assert_eq!(p.library.len() + p.graveyard.len(), n + k);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let d = hand(&mut g, 0, "Dogged Detective");
+        act(&mut g, Action::Cast(d));
+        surveils(&mut g, 0, 2);
+    }
 }
 
 // ----- From the battlefield -----
@@ -798,15 +811,26 @@ fn paradise_plume_watches_every_player_for_its_color() {
 
 #[test]
 fn diamond_mare_gains_for_your_own_spells() {
-    let mut g = multi(4);
-    let m = put(&mut g, 0, "Diamond Mare");
-    g.objects[m.0 as usize].chosen_color = Some(1);
-    play(&mut g, 0, "Divination", true, vec![]);
-    play(&mut g, 0, "Grizzly Bears", true, vec![]);
-    assert_eq!(life(&g)[0], 41);
-    turn_of(&mut g, 5, 2);
-    play(&mut g, 2, "Divination", true, vec![]);
-    assert_eq!(life(&g), vec![41, 40, 40, 40]);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let m = hand(&mut g, 0, "Diamond Mare");
+        act(&mut g, Action::Cast(m));
+        let mut asked = Vec::new();
+        run(&mut g, |g| match (&g.decision, g.pending) {
+            (Some(Decision::ChooseColor { .. }), Pending::Decide(p)) => {
+                asked.push(p);
+                Action::Mode(1)
+            }
+            _ => first(g),
+        });
+        assert_eq!((asked, g.obj(m).chosen_color), (vec![0], Some(1)));
+        play(&mut g, 0, "Divination", true, vec![]);
+        play(&mut g, 0, "Grizzly Bears", true, vec![]);
+        assert_eq!(life(&g)[0], 41);
+        turn_of(&mut g, 4, 1);
+        play(&mut g, 1, "Divination", true, vec![]);
+        assert_eq!(life(&g)[0], 41);
+    }
 }
 
 #[test]
@@ -1310,14 +1334,7 @@ fn unwelcome_sprite_surveils_for_spells_on_opponents_turns() {
     }
     aim(&mut g, 0, "Lightning Bolt", Target::Player(2));
     assert_eq!(waiting(&g, s), 1);
-    let cards = |g: &Game| g.players[0].library.len() + g.players[0].graveyard.len();
-    let (n, mut asked) = (cards(&g), 0);
-    run(&mut g, |g| {
-        asked += 1;
-        first(g)
-    });
-    assert!(asked > 0);
-    assert_eq!(cards(&g), n + 1, "and the Bolt");
+    surveils(&mut g, 0, 2);
 }
 
 #[test]
@@ -1468,49 +1485,93 @@ fn bill_potts_is_the_only_target_and_you_cast_it() {
     assert_eq!(of, vec![2]);
 }
 
-fn find_tardis(library_too: bool, grave: bool, yes: bool) -> (Zone, Zone, Vec<usize>) {
-    let mut g = game2();
+/// The First Doctor enters with a TARDIS in the library and `old` in the graveyard. `search`: search
+/// the library; `take`: what to take when offered cards of the library, then of the graveyard. Returns
+/// where both are, the questions asked, and whether the library kept its order.
+fn find_tardis(old: &str, search: bool, take: [bool; 2]) -> (Zone, Zone, Vec<&'static str>, bool) {
+    let mut g = multi(4);
     let shelf = library(&mut g, 0, "TARDIS");
-    let old = graveyard(&mut g, 0, if grave { "TARDIS" } else { "Divination" });
+    for name in ["Island", "Swamp", "Mountain", "Forest", "Divination", "Murder"] {
+        library(&mut g, 0, name);
+    }
+    let old = graveyard(&mut g, 0, old);
+    let before = g.players[0].library.clone();
     let d = hand(&mut g, 0, "The First Doctor");
     act(&mut g, Action::Cast(d));
     let mut asked = Vec::new();
-    run(&mut g, |g| match (&g.decision, g.pending) {
-        (Some(Decision::May), Pending::Decide(p)) => {
-            asked.push(p);
-            if yes {
-                Action::Yes
-            } else {
-                Action::No
+    run(&mut g, |g| {
+        let (name, a) = match &g.decision {
+            Some(Decision::LpPbAsk { .. }) => ("library?", if search { Action::Yes } else { Action::No }),
+            Some(Decision::Search { .. }) => {
+                ("search", if take[0] { Action::Pick(shelf) } else { Action::No })
             }
-        }
-        (Some(Decision::Search { .. }), _) => {
-            assert!(library_too, "no search");
-            Action::Pick(shelf)
-        }
-        _ => first(g),
+            Some(Decision::LookPick { .. }) => {
+                ("graveyard", if take[1] { Action::Pick(old) } else { Action::No })
+            }
+            _ => return first(g),
+        };
+        assert_eq!(g.pending, Pending::Decide(0));
+        asked.push(name);
+        a
     });
-    (zone(&g, shelf), zone(&g, old), asked)
+    (
+        zone(&g, shelf),
+        zone(&g, old),
+        asked,
+        g.players[0].library == before,
+    )
 }
 
 #[test]
-fn the_first_doctor_finds_the_tardis_in_library_or_graveyard() {
+fn the_first_doctor_searches_the_zones_you_choose() {
     let (l, gy, h) = (Zone::Library, Zone::Graveyard, Zone::Hand);
+    // Only the graveyard: the library isn't looked at or shuffled.
     assert_eq!(
-        find_tardis(true, false, true),
-        (h, gy, NOBODY),
-        "only the library has one"
+        find_tardis("Murder", false, [true; 2]),
+        (l, gy, vec!["library?"], true)
     );
     assert_eq!(
-        find_tardis(false, true, true),
-        (l, h, vec![0]),
-        "from the graveyard"
+        find_tardis("TARDIS", false, [true; 2]),
+        (l, h, vec!["library?"], true)
+    );
+    // The library, too: the card found there, or once it was seen the graveyard's, or none.
+    let both = vec!["library?", "search", "graveyard"];
+    let found = vec!["library?", "search"];
+    assert_eq!(
+        find_tardis("TARDIS", true, [true, true]),
+        (h, gy, found.clone(), false)
     );
     assert_eq!(
-        find_tardis(true, true, false),
-        (h, gy, vec![0]),
-        "from the library instead"
+        find_tardis("TARDIS", true, [false, true]),
+        (l, h, both.clone(), false),
+        "and shuffled"
     );
+    assert_eq!(find_tardis("TARDIS", true, [false, false]), (l, gy, both, false));
+    assert_eq!(find_tardis("Murder", true, [false, true]), (l, gy, found, false));
+}
+
+/// "Instant and sorcery spells you cast from your hand have cascade."
+#[test]
+fn the_first_doctor_sees_quandrix_give_cascade() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "The First Doctor");
+        let q = put(&mut g, 0, "Quandrix, the Proof");
+        let a = put(&mut g, 1, "Bonesplitter");
+        let want = || vec![Target::Object(a)];
+        play(&mut g, 0, "Divination", true, want());
+        assert_eq!(counters(&g, a), 1);
+        play(&mut g, 0, "Grizzly Bears", true, want());
+        assert_eq!(counters(&g, a), 1, "a creature");
+        untap(&mut g);
+        let t = graveyard(&mut g, 0, "Think Twice");
+        act(&mut g, Action::CastFlashback(t));
+        run(&mut g, pick(want()));
+        assert_eq!(counters(&g, a), 1, "not from hand");
+        g.objects[q.0 as usize].controller = 1;
+        play(&mut g, 0, "Divination", true, want());
+        assert_eq!(counters(&g, a), 1, "another player's Quandrix");
+    }
 }
 
 #[test]
@@ -1667,4 +1728,154 @@ fn tchalla_grows_for_big_artifacts_you_cast_not_for_token_copies() {
     turn_of(&mut g, 5, 2);
     play(&mut g, 2, "Gilded Lotus", true, vec![]);
     assert_eq!(counters(&g, t), 2, "not yours");
+}
+
+/// CR 400.7: Bill Potts who left and came back is another object. Each trigger copies its own spell.
+#[test]
+fn bill_potts_who_came_back_copies_the_right_spells() {
+    let (mut g, b, bears, _) = bill();
+    aim(&mut g, 0, "Giant Growth", Target::Object(b));
+    assert_eq!(waiting(&g, b), 1);
+    g.objects[b.0 as usize].zcc += 2; // as if he had been exiled and returned
+    aim(&mut g, 0, "Lightning Bolt", Target::Object(b));
+    assert_eq!(waiting(&g, b), 2);
+    // The Bolt's copy may hit a player; the Growth's can't.
+    run(&mut g, pick(vec![Target::Player(3), Target::Object(bears)]));
+    assert_eq!(life(&g), vec![40, 40, 40, 37], "one Bolt was copied");
+    assert_eq!(g.power(bears), 5, "and one Growth");
+    assert_eq!(g.power(b), 2, "the Growth's target was the Bill who left");
+}
+
+/// CR 800.4a: the caster left with the trigger on the stack.
+#[test]
+fn tokka_and_rahzar_dont_damage_a_player_who_left() {
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Tokka & Rahzar, Terrible Twos");
+    put(&mut g, 0, "Helm of Awakening");
+    while g.pending != Pending::Priority(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    let c = hand(&mut g, 2, "Quick Study");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(waiting(&g, t), 1);
+    g.concede(2);
+    assert!(g.has_left(2));
+    let before = life(&g);
+    settle(&mut g);
+    assert_eq!(waiting(&g, t), 0);
+    assert_eq!(life(&g), before);
+}
+
+/// Three lands and two Bears for a five-mana spell with convoke: `watcher`, tapped, sees it cast.
+fn convoked(n: usize, watcher: &str) -> (Game, ObjId) {
+    let mut g = game_with(n, 0);
+    g.multi_combat = n > 2;
+    let w = put(&mut g, 0, watcher);
+    g.objects[w.0 as usize].tapped = true; // it can't convoke
+    for name in ["Island", "Island", "Island", "Grizzly Bears", "Grizzly Bears"] {
+        put(&mut g, 0, name);
+    }
+    let c = hand(&mut g, 0, "Unexpected Assistance"); // {3}{U}{U}
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    (g, w)
+}
+
+/// CR 702.51a: a creature is tapped "rather than pay that mana".
+#[test]
+#[ignore = "the engine's mana_spent counts convoke until lane bugs3 is merged"]
+fn convoking_isnt_mana_spent() {
+    for n in [2, 4] {
+        let (g, a) = convoked(n, "Tackle Artist");
+        assert_eq!(counters(&g, a), 1, "{n} seats: three mana, not five");
+        let (g, _) = convoked(n, "Tokka & Rahzar, Terrible Twos");
+        assert_eq!(life(&g)[0], 37, "{n} seats: less than its mana value");
+    }
+}
+
+/// The colors `c` can be tapped for now (0-4 WUBRG, 5 colorless).
+fn taps_for(g: &mut Game, c: ObjId) -> Vec<u8> {
+    g.manual_mana[0] = true;
+    let l = g.legal_actions();
+    (0..6)
+        .filter(|&k| l.contains(&Action::TapForMana(c, k)))
+        .collect()
+}
+
+/// Taps `c` for color `k`: the colors of each mana made.
+fn tap_for(g: &mut Game, c: ObjId, k: u8) -> Vec<[bool; 5]> {
+    g.manual_mana[0] = true;
+    let n = g.players[0].pool.len();
+    act(g, Action::TapForMana(c, k));
+    assert!(g.obj(c).tapped);
+    g.players[0].pool[n..].iter().map(|m| m.colors).collect()
+}
+
+#[test]
+fn mana_abilities_make_what_they_say() {
+    let one = |k: usize| std::array::from_fn::<bool, 5, _>(|i| i == k);
+    let mut g = game2();
+    let z = put(&mut g, 0, "Zaxara, the Exemplary");
+    assert_eq!(taps_for(&mut g, z), vec![0, 1, 2, 3, 4]);
+    assert_eq!(tap_for(&mut g, z, 2), vec![one(2); 2], "two of one color");
+    let c = put(&mut g, 0, "Crystal, Inhuman Princess");
+    assert_eq!(taps_for(&mut g, c), vec![0, 1, 3, 4], "no black");
+    assert_eq!(tap_for(&mut g, c, 3), vec![one(3)]);
+    let p = put(&mut g, 0, "Paradise Plume");
+    g.objects[p.0 as usize].chosen_color = Some(4);
+    assert_eq!(taps_for(&mut g, p), vec![4], "the chosen color");
+    assert_eq!(tap_for(&mut g, p, 4), vec![one(4)]);
+}
+
+/// Cards that count your spells, with two and with four players: an opponent's spell is nothing to
+/// them, yours is.
+#[test]
+fn your_spells_only_at_two_and_four_seats() {
+    let cards = [
+        "Kalemne, Disciple of Iroas",
+        "Tackle Artist",
+        "Spectacular Skywhale",
+        "Expressive Firedancer",
+        "Aberrant Manawurm",
+        "Shantotto, Tactician Magician",
+        "T'Challa, the Black Panther",
+        "Tuvasa the Sunlit",
+    ];
+    for n in [2, 4] {
+        for name in cards {
+            let mut g = multi(n);
+            let c = put(&mut g, 0, name);
+            let spell = match name {
+                "Kalemne, Disciple of Iroas" => "Pelakka Wurm",
+                "T'Challa, the Black Panther" => "Gilded Lotus",
+                "Tuvasa the Sunlit" => "Glorious Anthem",
+                _ => "Tidings",
+            };
+            let was = g.power(c);
+            turn_of(&mut g, 4, 1);
+            let had = hand_len(&g, 0);
+            play(&mut g, 1, spell, true, vec![]);
+            assert_eq!(
+                (g.power(c), hand_len(&g, 0)),
+                (was, had),
+                "{name}, {n} seats: theirs"
+            );
+            turn_of(&mut g, 3 + n as u32, 0);
+            play(&mut g, 0, spell, true, vec![]);
+            assert!(g.power(c) > was, "{name}, {n} seats: yours");
+        }
+    }
+}
+
+/// "Each opponent" and "that player" with two players.
+#[test]
+fn opponents_are_hit_at_two_seats() {
+    let mut g = game2();
+    put(&mut g, 0, "Thunderdrum Soloist");
+    put(&mut g, 0, "Mindsparker");
+    play(&mut g, 0, "Divination", true, vec![]);
+    assert_eq!(life(&g), vec![40, 39]);
+    turn_of(&mut g, 4, 1);
+    play(&mut g, 1, "Divination", true, vec![]);
+    assert_eq!(life(&g), vec![40, 37]);
 }

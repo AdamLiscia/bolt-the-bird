@@ -1136,6 +1136,10 @@ impl Game {
                     self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                // The First Doctor (game/w4c_casttrig.rs).
+                LpPbWhy::SearchLibraryToo if self.w4ccasttrig.on && self.w4ccasttrig.search.is_some() => {
+                    self.w4ccasttrig_search(player, a == Action::Yes)
+                }
                 LpPbWhy::SearchLibraryToo => {
                     let subs = self.lppb.search_subs.take().unwrap_or(&[]);
                     let library = a == Action::Yes;
