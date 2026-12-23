@@ -6,7 +6,7 @@
 //! - [needs:lane=p2] Bigger on the Inside; [needs:lane=casting] Progenitor's Icon; [needs:lane=J]
 //!   Yuna's Decision
 //! - [needs:hidden face-down exile] Intet, Kheru Mind-Eater, Lobelia, Smuggler's Buggy, Ethereal
-//!   Valkyrie, Shared Fate
+//!   Valkyrie, Shared Fate, Vivien, Champion of the Wilds
 #![allow(
     dead_code,
     unused_imports,
@@ -1759,4 +1759,581 @@ fn fiend_of_the_shadows_regenerates_for_a_human_and_an_empty_hand_gives_nothing(
     attack(&mut g, fiend, 1);
     main2(&mut g, 0);
     assert_eq!(life(&g), [40, 37]);
+}
+
+// ----- Cards other lanes parked -----
+
+fn sorted(mut v: Vec<ObjId>) -> Vec<ObjId> {
+    v.sort();
+    v
+}
+
+/// What seat `p` may answer to this lane's own question.
+fn answers(g: &Game, p: usize, why: W4zc2Why) -> Vec<Action> {
+    match &g.decision {
+        Some(Decision::LpPbAsk {
+            player,
+            why: LpPbWhy::W4cZonecast2(w),
+            ..
+        }) => assert_eq!((*player, *w), (p, why)),
+        d => panic!("{d:?}"),
+    }
+    assert_eq!(g.pending, Pending::Decide(p));
+    g.legal_actions()
+}
+
+#[test]
+fn hostage_takers_card_is_cast_with_any_mana_or_given_back() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let taker = hand(&mut g, 0, "Hostage Taker");
+    cast_with(&mut g, taker, pick(vec![Target::Object(bears)]));
+    assert_eq!(zone(&g, bears), Zone::Exile);
+    // It leaves with the card still exiled: given back, and no longer castable.
+    let mut back = g.clone();
+    murder(&mut back, taker);
+    assert_eq!(
+        (zone(&back, bears), back.obj(bears).controller),
+        (Zone::Battlefield, 2)
+    );
+    // Cast without green mana: no Forest untapped.
+    for x in named(&g, 0, "Forest") {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!((zone(&g, bears), g.obj(bears).controller), (Zone::Battlefield, 0));
+    // Exiled again by something else, it isn't the Taker's to give back.
+    let plow = hand(&mut g, 0, "Swords to Plowshares");
+    cast_with(&mut g, plow, pick(vec![Target::Object(bears)]));
+    murder(&mut g, taker);
+    assert_eq!(zone(&g, bears), Zone::Exile);
+}
+
+#[test]
+fn nashi_plays_one_of_the_top_cards_for_life() {
+    let mut g = multi(4);
+    let nashi = put(&mut g, 0, "Nashi, Moon Sage's Scion");
+    let forest = library(&mut g, 0, "Forest");
+    let vampire = library(&mut g, 1, "Highborn Vampire");
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    attack(&mut g, nashi, 1);
+    main2(&mut g, 0);
+    for c in [forest, vampire, bears] {
+        assert_eq!(zone(&g, c), Zone::Exile);
+        assert!(way(&g, c).is_some());
+        assert!(!can(&g, Action::Cast(c)), "for life, not mana");
+    }
+    let mut land = g.clone();
+    use_way(&mut land, forest);
+    settle(&mut land);
+    assert_eq!(zone(&land, forest), Zone::Battlefield);
+    assert!(way(&land, bears).is_none(), "\"one of those cards\"");
+    cast_way(&mut g, bears);
+    assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 0));
+    assert_eq!(g.obj(bears).controller, 0);
+    assert!(way(&g, vampire).is_none() && way(&g, forest).is_none());
+}
+
+#[test]
+fn nashi_has_ninjutsu() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let nashi = hand(&mut g, 0, "Nashi, Moon Sage's Scion");
+    attack(&mut g, bears, 1);
+    let swap = Action::ActivateWith(nashi, 0, bears);
+    advance(&mut g, |g| can(g, swap));
+    act(&mut g, swap);
+    main2(&mut g, 0);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, nashi)),
+        (Zone::Hand, Zone::Battlefield)
+    );
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!(g.exile.len(), 4, "its trigger");
+}
+
+#[test]
+fn silent_blade_oni_casts_a_spell_from_the_damaged_players_hand() {
+    let mut g = multi(4);
+    let oni = put(&mut g, 0, "Silent-Blade Oni");
+    let forest = hand(&mut g, 2, "Forest");
+    let bears = hand(&mut g, 2, "Grizzly Bears");
+    let divination = hand(&mut g, 2, "Divination");
+    let other = hand(&mut g, 1, "Divination");
+    attack(&mut g, oni, 2);
+    to_window(&mut g, vec![]);
+    assert_eq!(
+        sorted(window(&g, 0)),
+        sorted(vec![bears, divination]),
+        "not {forest:?} or {other:?}"
+    );
+    act(&mut g, Action::Cast(bears));
+    main2(&mut g, 0);
+    assert_eq!((zone(&g, bears), g.obj(bears).controller), (Zone::Battlefield, 0));
+    assert_eq!(tapped_lands(&g, 0), 0);
+    assert_eq!(
+        (hand_len(&g, 2), zone(&g, divination)),
+        (2, Zone::Hand),
+        "one spell"
+    );
+}
+
+#[test]
+fn stolen_goods_casts_the_opponents_card_free_this_turn() {
+    let mut g = multi(4);
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    let forest = library(&mut g, 2, "Forest");
+    let goods = hand(&mut g, 0, "Stolen Goods");
+    cast_with(&mut g, goods, target_player(2));
+    assert_eq!((zone(&g, bears), zone(&g, forest)), (Zone::Exile, Zone::Exile));
+    assert!(!castable(&g, forest));
+    let mut later = g.clone();
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!((g.obj(bears).controller, tapped_lands(&g, 0)), (0, 4));
+    turn_of(&mut later, 7, 0);
+    assert!(!castable(&later, bears), "until end of turn");
+}
+
+#[test]
+fn arcade_gannon_casts_one_artifact_or_human_up_to_the_quest_counters() {
+    let mut g = game2();
+    let gannon = put(&mut g, 0, "Arcade Gannon");
+    let disciple = graveyard(&mut g, 0, "Disciple of the Vault");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    let lions = graveyard(&mut g, 0, "Savannah Lions");
+    let ballista = graveyard(&mut g, 0, "Walking Ballista");
+    assert!(way(&g, disciple).is_none(), "no quest counters");
+    act(&mut g, Action::Activate(gannon, 0));
+    settle(&mut g);
+    assert_eq!((g.obj(gannon).quest, hand_len(&g, 0)), (1, 0));
+    assert!(way(&g, disciple).is_some());
+    assert!(way(&g, stone).is_none(), "mana value 2");
+    assert!(way(&g, lions).is_none(), "no artifact or Human");
+    g.objects[gannon.0 as usize].quest = 2;
+    // X counts: 2 for X = 1, 4 for X = 2.
+    let mut x = g.clone();
+    use_way(&mut x, ballista);
+    assert!(can(&x, Action::CastX(ballista, 1)) && !can(&x, Action::CastX(ballista, 2)));
+    let mut again = g.clone();
+    cast_way(&mut g, stone);
+    assert_eq!((zone(&g, stone), tapped_lands(&g, 0)), (Zone::Battlefield, 2));
+    assert!(way(&g, disciple).is_none(), "once");
+    turn_of(&mut again, 5, 0);
+    assert!(way(&again, disciple).is_some());
+}
+
+#[test]
+fn return_the_past_flashes_back_instants_and_sorceries_on_your_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Return the Past");
+    let divination = graveyard(&mut g, 0, "Divination");
+    let shock = graveyard(&mut g, 0, "Shock");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Shock");
+    assert!(way(&g, shock).is_some());
+    assert!(way(&g, bears).is_none() && way(&g, theirs).is_none());
+    cast_way(&mut g, divination);
+    assert_eq!((zone(&g, divination), hand_len(&g, 0)), (Zone::Exile, 2));
+    assert_eq!(tapped_lands(&g, 0), 3);
+    next_turn(&mut g);
+    act(&mut g, Action::PassPriority);
+    assert_eq!((g.active, g.pending), (1, Pending::Priority(0)));
+    assert!(way(&g, shock).is_none(), "during your turn");
+}
+
+#[test]
+fn river_songs_diary_keeps_the_spells_cast_from_hand_and_casts_one() {
+    let mut g = game2();
+    put(&mut g, 0, "River Song's Diary");
+    let mut cards = Vec::new();
+    for _ in 0..3 {
+        let c = hand(&mut g, 0, "Divination");
+        cast_with(&mut g, c, first);
+        assert_eq!(zone(&g, c), Zone::Exile);
+        cards.push(c);
+    }
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(zone(&g, bears), Zone::Battlefield, "an instant or sorcery spell");
+    let mut three = g.clone();
+    turn_of(&mut three, 5, 0);
+    assert!(
+        cards.iter().all(|&c| zone(&three, c) == Zone::Exile),
+        "four or more"
+    );
+    // Any player's.
+    next_turn(&mut g);
+    let c = hand(&mut g, 1, "Divination");
+    cast_with(&mut g, c, first);
+    assert_eq!(zone(&g, c), Zone::Exile);
+    cards.push(c);
+    to_any_window(&mut g);
+    assert_eq!((g.turn, g.step), (5, Step::Upkeep));
+    let offered = window(&g, 0);
+    assert!(offered.len() == 1 && cards.contains(&offered[0]), "{offered:?}");
+    act(&mut g, Action::Cast(offered[0]));
+    settle(&mut g);
+    assert_eq!(
+        zone(&g, offered[0]),
+        Zone::Graveyard,
+        "cast from exile, not from hand"
+    );
+    assert_eq!(tapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn the_day_of_the_doctor_plays_a_legendary_card_while_it_remains() {
+    let mut g = game2();
+    let gannon = library(&mut g, 0, "Arcade Gannon");
+    let forest = library(&mut g, 0, "Forest");
+    let day = hand(&mut g, 0, "The Day of the Doctor");
+    cast_with(&mut g, day, first);
+    assert_eq!((zone(&g, gannon), g.players[0].library[0]), (Zone::Exile, forest));
+    assert!(castable(&g, gannon));
+    // The Saga leaves: so does the permission.
+    let mut gone = g.clone();
+    let naturalize = hand(&mut gone, 0, "Naturalize");
+    cast_with(&mut gone, naturalize, pick(vec![Target::Object(day)]));
+    assert_eq!(
+        (zone(&gone, day), zone(&gone, gannon)),
+        (Zone::Graveyard, Zone::Exile)
+    );
+    assert!(!castable(&gone, gannon));
+
+    act(&mut g, Action::Cast(gannon));
+    settle(&mut g);
+    assert_eq!(tapped_lands(&g, 0), 9, "paid for");
+    let own = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    // IV, on turn 9.
+    to_choice(&mut g);
+    assert_eq!((g.turn, g.active), (9, 0));
+    assert_eq!(
+        answers(&g, 0, W4zc2Why::ChooseDoctor),
+        [Action::Pick(gannon), Action::No]
+    );
+    let mut none = g.clone();
+    act(&mut none, Action::No);
+    assert_eq!(
+        answers(&none, 0, W4zc2Why::ExileOthers),
+        [Action::Yes, Action::No]
+    );
+    act(&mut none, Action::No);
+    settle(&mut none);
+    assert_eq!((zone(&none, own), none.players[0].life), (Zone::Battlefield, 40));
+
+    act(&mut g, Action::Pick(gannon));
+    answers(&g, 0, W4zc2Why::ExileOthers); // no other Doctor to choose
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!((zone(&g, own), zone(&g, theirs)), (Zone::Exile, Zone::Exile));
+    assert_eq!((zone(&g, gannon), g.players[0].life), (Zone::Battlefield, 27));
+    assert_eq!(zone(&g, day), Zone::Graveyard);
+}
+
+#[test]
+fn skyway_robber_casts_a_card_its_escape_exiled() {
+    let mut g = multi(4);
+    let robber = graveyard(&mut g, 0, "Skyway Robber");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    let divination = graveyard(&mut g, 0, "Divination");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Forest");
+    assert!(way(&g, robber).is_none(), "five others");
+    graveyard(&mut g, 0, "Forest");
+    cast_way(&mut g, robber);
+    assert_eq!(zone(&g, robber), Zone::Battlefield);
+    assert_eq!((g.players[0].graveyard.len(), tapped_lands(&g, 0)), (0, 4));
+    g.objects[robber.0 as usize].since_turn = 0;
+    // One that didn't escape has no such ability.
+    let plain = put(&mut g, 0, "Skyway Robber");
+    attack_with(&mut g, &[(robber, 1), (plain, 2)]);
+    to_window(&mut g, vec![]);
+    assert!(g.items.is_empty(), "one trigger");
+    assert_eq!(
+        sorted(window(&g, 0)),
+        sorted(vec![stone, divination]),
+        "not {bears:?}"
+    );
+    act(&mut g, Action::Cast(stone));
+    main2(&mut g, 0);
+    assert_eq!((zone(&g, stone), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
+    assert_eq!(zone(&g, divination), Zone::Exile);
+}
+
+#[test]
+fn the_ruinous_powers_costs_the_cards_owner_life() {
+    let mut g = multi(4);
+    put(&mut g, 0, "The Ruinous Powers");
+    turn_of(&mut g, 6, 3);
+    let cards: Vec<ObjId> = (1..4).map(|q| library(&mut g, q, "Divination")).collect();
+    turn_of(&mut g, 7, 0);
+    let exiled: Vec<ObjId> = cards
+        .iter()
+        .copied()
+        .filter(|&c| zone(&g, c) == Zone::Exile)
+        .collect();
+    let &[card] = exiled.as_slice() else {
+        panic!("one opponent's: {exiled:?}");
+    };
+    for x in named(&g, 0, "Island") {
+        g.objects[x.0 as usize].tapped = true; // any color
+    }
+    let mut later = g.clone();
+    let owner = g.obj(card).owner;
+    act(&mut g, Action::Cast(card));
+    settle(&mut g);
+    let expected: Vec<i32> = (0..4).map(|q| if q == owner { 37 } else { 40 }).collect();
+    assert_eq!(life(&g), expected);
+    assert!(g.players[owner].graveyard.contains(&card));
+    next_turn(&mut later);
+    act(&mut later, Action::PassPriority);
+    turn_of(&mut later, 11, 0);
+    assert!(!castable(&later, card), "until end of turn");
+}
+
+#[test]
+fn durnan_exiles_a_creature_card_that_costs_less_for_each_opponent() {
+    for (seats, paid) in [(2, 5), (4, 3)] {
+        let mut g = multi(seats);
+        let durnan = put(&mut g, 0, "Durnan of the Yawning Portal");
+        let stone = library(&mut g, 0, "Mind Stone");
+        let dreadmaw = library(&mut g, 0, "Colossal Dreadmaw");
+        attack(&mut g, durnan, 1);
+        advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+        assert_eq!(g.legal_actions(), [Action::Pick(dreadmaw), Action::No]);
+        act(&mut g, Action::Pick(dreadmaw));
+        main2(&mut g, 0);
+        assert_eq!(zone(&g, dreadmaw), Zone::Exile);
+        assert!(g.players[0].library[..3].contains(&stone), "on the bottom");
+        // For as long as it remains exiled.
+        let turn = 3 + 2 * seats as u32;
+        turn_of(&mut g, turn, 0);
+        act(&mut g, Action::Cast(dreadmaw));
+        settle(&mut g);
+        assert_eq!(zone(&g, dreadmaw), Zone::Battlefield);
+        assert_eq!(tapped_lands(&g, 0), paid, "{seats} seats");
+    }
+}
+
+#[test]
+fn audacious_swap_gives_the_owner_the_top_card() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let anthem = put(&mut g, 2, "Glorious Anthem");
+    let swap = hand(&mut g, 0, "Audacious Swap");
+    // A library of nothing else: the card shuffled in is the one exiled.
+    let mut alone = g.clone();
+    for c in std::mem::take(&mut alone.players[2].library) {
+        alone.objects[c.0 as usize].zone = Zone::Graveyard;
+        alone.players[2].graveyard.push(c);
+    }
+    act(&mut alone, Action::Cast(swap));
+    let targets = object_targets(&alone);
+    assert!(targets.contains(&bears) && !targets.contains(&anthem));
+    act(&mut alone, Action::Target(Target::Object(bears)));
+    to_window(&mut alone, vec![]);
+    assert_eq!(window(&alone, 2), [bears], "its owner casts it");
+    act(&mut alone, Action::Cast(bears));
+    settle(&mut alone);
+    assert_eq!(
+        (zone(&alone, bears), alone.obj(bears).controller),
+        (Zone::Battlefield, 2)
+    );
+    assert_eq!(tapped_lands(&alone, 2), 0);
+
+    // A library of lands, once the target is a token: the land enters.
+    let hero = {
+        let cane = hand(&mut g, 0, "Blue Mage's Cane");
+        cast_with(&mut g, cane, first);
+        g.obj(cane).attached_to.expect("a Hero").0
+    };
+    let plains = named(&g, 0, "Plains").len();
+    cast_with(&mut g, swap, pick(vec![Target::Object(hero)]));
+    assert_eq!(zone(&g, hero), Zone::Gone);
+    assert_eq!(named(&g, 0, "Plains").len(), plains + 1);
+}
+
+#[test]
+fn sarevoks_tome_makes_two_mana_with_the_initiative() {
+    let mut g = game_with(2, 0);
+    let tome = put(&mut g, 0, "Sarevok's Tome");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    assert!(!castable(&g, stone), "one mana");
+    g.initiative = Some((1, tome));
+    assert!(!castable(&g, stone), "another player's initiative");
+    g.initiative = Some((0, tome));
+    act(&mut g, Action::Cast(stone));
+    settle(&mut g);
+    assert!(g.obj(tome).tapped);
+    assert_eq!(zone(&g, stone), Zone::Battlefield);
+}
+
+#[test]
+fn sarevoks_tome_casts_a_card_once_a_dungeon_is_completed() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Sarevok's Tome");
+    cast_with(&mut g, card, first);
+    assert_eq!(g.initiative.map(|e| e.0), Some(0), "taken as it enters");
+
+    let mut g = game2();
+    let tome = put(&mut g, 0, "Sarevok's Tome");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let forest = library(&mut g, 0, "Forest");
+    let activate = Action::Activate(tome, 0);
+    assert!(!can(&g, activate));
+    g.completed_dungeons[0] = 1;
+    act(&mut g, activate);
+    to_window(&mut g, vec![]);
+    assert_eq!(window(&g, 0), [bears]);
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, forest)),
+        (Zone::Battlefield, Zone::Exile)
+    );
+    assert_eq!(tapped_lands(&g, 0), 3);
+}
+
+#[test]
+fn primeval_spawn_is_exiled_unless_cast_and_casts_ten_mana_values_of_spells() {
+    let mut g = game2();
+    let spawn = hand(&mut g, 0, "Primeval Spawn");
+    cast_with(&mut g, spawn, first);
+    assert_eq!(zone(&g, spawn), Zone::Battlefield, "cast for mana");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let divination = library(&mut g, 0, "Divination");
+    let concentrate = library(&mut g, 0, "Concentrate");
+    let dreadmaw = library(&mut g, 0, "Colossal Dreadmaw");
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(blink));
+    to_window(&mut g, vec![Target::Object(spawn)]);
+    assert_eq!(zone(&g, spawn), Zone::Exile, "it wasn't cast");
+    assert_eq!(
+        sorted(window(&g, 0)),
+        sorted(vec![bears, divination, concentrate, dreadmaw])
+    );
+    act(&mut g, Action::Cast(dreadmaw));
+    to_window(&mut g, vec![]);
+    // 6 so far: 4 more at most.
+    assert_eq!(
+        sorted(window(&g, 0)),
+        sorted(vec![bears, divination, concentrate])
+    );
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, dreadmaw)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    assert_eq!(
+        (zone(&g, divination), zone(&g, concentrate)),
+        (Zone::Exile, Zone::Exile)
+    );
+    assert_eq!(tapped_lands(&g, 0), 11, "ten for the Spawn, one for Cloudshift");
+}
+
+#[test]
+fn great_intelligences_plan_lets_the_opponent_choose() {
+    let mut g = multi(4);
+    for _ in 0..4 {
+        hand(&mut g, 2, "Divination");
+    }
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let plan = hand(&mut g, 0, "Great Intelligence's Plan");
+    act(&mut g, Action::Cast(plan));
+    act(&mut g, Action::Target(Target::Player(2)));
+    to_choice(&mut g);
+    assert_eq!(hand_len(&g, 0), 4, "three cards drawn first");
+    assert_eq!(answers(&g, 2, W4zc2Why::Villainous), [Action::Yes, Action::No]);
+    let mut discards = g.clone();
+    act(&mut discards, Action::Yes);
+    settle(&mut discards);
+    assert_eq!((hand_len(&discards, 2), hand_len(&discards, 0)), (1, 4));
+    act(&mut g, Action::No);
+    to_window(&mut g, vec![]);
+    assert_eq!(window(&g, 0), [bears]);
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!((zone(&g, bears), hand_len(&g, 2)), (Zone::Battlefield, 4));
+    assert_eq!(tapped_lands(&g, 0), 6);
+}
+
+#[test]
+fn aminatous_augury_casts_one_spell_of_each_type() {
+    let mut g = game2();
+    let deep = library(&mut g, 0, "Divination");
+    let names = [
+        "Forest",
+        "Plains",
+        "Grizzly Bears",
+        "Colossal Dreadmaw",
+        "Mind Stone",
+        "Ornithopter",
+        "Divination",
+        "Shock",
+    ];
+    let cards: Vec<ObjId> = names.iter().map(|n| library(&mut g, 0, n)).collect();
+    let &[forest, plains, bears, dreadmaw, stone, thopter, divination, shock] = cards.as_slice() else {
+        unreachable!()
+    };
+    let augury = hand(&mut g, 0, "Aminatou's Augury");
+    act(&mut g, Action::Cast(augury));
+    to_choice(&mut g);
+    let asked = answers(&g, 0, W4zc2Why::PutLand);
+    assert_eq!(asked.len(), 3);
+    for a in [Action::Pick(forest), Action::Pick(plains), Action::No] {
+        assert!(asked.contains(&a));
+    }
+    act(&mut g, Action::Pick(forest));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, forest), zone(&g, plains)),
+        (Zone::Battlefield, Zone::Exile)
+    );
+    assert_eq!(zone(&g, deep), Zone::Library, "eight cards");
+    cast_way(&mut g, bears);
+    assert!(way(&g, dreadmaw).is_none(), "one creature spell");
+    assert!(way(&g, thopter).is_some(), "as the artifact spell");
+    cast_way(&mut g, stone);
+    assert!(way(&g, thopter).is_none(), "both its types are used");
+    assert!(way(&g, shock).is_some() && way(&g, plains).is_none());
+    cast_way(&mut g, divination);
+    assert_eq!(hand_len(&g, 0), 2);
+    assert_eq!(tapped_lands(&g, 0), 8, "only the Augury was paid for");
+    next_turn(&mut g);
+    next_turn(&mut g);
+    assert!(way(&g, shock).is_none(), "until end of turn");
+}
+
+#[test]
+fn tlincalli_hunter_casts_a_creature_from_exile_for_nothing_once_each_turn() {
+    let mut g = multi(4);
+    let hunter = hand(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
+    let dreadmaw = graveyard(&mut g, 0, "Colossal Dreadmaw");
+    let divination = graveyard(&mut g, 0, "Divination");
+    act(&mut g, Action::CastOmen(hunter));
+    assert_eq!(object_targets(&g), [dreadmaw], "not {divination:?}");
+    act(&mut g, Action::Target(Target::Object(dreadmaw)));
+    settle(&mut g);
+    assert_eq!((zone(&g, dreadmaw), zone(&g, hunter)), (Zone::Exile, Zone::Exile));
+    assert!(
+        castable(&g, dreadmaw) && way(&g, dreadmaw).is_none(),
+        "for its mana cost"
+    );
+    // Until the end of your next turn.
+    let mut later = g.clone();
+    turn_of(&mut later, 7, 0);
+    assert!(castable(&later, dreadmaw));
+    turn_of(&mut later, 11, 0);
+    assert!(!castable(&later, dreadmaw));
+
+    put(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
+    assert!(way(&g, hunter).is_some(), "on an adventure");
+    cast_way(&mut g, dreadmaw);
+    assert_eq!((zone(&g, dreadmaw), tapped_lands(&g, 0)), (Zone::Battlefield, 2));
+    assert!(way(&g, hunter).is_none(), "once each turn");
+    assert!(can(&g, Action::Cast(hunter)), "for its mana cost");
 }

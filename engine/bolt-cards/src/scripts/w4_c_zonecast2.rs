@@ -5,8 +5,9 @@
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount as N, W3cAEffect, W3cAMana, W3cAStat, W3cAWhat, W3cAWho};
 use bolt_core::{
-    W3cEAfter, W3cECards, W3cEEffect, W3cEFrom, W3cEMv, W3cEOnce, W3cEPool, W3cEThen, W3cEWay, W3cEWhile,
-    W4cZonecast2Effect, W4zc2Cards, W4zc2From, W4zc2Spells, W4zc2While,
+    LpPdCheck, W3cEAfter, W3cECards, W3cEEffect, W3cEFrom, W3cEMv, W3cEOnce, W3cEPlay, W3cEPool, W3cEThen,
+    W3cEUntil, W3cEWay, W3cEWhile, W4cZonecast2Effect, W4zc2Cards, W4zc2From, W4zc2If, W4zc2Spells,
+    W4zc2While,
 };
 
 fn lane(e: W4cZonecast2Effect) -> Effect {
@@ -39,6 +40,13 @@ fn partner_with(d: &mut CardDef, names: &'static [&'static str]) {
         to: SearchTo::Hand,
     };
     on(d, When::Enters, vec![Filter::PLAYER], vec![find]);
+}
+
+/// "Ninjutsu {cost}" (CR 702.49), as Yuffie.
+fn ninjutsu(d: &mut CardDef, cost: &str) {
+    let ninja = Effect::LaneLpCl(bolt_core::LpClEffect::Ninjutsu);
+    let n = activated(d, cost, false, vec![], vec![ninja]);
+    d.activated[n].lpcl_ninjutsu = true;
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -345,6 +353,236 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_subtype = Some("Human");
             },
         ),
+        // ----- Cards other lanes parked -----
+        "Hostage Taker" => s(
+            &["When this creature enters, exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."],
+            |d, _| {
+                d.mana_ext.w4c_zonecast2.on = true; // a card cast isn't given back
+                let other = Filter { other: true, artifacts: true, ..CREATURE };
+                let cast = lane(W4cZonecast2Effect::CastExiledUntilSourceLeaves { slot: 0 });
+                on(d, When::Enters, vec![other], vec![Effect::ExileUntilSourceLeaves(0), cast]);
+            },
+        ),
+        "Nashi, Moon Sage's Scion" => s(
+            &[
+                "Ninjutsu {3}{B}",
+                "Whenever Nashi deals combat damage to a player, exile the top card of each player's library. Until end of turn, you may play one of those cards. If you cast a spell this way, pay life equal to its mana value rather than paying its mana cost.",
+            ],
+            |d, _| {
+                ninjutsu(d, "{3}{B}");
+                let play = lane(W4cZonecast2Effect::PlayOneTopOfEachForLife);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![play]);
+            },
+        ),
+        "Silent-Blade Oni" => s(
+            &[
+                "Ninjutsu {4}{U}{B}",
+                "Whenever this creature deals combat damage to a player, look at that player's hand. You may cast a spell from among those cards without paying its mana cost.",
+            ],
+            |d, _| {
+                ninjutsu(d, "{4}{U}{B}");
+                let cast = lane(W4cZonecast2Effect::CastFromDamagedPlayersHand);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![cast]);
+            },
+        ),
+        "Stolen Goods" => s(
+            &["Target opponent exiles cards from the top of their library until they exile a nonland card. Until end of turn, you may cast that card without paying its mana cost."],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                spell(d, vec![opponent], vec![lane(W4cZonecast2Effect::TargetExilesUntilNonlandToCastFree { slot: 0 })]);
+            },
+        ),
+        "Arcade Gannon" => s(
+            &[
+                "{T}: Draw a card, then discard a card. Put a quest counter on Arcade Gannon.",
+                "For Auld Lang Syne — Once during each of your turns, you may cast an artifact or Human spell from your graveyard with mana value less than or equal to the number of quest counters on Arcade Gannon.",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![], vec![draw(1), discard(1), Effect::QuestCounterSelf]);
+                let way = W3cEWay {
+                    from: W3cEFrom::W4zc2(W4zc2From::QuestGraveyard),
+                    once: W3cEOnce::EachYourTurn,
+                    ..W3cEWay::NONE
+                };
+                ways(d, vec![way]);
+            },
+        ),
+        "Return the Past" => s(
+            &["During your turn, each instant and sorcery card in your graveyard has flashback. Its flashback cost is equal to its mana cost."],
+            |d, _| {
+                let way = W3cEWay {
+                    cards: W3cECards::InstantOrSorcery,
+                    while_: W3cEWhile::W4zc2(W4zc2While::YourTurn),
+                    ..W3cEWay::flashback(None)
+                };
+                ways(d, vec![way]);
+            },
+        ),
+        "River Song's Diary" => s(
+            &[
+                "Imprint — Whenever a player casts an instant or sorcery spell from their hand, exile it instead of putting it into a graveyard as it resolves.",
+                "At the beginning of your upkeep, if there are four or more cards exiled with this artifact, choose one of them at random. You may cast it without paying its mana cost.",
+            ],
+            |d, _| {
+                let ext = &mut d.mana_ext.w4c_zonecast2;
+                ext.on = true;
+                ext.from_hand = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(W4cZonecast2Effect::ExileSpellAsItResolves)]);
+                let four = Condition::W4cZonecast2(W4zc2If::ExiledWithAtLeast(4));
+                let cast = lane(W4cZonecast2Effect::CastRandomExiledWithSource);
+                conditional(d, When::Upkeep { your_turn_only: true }, four, vec![], vec![cast]);
+            },
+        ),
+        "The Day of the Doctor" => s(
+            &[
+                "I, II, III — Exile cards from the top of your library until you exile a legendary card. You may play that card for as long as this Saga remains on the battlefield. Put the rest of those exiled cards on the bottom of your library in a random order.",
+                "IV — Choose up to three Doctors. You may exile all other creatures. If you do, this Saga deals 13 damage to you.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_zonecast2.on = true; // sees it leave
+                let exile = lane(W4cZonecast2Effect::ExileUntilLegendaryPlayWhileSourceRemains);
+                for n in [1, 2, 3] {
+                    chapter(d, n, Ability::new(vec![], vec![exile]));
+                }
+                chapter(d, 4, Ability::new(vec![], vec![lane(W4cZonecast2Effect::ChooseDoctorsExileOthers)]));
+            },
+        ),
+        "Skyway Robber" => s(
+            &[
+                "Escape—{3}{U}, Exile five other cards from your graveyard.",
+                "This creature escapes with \"Whenever this creature deals combat damage to a player, you may cast an artifact, instant, or sorcery spell from among cards exiled with this creature without paying its mana cost.\"",
+            ],
+            |d, _| {
+                // Lane E's escape, which knows the cards it exiled (as an escape another card grants does).
+                let escape = W3cEWay {
+                    from: W3cEFrom::ThisCard,
+                    mana: ManaCost::parse("{3}{U}"),
+                    ..W3cEWay::escape(5)
+                };
+                ways(d, vec![escape]);
+                let cast = Effect::LaneW3cE(W3cEEffect::CastNow {
+                    pool: W3cEPool::ExiledWithSource,
+                    cards: W3cECards::W4zc2(W4zc2Cards::ArtifactInstantOrSorcery),
+                    mv: W3cEMv::Any,
+                    one: true,
+                    free: true,
+                    any_type: false,
+                    after: W3cEAfter::Graveyard,
+                    rest_to_bottom: false,
+                    then: W3cEThen::Nothing,
+                });
+                let escaped = Condition::W4cZonecast2(W4zc2If::Escaped);
+                conditional(d, When::DealsCombatDamageToPlayer, escaped, vec![], vec![cast]);
+            },
+        ),
+        "The Ruinous Powers" => s(
+            &["At the beginning of your upkeep, choose an opponent at random. Exile the top card of that player's library. Until end of turn, you may play that card and you may spend mana as though it were mana of any color to cast it. When you cast a spell this way, its owner loses life equal to its mana value."],
+            |d, _| {
+                let exile = lane(W4cZonecast2Effect::RandomOpponentsTopToPlay);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![exile]);
+                let ext = &mut d.mana_ext.w4c_zonecast2;
+                ext.on = true;
+                ext.cast_this_way = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(W4cZonecast2Effect::OwnerLosesLife)]);
+            },
+        ),
+        "Durnan of the Yawning Portal" => s(
+            &[
+                "Whenever Durnan attacks, look at the top four cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in any order. For as long as that card remains exiled, you may cast it. That spell has undaunted.",
+                "Choose a Background",
+            ],
+            |d, _| {
+                // Choose a Background is a deck-building rule (`commander_deck_problems_for`).
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::CreaturePowerAtMost(i32::MAX), // any creature card
+                    chosen_to: LookTo::PlayFromExile,          // the last effect sets how long
+                    rest_to: LookRest::LpGuBottomAnyOrder,
+                };
+                let before = lane(W4cZonecast2Effect::NoteExile);
+                let after = lane(W4cZonecast2Effect::CastExiledWithUndaunted);
+                on(d, When::Attacks, vec![], vec![before, look, after]);
+            },
+        ),
+        "Audacious Swap" => s(
+            &[
+                "Casualty 2",
+                "The owner of target nonenchantment permanent shuffles it into their library, then exiles the top card of their library. If it's a land card, they put it onto the battlefield. Otherwise, they may cast it without paying its mana cost.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::Casualty(2));
+                on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpellIfCasualty]);
+                let nonenchantment = Filter {
+                    any_permanent: true,
+                    lp_pd_check: LpPdCheck::W4zc2Nonenchantment,
+                    ..CREATURE
+                };
+                spell(d, vec![nonenchantment], vec![lane(W4cZonecast2Effect::SwapForTopCard { slot: 0 })]);
+            },
+        ),
+        "Sarevok's Tome" => s(
+            &[
+                "When this artifact enters, you take the initiative.",
+                "{T}: Add {C}. If you have the initiative, add {C}{C} instead.",
+                "{3}, {T}: Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost. Activate only if you've completed a dungeon.",
+            ],
+            |d, _| {
+                let initiative = Effect::Subsystem(bolt_core::SubsystemEffect::TakeInitiative);
+                on(d, When::Enters, vec![], vec![initiative]);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let ext = &mut d.mana_ext.w4c_zonecast2;
+                ext.on = true;
+                ext.two_with_initiative = true;
+                let cast = lane(W4cZonecast2Effect::ExileUntilNonlandCastFree);
+                let n = activated(d, "{3}", true, vec![], vec![cast]);
+                d.activated[n].lpa_only_if = Some(Condition::CompletedDungeon);
+            },
+        ),
+        "Primeval Spawn" => s(
+            &[
+                "If this creature would enter and it wasn't cast or no mana was spent to cast it, exile it instead.",
+                "When this creature leaves the battlefield, exile the top ten cards of your library. You may cast any number of spells with total mana value 10 or less from among them without paying their mana costs.",
+            ],
+            |d, _| {
+                let ext = &mut d.mana_ext.w4c_zonecast2;
+                ext.on = true;
+                ext.enters_only_for_mana = true;
+                let cast = lane(W4cZonecast2Effect::ExileTopCastFreeUpTo { cards: 10, mv: 10 });
+                on(d, When::LeavesBattlefield, vec![], vec![cast]);
+            },
+        ),
+        "Great Intelligence's Plan" => s(
+            &["Draw three cards. Then target opponent faces a villainous choice — They discard three cards, or you may cast a spell from your hand without paying its mana cost."],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                spell(d, vec![opponent], vec![draw(3), lane(W4cZonecast2Effect::VillainousDiscardOrCastFree)]);
+            },
+        ),
+        "Aminatou's Augury" => s(
+            &["Exile the top eight cards of your library. You may put a land card from among them onto the battlefield. Until end of turn, for each nonland card type, you may cast a spell of that type from among the exiled cards without paying its mana cost."],
+            |d, _| spell(d, vec![], vec![lane(W4cZonecast2Effect::ExileTopCastOneOfEachType(8))]),
+        ),
+        "Tlincalli Hunter // Retrieve Prey" => s(
+            &[
+                "Once each turn, you may pay {0} rather than pay the mana cost for a creature spell you cast from exile.",
+                "Omen: Exile target creature card from your graveyard. Until the end of your next turn, you may cast that card.",
+            ],
+            |d, _| {
+                let way = W3cEWay {
+                    from: W3cEFrom::W4zc2(W4zc2From::PlayableFromExile),
+                    cards: W3cECards::Creature,
+                    once: W3cEOnce::EachTurn,
+                    alternative: true,
+                    free: true,
+                    ..W3cEWay::NONE
+                };
+                ways(d, vec![way]);
+                let card = Filter { w3ce: W3cECards::Creature, ..graveyard_cards(false, Controller::You) };
+                let play = W3cEPlay::cast(W3cEUntil::YourNextTurn);
+                omen(d, Ability::new(vec![card], vec![Effect::LaneW3cE(W3cEEffect::ExileSlot { slot: 0, play })]));
+                d.adventure = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -373,4 +611,21 @@ pub const W4_C_ZONECAST2_SCRIPTED: &[&str] = &[
     "Neriv, Crackling Vanguard",
     "Cunning Rhetoric",
     "Fiend of the Shadows",
+    "Hostage Taker",
+    "Nashi, Moon Sage's Scion",
+    "Silent-Blade Oni",
+    "Stolen Goods",
+    "Arcade Gannon",
+    "Return the Past",
+    "River Song's Diary",
+    "The Day of the Doctor",
+    "Skyway Robber",
+    "The Ruinous Powers",
+    "Durnan of the Yawning Portal",
+    "Audacious Swap",
+    "Sarevok's Tome",
+    "Primeval Spawn",
+    "Great Intelligence's Plan",
+    "Aminatou's Augury",
+    "Tlincalli Hunter // Retrieve Prey",
 ];

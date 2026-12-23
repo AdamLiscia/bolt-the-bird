@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// A permanent that isn't an enchantment (lane zonecast2: Audacious Swap).
+    W4zc2Nonenchantment,
 }
 
 impl Filter {
@@ -5564,6 +5566,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core lane zonecast2's (game/w4c_zonecast2.rs).
+    W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

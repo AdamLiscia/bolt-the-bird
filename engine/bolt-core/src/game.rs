@@ -8583,6 +8583,15 @@ impl Game {
         } else {
             to
         };
+        // Primeval Spawn (game/w4c_zonecast2.rs): "exile it instead".
+        let to = if to == Zone::Battlefield && self.w4zc2.on && self.w4zc2_exiled_instead(id) {
+            if self.obj(id).zone == Zone::Exile {
+                return;
+            }
+            Zone::Exile
+        } else {
+            to
+        };
         // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
         // sacrificed) never sees it.
         let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
@@ -10354,6 +10363,9 @@ impl Game {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
             self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
+            if self.w4zc2.on {
+                self.w4zc2_left_battlefield(id, left_zcc); // The Day of the Doctor (game/w4c_zonecast2.rs)
+            }
             let back: Vec<ObjId> = self
                 .links
                 .iter()
@@ -17051,6 +17063,12 @@ impl Game {
                 }
                 _ => n,
             };
+            // Sarevok's Tome: {C}{C} with the initiative (game/w4c_zonecast2.rs).
+            let n = if self.w4zc2.on {
+                self.w4zc2_mana(p, id, n)
+            } else {
+                n
+            };
             // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
             let n = if self.def_of(id).zones.mana_two_if_imprinted
                 && self
@@ -20850,7 +20868,8 @@ impl Game {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
         if self.w4zc2.on {
-            self.w4zc2_spell_cast(p, card, !noncreature); // game/w4c_zonecast2.rs
+            let types = self.w3ck_cast_types(card, cast_mode);
+            self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
@@ -22163,6 +22182,8 @@ impl Game {
                         || self.def_of(source).zones.buyback_mana)
                 {
                     self.move_to(source, Zone::Hand); // buyback
+                } else if r.acts && self.w4zc2.on && self.w4zc2_exiled_as_it_resolves(source) {
+                    // River Song's Diary: exiled with it instead (game/w4c_zonecast2.rs).
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
                 }
@@ -39633,6 +39654,7 @@ impl Game {
             }
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
+            Some(Condition::W4cZonecast2(c)) => self.w4zc2_condition(*c, source),    // game/w4c_zonecast2.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)

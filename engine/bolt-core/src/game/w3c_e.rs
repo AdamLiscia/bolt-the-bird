@@ -1006,7 +1006,7 @@ impl Game {
                 .collect(),
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
-            (None, W3cEFrom::W4zc2(from)) => self.w4zc2_from(p, from), // game/w4c_zonecast2.rs
+            (None, W3cEFrom::W4zc2(from)) => self.w4zc2_from(p, from, r.src), // game/w4c_zonecast2.rs
         };
         cards
             .into_iter()
@@ -1141,6 +1141,9 @@ impl Game {
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
             Action::CastX(_, 1..) if way.free => false, // lane zonecast2
+            Action::CastX(c, x) if way.from == W3cEFrom::W4zc2(W4zc2From::QuestGraveyard) => {
+                self.w4zc2_quest_x(p, c, x) // Arcade Gannon (game/w4c_zonecast2.rs)
+            }
             Action::CastX(_, x) => x == 0 || !way.life_for_mana,
             Action::CastWith(_, x) if exile.contains(&x) || discard.contains(&x) => false,
             Action::CastWith(c, x) => match self.obj(x).zone {
@@ -1333,6 +1336,8 @@ impl Game {
                 cost.generic = cost.generic.saturating_sub(artifacts.min(255) as u8);
             }
             any_type |= e.play.mana == W3cEMana::AnyType;
+            let less = self.w4zc2_undaunted(e.card, e.zcc, e.player); // game/w4c_zonecast2.rs
+            cost.generic = cost.generic.saturating_sub(less);
         }
         let p = self.w3ce_caster(c);
         let from_there = match o.zone {
@@ -1479,6 +1484,7 @@ impl Game {
         if way.escape {
             self.escaped.retain(|e| e.0 != card);
             self.escaped.push((card, zcc + 1));
+            self.w4zc2_escaped((card, zcc + 1), &u.exile); // Skyway Robber (game/w4c_zonecast2.rs)
         }
         self.w3ce_ride(&u, zcc + 1);
     }
@@ -2326,6 +2332,38 @@ impl Game {
     ) {
         self.w3ce.on = true;
         self.w3ce_offer_one(p, source, cards, rest);
+    }
+
+    /// These players, as lane E's effects find them.
+    pub(super) fn w3ce_who(&mut self, item: &StackItem, legal: &[bool], who: W3cEWho) -> Vec<PlayerId> {
+        self.w3ce_players(item, legal, who)
+    }
+
+    /// Those still in exile go to the bottom of `p`'s library in a random order.
+    pub(super) fn w3ce_bottom(&mut self, p: PlayerId, rest: Vec<(ObjId, u32)>) {
+        self.w3ce_rest_to_bottom(p, rest);
+    }
+
+    /// Ends `p`'s permission to play the card for as long as it remains exiled.
+    pub(super) fn w3ce_revoke(&mut self, p: PlayerId, card: ObjId, zcc: u32) {
+        self.w3ce_end_perms(|_, e| {
+            (e.card, e.zcc, e.player) == (card, zcc, p) && e.play.until == W3cEUntil::WhileExiled
+        });
+    }
+
+    /// Cards exiled with a permission to cast them free are free again once a window they were also
+    /// in has closed.
+    pub(super) fn w3ce_free_again(&mut self) {
+        let free: Vec<ObjId> = self
+            .w3ce
+            .perms
+            .iter()
+            .filter(|e| e.play.mana == W3cEMana::Free && self.obj(e.card).zcc == e.zcc)
+            .map(|e| e.card)
+            .collect();
+        for c in free {
+            self.w3ce_sync(c);
+        }
     }
 }
 
