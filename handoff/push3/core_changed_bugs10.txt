@@ -89,6 +89,10 @@ First difference: at the sacrifice, unless another place is named. Without a lis
 [cleanup step] cast when a sorcery couldn't be: sacrificed at the next cleanup step, then priority. First difference: that end step
     Necromancy
 
+[taken meanwhile, older places] stay if somebody else controls them by then. First difference: that trigger resolving.
+    Coral Atoll; Jungle Basin; Darigaaz's Caldera; Dormant Volcano; Everglades; Karoo; Rith's Grove; Braid of Fire; Eldrazi Monument; Glacial Chasm; Herald of Leshrac
+    and: Egon, God of Death // Throne of Death; Gilded Drake; Phyrexian Soulgorger
+
 LISTENERS (now hear all of the above)
   YouSacrifice: Juri, Master of the Revue; Korvold, Fae-Cursed King; Pirate Peddlers; Sandbender Scavengers; Scavenger's Talent; Tolls of War; Zhao, Ruthless Admiral
   PlayerSacrificesAnother: Mazirek, Kraul Death Priest
