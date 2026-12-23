@@ -41,10 +41,13 @@ impl Game {
     /// Whether the "legend rule" applies to `id`: a legendary permanent that nothing exempts. An
     /// exempt one doesn't count for the others either.
     fn w4legend_applies(&self, id: ObjId) -> bool {
-        self.types_of(id).legendary
-            && !self.lppb_not_legendary(id)
-            && !(self.w3cf.on && self.w3cf_no_legend_rule(id)) // Sliver Gravemother (game/w3c_f.rs)
-            && !self.legend_rule_off(self.obj(id).controller) // Mirror Box, Hall of Echoes
+        if !self.types_of(id).legendary {
+            return false;
+        }
+        let exempt = self.lppb_not_legendary(id)
+            || (self.w3cf.on && self.w3cf_no_legend_rule(id)) // Sliver Gravemother (game/w3c_f.rs)
+            || self.legend_rule_off(self.obj(id).controller); // Mirror Box, Hall of Echoes
+        !exempt
     }
 
     /// The permanents of which a player has to keep one, in battlefield order (oldest first).
