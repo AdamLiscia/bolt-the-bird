@@ -37,6 +37,20 @@ impl Game {
         self.w4b58_half_types(id).is_some_and(|t| !t.is_permanent())
     }
 
+    /// Whether `p` may cast `c`, by the face it shows, as though it had flash: what other cards say of such
+    /// spells (`Game::w4b48_flash`) and what `c` says of itself, wherever it's cast from. Its keyword and what
+    /// lets any spell be cast so (`Game::flash_all`) aren't here.
+    pub(super) fn w4b58_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let colors = self.w4b36_colors(c, CastMode::default()).unwrap_or(d.colors);
+        let values = d.lp_pd.flash_if_graveyard_mana_values;
+        self.w4b48_flash(p, d.types, colors, &d.subtypes)
+            || self.lps_flash(p, c) // Timely Ward
+            || (self.grpc.on && self.grpc11_flash(p, c)) // Flash Photography
+            || (values > 0 && self.lppd_graveyard_mana_values(p) >= values) // Graveyard Shift
+            || (self.grpd.on && self.grpd12_flash(p, c)) // Bard's Company
+    }
+
     /// The spell just cast has its entry on the stack: `w4b48.casting` is done, and kept as how the card was
     /// last cast this turn if its mana value depends on that.
     pub(super) fn w4b58_cast_done(&mut self) {

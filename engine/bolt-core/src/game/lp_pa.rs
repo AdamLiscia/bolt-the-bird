@@ -331,8 +331,11 @@ impl Game {
         let flash_all = self.flash_all(p);
         for &c in &self.players[p].graveyard {
             let def = self.def_of(c);
-            let timing =
-                sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            let timing = sorcery_timing
+                || flash_all
+                || self.w4b58_flash(p, c)
+                || def.types.instant
+                || def.keywords.has(Keywords::FLASH);
             if (def.types.instant || def.types.sorcery) && !def.modes.is_empty() && timing {
                 self.w4bugs_modal_graveyard_actions(p, c, v);
             }
@@ -362,7 +365,8 @@ impl Game {
         let flash_all = self.flash_all(p);
         for &c in &self.players[p].graveyard {
             let def = self.def_of(c);
-            let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+            let timing =
+                sorcery_timing || flash_all || self.w4b58_flash(p, c) || def.keywords.has(Keywords::FLASH);
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing

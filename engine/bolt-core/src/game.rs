@@ -12216,7 +12216,10 @@ impl Game {
             let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
-                let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = sorcery_timing
+                    || flash_all
+                    || self.w4b58_flash(p, c)
+                    || def.keywords.has(Keywords::FLASH);
                 if def.types.land || !def.types.is_permanent() || !timing {
                     continue;
                 }
@@ -12245,7 +12248,10 @@ impl Game {
             let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
-                let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = sorcery_timing
+                    || flash_all
+                    || self.w4b58_flash(p, c)
+                    || def.keywords.has(Keywords::FLASH);
                 if def.types.creature && !def.types.land && timing && self.w4b35_affordable(p, c) {
                     v.push(Action::CastFromGraveyardAs(c, KARADOR_CAST));
                 }
@@ -12256,8 +12262,11 @@ impl Game {
             let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
-                let timing =
-                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = sorcery_timing
+                    || flash_all
+                    || self.w4b58_flash(p, c)
+                    || def.types.instant
+                    || def.keywords.has(Keywords::FLASH);
                 if !def.modes.is_empty() && !def.types.land && timing {
                     self.w4bugs_modal_graveyard_actions(p, c, &mut v);
                 }
@@ -12290,14 +12299,14 @@ impl Game {
         for &c in &self.players[p].graveyard {
             let n = self.def_of(c).graveyard_cast_remove_counters;
             if n > 0
-                && sorcery_timing
+                && (sorcery_timing || self.flash_all(p) || self.w4b58_flash(p, c))
                 && available >= n as i32
                 && self.mode_affordable(p, c, CastMode::default())
             {
                 v.push(Action::CastFromGraveyard(c));
             }
             if self.def_of(c).cast_from_graveyard_finality
-                && sorcery_timing
+                && (sorcery_timing || self.flash_all(p) || self.w4b58_flash(p, c))
                 && self.mode_affordable(p, c, CastMode::default())
             {
                 v.push(Action::CastFromGraveyard(c));
@@ -12309,7 +12318,10 @@ impl Game {
             let n = self.dissident_cast_counters(p, c);
             let def = self.def_of(c);
             if n > 0
-                && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
+                && (sorcery_timing
+                    || flash_all
+                    || self.w4b58_flash(p, c)
+                    || def.keywords.has(Keywords::FLASH))
                 && available >= n as i32
                 && self.w4b35_affordable(p, c)
             {
@@ -12322,8 +12334,11 @@ impl Game {
             let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
-                let timing =
-                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = sorcery_timing
+                    || flash_all
+                    || self.w4b58_flash(p, c)
+                    || def.types.instant
+                    || def.keywords.has(Keywords::FLASH);
                 if def.types.land || def.zones.no_mana_cost || !timing || !self.breach_only(p, c) {
                     continue;
                 }

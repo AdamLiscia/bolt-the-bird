@@ -898,7 +898,12 @@ impl Game {
             .collect();
         for c in cards {
             let d = self.def_of(c);
-            if !(sorcery_timing || flash_all || d.types.instant || d.keywords.has(Keywords::FLASH)) {
+            if !(sorcery_timing
+                || flash_all
+                || self.w4b58_flash(p, c)
+                || d.types.instant
+                || d.keywords.has(Keywords::FLASH))
+            {
                 continue;
             }
             if let Some(ability) = &d.spell {
@@ -1026,7 +1031,8 @@ impl Game {
                 }
                 continue;
             }
-            let timing = sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH);
+            let timing =
+                sorcery_timing || flash_all || self.w4b58_flash(p, c) || d.keywords.has(Keywords::FLASH);
             if !d.types.is_permanent() || d.cost.mana_value() > 3 || !timing {
                 continue;
             }
@@ -1363,7 +1369,7 @@ impl Game {
             if !d.types.creature || d.types.land {
                 continue;
             }
-            if !(sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH)) {
+            if !(sorcery_timing || flash_all || self.w4b58_flash(p, c) || d.keywords.has(Keywords::FLASH)) {
                 continue;
             }
             if self.w4b35_affordable(p, c) {
@@ -1421,7 +1427,12 @@ impl Game {
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
-        if !(sorcery_timing || flash_all || d.types.instant || d.keywords.has(Keywords::FLASH)) {
+        if !(sorcery_timing
+            || flash_all
+            || self.w4b58_flash(p, c)
+            || d.types.instant
+            || d.keywords.has(Keywords::FLASH))
+        {
             return;
         }
         let castable = d.types.is_permanent() || d.spell.is_some() || !d.modes.is_empty();
