@@ -13,7 +13,8 @@ use bolt_cards::set;
 use bolt_core::game::LpPbWhy;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, W4cCmdr4Ask, Zone,
+    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, W4cAddcostAsk,
+    W4cCmdr4Ask, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -245,6 +246,17 @@ fn zone(g: &Game, x: ObjId) -> Zone {
 
 fn counters(g: &Game, x: ObjId) -> i32 {
     g.obj(x).counters
+}
+
+/// What the spell being cast asks now, if it does (lane addcost's questions).
+fn cost_asked(g: &Game) -> Option<W4cAddcostAsk> {
+    match &g.decision {
+        Some(Decision::LpPbAsk {
+            why: LpPbWhy::W4cAddcostPick(k),
+            ..
+        }) => Some(*k),
+        _ => None,
+    }
 }
 
 /// What this lane asks now, if it does.
@@ -986,6 +998,79 @@ fn gavi_is_only_for_her_controller() {
 fn gavi_from_the_command_zone() {
     for n in [2, 4] {
         cast_twice(n, "Gavi, Nest Warden", Action::Cast, 5);
+    }
+}
+
+// ---------------------------------------------------------------- Anhelo, the Painter
+
+/// Targets the players `who` in order; anything else gets the first legal answer.
+fn at_players(who: Vec<usize>) -> impl FnMut(&Game) -> Action {
+    let mut who = who.into_iter();
+    move |g: &Game| {
+        let l = g.legal_actions();
+        let yes = Action::Yes; // new targets for the copy
+        match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(who.next().expect("another target"))),
+            _ if l.contains(&yes) => yes,
+            _ => l[0],
+        }
+    }
+}
+
+#[test]
+fn anhelo_gives_the_first_instant_casualty() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let anhelo = put(&mut g, 0, "Anhelo, the Painter");
+        assert!(g.keywords(anhelo).has(Keywords::DEATHTOUCH));
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let small = put(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let next = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        while cost_asked(&g).is_none() {
+            assert!(matches!(g.pending, Pending::ChooseTarget(_)));
+            act(&mut g, Action::Target(Target::Player(1)));
+        }
+        assert_eq!(cost_asked(&g), Some(W4cAddcostAsk::Casualty));
+        assert!(can(&g, Action::No) && can(&g, Action::Pick(bear)));
+        assert!(!can(&g, Action::Pick(small)), "power 2 or greater");
+        assert!(!can(&g, Action::Pick(theirs)));
+        act(&mut g, Action::Pick(bear));
+        run(&mut g, at_players(vec![n - 1, n - 1]));
+        assert_eq!(zone(&g, bear), Zone::Graveyard);
+        let lost: i32 = life(&g).iter().map(|l| 40 - l).sum();
+        assert_eq!(lost, 6, "the spell and its copy");
+        assert!(life(&g)[n - 1] < 40);
+        act(&mut g, Action::Cast(next));
+        assert_eq!(cost_asked(&g), None, "only the first");
+        run(&mut g, at_players(vec![1]));
+        assert_eq!(cost_asked(&g), None);
+    }
+}
+
+#[test]
+fn anhelo_waits_for_an_instant_or_sorcery() {
+    let mut g = game2();
+    put(&mut g, 0, "Anhelo, the Painter");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let study = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::Cast(ring));
+    assert_eq!(cost_asked(&g), None);
+    settle(&mut g);
+    act(&mut g, Action::Cast(study));
+    assert_eq!(cost_asked(&g), Some(W4cAddcostAsk::Casualty));
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards + 2, "declined: drawn once");
+}
+
+#[test]
+fn anhelo_from_the_command_zone() {
+    for n in [2, 4] {
+        cast_twice(n, "Anhelo, the Painter", Action::Cast, 3);
     }
 }
 
