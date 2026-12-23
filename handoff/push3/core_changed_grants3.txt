@@ -1,0 +1,5 @@
+# Push 4 core, lane grants3 (branch core-w4-grants3): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# In a game that also has a card of this lane: unleash is asked before the next player gets priority instead of as the
+# spell resolves, and also when it wasn't cast (reanimated, blinked, a copy).
+# In every game: not asked when it enters without abilities (Dress Down).
+Chaos Imps	grants3: unleash is asked however it enters (CR 702.98a), and not when it has lost its abilities (CR 614.12)
