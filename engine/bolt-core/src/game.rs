@@ -21027,6 +21027,9 @@ impl Game {
                 || ((creature || g.def_of(card).changeling) && g.w4b67_every_type(card, sub))
         };
         for id in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue; // CR 113.10
+            }
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
@@ -21066,6 +21069,9 @@ impl Game {
             }
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
+                if self.lost_abilities(id) {
+                    continue; // CR 113.10
+                }
                 let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if w == When::YouCastNoncreature {

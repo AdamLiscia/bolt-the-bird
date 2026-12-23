@@ -150,3 +150,7 @@ Yisan, the Wanderer Bard	bugs67: counters of its own kind gone as it leaves
 Maskwood Nexus	bugs67: creature spells and cards are every creature type for cast triggers, costs and searches
 
 # Fault 8: a changeling card is a card of every creature type for searches, looks and reveals (the lines of fault 6).
+
+# Fault 7: a permanent that lost its abilities doesn't trigger on "whenever you cast a noncreature spell" (prowess
+# included) or "a [type] spell".
+@text	[Ll]oses? all (other )?abilities	bugs67: cast triggers of a permanent without abilities
