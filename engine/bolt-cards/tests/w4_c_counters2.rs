@@ -1104,6 +1104,14 @@ fn familys_favor_shields_then_draws() {
         drive(&mut g, Step::Main2, first);
         assert_eq!(g.obj(a).shield_counters, 0);
         assert_eq!(hands(&g)[0], cards + 1);
+        // "Until end of turn": next turn only the other creature, which gets the shield now, draws.
+        turn_of(&mut g, 3 + n as u32, 0);
+        let cards = hands(&g)[0];
+        g.objects[a.0 as usize].shield_counters = 1;
+        attack(&mut g, &[(a, q), (b, q)], pick(vec![obj(b)]));
+        drive(&mut g, Step::Main2, first);
+        assert_eq!((g.obj(a).shield_counters, g.obj(b).shield_counters), (1, 0));
+        assert_eq!(hands(&g)[0], cards + 1);
     }
 }
 
@@ -1340,32 +1348,34 @@ fn cards_name_their_own_kind_of_counter() {
 
 #[test]
 fn minus_counter_watchers_count_as_their_text_says() {
-    let mut g = game2();
-    let foe = put(&mut g, 1, "Colossal Dreadmaw");
-    put(&mut g, 0, "Flourishing Defenses");
-    put(&mut g, 0, "Hapatra, Vizier of Poisons");
-    let tools = put(&mut g, 0, "Wickersmith's Tools");
-    // Three at once: one Elf each, one Snake, one charge counter.
-    let skin = hand(&mut g, 0, "Skinrender");
-    let mut picked = pick(vec![obj(foe)]);
-    cast_with(&mut g, skin, |g| {
-        if g.legal_actions().contains(&Action::Yes) {
-            Action::Yes
-        } else {
-            picked(g)
-        }
-    });
-    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 3);
-    let snakes = tokens(&g, 0, "Snake");
-    assert_eq!((snakes.len(), kinds(&g, tools)), (1, 1));
-    assert!(g.keywords(snakes[0]).has(Keywords::DEATHTOUCH));
-    // The Tools count what they had when sacrificed.
-    set_kinds(&mut g, tools, 3);
-    untap_basics(&mut g);
-    activate(&mut g, tools, 0, first);
-    let crows = tokens(&g, 0, "Scarecrow");
-    assert_eq!(crows.len(), 3);
-    assert!(crows.iter().all(|&c| g.obj(c).tapped));
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let foe = put(&mut g, q, "Colossal Dreadmaw");
+        put(&mut g, 0, "Flourishing Defenses");
+        put(&mut g, 0, "Hapatra, Vizier of Poisons");
+        let tools = put(&mut g, 0, "Wickersmith's Tools");
+        // Three at once: one Elf each, one Snake, one charge counter.
+        let skin = hand(&mut g, 0, "Skinrender");
+        let mut picked = pick(vec![obj(foe)]);
+        cast_with(&mut g, skin, |g| {
+            if g.legal_actions().contains(&Action::Yes) {
+                Action::Yes
+            } else {
+                picked(g)
+            }
+        });
+        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 3);
+        let snakes = tokens(&g, 0, "Snake");
+        assert_eq!((snakes.len(), kinds(&g, tools)), (1, 1));
+        assert!(g.keywords(snakes[0]).has(Keywords::DEATHTOUCH));
+        // The Tools count what they had when sacrificed.
+        set_kinds(&mut g, tools, 3);
+        untap_basics(&mut g);
+        activate(&mut g, tools, 0, first);
+        let crows = tokens(&g, 0, "Scarecrow");
+        assert_eq!(crows.len(), 3);
+        assert!(crows.iter().all(|&c| g.obj(c).tapped));
+    }
 }
 
 #[test]
@@ -1534,33 +1544,35 @@ const CONTESTED: u8 = bolt_core::W4C_COUNTERS2_CONTESTED;
 
 #[test]
 fn aven_mimeomancer_feathers_last_as_long_as_the_counter() {
-    let mut g = game2();
-    let foe = put(&mut g, 1, "Colossal Dreadmaw");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let grounds = put(&mut g, 0, "Nesting Grounds");
-    put(&mut g, 0, "Aven Mimeomancer");
-    let size = |g: &Game, c: ObjId| {
-        let flies = g.keywords(c).has(Keywords::FLYING);
-        (g.power(c), g.toughness(c), flies)
-    };
-    let mut want = answers(vec![Action::Target(obj(bear)), Action::Yes]);
-    turn_with(&mut g, 5, 0, &mut want);
-    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 1);
-    assert_eq!(size(&g, bear), (3, 1, true));
-    // Not this turn: it lasts, and "you may".
-    let mut want = answers(vec![Action::Target(obj(foe)), Action::No]);
-    turn_with(&mut g, 7, 0, &mut want);
-    assert_eq!(size(&g, bear), (3, 1, true));
-    assert_eq!(size(&g, foe), (6, 6, false));
-    // The counter moves: its effect ends, and a feather counter alone does nothing.
-    act(&mut g, Action::Activate(grounds, 0));
-    act(&mut g, Action::Target(obj(bear)));
-    act(&mut g, Action::Target(obj(foe)));
-    settle(&mut g);
-    assert_eq!(g.w4c_counters2_named(bear, FEATHER), 0);
-    assert_eq!(g.w4c_counters2_named(foe, FEATHER), 1);
-    assert_eq!(size(&g, bear), (2, 2, false));
-    assert_eq!(size(&g, foe), (6, 6, false));
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let foe = put(&mut g, q, "Colossal Dreadmaw");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let grounds = put(&mut g, 0, "Nesting Grounds");
+        put(&mut g, 0, "Aven Mimeomancer");
+        let size = |g: &Game, c: ObjId| {
+            let flies = g.keywords(c).has(Keywords::FLYING);
+            (g.power(c), g.toughness(c), flies)
+        };
+        let mut want = answers(vec![Action::Target(obj(bear)), Action::Yes]);
+        turn_with(&mut g, 3 + n as u32, 0, &mut want);
+        assert_eq!(g.w4c_counters2_named(bear, FEATHER), 1);
+        assert_eq!(size(&g, bear), (3, 1, true));
+        // Not this turn: it lasts, and "you may".
+        let mut want = answers(vec![Action::Target(obj(foe)), Action::No]);
+        turn_with(&mut g, 3 + 2 * n as u32, 0, &mut want);
+        assert_eq!(size(&g, bear), (3, 1, true));
+        assert_eq!(size(&g, foe), (6, 6, false));
+        // The counter moves: its effect ends, and a feather counter alone does nothing.
+        act(&mut g, Action::Activate(grounds, 0));
+        act(&mut g, Action::Target(obj(bear)));
+        act(&mut g, Action::Target(obj(foe)));
+        settle(&mut g);
+        assert_eq!(g.w4c_counters2_named(bear, FEATHER), 0);
+        assert_eq!(g.w4c_counters2_named(foe, FEATHER), 1);
+        assert_eq!(size(&g, bear), (2, 2, false));
+        assert_eq!(size(&g, foe), (6, 6, false));
+    }
 }
 
 #[test]
