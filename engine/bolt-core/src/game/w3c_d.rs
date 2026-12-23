@@ -264,6 +264,8 @@ struct W3cDSpell {
     face_down: bool,
     /// An adventure, Omen or split half: it doesn't have the card's subtypes.
     half: bool,
+    /// Cast bestowed: an Aura spell, no creature (CR 702.103b).
+    bestowed: bool,
     x: bool,
     colors: [bool; 5],
 }
@@ -557,6 +559,7 @@ impl Game {
             types: d.types,
             face_down: false,
             half: false,
+            bestowed: self.obj(c).bestowed || (mode.alt && d.mana_ext.bestow),
             x: d.cost.x > 0,
             colors: self.colors_of(c),
         };
@@ -612,7 +615,10 @@ impl Game {
             W3cDSpells::ArtifactOrEnchantment => t.artifact || t.enchantment,
             W3cDSpells::ArtifactCreature => t.artifact && t.creature,
             W3cDSpells::Planeswalker => t.planeswalker,
-            W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.has_base_subtype(s.card, sub),
+            W3cDSpells::Subtype(sub) => {
+                // game/w4c_bugs85.rs
+                !s.half && !s.face_down && self.w4c_bugs85_spell_is(p, s.card, s.bestowed, sub)
+            }
             W3cDSpells::FaceDownCreature => s.face_down,
             W3cDSpells::WithX => s.x,
             W3cDSpells::NotOwned => o.owner != p,

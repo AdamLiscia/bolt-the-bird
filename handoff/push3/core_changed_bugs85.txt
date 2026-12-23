@@ -1,0 +1,12 @@
+# Lane bugs85 (core-w4-bugs85, on a3fa55aa): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+#
+# "[Type] spells you cast cost less" (`W3cDSpells::Subtype`): a changeling spell is every creature type (CR 702.73a), and
+# with your Maskwood Nexus each creature spell you cast is. Director Nick Fury is the only live card with a creature type
+# there. Bladegraft Aspirant (Equipment) and Vox (Spacecraft) use it too, but those are artifact types: nothing changes.
+Director Nick Fury	bugs85: changeling spells, and creature spells with Maskwood Nexus, are Hero spells and cost {1} less
+#
+# Merge with core-w4-bugs67 (56bd2f87b or later): no line in common; that lane doesn't touch game/w3c_d.rs. Afterwards one
+# list of the subtypes that are no creature types is enough: delete `W4C_BUGS85_NOT_CREATURE_TYPES` and let
+# `w4c_bugs85_creature_type` call bugs67's `w4b67_creature_type` (or core-w4-changeling's one function, when that is in).
+# Keep `w4c_bugs85_spell_is` itself: bugs67's `w4b67_spell_is` asks for the Nexus of the card's owner while the card isn't on
+# the stack yet, this one for the caster's, so what is offered is what is paid for a card someone else owns.
