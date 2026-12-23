@@ -2101,7 +2101,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
-    "sliver_army",          // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
+    "sliver_army",                             // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).

@@ -119,15 +119,15 @@ pub use game::w4c_p1::{
     W4cP1Whose,
 };
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
+pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
-pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
 pub use game::w4c_rest2::W4cRest2Effect;
+pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
+pub use game::w4c_scope2::{W4cScope2Effect, W4cShield, W4cShieldFrom};
 pub use game::w4c_small::{W4cSmallAsk, W4cSmallEffect, W4cSmallExt, W4cSmallThan, W4cSmallWhen};
 pub use game::w4c_type::{
     W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
 };
-pub use game::w4c_scope2::{W4cScope2Effect, W4cShield, W4cShieldFrom};
-pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
