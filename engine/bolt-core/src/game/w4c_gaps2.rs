@@ -6,6 +6,9 @@
 //! - [`W4cGaps2Effect`]: what these and some others do. Players who sacrifice choose in APNAP order,
 //!   then it all goes at the same time (CR 101.4, `Game::w4bugs18_leave_together`).
 //! - [`W4cGaps2Ext::exiles_dying_for_counters`]: Ravenous Slime's replacement effect.
+//!   Limit: against another card's replacement effect (Dauthi Voidwalker, Rest in Peace, Leyline of the
+//!   Void) the engine chooses, and the Slime gets nothing; CR 616.1 gives the creature's controller
+//!   that choice too.
 //!
 //! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cGaps2`, answered with `Pick` or `No` (`No`
 //! too if there's nothing left to pick).
