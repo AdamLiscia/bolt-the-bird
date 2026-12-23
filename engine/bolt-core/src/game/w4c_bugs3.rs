@@ -327,6 +327,7 @@ impl Game {
                     .any(|s| (s.0, &s.1) == (x, m))
         })
     }
+
     // ---- Item 17d: no mana was spent on a copy ----
 
     /// Converge: the colors of mana spent to cast the spell that's resolving. A copy isn't cast
@@ -336,7 +337,7 @@ impl Game {
         if item.kind == StackKind::SpellCopy {
             0
         } else {
-            self.colors_spent(item.source).count_ones()
+            self.lppa_converge(item.source)
         }
     }
 

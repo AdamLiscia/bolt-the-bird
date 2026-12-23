@@ -64,7 +64,7 @@ Krosan Verge	bugs3 14: one search, one shuffle
 Painful Truths	bugs3 17b: mana that paid for a Signet or a Devotee isn't spent on the spell
 Bring to Light	bugs3 17b: mana that paid for a Signet or a Devotee isn't spent on the spell
 # 17a: a convoking creature's color isn't spent (converge)
-Party Thrasher	bugs3 17a: a convoking creature's color isn't spent (converge)
+Hoarding Broodlord	bugs3 17a: a convoking creature's color isn't spent (converge)
 # 17d: no mana was spent on a copy
 Wurmquake	bugs3 17d: no mana was spent on a copy
 Mythos of Snapdax	bugs3 17d: no mana was spent on a copy
