@@ -1368,6 +1368,7 @@ mod tests {
             scripts::W4_U18_SCRIPTED,
             scripts::W4_U19_SCRIPTED,
             scripts::W4_U20_SCRIPTED,
+            scripts::W4_C_REPLACE_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

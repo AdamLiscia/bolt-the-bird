@@ -4136,6 +4136,8 @@ pub enum Effect {
     /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
     /// game/lp_pb.rs.
     LaneLpPb(LpPbEffect),
+    /// Push 4, lane replace: "instead" effects (game/w4c_replace.rs).
+    LaneW4cReplace(W4cReplaceEffect),
     /// "Add `n` mana in any combination of colors. Spend this mana only to ..." (`use_`): kept
     /// apart from the pool (game/restricted_mana.rs).
     AddRestrictedMana {
@@ -8780,4 +8782,14 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Push 4, lane replace (game/w4c_replace.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cReplaceEffect {
+    /// "Counter target spell unless its controller pays {X}. If that spell is countered this way,
+    /// exile it instead of putting it into its owner's graveyard." (Syncopate)
+    CounterUnlessPaysXExile(u8),
+    /// "Shuffle your graveyard into your library." (Enhanced Surveillance)
+    ShuffleYourGraveyardIntoLibrary,
 }

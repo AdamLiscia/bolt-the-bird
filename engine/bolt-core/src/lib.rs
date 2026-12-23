@@ -45,6 +45,7 @@ pub use card::{LpGuCost, LpGuExt, LpPdExt};
 pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
+pub use card::{W4cReplaceDies, W4cReplaceExt};
 pub use effect::G13Effect;
 pub use effect::G5Effect;
 pub use effect::G9Effect;
@@ -81,6 +82,7 @@ pub use effect::LpXEffect;
 pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
+pub use effect::W4cReplaceEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
@@ -90,6 +92,7 @@ pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
 pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
 pub use effect::{LpPaCount, LpPaEffect};
 pub use game::mp_md::SecretChoice;
+pub use game::w4c_replace::W4cReplaceAsk;
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

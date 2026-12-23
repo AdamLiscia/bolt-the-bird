@@ -186,6 +186,11 @@ impl Game {
     /// The token `id` becomes the Cat or Dog `def` instead (the same object: what the creating
     /// effect did to it stays; its copiable values and copy exceptions are the new token's).
     fn lpjn_become(&mut self, id: ObjId, def: usize) {
+        let def = if self.w4r.on {
+            self.w4r_after_jinnie(id, def)
+        } else {
+            def
+        }; // game/w4c_replace.rs
         self.riot_pending.retain(|r| r.0 != id);
         self.note_def_gates(def); // the lanes' O(1) gates
         if self.obj(id).zone == Zone::Battlefield {
