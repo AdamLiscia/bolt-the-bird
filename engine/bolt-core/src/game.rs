@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane SINGLES: pieces one precon card each was missing.
+pub mod w4c_singles;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,8 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane SINGLES (game/w4c_singles.rs): what each question asks is on its kind.
+    LaneW4cSingles(w4c_singles::W4cSinglesAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane SINGLES (game/w4c_singles.rs).
+    pub w4c_singles: w4c_singles::W4cSinglesState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_singles: w4c_singles::W4cSinglesState::default(),
         }
     }
 
@@ -4351,6 +4358,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4c_singles_note_def(def); // game/w4c_singles.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -6635,6 +6643,11 @@ impl Game {
     }
 
     pub fn power(&self, id: ObjId) -> i32 {
+        if !self.w4c_singles.switched.is_empty() {
+            if let Some(n) = self.w4c_singles_switched_pt(id, true) {
+                return n; // Inversion Behemoth (game/w4c_singles.rs)
+            }
+        }
         // Summed wide and clamped: runaway counter doubling can pass i32 (it wrapped before).
         let total = self.attack_count_bonus(id) as i64
             + self
@@ -6671,6 +6684,11 @@ impl Game {
     }
 
     pub fn toughness(&self, id: ObjId) -> i32 {
+        if !self.w4c_singles.switched.is_empty() {
+            if let Some(n) = self.w4c_singles_switched_pt(id, false) {
+                return n; // Inversion Behemoth (game/w4c_singles.rs)
+            }
+        }
         let total = self
             .ability_loss(id)
             .filter(|_| !self.loses_abilities_only(id))
@@ -7079,6 +7097,9 @@ impl Game {
 
     /// Whether `card`'s controller has another creature it could devour.
     fn devour_options(&self, card: ObjId) -> bool {
+        if let Some(foods) = self.w4c_singles_foods(card) {
+            return !foods.is_empty(); // Feasting Hobbit (game/w4c_singles.rs)
+        }
         let p = self.obj(card).controller;
         self.creatures(p)
             .any(|x| x != card && !self.cant_be_sacrificed(x))
@@ -8708,13 +8729,21 @@ impl Game {
                 to = Zone::Library;
                 shuffle = true;
             } else if from == Zone::Battlefield
-                && self.types_of(id).creature
-                && (o.exile_if_dies == Some((o.zcc, self.turn))
-                    || o.finality
-                    || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))
+                // CR 122.1h: a finality counter exiles any permanent; the others only a creature.
+                && (o.finality
+                    || (self.types_of(id).creature
+                        && (o.exile_if_dies == Some((o.zcc, self.turn))
+                            || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))))
             {
                 to = Zone::Exile;
             }
+        }
+        // Chandra, Awakened Inferno: creatures and planeswalkers (game/w4c_singles.rs).
+        if (from, to) == (Zone::Battlefield, Zone::Graveyard)
+            && !self.w4c_singles.exiled_if_dies.is_empty()
+            && self.w4c_singles_exiled_instead(id)
+        {
+            to = Zone::Exile;
         }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
@@ -8912,6 +8941,9 @@ impl Game {
             o.quest = 0;
             o.finality = false;
             o.eot_creature = None;
+        }
+        if from == Zone::Stack && to != Zone::Battlefield {
+            o.enters_with_finality = false; // countered: a later casting isn't that one
         }
         o.tapped = false;
         o.damage = 0;
@@ -22938,6 +22970,10 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::Devour { card, .. } if self.w4c_singles_foods(*card).is_some() => {
+                let foods = self.w4c_singles_foods(*card).unwrap_or_default();
+                foods.into_iter().map(Action::Pick).chain([Action::No]).collect()
+            }
             Decision::Devour { card, .. } => {
                 let mut v: Vec<Action> = self
                     .creatures(p)
@@ -24487,6 +24523,7 @@ impl Game {
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
+            Decision::LaneW4cSingles(ask) => self.w4c_singles_legal(p, *ask), // game/w4c_singles.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -27809,6 +27846,7 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::LaneW4cSingles(ask), a) => self.w4c_singles_decide(p, ask, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -30642,6 +30680,7 @@ impl Game {
             Effect::Energy(n) => {
                 let p = item.controller;
                 let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
+                let n = self.w4c_singles_energy(p, n); // Aether Refinery (game/w4c_singles.rs)
                 self.players[p].energy += n as u32;
                 self.counters_placed(p, n);
             }
@@ -35656,6 +35695,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42718,6 +42758,9 @@ impl Game {
         }
         // Treachery: "You control enchanted creature."
         self.aura_control();
+        if self.w4c_singles.on {
+            self.w4c_singles_monarch_control(); // Fealty to the Realm (game/w4c_singles.rs)
+        }
         // Roil Elemental: control lasts only as long as you control the source.
         if !self.control_while.is_empty() {
             let mut keep = Vec::new();

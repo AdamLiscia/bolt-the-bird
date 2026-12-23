@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane SINGLES: pieces one card each needs (game/w4c_singles.rs).
+    LaneW4cSingles(crate::game::w4c_singles::W4cSinglesEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
