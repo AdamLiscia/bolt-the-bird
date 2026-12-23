@@ -1223,13 +1223,16 @@ impl Game {
     /// Puts `c` onto the battlefield under `p`'s control tapped and attacking `q`, or `at`, a
     /// planeswalker of theirs or a battle they protect (CR 508.4).
     pub(super) fn w3cf_enter_attacking(&mut self, p: PlayerId, c: ObjId, q: PlayerId, at: Option<ObjId>) {
-        self.put_onto_battlefield_attacking(c, p);
+        if self.obj(c).zone != Zone::Battlefield {
+            self.put_onto_battlefield_attacking(c, p); // else a token, there already (game/w4c_bugs.rs)
+        }
         if self.obj(c).zone != Zone::Battlefield {
             return;
         }
         let multi = self.multi_combat_now();
         if let Some(cb) = self.combat.as_mut() {
             if multi {
+                cb.attacked.retain(|e| e.0 != c);
                 cb.attacked.push((c, q));
             }
             if let Some(w) = at {

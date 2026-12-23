@@ -116,7 +116,12 @@ impl Game {
             MpPaEffect::TokenAttackingEachOpponent(def) => {
                 if self.n_players() == 2 {
                     let one = Effect::CreateTokensTappedAndAttacking { def, n: 1 };
-                    return self.run_effect(item, legal, one);
+                    let about = self.opponents(p).next(); // "attacking that player"
+                    let item = StackItem {
+                        about,
+                        ..item.clone()
+                    };
+                    return self.run_effect(&item, legal, one);
                 }
                 // CR 506.3a: each token is attacking without having been declared; under
                 // multi_combat it attacks its own opponent. Combat-lite (one defending player):
@@ -186,6 +191,9 @@ impl Game {
     /// multi_combat: it attacks the player the trigger is about (Soaring Lightbringer's "that
     /// player"), else the defending player of this combat.
     pub(super) fn mppa_token_attacks(&mut self, id: ObjId, item: &StackItem) {
+        if !self.w4bugs_names_attacked(item) {
+            self.w4bugs_attacks_what(id); // its controller chooses (CR 508.4)
+        }
         if !self.multi_combat_now() {
             return;
         }

@@ -836,6 +836,7 @@ impl Game {
                 combat.attacked.push((c, target));
             }
         }
+        self.w4bugs_attacks_what(c); // its controller chooses (CR 508.4)
     }
 
     // ---- hooks ----

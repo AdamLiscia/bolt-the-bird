@@ -910,7 +910,7 @@ impl Game {
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.push(id);
                 }
-                if self.multi_combat_now() {
+                if self.multi_combat_now() || self.n_players() == 2 {
                     // Asked one token at a time, right after this effect.
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining
@@ -1775,7 +1775,7 @@ impl Game {
                     self.w3cc_tokens(item, legal, each);
                 }
             }
-            W3cCEffect::ChooseAttacked(id) => self.mppd_choose_attacked(id),
+            W3cCEffect::ChooseAttacked(id) => self.w4bugs_choose_attacked(id), // game/w4c_bugs.rs
             W3cCEffect::Become {
                 who,
                 of,

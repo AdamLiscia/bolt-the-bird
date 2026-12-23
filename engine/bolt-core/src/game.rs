@@ -6293,9 +6293,13 @@ impl Game {
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.push(id);
                 }
+                self.w4bugs_attacks_what(id); // its controller chooses (CR 508.4)
             }
         }
         if roll >= 15 && self.obj(target).zone == Zone::Battlefield {
+            if self.w4bugs_delina_later(target) {
+                return; // what this copy attacks comes first (game/w4c_bugs.rs)
+            }
             self.ask(p, Decision::DelinaAgain { target });
         }
     }
@@ -29189,6 +29193,7 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        self.w4bugs_attacks_what(id); // its controller chooses (CR 508.4)
                     }
                 }
             }
@@ -31335,6 +31340,11 @@ impl Game {
                     self.delina_roll(item.controller, c);
                 }
             }
+            Effect::DelinaMayRollAgain(target) => {
+                if self.obj(target).zone == Zone::Battlefield {
+                    self.ask(item.controller, Decision::DelinaAgain { target });
+                }
+            }
             Effect::CopyHasteDiesDrawSacrifice { slot, trigger } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     let p = item.controller;
@@ -33094,6 +33104,7 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        self.w4bugs_attacks_what(id); // its controller chooses (CR 508.4)
                     }
                 }
             }

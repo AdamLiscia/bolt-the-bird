@@ -1,5 +1,6 @@
 //! Push 4, lane bugs: helpers for rules fixes.
 use super::*;
+use crate::effect::W3cCEffect;
 
 /// A card exiled face down (CR 406.3), kept after it has left exile: the log still can't name it.
 #[derive(Clone, Copy, Debug)]
@@ -768,5 +769,69 @@ impl Game {
             ..CastMode::default()
         };
         self.cast(p, c, mode);
+    }
+
+    // ---- created attacking (CR 508.4) ----
+
+    /// Whether `item`'s text says whom its token attacks ("attacking that player").
+    pub(super) fn w4bugs_names_attacked(&self, item: &StackItem) -> bool {
+        let named = self.def_of(item.source).mp_pa.attack_a_player_trigger;
+        item.about.is_some() || matches!(item.kind, StackKind::Trigger(n) if named == Some(n))
+    }
+
+    /// `id` has just been created or put onto the battlefield attacking, by a text that doesn't say
+    /// what it attacks: "its controller chooses which defending player, planeswalker a defending
+    /// player controls, or battle a defending player protects it's attacking" (CR 508.4), right after
+    /// this effect, if there's a choice. Combat-lite: the one defending player, as every attacker.
+    pub(super) fn w4bugs_attacks_what(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        let lite = self.n_players() > 2 && !self.multi_combat;
+        let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id));
+        if lite || !attacking || p != self.active {
+            return;
+        }
+        let (players, cards) = self.w3cf_attackable(p);
+        if players.len() + cards.len() < 2 {
+            return;
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            let choose = W3cCEffect::ChooseAttacked(id);
+            r.remaining.push_front(Effect::LaneW3cC(choose));
+        }
+    }
+
+    /// `W3cCEffect::ChooseAttacked`: an opponent, or a planeswalker or battle too if there is one
+    /// (lane W3F's question).
+    pub(super) fn w4bugs_choose_attacked(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        let lite = self.n_players() > 2 && !self.multi_combat;
+        let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id));
+        let (players, cards) = self.w3cf_attackable(p);
+        if lite || !attacking || cards.is_empty() {
+            return self.mppd_choose_attacked(id);
+        }
+        let src = self.resolving.as_ref().map_or(id, |r| r.item.source);
+        let kind = w3c_f::W3cFPickKind::AttackWhat;
+        self.w3cf_ask(w3c_f::W3cFPick {
+            cards,
+            players,
+            no: false,
+            rest: vec![id],
+            ..w3c_f::W3cFPick::new(kind, src, p)
+        });
+    }
+
+    /// Delina may roll again for `target`, once it's chosen what the token just created attacks.
+    /// Whether there is such a choice: else she's asked at once.
+    pub(super) fn w4bugs_delina_later(&mut self, target: ObjId) -> bool {
+        let Some(r) = self.resolving.as_mut() else {
+            return false;
+        };
+        let choice = |e: &&Effect| matches!(e, Effect::LaneW3cC(W3cCEffect::ChooseAttacked(_)));
+        let choices = r.remaining.iter().take_while(choice).count();
+        if choices > 0 {
+            r.remaining.insert(choices, Effect::DelinaMayRollAgain(target));
+        }
+        choices > 0
     }
 }

@@ -372,3 +372,39 @@ Kinscaer Sentry	BUGS: its controller chooses what the creature attacks
 # Which alternative cost, and the mode of a modal spell.
 Leyline of Mutation	BUGS: the player chooses between alternative costs, and the mode of a modal spell
 Tannuk, Steadfast Second	BUGS: the player chooses between alternative costs, and the mode of a modal spell
+
+# Tokens created attacking (and creature cards from other effects) attack what their controller chooses.
+Anim Pakal, Thousandth Moon	BUGS: its controller chooses what the creature created or put in attacking attacks
+Avenger of the Fallen	BUGS: its controller chooses what the creature created or put in attacking attacks
+Bone-Cairn Butcher	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dalkovan Encampment	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dalkovan Packbeasts	BUGS: its controller chooses what the creature created or put in attacking attacks
+Delina, Wild Mage	BUGS: its controller chooses what the creature created or put in attacking attacks
+Den of the Bugbear	BUGS: its controller chooses what the creature created or put in attacking attacks
+Doors of Durin	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dragonback Lancer	BUGS: its controller chooses what the creature created or put in attacking attacks
+Fireflux Squad	BUGS: its controller chooses what the creature created or put in attacking attacks
+Flamerush Rider	BUGS: its controller chooses what the creature created or put in attacking attacks
+General Kreat, the Boltbringer	BUGS: its controller chooses what the creature created or put in attacking attacks
+Hero of Bladehold	BUGS: its controller chooses what the creature created or put in attacking attacks
+Living Laser	BUGS: its controller chooses what the creature created or put in attacking attacks
+Loki, the Deceiver	BUGS: its controller chooses what the creature created or put in attacking attacks
+Najeela, the Blade-Blossom	BUGS: its controller chooses what the creature created or put in attacking attacks
+Nightblade Brigade	BUGS: its controller chooses what the creature created or put in attacking attacks
+Otharri, Suns' Glory	BUGS: its controller chooses what the creature created or put in attacking attacks
+Persistent Marshstalker	BUGS: its controller chooses what the creature created or put in attacking attacks
+Phantom Steed	BUGS: its controller chooses what the creature created or put in attacking attacks
+Raph & Mikey, Troublemakers	BUGS: its controller chooses what the creature created or put in attacking attacks
+Redoubled Stormsinger	BUGS: its controller chooses what the creature created or put in attacking attacks
+Reigning Victor	BUGS: its controller chooses what the creature created or put in attacking attacks
+Shaun, Father of Synths	BUGS: its controller chooses what the creature created or put in attacking attacks
+Shock Brigade	BUGS: its controller chooses what the creature created or put in attacking attacks
+Skyknight Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
+Squee, Dubious Monarch	BUGS: its controller chooses what the creature created or put in attacking attacks
+Stadium Headliner	BUGS: its controller chooses what the creature created or put in attacking attacks
+Suki, Kyoshi Warrior	BUGS: its controller chooses what the creature created or put in attacking attacks
+Venerated Stormsinger	BUGS: its controller chooses what the creature created or put in attacking attacks
+Voice of Victory	BUGS: its controller chooses what the creature created or put in attacking attacks
+War Effort	BUGS: its controller chooses what the creature created or put in attacking attacks
+Zurgo's Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
+Zurgo, Thunder's Decree	BUGS: its controller chooses what the creature created or put in attacking attacks

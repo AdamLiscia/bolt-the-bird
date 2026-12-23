@@ -1915,6 +1915,9 @@ pub enum Effect {
     /// Delina: roll a d20 and create a tapped and attacking, nonlegendary copy of the creature in
     /// `slot`, exiled at end of combat; on 15 or more, you may roll again.
     DelinaRoll(u8),
+    /// Delina rolled 15 or more: "You may roll again", for this creature. Queued by `DelinaRoll` behind
+    /// the choice of what the token attacks.
+    DelinaMayRollAgain(crate::game::ObjId),
     /// Create a hasty token copy of the creature in `slot` with "When this token dies, draw a card"
     /// (the source's trigger number `trigger`); sacrifice it at the next end step (Jaxis).
     CopyHasteDiesDrawSacrifice {
