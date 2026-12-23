@@ -305,6 +305,9 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +488,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4146,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
