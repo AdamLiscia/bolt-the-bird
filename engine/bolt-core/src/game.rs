@@ -22334,6 +22334,7 @@ impl Game {
                 let mut fresh = copy.clone();
                 fresh.targets.clear();
                 fresh.division.clear();
+                self.w4c_gaps4_copy_chooses(&copy, &mut fresh); // game/w4c_gaps4.rs
                 let ability = self.ability_of(&fresh).clone();
                 if self.trigger_can_target(&fresh, &ability) {
                     let p = self.lppd_target_chooser(&fresh);

@@ -100,6 +100,9 @@ pub struct W4cGaps4State {
     searches: Vec<(PlayerId, u8)>,
     /// The permanent picked for `Attacker` or `CopyTarget`.
     picked: Option<ObjId>,
+    /// The copy of an ability whose new targets are being chosen, one of them by an opponent: as it
+    /// was copied, with the targets it keeps if they can't be.
+    copy: Option<StackItem>,
 }
 
 impl Game {
@@ -526,10 +529,30 @@ impl Game {
     }
 
     /// The spell or ability choosing targets can't get them all: an activation is taken back before
-    /// any cost was paid (CR 733.1), a trigger is removed (CR 603.3d).
+    /// any cost was paid (CR 733.1), a trigger is removed (CR 603.3d), a copy keeps the targets it
+    /// has (CR 707.10c).
     fn w4c_gaps4_take_back(&mut self) {
-        if let Some(c) = self.choosing.take() {
-            self.give_priority(c.then);
+        let Some(c) = self.choosing.take() else {
+            return;
+        };
+        let same = |i: &StackItem| {
+            (i.source, i.kind, i.controller) == (c.item.source, c.item.kind, c.item.controller)
+        };
+        let copy = self.w4c_gaps4.copy.take().filter(same);
+        if let Some(copy) = copy.filter(|_| c.pay.is_none() && !c.cast) {
+            self.ward_check(&copy);
+            self.push_item(copy);
+        }
+        self.give_priority(c.then);
+    }
+
+    /// `fresh`, the pending copy `copy` without its targets, is about to choose new ones. Where an
+    /// opponent chooses one, which opponent is chosen anew too (CR 707.10c).
+    pub(super) fn w4c_gaps4_copy_chooses(&mut self, copy: &StackItem, fresh: &mut StackItem) {
+        let filters = &self.ability_of(copy).targets;
+        if filters.iter().any(|f| f.w4c_gaps4 == W4cGaps4Slot::AnOpponent) {
+            fresh.about = None;
+            self.w4c_gaps4.copy = Some(copy.clone());
         }
     }
 
