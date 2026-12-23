@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
+// Push 4 core, lane landtypes: land types set to a basic one (game/w4c_landtypes.rs).
+mod w4c_landtypes;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -5230,7 +5232,8 @@ impl Game {
             let st = &self.def_of(id).stages[o.stage as usize - 1];
             return st.subtypes.contains(&s) || o.extra_subtypes.contains(&s);
         }
-        self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s)
+        (self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s))
+            && !self.landtypes_taken(id, s) // Blood Moon (game/w4c_landtypes.rs)
     }
 
     /// How many times `has_subtype` on this thread stopped at its recursion limit and answered from
@@ -5289,6 +5292,7 @@ impl Game {
         if self.def_of(id).zones.every_nonbasic_land_type
             && NONBASIC_LAND_TYPES.contains(&s)
             && !self.blood_mooned(id)
+            && !self.landtypes_aura_sets(id)
         {
             return true; // Planar Nexus (CR 205.3i)
         }
@@ -17187,6 +17191,10 @@ impl Game {
                 if self.lost_abilities(id) {
                     // Imprisoned in the Moon grants "{T}: Add {C}"; other ability loss leaves none.
                     let land = self.attached_static(id).filter(|s| s.becomes_land);
+                    if self.landtypes_aura_sets(id) && self.landtypes_given_any_color(p, id) {
+                        // Song of the Dryads: what another effect gave the land stays (CR 305.7).
+                        return Some((id, ManaSource::of(&crate::Color::ALL)));
+                    }
                     return land.map(|s| {
                         // Song of the Dryads: a Forest's "{T}: Add {G}" (CR 305.6).
                         let basic = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
@@ -27988,6 +27996,9 @@ impl Game {
                         ..ManaSource::default()
                     },
                 ); // Imprisoned in the Moon: "{T}: Add {C}"
+            }
+            if self.landtypes_aura_sets(l) && self.landtypes_given_any_color(p, l) {
+                add(&mut m, all); // Song of the Dryads (game/w4c_landtypes.rs)
             }
             return m;
         }

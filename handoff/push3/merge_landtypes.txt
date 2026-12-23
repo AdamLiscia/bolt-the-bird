@@ -1,0 +1,20 @@
+Merge note for core-w4-landtypes (base a3fa55aa).
+
+With core-w4-rest2 (20a7f076 or later): both are needed, each has half of CR 305.7.
+- rest2: a mana ability given by another effect stays on a land under Blood Moon or Harbinger of the Seas.
+- landtypes: Blood Moon takes Desert, Gate, Cave, Locus ... away; Song of the Dryads does so on Planar Nexus,
+  and leaves a given mana ability too.
+- Different lines, so no conflict expected: in game.rs `single_sources` rest2 changes the branches for
+  `w4ty_basic_mana` and `blood_mooned`, landtypes the one for `lost_abilities` just below. In `land_could_produce`
+  rest2 adds `any_color_given` before `blood_mooned`, landtypes a line inside `lost_abilities`. If git asks, keep both.
+- `landtypes_given_any_color(p, id)` (game/w4c_landtypes.rs) is the same question as rest2's `any_color_given` plus
+  `grpd_land_any_color`: after the merge the three places of rest2 can call it.
+
+With lane type (w4c_type.rs, also in rest2): `w4ty_subtype` answers first in `has_subtype`, so a newer Dune Chanter
+still makes a land under Blood Moon a Desert as well. rest2's test dune_chanter_and_blood_moon_follow_timestamps
+covers it. Keep that order.
+
+With core-w4-bugs (628ee518, `w4bugs_static_subtype`): it asks `has_subtype` for lands, which is right here too.
+
+Known limit, as before: under Blood Moon a land is never also another basic type from a newer "in addition" effect
+(Dryad of the Ilysian Grove, Prismatic Omen); only Urborg's Swamp is always added, whichever is older.
