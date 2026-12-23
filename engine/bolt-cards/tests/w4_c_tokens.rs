@@ -2152,6 +2152,55 @@ fn vengeful_regrowth_counts_only_lands_still_there() {
     assert_eq!(tokens(&g, 0, "Plant Warrior").len(), 1);
 }
 
+/// Seat 0's `a` attacks seat 2 and its Bears another player, unblocked; up to `a`'s combat damage trigger
+/// on the stack. The Bears are declared first or last.
+fn hits_seat_2_beside_bears(g: &mut Game, a: ObjId, bears_at: usize, bears_first: bool) {
+    let bears = put(g, 0, "Grizzly Bears");
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let mut attacks = [(a, 2), (bears, bears_at)];
+    if bears_first {
+        attacks.reverse();
+    }
+    for (x, q) in attacks {
+        act(g, Action::AttackPlayer(x, q));
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| !g.items.is_empty() && g.pending == Pending::Priority(0));
+    assert_eq!(g.items.len(), 1, "only its trigger");
+}
+
+/// The engine: "that player" of a combat damage trigger is the player it hit, even if the creature dies
+/// before the trigger resolves (CR 603.10, 608.2h).
+#[test]
+fn a_hit_player_is_remembered_though_the_attacker_dies() {
+    for (bears_at, bears_first) in [(1, true), (1, false), (3, true), (3, false)] {
+        let mut g = multi(4);
+        let reaver = put(&mut g, 0, "Liliana's Reaver");
+        hits_seat_2_beside_bears(&mut g, reaver, bears_at, bears_first);
+        let cards = |g: &Game| -> Vec<usize> { (1..4).map(|q| g.players[q].hand.len()).collect() };
+        let before = cards(&g);
+        murder(&mut g, reaver);
+        assert_eq!(g.objects[reaver.0 as usize].zone, Zone::Graveyard);
+        let lost: Vec<usize> = before.iter().zip(cards(&g)).map(|(b, a)| b - a).collect();
+        assert_eq!(lost, [0, 1, 0], "seat 2 discards, whoever the Bears attacked");
+        assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+    }
+}
+
+/// The same for Vexing Radgull, whose "if they don't have any rad counters" also asks about that player.
+#[test]
+fn a_hit_player_gets_the_rad_counters_though_the_radgull_dies() {
+    for (bears_at, bears_first) in [(1, true), (1, false), (3, true), (3, false)] {
+        let mut g = multi(4);
+        let gull = put(&mut g, 0, "Vexing Radgull");
+        hits_seat_2_beside_bears(&mut g, gull, bears_at, bears_first);
+        murder(&mut g, gull);
+        assert_eq!(g.objects[gull.0 as usize].zone, Zone::Graveyard);
+        let rad: Vec<i32> = (0..4).map(|p| g.t8.rad[p].0).collect();
+        assert_eq!(rad, [0, 0, 2, 0], "seat 2, whoever the Bears attacked");
+    }
+}
+
 #[test]
 fn every_lane_tokens_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_TOKENS_SCRIPTED {
