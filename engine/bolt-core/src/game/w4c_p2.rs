@@ -488,7 +488,7 @@ fn join_mana(a: (ManaSource, u8), b: (ManaSource, u8)) -> Option<(ManaSource, u8
 
 /// The same "{T}: Add ..." as activated abilities, for an object whose own mana ability it can't be
 /// joined with.
-fn mana_as_activated(source: ManaSource, amount: u8) -> Vec<Arc<W4cP2Gives>> {
+pub(super) fn mana_as_activated(source: ManaSource, amount: u8) -> Vec<Arc<W4cP2Gives>> {
     let tap = |e: Effect| {
         W4cP2Gives::activated(Activated {
             tap: true,
@@ -1082,8 +1082,10 @@ impl Game {
         for gives in statics.chain(effects).chain(borrowed) {
             match &**gives {
                 W4cP2Gives::Trigger(_) => w.triggers.push(gives.clone()),
-                W4cP2Gives::From { .. } => {
-                    if !w.triggers.contains(gives) {
+                W4cP2Gives::From { t, live, .. } => {
+                    // A triggered ability it has twice (from two exiled cards) triggers twice.
+                    let twice = *live && !w4c_borrow::while_animated(t);
+                    if twice || !w.triggers.contains(gives) {
                         w.triggers.push(gives.clone());
                     }
                 }
@@ -1240,7 +1242,7 @@ impl Game {
         let number = |home: W4cHome, n: usize| {
             let is = |s: &Slot| {
                 matches!(&*s.gives, W4cP2Gives::From { home: h, .. }
-                    if (h.def, h.back, h.n as usize) == (home.def, home.back, n))
+                    if (h.face, h.n as usize) == (home.face, n))
             };
             let live = triggers.iter().position(|s| s.live && is(s));
             live.or_else(|| triggers.iter().position(is)).map(|k| first_t + k)

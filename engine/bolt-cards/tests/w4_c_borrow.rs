@@ -445,10 +445,13 @@ fn dark_impostor_has_what_it_exiled() {
         let other = put(&mut g, 0, "Dark Impostor");
         assert!(!can_draw(&g, other));
         // It becomes a new object: the card is exiled with the old one (CR 400.7).
+        assert!(can_draw(&g, imp));
         murder(&mut g, imp);
         assert_eq!(g.obj(mage).zone, Zone::Exile);
-        let again = put(&mut g, 0, "Dark Impostor");
-        assert!(!can_draw(&g, again));
+        let back = hand(&mut g, 0, "Reanimate");
+        cast_with(&mut g, back, pick(vec![obj(imp)]));
+        assert_eq!(g.obj(imp).zone, Zone::Battlefield, "the same card");
+        assert!(!can_draw(&g, imp));
     }
 }
 
@@ -532,6 +535,67 @@ fn mairsil_uses_each_caged_ability_once_each_turn() {
     }
 }
 
+/// Mairsil, there since before this turn, with `cards` caged as its triggers would have.
+fn mairsil_with(g: &mut Game, cards: &[&str]) -> ObjId {
+    for c in cards {
+        let c = g.add_card(0, cid(c), Zone::Exile);
+        let zcc = g.obj(c).zcc;
+        g.w4cb.counters.push((c, zcc, "cage"));
+    }
+    put(g, 0, "Mairsil, the Pretender")
+}
+
+#[test]
+fn mairsil_uses_a_caged_mana_ability_once_each_turn() {
+    for n in [2, 4] {
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Llanowar Elves"]);
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 1, "{{T}}: Add {{G}}");
+        act(&mut g, Action::Activate(m, k[0]));
+        assert_eq!((pool(&g), g.obj(m).tapped), ((1, 0), true));
+        // Untapped, it still can't: not by itself, nor to pay for a spell.
+        g.objects[m.0 as usize].tapped = false;
+        g.players[0].pool.clear();
+        settle(&mut g);
+        assert!(usable(&g, m).is_empty());
+        let elf = hand(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(elf)));
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(usable(&g, m), k, "a new turn");
+    }
+}
+
+#[test]
+fn a_caged_ability_for_one_of_several_colors_has_one_limit() {
+    for n in [2, 4] {
+        // Gilded Lotus: "{T}: Add three mana of any one color."
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Gilded Lotus", "Llanowar Elves", "Llanowar Elves"]);
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 7, "five colors, and two Elves");
+        act(&mut g, Action::Activate(m, k[1]));
+        assert_eq!(pool(&g), (3, 0));
+        g.objects[m.0 as usize].tapped = false;
+        settle(&mut g);
+        let left = usable(&g, m);
+        assert_eq!(
+            left,
+            k[5..],
+            "the Lotus is used up in every color, the Elves aren't"
+        );
+        act(&mut g, Action::Activate(m, left[0]));
+        g.objects[m.0 as usize].tapped = false;
+        settle(&mut g);
+        assert_eq!(
+            usable(&g, m),
+            left[1..],
+            "each Elves card's ability is another one"
+        );
+    }
+}
+
 #[test]
 fn mairsil_may_exile_nothing() {
     for n in [2, 4] {
@@ -564,12 +628,54 @@ fn idris_has_the_artifacts_abilities_and_its_mana_value() {
         assert_eq!(life(&g)[0], before + 2);
         // "Pay 50 life: This deals 50 damage to any target": Idris does.
         g.players[0].life = 60;
-        let k = usable_with(&g, idris, "Damage");
-        assert_eq!(k.len(), 1);
+        g.players[far(n)].life = 100;
+        use_it(&mut g, idris, "Damage", vec![Target::Player(far(n))]);
+        assert_eq!((life(&g)[0], life(&g)[far(n)]), (10, 50));
+        assert_eq!(g.obj(idris).zone, Zone::Battlefield);
         // When it leaves, the artifact comes back.
         murder(&mut g, idris);
         let back = named(&g, 0, "Aetherflux Reservoir");
         assert_eq!(back.len(), 1);
+    }
+}
+
+#[test]
+fn idris_with_two_exiled_artifacts_has_both() {
+    // Panharmonicon: the imprint ability triggers twice, and "the exiled card" is each of the two
+    // (CR 607.3).
+    for n in [2, 4] {
+        for second in ["Staff of Domination", "Aetherflux Reservoir"] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Panharmonicon");
+            let res = put(&mut g, 0, "Aetherflux Reservoir"); // mana value 4
+            let other = put(&mut g, 0, second); // mana value 3, or 4
+            let idris = hand(&mut g, 0, "Idris, Soul of the TARDIS");
+            let mut asked = 0;
+            cast_with(&mut g, idris, |g| {
+                let pick = [res, other].map(Action::Pick).into_iter().find(|&a| can(g, a));
+                asked += usize::from(pick.is_some());
+                pick.unwrap_or_else(|| first(g))
+            });
+            assert_eq!(asked, 2);
+            assert_eq!((g.obj(res).zone, g.obj(other).zone), (Zone::Exile, Zone::Exile));
+            let twins = second == "Aetherflux Reservoir";
+            assert_eq!(power(&g, idris), if twins { 3 + 4 + 4 } else { 3 + 4 + 3 });
+            assert_eq!(usable_with(&g, idris, "Draw").len(), usize::from(!twins));
+            // The second spell this turn: 2 life for each Reservoir.
+            let before = life(&g)[0];
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            cast_with(&mut g, bears, first);
+            assert_eq!(life(&g)[0], before + if twins { 4 } else { 2 });
+            g.players[0].life = 60;
+            assert_eq!(usable_with(&g, idris, "Damage").len(), 1);
+            // Both come back.
+            murder(&mut g, idris);
+            assert_eq!(
+                named(&g, 0, "Aetherflux Reservoir").len(),
+                if twins { 2 } else { 1 }
+            );
+            assert_eq!(named(&g, 0, second).len(), if twins { 2 } else { 1 });
+        }
     }
 }
 
@@ -594,6 +700,28 @@ fn agathas_soul_cauldron_shares_what_it_exiled_and_any_mana_pays() {
         g.objects[c.0 as usize].tapped = false;
         use_it(&mut g, c, "ExileThenIfCreature", vec![obj(shock), obj(plain)]);
         assert_eq!((g.obj(shock).zone, g.obj(plain).counters), (Zone::Exile, 0));
+    }
+}
+
+#[test]
+fn the_cauldrons_any_mana_pays_for_part_of_the_phyrexian_pips() {
+    for n in [2, 4] {
+        // Tekuthal's {1}{U/P}{U/P} with two Plains and 3 life: one pip with white mana, "as though it
+        // were mana of any color", and one with 2 life is the only way.
+        let mut g = poor(n, &["Plains"; 2]);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bears.0 as usize].counters = 3;
+        g.players[0].life = 3;
+        let tek = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
+        assert!(usable(&g, tek).is_empty(), "no blue mana");
+        put(&mut g, 0, "Agatha's Soul Cauldron");
+        act(&mut g, Action::Activate(tek, 0));
+        for _ in 0..3 {
+            act(&mut g, Action::Pick(bears));
+        }
+        settle(&mut g);
+        assert_eq!((life(&g)[0], g.obj(bears).counters), (1, 0));
+        assert!(named(&g, 0, "Plains").iter().all(|&x| g.obj(x).tapped));
     }
 }
 
@@ -781,6 +909,44 @@ fn drana_and_linvala_uses_what_your_opponents_cant() {
 }
 
 #[test]
+fn drana_and_linvala_taps_for_an_opponents_mana_creatures_mana() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = poor(n, &[]);
+        let elves = put(&mut g, q, "Llanowar Elves");
+        let growth = hand(&mut g, q, "Giant Growth");
+        let mine = hand(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(mine)));
+        let mut without = g.clone();
+        until_priority(&mut without, q);
+        assert!(can(&without, Action::Cast(growth)));
+        let d = put(&mut g, 0, "Drana and Linvala");
+        let mut theirs = g.clone();
+        until_priority(&mut theirs, q);
+        assert!(
+            !can(&theirs, Action::Cast(growth)),
+            "a mana ability is stopped too"
+        );
+        cast_with(&mut g, mine, first);
+        assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+        assert!(g.obj(d).tapped && !g.obj(elves).tapped);
+    }
+}
+
+#[test]
+fn a_summoning_sick_creature_cant_tap_as_another_card() {
+    for n in [2, 4] {
+        let mut g = poor(n, &[]);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        put(&mut g, 0, "Circle of Dreams Druid"); // {G} for each creature you control
+        assert_eq!(usable_with(&g, m, "TapAs").len(), 1);
+        g.objects[m.0 as usize].since_turn = g.turn;
+        settle(&mut g);
+        assert!(usable(&g, m).is_empty(), "CR 302.6");
+    }
+}
+
+#[test]
 fn marvin_has_your_creatures_abilities_live() {
     for n in [2, 4] {
         let mut g = game_with(n, 9);
@@ -835,6 +1001,53 @@ fn a_reflexive_or_delayed_trigger_comes_with_the_ability_that_names_it() {
         let kill = hand(&mut g, 0, "Murder");
         cast_with(&mut g, kill, pick(vec![obj(bears)]));
         assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1, "returned");
+    }
+}
+
+/// Casts Synth Infiltrator ("... as a copy of any creature on the battlefield, except it's a Synth
+/// artifact creature in addition to its other types") as a copy of `of`.
+fn synth_copy(g: &mut Game, of: ObjId) -> ObjId {
+    let c = hand(g, 0, "Synth Infiltrator");
+    cast_with(g, c, |g| {
+        let l = g.legal_actions();
+        let want = [Action::Pick(of), Action::Yes];
+        want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    assert!(g.types_of(c).artifact, "a copy with an exception");
+    c
+}
+
+#[test]
+fn a_copy_with_exceptions_lends_all_its_abilities() {
+    for n in [2, 4] {
+        // Saffi's ability names a trigger of its card.
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let saffi = put(&mut g, far(n), "Saffi Eriksdotter");
+        assert!(usable(&g, m).is_empty());
+        let copy = synth_copy(&mut g, saffi);
+        assert_eq!(g.def_of(copy).name, "Saffi Eriksdotter");
+        let k = usable(&g, m);
+        assert_eq!(k.len(), 1);
+        act(&mut g, Action::Activate(m, k[0]));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(
+            (g.obj(m).zone, g.obj(copy).zone),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        let kill = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, kill, pick(vec![obj(bears)]));
+        assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1, "returned");
+        // Circle of Dreams Druid: "{T}: Add {G} for each creature you control."
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        let druid = put(&mut g, far(n), "Circle of Dreams Druid");
+        synth_copy(&mut g, druid);
+        g.players[0].pool.clear();
+        use_it(&mut g, m, "TapAs", vec![]);
+        assert_eq!(pool(&g), (2, 0));
+        assert!(g.obj(m).tapped);
     }
 }
 
@@ -949,6 +1162,30 @@ fn koh_has_the_abilities_of_the_last_chosen_card() {
     }
 }
 
+#[test]
+fn koh_doesnt_exile_a_card_that_left_the_graveyard_since() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let koh = put(&mut g, 0, "Koh, the Face Stealer");
+        let mage = put(&mut g, far(n), "Azure Mage");
+        let kill = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(obj(mage)));
+        while g.obj(mage).zone == Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.items.len(), 1, "Koh's trigger");
+        assert_eq!((g.items[0].source, g.items[0].extra), (koh, Some(mage)));
+        // The card goes to its owner's hand and back: another object (CR 400.7).
+        g.objects[mage.0 as usize].zcc += 2;
+        run(&mut g, |g| {
+            assert!(!can(g, Action::Pick(mage)));
+            first(g)
+        });
+        assert_eq!(g.obj(mage).zone, Zone::Graveyard);
+    }
+}
+
 /// Koh's "Choose a creature card exiled with Koh", choosing `c`.
 fn use_it_picking(g: &mut Game, koh: ObjId, c: ObjId) {
     let v = usable_with(g, koh, "ChooseExiledCreature");
@@ -1041,6 +1278,51 @@ fn nicol_bolas_makes_each_opponent_exile_a_card_or_permanent() {
 }
 
 #[test]
+fn an_emblem_nicol_bolas_made_works_after_he_and_its_planeswalker_have_left() {
+    for n in [2, 4] {
+        // Professor Dellian Fel, -6: "You get an emblem with 'Whenever you gain life, target opponent
+        // loses that much life.'"
+        let q = far(n);
+        let mut g = multi(n);
+        let staff = put(&mut g, 0, "Staff of Domination");
+        let bolas = walker(&mut g, 0, "Nicol Bolas, Dragon-God", 6);
+        let fel = walker(&mut g, q, "Professor Dellian Fel", 3);
+        let k = (3..g.def_of(bolas).loyalty_abilities.len())
+            .find(|&k| g.def_of(bolas).loyalty_abilities[k].0 == -6)
+            .unwrap();
+        act(&mut g, Action::Loyalty(bolas, k));
+        settle(&mut g);
+        assert_eq!(g.obj(bolas).zone, Zone::Graveyard, "no loyalty left");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![obj(fel)]));
+        assert_eq!(g.obj(fel).zone, Zone::Graveyard);
+        let before = life(&g);
+        use_it(&mut g, staff, "GainLife", vec![Target::Player(q)]);
+        for p in 0..n {
+            let change = i32::from(p == 0) - i32::from(p == q);
+            assert_eq!(life(&g)[p], before[p] + change);
+        }
+    }
+}
+
+#[test]
+fn the_active_player_is_the_first_to_choose_for_nicol_bolas() {
+    // CR 101.4. The ability resolves on seat 2's turn (activated at instant speed).
+    let mut g = multi(4);
+    let bolas = walker(&mut g, 0, "Nicol Bolas, Dragon-God", 4);
+    act(&mut g, Action::Loyalty(bolas, 0));
+    g.active = 2;
+    let mut asked = Vec::new();
+    run(&mut g, |g| {
+        if let Pending::Decide(q) = g.pending {
+            asked.push(q);
+        }
+        first(g)
+    });
+    assert_eq!(asked, [2, 3, 1]);
+}
+
+#[test]
 fn nicol_bolas_beats_opponents_without_a_legend() {
     for n in [2, 4] {
         let mut g = multi(n);
@@ -1067,6 +1349,31 @@ fn nicol_bolas_beats_opponents_without_a_legend() {
 }
 
 // ---- The hooks ----
+
+#[test]
+fn what_can_never_be_found_again_is_forgotten() {
+    for n in [2, 4] {
+        // Uses of limited abilities in earlier turns.
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Llanowar Elves"]);
+        for _ in 0..3 {
+            let k = usable(&g, m);
+            act(&mut g, Action::Activate(m, k[0]));
+            assert_eq!(g.w4cb_remembered(), [1, 1, 0]);
+            let next = g.turn + n as u32;
+            turn_of(&mut g, next, 0);
+        }
+        // Cards that came back, and permanents that left.
+        let mut g = game_with(n, 9);
+        for _ in 0..3 {
+            put(&mut g, 0, "Mind Stone");
+            let idris = hand(&mut g, 0, "Idris, Soul of the TARDIS");
+            cast_with(&mut g, idris, first);
+            assert_eq!(g.w4cb_remembered(), [0, 0, 1]);
+            murder(&mut g, idris);
+        }
+    }
+}
 
 #[test]
 fn a_game_without_these_cards_leaves_the_lane_off() {

@@ -43,6 +43,9 @@
 //!    activated the borrower is, for that moment, a permanent whose mana fields are the other card's
 //!    ([`Form`]; `Game::w4cb_probed` answers for it in `Game::def_of`), and `Game::tap_for_mana` taps it
 //!    as it would tap that card. `legal_actions` asks `Game::untapped_sources` the same way.
+//! With "only once each turn" (Mairsil) kind 1 is an activated ability as well: a mana source has no
+//! count of its uses. One ability that this lane lends as several (a color each) has one limit
+//! ([`W4cShared`]).
 //! 4. "Spend this mana only ...": [`W4cBorrowEffect::Restricted`], kept in game/restricted_mana.rs.
 //!
 //! Kinds 2 to 4 are activated by the player before the spell is paid for, as given abilities are. What a
@@ -65,7 +68,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use super::w4c_p2::{plain_mana, Wanted};
+use super::w4c_p2::{mana_as_activated, plain_mana, Wanted};
 use super::*;
 use crate::card::LpPbManaUse;
 use crate::effect::{
@@ -172,7 +175,8 @@ pub enum W4cBorrowFrom {
     YourGraveyard(W4cBorrowCard),
     /// "all cards [you own] in exile with [this] counters on them"
     ExiledWithCounter { counter: &'static str, you_own: bool },
-    /// The one card its other ability chose or exiled ([`W4cBorrowState::linked`]).
+    /// "the last chosen card", or "the exiled card": each of them, if its other ability exiled more
+    /// than one (CR 607.3; [`W4cBorrowState::linked`]).
     Linked,
     /// "all loyalty abilities of all other planeswalkers on the battlefield"
     OtherPlaneswalkersLoyalty,
@@ -180,11 +184,19 @@ pub enum W4cBorrowFrom {
     LibraryTop(W4cBorrowCard),
 }
 
+/// One face of a card, or of a copy with exceptions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct W4cFace {
+    pub def: u32,
+    /// Its copiable values, if they're not its card's: `W3cObj::form` (a copy "except ..."), else 0.
+    pub form: u32,
+    pub back: bool,
+}
+
 /// The card and ability a borrowed ability is printed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct W4cHome {
-    pub def: u32,
-    pub back: bool,
+    pub face: W4cFace,
     pub n: u16,
 }
 
@@ -201,6 +213,26 @@ pub struct W4cBorrowed {
     pub each_turn_here: bool,
     /// Which mana the borrower's controller may spend on it as though of any color.
     pub any_color: W4cAnyColor,
+    /// One printed ability lent as several, "add {B}" and "add {G}", has one limit for all of them.
+    pub shared: Option<W4cShared>,
+}
+
+/// Which ability of a card several borrowed ones are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cShared {
+    /// The card it's borrowed from and its zone-change count (written by `Game::w4cb_limited`).
+    card: (ObjId, u32),
+    /// The place of the first of them among all that the card lends.
+    first: usize,
+}
+
+impl W4cShared {
+    fn at(first: usize) -> W4cShared {
+        W4cShared {
+            card: (ObjId(0), 0),
+            first,
+        }
+    }
 }
 
 impl W4cBorrowed {
@@ -285,19 +317,20 @@ pub enum W4cBorrowEffect {
     /// "You may exile an artifact or creature card from your hand or graveyard and put a [counter]
     /// counter on it." (Mairsil)
     MayExileFromHandOrGraveyard { counter: &'static str },
-    /// "You may exile it": the card the trigger is about, from the graveyard, with the source (Koh).
+    /// "You may exile it": the card the trigger is about (`Game::w4cb_died`), from the graveyard it
+    /// went to, with the source (Koh).
     MayExileExtra,
     /// "Choose a creature card exiled with this": the linked card (Koh).
     ChooseExiledCreature,
-    /// "Exile another artifact you control until this leaves the battlefield": the linked card (Idris).
+    /// "Exile another artifact you control until this leaves the battlefield": a linked card (Idris).
     ExileYourArtifactUntilLeaves,
-    /// "Each opponent exiles a card from their hand or a permanent they control." Each chooses in turn
+    /// "Each opponent exiles a card from their hand or a permanent they control." Each chooses in APNAP
     /// order, then all are exiled at once (CR 101.4; Nicol Bolas, Dragon-God).
     EachOpponentExilesHandOrPermanent,
     /// "Each opponent who doesn't control a legendary creature or planeswalker loses the game."
     OpponentsWithoutLegendaryLose,
     /// A borrowed mana ability, kind 3 above.
-    TapAs { def: u32, back: bool, mana: W4cTapFor },
+    TapAs { face: W4cFace, mana: W4cTapFor },
     /// Kind 2: each of these that isn't empty.
     Add([ManaSource; 2]),
     /// Opal Palace: one mana of a color in your commander's color identity.
@@ -361,13 +394,25 @@ struct Terms {
     any_color: W4cAnyColor,
 }
 
+/// A limited ability was activated.
+#[derive(Clone, Debug)]
+struct Used {
+    /// The borrower and its zone-change count.
+    by: (ObjId, u32),
+    n: usize,
+    shared: Option<W4cShared>,
+    /// "Activate only once": it counts in later turns too.
+    once: bool,
+    turn: u32,
+}
+
 type Lent = Arc<Vec<Arc<W4cP2Gives>>>;
 
 /// A borrower's definition with another card's mana ability (kind 3).
 #[derive(Clone, Debug)]
 struct Form {
     id: ObjId,
-    of: (u32, bool),
+    of: W4cFace,
     /// The definition it was made from.
     from: Arc<CardDef>,
     def: Arc<CardDef>,
@@ -392,15 +437,16 @@ pub struct W4cBorrowState {
     /// Some card has [`W4cBorrowExt::any_color_for`].
     any_color_seen: bool,
     /// What each card face lends.
-    lent: BTreeMap<(u32, bool, Terms), Lent>,
+    lent: BTreeMap<(W4cFace, Terms), Lent>,
     forms: Vec<Form>,
     probe: FormProbe,
     /// Named counters on exiled cards: (card, its zone-change count, counter).
     pub counters: Vec<(ObjId, u32, &'static str)>,
-    /// The card a permanent last chose or exiled: (permanent, its zone-change count, card, its count).
+    /// The card a permanent last chose, or each that it exiled: (permanent, its zone-change count, card,
+    /// its count).
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
-    /// Limited abilities activated: (borrower, its zone-change count, ability, turn).
-    used: Vec<(ObjId, u32, usize, u32)>,
+    /// Limited abilities activated.
+    used: Vec<Used>,
     asking: Option<Asking>,
 }
 
@@ -567,12 +613,18 @@ fn kept_beside(d: &CardDef, n: usize) -> bool {
 }
 
 /// `a` on these terms. What another lender said about it is no part of it.
-fn on_terms(mut a: Activated, terms: Terms) -> Arc<W4cP2Gives> {
+fn on_terms(a: Activated, terms: Terms) -> Arc<W4cP2Gives> {
+    on_shared_terms(a, terms, None)
+}
+
+/// `on_terms` for one of several that are one ability of the card.
+fn on_shared_terms(mut a: Activated, terms: Terms, shared: Option<W4cShared>) -> Arc<W4cP2Gives> {
     let b = &mut a.w4c_borrow;
     b.each_turn |= a.once_each_turn;
     b.once |= a.once;
     b.each_turn_here = terms.each_turn;
     b.any_color = terms.any_color;
+    b.shared = shared;
     a.once_each_turn = false;
     a.once = false;
     W4cP2Gives::activated(a)
@@ -581,20 +633,14 @@ fn on_terms(mut a: Activated, terms: Terms) -> Arc<W4cP2Gives> {
 /// Everything face `d` of card `home` lends. `skip`: activated abilities it doesn't have now.
 fn lends(
     d: &CardDef,
-    home: Option<(u32, bool)>,
+    home: Option<W4cFace>,
     terms: Terms,
     skip: &dyn Fn(usize) -> bool,
     mana: bool,
 ) -> Vec<Arc<W4cP2Gives>> {
     let mut v = Vec::new();
     let mut named: Vec<usize> = Vec::new();
-    let at = |n: usize| {
-        home.map(|(def, back)| W4cHome {
-            def,
-            back,
-            n: n as u16,
-        })
-    };
+    let at = |n: usize| home.map(|face| W4cHome { face, n: n as u16 });
     for (n, a) in d.activated.iter().enumerate() {
         if skip(n) || !works_there(d, n) {
             continue;
@@ -633,18 +679,18 @@ fn lends(
 }
 
 /// "Until end of turn, this becomes a creature with '[trigger]'" (Raging Ravine): the trigger.
-fn while_animated(t: &Trigger) -> bool {
+pub(super) fn while_animated(t: &Trigger) -> bool {
     t.ability.condition == Some(Condition::AnimatedByOwnAbility)
 }
 
 /// The triggers that abilities of `d` name, unless they're in `have`.
 fn named_triggers(
     d: &CardDef,
-    home: Option<(u32, bool)>,
+    home: Option<W4cFace>,
     named: Vec<usize>,
     have: &[Arc<W4cP2Gives>],
 ) -> Vec<Arc<W4cP2Gives>> {
-    let Some((def, back)) = home else {
+    let Some(face) = home else {
         return Vec::new();
     };
     let mut ns = with_named_triggers(d, named);
@@ -659,11 +705,7 @@ fn named_triggers(
         .filter_map(|n| {
             Some(Arc::new(W4cP2Gives::From {
                 t: Box::new(d.triggers.get(n)?.clone()),
-                home: W4cHome {
-                    def,
-                    back,
-                    n: n as u16,
-                },
+                home: W4cHome { face, n: n as u16 },
                 live: false,
             }))
         })
@@ -681,7 +723,7 @@ fn mana_ability(cost: ManaCost, tap: bool, e: W4cBorrowEffect) -> Activated {
 }
 
 /// The mana abilities of `d` that are fields of its definition.
-fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<Arc<W4cP2Gives>>) {
+fn lend_mana(d: &CardDef, home: Option<W4cFace>, terms: Terms, v: &mut Vec<Arc<W4cP2Gives>>) {
     if let Some((cost, outs)) = d.paid_mana {
         let e = if d.gr_pd.commander_identity_mana {
             W4cBorrowEffect::AddCommanderIdentity
@@ -738,6 +780,7 @@ fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<A
             } else {
                 vec![colors]
             };
+            let shared = (masks.len() > 1).then(|| W4cShared::at(v.len()));
             for colors in masks {
                 let e = W4cBorrowEffect::Restricted {
                     colors,
@@ -745,7 +788,8 @@ fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<A
                     use_,
                     lands,
                 };
-                v.push(on_terms(mana_ability(ManaCost::default(), true, e), terms));
+                let a = mana_ability(ManaCost::default(), true, e);
+                v.push(on_shared_terms(a, terms, shared));
             }
         };
     const ANY: [bool; 5] = [true; 5];
@@ -799,11 +843,15 @@ fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<A
         }
         return;
     }
-    let Some((def, back)) = home else { return };
-    let mut tap = |mana: W4cTapFor| {
-        let e = W4cBorrowEffect::TapAs { def, back, mana };
+    let Some(face) = home else { return };
+    // "X mana of any one color" is one ability; "{T}: Add {U}. This deals 1 damage to you." isn't
+    // the same one as "{T}: Add {W}.".
+    let colors = (rest.mana_ext.pain_colors == [false; 5]).then(|| W4cShared::at(v.len()));
+    let mut tap = |mana: W4cTapFor, shared: Option<W4cShared>| {
+        let e = W4cBorrowEffect::TapAs { face, mana };
         // The tap, and everything else it costs, is in `Game::tap_for_mana`.
-        v.push(on_terms(mana_ability(ManaCost::default(), false, e), terms));
+        let a = mana_ability(ManaCost::default(), false, e);
+        v.push(on_shared_terms(a, terms, shared));
     };
     let m = &rest.mana_ext;
     let costly_colors = rest.pain_colored
@@ -824,21 +872,21 @@ fn lend_mana(d: &CardDef, home: Option<(u32, bool)>, terms: Terms, v: &mut Vec<A
     let one_kind = own.colors.iter().filter(|&&c| c).count() + own.colorless as usize <= 1;
     if m.pain_colors != [false; 5] || (many && !one_kind) {
         if own.colorless {
-            tap(W4cTapFor::Colorless);
+            tap(W4cTapFor::Colorless, None);
         }
         for c in (0..5).filter(|&c| own.colors[c as usize]) {
-            tap(W4cTapFor::One(c));
+            tap(W4cTapFor::One(c), colors);
         }
     } else if costly_colors {
         if own.colorless {
-            tap(W4cTapFor::Colorless);
+            tap(W4cTapFor::Colorless, None);
         }
-        tap(W4cTapFor::Colored);
+        tap(W4cTapFor::Colored, None);
         if let Some(c) = rest.gr_pd.charge_free_color {
-            tap(W4cTapFor::One(c)); // a Vivid land's own color needs no counter
+            tap(W4cTapFor::One(c), None); // a Vivid land's own color needs no counter
         }
     } else {
-        tap(W4cTapFor::All);
+        tap(W4cTapFor::All, None);
     }
 }
 
@@ -1157,33 +1205,41 @@ impl Game {
             .collect()
     }
 
-    /// The card `g` chose or exiled last, if it's still in exile.
-    fn w4cb_linked(&self, g: ObjId) -> Option<ObjId> {
+    /// The card `g` chose last or the cards it exiled, those still in exile.
+    fn w4cb_linked(&self, g: ObjId) -> Vec<ObjId> {
         let zcc = self.obj(g).zcc;
-        let last = self.w4cb.linked.iter().rev().find(|e| (e.0, e.1) == (g, zcc))?;
-        self.w4cb_exiled(last.2, last.3).then_some(last.2)
+        let linked = self.w4cb.linked.iter();
+        linked
+            .filter(|e| (e.0, e.1) == (g, zcc) && self.w4cb_exiled(e.2, e.3))
+            .map(|e| e.2)
+            .collect()
     }
 
     // ---- What an object lends ----
 
-    /// The card and face `s` is, if it's one of `Game::defs` (not a copy with exceptions).
-    fn w4cb_face(&self, s: ObjId) -> Option<(u32, bool)> {
+    /// The card and face `s` is; none if it's face down (it has no abilities).
+    fn w4cb_face(&self, s: ObjId) -> Option<W4cFace> {
         let o = self.obj(s);
-        let back = o.transformed && self.defs[o.def].back.is_some();
-        (!o.face_down && o.w3cc.form == 0).then_some((o.def as u32, back))
+        let mut face = W4cFace {
+            def: o.def as u32,
+            form: o.w3cc.form,
+            back: false,
+        };
+        face.back = o.transformed && self.w4cb_front(face).back.is_some();
+        (!o.face_down).then_some(face)
     }
 
     /// Works out what `s`'s card lends on these terms, once.
     fn w4cb_remember(&mut self, s: ObjId, terms: Terms) {
-        let Some((def, back)) = self.w4cb_face(s) else {
+        let Some(face) = self.w4cb_face(s) else {
             return;
         };
-        if self.w4cb.lent.contains_key(&(def, back, terms)) {
+        if self.w4cb.lent.contains_key(&(face, terms)) {
             return;
         }
         let d = self.w4cp2_base(s);
-        let v = lends(d, Some((def, back)), terms, &|_| false, true);
-        self.w4cb.lent.insert((def, back, terms), Arc::new(v));
+        let v = lends(d, Some(face), terms, &|_| false, true);
+        self.w4cb.lent.insert((face, terms), Arc::new(v));
     }
 
     /// What `s` has besides its own abilities, `lent` so far.
@@ -1221,6 +1277,42 @@ impl Game {
 
     /// All activated abilities of `s` (and triggered ones, if `terms` say so).
     fn w4cb_abilities(&self, s: ObjId, terms: Terms, has: Has) -> Vec<Arc<W4cP2Gives>> {
+        let v = self.w4cb_all_abilities(s, terms, has);
+        match terms.each_turn {
+            true => self.w4cb_limited(s, terms, v),
+            false => v,
+        }
+    }
+
+    /// "You may activate each of those abilities only once each turn", `v` of `s`: what has no count of
+    /// its uses becomes an activated ability, and one ability lent as several has one limit.
+    fn w4cb_limited(&self, s: ObjId, terms: Terms, v: Vec<Arc<W4cP2Gives>>) -> Vec<Arc<W4cP2Gives>> {
+        let card = (s, self.obj(s).zcc);
+        let mut out = Vec::new();
+        for (first, g) in v.into_iter().enumerate() {
+            match &*g {
+                W4cP2Gives::Mana { source, amount } => {
+                    // "{T}: Add {C}." and "{T}: Add one mana of any color." are two abilities.
+                    let colors = Some(W4cShared { card, first });
+                    for g in mana_as_activated(*source, *amount) {
+                        let W4cP2Gives::Activated(a) = &*g else { continue };
+                        let colorless = matches!(a.ability.effects.first(), Some(Effect::AddColorless(_)));
+                        let shared = colors.filter(|_| !colorless);
+                        out.push(on_shared_terms((**a).clone(), terms, shared));
+                    }
+                }
+                W4cP2Gives::Activated(a) if a.w4c_borrow.shared.is_some() => {
+                    let mut a = (**a).clone();
+                    a.w4c_borrow.shared = a.w4c_borrow.shared.map(|s| W4cShared { card, ..s });
+                    out.push(W4cP2Gives::activated(a));
+                }
+                _ => out.push(g),
+            }
+        }
+        out
+    }
+
+    fn w4cb_all_abilities(&self, s: ObjId, terms: Terms, has: Has) -> Vec<Arc<W4cP2Gives>> {
         let d = self.w4cp2_base(s);
         let there = self.obj(s).zone == Zone::Battlefield;
         let lost = there && self.w4cp2_losses(s).1;
@@ -1230,7 +1322,7 @@ impl Game {
             let chapters = &d.subsystems;
             let by_chapter = !chapters.chapter_activated.is_empty() || chapters.chapter_mana.is_some();
             let face = self.w4cb_face(s);
-            match face.and_then(|(def, back)| self.w4cb.lent.get(&(def, back, terms))) {
+            match face.and_then(|face| self.w4cb.lent.get(&(face, terms))) {
                 Some(known) if own_mana && !by_chapter => v.extend(known.iter().cloned()),
                 _ => {
                     // Urza's Saga has what its chapters gave it; as a card, nothing.
@@ -1398,11 +1490,9 @@ impl Game {
                 let Some(numbers) = trigger_numbers(a) else {
                     continue;
                 };
-                let home = face.filter(|_| !numbers.is_empty()).map(|(def, back)| W4cHome {
-                    def,
-                    back,
-                    n: n as u16,
-                });
+                let home = face
+                    .filter(|_| !numbers.is_empty())
+                    .map(|face| W4cHome { face, n: n as u16 });
                 if home.is_none() && !numbers.is_empty() {
                     continue;
                 }
@@ -1447,7 +1537,7 @@ impl Game {
             return (d, n);
         }
         match d.activated.get(n).map(|a| a.w4c_borrow.home) {
-            Some(Some(h)) => (self.w4cb_face_def(h.def, h.back), h.n as usize),
+            Some(Some(h)) => (self.w4cb_face_def(h.face), h.n as usize),
             Some(None) => {
                 static NOTHING: OnceLock<CardDef> = OnceLock::new();
                 (NOTHING.get_or_init(CardDef::default), n)
@@ -1459,7 +1549,7 @@ impl Game {
     /// The definition to look in for what's kept beside `a`, an ability of `id`.
     pub(super) fn w4cb_home_of(&self, id: ObjId, a: &Activated) -> &CardDef {
         match a.w4c_borrow.home {
-            Some(h) => self.w4cb_face_def(h.def, h.back),
+            Some(h) => self.w4cb_face_def(h.face),
             None => self.def_of(id),
         }
     }
@@ -1472,9 +1562,16 @@ impl Game {
                 .any(|s| self.has_subtype(id, s))
     }
 
-    fn w4cb_face_def(&self, def: u32, back: bool) -> &CardDef {
-        let d = &self.defs[def as usize];
-        d.back.as_deref().filter(|_| back).unwrap_or(d)
+    fn w4cb_front(&self, face: W4cFace) -> &CardDef {
+        match face.form {
+            0 => &self.defs[face.def as usize],
+            form => self.w3cc_form_def(form), // a copy with exceptions (game/w3c_c.rs)
+        }
+    }
+
+    fn w4cb_face_def(&self, face: W4cFace) -> &CardDef {
+        let d = self.w4cb_front(face);
+        d.back.as_deref().filter(|_| face.back).unwrap_or(d)
     }
 
     /// Whether any player may activate one of `x`'s borrowed abilities (Squallmonger's).
@@ -1482,7 +1579,7 @@ impl Game {
         self.w4cb.on
             && self.def_of(x).activated.iter().any(|a| {
                 let home = a.w4c_borrow.home;
-                home.is_some_and(|h| self.w4cb_face_def(h.def, h.back).lp_pb.g13_any_player_activates)
+                home.is_some_and(|h| self.w4cb_face_def(h.face).lp_pb.g13_any_player_activates)
             })
     }
 
@@ -1498,19 +1595,18 @@ impl Game {
         }
         let b = &a.w4c_borrow;
         if b.limited() {
+            let same = |u: &Used| u.n == n || (b.shared.is_some() && u.shared == b.shared);
             let used = |any_turn: bool| {
-                self.w4cb
-                    .used
-                    .iter()
-                    .any(|u| (u.0, u.1, u.2) == (id, o.zcc, n) && (any_turn || u.3 == self.turn))
+                let mut all = self.w4cb.used.iter();
+                all.any(|u| u.by == (id, o.zcc) && same(u) && (any_turn || u.turn == self.turn))
             };
             if (b.once && used(true)) || ((b.each_turn || b.each_turn_here) && used(false)) {
                 return false;
             }
         }
         match a.ability.effects.first() {
-            Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { def, back, mana })) => {
-                self.w4cb_makes(p, id, (*def, *back), *mana)
+            Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { face, mana })) => {
+                self.w4cb_makes(p, id, *face, *mana)
             }
             Some(Effect::LaneW4cBorrow(W4cBorrowEffect::Restricted { lands, .. })) => {
                 self.permanents(p).filter(|&x| self.types_of(x).land).count() >= *lands as usize
@@ -1525,8 +1621,16 @@ impl Game {
     /// The costs of ability `n` of `id` are being paid.
     pub(super) fn w4cb_paid(&mut self, id: ObjId, n: usize, a: &Activated) {
         if a.w4c_borrow.limited() {
-            let (zcc, turn) = (self.obj(id).zcc, self.turn);
-            self.w4cb.used.push((id, zcc, n, turn));
+            let mut used = std::mem::take(&mut self.w4cb.used);
+            used.retain(|u| self.obj(u.by.0).zcc == u.by.1 && (u.once || u.turn == self.turn));
+            self.w4cb.used = used;
+            self.w4cb.used.push(Used {
+                by: (id, self.obj(id).zcc),
+                n,
+                shared: a.w4c_borrow.shared,
+                once: a.w4c_borrow.once,
+                turn: self.turn,
+            });
         }
     }
 
@@ -1569,8 +1673,9 @@ impl Game {
         {
             return 0;
         }
-        self.w4cb_linked(id)
-            .map_or(0, |c| self.def_of(c).cost.mana_value() as i32)
+        // CR 607.3: of more than one exiled card, "the sum of the answers is used".
+        let values = self.w4cb_linked(id).into_iter();
+        values.map(|c| self.def_of(c).cost.mana_value() as i32).sum()
     }
 
     /// Whether `use_` mana may pay for `spell` (`Game::restricted_mana_ok`).
@@ -1614,7 +1719,7 @@ impl Game {
         (f.id == id).then_some(&*f.def)
     }
 
-    fn w4cb_form(&self, id: ObjId, of: (u32, bool)) -> Option<usize> {
+    fn w4cb_form(&self, id: ObjId, of: W4cFace) -> Option<usize> {
         self.w4cb.forms.iter().position(|f| (f.id, f.of) == (id, of))
     }
 
@@ -1633,12 +1738,12 @@ impl Game {
                 let W4cP2Gives::Activated(a) = &*s.gives else {
                     continue;
                 };
-                let Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { def, back, .. })) =
+                let Some(Effect::LaneW4cBorrow(W4cBorrowEffect::TapAs { face, .. })) =
                     a.ability.effects.first()
                 else {
                     continue;
                 };
-                let of = (*def, *back);
+                let of = *face;
                 if forms.iter().any(|f| (f.id, f.of) == (id, of)) {
                     continue;
                 }
@@ -1649,7 +1754,7 @@ impl Game {
                         id,
                         of,
                         from: c.def.clone(),
-                        def: Arc::new(with_mana_of(&c.def, self.w4cb_face_def(*def, *back))),
+                        def: Arc::new(with_mana_of(&c.def, self.w4cb_face_def(of))),
                     },
                 });
             }
@@ -1658,7 +1763,7 @@ impl Game {
     }
 
     /// Whether `id`, tapped as the card `of`, would make that mana now.
-    fn w4cb_makes(&self, p: PlayerId, id: ObjId, of: (u32, bool), mana: W4cTapFor) -> bool {
+    fn w4cb_makes(&self, p: PlayerId, id: ObjId, of: W4cFace, mana: W4cTapFor) -> bool {
         let Some(k) = self.w4cb_form(id, of) else {
             return false;
         };
@@ -1743,7 +1848,10 @@ impl Game {
                 );
             }
             W4cBorrowEffect::MayExileExtra => {
-                let died = item.extra.filter(|&c| self.obj(c).zone == Zone::Graveyard);
+                // Not if it has left that graveyard since, even if it's back (CR 400.7).
+                let died = item.extra.filter(|&c| {
+                    self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount
+                });
                 let cards = died.into_iter().collect();
                 self.w4cb_ask(p, W4cBorrowAsk::ExileDied, src, None, cards);
             }
@@ -1763,7 +1871,8 @@ impl Game {
                 }
             }
             W4cBorrowEffect::EachOpponentExilesHandOrPermanent => {
-                let players = self.opponents(p).collect();
+                // CR 101.4: the active player first, whoever has the ability.
+                let players = self.apnap().filter(|&q| q != p).collect();
                 self.w4cb_exile_next(src, players, Vec::new());
             }
             W4cBorrowEffect::OpponentsWithoutLegendaryLose => {
@@ -1778,8 +1887,8 @@ impl Game {
                     }
                 }
             }
-            W4cBorrowEffect::TapAs { def, back, mana } => {
-                if let Some(k) = self.w4cb_form(item.source, (def, back)) {
+            W4cBorrowEffect::TapAs { face, mana } => {
+                if let Some(k) = self.w4cb_form(item.source, face) {
                     let before = self.w4cb.probe.0.swap(k + 1, Ordering::Relaxed);
                     self.tap_for_mana_now(p, item.source, mana.code());
                     self.w4cb.probe.0.store(before, Ordering::Relaxed);
@@ -1801,6 +1910,33 @@ impl Game {
         }
     }
 
+    /// The triggers from `before` on are about `id`, which died: the card, and its zone-change count in
+    /// the graveyard as their amount.
+    pub(super) fn w4cb_died(&mut self, before: usize, id: ObjId) {
+        let zcc = self.obj(id).zcc as i32;
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(id);
+            t.amount = zcc;
+        }
+    }
+
+    /// Forgets the counters and links of cards that have left exile, and the links of permanents that
+    /// have left the battlefield (CR 400.7): nothing finds them again.
+    fn w4cb_prune(&mut self) {
+        let mut counters = std::mem::take(&mut self.w4cb.counters);
+        counters.retain(|e| self.w4cb_exiled(e.0, e.1));
+        self.w4cb.counters = counters;
+        let mut linked = std::mem::take(&mut self.w4cb.linked);
+        linked.retain(|e| self.obj(e.0).zcc == e.1 && self.w4cb_exiled(e.2, e.3));
+        self.w4cb.linked = linked;
+    }
+
+    /// How many limited abilities used, counters and links are remembered (tests).
+    pub fn w4cb_remembered(&self) -> [usize; 3] {
+        let b = &self.w4cb;
+        [b.used.len(), b.counters.len(), b.linked.len()]
+    }
+
     /// Exiles `c` with `src`, with a `counter` on it. Whether it went there.
     fn w4cb_exile(&mut self, src: (ObjId, u32), c: ObjId, counter: Option<&'static str>) -> bool {
         self.move_to(c, Zone::Exile);
@@ -1810,6 +1946,7 @@ impl Game {
         let zcc = self.obj(c).zcc;
         self.exiled_with.push((src.0, src.1, c, zcc));
         if let Some(counter) = counter {
+            self.w4cb_prune();
             self.w4cb.counters.push((c, zcc, counter));
         }
         true
@@ -1899,11 +2036,14 @@ impl Game {
                 self.w4cb_exile(k.src, c, k.counter);
             }
             W4cBorrowAsk::ExiledCreature => {
+                self.w4cb_prune();
                 let zcc = self.obj(c).zcc;
+                self.w4cb.linked.retain(|e| (e.0, e.1) != k.src); // only "the last chosen card"
                 self.w4cb.linked.push((k.src.0, k.src.1, c, zcc));
             }
             W4cBorrowAsk::YourArtifact => {
                 if self.w4cb_exile(k.src, c, None) {
+                    self.w4cb_prune();
                     let zcc = self.obj(c).zcc;
                     self.links.push((k.src.0, k.src.1, c));
                     self.w4cb.linked.push((k.src.0, k.src.1, c, zcc));

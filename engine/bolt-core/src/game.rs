@@ -9816,8 +9816,12 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
+                let before = self.triggered.len();
                 for q in self.seats() {
                     self.fire(q, When::AnotherNontokenCreatureDies, Some(id));
+                }
+                if self.w4cb.on {
+                    self.w4cb_died(before, id); // Koh's "exile it" (game/w4c_borrow.rs)
                 }
             }
         }
@@ -16536,7 +16540,9 @@ impl Game {
                     )
                 })
                 .find(|(c, l)| {
-                    self.players[p].life >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
+                    let c = self.w4cb_cost(p, id, a, *c); // any mana as any color, as above
+                    self.players[p].life >= l + a.life
+                        && self.can_pay_for(p, &c, exclude, PayFor::Ability(id))
                 })
                 .unwrap_or((a.mana, 0))
         }

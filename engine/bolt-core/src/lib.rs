@@ -111,7 +111,7 @@ pub use game::w3c_e::{
 pub use game::w4c_borrow::{
     w4c_borrow_can_lend, W4cAnyColor, W4cAnyColorFor, W4cBorrow, W4cBorrowAsk, W4cBorrowCard,
     W4cBorrowEffect, W4cBorrowExt, W4cBorrowFrom, W4cBorrowOf, W4cBorrowUse, W4cBorrowWho, W4cBorrowed,
-    W4cHome, W4cTapFor,
+    W4cFace, W4cHome, W4cShared, W4cTapFor,
 };
 pub use game::w4c_fill3::{W4cFill3Effect, W4cFill3When};
 pub use game::w4c_p1::{

@@ -10,3 +10,7 @@ Push 4 core, lane borrow: known limits (game/w4c_borrow.rs)
    `every_ability_that_names_a_trigger_can_be_borrowed` lists any in the pool.
 6. A loyalty ability from Ichormoon Gauntlet on Nicol Bolas changes its number if Bolas borrows more while
    it's on the stack.
+7. "Whenever you tap [this] for mana" and "add an additional ..." (Crypt Ghast, Leyline of Abundance,
+   Forbidden Orchard) don't see borrowed mana that's an activated ability of its own: restricted mana,
+   "{1}, {T}: Add ..." (`Add`), and plain mana that Mairsil has or that can't be joined with the
+   borrower's own (`mana_as_activated`). Borrowed mana of kinds 1 and 3 (`Mana`, `TapAs`) is seen.
