@@ -18197,8 +18197,8 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
-        self.w4cfd_new_event(); // game/w4c_facedown.rs
-                                // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
+        self.w4cfd_new_event();
+        // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
             self.cast_snapshot = Some((Box::new(self.clone()), action));
@@ -42165,8 +42165,8 @@ impl Game {
         }
         loop {
             self.work();
-            self.w4cfd_new_event(); // game/w4c_facedown.rs
-                                    // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
+            self.w4cfd_new_event();
+            // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");
             }
