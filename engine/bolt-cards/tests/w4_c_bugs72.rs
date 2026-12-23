@@ -471,3 +471,196 @@ fn other_symbols_are_one_mana_each() {
         assert_eq!(spent(&g), 3, "{n} seats");
     }
 }
+
+// ---------------------------------------------------------------- assist
+//
+// CR 702.132a: "Before you begin to pay the total cost of the spell, the player you chose may pay for
+// any amount of the generic mana in the spell's total cost." That mana was spent to cast the spell,
+// but by the helper: CR 700.14 counts "the amount of mana that player spent this turn to cast spells".
+
+/// Seat 0 casts Game Plan ({5}{U}); seat `q` pays `n` of it, seat 0 the rest.
+fn game_plan(g: &mut Game, q: usize, n: u8) -> ObjId {
+    supported("Game Plan");
+    let c = hand(g, 0, "Game Plan");
+    act(g, Action::Cast(c));
+    act(g, Action::ChoosePlayer(q));
+    assert_eq!(g.pending, Pending::Decide(q));
+    act(g, Action::Amount(n));
+    assert_eq!(g.obj(c).zone, Zone::Stack);
+    c
+}
+
+/// A tapped `name` for `p`: it pays for nothing.
+fn put_tapped(g: &mut Game, p: usize, name: &str) -> ObjId {
+    supported(name);
+    let x = put(g, p, name);
+    g.objects[x.0 as usize].tapped = true;
+    x
+}
+
+/// Everyone at 40 but the opponents of `p`, who lost `by`.
+fn opponents_lost(n: usize, p: usize, by: i32) -> Vec<i32> {
+    (0..n).map(|q| if q == p { 40 } else { 40 - by }).collect()
+}
+
+#[test]
+fn a_helpers_mana_was_spent_to_cast_the_spell() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        // "if at least four mana was spent to cast it, create a Treasure token"
+        put_tapped(&mut g, 0, "Prompto Argentum");
+        only_mana(&mut g, 0, &["Island"]);
+        only_mana(&mut g, q, &["Forest"; 5]);
+        let c = game_plan(&mut g, q, 5);
+        assert_eq!(g.obj(c).mana_spent, 6, "{n} seats");
+        assert_eq!(
+            g.colors_spent(c),
+            1 << 1 | 1 << 4,
+            "{n} seats: {{U}} and the helper's {{G}}"
+        );
+        run(&mut g, yes_or_first);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "{n} seats");
+    }
+}
+
+#[test]
+fn a_helper_expends_what_they_paid() {
+    // "Whenever you expend 4, this creature deals 2 damage to each opponent."
+    for n in [2, 4] {
+        let q = seat(n);
+        for (helped, whose) in [(5, q), (4, q), (2, 0)] {
+            let mut g = game_n(n);
+            put_tapped(&mut g, 0, "Teapot Slinger");
+            put_tapped(&mut g, q, "Teapot Slinger");
+            only_mana(&mut g, 0, &["Island"; 6][..6 - helped as usize]);
+            game_plan(&mut g, q, helped);
+            assert_eq!(
+                spent(&g),
+                6 - u32::from(helped),
+                "{n} seats: the caster's own mana"
+            );
+            assert_eq!(
+                g.mana_spent_on_spells[q],
+                (g.turn, u32::from(helped)),
+                "{n} seats"
+            );
+            run(&mut g, yes_or_first);
+            assert_eq!(life(&g), opponents_lost(n, whose, 2), "{n} seats: {helped} paid");
+        }
+        // Three to help, and the fourth for a spell of the helper's own.
+        let mut g = game_n(n);
+        put_tapped(&mut g, 0, "Teapot Slinger");
+        put_tapped(&mut g, q, "Teapot Slinger");
+        only_mana(&mut g, 0, &["Island"; 3]);
+        game_plan(&mut g, q, 3);
+        respond_only(&mut g, q, "Brainstorm", vec![]);
+        run(&mut g, yes_or_first);
+        assert_eq!(
+            life(&g),
+            opponents_lost(n, q, 2),
+            "{n} seats: the helper's fourth"
+        );
+    }
+}
+
+#[test]
+fn increment_counts_only_what_its_player_spent() {
+    // A 3/4: "Whenever you cast a spell, if the amount of mana you spent is greater than this
+    // creature's power or toughness, put a +1/+1 counter on this creature."
+    for n in [2, 4] {
+        let q = seat(n);
+        for (helped, counters) in [(4, 0), (1, 1)] {
+            let mut g = game_n(n);
+            let mine = put_tapped(&mut g, 0, "Hungry Graffalon");
+            let theirs = put_tapped(&mut g, q, "Hungry Graffalon");
+            only_mana(&mut g, 0, &["Island"; 6][..6 - helped as usize]);
+            let c = game_plan(&mut g, q, helped);
+            assert_eq!(g.obj(c).mana_spent, 6, "{n} seats: both together");
+            run(&mut g, yes_or_first);
+            assert_eq!(
+                g.obj(mine).counters,
+                counters,
+                "{n} seats: {helped} paid by the helper"
+            );
+            assert_eq!(g.obj(theirs).counters, 0, "{n} seats: they cast nothing");
+        }
+    }
+}
+
+#[test]
+fn mana_sculpt_gives_what_both_players_spent() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        supported("Snapcaster Mage");
+        put(&mut g, q, "Snapcaster Mage"); // a Wizard
+        only_mana(&mut g, 0, &["Island"]);
+        let c = game_plan(&mut g, q, 5);
+        respond(&mut g, q, "Mana Sculpt", vec![at(c)]);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        turn_of(&mut g, 3 + q as u32, q);
+        assert_eq!(g.players[q].pool.len(), 6, "{n} seats");
+    }
+}
+
+#[test]
+fn a_helpers_treasure_mana_was_spent_to_cast_the_spell() {
+    // "Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and
+    // lose 1 life."
+    for n in [2, 4] {
+        let q = seat(n);
+        for treasure in [true, false] {
+            let mut g = game_n(n);
+            put_tapped(&mut g, 0, "Smaug, Wicked Worm");
+            act(&mut g, Action::PassPriority);
+            if n == 4 {
+                act(&mut g, Action::PassPriority); // seat 1
+            }
+            assert_eq!(g.pending, Pending::Priority(q));
+            supported("Big Score");
+            let (score, discard) = (hand(&mut g, q, "Big Score"), hand(&mut g, q, "Plains"));
+            act(&mut g, Action::CastWith(score, discard));
+            run(&mut g, yes_or_first);
+            let made = tokens(&g, q, "Treasure");
+            assert_eq!((made.len(), g.step), (2, Step::Main1));
+            only_mana(&mut g, 0, &["Island"; 4]);
+            only_mana(&mut g, q, if treasure { &[] } else { &["Island"; 2] });
+            if !treasure {
+                for t in made {
+                    g.objects[t.0 as usize].tapped = true;
+                }
+            }
+            let c = game_plan(&mut g, q, 2);
+            assert_eq!(g.treasure_mana_spent(c), treasure, "{n} seats");
+            run(&mut g, yes_or_first);
+            assert_eq!(life(&g)[0], if treasure { 39 } else { 40 }, "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn a_spell_nobody_helped_with_forgets_the_helper() {
+    // Cast with help, returned to hand, cast again alone in the same turn.
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        only_mana(&mut g, 0, &["Island"; 7]);
+        let c = game_plan(&mut g, q, 5);
+        respond(&mut g, 0, "Remand", vec![at(c)]);
+        assert_eq!(g.obj(c).zone, Zone::Hand);
+        only_mana(&mut g, 0, &["Island"; 6]);
+        let mine = put_tapped(&mut g, 0, "Hungry Graffalon");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::No); // nobody helps
+        assert_eq!(g.obj(c).mana_spent, 6);
+        assert_eq!(g.colors_spent(c), 1 << 1);
+        assert_eq!(
+            g.mana_spent_on_spells[q],
+            (g.turn, 5),
+            "{n} seats: still from the first cast"
+        );
+        run(&mut g, yes_or_first);
+        assert_eq!(g.obj(mine).counters, 1, "{n} seats: all six were its caster's");
+    }
+}
