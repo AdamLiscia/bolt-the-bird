@@ -10957,7 +10957,7 @@ impl Game {
         if let Some(a) = self.lpdk_granted_foretell_was(id, n) {
             return a;
         }
-        if let Some(a) = self.w4c_types2_granted_before(id) {
+        if let Some(a) = self.w4c_types2_granted_before(id, n) {
             return a; // Arlinn's emblem (game/w4c_types2.rs)
         }
         if self.granted_fight.iter().any(|e| e.0 == id) {
