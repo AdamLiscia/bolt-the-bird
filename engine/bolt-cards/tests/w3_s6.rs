@@ -201,6 +201,104 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_s6_card_is_supported() {
     // Parked, one line per card:
+    // Mr. Spock, Science Officer: needs draw replacement — every draw doubled (the engine's skips the first draw of each draw step)
+    // Infinite Diversity: needs copy a card and cast the copies — X copies by creature types among non-Borg creatures
+    // Peace in Our Time: needs may-draw then can't attack — each player's combat, with peace counters and a win at twelve
+    // Lt. Cmdr. Geordi La Forge: needs counter doubling — charge counters on artifacts
+    // Elim Garak, Simple Tailor: needs face a dilemma — no trigger for choosing modes
+    // Brazen Bluff: needs exile-your-spell choice — the spell's controller may exile it, else a free noncreature cast from hand
+    // Worf, Intelligence Contractor: needs added creature type until end of turn — "become Warriors in addition" on targets
+    // MACO Strike Team: needs becomes-target trigger for permanents only — the engine's also fires for creature spells
+    // The Inner Light: needs greatest-power amount — gain life equal to it
+    // The Holodeck: needs play from outside the game — a permanent card, or from the graveyard, once each turn
+    // 70,000 Light-Years from Home: needs controller's basic to hand — exile, then that player may search to hand
+    // Cloak and Phaser: needs token — 2/2 black Romulan
+    // Jett Reno, Problem Solver: needs face a dilemma — no trigger for choosing modes
+    // In the Pale Moonlight: needs token — 2/2 black Romulan
+    // Beckett Mariner, Impetuous Ensign: needs promotion counters — then-if three or more, remove them and deal damage
+    // Species 8472: needs strange new worlds — life per differently named land; also can't be targeted by abilities of artifact sources
+    // Lore, Positronic Provocateur: needs surveil order choice
+    // Zero, Incorporeal Sensate: needs exile from hand, owner may play it — with a {2} tax
+    // Spatial Anomaly: needs token — tapped Planet land named New Planet, "{T}: Add one mana of any color."
+    // Pattern Buffer Preservation: needs beam me up — cast from the graveyard by returning a creature
+    // Dominion Supervisor: needs any-counter static scope — trample for creatures with any kind of counter (the engine's counts +1/+1)
+    // Return to the Light Realms: needs mass return — all nonland permanent cards from your graveyard
+    // Ajani Resolute: needs emblem — "Creatures you control get +2/+2."
+    // Variable Chaser // Arc of Fortune: needs each player may discard their hand — then draw seven
+    // Hungering Puppetbeast: needs token — Heartwood (red and green artifact, "{T}: Add {R} or {G}.")
+    // Solarium Sentry: needs opponent-casts trigger by mana value — 2 or less
+    // Gideon's Memorial: needs restricted mana — any color, planeswalker spells only
+    // Tam, the Possibility: needs planeswalker type count — proliferate X times, and planeswalker spells cost {1} less
+    // Craftwork Crusher: needs token — 2/2 colorless Wizard Soldier named Cadet
+    // Recursive Recruitment: needs token — 2/2 colorless Wizard Soldier named Cadet
+    // Woodwork Prodigy // Soul Tether: needs token — Heartwood (red and green artifact, "{T}: Add {R} or {G}.")
+    // Teyo, Diamondblade Mage: needs counter by card type — +1/+1 if a creature, loyalty if a planeswalker
+    // Ruric Thar, Magecrusher: needs hasn't-dealt-combat-damage state — the engine tracks any damage
+    // Heartstring Puller: needs token — 2/2 colorless Wizard Soldier named Cadet
+    // Compel Brutality: needs planeswalker damage source — damage equal to its loyalty
+    // Whiplash Wordsmith // Vicious Verse: needs noncombat-damage-this-turn condition — static on an opponent having been dealt some
+    // Bilbo, Thief in the Night: needs cast from graveyard on attack — artifact, instant or sorcery, with a not-from-hand cost cut
+    // Roads Go Ever, Ever On: needs exile-then-to-hand saga — Plains exiled with it, and a delayed pump per Plains
+    // Head of the Hunt: needs dies replacement with reflexive token — "when you do, create a 2/2 green Wolf"
+    // Getaway Barrel: needs random creature from the top thirteen — reveal, put one onto the battlefield at random
+    // Chief Warg's Company: needs can't attack unless — two or more other Wolves
+    // Dáin, Lord of the Iron Hills: needs storied — enduring story isn't tracked
+    // Master's Councillors: needs static per large graveyard — +2/+0 for each graveyard with seven or more cards
+    // Bifur, Melodic Rider: needs storied — enduring story isn't tracked
+    // Moment of Glory: needs cast-from-graveyard rider — a counter on each other creature you control
+    // Long Lake Nuisance: needs token — recruit's 1/1 white Human Soldier (the engine's `human_soldier` is colorless)
+    // Goblin Plate Mail: needs amass Army choice (engine picks first Army)
+    // Tony Stark // The Invincible Iron Man: needs attach on putting from hand — an Equipment put onto the battlefield attaches to him
+    // The Coming of Galactus: needs token — Galactus, legendary 16/16 black Elder Alien, flying, trample, "Whenever Galactus attacks, destroy target land."
+    // Super-Soldier Serum: needs legendary in addition from an Aura — and attaching any number of target Equipment
+    // Construct a Cosmic Cube: needs plan counters — the seventh sacrifices it, then you control an opponent's turn
+    // Quicksilver, Brash Blur: needs power-up — and the opening-hand start
+    // Ares, God of War: needs attacking-creature-dies trigger — return that card to its owner's hand
+    // Moon Girl and Devil Dinosaur: needs base power and toughness until end of turn — the source keeping its types
+    // Winter Soldier, Icy Assassin: needs finality counter — return himself with one, then may attach an Equipment
+    // Dark Fortress: needs conditional mana — entered this turn, or you control a basic land
+    // Invisible Woman, Sue Storm: needs put-counters trigger — on other Heroes; also token, 0/4 colorless Wall with defender
+    // Kid Loki: needs put-counters-this-turn state — hexproof for those creatures
+    // Swordsman, Sharp Scoundrel: needs attach target Equipment to target creature — and connive for an attacking equipped creature
+    // Iron Fist, Living Weapon: needs granted activated ability — until end of turn, on casting at your creature
+    // Wonder Man, Hollywood Hero: needs power-up — and its additional activation
+    // Reptil, Dinomorpher: needs replaced creature types — becomes a Dinosaur Hero (Human goes away)
+    // Ant-Man, Colony Commander: needs put-counters trigger — on any creature
+    // Killmonger, Scourge of Wakanda: needs graveyard creature-count static — two or more creature cards
+    // S.H.I.E.L.D. Helicarrier: needs token — 1/1 white Soldier (the engine's `soldier` is colorless)
+    // Helicarrier Strike: needs teamwork — tapping creatures as an optional cost
+    // Hawkeye's Bow: needs becomes-tapped trigger for the equipped creature — the engine's watches the source
+    // Knight of Wundagore: needs put-counters trigger — on another creature
+    // Undercover Skrull: needs graveyard creature-count static — two or more creature cards, and all creature types
+    // Informed Inkwright: needs token — 1/1 white and black Inkling with flying (and repartee)
+    // Ark of Hunger: needs mill then may play that card — from the graveyard this turn
+    // Moment of Reckoning: needs repeatable modes — up to four, the same mode more than once
+    // Great Hall of the Biblioplex: needs land becomes a creature with a trigger — for good, only if it isn't one
+    // Harsh Annotation: needs token — 1/1 white and black Inkling with flying (the engine's is 2/1)
+    // Campus Composer // Aqueous Aria: needs token — 3/3 blue and red Elemental with flying
+    // Muse Seeker: needs opus — discard unless five or more mana was spent on that spell
+    // Tablet of Discovery: needs mill then may play that card — from the graveyard this turn
+    // Molten Note: needs mana-spent amount — damage equal to the mana spent to cast it
+    // Scolding Administrator: needs repartee — casting an instant or sorcery that targets a creature
+    // Procrastinate: needs X stun counters — twice X on the target
+    // Imperious Inkmage: needs surveil order choice
+    // Visionary's Dance: needs token — 3/3 blue and red Elemental with flying
+    // Donatello, Mutant Mechanic: needs artifact becomes a 0/0 creature for good — and moving counters from a dying artifact
+    // The Last Ronin: needs attacks-alone trigger — for any creature you control, this turn
+    // Turncoat Kunoichi: needs sneak — a sneaked permanent entering tapped and attacking
+    // Renet, Temporal Apprentice: needs mass bounce by entered this turn — each other nonland permanent
+    // Mutagen Man, Living Ooze: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
+    // General Traag, Heart of Stone: needs may sacrifice another artifact — then a reflexive target
+    // Michelangelo, Mutant BFF: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
+    // Go Ninja Go: needs greatest-power amount — damage equal to it
+    // Leonardo, Big Brother: needs sneak — a sneaked permanent entering tapped and attacking
+    // Michelangelo, Game Master: needs disappear — a permanent left the battlefield under your control this turn
+    // Slithering Cryptid: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
+    // Moonshadow: needs permanent-cards-to-graveyard trigger — from anywhere, once per batch
+    // Gloom Ripper: needs Elf count amount — battlefield plus graveyard, on both targets
+    // Sapling Nursery: needs indestructible for Treefolk and Forests — permanents by subtype, until end of turn
+    // Grub's Command: needs milled cards to hand — each Goblin card among the five
+    // Thoughtweft Imbuer: needs attacks-alone trigger — for any creature you control
     for name in bolt_cards::scripts::W3_S6_SCRIPTED {
         supported(name);
     }
