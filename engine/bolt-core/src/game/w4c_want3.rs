@@ -503,10 +503,16 @@ impl Game {
                 self.w4cw3.asks[i].chooser = self.next_seat(q);
             }
         }
-        let Some(e) = self.w4cw3.asks.first() else {
+        // "If two or more players have to make these choices at the same time, choices are made in APNAP
+        // order" (CR 616.1); one player's in the order the creatures went.
+        let asks = &self.w4cw3.asks;
+        let mut seats = self.apnap();
+        let Some(i) = seats.find_map(|q| asks.iter().position(|e| e.chooser == q)) else {
             return false;
         };
+        let e = self.w4cw3.asks.remove(i);
         let (chooser, src) = (e.chooser, e.exilers[0].src);
+        self.w4cw3.asks.insert(0, e); // the one that's asked about is the first
         self.w4cw3_ask(chooser, src, W4cWant3Ask::WhoseExile);
         true
     }
