@@ -108,6 +108,7 @@ pub use game::w4c_control::{
     W4cControlIf, W4cControlTo, W4cControlUntil, W4cControlWhat,
 };
 pub use game::w4c_ones2::{W4cOnes2Ask, W4cOnes2Effect, W4cOnes2Ext, W4cOnes2When};
+pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
