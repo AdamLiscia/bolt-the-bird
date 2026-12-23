@@ -762,3 +762,50 @@ fn an_elf_card_in_the_graveyard_can_be_a_changeling() {
         }
     }
 }
+
+// ---- Fault 7: a permanent that lost its abilities has no cast trigger (CR 113.10, 603.2) ----
+
+#[test]
+fn a_permanent_without_abilities_doesnt_trigger_on_a_spell() {
+    for (n, _) in TABLES {
+        // "Whenever you cast a Knight spell".
+        let mut g = multi(n);
+        let knight = put(&mut g, 0, "Worthy Knight");
+        zap(&mut g, "Reprobation", knight, first);
+        cast(&mut g, "Worthy Knight", first);
+        assert_eq!(token_count(&g, 0), 0, "the first lost its ability");
+        cast(&mut g, "Worthy Knight", first);
+        assert_eq!(token_count(&g, 0), 1, "the second has it");
+
+        // "Whenever you cast a noncreature spell": Reprobation itself is one, cast before it's lost.
+        let mut g = multi(n);
+        let kykar = put(&mut g, 0, "Kykar, Wind's Fury");
+        zap(&mut g, "Reprobation", kykar, first);
+        assert_eq!(token_count(&g, 0), 1);
+        cast(&mut g, "Sol Ring", first);
+        assert_eq!(token_count(&g, 0), 1);
+    }
+}
+
+// ---- Games without the affected cards ----
+
+/// A short game with none of the affected cards: printed types, plain costs, printed searches.
+#[test]
+fn a_game_without_these_cards_is_the_same() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lys Alana Huntmaster");
+        cast(&mut g, "Elvish Mystic", yes_or_first);
+        assert_eq!(token_count(&g, 0), 1);
+        cast(&mut g, "Goblin Warchief", yes_or_first);
+        assert_eq!(token_count(&g, 0), 1);
+        cast(&mut g, "Sol Ring", yes_or_first);
+        assert_eq!((token_count(&g, 0), hands(&g)[0]), (1, 0));
+        let theirs = put(&mut g, q, "Elvish Mystic");
+        kill(&mut g, theirs, first);
+        assert_eq!(zone(&g, theirs), Zone::Graveyard);
+        assert_eq!(life(&g), vec![40; n]);
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.active, 1);
+    }
+}
