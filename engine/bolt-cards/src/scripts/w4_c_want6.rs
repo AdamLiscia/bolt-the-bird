@@ -142,10 +142,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 static_on(d, Scope::This, false, Keywords::UNBLOCKABLE);
-                let copy = Effect::SourceBecomesCopyOfSlot {
-                    slot: 0,
-                    keep_own: false,
-                };
+                let copy = mine(W4cWant6Effect::BecomeCopy(0));
                 let modes = vec![
                     Ability::new(vec![], vec![Effect::CountersSelf { n: 2 }]),
                     Ability::new(vec![], vec![draw(1)]),

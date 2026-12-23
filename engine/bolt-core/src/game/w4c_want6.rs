@@ -76,6 +76,9 @@ pub enum W4cWant6Effect {
     /// "Exile all attacking creatures target player controls. That player may search their library for
     /// that many basic land cards, put those cards onto the battlefield tapped, then shuffle."
     ExileAttackersOf(u8),
+    /// "This creature becomes a copy of [target creature].", for good. Nothing happens to a new object the
+    /// source has become since (CR 400.7).
+    BecomeCopy(u8),
     /// "If your library has no cards in it, you win the game."
     WinIfLibraryEmpty,
     /// "[The source]'s owner shuffles it into their library."
@@ -128,18 +131,11 @@ impl Game {
         let d = &self.defs[def];
         self.w4cwant6.on |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             let one_or_more = |w: &When| matches!(w, When::LaneW4cP1(w) if w.one_or_more);
-            let copies = |e: &Effect| matches!(e, Effect::SourceBecomesCopyOfSlot { .. });
             f.zones.w4c_want6_top_while_attached
                 || f.triggers
                     .iter()
                     .any(|t| one_or_more(&t.when) || uses_lane(&t.ability))
                 || f.spell.iter().chain(&f.modes).any(uses_lane)
-                // A permanent whose ability has it become a copy, for good, of a card with another one.
-                || (f.modes_once_ever
-                    && f.triggers
-                        .iter()
-                        .flat_map(|t| &t.ability.modes)
-                        .any(|m| m.effects.iter().any(copies)))
         });
     }
 
@@ -390,6 +386,11 @@ impl Game {
                         why,
                     },
                 );
+            }
+            W4cWant6Effect::BecomeCopy(slot) => {
+                if self.still_same_source(item) {
+                    self.source_becomes_copy_of_slot(item, legal, slot, false);
+                }
             }
             W4cWant6Effect::WinIfLibraryEmpty => {
                 if self.players[p].library.is_empty() {
