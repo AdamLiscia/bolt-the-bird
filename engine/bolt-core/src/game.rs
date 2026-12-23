@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane bugs9: storm, exiled-with, conspire (game/w4c_bugs9.rs).
+pub mod w4c_bugs9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -20911,7 +20913,7 @@ impl Game {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();
             self.fire_source(card, When::YouCastThis);
-            let earlier = (self.spells_cast[0] + self.spells_cast[1]).saturating_sub(1) as i32;
+            let earlier = self.w4c_bugs9_earlier_spells(); // game/w4c_bugs9.rs
             for t in &mut self.triggered[before..] {
                 t.amount = earlier;
             }

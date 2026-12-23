@@ -4202,7 +4202,7 @@ impl Game {
             let to = self.triggered.len();
             self.lppa.veyran.push((from, to, p));
         }
-        let earlier: i32 = self.seats().map(|q| self.spells_cast[q] as i32).sum::<i32>() - 1;
+        let earlier = self.w4c_bugs9_earlier_spells(); // game/w4c_bugs9.rs
         let mut storms: Vec<(ObjId, usize)> = self
             .lppa_watched()
             .into_iter()

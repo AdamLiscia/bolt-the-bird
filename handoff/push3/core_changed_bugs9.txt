@@ -1,0 +1,5 @@
+# Lane bugs9: live behaviour that changes on purpose. Format: CORE_CHANGED.md.
+
+# 1. Storm counts the spells of every seat, and of players who left (3+ players only)
+@text	\b[Ss]torm \(When you cast	bugs9: printed storm counts every seat
+@text	have storm|has storm|gain storm|"Instant and sorcery spells you cast have storm	bugs9: granted storm counts players who left
