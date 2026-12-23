@@ -6121,16 +6121,6 @@ impl Game {
         self.statics_on(id).fold(k, |k, s| k.with(s.keywords))
     }
 
-    /// Power after counters, static effects and pump effects (layer 7).
-    fn emblem_anthem(&self, id: ObjId) -> bool {
-        let o = self.obj(id);
-        o.zone == Zone::Battlefield
-            && self.types_of(id).creature
-            && self.emblems.iter().any(|&(q, k, _)| {
-                q == o.controller && matches!(k, EmblemKind::VivienAnthem | EmblemKind::ElspethAnthem)
-            })
-    }
-
     /// Devotion to these colors (CR 700.5): the mana symbols of those colors in the mana costs of
     /// permanents `p` controls (a hybrid symbol counts once).
     pub fn devotion(&self, p: PlayerId, colors: [bool; 5]) -> u32 {
@@ -6477,7 +6467,7 @@ impl Game {
 
     fn opponents_graveyard_bonus(&self, id: ObjId) -> i32 {
         let d = self.def_of(id);
-        let mut b = if self.emblem_anthem(id) { 2 } else { 0 };
+        let mut b = 0;
         if d.keeps_green_mana {
             let p = self.obj(id).controller;
             b += self.players[p]

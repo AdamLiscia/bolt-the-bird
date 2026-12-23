@@ -110,6 +110,8 @@ impl Game {
             .filter(|e| e.0 == o.controller)
             .map(|e| match e.1 {
                 EmblemKind::W4cWant2YourCreaturesGet(n) => n,
+                // Lane bugs79: each of these counts too (Vivien Reid; Elspeth, Sun's Champion).
+                EmblemKind::VivienAnthem | EmblemKind::ElspethAnthem => 2,
                 _ => 0,
             })
             .sum()

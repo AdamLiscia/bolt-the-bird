@@ -1,0 +1,4 @@
+# Push 4 core, lane bugs79 (branch core-w4-bugs79, on core-w4-want2): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# a) Each emblem counts: a second Vivien or Elspeth emblem gives another +2/+2 (it gave nothing).
+Vivien Reid	bugs79: creatures get +2/+2 for each such emblem you have, not once
+Elspeth, Sun's Champion	bugs79: creatures get +2/+2 for each such emblem you have, not once
