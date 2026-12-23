@@ -41693,9 +41693,11 @@ impl Game {
             }
             if let Target::Player(d) = target {
                 // CR 903.10a: combat damage from the opponent's commander.
-                if self.is_commander(source) && self.obj(source).owner != d {
+                if self.is_commander(source) {
                     let dealt = self.w4bugs_damage_dealt(dealt_from, source, d); // not the life lost
-                    self.commander_damage[d] += dealt;
+                    if self.obj(source).owner != d {
+                        self.commander_damage[d] += dealt; // the total from other players' commanders
+                    }
                     match self
                         .commander_damage_from
                         .iter_mut()

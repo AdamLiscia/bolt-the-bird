@@ -288,3 +288,71 @@ Eldrazi Conscription	BUGS: the right defending player once the attacker is gone,
 Kozilek, Butcher of Truth	BUGS: the right defending player once the attacker is gone, at three or more seats
 Neheb, the Eternal	BUGS: the right defending player once the attacker is gone, at three or more seats
 Terisian Mindbreaker	BUGS: the right defending player once the attacker is gone, at three or more seats
+
+# Your own stolen commander deals you commander damage. From card text.
+Act of Aggression	BUGS: a player's own commander deals them commander damage
+Aminatou, the Fateshifter	BUGS: a player's own commander deals them commander damage
+Bazaar Trader	BUGS: a player's own commander deals them commander damage
+Beguiler of Wills	BUGS: a player's own commander deals them commander damage
+Blatant Thievery	BUGS: a player's own commander deals them commander damage
+Captivating Crew	BUGS: a player's own commander deals them commander damage
+Captivating Vampire	BUGS: a player's own commander deals them commander damage
+Claim the Firstborn	BUGS: a player's own commander deals them commander damage
+Commandeer	BUGS: a player's own commander deals them commander damage
+Confusion in the Ranks	BUGS: a player's own commander deals them commander damage
+Conjured Currency	BUGS: a player's own commander deals them commander damage
+Control Magic	BUGS: a player's own commander deals them commander damage
+Corrupted Conscience	BUGS: a player's own commander deals them commander damage
+Cultural Exchange	BUGS: a player's own commander deals them commander damage
+Dominate	BUGS: a player's own commander deals them commander damage
+Dominus of Fealty	BUGS: a player's own commander deals them commander damage
+Donate	BUGS: a player's own commander deals them commander damage
+Emrakul, the World Anew	BUGS: a player's own commander deals them commander damage
+Entrancing Melody	BUGS: a player's own commander deals them commander damage
+Flayer of Loyalties	BUGS: a player's own commander deals them commander damage
+Gilded Drake	BUGS: a player's own commander deals them commander damage
+Goatnap	BUGS: a player's own commander deals them commander damage
+Harmless Offering	BUGS: a player's own commander deals them commander damage
+Hideous Taskmaster	BUGS: a player's own commander deals them commander damage
+Homeward Path	BUGS: a player's own commander deals them commander damage
+Hot Pursuit	BUGS: a player's own commander deals them commander damage
+In the Darkness Bind Them	BUGS: a player's own commander deals them commander damage
+Involuntary Employment	BUGS: a player's own commander deals them commander damage
+Jet's Brainwashing	BUGS: a player's own commander deals them commander damage
+Keiga, the Tide Star	BUGS: a player's own commander deals them commander damage
+Kellogg, Dangerous Mind	BUGS: a player's own commander deals them commander damage
+Kitsune, Dragon's Daughter	BUGS: a player's own commander deals them commander damage
+Legerdemain	BUGS: a player's own commander deals them commander damage
+Malevolent Whispers	BUGS: a player's own commander deals them commander damage
+Mass Mutiny	BUGS: a player's own commander deals them commander damage
+Master Thief	BUGS: a player's own commander deals them commander damage
+Mind Flayer	BUGS: a player's own commander deals them commander damage
+Modify Memory	BUGS: a player's own commander deals them commander damage
+New Blood	BUGS: a player's own commander deals them commander damage
+Nicol Bolas, Planeswalker	BUGS: a player's own commander deals them commander damage
+Oko, Thief of Crowns	BUGS: a player's own commander deals them commander damage
+Perplexing Chimera	BUGS: a player's own commander deals them commander damage
+Piper of the Swarm	BUGS: a player's own commander deals them commander damage
+Puca's Mischief	BUGS: a player's own commander deals them commander damage
+Pyreswipe Hawk	BUGS: a player's own commander deals them commander damage
+Reins of Power	BUGS: a player's own commander deals them commander damage
+Risky Move	BUGS: a player's own commander deals them commander damage
+Roil Elemental	BUGS: a player's own commander deals them commander damage
+Role Reversal	BUGS: a player's own commander deals them commander damage
+Rules of Acquisition	BUGS: a player's own commander deals them commander damage
+Shield Broker	BUGS: a player's own commander deals them commander damage
+Shifting Grift	BUGS: a player's own commander deals them commander damage
+Sower of Temptation	BUGS: a player's own commander deals them commander damage
+Spawnbroker	BUGS: a player's own commander deals them commander damage
+Stiltzkin, Moogle Merchant	BUGS: a player's own commander deals them commander damage
+Sudden Substitution	BUGS: a player's own commander deals them commander damage
+The Nipton Lottery	BUGS: a player's own commander deals them commander damage
+Trade the Helm	BUGS: a player's own commander deals them commander damage
+Treachery	BUGS: a player's own commander deals them commander damage
+Trostani Discordant	BUGS: a player's own commander deals them commander damage
+Vedalken Plotter	BUGS: a player's own commander deals them commander damage
+Volatile Stormdrake	BUGS: a player's own commander deals them commander damage
+Wrong Turn	BUGS: a player's own commander deals them commander damage
+Yuffie, Materia Hunter	BUGS: a player's own commander deals them commander damage
+Zealous Conscripts	BUGS: a player's own commander deals them commander damage
+Zedruu the Greathearted	BUGS: a player's own commander deals them commander damage
