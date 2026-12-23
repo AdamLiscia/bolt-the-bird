@@ -7171,6 +7171,10 @@ impl Game {
         // scaled in `add_counters` itself.
         let m = self.w4c_doublers_effect_puts(p, id, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
+            if k == 14 && !self.cant_have_counters(id) {
+                self.w4c_doublers_put_lore(p, id, m); // one event
+                continue;
+            }
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
             }
@@ -9028,24 +9032,8 @@ impl Game {
 
     /// A lore counter on a Saga: its chapter ability for that number triggers (CR 714.2b).
     fn add_lore(&mut self, id: ObjId) {
-        let n = self.obj(id).lore.saturating_add(1);
-        self.obj_mut(id).lore = n;
         let p = self.obj(id).controller;
-        self.counters_placed(p, 1);
-        let chapters: Vec<usize> = self
-            .def_of(id)
-            .triggers
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.when == When::Chapter(n))
-            .map(|(i, _)| i)
-            .collect();
-        for i in chapters {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(i),
-                ..Game::casting(id, p)
-            });
-        }
+        self.w4c_doublers_put_lore(p, id, 1); // game/w4c_doublers.rs
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
@@ -9182,7 +9170,10 @@ impl Game {
 
     fn zone_triggers_once(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
         if to == Zone::Battlefield && from != Zone::Battlefield && self.is_saga(id) {
-            self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
+            // CR 715.3a: "This Saga enters with a lore counter on it", a replacement effect.
+            let by = self.obj(id).controller;
+            let n = self.w4c_doublers_effect_puts(by, id, 1);
+            self.w4c_doublers_put_lore(by, id, n);
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
@@ -41311,10 +41302,12 @@ impl Game {
             }
             Step::Main1 => {
                 self.next_main_mana(a);
-                // CR 714.3b: as your precombat main phase begins, a lore counter on each Saga you control.
+                // CR 715.3c: as your precombat main phase begins, a lore counter on each Saga you control.
+                // A turn-based action, not an effect: Vorinclex sees it, Doubling Season doesn't.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
-                        self.add_lore(id);
+                        let n = self.w4c_doublers_cost_puts(a, 1);
+                        self.w4c_doublers_put_lore(a, id, n);
                     }
                 }
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)

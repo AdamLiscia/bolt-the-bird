@@ -1080,6 +1080,113 @@ fn a_counter_of_a_chosen_kind() {
     });
 }
 
+// ---- lore counters ----
+
+const SAGA: &str = "Oath of Eorl";
+
+/// Resolves everything, answering with `f`; the most lore counters `id` had meanwhile (a Saga that
+/// reaches its last chapter is sacrificed once that chapter has resolved).
+fn most_lore(g: &mut Game, id: ObjId, f: impl Fn(&Game) -> Action) -> i32 {
+    let mut most = g.obj(id).lore;
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_))
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+        most = most.max(g.obj(id).lore);
+    }
+    most as i32
+}
+
+#[test]
+fn a_saga_enters_with_a_lore_counter() {
+    // Secrets of Strixhaven Update Bulletin (April 2026): "we've made the ability that causes Sagas to
+    // enter with lore counters on them an intrinsic ability. [...] Doubling Season will now double the
+    // number of lore counters a Saga enters with." CR 715.3a: "This ability creates a replacement
+    // effect."
+    check(1, |g| {
+        untap_basics(g);
+        let saga = hand(g, 0, SAGA);
+        act(g, Action::Cast(saga));
+        most_lore(g, saga, no_or_first)
+    });
+}
+
+#[test]
+fn a_saga_that_enters_with_two_lore_counters_triggers_both_chapters() {
+    // CR 715.2b: a chapter triggers if the number of lore counters "was less than N and became at
+    // least N". Chapter I creates two Human Soldiers, II two Human Knights; Doubling Season doubles
+    // those too.
+    let mut g = game2();
+    put(&mut g, 0, SEASON);
+    let saga = cast(&mut g, SAGA, no_or_first);
+    assert_eq!(g.obj(saga).lore, 2);
+    assert_eq!(tokens(&g, 0, "Human Soldier").len(), 4);
+    assert_eq!(tokens(&g, 0, "Human Knight").len(), 4);
+}
+
+#[test]
+fn the_lore_counter_of_each_turn_is_a_turn_based_action() {
+    // CR 715.3c: "This turn-based action doesn't use the stack": not an effect.
+    check_at(
+        |_| 0,
+        How::Cost,
+        |f| f(1),
+        |g| {
+            let saga = put(g, 0, SAGA);
+            let turn = 3 + g.n_players() as u32;
+            advance(g, |g| g.turn == turn && g.step == Step::Main1);
+            g.obj(saga).lore as i32
+        },
+    );
+}
+
+#[test]
+fn an_effect_puts_a_lore_counter() {
+    check(1, |g| {
+        put(g, 0, "Ichormoon Gauntlet");
+        let saga = put(g, 0, SAGA);
+        g.objects[saga.0 as usize].lore = 1;
+        let ring = hand(g, 0, "Sol Ring");
+        act(g, Action::Cast(ring));
+        most_lore(g, saga, |g| {
+            let t = Action::Target(obj(saga));
+            if can(g, t) {
+                t
+            } else {
+                no_or_first(g)
+            }
+        }) - 1
+    });
+}
+
+#[test]
+fn proliferating_puts_a_lore_counter() {
+    check(1, |g| {
+        let saga = put(g, 0, SAGA);
+        g.objects[saga.0 as usize].lore = 1;
+        let plan = hand(g, 0, "Contentious Plan");
+        act(g, Action::Cast(plan));
+        most_lore(g, saga, |g| {
+            let this = Action::Pick(saga);
+            if can(g, this) {
+                this
+            } else if matches!(g.decision, Some(Decision::Proliferate { .. })) {
+                Action::Yes // no more
+            } else {
+                no_or_first(g)
+            }
+        }) - 1
+    });
+}
+
 // ---- counters you put on an opponent's permanent ----
 
 #[test]

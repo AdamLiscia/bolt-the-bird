@@ -39,11 +39,44 @@ impl Game {
     /// `Game::add_counter_kind` for one more counter `by` puts on `x`: how many the caller is still to
     /// report (none for +1/+1 and lore counters, which do that themselves).
     pub(super) fn w4c_doublers_add_kind(&mut self, by: PlayerId, x: ObjId, k: u8) -> i32 {
-        if k == 0 || k == 14 {
+        if k == 0 || self.cant_have_counters(x) {
             return self.add_counter_kind(x, k);
         }
         let n = self.w4c_doublers_effect_puts(by, x, 1);
+        if k == 14 {
+            self.w4c_doublers_put_lore(by, x, n);
+            return 0;
+        }
         (0..n).map(|_| self.add_counter_kind(x, k)).sum()
+    }
+
+    /// `by` puts `n` lore counters on the Saga `x` at once, `n` as already doubled or halved. Each
+    /// chapter whose number they reach or pass triggers (CR 715.2b).
+    pub(super) fn w4c_doublers_put_lore(&mut self, by: PlayerId, x: ObjId, n: i32) {
+        if n <= 0 {
+            return;
+        }
+        let had = self.obj(x).lore;
+        let now = had.saturating_add(n.min(255) as u8);
+        self.obj_mut(x).lore = now;
+        self.counters_placed(by, n);
+        let controller = self.obj(x).controller;
+        for chapter in had.saturating_add(1)..=now {
+            let reached: Vec<usize> = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.when == When::Chapter(chapter))
+                .map(|(i, _)| i)
+                .collect();
+            for i in reached {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(i),
+                    ..Game::casting(x, controller)
+                });
+            }
+        }
     }
 
     /// `by` puts `n` loyalty counters on the planeswalker `x` by an effect.

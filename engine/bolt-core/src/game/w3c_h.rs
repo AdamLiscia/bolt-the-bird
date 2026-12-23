@@ -439,10 +439,8 @@ impl Game {
             return self.add_counters(id, n);
         }
         if k == 14 {
-            for _ in 0..n {
-                self.add_lore(id); // each may trigger a chapter (CR 714.2c)
-            }
-            return;
+            let n = self.w4c_doublers_effect_puts(p, id, n);
+            return self.w4c_doublers_put_lore(p, id, n); // each chapter reached triggers (CR 715.2b)
         }
         let n = self.w4c_doublers_effect_puts(p, id, n);
         if n <= 0 {
