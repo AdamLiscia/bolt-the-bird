@@ -255,6 +255,13 @@ fn until_stack(g: &mut Game, x: ObjId) {
     }
 }
 
+/// How seat 0 may cast `c` from its graveyard with a permission (Raul), if it may.
+fn way(g: &Game, c: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+}
+
 // ---- 1. Explore ----
 //
 // CR 701.44a: "Certain spells and abilities instruct a permanent to explore. To do so, that
@@ -441,5 +448,156 @@ fn exploring_with_an_empty_library_gives_the_counter() {
         g.players[0].library.clear();
         assert_eq!(answered(&mut g, Action::Yes), 0, "{name}");
         assert_eq!(g.obj(x).counters, 1, "{name}");
+    }
+}
+
+// ---- 6. Surveil isn't milling ----
+//
+// CR 701.25a: "To 'surveil N' means to look at the top N cards of your library, then put any number
+// of them into your graveyard and the rest on top of your library in any order." It says "put", not
+// "mill" (CR 701.17a), so "whenever ... milled" doesn't trigger; "whenever ... put into your
+// graveyard from your library" does, however the card got there.
+
+/// Seat 0 plays Undercity Sewers and surveils `card` into the graveyard.
+fn surveil(g: &mut Game, card: &str) -> ObjId {
+    let sewers = hand(g, 0, "Undercity Sewers");
+    let top = library(g, 0, card);
+    act(g, Action::PlayLand(sewers));
+    let mut asked = 0;
+    run(g, |g| {
+        asked += usize::from(matches!(g.decision, Some(Decision::Surveil { .. })));
+        yes_or_first(g)
+    });
+    assert_eq!(asked, 1, "surveil 1");
+    top
+}
+
+/// Seat 0 mills two nonland cards, both creatures.
+fn scour(g: &mut Game) {
+    let scour = hand(g, 0, "Thought Scour");
+    for _ in 0..2 {
+        library(g, 0, "Shivan Dragon");
+    }
+    cast_with(g, scour, |g| {
+        let me = Action::Target(Target::Player(0));
+        if can(g, me) {
+            me
+        } else {
+            yes_or_first(g)
+        }
+    });
+}
+
+#[test]
+fn mirelurk_queen_sees_a_mill_and_not_a_surveil() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let queen = put(&mut g, 0, "Mirelurk Queen");
+        let top = surveil(&mut g, "Shivan Dragon");
+        assert_eq!(zone(&g, top), Zone::Graveyard);
+        assert_eq!(g.obj(queen).counters, 0, "{n} seats: surveilled, not milled");
+        // The surveil didn't use up the once each turn either.
+        scour(&mut g);
+        assert_eq!(g.obj(queen).counters, 1, "{n} seats: milled");
+    }
+}
+
+#[test]
+fn screeching_scorchbeast_sees_a_mill_and_not_a_surveil() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Screeching Scorchbeast");
+        let top = surveil(&mut g, "Shivan Dragon");
+        assert_eq!(zone(&g, top), Zone::Graveyard);
+        assert!(tokens(&g, 0, "Zombie Mutant").is_empty(), "{n} seats");
+        scour(&mut g);
+        assert_eq!(
+            tokens(&g, 0, "Zombie Mutant").len(),
+            2,
+            "{n} seats: the two milled"
+        );
+    }
+}
+
+#[test]
+fn zellix_sees_a_mill_and_not_a_surveil() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Zellix, Sanity Flayer");
+        let top = surveil(&mut g, "Shivan Dragon");
+        assert_eq!(zone(&g, top), Zone::Graveyard);
+        assert!(tokens(&g, 0, "Horror").is_empty(), "{n} seats");
+        scour(&mut g);
+        assert_eq!(tokens(&g, 0, "Horror").len(), 1, "{n} seats: one player milled");
+    }
+}
+
+#[test]
+fn raul_casts_a_milled_card_and_not_a_surveilled_one() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Raul, Trouble Shooter");
+        let top = surveil(&mut g, "Shivan Dragon");
+        assert_eq!(zone(&g, top), Zone::Graveyard);
+        assert_eq!(way(&g, top), None, "{n} seats: surveilled this turn");
+        scour(&mut g);
+        assert_eq!(way(&g, top), None, "{n} seats: still not milled");
+        let milled = g.players[0].graveyard.iter().filter(|&&c| way(&g, c).is_some());
+        assert_eq!(milled.count(), 2, "{n} seats: the two milled Dragons");
+    }
+}
+
+#[test]
+fn put_into_your_graveyard_from_your_library_sees_surveil_and_explore() {
+    for n in [2, 4] {
+        // Unshakable Tail: creature cards.
+        let mut g = multi(n);
+        put(&mut g, 0, "Unshakable Tail");
+        surveil(&mut g, "Shivan Dragon");
+        assert_eq!(tokens(&g, 0, "Clue").len(), 1, "{n} seats: surveil");
+        for name in EXPLORERS {
+            let mut g = multi(n);
+            put(&mut g, 0, "Unshakable Tail");
+            exploring(&mut g, name);
+            library(&mut g, 0, "Shivan Dragon");
+            answered(&mut g, Action::Yes);
+            assert_eq!(tokens(&g, 0, "Clue").len(), 1, "{n} seats: {name}");
+        }
+        // Colossal Grave-Reaver: one of the creature cards onto the battlefield.
+        for explore in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Colossal Grave-Reaver");
+            let top = if explore {
+                exploring(&mut g, "Captain Kathryn Janeway");
+                let top = library(&mut g, 0, "Shivan Dragon");
+                run(&mut g, |g| {
+                    if can(g, Action::Pick(top)) {
+                        Action::Pick(top)
+                    } else {
+                        yes_or_first(g)
+                    }
+                });
+                top
+            } else {
+                let sewers = hand(&mut g, 0, "Undercity Sewers");
+                let top = library(&mut g, 0, "Shivan Dragon");
+                act(&mut g, Action::PlayLand(sewers));
+                run(&mut g, |g| {
+                    if can(g, Action::Pick(top)) {
+                        Action::Pick(top)
+                    } else {
+                        yes_or_first(g)
+                    }
+                });
+                top
+            };
+            assert_eq!(zone(&g, top), Zone::Battlefield, "{n} seats, explore {explore}");
+        }
+        // Hedge Shredder: a land card (exploring never puts a land into the graveyard).
+        let mut g = multi(n);
+        put(&mut g, 0, "Hedge Shredder");
+        let forest = surveil(&mut g, "Forest");
+        assert_eq!(zone(&g, forest), Zone::Battlefield, "{n} seats");
+        assert!(g.obj(forest).tapped);
     }
 }
