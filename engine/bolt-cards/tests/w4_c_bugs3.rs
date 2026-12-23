@@ -654,6 +654,7 @@ fn a_caster_who_leaves_ends_the_vote() {
 
 #[test]
 fn a_voter_who_leaves_is_skipped_and_the_rest_still_vote() {
+    // The vote goes on without them: our reading, no rule found.
     for card in VOTES {
         for (after_first, gone) in [(1, 1), (1, 3)] {
             let mut g = game_n(4);
@@ -671,6 +672,7 @@ fn a_voter_who_leaves_is_skipped_and_the_rest_still_vote() {
 
 #[test]
 fn mob_verdict_counts_the_vote_of_a_voter_who_left() {
+    // A vote that was cast stays a vote though its voter has left: our reading, no rule found.
     // Votes: 0 for 3, 1 for 0 (then leaves), 2 for 3, 3 for 2.
     let mut g = game_n(4);
     let c = hand(&mut g, 0, "Mob Verdict");
@@ -691,6 +693,7 @@ fn mob_verdict_counts_the_vote_of_a_voter_who_left() {
 
 #[test]
 fn prisoners_dilemma_counts_each_current_opponent() {
+    // The secret choice of a player who has left isn't counted: our reading, no rule found.
     // Seat 1 chose silence and left: the opponents there are all chose snitch, 8 each.
     let mut g = game_n(4);
     let c = hand(&mut g, 0, "Prisoner's Dilemma");
@@ -711,6 +714,7 @@ fn prisoners_dilemma_counts_each_current_opponent() {
 
 #[test]
 fn wheel_of_misfortune_compares_the_numbers_revealed() {
+    // The secret number of a player who has left isn't revealed: our reading, no rule found.
     // 0: 3, 1: 9 (then leaves), 2: 0, 3: 5. The highest revealed is seat 3's.
     let mut g = game_n(4);
     let c = hand(&mut g, 0, "Wheel of Misfortune");

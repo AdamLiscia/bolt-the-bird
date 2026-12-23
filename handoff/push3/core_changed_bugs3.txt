@@ -128,3 +128,15 @@ Bender's Waterskin	bugs3 21, 22: its stun counters, and becoming untapped
 # 22: becoming untapped in another player's untap step
 Drumbellower	bugs3 22: becoming untapped in another player's untap step
 Dazzling Theater // Prop Room	bugs3 22: becoming untapped in another player's untap step
+# B: what was convoked or improvised isn't mana spent
+Thunderdrum Soloist	bugs3 B: what was convoked or improvised isn't mana spent
+Tackle Artist	bugs3 B: what was convoked or improvised isn't mana spent
+Spectacular Skywhale	bugs3 B: what was convoked or improvised isn't mana spent
+Expressive Firedancer	bugs3 B: what was convoked or improvised isn't mana spent
+Deluge Virtuoso	bugs3 B: what was convoked or improvised isn't mana spent
+Exhibition Tidecaller	bugs3 B: what was convoked or improvised isn't mana spent
+Muse Seeker	bugs3 B: what was convoked or improvised isn't mana spent
+Shantotto, Tactician Magician	bugs3 B: what was convoked or improvised isn't mana spent
+Aberrant Manawurm	bugs3 B: what was convoked or improvised isn't mana spent
+Ultros, Obnoxious Octopus	bugs3 B: what was convoked or improvised isn't mana spent
+Tokka & Rahzar, Terrible Twos	bugs3 B: what was convoked or improvised isn't mana spent
