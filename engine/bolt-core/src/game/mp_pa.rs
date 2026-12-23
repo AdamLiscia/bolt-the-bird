@@ -15,7 +15,7 @@
 //!   "choose an opponent", Adeline's "for each opponent".
 
 use super::*;
-use crate::effect::MpPaEffect;
+use crate::effect::{MpPaEffect, W3cAttack, W3cCEffect};
 
 /// Lane PA's multiplayer state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -174,9 +174,13 @@ impl Game {
     }
 
     /// Token `id` was just created tapped and attacking `q` (CR 506.3a): under multi_combat it
-    /// attacks `q`; otherwise it joins the combat's one defending player.
+    /// attacks `q`; otherwise it joins the combat's one defending player. If `q` has left the game
+    /// it isn't attacking (CR 508.4a).
     pub(super) fn mppa_put_attacking(&mut self, id: ObjId, q: PlayerId) {
         self.obj_mut(id).tapped = true;
+        if self.has_left(q) {
+            return;
+        }
         let multi = self.multi_combat_now();
         if let Some(c) = self.combat.as_mut() {
             c.attackers.push(id);
@@ -186,20 +190,71 @@ impl Game {
         }
     }
 
-    /// `Effect::CreateTokensTappedAndAttacking`'s token `id` with more than two players under
-    /// multi_combat: it attacks the player the trigger is about (Soaring Lightbringer's "that
-    /// player"), else the defending player of this combat.
+    /// `id`, put onto the battlefield tapped and attacking by `item`, with more than two players under
+    /// multi_combat. "Attacking that player" (Soaring Lightbringer): the player the trigger is about,
+    /// and it isn't attacking if they left the game (CR 508.4a). Otherwise its controller chooses
+    /// (CR 508.4), asked one creature at a time right after this effect; one opponent isn't asked.
     pub(super) fn mppa_token_attacks(&mut self, id: ObjId, item: &StackItem) {
         if !self.multi_combat_now() {
             return;
         }
-        let about = item.about.filter(|&q| !self.has_left(q));
-        let q = about.unwrap_or_else(|| self.defender());
+        let named = matches!(item.kind, StackKind::Trigger(n)
+            if self.def_of(item.source).mp_pa.attack_a_player_trigger == Some(n));
+        if !named {
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining
+                    .push_front(Effect::LaneW3cC(W3cCEffect::ChooseAttacked(id)));
+            }
+            return;
+        }
+        let that_player = item.about.filter(|&q| !self.has_left(q));
         if let Some(c) = self.combat.as_mut() {
-            if !c.attacked.iter().any(|e| e.0 == id) {
-                c.attacked.push((id, q));
+            c.attacked.retain(|e| e.0 != id);
+            match that_player {
+                Some(q) => c.attacked.push((id, q)),
+                None => c.attackers.retain(|&a| a != id),
             }
         }
+    }
+
+    /// Whether `t` triggered on its source attacking a player (Elder Brain, Kaalia, Shredder), so not
+    /// on it attacking a planeswalker or battle.
+    fn mppa_this_attacks_a_player(&self, t: &StackItem) -> bool {
+        matches!(t.kind, StackKind::Trigger(_))
+            && self.ability_of(t).effects.iter().any(|e| match e {
+                Effect::ExileDefendingHandDrawThatManyPlayable | Effect::CreatureFromHandAttacking(_) => true,
+                Effect::LaneW3cC(W3cCEffect::Tokens(k)) => {
+                    matches!(k.attacking, W3cAttack::EachOtherOpponent)
+                }
+                _ => false,
+            })
+    }
+
+    /// Whether `t` is about the player attacked as attackers were declared ("that player"), whatever
+    /// the creature attacks later (CR 508.7a), and not about a "defending player" (CR 508.5).
+    pub(super) fn mppa_about_who_was_attacked(&self, t: &StackItem) -> bool {
+        let StackKind::Trigger(n) = t.kind else {
+            return false;
+        };
+        let d = self.def_of(t.source);
+        d.triggers.get(n).is_some_and(|x| x.when == When::YouAttack)
+            || d.mp_pa.player_attacks_your_opponent == Some(n)
+            || self.mppa_this_attacks_a_player(t)
+    }
+
+    /// Attackers were just declared: "whenever this attacks a player" didn't happen for a creature
+    /// attacking a planeswalker or battle. At any number of players.
+    pub(super) fn mppa_drop_not_at_a_player(&mut self) {
+        let at = self
+            .combat
+            .as_ref()
+            .map_or(Vec::new(), |c| c.at_planeswalker.clone());
+        if at.is_empty() {
+            return;
+        }
+        let mut waiting = std::mem::take(&mut self.triggered);
+        waiting.retain(|t| !(at.iter().any(|w| w.0 == t.source) && self.mppa_this_attacks_a_player(t)));
+        self.triggered = waiting;
     }
 
     /// Attackers were just declared (more than two players): remembers who each creature

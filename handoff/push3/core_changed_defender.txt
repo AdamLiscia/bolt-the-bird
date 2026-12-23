@@ -40,15 +40,28 @@ Ulamog, the Ceaseless Hunger	defender: the attack trigger remembers its defendin
 Ulamog, the Defiler	defender: the attack trigger remembers its defending player (3+ players)
 Ulamog, the Infinite Gyre	defender: the attack trigger remembers its defending player (3+ players)
 
-# B. Attacking tokens or creatures attack the same player as the source, not the default one.
-Den of the Bugbear	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Fireflux Squad	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Hero of Bladehold	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Otharri, Suns' Glory	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Raph & Mikey, Troublemakers	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Skyknight Vanguard	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Squee, Dubious Monarch	defender: what it puts in attacking attacks the source's defending player (3+ players)
-Suki, Kyoshi Warrior	defender: what it puts in attacking attacks the source's defending player (3+ players)
+# B. What they put in tapped and attacking attacks whom its controller chooses (CR 508.4): a new question, one
+# creature at a time, with two or more opponents left.
+Den of the Bugbear	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Doors of Durin	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Fireflux Squad	defender: asks whom each creature it puts in attacking attacks (3+ players)
+General Kreat, the Boltbringer	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Hero of Bladehold	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Otharri, Suns' Glory	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Raph & Mikey, Troublemakers	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Skyknight Vanguard	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Squee, Dubious Monarch	defender: asks whom each creature it puts in attacking attacks (3+ players)
+Suki, Kyoshi Warrior	defender: asks whom each creature it puts in attacking attacks (3+ players)
+
+# B2. "That player" of "attacks a player" is the one attacked, also after a reselected attack; if they left, what
+# it puts in isn't attacking (CR 508.4a, 508.7a). Attacking a planeswalker or battle, these don't trigger at all.
+Echoing Assault	defender: its token isn't attacking if that player left (3+ players)
+Kaalia of the Vast	defender: that opponent is the one she attacked; if they left the creature isn't attacking
+Shredder, Shadow Master	defender: a reselected attack doesn't change whom it attacked
+Soaring Lightbringer	defender: its token isn't attacking if that player left (3+ players)
+
+# B3. A reselected attack (Portal Mage) moves the defending player of a watcher's trigger too (CR 508.5).
+Silumgar, the Drifting Death	defender: the player the Dragon attacks now, after a reselected attack (3+ players)
 
 # C. Combat damage triggers know the damaged player once the creature is gone or they left.
 Aberrant	defender: the combat damage trigger remembers the damaged player (3+ players)
@@ -76,6 +89,7 @@ O-Kagachi, Vengeful Kami	defender: the combat damage trigger remembers the damag
 Planet Killer	defender: the combat damage trigger remembers the damaged player (3+ players)
 Questing Beast	defender: the combat damage trigger remembers the damaged player (3+ players)
 Ragavan, Nimble Pilferer	defender: the combat damage trigger remembers the damaged player (3+ players)
+Raving Dead	defender: the combat damage trigger remembers the damaged player (3+ players)
 Schema Thief	defender: the combat damage trigger remembers the damaged player (3+ players)
 Scion of Calamity	defender: the combat damage trigger remembers the damaged player (3+ players)
 Sergeant John Benton	defender: the combat damage trigger remembers the damaged player (3+ players)

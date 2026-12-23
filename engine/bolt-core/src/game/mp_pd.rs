@@ -310,18 +310,27 @@ impl Game {
     }
 
     /// Kaalia of the Vast resolving, more than two players: the creature put onto the battlefield
-    /// from the decision it asks attacks Kaalia's defending player ("attacking that opponent").
-    pub(super) fn mppd_attack_as_source(&mut self, src: ObjId) {
+    /// from the decision it asks attacks the player Kaalia attacked ("attacking that opponent").
+    pub(super) fn mppd_attack_as_source(&mut self, item: &StackItem) {
         if self.n_players() > 2 && self.decision.is_some() {
-            self.mppd.attack_as = Some(self.defending_player(src));
+            self.mppd.attack_as = self.trigger_defender(item);
         }
     }
 
     /// A creature was put onto the battlefield attacking from `Decision::CreatureFromHandAttacking`
-    /// (more than two players, per-attacker combat): the player Kaalia set it to attack.
+    /// (more than two players, per-attacker combat): the player Kaalia set it to attack. If they left
+    /// the game it isn't attacking (CR 508.4a).
     pub(super) fn mppd_put_attacking(&mut self, c: ObjId) {
-        if let Some(q) = self.mppd.attack_as.take() {
-            self.mppd_attack_player(c, q);
+        if self.n_players() == 2 {
+            return;
+        }
+        match self.mppd.attack_as.take().filter(|&q| !self.has_left(q)) {
+            Some(q) => self.mppd_attack_player(c, q),
+            None => {
+                if let Some(k) = self.combat.as_mut() {
+                    k.attackers.retain(|&a| a != c);
+                }
+            }
         }
     }
 
