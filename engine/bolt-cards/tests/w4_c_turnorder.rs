@@ -557,3 +557,185 @@ fn an_opponents_round_goes_on_when_one_leaves() {
         assert_eq!(asked, [2, 1], "{card}");
     }
 }
+
+// ---- A choice, or an order, that still began with the controller ----
+
+#[test]
+fn deadly_brew_and_a_villainous_choice_start_with_the_active_player() {
+    let picks = Asked("SacrificeCreatureOrPlaneswalkerEach");
+    each_player("Deadly Brew", Cast, picks);
+    each_opponent("Sycorax Commander", Cast, Asked("LpPbAsk"));
+}
+
+/// Nothing is sacrificed until everybody has chosen, and what you may return isn't your own pick.
+#[test]
+fn deadly_brew_sacrifices_together_on_another_players_turn() {
+    for n in [2, 4] {
+        let mut g = off_turn(n);
+        let c = hand(&mut g, "Deadly Brew");
+        let mut seen = Seen {
+            events: act(&mut g, Action::Cast(c)),
+            ..Seen::default()
+        };
+        let last = n / 2 - 1; // the player before the active player
+        resolve(&mut g, &mut seen, usual, |g| {
+            asked_now(g, "SacrificeCreatureOrPlaneswalkerEach") == Some(last)
+        });
+        for p in 0..n {
+            assert_eq!(g.creatures(p).count(), 2, "{n} seats, player {p}: not yet");
+        }
+        resolve(&mut g, &mut seen, usual, |g| {
+            asked_now(g, "ReturnAnotherPermanentCard").is_some()
+        });
+        assert_eq!(asked_now(&g, "ReturnAnotherPermanentCard"), Some(0), "{n} seats");
+        for p in 0..n {
+            assert_eq!(g.creatures(p).count(), 1, "{n} seats, player {p}");
+        }
+        let cards = g.legal_actions();
+        let picks = cards.iter().filter(|a| matches!(a, Action::Pick(_))).count();
+        assert_eq!(picks, 1, "{n} seats: the Bears that were there, not the ones sacrificed");
+    }
+}
+
+#[test]
+fn counted_losses_and_damage_come_in_turn_order() {
+    each_player("Shepherd of Rot", Activate(0), Loses);
+    each_player("Deadly Tempest", Cast, Loses);
+    each_player("Incite Rebellion", Cast, Hit);
+    each_opponent("Flaming Tyrannosaurus", Dies, Hit);
+    each_opponent("Blight Pile", Activate(0), Loses);
+}
+
+// ---- A player leaves in the middle of a round (CR 101.4, 800.4a) ----
+
+/// Who is asked `what` now (the decision's name).
+fn asked_now(g: &Game, what: &str) -> Option<usize> {
+    let mut seen = Seen::default();
+    note(g, &mut seen);
+    seen.asked.pop().filter(|(_, d)| d == what).map(|(p, _)| p)
+}
+
+/// Four seats, player 2's turn; player 0 uses `card`. `who` concedes as `at` is asked `what`. The game after
+/// it, and who was asked `what`, in order.
+fn leaves(card: &str, how: How, what: &str, who: usize, at: usize) -> (Game, Vec<usize>) {
+    let mut g = off_turn(4);
+    let a = match how {
+        Activate(k) => Action::Activate(put(&mut g, 0, card), k),
+        Kicked => Action::CastKicked(hand(&mut g, card)),
+        _ => Action::Cast(hand(&mut g, card)),
+    };
+    let mut seen = Seen {
+        events: act(&mut g, a),
+        ..Seen::default()
+    };
+    resolve(&mut g, &mut seen, usual, |g| asked_now(g, what) == Some(at));
+    assert_eq!(asked_now(&g, what), Some(at), "{card}: player {at} is never asked");
+    g.concede(who);
+    resolve(&mut g, &mut seen, usual, |_| false);
+    let mut asked: Vec<usize> = seen
+        .asked
+        .into_iter()
+        .filter(|(_, d)| d == what)
+        .map(|(p, _)| p)
+        .collect();
+    asked.dedup();
+    (g, asked)
+}
+
+/// The active player leaves while the next one chooses, or while choosing; so does the second player. Everyone
+/// else is asked, once and in the same order, and the effect ends.
+fn round_goes_on(card: &str, how: How, what: &str, all: &[usize], after: impl Fn(&Game, usize)) {
+    for (who, at) in [(2, 3), (2, 2), (3, 3), (3, 2)] {
+        let (g, asked) = leaves(card, how, what, who, at);
+        let chose_before = (who, at) == (2, 3);
+        let want: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&q| q != who || chose_before)
+            .collect();
+        let case = format!("{card}: player {who} leaves as player {at} is asked");
+        assert_eq!(asked, want, "{case}");
+        assert!(!g.is_over() && g.resolving.is_none(), "{case}");
+        assert_eq!(g.permanents(who).count(), 0, "{case}");
+        for q in (0..4).filter(|&q| q != who) {
+            after(&g, q);
+        }
+    }
+}
+
+const ALL: [usize; 4] = [2, 3, 0, 1];
+const OPPONENTS: [usize; 3] = [2, 3, 1];
+
+#[test]
+fn kwains_round_goes_on() {
+    let kwain = "Kwain, Itinerant Meddler";
+    round_goes_on(kwain, Activate(0), "MayDrawGainOne", &ALL, |g, q| {
+        assert_eq!(g.players[q].life, 41, "player {q} drew once");
+    });
+}
+
+#[test]
+fn single_combat_and_consuming_tide_go_on() {
+    round_goes_on("Single Combat", Cast, "KeepOne", &ALL, |g, q| {
+        assert_eq!(g.creatures(q).count(), 1, "player {q} kept one");
+    });
+    round_goes_on("Consuming Tide", Cast, "KeepOne", &ALL, |g, q| {
+        let nonland = g.permanents(q).filter(|&x| !g.types_of(x).land).count();
+        assert_eq!(nonland, 1, "player {q} kept one");
+    });
+}
+
+/// With one creature or none each, nobody is asked: the round must still end after the active player left.
+#[test]
+fn single_combat_ends_without_a_question_when_the_active_player_has_left() {
+    let mut g = off_turn(4);
+    let c = hand(&mut g, "Single Combat");
+    act(&mut g, Action::Cast(c));
+    g.concede(2);
+    for p in [0, 1, 3] {
+        let bear = g.creatures(p).next().expect("a creature");
+        g.move_card(bear, Zone::Exile);
+    }
+    let mut seen = Seen::default();
+    resolve(&mut g, &mut seen, usual, |_| false);
+    assert!(seen.asked.is_empty(), "{:?}", seen.asked);
+    for p in [0, 1, 3] {
+        assert_eq!(g.creatures(p).count(), 1, "player {p}");
+    }
+}
+
+#[test]
+fn exhumes_round_goes_on() {
+    round_goes_on("Exhume", Cast, "ExhumePick", &ALL, |g, q| {
+        assert_eq!(g.creatures(q).count(), 3, "player {q} returned one");
+    });
+}
+
+#[test]
+fn searches_for_basics_go_on() {
+    let what = "BasicsTappedUpTo";
+    round_goes_on("Wave of Vitriol", Cast, what, &ALL, |_, _| {});
+    round_goes_on("Collective Voyage", Cast, what, &ALL, |_, _| {});
+    round_goes_on("Winds of Abandon", Kicked, what, &OPPONENTS, |_, _| {});
+}
+
+/// What a round left undone isn't there for the next search.
+#[test]
+fn no_search_is_left_over() {
+    for (who, at) in [(2, 3), (2, 2), (3, 3), (3, 2)] {
+        let (g, _) = leaves("Winds of Abandon", Kicked, "BasicsTappedUpTo", who, at);
+        assert!(g.basics_queue.is_empty(), "player {who} leaves as player {at} is asked");
+    }
+}
+
+#[test]
+fn sacrifices_and_villainous_choices_go_on() {
+    let brew = "SacrificeCreatureOrPlaneswalkerEach";
+    round_goes_on("Deadly Brew", Cast, brew, &ALL, |g, q| {
+        assert_eq!(g.creatures(q).count(), 1, "player {q} sacrificed one");
+    });
+    round_goes_on("Innocent Blood", Cast, "LpPbAsk", &ALL, |g, q| {
+        assert_eq!(g.creatures(q).count(), 1, "player {q} sacrificed one");
+    });
+    round_goes_on("Sycorax Commander", Cast, "LpPbAsk", &OPPONENTS, |_, _| {});
+}
