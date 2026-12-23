@@ -180,6 +180,8 @@ pub mod w4c_scope;
 pub mod w4c_p1;
 // Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
 pub mod w4c_dietrig;
+// Push 4 lane "scope2": protection for groups, Sludge Monster (game/w4c_scope2.rs).
+pub mod w4c_scope2;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3668,6 +3670,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     pub w4dr: w4c_dietrig::W4cDrState,
+    /// Push 4 lane "scope2" (game/w4c_scope2.rs).
+    pub w4c_scope2: w4c_scope2::W4cScope2State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4201,6 +4205,7 @@ impl Game {
             w4c_scope: w4c_scope::W4cScopeState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4dr: w4c_dietrig::W4cDrState::default(),
+            w4c_scope2: w4c_scope2::W4cScope2State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4417,6 +4422,7 @@ impl Game {
         self.w4c_p5_note_def(def); // game/w4c_p5.rs
         self.w4c_scope_note_def(def); // game/w4c_scope.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
+        self.w4c_scope2_note_def(def); // game/w4c_scope2.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -5213,6 +5219,7 @@ impl Game {
                 || self.toxic_land(id)
                 || self.type_changes(id).any(|c| c.lose_abilities)
                 || self.lpc_dressed_down(id)
+                || (self.w4c_scope2.sludge && self.w4c_scope2_slimed(id)) // Sludge Monster (game/w4c_scope2.rs)
                 || (self.grpc.on && self.grpc11_tidebound(id))) // Tishana's Tidebinder
     }
 
@@ -5941,6 +5948,13 @@ impl Game {
                         }
                         s
                     })
+                    .map(move |s| {
+                        if self.w4c_scope2.sludge {
+                            self.w4c_scope2_static(src, id, s) // Sludge Monster (game/w4c_scope2.rs)
+                        } else {
+                            s
+                        }
+                    })
             })
     }
 
@@ -6120,6 +6134,9 @@ impl Game {
         if self.w4c_scope.protects && self.w4c_scope_protected(id, source) {
             return true; // Pristine Angel: protection from artifacts (game/w4c_scope.rs)
         }
+        if self.w4c_scope2.shields && self.w4c_scope2_shielded(id, source) {
+            return true; // Vexilus Praetor: a group's protection (game/w4c_scope2.rs)
+        }
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
         }
@@ -6186,6 +6203,11 @@ impl Game {
                 .keywords
                 .with(self.obj(id).granted)
                 .with(self.obj(id).keyword_counters)
+        };
+        let printed = if self.w4c_scope2.sludge {
+            self.w4c_scope2_kept(id, printed) // given after Sludge Monster (game/w4c_scope2.rs)
+        } else {
+            printed
         };
         let mut k = self.modifiers(id).fold(printed, |k, m| k.with(m.keywords));
         if !self.until_your_next_turn.is_empty() {
@@ -6684,6 +6706,11 @@ impl Game {
                 return pt; // game/w4c_type.rs
             }
         }
+        if self.w4c_scope2.sludge {
+            if let Some(pt) = self.w4c_scope2_slimed_pt(id) {
+                return pt; // Sludge Monster (game/w4c_scope2.rs)
+            }
+        }
         let (p, t) = self.base_pt_set(id);
         // Tree of Perdition's exchange (game/lp_n.rs).
         let t = self.lpn_set_toughness(id).unwrap_or(t);
@@ -6801,6 +6828,7 @@ impl Game {
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
+            + if self.w4c_scope2.sludge { self.w4c_scope2_over_aura(id).0 as i64 } else { 0 } // Sludge Monster
             + self.next_turn_pt(id).0 as i64
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
@@ -6837,6 +6865,7 @@ impl Game {
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
+            + if self.w4c_scope2.sludge { self.w4c_scope2_over_aura(id).1 as i64 } else { 0 } // Sludge Monster
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
@@ -8249,6 +8278,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4c_scope2.enters {
+            self.w4c_scope2_entered_together(cards); // Bess (game/w4c_scope2.rs)
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -10240,6 +10272,9 @@ impl Game {
             if extra > 0 {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
                 self.enter_add_counters(id, extra);
+            }
+            if self.w4c_scope2.enters {
+                self.w4c_scope2_entered(id); // Bess (game/w4c_scope2.rs)
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
@@ -18919,6 +18954,9 @@ impl Game {
                 if self.lppb.g5.traitors_seen || !self.lppb.g5.inquisitor.is_empty() {
                     self.g5_land_played(p, c); // City of Traitors (game/grow5.rs)
                 }
+                if self.w4c_scope2.legendary_lands && self.types_of(c).legendary {
+                    self.fire(p, When::W4cScope2YouPlayLegendaryLand, None); // Shanid
+                }
                 if from_window {
                     self.close_free_casts(); // the rest stay hidden away
                 }
@@ -25605,6 +25643,12 @@ impl Game {
             }
             return;
         }
+        if let (Some(_), Decision::ChooseCreatureType { card, options }, Action::Mode(i)) =
+            (self.w4c_scope2.type_then, &d, a)
+        {
+            // Riders of Gavony (game/w4c_scope2.rs)
+            return self.w4c_scope2_type_chosen(*card, options[i as usize].clone());
+        }
         if let (Decision::ChooseCreatureType { card, options }, Action::Mode(i)) = (&d, a) {
             if self.grpc.type_choice.is_some() && self.grpc_type_chosen(*card, &options[i as usize]) {
                 // Kindred Charge, Orcrist (game/gr_pc.rs).
@@ -26837,6 +26881,9 @@ impl Game {
                 self.push_item(copy);
             }
             (Decision::ChainCopy { .. }, Action::No) => {}
+            (Decision::PickOneOf { .. }, Action::Pick(c)) if self.w4c_scope2_choosing_dwarf() => {
+                self.w4c_scope2_arm(p, c); // Armed and Armored (game/w4c_scope2.rs)
+            }
             (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.revoker_pick.is_some() => {
                 self.lppa_revoker_named(c); // Phyrexian Revoker (game/lp_pa.rs)
             }
@@ -28139,6 +28186,9 @@ impl Game {
             (d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch), a) => self.lpu_decide(p, d, a),
             (Decision::LpVPactCreatureType { player, options }, Action::Mode(i)) => {
                 self.lpv_pact_type_chosen(player, options.get(i as usize).map(String::as_str))
+            }
+            (Decision::LpClAttachEquipment { to }, a) if self.w4c_scope2_arming(to) => {
+                self.w4c_scope2_armed(p, to, a) // Armed and Armored (game/w4c_scope2.rs)
             }
             (d @ Decision::LpClAttachEquipment { .. }, a) => self.lpcl_decide(p, d, a),
             (d @ Decision::LpNsFeatherCopies { .. }, a) => self.lpns_decide(p, d, a),
@@ -40715,6 +40765,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4c_scope2.sludge {
+            self.w4c_scope2_note_before(); // Sludge Monster (game/w4c_scope2.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -40725,6 +40778,9 @@ impl Game {
         }
         if self.w4cs.on && !self.is_over() && self.w4cs_ask_read_ahead(p) {
             return; // the chapter a Saga with read ahead starts on (game/w4c_small.rs)
+        }
+        if self.w4c_scope2.types && !self.is_over() && self.w4c_scope2_ask_type(p) {
+            return; // Riders of Gavony (game/w4c_scope2.rs)
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.

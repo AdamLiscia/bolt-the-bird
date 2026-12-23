@@ -119,6 +119,7 @@ pub use game::w4c_small::{W4cSmallAsk, W4cSmallEffect, W4cSmallExt, W4cSmallThan
 pub use game::w4c_type::{
     W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
 };
+pub use game::w4c_scope2::{W4cScope2Effect, W4cShield, W4cShieldFrom};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

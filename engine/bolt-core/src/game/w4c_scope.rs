@@ -31,6 +31,11 @@ pub struct W4cScopeExt {
     pub protection: Option<W4cScopeFrom>,
     /// "Creatures enter tapped.", anyone's (False Floor).
     pub creatures_enter_tapped: bool,
+    /// "[Group] has protection from ..." (game/w4c_scope2.rs).
+    pub shield: Option<&'static super::w4c_scope2::W4cShield>,
+    /// "Non-Horror creatures with slime counters on them lose all abilities and have base power and
+    /// toughness 2/2." (Sludge Monster; game/w4c_scope2.rs)
+    pub sludge: bool,
 }
 
 /// This lane's effects (`Effect::LaneW4cScope`).
@@ -47,6 +52,8 @@ pub enum W4cScopeEffect {
     /// Until end of turn, the group loses hexproof and shroud and can't have them. The group is
     /// fixed as this resolves (CR 611.2c). "Hexproof from [quality]" goes too (CR 702.11).
     NoHexproofOrShroud(&'static [P5Is]),
+    /// Lane scope2's effects (game/w4c_scope2.rs).
+    Two(super::w4c_scope2::W4cScope2Effect),
 }
 
 /// This lane's state on [`Game`].
@@ -223,6 +230,11 @@ impl Game {
     /// The base power and toughness of a permanent (CR 613.4a-b): `Game::base_pt`, with what its `*`
     /// is now, which `base_pt` leaves out for the cards in [`STARS`].
     pub fn w4c_scope_base_pt(&self, id: ObjId) -> (i32, i32) {
+        if self.w4c_scope2.sludge {
+            if let Some(pt) = self.w4c_scope2_slimed_pt(id) {
+                return pt; // Sludge Monster (game/w4c_scope2.rs)
+            }
+        }
         if let Some(pt) = self.ability_loss(id).filter(|_| !self.loses_abilities_only(id)) {
             return pt; // an Aura that takes its abilities and sets both
         }
@@ -349,6 +361,7 @@ impl Game {
                 let n = self.w4c_p5_group(who, src, p).len() as u32;
                 self.draws_with_dredge(vec![(p, n)], false); // as `Effect::Draw`
             }
+            W4cScopeEffect::Two(e) => self.w4c_scope2_effect(item, e),
             W4cScopeEffect::PumpAttacker { power, toughness } => {
                 let same = |&x: &ObjId| {
                     self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc as i32 == item.amount

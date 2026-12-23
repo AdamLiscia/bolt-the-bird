@@ -4204,6 +4204,8 @@ pub enum Effect {
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
     /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
+    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4216,8 +4218,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
-    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6679,6 +6679,11 @@ pub enum When {
     W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
     /// Push 4 core, lane small's triggers (game/w4c_small.rs).
     LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
+    /// "Whenever one or more [group] enter": once for a simultaneous batch (Bess, Soul Nourisher;
+    /// game/w4c_scope2.rs).
+    W4cScope2GroupEnters(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever you play a legendary land" (Shanid, Sleepers' Scourge).
+    W4cScope2YouPlayLegendaryLand,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
