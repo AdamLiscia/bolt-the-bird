@@ -16,5 +16,17 @@ covers it. Keep that order.
 
 With core-w4-bugs (628ee518, `w4bugs_static_subtype`): it asks `has_subtype` for lands, which is right here too.
 
-Known limit, as before: under Blood Moon a land is never also another basic type from a newer "in addition" effect
-(Dryad of the Ilysian Grove, Prismatic Omen); only Urborg's Swamp is always added, whichever is older.
+With core-w4-type3 (b8dac500): it hooks into the same readers behind `w4ty.on`, so once that's set its form answers
+first; the rules are the same in both (newest of Blood Moon and Song wins, a newer Dryad or Prismatic Omen adds).
+
+The land's own mana: read it through `landtypes_mana_def(id)`, not `def_of(id)`, wherever a source pays or is tapped
+(`pay_mana_for_inner`, `tap_for_mana`, `untapped_sources_uncached` as `own`, `payment_sources` with `lost`). A lane
+that adds a field there should do the same. core-w4-bugs3 changes lines of `pay_mana_for_inner` too: keep its
+lines, with `landtypes_mana_def` for `def_of`.
+rest2 in `single_sources`: its `if lantern || ...` goes first inside the `blood_mooned` branch, whose condition is
+`self.blood_mooned(id) && !self.landtypes_imprisoned(id)`; then {R}, Urborg, and a newer Dryad's five colors.
+In `land_could_produce` the new `landtypes_imprisoned` return goes before rest2's `made_basic`.
+
+Timestamps are the order on the battlefield (`battlefield` lists permanents as they entered).
+Known limits: an Aura moved to another permanent (CR 613.7e) and a permanent that phased in keep or get the order of
+that list; a noncreature that only a static ability animates (Bello) isn't a Mountain with both Ashaya and Blood Moon.

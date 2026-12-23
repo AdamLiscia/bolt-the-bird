@@ -480,3 +480,257 @@ fn a_given_mana_ability_with_song_counts_for_other_players() {
         }
     }
 }
+
+const RED: [bool; 5] = [false, false, false, true, false];
+const GREEN: [bool; 5] = [false, false, false, false, true];
+
+/// How many mana one tap of `x` makes.
+fn makes(g: &Game, p: usize, x: ObjId) -> usize {
+    g.mana_sources(p).iter().filter(|s| s.0 == x).count()
+}
+
+/// Taps `x` for {R} by hand: what's in the pool then, and `p`'s loss of life.
+fn tap_red(g: &mut Game, p: usize, x: ObjId) -> (usize, i32) {
+    g.manual_mana[p] = true;
+    let before = g.players[p].life;
+    act(g, Action::TapForMana(x, 3));
+    assert!(g.objects[x.0 as usize].tapped);
+    (g.players[p].pool.len(), before - g.players[p].life)
+}
+
+/// CR 305.7: it "loses all abilities generated from its rules text", so how much mana, the damage and
+/// the cost go too.
+#[test]
+fn ancient_tomb_under_blood_moon_only_taps_for_red() {
+    for n in [2, 4] {
+        for (name, amount) in [
+            ("Ancient Tomb", 2),
+            ("Mana Confluence", 1),
+            ("Shivan Reef", 1),
+            ("Haven of the Spirit Dragon", 1),
+            ("Unclaimed Territory", 1),
+        ] {
+            // By hand.
+            let mut g = game_with(n, 0);
+            let land = put(&mut g, 0, name);
+            assert_eq!(makes(&g, 0, land), amount, "{name}: as printed");
+            put(&mut g, n - 1, "Blood Moon");
+            assert_eq!(taps_for(&mut g, 0, land), RED, "{name}, {n} seats: one mana");
+            assert_eq!(tap_red(&mut g, 0, land), (1, 0), "{name}, {n} seats");
+            // Paying for a spell.
+            let mut g = game_with(n, 0);
+            let land = put(&mut g, 0, name);
+            put(&mut g, n - 1, "Blood Moon");
+            let lives = life(&g);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            cast_with(&mut g, bolt, pick(vec![Target::Player(n - 1)]));
+            assert!(g.objects[land.0 as usize].tapped, "{name} paid");
+            for p in 0..n {
+                let lost = if p == n - 1 { 3 } else { 0 };
+                assert_eq!(life(&g)[p], lives[p] - lost, "{name}, seat {p} of {n}");
+            }
+        }
+        // Without a Blood Moon it hurts.
+        let mut g = game_with(n, 0);
+        put(&mut g, 0, "Ancient Tomb");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let before = life(&g)[0];
+        cast_with(&mut g, ring, first);
+        assert_eq!(before - life(&g)[0], 2);
+    }
+}
+
+/// The Aura takes the permanent's own amount of mana away too.
+#[test]
+fn song_of_the_dryads_leaves_one_green_mana() {
+    for n in [2, 4] {
+        for (name, amount) in [("Sol Ring", 2), ("Gilded Lotus", 3), ("Ancient Tomb", 2)] {
+            let mut g = multi(n);
+            let x = put(&mut g, 0, name);
+            assert_eq!(makes(&g, 0, x), amount, "{name}");
+            zap(&mut g, 0, "Song of the Dryads", obj(x));
+            assert_eq!(taps_for(&mut g, 0, x), GREEN, "{name}: one mana");
+        }
+    }
+}
+
+/// A permanent that an Aura makes a land is a nonbasic one. Blood Moon depends on the Aura (CR
+/// 613.8a), so which is older doesn't matter.
+#[test]
+fn a_nonland_made_a_land_is_a_mountain_under_blood_moon() {
+    for n in [2, 4] {
+        for moon_first in [true, false] {
+            for name in ["Sol Ring", "Grizzly Bears"] {
+                for (aura, colors) in [
+                    ("Song of the Dryads", RED),
+                    // It loses the Mountain's mana ability too, and has only "{T}: Add {C}".
+                    ("Imprisoned in the Moon", [false; 5]),
+                ] {
+                    if aura == "Imprisoned in the Moon" && name == "Sol Ring" {
+                        continue; // not an artifact
+                    }
+                    let mut g = multi(n);
+                    let x = put(&mut g, n - 1, name);
+                    if moon_first {
+                        put(&mut g, 0, "Blood Moon");
+                    }
+                    zap(&mut g, 0, aura, obj(x));
+                    if !moon_first {
+                        assert!(!g.has_subtype(x, "Mountain"), "{aura}");
+                        put(&mut g, 0, "Blood Moon");
+                    }
+                    assert_eq!(land_types(&g, x), ["Mountain"], "{aura}, {name}, {n} seats");
+                    assert_eq!(taps_for(&mut g, n - 1, x), colors, "{aura}, {name}");
+                }
+            }
+            // A basic land stays basic.
+            let mut g = multi(n);
+            let plains = named(&g, n - 1, "Plains")[0];
+            if moon_first {
+                put(&mut g, 0, "Blood Moon");
+            }
+            zap(&mut g, 0, "Song of the Dryads", obj(plains));
+            if !moon_first {
+                put(&mut g, 0, "Blood Moon");
+            }
+            assert_eq!(land_types(&g, plains), ["Forest"]);
+        }
+    }
+}
+
+/// Both set the types of what was a nonbasic land already: the newer one wins (CR 613.7).
+#[test]
+fn song_of_the_dryads_and_blood_moon_on_a_nonbasic_land() {
+    for n in [2, 4] {
+        for moon_first in [true, false] {
+            let mut g = multi(n);
+            let land = put(&mut g, 0, "Ancient Tomb");
+            if moon_first {
+                put(&mut g, n - 1, "Blood Moon");
+            }
+            zap(&mut g, 0, "Song of the Dryads", obj(land));
+            if !moon_first {
+                put(&mut g, n - 1, "Blood Moon");
+            }
+            let (land_type, colors) = if moon_first {
+                ("Forest", GREEN)
+            } else {
+                ("Mountain", RED)
+            };
+            assert_eq!(land_types(&g, land), [land_type], "{n} seats");
+            assert_eq!(taps_for(&mut g, 0, land), colors);
+        }
+    }
+}
+
+/// Neither depends on the other (CR 613.8a), so they apply in timestamp order (CR 613.7).
+#[test]
+fn a_newer_dryad_adds_its_types_to_blood_moons_mountain() {
+    for n in [2, 4] {
+        for name in ["Dryad of the Ilysian Grove", "Prismatic Omen"] {
+            for moon_first in [true, false] {
+                let mut g = multi(n);
+                let land = put(&mut g, 0, "Ancient Tomb");
+                let theirs = put(&mut g, n - 1, "Ancient Tomb");
+                if moon_first {
+                    put(&mut g, n - 1, "Blood Moon");
+                }
+                put(&mut g, 0, name);
+                if !moon_first {
+                    put(&mut g, n - 1, "Blood Moon");
+                }
+                if moon_first {
+                    assert_eq!(land_types(&g, land), BASIC, "{name}, {n} seats");
+                    // Still without its own ability: one mana, not two.
+                    assert_eq!(taps_for(&mut g, 0, land), [true; 5], "{name}");
+                    // A Blood Moon newer than that takes them away again.
+                    put(&mut g, 0, "Blood Moon");
+                }
+                assert_eq!(land_types(&g, land), ["Mountain"], "{name}, {n} seats");
+                assert_eq!(taps_for(&mut g, 0, land), RED, "{name}");
+                assert_eq!(land_types(&g, theirs), ["Mountain"], "{name}: not yours");
+            }
+        }
+    }
+}
+
+/// The same with Song of the Dryads. On what wasn't a land it comes first (CR 613.8a).
+#[test]
+fn dryad_and_song_of_the_dryads() {
+    for n in [2, 4] {
+        for song_first in [true, false] {
+            for (name, was_land) in [("Ancient Tomb", true), ("Sol Ring", false)] {
+                let mut g = multi(n);
+                let x = put(&mut g, 0, name);
+                if !song_first {
+                    put(&mut g, 0, "Prismatic Omen");
+                }
+                zap(&mut g, 0, "Song of the Dryads", obj(x));
+                if song_first {
+                    put(&mut g, 0, "Prismatic Omen");
+                }
+                if was_land && !song_first {
+                    assert_eq!(land_types(&g, x), ["Forest"], "{name}, {n} seats");
+                    assert_eq!(taps_for(&mut g, 0, x), GREEN, "{name}");
+                } else {
+                    assert_eq!(land_types(&g, x), BASIC, "{name}, {n} seats");
+                    assert_eq!(taps_for(&mut g, 0, x), [true; 5], "{name}");
+                }
+            }
+        }
+    }
+}
+
+/// For Fellwar Stone (CR 106.7), and Kormus Bell's Swamps.
+#[test]
+fn a_newer_dryad_counts_for_other_cards() {
+    for n in [2, 4] {
+        for moon_first in [true, false] {
+            let mut g = game_with(n, 0);
+            let stone = put(&mut g, 1, "Fellwar Stone");
+            let tomb = put(&mut g, 0, "Ancient Tomb");
+            put(&mut g, 1, "Kormus Bell");
+            for name in if moon_first {
+                ["Blood Moon", "Prismatic Omen"]
+            } else {
+                ["Prismatic Omen", "Blood Moon"]
+            } {
+                put(&mut g, 0, name);
+            }
+            let colors = if moon_first { [true; 5] } else { RED };
+            assert_eq!(taps_for(&mut g, 1, stone), colors, "{n} seats");
+            assert_eq!(g.types_of(tomb).creature, moon_first, "a Swamp for Kormus Bell");
+        }
+    }
+}
+
+/// Ashaya makes creatures nonbasic lands; Blood Moon depends on that and comes after, whichever is
+/// older. She loses her ability, but it has applied already (CR 613.6).
+#[test]
+fn ashayas_creatures_are_mountains_under_blood_moon() {
+    for n in [2, 4] {
+        for moon_first in [true, false] {
+            let mut g = multi(n);
+            if moon_first {
+                put(&mut g, n - 1, "Blood Moon");
+            }
+            let ashaya = put(&mut g, 0, "Ashaya, Soul of the Wild");
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            let theirs = put(&mut g, n - 1, "Llanowar Elves");
+            if !moon_first {
+                assert_eq!(land_types(&g, elves), ["Forest"]);
+                assert!(g.power(ashaya) > 0);
+                put(&mut g, n - 1, "Blood Moon");
+            }
+            for x in [ashaya, elves] {
+                assert!(g.types_of(x).land && g.types_of(x).creature);
+                assert_eq!(land_types(&g, x), ["Mountain"], "{n} seats");
+                assert_eq!(taps_for(&mut g, 0, x), RED);
+            }
+            assert!(g.has_subtype(elves, "Elf"), "only its land types are set");
+            assert_eq!((pt(&g, elves), pt(&g, ashaya)), ((1, 1), (0, 0)));
+            assert!(!g.types_of(theirs).land, "yours only");
+            assert_eq!(taps_for(&mut g, n - 1, theirs), GREEN);
+        }
+    }
+}
