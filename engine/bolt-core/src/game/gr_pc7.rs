@@ -42,7 +42,7 @@ impl Game {
                 self.create_token(p, def);
                 for t in self.last_created.clone() {
                     if n > 0 {
-                        self.add_counters(t, n);
+                        self.w4b17_counters(t, n, false);
                     }
                 }
             }

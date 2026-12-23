@@ -1449,7 +1449,13 @@ impl Game {
                     .into_iter()
                     .filter(|&x| self.w3ca_now(x, stat, &at) <= n)
                     .collect();
-                self.w4bugs18_return_all(hit);
+                let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, &at)).collect();
+                let gone = self.w4bugs18_return_all(hit);
+                for m in notes {
+                    if gone.contains(&m.id) {
+                        self.w3ca.moved.push(m); // "returned this way"
+                    }
+                }
             }
         }
     }

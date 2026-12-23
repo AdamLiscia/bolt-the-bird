@@ -2443,7 +2443,7 @@ impl Game {
         self.create_token(p, def);
         for t in self.last_created.clone() {
             if n > 0 && self.obj(t).zone == Zone::Battlefield {
-                self.add_counters(t, n);
+                self.w4b17_counters(t, n, false);
             }
         }
     }
@@ -4034,7 +4034,7 @@ impl Game {
     /// triggers, unless `id` is being declared as an attacker.
     fn lppa_verity(&mut self, id: ObjId) {
         let q = self.obj(id).controller;
-        if !self.types_of(id).creature || (self.step == Step::DeclareAttackers && q == self.active) {
+        if !self.types_of(id).creature || self.w4b12.attack_tap {
             return;
         }
         for x in self.lppa_watched() {

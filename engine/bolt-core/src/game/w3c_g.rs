@@ -1248,7 +1248,7 @@ impl Game {
                 self.create_token(p, def);
                 if counters > 0 {
                     for x in self.last_created.clone() {
-                        self.add_counters(x, counters);
+                        self.w4b17_counters(x, counters, false);
                     }
                 }
             }

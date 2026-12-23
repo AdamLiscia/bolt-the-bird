@@ -171,6 +171,10 @@ impl Game {
         if self.t9_returnable_creatures(p).is_empty() {
             if !self.g5_cant_lose(p) {
                 self.players[p].lost = true;
+                // Asked again: another replacement (lane replace) may go before this one.
+                if self.players[p].lost {
+                    self.w4b12_throne_instead(p); // The Golden Throne (game/w4c_bugs12.rs)
+                }
             }
             return false;
         }
