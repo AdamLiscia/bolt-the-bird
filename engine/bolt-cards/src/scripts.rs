@@ -2078,6 +2078,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "sculpture_per_sculpture",               // Doomed Artisan
     "thopter_1_1_blue_artifact_flying", // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying"
     "elf_warrior_1_1_green_white", // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token"
+    // Cards push 4, lane tokens, after the merge.
+    "the_blackjack",               // Setzer, Wandering Gambler
+    "salamander_warrior_4_3_blue", // Amphin Mutineer
+    "feather",                     // Everquill Phoenix (nygaard)
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4397,6 +4401,47 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, true],
         )),
+        // Setzer, Wandering Gambler: "The Blackjack, a legendary 3/3 colorless Vehicle artifact token with
+        // flying and crew 2".
+        "the_blackjack" => {
+            let mut d = artifact_token("The Blackjack");
+            d.subtypes = vec!["Vehicle".to_string()];
+            d.types.legendary = true;
+            (d.power, d.toughness) = (3, 3);
+            d.keywords = Keywords::FLYING;
+            let n = activated(&mut d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+            Some(d)
+        }
+        // Amphin Mutineer: "a 4/3 blue Salamander Warrior creature token".
+        "salamander_warrior_4_3_blue" => Some(token(
+            "Salamander Warrior",
+            "Salamander Warrior",
+            4,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Everquill Phoenix: 'a red artifact token named Feather with "{1}, Sacrifice this token: Return
+        // target Phoenix card from your graveyard to the battlefield tapped."'
+        "feather" => {
+            let mut d = artifact_token("Feather");
+            d.subtypes.clear();
+            d.colors = [false, false, false, true, false];
+            let phoenix = Filter {
+                subtype: Some("Phoenix"),
+                ..graveyard_cards(false, Controller::You)
+            };
+            let n = activated(
+                &mut d,
+                "{1}",
+                false,
+                vec![phoenix],
+                vec![Effect::ReanimateTapped(0)],
+            );
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
         _ => None,
     }
 }

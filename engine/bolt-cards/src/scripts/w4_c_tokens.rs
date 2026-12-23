@@ -1,7 +1,8 @@
 //! Cards push 4, lane tokens: cards that were waiting for a token (`grown_token_def`, the keys under
 //! "Cards push 4, lane tokens"). Card-only: no engine-core changes. Tests: tests/w4_c_tokens.rs.
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
+use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect};
 
 fn one(def: usize) -> Effect {
     Effect::CreateToken {
@@ -9,6 +10,14 @@ fn one(def: usize) -> Effect {
         def,
         n: 1,
     }
+}
+
+/// "Squad {cost}" (CR 702.157), as w3_c_f's.
+fn squad(d: &mut CardDef, cost: &str) {
+    d.mana_ext.multikicker = ManaCost::parse(cost);
+    d.mana_ext.w3c_f.squad = true;
+    let copies = Effect::LaneW3cF(W3cFEffect::SquadCopies);
+    on(d, When::W3cFSquadEnters, vec![], vec![copies]);
 }
 
 const ATTACKER: Filter = Filter {
@@ -236,6 +245,150 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature dies, create a 3/3 blue Fish creature token with \"When this token dies, create a 6/6 blue Whale creature token with 'When this token dies, create a 9/9 blue Kraken creature token.'\""],
             |d, t| on(d, When::Dies, vec![], vec![one(t.grown("fish_3_3_blue_dies_whale"))]),
         ),
+        "Setzer, Wandering Gambler" => s(
+            &[
+                "When Setzer enters, create The Blackjack, a legendary 3/3 colorless Vehicle artifact token with flying and crew 2.",
+                "Whenever a Vehicle you control deals combat damage to a player, flip a coin.",
+                "Whenever you win a coin flip, create two tapped Treasure tokens.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![one(t.grown("the_blackjack"))]);
+                let flip = Effect::LaneW3cG(W3cGEffect::Flip { win: &[], lose: &[] });
+                on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Vehicle"), vec![], vec![flip]);
+                let treasures = Effect::CreateTokensTapped { def: t.treasure, n: 2 };
+                on(d, When::W3cG(W3cGWhen::YouWinFlip), vec![], vec![treasures]);
+            },
+        ),
+        // The exile as Crib Swap's, the encore as w3_c_f's.
+        "Amphin Mutineer" => s(
+            &[
+                "When this creature enters, exile up to one target non-Salamander creature. That creature's controller creates a 4/3 blue Salamander Warrior creature token.",
+                "Encore {4}{U}{U}",
+            ],
+            |d, t| {
+                let other = Filter { not_subtype: Some("Salamander"), ..CREATURE };
+                let def = t.grown("salamander_warrior_4_3_blue");
+                let token = Effect::CreateToken { who: Who::ControllerOf(0), def, n: 1 };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Exile(0), token]) });
+                renew(d, "{4}{U}{U}", vec![], vec![Effect::LaneW3cF(W3cFEffect::Encore)]);
+            },
+        ),
+        "Teval's Judgment" => s(
+            &[
+                "Whenever one or more cards leave your graveyard, choose one that hasn't been chosen this turn —",
+                "• Draw a card.",
+                "• Create a Treasure token.",
+                "• Create a 2/2 black Zombie Druid creature token.",
+            ],
+            |d, t| {
+                let modes = [draw(1), one(t.treasure), one(t.zombie_druid)];
+                let modes = modes.into_iter().map(|e| Ability::new(vec![], vec![e])).collect();
+                on_modal(d, When::CardsLeaveYourGraveyard, None, modes);
+                d.modes_once_each_turn = true;
+            },
+        ),
+        // Rally counters are the enchantment's only kind (`Object::kind_counters`).
+        "Aligned Heart" => s(
+            &["Flurry — Whenever you cast your second spell each turn, put a rally counter on this enchantment. Then create a 1/1 white Monk creature token with prowess for each rally counter on it."],
+            |d, t| {
+                let monks = Effect::LaneLpJ(LpJEffect::CreateTokensPerKindCounter { def: t.monk });
+                flurry(d, vec![], vec![Effect::KindCounterSelf(1), monks]);
+            },
+        ),
+        "Monstrous Rage" => s(
+            &["Target creature gets +2/+0 until end of turn. Create a Monster Role token attached to it."],
+            |d, t| {
+                let pump = Effect::Pump { slot: 0, power: 2, toughness: 0 };
+                let role = Effect::CreateRoleAttached { def: t.grown("monster_role"), slot: 0 };
+                spell(d, vec![CREATURE], vec![pump, role]);
+            },
+        ),
+        "Royal Treatment" => s(
+            &["Target creature you control gains hexproof until end of turn. Create a Royal Role token attached to that creature."],
+            |d, t| {
+                let hexproof = Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF };
+                let role = Effect::CreateRoleAttached { def: t.grown("royal_role"), slot: 0 };
+                spell(d, vec![YOUR_CREATURE], vec![hexproof, role]);
+            },
+        ),
+        "Pollenbright Wings" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature has flying.",
+                "Whenever enchanted creature deals combat damage to a player, create that many 1/1 green Saproling creature tokens.",
+            ],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 0, 0, Keywords::FLYING);
+                let many = Effect::CreateTokensAmount { def: t.saproling };
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![many]);
+            },
+        ),
+        "Selesnya Evangel" => s(
+            &["{1}, {T}, Tap an untapped creature you control: Create a 1/1 green Saproling creature token."],
+            |d, t| {
+                let n = activated(d, "{1}", true, vec![], vec![one(t.saproling)]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+            },
+        ),
+        "Shroofus Sproutsire" => s(
+            &["Whenever a Saproling you control deals combat damage to a player, create that many 1/1 green Saproling creature tokens."],
+            |d, t| {
+                let many = Effect::CreateTokensAmount { def: t.saproling };
+                on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Saproling"), vec![], vec![many]);
+            },
+        ),
+        "Scepter of Celebration" => s(
+            &[
+                "Equipped creature gets +2/+0 and has trample.",
+                "Whenever equipped creature deals combat damage to a player, create that many 1/1 green and white Citizen creature tokens.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::TRAMPLE);
+                let many = Effect::CreateTokensAmount { def: t.citizen };
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![many]);
+                equip(d, "{3}");
+            },
+        ),
+        "Endless Foot Assault" => s(
+            &[
+                "Squad {1}{W}",
+                "Whenever you attack, for each opponent, create a 1/1 black Ninja creature token that's tapped and attacking that player.",
+            ],
+            |d, t| {
+                squad(d, "{1}{W}");
+                let ninjas = MpPaEffect::TokenAttackingEachOpponent(t.grown("ninja_1_1_black"));
+                on(d, When::YouAttack, vec![], vec![Effect::LaneMpPa(ninjas)]);
+            },
+        ),
+        "Roadkill Rodney" => s(
+            &["Squad {3}", "Whenever this creature deals combat damage to a player, create a Mutagen token."],
+            |d, t| {
+                squad(d, "{3}");
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![one(t.grown("mutagen"))]);
+            },
+        ),
+        "Friendly Neighborhood" => s(
+            &[
+                "Enchant land",
+                "When this Aura enters, create three 1/1 green and white Human Citizen creature tokens.",
+                "Enchanted land has \"{1}, {T}: Target creature gets +1/+1 until end of turn for each creature you control. Activate only as a sorcery.\"",
+            ],
+            |d, t| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let def = t.grown("human_citizen_1_1_green_white");
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 3 }]);
+                let pump = Effect::PumpPerCreatures { slot: 0, attacking: false };
+                let n = activated(d, "{1}", false, vec![CREATURE], vec![pump]);
+                d.activated[n].sorcery = true;
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -258,4 +411,17 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Leafdrake Roost",
     "Mitotic Slime",
     "Reef Worm",
+    "Setzer, Wandering Gambler",
+    "Amphin Mutineer",
+    "Teval's Judgment",
+    "Aligned Heart",
+    "Monstrous Rage",
+    "Royal Treatment",
+    "Pollenbright Wings",
+    "Selesnya Evangel",
+    "Shroofus Sproutsire",
+    "Scepter of Celebration",
+    "Endless Foot Assault",
+    "Roadkill Rodney",
+    "Friendly Neighborhood",
 ];
