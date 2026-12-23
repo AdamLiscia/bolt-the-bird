@@ -569,7 +569,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 let treasure = pa(LpPaEffect::TokenTapped(t.treasure));
                 on(d, When::YouCastNoncreature, vec![], vec![treasure, Effect::KindCounterSelf(1)]);
-                on(d, When::KindCountersReachOnThis(4), vec![], vec![Effect::SacrificeSource, Effect::Reflexive(2)]);
+                on(d, When::KindCountersReachOnThis(4), vec![], vec![sacrifice_this_if_you_do(false, vec![Effect::Reflexive(2)])]);
                 let mut seven = at_least(1, vec![Filter::ANY; 2], vec![Effect::DividedDamage]);
                 seven.divide = 7;
                 d.triggers.push(Trigger {
