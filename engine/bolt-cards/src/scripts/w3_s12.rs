@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpPaEffect, LpPbEffect};
+use bolt_core::{GrowPdEffect, LpBEffect, LpPaEffect, LpPbEffect, LpPbManaUse};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -234,6 +234,321 @@ pub fn script(name: &str) -> Option<Script> {
                 on_modal(d, When::Enters, None, modes);
             },
         ),
+        "Beetle, Legacy Criminal" => s(
+            &["{1}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target creature. It gains flying until end of turn. Activate only as a sorcery."],
+            |d, _| {
+                let effects = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords: Keywords::FLYING }];
+                let n = activated(d, "{1}{U}", false, vec![CREATURE], effects);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Common Crook" => s(&["When this creature dies, create a Treasure token."], |d, t| {
+            on(d, When::Dies, vec![], vec![make(t.treasure)]);
+        }),
+        "Venom's Hunger" => s(
+            &["This spell costs {2} less to cast if you control a Villain.", "Destroy target creature. You gain 2 life."],
+            |d, _| {
+                d.reduction = Some(Reduction::IfYouControl("Villain".into(), 2));
+                spell(d, vec![CREATURE], vec![Effect::Destroy(0), gain(2)]);
+            },
+        ),
+        "Taxi Driver" => s(&["{1}, {T}: Target creature gains haste until end of turn."], |d, _| {
+            activated(d, "{1}", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
+        }),
+        "Hot Dog Cart" => s(&["When this artifact enters, create a Food token.", "{T}: Add one mana of any color."], |d, t| {
+            on(d, When::Enters, vec![], vec![make(t.food)]);
+            d.mana = Some(ManaSource::of(&Color::ALL));
+        }),
+        "Savage Mansion" => s(&["This land enters tapped.", "{T}: Add {R} or {G}.", "{4}, {T}: Surveil 1."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+            activated(d, "{4}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+        }),
+        "Seam Rip" => s(
+            &["When this enchantment enters, exile target nonland permanent an opponent controls with mana value 2 or less until this enchantment leaves the battlefield."],
+            |d, _| {
+                let small = Filter { max_mana_value: Some(2), ..OPP_NONLAND };
+                on(d, When::Enters, vec![small], vec![Effect::ExileUntilSourceLeaves(0)]);
+            },
+        ),
+        "Gigastorm Titan" => s(&["This spell costs {3} less to cast if you've cast another spell this turn."], |d, _| {
+            d.reduction = Some(Reduction::IfCastAnotherSpell(3));
+        }),
+        "Mm'menon, Uthros Exile" => s(
+            &["Whenever an artifact you control enters, put a +1/+1 counter on target creature."],
+            |d, _| on(d, When::ArtifactYouControlEnters, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+        ),
+        "Cloudsculpt Technician" => s(&["As long as you control an artifact, this creature gets +1/+0."], |d, _| {
+            static_on(d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.condition = Some(StaticCondition::ControlArtifactsAtLeast(1));
+        }),
+        "Sephiroth, Planet's Heir" => s(
+            &[
+                "When Sephiroth enters, creatures your opponents control get -2/-2 until end of turn.",
+                "Whenever a creature an opponent controls dies, put a +1/+1 counter on Sephiroth.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::GrowPd(GrowPdEffect::OpponentsCreaturesGet(-2, -2))]);
+                on(d, When::OpponentCreatureDies, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Ultima Weapon" => s(
+            &[
+                "Whenever equipped creature attacks, destroy target creature an opponent controls.",
+                "Equipped creature gets +7/+7.",
+                "Equip {7}",
+            ],
+            |d, _| {
+                on(d, When::EquippedAttacks, vec![OPP_CREATURE], vec![Effect::Destroy(0)]);
+                attached(d, false, 7, 7, Keywords::NONE);
+                equip(d, "{7}");
+            },
+        ),
+        "Cargo Ship" => s(
+            &["{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.", "Crew 1"],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::ArtifactSpellsOrAbilities);
+                crew(d, 1);
+            },
+        ),
+        "Dark Knight's Greatsword" => s(
+            &[
+                "Job select",
+                "Equipped creature gets +3/+0 and is a Knight in addition to its other types.",
+                "Chaosbringer — Equip—Pay 3 life. Activate only once each turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::LaneLpB(LpBEffect::CreateTokenAttachSource(t.hero))]);
+                attached(d, false, 3, 0, Keywords::NONE);
+                d.lp_b.equipped_subtype = Some("Knight");
+                let n = activated(d, "", false, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }]);
+                d.activated[n].sorcery = true;
+                d.activated[n].life = 3;
+                d.activated[n].once_each_turn = true;
+            },
+        ),
+        "Sidequest: Raise a Chocobo // Black Chocobo" => s(
+            &[
+                "When this enchantment enters, create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+                "At the beginning of your first main phase, if you control four or more Birds, transform this enchantment.",
+                "Back: When this permanent transforms into Black Chocobo, search your library for a land card, put it onto the battlefield tapped, then shuffle.",
+                "Back: Landfall — Whenever a land you control enters, Birds you control get +1/+0 until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.bird_landfall)]);
+                let four = Condition::ControlSubtypeAtLeast("Bird", 4);
+                conditional(d, When::FirstMainPhaseYourTurn, four, vec![], vec![Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Black Chocobo");
+                let land = search(SearchFor::Land, SearchTo::Battlefield { tapped: true });
+                on(b, When::TransformsIntoThisFace, vec![], vec![land]);
+                let pump = Effect::PumpYourSubtypeEot { sub: "Bird", power: 1, toughness: 0 };
+                on(b, When::LandYouControlEnters, vec![], vec![pump]);
+            },
+        ),
+        "Ice Flan" => s(
+            &[
+                "When this creature enters, tap target artifact or creature an opponent controls. Put a stun counter on it.",
+                "Islandcycling {2}",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![Filter { artifacts: true, ..OPP_CREATURE }], vec![Effect::TapAndStun(0)]);
+                typecycling(d, "{2}", "Island");
+            },
+        ),
+        "Shinra Reinforcements" => s(&["When this creature enters, mill three cards and you gain 3 life."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }, gain(3)]);
+        }),
+        "Airship Crash" => s(&["Destroy target artifact, enchantment, or creature with flying.", "Cycling {2}"], |d, _| {
+            let target = Filter { creatures: true, creature_needs_flying: true, ..ARTIFACT_OR_ENCHANTMENT };
+            spell(d, vec![target], vec![Effect::Destroy(0)]);
+            cycling(d, "{2}");
+        }),
+        "Gysahl Greens" => s(
+            &[
+                "Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+                "Flashback {6}{G}",
+            ],
+            |d, t| {
+                d.flashback = ManaCost::parse("{6}{G}");
+                spell(d, vec![], vec![make(t.bird_landfall)]);
+            },
+        ),
+        "Lunatic Pandora" => s(
+            &["{2}, {T}: Surveil 1.", "{6}, {T}, Sacrifice Lunatic Pandora: Destroy target nonland permanent."],
+            |d, _| {
+                activated(d, "{2}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                let n = activated(d, "{6}", true, vec![nonland], vec![Effect::Destroy(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Gongaga, Reactor Town" => s(&["This land enters tapped.", "{T}: Add {R} or {G}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+        }),
+        "Salvation Engine" => s(
+            &[
+                "Other artifact creatures you control get +2/+2.",
+                "Whenever this Vehicle attacks, return up to one target artifact card from your graveyard to the battlefield.",
+                "Crew 6",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (2, 2);
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                on_up_to(d, When::Attacks, vec![card], vec![Effect::Reanimate(0)]);
+                crew(d, 6);
+            },
+        ),
+        "Voyager Glidecar" => s(
+            &[
+                "When this Vehicle enters, scry 1.",
+                "Tap three other untapped creatures you control: Until end of turn, this Vehicle becomes an artifact creature and gains flying. Put a +1/+1 counter on it.",
+                "Crew 1",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+                let effects = vec![
+                    Effect::CrewedSelf,
+                    Effect::GrantSelf { keywords: Keywords::FLYING },
+                    Effect::CountersSelf { n: 1 },
+                ];
+                let n = activated(d, "", false, vec![], effects);
+                // The source is never one of them (`Activated::tap_named_includes_source` is off).
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].tap_named_count = 3;
+                crew(d, 1);
+            },
+        ),
+        "Debris Beetle" => s(
+            &["When this Vehicle enters, each opponent loses 3 life and you gain 3 life.", "Crew 2"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 3 }, gain(3)]);
+                crew(d, 2);
+            },
+        ),
+        "Detention Chariot" => s(
+            &[
+                "When this Vehicle enters, exile target artifact or creature an opponent controls until this Vehicle leaves the battlefield.",
+                "Crew 3",
+                "Cycling {W}",
+            ],
+            |d, _| {
+                let target = Filter { artifacts: true, ..OPP_CREATURE };
+                on(d, When::Enters, vec![target], vec![Effect::ExileUntilSourceLeaves(0)]);
+                crew(d, 3);
+                cycling(d, "{W}");
+            },
+        ),
+        "Scrounging Skyray" => s(
+            &["Whenever you discard one or more cards, put that many +1/+1 counters on this creature.", "Cycling {2}"],
+            |d, _| {
+                on(d, When::YouDiscardOneOrMore, vec![], vec![Effect::CountersSelfAmount]);
+                cycling(d, "{2}");
+            },
+        ),
+        "Wretched Doll" => s(&["{B}, {T}: Surveil 1."], |d, _| {
+            activated(d, "{B}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+        }),
+        "Cloudspire Skycycle" => s(
+            &[
+                "When this Vehicle enters, distribute two +1/+1 counters among one or two other target Vehicles and/or creatures you control.",
+                "Crew 1",
+            ],
+            |d, _| {
+                let other = Filter { other: true, controller: Controller::You, ..CREATURE_OR_VEHICLE };
+                let mut ability = up_to(vec![other; 2], vec![Effect::DividedCounters]);
+                ability.min_targets = Some(1);
+                ability.divide = 2;
+                d.triggers.push(Trigger { when: When::Enters, ability });
+                crew(d, 1);
+            },
+        ),
+        "Lotusguard Disciple" => s(
+            &["When this creature enters, target creature or Vehicle gains lifelink and indestructible until end of turn."],
+            |d, _| {
+                let keywords = Keywords::LIFELINK.with(Keywords::INDESTRUCTIBLE);
+                on(d, When::Enters, vec![CREATURE_OR_VEHICLE], vec![Effect::Grant { slot: 0, keywords }]);
+            },
+        ),
+        "Spectral Interference" => s(&["Counter target artifact or creature spell unless its controller pays {4}."], |d, _| {
+            let target = Filter { spell_artifact_or_creature: true, ..SPELL };
+            spell(d, vec![target], vec![Effect::CounterUnlessPays(0, 4, 4)]);
+        }),
+        "Maximum Overdrive" => s(
+            &["Put a +1/+1 counter on target creature. It gains deathtouch and indestructible until end of turn."],
+            |d, _| {
+                let keywords = Keywords::DEATHTOUCH.with(Keywords::INDESTRUCTIBLE);
+                spell(d, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords }]);
+            },
+        ),
+        "Hazard of the Dunes" => s(&["Exhaust — {6}{G}: Put three +1/+1 counters on this creature."], |d, _| {
+            let n = activated(d, "{6}{G}", false, vec![], vec![Effect::CountersSelf { n: 3 }]);
+            d.activated[n].exhaust = true;
+        }),
+        "Veloheart Bike" => s(
+            &["When this Vehicle enters, you gain 2 life.", "{T}: Add one mana of any color.", "Crew 2"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![gain(2)]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                crew(d, 2);
+            },
+        ),
+        "Ticket Tortoise" => s(
+            &["When this creature enters, if an opponent controls more lands than you, you create a Treasure token."],
+            |d, t| on_if(d, Condition::OpponentControlsMoreLands, vec![], vec![make(t.treasure)]),
+        ),
+        "Stromkirk Noble" => s(
+            &[
+                "This creature can't be blocked by Humans.",
+                "Whenever this creature deals combat damage to a player, put a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                d.not_blocked_by = Some("Human");
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Twinblade Paladin" => s(
+            &[
+                "Whenever you gain life, put a +1/+1 counter on this creature.",
+                "As long as you have 25 or more life, this creature has double strike.",
+            ],
+            |d, _| {
+                on(d, When::YouGainLife, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                static_if(d, StaticCondition::LifeAtLeast(25), Keywords::DOUBLE_STRIKE);
+            },
+        ),
+        "Prayer of Binding" => s(
+            &["When this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."],
+            |d, _| on_up_to(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0), gain(2)]),
+        ),
+        "Deadly Riposte" => s(&["Deadly Riposte deals 3 damage to target tapped creature and you gain 2 life."], |d, _| {
+            let tapped = Filter { tapped_only: true, ..CREATURE };
+            spell(d, vec![tapped], vec![damage(3, Recipient::Target(0)), gain(2)]);
+        }),
+        "Moment of Craving" => s(&["Target creature gets -2/-2 until end of turn. You gain 2 life."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }, gain(2)]);
+        }),
+        "Kindled Fury" => s(&["Target creature gets +1/+0 and gains first strike until end of turn."], |d, _| {
+            let strike = Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE };
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, strike]);
+        }),
+        "Driver of the Dead" => s(
+            &["When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."],
+            |d, _| {
+                let card = Filter { max_mana_value: Some(2), ..graveyard_cards(true, Controller::You) };
+                on(d, When::Dies, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        "Kargan Dragonrider" => s(&["As long as you control a Dragon, this creature has flying."], |d, _| {
+            static_if(d, StaticCondition::LpPbControlSubtype("Dragon"), Keywords::FLYING);
+        }),
         _ => None,
     }
 }
@@ -269,6 +584,10 @@ fn make(def: usize) -> Effect {
     }
 }
 
+fn gain(n: i32) -> Effect {
+    Effect::GainLife { who: Who::You, n }
+}
+
 fn crew(d: &mut CardDef, n: u8) {
     let i = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
     d.activated[i].crew = n;
@@ -278,6 +597,35 @@ fn crew(d: &mut CardDef, n: u8) {
 fn earthbend_return(d: &mut CardDef) {
     d.lp_pa.earthbend_return_trigger = Some(d.triggers.len());
     on(d, When::Never, vec![], vec![pa(LpPaEffect::ReturnExtraTapped)]);
+}
+
+/// A trigger with up to all of its targets.
+fn on_up_to(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effect>) {
+    d.triggers.push(Trigger {
+        when,
+        ability: up_to(targets, effects),
+    });
+}
+
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
+fn typecycling(d: &mut CardDef, cost: &str, sub: &'static str) {
+    let n = activated(
+        d,
+        cost,
+        false,
+        vec![],
+        vec![search(SearchFor::Subtype(sub), SearchTo::Hand)],
+    );
+    d.activated[n].from_hand_discard = true;
+}
+
+fn static_if(d: &mut CardDef, condition: StaticCondition, keywords: Keywords) {
+    static_on(d, Scope::This, false, keywords);
+    d.statics.last_mut().expect("just added").condition = Some(condition);
 }
 
 pub const W3_S12_SCRIPTED: &[&str] = &[
@@ -308,4 +656,46 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Ezekiel Sims, Spider-Totem",
     "Morbius the Living Vampire",
     "Daily Bugle Reporters",
+    "Beetle, Legacy Criminal",
+    "Common Crook",
+    "Venom's Hunger",
+    "Taxi Driver",
+    "Hot Dog Cart",
+    "Savage Mansion",
+    "Seam Rip",
+    "Gigastorm Titan",
+    "Mm'menon, Uthros Exile",
+    "Cloudsculpt Technician",
+    "Sephiroth, Planet's Heir",
+    "Ultima Weapon",
+    "Cargo Ship",
+    "Dark Knight's Greatsword",
+    "Sidequest: Raise a Chocobo // Black Chocobo",
+    "Ice Flan",
+    "Shinra Reinforcements",
+    "Airship Crash",
+    "Gysahl Greens",
+    "Lunatic Pandora",
+    "Gongaga, Reactor Town",
+    "Salvation Engine",
+    "Voyager Glidecar",
+    "Debris Beetle",
+    "Detention Chariot",
+    "Scrounging Skyray",
+    "Wretched Doll",
+    "Cloudspire Skycycle",
+    "Lotusguard Disciple",
+    "Spectral Interference",
+    "Maximum Overdrive",
+    "Hazard of the Dunes",
+    "Veloheart Bike",
+    "Ticket Tortoise",
+    "Stromkirk Noble",
+    "Twinblade Paladin",
+    "Prayer of Binding",
+    "Deadly Riposte",
+    "Moment of Craving",
+    "Kindled Fury",
+    "Driver of the Dead",
+    "Kargan Dragonrider",
 ];
