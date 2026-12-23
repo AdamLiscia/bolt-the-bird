@@ -14,6 +14,11 @@
 //!
 //! # Known caps
 //! - A melded permanent that dies: only the card the engine moves first is "exiled with" the Crystal.
+//! - Darksteel Colossus and the like (shuffled into the library instead) beside the Crystal: the creature
+//!   is exiled first and shuffled in from there if its controller answers "No", so what watches creatures
+//!   being exiled (Soulherder) sees it although it never was.
+//! - The same with a third effect that exiles it (Rest in Peace): "No" is that effect's exile, and the
+//!   shuffle isn't offered, though CR 616.1e lets its controller choose it.
 //! - Klauth's spells-only mana (`Game::spell_mana_eot`) still ends with the turn.
 //! - Amass counts to 255 (`Effect::Amass`).
 
@@ -146,6 +151,18 @@ impl Game {
                 why: LpPbWhy::W4cWant3Pick(k),
             },
         );
+    }
+
+    /// The creature the pending `W4cWant3Ask::WhoseExile` question is about, for the interface: it was on
+    /// the battlefield and is in exile (or the command zone), so it's public.
+    pub fn w4cw3_asked_card(&self) -> Option<ObjId> {
+        match self.decision {
+            Some(Decision::LpPbAsk {
+                why: LpPbWhy::W4cWant3Pick(W4cWant3Ask::WhoseExile),
+                ..
+            }) => self.w4cw3.asks.first().map(|e| e.card),
+            _ => None,
+        }
     }
 
     pub(super) fn w4cw3_legal(&self, p: PlayerId, k: W4cWant3Ask) -> Vec<Action> {

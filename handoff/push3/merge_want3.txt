@@ -19,3 +19,12 @@ Lane want3 (core-w4-want3, from a3fa55aa): notes for the merge.
 
 5. Bugs41/bugs43 and other lanes with a hook in continue_resolving or give_priority: this lane's come right before
    lpjn_ask and lpjn_ask_before_priority; the order among the lanes doesn't matter.
+
+6. For f3, bolt-py (this lane doesn't touch Python's side): the question "whose exile was it" doesn't say which creature it's
+   about, and one player can get several in a row. In bolt-py/src/lib.rs, in the arm `D::LpPbAsk { player, why, .. }`, after the
+   `g13` block, add the field "card", in the form `TopOrBottom` and others have it:
+       if let Some(c) = g.w4cw3_asked_card() {
+           e.set_item("card", one(c))?;
+       }
+   `Game::w4cw3_asked_card` is Some only while `why` is "W4cWant3Pick(WhoseExile)". The card was on the battlefield and is in
+   exile (or the command zone): public for everyone. The options stay as they are: `Pick` of a Crystal, `No` for the other effect.

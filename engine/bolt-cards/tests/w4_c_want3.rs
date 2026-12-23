@@ -1401,3 +1401,35 @@ fn games_without_these_cards_stay_the_same() {
         }
     }
 }
+
+/// Three creatures die at once: each question is about one of them, which the interface can name.
+#[test]
+fn the_question_is_about_one_creature_and_says_which() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let crystal = put(&mut g, 0, CRYSTAL);
+        put(&mut g, 0, "Rest in Peace");
+        let q = far(&g);
+        let names = ["Grizzly Bears", "Serra Angel", "Llanowar Elves"];
+        let dead = names.map(|c| put(&mut g, q, c));
+        assert_eq!(g.w4cw3_asked_card(), None);
+        let c = hand(&mut g, 0, "Day of Judgment");
+        act(&mut g, Action::Cast(c));
+        let mut asked = Vec::new();
+        run(&mut g, |g| {
+            assert_eq!(asked_whose(g), Some(q), "{n} seats");
+            let card = g.w4cw3_asked_card().expect("which creature");
+            assert_eq!(zone(g, card), Zone::Exile, "public");
+            asked.push(card);
+            if card == dead[1] {
+                Action::Pick(crystal)
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, dead, "{n} seats: one question each");
+        assert_eq!(g.w4cw3_asked_card(), None);
+        act(&mut g, Action::Activate(crystal, 0));
+        assert_eq!(object_targets(&g), vec![dead[1]], "{n} seats: the answer's own");
+    }
+}
