@@ -648,9 +648,16 @@ fn copies(g: &Game) -> usize {
 
 /// Seat `q` casts `name` in their main phase, and seat 0 copies it with Twincast. The spell and its
 /// copy, seat 0's, are on the stack. Choices are answered with `f`.
-fn copied(g: &mut Game, q: usize, name: &str, mut f: impl FnMut(&Game) -> Action) -> ObjId {
+fn copied(g: &mut Game, q: usize, name: &str, f: impl FnMut(&Game) -> Action) -> ObjId {
     let spell = hand(g, q, name);
-    act(g, Action::Cast(spell));
+    cast_and_copy(g, spell, Action::Cast(spell), f);
+    assert_eq!(g.items.len(), 2);
+    spell
+}
+
+/// `copied` for a `spell` that's cast with `how`.
+fn cast_and_copy(g: &mut Game, spell: ObjId, how: Action, mut f: impl FnMut(&Game) -> Action) {
+    act(g, how);
     while !matches!(g.pending, Pending::Priority(_)) {
         let a = f(g);
         act(g, a);
@@ -660,8 +667,7 @@ fn copied(g: &mut Game, q: usize, name: &str, mut f: impl FnMut(&Game) -> Action
         let a = f(g);
         act(g, a);
     }
-    assert_eq!((copies(g), g.items.len()), (1, 2));
-    spell
+    assert_eq!(copies(g), 1);
 }
 
 /// The copy resolves, and nothing else, answering with `f`. The spell it copied must be untouched.
@@ -891,4 +897,295 @@ fn remand_still_returns_other_spells() {
     let spell = gearhulk(&mut g);
     respond(&mut g, "Remand", spell);
     assert_eq!(zone(&g, spell), Zone::Hand);
+}
+
+// ---- What a copy doesn't take from the spell it copies: how that was cast, and with what mana ----
+//
+// Ruling of Bring to Light and Painful Truths (2015-08-25): "If a spell with a converge ability is
+// copied, no mana was spent to cast the copy, so the number of colors of mana spent to cast the spell
+// will be zero. The number of colors spent to cast the original spell is not copied."
+
+const SEATS: [(usize, usize); 3] = [(2, 0), (2, 1), (4, 2)];
+
+/// Of seat `q`'s lands, only these can be tapped for mana.
+fn only_lands(g: &mut Game, q: usize, names: &[&str]) {
+    let lands: Vec<ObjId> = g.permanents(q).filter(|&x| g.types_of(x).land).collect();
+    for &x in &lands {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    for name in names {
+        let x = lands
+            .iter()
+            .copied()
+            .find(|&x| g.obj(x).tapped && g.def_of(x).name == *name)
+            .expect("one more of these");
+        g.objects[x.0 as usize].tapped = false;
+    }
+}
+
+fn hand_len(g: &Game, q: usize) -> usize {
+    g.players[q].hand.len()
+}
+
+/// The first of `want` that's legal now, else the first legal action.
+fn prefer(g: &Game, want: &[Action]) -> Action {
+    let l = g.legal_actions();
+    want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0])
+}
+
+#[test]
+fn a_copy_of_painful_truths_draws_nothing() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        only_lands(&mut g, q, &["Swamp", "Island", "Mountain"]);
+        let truths = copied(&mut g, q, "Painful Truths", first);
+        let (h0, hq) = (hand_len(&g, 0), hand_len(&g, q));
+        copy_resolves(&mut g, truths, first);
+        assert_eq!(hand_len(&g, 0), h0, "no colors");
+        assert!(life(&g).iter().all(|&l| l == 40));
+        settle(&mut g);
+        assert_eq!((hand_len(&g, q), life(&g)[q]), (hq + 3, 37), "three colors");
+    }
+}
+
+#[test]
+fn a_copy_of_bring_to_light_finds_only_mana_value_zero() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        only_lands(&mut g, q, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+        let light = copied(&mut g, q, "Bring to Light", first);
+        for p in [0, q] {
+            g.add_card(p, cid("Ornithopter"), Zone::Library);
+            g.add_card(p, cid("Grizzly Bears"), Zone::Library);
+        }
+        // The mana values offered by each search; nothing is taken.
+        let mut offered: Vec<Vec<u32>> = Vec::new();
+        let mut look = |g: &Game| {
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                let found = g.legal_actions().into_iter().filter_map(|a| match a {
+                    Action::Pick(c) => Some(g.def_of(c).cost.mana_value()),
+                    _ => None,
+                });
+                let mut found: Vec<u32> = found.collect();
+                found.sort();
+                found.dedup();
+                offered.push(found);
+            }
+            prefer(g, &[Action::No])
+        };
+        copy_resolves(&mut g, light, &mut look);
+        run(&mut g, &mut look);
+        assert_eq!(offered, vec![vec![0], vec![0, 2]], "{n} seats, seat {q}");
+    }
+}
+
+/// Ruling (2020-04-17): "If an effect copies the Mythos spell, no mana was spent to cast the copy, so the
+/// copy won't receive the bonus."
+#[test]
+fn with_a_copy_of_mythos_of_snapdax_each_player_chooses() {
+    fn creatures(g: &mut Game) {
+        for p in 0..g.n_players() {
+            put(g, p, "Grizzly Bears");
+            put(g, p, "Savannah Lions");
+        }
+    }
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        only_lands(&mut g, q, &["Plains", "Plains", "Swamp", "Mountain"]);
+        // Who chose, and whose permanent.
+        let mut asked: Vec<(usize, usize)> = Vec::new();
+        let mut note = |g: &Game| {
+            if let Pending::Decide(p) = g.pending {
+                match g.decision {
+                    Some(Decision::KeepNonlandOfType { .. }) => asked.push((p, p)),
+                    Some(Decision::KeepNonlandOfTypeFor { owner, .. }) => asked.push((p, owner)),
+                    _ => {}
+                }
+            }
+            first(g)
+        };
+        creatures(&mut g);
+        let mythos = copied(&mut g, q, "Mythos of Snapdax", &mut note);
+        copy_resolves(&mut g, mythos, &mut note);
+        creatures(&mut g);
+        run(&mut g, &mut note);
+        // In turn order from the active player.
+        let own = (0..n).map(|i| ((q + i) % n, (q + i) % n));
+        let all = (0..n).map(|i| (q, (q + i) % n));
+        assert_eq!(asked, own.chain(all).collect::<Vec<_>>());
+    }
+}
+
+/// Ruling (2023-07-28): "If you copy a spell that has an adamant ability, no mana was spent to cast the
+/// copy at all, so that ability won't apply."
+#[test]
+fn a_copy_of_desecrate_reality_returns_nothing() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        for _ in 0..7 {
+            put(&mut g, q, "Wastes");
+        }
+        only_lands(&mut g, q, &["Wastes"; 7]);
+        // No targets ("up to one"), so that they can't stop the copy.
+        let none = |g: &Game| prefer(g, &[Action::No]);
+        let reality = copied(&mut g, q, "Desecrate Reality", none);
+        let mine = graveyard(&mut g, 0, "Llanowar Elves");
+        copy_resolves(&mut g, reality, |g| prefer(g, &[Action::Pick(mine), Action::No]));
+        assert_eq!(zone(&g, mine), Zone::Graveyard);
+        let theirs = graveyard(&mut g, q, "Llanowar Elves");
+        run(&mut g, |g| prefer(g, &[Action::Pick(theirs), Action::No]));
+        assert_eq!(zone(&g, theirs), Zone::Battlefield, "seven colorless mana");
+        assert_eq!(zone(&g, mine), Zone::Graveyard);
+    }
+}
+
+#[test]
+fn a_copy_of_wurmquake_makes_a_0_0_wurm() {
+    fn wurms(g: &Game, p: usize) -> Vec<(i32, i32)> {
+        g.permanents(p)
+            .filter(|&x| g.is_token(x))
+            .map(|x| (g.power(x), g.toughness(x)))
+            .collect()
+    }
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let quake = copied(&mut g, q, "Wurmquake", first);
+        copy_resolves(&mut g, quake, first);
+        assert!(
+            wurms(&g, 0).is_empty(),
+            "no mana was spent, so it's gone (CR 704.5f)"
+        );
+        settle(&mut g);
+        assert_eq!(wurms(&g, q), vec![(6, 6)]);
+    }
+}
+
+/// CR 707.10: "a copy of a spell isn't cast", so not from a hand either.
+#[test]
+fn a_copy_of_transpose_makes_no_wizard() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let transpose = copied(&mut g, q, "Transpose", first);
+        copy_resolves(&mut g, transpose, first);
+        assert_eq!(life(&g)[0], 39, "it did resolve");
+        assert!(tokens(&g, 0, "Wizard").is_empty());
+        settle(&mut g);
+        assert_eq!(tokens(&g, q, "Wizard").len(), 1);
+    }
+}
+
+/// CR 707.10: nor from exile.
+#[test]
+fn a_copy_of_a_foretold_delayed_blast_fireball_deals_two() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let fire = hand(&mut g, q, "Delayed Blast Fireball");
+        act(&mut g, Action::Activate(fire, 0));
+        settle(&mut g);
+        assert_eq!(zone(&g, fire), Zone::Exile);
+        turn_of(&mut g, (3 + q + n) as u32, q);
+        cast_and_copy(&mut g, fire, Action::Cast(fire), first);
+        copy_resolves(&mut g, fire, first);
+        let mut left: Vec<i32> = (0..n).map(|p| if p == 0 { 40 } else { 38 }).collect();
+        assert_eq!(life(&g), left);
+        settle(&mut g);
+        for (p, l) in left.iter_mut().enumerate() {
+            *l -= if p == q { 0 } else { 5 };
+        }
+        assert_eq!(life(&g), left);
+    }
+}
+
+/// CR 707.10: nor from a graveyard. Four cards ask for that.
+#[test]
+fn a_copy_of_ignite_the_future_does_not_play_for_free() {
+    fn top(g: &Game, p: usize) -> ObjId {
+        *g.players[p].library.last().expect("a card")
+    }
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let ignite = graveyard(&mut g, q, "Ignite the Future");
+        cast_and_copy(&mut g, ignite, Action::CastFlashback(ignite), first);
+        let mine = top(&g, 0);
+        copy_resolves(&mut g, ignite, first);
+        assert_eq!(zone(&g, mine), Zone::Exile);
+        assert!(o(&g, mine).playable.is_some_and(|w| w.0 == 0));
+        assert!(!o(&g, mine).cast_free);
+        let theirs = top(&g, q);
+        settle(&mut g);
+        assert_eq!(zone(&g, theirs), Zone::Exile);
+        assert!(o(&g, theirs).cast_free);
+    }
+}
+
+#[test]
+fn a_copy_of_plunder_the_trollshaws_draws_one() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let plunder = graveyard(&mut g, q, "Plunder the Trollshaws");
+        cast_and_copy(&mut g, plunder, Action::CastFlashback(plunder), first);
+        let before = hand_len(&g, 0);
+        copy_resolves(&mut g, plunder, first);
+        assert_eq!(hand_len(&g, 0), before + 1);
+        let before = hand_len(&g, q);
+        settle(&mut g);
+        assert_eq!(hand_len(&g, q), before + 2);
+    }
+}
+
+#[test]
+fn a_copy_of_increasing_devotion_makes_five() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let devotion = graveyard(&mut g, q, "Increasing Devotion");
+        cast_and_copy(&mut g, devotion, Action::CastFlashback(devotion), first);
+        copy_resolves(&mut g, devotion, first);
+        assert_eq!(tokens(&g, 0, "Human").len(), 5);
+        settle(&mut g);
+        assert_eq!(tokens(&g, q, "Human").len(), if q == 0 { 15 } else { 10 });
+    }
+}
+
+/// Seat 0's own, because it only copies "target instant or sorcery spell you control".
+#[test]
+fn a_copy_of_increasing_vengeance_copies_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        // `No` keeps a copy's target.
+        let want = [
+            Action::Target(obj(bolt)),
+            Action::Target(Target::Player(1)),
+            Action::No,
+        ];
+        let vengeance = graveyard(&mut g, 0, "Increasing Vengeance");
+        let how = Action::CastFlashback(vengeance);
+        cast_and_copy(&mut g, vengeance, how, |g| prefer(g, &want));
+        copy_resolves(&mut g, vengeance, |g| prefer(g, &want));
+        assert_eq!(life(&g)[1], 37, "one copy of the Bolt");
+        run(&mut g, |g| prefer(g, &want));
+        assert_eq!(life(&g)[1], 28, "two more, and the Bolt itself");
+    }
+}
+
+/// "... those that share a creature type with a creature that convoked this spell": the original still
+/// knows them after its copy has resolved. The creature that shows it entered after the copy.
+#[test]
+fn a_copy_of_everything_comes_to_dust_does_not_erase_the_originals_convokers() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        for _ in 0..7 {
+            put(&mut g, q, "Grizzly Bears");
+        }
+        only_lands(&mut g, q, &["Plains", "Plains", "Plains"]);
+        let dust = copied(&mut g, q, "Everything Comes to Dust", first);
+        copy_resolves(&mut g, dust, first);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let maw = put(&mut g, 1, "Colossal Dreadmaw");
+        settle(&mut g);
+        assert_eq!(zone(&g, bear), Zone::Battlefield, "a Bear convoked it");
+        assert_eq!(zone(&g, maw), Zone::Exile);
+    }
 }
