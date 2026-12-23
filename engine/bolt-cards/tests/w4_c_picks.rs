@@ -902,3 +902,164 @@ fn plain_madness_is_as_before() {
         assert_eq!(life(&g), vec![40, 40]);
     }
 }
+
+// ---- a new object, a copy, and players who leave ----
+
+/// Passes priority until nothing is left on the stack or somebody is asked something.
+fn pass_until_asked(g: &mut Game) {
+    let mut guard = 0;
+    while (!g.items.is_empty() || !g.triggered.is_empty()) && matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn from_under_the_floorboards_forgets_its_madness_cost_in_the_graveyard() {
+    // Cast for madness with X = 1, then from the graveyard with Snapcaster Mage's flashback: three and 3.
+    let mut g = game_with(4, 10);
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "From Under the Floorboards");
+    discard(&mut g, c, bait);
+    act(&mut g, Action::CastAlternative(c));
+    act(&mut g, Action::Amount(1));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+    assert_eq!(life(&g), vec![41, 40, 40, 40]);
+    let snap = hand(&mut g, 0, "Snapcaster Mage");
+    cast_with(&mut g, snap, pick(vec![at(c)]));
+    act(&mut g, Action::CastFlashback(c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 4);
+    assert_eq!(life(&g), vec![44, 40, 40, 40]);
+}
+
+#[test]
+fn grave_scrabbler_forgets_its_madness_cost_once_countered() {
+    // Cast for madness, countered, then put onto the battlefield: a new object (CR 400.7).
+    let mut g = game_with(4, 10);
+    let card = graveyard(&mut g, 2, "Colossal Dreadmaw");
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Grave Scrabbler");
+    discard(&mut g, c, bait);
+    act(&mut g, Action::CastAlternative(c));
+    let counter = hand(&mut g, 0, "Counterspell");
+    cast_with(&mut g, counter, pick(vec![at(c)]));
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    let r = hand(&mut g, 0, "Reanimate");
+    let mut aim = pick(vec![at(c), at(card)]);
+    cast_with(&mut g, r, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            aim(g)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    assert_eq!(zone(&g, card), Zone::Graveyard, "no madness cost was paid");
+}
+
+#[test]
+fn a_copy_of_avacyns_judgment_divides_x_as_well() {
+    // Madness with X = 4, all to seat 2; the copy's 4 among seats 1, 2 and 3 (CR 707.10).
+    let mut g = game_with(4, 10);
+    let bait = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Avacyn's Judgment");
+    discard(&mut g, c, bait);
+    act(&mut g, Action::CastAlternative(c));
+    act(&mut g, Action::Amount(4));
+    act(&mut g, Action::Target(Target::Player(2)));
+    act(&mut g, Action::No);
+    while matches!(g.pending, Pending::Divide(_)) {
+        let a = *g.legal_actions().last().expect("an amount");
+        act(&mut g, a);
+    }
+    let copy = hand(&mut g, 0, "Reverberate");
+    act(&mut g, Action::Cast(copy));
+    act(&mut g, Action::Target(at(c)));
+    pass_until_asked(&mut g);
+    assert!(matches!(g.pending, Pending::ChooseTarget(0)), "{:?}", g.pending);
+    for q in [1, 2, 3] {
+        assert!(can(&g, Action::Target(Target::Player(q))), "seat {q}");
+        act(&mut g, Action::Target(Target::Player(q)));
+    }
+    run(&mut g, no_or_first);
+    let lost: Vec<i32> = life(&g).iter().map(|l| 40 - l).collect();
+    assert_eq!(lost.iter().sum::<i32>(), 8, "{lost:?}");
+    assert!(
+        lost[0] == 0 && lost[1] >= 1 && lost[2] >= 5 && lost[3] >= 1,
+        "{lost:?}"
+    );
+}
+
+/// Grime Gorger attacks seat 2; its trigger is on the stack. Seats 1 and 3 have cards too. Returns it,
+/// seat 2's cards and the others'.
+fn gorger_attacks(g: &mut Game) -> (ObjId, Vec<ObjId>, Vec<ObjId>) {
+    let gg = put(g, 0, "Grime Gorger");
+    let theirs = ["Grizzly Bears", "Sol Ring"].map(|n| graveyard(g, 2, n)).to_vec();
+    let others = vec![graveyard(g, 1, "Divination"), graveyard(g, 3, "Lightning Bolt")];
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(g, Action::AttackPlayer(gg, 2));
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    assert!(!g.items.is_empty() || !g.triggered.is_empty(), "it triggered");
+    (gg, theirs, others)
+}
+
+#[test]
+fn grime_gorger_exiles_nothing_once_the_defending_player_has_left() {
+    // CR 508.5: "defending player" stays the one it attacked. They leave with the trigger on the stack,
+    // or with one card chosen.
+    for choosing in [false, true] {
+        let mut g = multi(4);
+        let (gg, theirs, others) = gorger_attacks(&mut g);
+        if choosing {
+            until_asked(&mut g);
+            assert_eq!(offered(&g), theirs);
+            act(&mut g, Action::Pick(theirs[0]));
+            assert_eq!(offered(&g), vec![theirs[1]]);
+        }
+        g.concede(2);
+        if choosing {
+            assert_eq!(offered(&g), vec![], "nobody else's graveyard");
+        }
+        settle(&mut g);
+        for &x in &others {
+            assert_eq!(zone(&g, x), Zone::Graveyard, "{}", g.def_of(x).name);
+        }
+        assert_eq!(g.obj(gg).counters, 0, "choosing: {choosing}");
+    }
+}
+
+#[test]
+fn shadowgrange_archfiends_sacrifices_go_on_without_its_controller() {
+    // CR 608.2m: it has started to resolve, so it resolves fully; only the life has nobody to go to.
+    let mut g = game_n(4);
+    let hawk = put(&mut g, 1, "Vampire Nighthawk");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 2, "Serra Angel");
+    let elves = [0, 1].map(|_| put(&mut g, 3, "Llanowar Elves"));
+    let a = hand(&mut g, 0, "Shadowgrange Archfiend");
+    act(&mut g, Action::Cast(a));
+    until_asked(&mut g);
+    assert_eq!(g.pending, Pending::Decide(1));
+    g.concede(0);
+    assert_eq!(g.pending, Pending::Decide(1), "still seat 1's choice");
+    act(&mut g, Action::Pick(hawk));
+    assert_eq!(g.pending, Pending::Decide(3), "and seat 3 still chooses");
+    assert_eq!(offered(&g), elves.to_vec());
+    act(&mut g, Action::Pick(elves[1]));
+    settle(&mut g);
+    for (x, z) in [
+        (hawk, Zone::Graveyard),
+        (bears, Zone::Battlefield),
+        (angel, Zone::Graveyard),
+        (elves[0], Zone::Battlefield),
+        (elves[1], Zone::Graveyard),
+    ] {
+        assert_eq!(zone(&g, x), z, "{}", g.def_of(x).name);
+    }
+    assert_eq!(life(&g)[1..], [40, 40, 40]);
+}
