@@ -42899,6 +42899,9 @@ impl Game {
             // A player who already lost outside this check (a Pact's upkeep) ends the game too.
             let mut lost = self.seats().any(|q| self.players[q].lost);
             for p in self.seats() {
+                // CR 704.5b: only draws since the last check, so this check uses them up even if the
+                // player can't lose now (Platinum Angel). Life, poison and commander damage stay.
+                let drew_from_empty = std::mem::take(&mut self.players[p].drew_from_empty);
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
                 let protected = self.g5_cant_lose(p);
@@ -42911,9 +42914,8 @@ impl Game {
                     .any(|e| e.1 == p && e.2 >= COMMANDER_DAMAGE_LOSS)
                     || (one_commander && self.commander_damage[p] >= COMMANDER_DAMAGE_LOSS);
                 let poisoned = pl.poison >= 10; // CR 704.5c
-                let loses = !pl.lost
-                    && !protected
-                    && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned);
+                let loses =
+                    !pl.lost && !protected && (pl.life <= 0 || drew_from_empty || commander_dead || poisoned);
                 // The Golden Throne: "If you would lose the game, instead exile The Golden Throne and
                 // your life total becomes 1."
                 let throne = self
@@ -42922,15 +42924,12 @@ impl Game {
                 if let (true, Some(t)) = (loses, throne) {
                     self.move_to(t, Zone::Exile);
                     self.players[p].life = 1;
-                    self.players[p].drew_from_empty = false;
                     continue;
                 }
                 let pl = &self.players[p];
-                if !pl.lost
-                    && !protected
-                    && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned)
-                {
+                if !pl.lost && !protected && (pl.life <= 0 || drew_from_empty || commander_dead || poisoned) {
                     self.players[p].lost = true; // CR 704.5a, 704.5b
+                    self.players[p].drew_from_empty = drew_from_empty; // why, for loops.rs
                     self.events.push(Event::Lost { player: p });
                     lost = true;
                 }
