@@ -125,6 +125,7 @@ pub use game::w4c_fromexile::{
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
+pub use game::w4c_restrict::w4c_fight2::W4cFight2Effect;
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,

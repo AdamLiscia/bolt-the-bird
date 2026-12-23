@@ -27,6 +27,10 @@ use super::*;
 #[path = "w4c_restrict2.rs"]
 pub mod w4c_restrict2;
 use w4c_restrict2::W4cRestrict2Effect;
+// Lane fight2: more again.
+#[path = "w4c_fight2.rs"]
+pub mod w4c_fight2;
+use w4c_fight2::W4cFight2Effect;
 
 /// Creatures (or other objects) a rule is about: whose, and which of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +92,8 @@ pub enum W4cRestrictWhich {
     /// This color, WUBRG index.
     Color(u8),
     With(Keywords),
+    /// With this name.
+    Named(&'static str),
     /// With none of these keywords ("without flying or reach").
     WithNone(Keywords),
 }
@@ -206,6 +212,18 @@ pub enum W4cRestrictRule {
     CantBlockThese(W4cRestrictWho, W4cRestrictWho),
     /// "Can't attack its owner": planeswalkers its owner controls can still be attacked.
     CantAttackOwner(W4cRestrictWho),
+    /// "Can't attack that player": their planeswalkers can still be attacked.
+    CantAttackPlayer(W4cRestrictWho, u8),
+    /// "Creatures can't attack planeswalkers you control unless their controller pays {n} for each".
+    AttackTaxWalkers(u8),
+    /// "Can't attack you or planeswalkers you control unless its controller pays {1} for each counter
+    /// on it" (Nils).
+    AttackTaxPerCounter(W4cRestrictWho),
+    /// "Each player may attack only the nearest opponent" to the left, or to the right (`true`), "and
+    /// planeswalkers controlled by that opponent."
+    AttackNearestOnly(bool),
+    /// "Must be blocked by exactly one creature if able."
+    BlockedByExactlyOne(W4cRestrictWho),
     /// "Can't attack unless defending player controls" a permanent with this subtype.
     NeedsDefenderToControl(W4cRestrictWho, &'static str),
     /// "Must attack with at least one creature each combat if able."
@@ -257,6 +275,8 @@ pub struct W4cRestrictExt {
     pub effects: bool,
     /// "Where X is the number of [subtype]s you control as you activate this ability": which ability.
     pub activation_x: Option<(u8, &'static str)>,
+    /// "Cast this spell only before combat or during combat before blockers are declared."
+    pub cast_before_blocks: bool,
 }
 
 /// The object an effect's rule is about ([`W4cRestrictWhose::This`]).
@@ -303,6 +323,8 @@ pub enum W4cRestrictEffect {
     PreventDamageToSource,
     /// Lane restrict2's effects (game/w4c_restrict2.rs).
     Two(W4cRestrict2Effect),
+    /// Lane fight2's effects (game/w4c_fight2.rs).
+    Fight2(W4cFight2Effect),
 }
 
 /// What `LpPbWhy::W4cRestrictPick` asks.
@@ -313,6 +335,10 @@ pub enum W4cRestrictAsk {
     BlockerDamage,
     /// `Mode(kind)`: the kind of counter (`Game::w3ch_counters`' number) that moves off `source`.
     CounterToMove,
+    /// "Choose any number of creatures" (Berserker's Frenzy): `Pick` one more, or `No` to stop.
+    CreaturesToBlock,
+    /// "Choose left or right" (Teyo): `Yes` is left (the next player in turn order), `No` right.
+    LeftOrRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,6 +349,8 @@ enum W4cRestrictEnds {
     WhileYouControlSource,
     /// Until the end of this player's next turn: live already.
     ThroughNextTurnOf(PlayerId),
+    /// Its creature's controller's next combat phase: not live until that begins and makes it `Combat`.
+    NextCombat,
     /// That combat of that turn (`Game::combats_this_turn`).
     Combat(u32, u8),
 }
@@ -373,6 +401,16 @@ pub struct W4cRestrictState {
     pairs: Vec<(ObjId, u32, ObjId, u32, u32)>,
     /// Whose counter moves from where to where, while its kind is asked.
     moving: Option<(PlayerId, ObjId, ObjId)>,
+    /// Who may draw a card, and how many they had drawn this turn before.
+    asked_draw: Option<(PlayerId, u32)>,
+    /// Who picks creatures that block if able, for which spell, and those picked (Berserker's Frenzy).
+    picking: Option<(PlayerId, ObjId, Vec<ObjId>)>,
+    /// Who chooses left or right, for which source and its zcc.
+    turning: Option<(PlayerId, ObjId, u32)>,
+    /// The player each Aura enchanted as it last left the battlefield.
+    enchanted: Vec<(ObjId, PlayerId)>,
+    /// (creature, its zcc, who can't sacrifice it, on which turn).
+    kept: Vec<(ObjId, u32, PlayerId, u32)>,
 }
 
 /// One way for a creature to attack.
@@ -391,6 +429,8 @@ struct W4cRestrictBlocks {
     blockers: Vec<(ObjId, i64, i64)>,
     /// (attacker, fewest blockers, most blockers, its "must be blocked" requirements).
     attackers: Vec<(ObjId, i64, i64, i64)>,
+    /// Each attacker's "must be blocked by exactly one creature" requirements.
+    exact: Vec<i64>,
     /// (blocker, attacker, "blocks it if able" requirements).
     edges: Vec<(usize, usize, i64)>,
     /// The most creatures that can block (Silent Arbiter, Mirri).
@@ -450,6 +490,7 @@ impl Game {
                 W4cRestrictEnds::DuringNextTurnOf(_) => false,
                 W4cRestrictEnds::WhileYouControlSource => self.w4rs_still_controls(t),
                 W4cRestrictEnds::ThroughNextTurnOf(_) => true,
+                W4cRestrictEnds::NextCombat => false,
                 W4cRestrictEnds::Combat(n, k) => (n, k) == (self.turn, self.combats_this_turn),
             };
             if live && want(t.rule) {
@@ -544,6 +585,7 @@ impl Game {
                 W4cRestrictWhich::PowerAtMost(n) => self.power(id) <= n,
                 W4cRestrictWhich::Color(c) => self.colors_of(id)[c as usize],
                 W4cRestrictWhich::With(k) => self.keywords(id).has(k),
+                W4cRestrictWhich::Named(name) => self.def_of(id).name == name,
                 W4cRestrictWhich::WithNone(k) => {
                     let has = self.keywords(id);
                     !Keywords::ALL.iter().any(|(one, _)| k.has(*one) && has.has(*one))
@@ -637,6 +679,7 @@ impl Game {
                 self.w4rs.turn_rules.push(t);
             }
             W4cRestrictEffect::Two(e) => self.w4rs2_effect(item, legal, e),
+            W4cRestrictEffect::Fight2(e) => self.w4f2_effect(item, legal, e),
             W4cRestrictEffect::ActivePlayerSearches => {
                 if self.no_active_player() {
                     return;
@@ -763,9 +806,11 @@ impl Game {
             W4cRestrictEnds::WhileYouControlSource => true,
             W4cRestrictEnds::ThroughNextTurnOf(q) => !passed.contains(&q),
             W4cRestrictEnds::Combat(n, _) => n == turn,
+            W4cRestrictEnds::NextCombat => true,
         });
         self.w4rs.pairs.retain(|e| e.4 == turn);
         self.w4rs.moving = None;
+        self.w4rs.kept.retain(|e| e.3 == turn);
         self.w4rs.split = None;
     }
 
@@ -854,12 +899,13 @@ impl Game {
     /// `p` can't cast the card `c` as its front face (`Game::paradigm_offer`,
     /// `castable_while_searching`).
     pub(super) fn w4rs_name_banned(&self, p: PlayerId, c: ObjId) -> bool {
-        self.w4rs_banned_names(p).contains(&self.def_of(c).name)
+        self.w4f2_too_late(c) || self.w4rs_banned_names(p).contains(&self.def_of(c).name)
     }
 
     /// Takes the casts of a banned name out of `v`. A spell has only the name of the half or face
     /// it's cast as (CR 709.3b, 715.3b, 712.11b).
     pub(super) fn w4rs_drop_banned(&self, p: PlayerId, v: &mut Vec<Action>) {
+        self.w4f2_drop_late(v); // Berserker's Frenzy (game/w4c_fight2.rs)
         let names = self.w4rs_banned_names(p);
         if names.is_empty() {
             return;
@@ -987,7 +1033,7 @@ impl Game {
     /// The attack tax these rules put on each creature attacking `defender` (`Game::attack_tax`).
     pub(super) fn w4rs_attack_tax(&self, defender: PlayerId, at_planeswalker: bool) -> u32 {
         if at_planeswalker {
-            return 0;
+            return self.w4f2_walker_tax(defender); // Onakke Oathkeeper (game/w4c_fight2.rs)
         }
         self.w4rs_rules(|r| matches!(r, W4cRestrictRule::AttackTax(_)))
             .iter()
@@ -1009,6 +1055,8 @@ impl Game {
                 | W4cRestrictRule::CantAttackAlone(_)
                 | W4cRestrictRule::AttacksPastDefenderWhoAttackedYou => true,
                 W4cRestrictRule::OneMustAttack(_) | W4cRestrictRule::CantAttackOwner(_) => true,
+                W4cRestrictRule::CantAttackPlayer(..) => true,
+                W4cRestrictRule::AttackTaxPerCounter(_) => true,
                 W4cRestrictRule::CantAttack(_, W4cRestrictWhom::You) => battle,
                 _ => false,
             })
@@ -1058,6 +1106,14 @@ impl Game {
                     let not_you = g.w4rs_cant_attack_you(c, q);
                     let full = full || g.w4rs2_cant_attack_player(c, q); // game/w4c_restrict2.rs
                     let score = |obj: Option<ObjId>| g.w4rs_attack_score(p, c, q, obj, &must);
+                    // Nils: a tax of the creature's own (game/w4c_fight2.rs).
+                    let own = g.w4f2_creature_tax(c, q);
+                    let payable = if own > 0 {
+                        [false, true].map(|w| g.w4f2_payable(p, own, w))
+                    } else {
+                        payable
+                    };
+                    let free = free.map(|f| f && own == 0);
                     if payable[0] && !full && !not_you {
                         v.push(W4cRestrictAttack {
                             c,
@@ -1359,6 +1415,7 @@ impl Game {
                     W4cRestrictRule::AllMustBlock(_)
                         | W4cRestrictRule::MustBlock(_)
                         | W4cRestrictRule::BlocksExtra(..)
+                        | W4cRestrictRule::BlockedByExactlyOne(_)
                 )
             })
             .is_empty()
@@ -1445,6 +1502,7 @@ impl Game {
                 .count() as i64;
             let j = s.attackers.len();
             s.attackers.push((a, min, most, weigh(i64::from(wanted))));
+            s.exact.push(weigh(self.w4f2_exactly_one(a)));
             if most < min {
                 continue;
             }
@@ -1592,7 +1650,11 @@ impl W4cRestrictBlocks {
             .filter(|&j| set.iter().any(|&e| self.edges[e].1 == j))
             .map(|j| self.attackers[j].3)
             .sum();
-        pairs + blockers + attackers
+        let exact: i64 = (0..self.attackers.len())
+            .filter(|&j| set.iter().filter(|&&e| self.edges[e].1 == j).count() == 1)
+            .map(|j| self.exact[j])
+            .sum();
+        pairs + blockers + attackers + exact
     }
 
     /// The most requirements a legal declaration containing `fixed` can obey; `None` if there's no
@@ -1602,11 +1664,12 @@ impl W4cRestrictBlocks {
             return self.best_of_few(fixed, most);
         }
         let mut state = vec![None; self.attackers.len()];
+        let mut ones = vec![None; self.attackers.len()];
         for &e in fixed {
             state[self.edges[e].1] = Some(true);
         }
         let (mut best, mut nodes) = (None, 0);
-        self.search(fixed, &mut state, &mut best, &mut nodes);
+        self.search(fixed, &mut state, &mut ones, &mut best, &mut nodes);
         best
     }
 
@@ -1625,7 +1688,10 @@ impl W4cRestrictBlocks {
             }
             let mut set = fixed.to_vec();
             let mut rest: Vec<usize> = mine.into_iter().filter(|e| !fixed.contains(e)).collect();
-            rest.sort_by_key(|&e| -(self.edges[e].2 + self.attackers[self.edges[e].1].3));
+            rest.sort_by_key(|&e| {
+                let j = self.edges[e].1;
+                -(self.edges[e].2 + self.attackers[j].3 + self.exact[j])
+            });
             while (set.len() as i64) < self.blockers[i].1 && !rest.is_empty() {
                 set.push(rest.remove(0));
             }
@@ -1638,15 +1704,34 @@ impl W4cRestrictBlocks {
     /// Branch and bound over the attackers that need several blockers: the relaxed answer (`flow`)
     /// is best if every blocked attacker has enough; else one that hasn't is blocked by enough, or
     /// by none.
-    fn search(&self, fixed: &[usize], state: &mut [Option<bool>], best: &mut Option<i64>, nodes: &mut u32) {
+    /// `ones`: whether each attacker that wants exactly one blocker gets no more than that
+    /// (`Some(true)`), goes without that requirement (`Some(false)`), or either way.
+    fn search(
+        &self,
+        fixed: &[usize],
+        state: &mut [Option<bool>],
+        ones: &mut [Option<bool>],
+        best: &mut Option<i64>,
+        nodes: &mut u32,
+    ) {
         *nodes += 1;
         if *nodes > MAX_BLOCK_NODES {
             return;
         }
-        let Some((value, on)) = self.flow(fixed, state) else {
+        let Some((value, on)) = self.flow(fixed, state, ones) else {
             return;
         };
         if best.is_some_and(|b| b >= value) {
+            return;
+        }
+        let crowded =
+            (0..self.attackers.len()).find(|&j| ones[j].is_none() && self.exact[j] > 0 && on[j] > 1);
+        if let Some(j) = crowded {
+            for one in [true, false] {
+                ones[j] = Some(one);
+                self.search(fixed, state, ones, best, nodes);
+            }
+            ones[j] = None;
             return;
         }
         let short = (0..self.attackers.len())
@@ -1657,7 +1742,7 @@ impl W4cRestrictBlocks {
         };
         for open in [true, false] {
             state[j] = Some(open);
-            self.search(fixed, state, best, nodes);
+            self.search(fixed, state, ones, best, nodes);
         }
         state[j] = None;
     }
@@ -1667,7 +1752,12 @@ impl W4cRestrictBlocks {
     /// block each. A flow from blockers to attackers, one block a unit, by best augmenting paths:
     /// each creature's first block and each attacker's first blockers are worth the most, so the
     /// gains fall and this is exact.
-    fn flow(&self, fixed: &[usize], state: &[Option<bool>]) -> Option<(i64, Vec<i64>)> {
+    fn flow(
+        &self,
+        fixed: &[usize],
+        state: &[Option<bool>],
+        ones: &[Option<bool>],
+    ) -> Option<(i64, Vec<i64>)> {
         let (nb, na) = (self.blockers.len(), self.attackers.len());
         let (from, to) = (nb + na, nb + na + 1);
         let mut net = Net {
@@ -1681,7 +1771,9 @@ impl W4cRestrictBlocks {
         let mut needed = 0;
         let mut ends: Vec<Vec<usize>> = Vec::new();
         for (j, &(_, min, most, wanted)) in self.attackers.iter().enumerate() {
-            let most = most.min(nb as i64);
+            let one = ones[j] == Some(true);
+            let most = most.min(if one { 1 } else { nb as i64 });
+            let wanted = wanted + if ones[j] == Some(false) { 0 } else { self.exact[j] };
             let parts = match state[j] {
                 Some(false) => vec![],
                 Some(true) if most < min => return None,
@@ -1821,10 +1913,15 @@ impl Game {
                 Some((_, a, b)) => self.w4rs2_movable(a, b).into_iter().map(Action::Mode).collect(),
                 None => Vec::new(),
             },
+            W4cRestrictAsk::CreaturesToBlock => self.w4f2_pickable(),
+            W4cRestrictAsk::LeftOrRight => vec![Action::Yes, Action::No],
         }
     }
 
     pub(super) fn w4rs_decide(&mut self, a: Action) {
+        if self.w4f2_decide(a) {
+            return; // Berserker's Frenzy (game/w4c_fight2.rs)
+        }
         if self.w4rs2_decide(a) {
             return; // a counter to move (game/w4c_restrict2.rs)
         }
