@@ -234,7 +234,7 @@ impl Game {
                 None
             }
             (Decision::RemoveCountersFromOthers { source, n, left }, Action::Pick(x))
-                if self.w3cp.counters.is_empty() && self.counter_kinds_on(x).len() > 1 =>
+                if self.w3cp.counters.is_empty() && self.w4r2_loose_kinds(x).len() > 1 =>
             {
                 self.w3cp_ask_counter(p, source, n, x, left); // Tekuthal
                 None
@@ -785,7 +785,7 @@ impl Game {
         for (c, k) in std::mem::take(&mut g.w3cp.counters) {
             g.remove_counter_kind(c, k);
         }
-        let mut kinds = g.counter_kinds_on(x);
+        let mut kinds = g.w4r2_loose_kinds(x);
         if kinds.len() < 2 {
             if let (Some(&k), false) = (kinds.first(), self.w3cp.counters.is_empty()) {
                 self.w3cp.counters.extend(vec![(x, k); left as usize]);

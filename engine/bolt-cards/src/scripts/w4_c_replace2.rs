@@ -6,6 +6,21 @@ use super::*;
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        "Fear of Sleep Paralysis" => s(
+            &[
+                "Flying",
+                "Eerie \u{2014} Whenever this creature or another enchantment you control enters and whenever you fully unlock a Room, tap up to one target creature and put a stun counter on it.",
+                "Stun counters can't be removed from permanents your opponents control.",
+            ],
+            |d, _| {
+                for when in [When::EnchantmentYouControlEnters, When::W4cYouFullyUnlockRoom] {
+                    let ability = up_to(vec![CREATURE], vec![Effect::TapAndStun(0)]);
+                    d.triggers.push(Trigger { when, ability });
+                }
+                d.lp_pb.w4c_replace.on = true;
+                d.lp_pb.w4c_replace.opponents_keep_stun = true;
+            },
+        ),
         // Its second ability as Lithoform Engine's.
         "Twinning Staff" => s(
             &[
@@ -24,4 +39,4 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-pub const W4_C_REPLACE2_SCRIPTED: &[&str] = &["Twinning Staff"];
+pub const W4_C_REPLACE2_SCRIPTED: &[&str] = &["Fear of Sleep Paralysis", "Twinning Staff"];

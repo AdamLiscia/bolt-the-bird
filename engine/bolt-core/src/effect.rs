@@ -6262,6 +6262,8 @@ pub enum When {
     /// "When you unlock this door" (a Room, CR 709.5): door 0 is the left half, 1 the right. It
     /// triggers when the Room enters with that door unlocked (that half was cast) too.
     UnlockThisDoor(u8),
+    /// "Whenever you fully unlock a Room": its last locked door is unlocked (CR 709.5h).
+    W4cYouFullyUnlockRoom,
     /// "Colorless spells you cast from your hand with mana value N or greater have cascade" (Zhulodok,
     /// Void Gorger: 7, two triggers for "cascade, cascade"); the spell in `extra`.
     YouCastColorlessFromHandMvAtLeast(u32),

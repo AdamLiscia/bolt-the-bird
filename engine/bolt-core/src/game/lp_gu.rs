@@ -352,7 +352,7 @@ impl Game {
             .collect();
         for id in tapped {
             if self.obj(id).stun > 0 {
-                self.obj_mut(id).stun -= 1;
+                self.w4r2_lose_stun(id); // Fear of Sleep Paralysis
             } else {
                 self.obj_mut(id).tapped = false;
                 self.became_untapped(id);

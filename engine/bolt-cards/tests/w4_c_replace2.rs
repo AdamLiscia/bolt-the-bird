@@ -356,3 +356,145 @@ fn twinning_staff_doesnt_add_a_copy_of_an_ability() {
         assert!(g.items.is_empty());
     }
 }
+
+// ---------------------------------------------------------------- Fear of Sleep Paralysis
+
+/// `id` is tapped with `k` stun counters.
+fn stun(g: &mut Game, id: ObjId, k: i32) {
+    let o = &mut g.objects[id.0 as usize];
+    (o.tapped, o.stun) = (true, k);
+}
+
+fn tapped_stun(g: &Game, id: ObjId) -> (bool, i32) {
+    (g.obj(id).tapped, g.obj(id).stun)
+}
+
+#[test]
+fn fear_of_sleep_paralysis_stuns_as_it_and_other_enchantments_enter() {
+    supported("Fear of Sleep Paralysis");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let lions = put(&mut g, q, "Savannah Lions");
+        let fear = hand(&mut g, 0, "Fear of Sleep Paralysis");
+        cast_with(&mut g, fear, pick(vec![obj(bears)]));
+        assert!(g.keywords(fear).has(Keywords::FLYING));
+        assert_eq!(tapped_stun(&g, bears), (true, 1));
+        let circle = hand(&mut g, 0, "Verity Circle");
+        cast_with(&mut g, circle, pick(vec![obj(lions)]));
+        assert_eq!(tapped_stun(&g, lions), (true, 1));
+        assert_eq!(tapped_stun(&g, bears), (true, 1));
+    }
+}
+
+/// Unlocking the first door as the Room enters isn't fully unlocking it; the enchantment entering is
+/// the trigger there.
+#[test]
+fn fear_of_sleep_paralysis_triggers_as_a_room_is_fully_unlocked() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Fear of Sleep Paralysis");
+        let bears = put(&mut g, far(n), "Grizzly Bears");
+        let room = hand(&mut g, 0, "Walk-In Closet // Forgotten Cellar");
+        cast_with(&mut g, room, pick(vec![obj(bears)]));
+        assert_eq!(tapped_stun(&g, bears), (true, 1), "the Room entered");
+        act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(tapped_stun(&g, bears), (true, 2), "both doors");
+    }
+}
+
+/// CR 122.1d: an opponent's creature would lose a stun counter instead of untapping. It can't, so it
+/// stays tapped. Its controller's own creatures are as ever.
+#[test]
+fn fear_of_sleep_paralysis_keeps_opponents_permanents_tapped() {
+    for n in [2, 4] {
+        for with_fear in [true, false] {
+            let mut g = multi(n);
+            let mut fear = None;
+            if with_fear {
+                fear = Some(put(&mut g, 0, "Fear of Sleep Paralysis"));
+            }
+            let q = far(n);
+            let theirs = put(&mut g, q, "Grizzly Bears");
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            stun(&mut g, theirs, 2);
+            stun(&mut g, mine, 2);
+            turn_of(&mut g, 3 + q as u32, q);
+            assert_eq!(tapped_stun(&g, theirs), (true, if with_fear { 2 } else { 1 }));
+            turn_of(&mut g, 3 + n as u32, 0);
+            assert_eq!(tapped_stun(&g, mine), (true, 1));
+            if let Some(fear) = fear {
+                // Once it's gone the counters come off again.
+                let swords = hand(&mut g, 0, "Swords to Plowshares");
+                cast_with(&mut g, swords, pick(vec![obj(fear)]));
+                assert_eq!(g.obj(fear).zone, Zone::Exile);
+                turn_of(&mut g, (3 + n + q) as u32, q);
+                assert_eq!(tapped_stun(&g, theirs), (true, 1));
+            }
+        }
+    }
+}
+
+/// Each other player's untap step (Seedborn Muse) is no way around it.
+#[test]
+fn fear_of_sleep_paralysis_and_seedborn_muse() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Fear of Sleep Paralysis");
+        let q = far(n);
+        put(&mut g, q, "Seedborn Muse");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        stun(&mut g, theirs, 1);
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(tapped_stun(&g, theirs), (true, 1));
+    }
+}
+
+/// "Remove all counters": the others go, the stun counters stay.
+#[test]
+fn fear_of_sleep_paralysis_and_vampire_hexmage() {
+    for n in [2, 4] {
+        for p in [0, far(n)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Fear of Sleep Paralysis");
+            let bears = put(&mut g, p, "Grizzly Bears");
+            stun(&mut g, bears, 2);
+            g.objects[bears.0 as usize].counters = 3;
+            let hexmage = put(&mut g, 0, "Vampire Hexmage");
+            act(&mut g, Action::Activate(hexmage, 0));
+            run(&mut g, pick(vec![obj(bears)]));
+            assert_eq!(g.obj(bears).counters, 0);
+            assert_eq!(g.obj(bears).stun, if p == 0 { 0 } else { 2 });
+        }
+    }
+}
+
+/// Moving a counter removes it: only the +1/+1 counter can be moved, so nothing is asked.
+#[test]
+fn fear_of_sleep_paralysis_and_nesting_grounds() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = 1;
+        put(&mut g, 0, "Fear of Sleep Paralysis");
+        let from = put(&mut g, q, "Grizzly Bears");
+        let to = put(&mut g, q, "Savannah Lions");
+        let grounds = put(&mut g, q, "Nesting Grounds");
+        turn_of(&mut g, 4, q);
+        stun(&mut g, from, 1);
+        g.objects[from.0 as usize].counters = 1;
+        act(&mut g, Action::Activate(grounds, 0));
+        run(&mut g, |g: &Game| {
+            assert!(matches!(g.pending, Pending::ChooseTarget(_)), "{:?}", g.decision);
+            let to_first = Action::Target(obj(from));
+            if g.legal_actions().contains(&to_first) {
+                to_first
+            } else {
+                Action::Target(obj(to))
+            }
+        });
+        assert_eq!((g.obj(from).counters, g.obj(from).stun), (0, 1));
+        assert_eq!((g.obj(to).counters, g.obj(to).stun), (1, 0));
+    }
+}

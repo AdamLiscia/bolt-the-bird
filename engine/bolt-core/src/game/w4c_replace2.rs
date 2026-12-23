@@ -50,4 +50,50 @@ impl Game {
             }
         }
     }
+
+    // ---- Fear of Sleep Paralysis: stun counters that can't be removed ----
+
+    /// Whether stun counters can't be removed from the permanent `id`.
+    pub(super) fn w4r2_stun_stays(&self, id: ObjId) -> bool {
+        self.w4r.on
+            && self.opponents(self.obj(id).controller).any(|q| {
+                self.permanents(q)
+                    .any(|x| self.def_of(x).lp_pb.w4c_replace.opponents_keep_stun && !self.lost_abilities(x))
+            })
+    }
+
+    /// `id`, tapped with a stun counter, would become untapped: one is removed instead (CR 122.1d). If
+    /// it can't be, `id` just stays tapped.
+    pub(super) fn w4r2_lose_stun(&mut self, id: ObjId) {
+        if !self.w4r2_stun_stays(id) {
+            self.obj_mut(id).stun -= 1;
+        }
+    }
+
+    /// The stun counters that could be removed from `id`.
+    pub(super) fn w4r2_loose_stun(&self, id: ObjId) -> i32 {
+        if self.w4r2_stun_stays(id) {
+            0
+        } else {
+            self.obj(id).stun.max(0)
+        }
+    }
+
+    /// The counters that could be removed from `id`: `w3ch_counters` and `counter_kinds_on` without
+    /// stun counters that can't be.
+    pub(super) fn w4r2_loose(&self, id: ObjId) -> Vec<(u8, i32)> {
+        let mut v = self.w3ch_counters(id);
+        if self.w4r2_stun_stays(id) {
+            v.retain(|e| e.0 != 2);
+        }
+        v
+    }
+
+    pub(super) fn w4r2_loose_kinds(&self, id: ObjId) -> Vec<u8> {
+        let mut v = self.counter_kinds_on(id);
+        if self.w4r2_stun_stays(id) {
+            v.retain(|&k| k != 2);
+        }
+        v
+    }
 }

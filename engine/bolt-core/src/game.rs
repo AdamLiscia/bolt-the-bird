@@ -6741,7 +6741,7 @@ impl Game {
         let o = self.obj_mut(id);
         let was_tapped = o.tapped;
         if o.tapped && o.stun > 0 {
-            o.stun -= 1;
+            self.w4r2_lose_stun(id); // Fear of Sleep Paralysis
         } else {
             o.tapped = false;
             if was_tapped {
@@ -7099,6 +7099,9 @@ impl Game {
 
     /// One counter of kind `k` (`counter_kinds_on`' codes) off `id`; false if it has none.
     fn remove_counter_kind(&mut self, id: ObjId, k: u8) -> bool {
+        if k == 2 && self.w4r2_stun_stays(id) {
+            return false; // Fear of Sleep Paralysis
+        }
         let o = self.obj_mut(id);
         match k {
             0 if o.counters > 0 => o.counters -= 1,
@@ -12434,7 +12437,7 @@ impl Game {
             g.remove_counter_kind(c, k);
         }
         self.creatures(p)
-            .flat_map(|c| g.counter_kinds_on(c).into_iter().map(move |k| (c, k)))
+            .flat_map(|c| g.w4r2_loose_kinds(c).into_iter().map(move |k| (c, k)))
             .collect()
     }
 
@@ -12487,7 +12490,7 @@ impl Game {
         };
         o.counters.abs()
             + [
-                o.stun,
+                self.w4r2_loose_stun(id), // Fear of Sleep Paralysis
                 o.incubation,
                 o.soul,
                 o.revival,
@@ -15573,7 +15576,8 @@ impl Game {
                     || !self.w3ch_cost_ok(p, id, &a.w3c_h) // game/w3c_h.rs
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.minus_counter_cost && self.cant_pay_minus_counters_on(id)) // Devoted Druid
-                    || (a.remove_counters_self as i32 > self.counter_total(id))
+                    || (a.remove_counters_self as i32
+                        > self.counter_total(id) - self.obj(id).stun.max(0) + self.w4r2_loose_stun(id))
                     || (a.sacrifice_n_creatures > 0
                         && self
                             .creatures(p)
@@ -18828,8 +18832,9 @@ impl Game {
             (Pending::RemoveCounters(_), Action::Pick(c)) => {
                 // Stun counters first (losing one helps you), then -1/-1 or +1/+1 (`counters` is
                 // signed: never both, CR 704.5q), then revival.
+                let stun = self.w4r2_loose_stun(c) > 0; // Fear of Sleep Paralysis
                 let o = self.obj_mut(c);
-                if o.stun > 0 {
+                if stun {
                     o.stun -= 1;
                 } else if o.counters != 0 {
                     o.counters -= o.counters.signum();
@@ -19979,7 +19984,11 @@ impl Game {
                 };
                 (
                     x,
-                    o.counters.abs() + loyalty + o.kind_counters.max(0) + o.stun.max(0) + o.revival.max(0),
+                    o.counters.abs()
+                        + loyalty
+                        + o.kind_counters.max(0)
+                        + self.w4r2_loose_stun(x)
+                        + o.revival.max(0),
                 )
             })
             .filter(|e| e.1 > 0)
@@ -20009,7 +20018,7 @@ impl Game {
         let others = [
             o.counters.abs(),
             o.kind_counters.max(0),
-            o.stun.max(0),
+            self.w4r2_loose_stun(x),
             o.revival.max(0),
         ];
         let loyalty = if walker { o.loyalty.max(0) } else { 0 };
@@ -33553,9 +33562,10 @@ impl Game {
             Effect::RemoveAllCounters(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
+                        let stays = self.w4r2_stun_stays(id); // Fear of Sleep Paralysis
                         let o = self.obj_mut(id);
                         o.counters = 0;
-                        o.stun = 0;
+                        o.stun = if stays { o.stun } else { 0 };
                         o.keyword_counters = Keywords::NONE;
                     }
                 }
@@ -37500,7 +37510,7 @@ impl Game {
                     Game::slot_object(item, legal, from),
                     Game::slot_object(item, legal, to),
                 ) {
-                    let kinds = self.counter_kinds_on(a);
+                    let kinds = self.w4r2_loose_kinds(a);
                     let on = |g: &Game, x: ObjId| g.obj(x).zone == Zone::Battlefield;
                     if on(self, a) && on(self, b) && !kinds.is_empty() {
                         if kinds.len() == 1 {
@@ -39177,9 +39187,10 @@ impl Game {
             }
             Effect::RemoveEveryKindOfCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let stays = self.w4r2_stun_stays(id); // Fear of Sleep Paralysis
                     let o = self.obj_mut(id);
                     o.counters = 0;
-                    o.stun = 0;
+                    o.stun = if stays { o.stun } else { 0 };
                     o.keyword_counters = Keywords::NONE;
                     o.lore = 0;
                     o.loyalty = 0;
@@ -40824,7 +40835,7 @@ impl Game {
                     {
                         for id in self.creatures(o).collect::<Vec<_>>() {
                             if self.obj(id).stun > 0 && self.obj(id).tapped {
-                                self.obj_mut(id).stun -= 1;
+                                self.w4r2_lose_stun(id);
                             } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
                                 self.obj_mut(id).tapped = false;
                             }
@@ -40841,7 +40852,7 @@ impl Game {
                         for id in self.permanents(o).collect::<Vec<_>>() {
                             if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                             } else if self.obj(id).stun > 0 && self.obj(id).tapped {
-                                self.obj_mut(id).stun -= 1;
+                                self.w4r2_lose_stun(id);
                             } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
                                 let was_tapped = self.obj(id).tapped;
                                 self.obj_mut(id).tapped = false;
@@ -40864,7 +40875,7 @@ impl Game {
                     } else if self.w3cc.on && self.w3cc_held(id) {
                         // Wall of Stolen Identity (game/w3c_c.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
-                        self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
+                        self.w4r2_lose_stun(id); // CR 122.1d: a stun counter is removed instead
                     } else if !self.def_of(id).doesnt_untap
                         && !self.enchanted_doesnt_untap(id)
                         && !self.lpc_nonbasic_land_stays_tapped(id)

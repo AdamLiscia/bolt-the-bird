@@ -4915,6 +4915,9 @@ pub struct W4cReplaceExt {
     /// "If you would copy a spell one or more times, instead copy it that many times plus an
     /// additional time. You may choose new targets for the additional copy." (Twinning Staff)
     pub spell_copies_plus_one: bool,
+    /// "Stun counters can't be removed from permanents your opponents control." (Fear of Sleep
+    /// Paralysis)
+    pub opponents_keep_stun: bool,
 }
 
 /// What comes with exiling a creature that would die ([`W4cReplaceExt`]).

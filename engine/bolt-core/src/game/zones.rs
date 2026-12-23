@@ -849,7 +849,8 @@ impl Game {
 
     fn unlock_door(&mut self, id: ObjId, k: u8) {
         let zcc = self.obj(id).zcc;
-        let doors = self.room_doors_of(id) | (1 << k);
+        let before = self.room_doors_of(id);
+        let doors = before | (1 << k);
         // Forget this one's old entry, and any Room that has since left the battlefield.
         let live: Vec<bool> = self
             .room_doors
@@ -863,6 +864,9 @@ impl Game {
         });
         self.room_doors.push((id, zcc, doors));
         self.fire_source(id, When::UnlockThisDoor(k));
+        if doors == 3 && before != 3 {
+            self.fire(self.obj(id).controller, When::W4cYouFullyUnlockRoom, None);
+        }
     }
 
     /// The locked doors of `p`'s Rooms they could unlock now: as a sorcery, paying that door's mana

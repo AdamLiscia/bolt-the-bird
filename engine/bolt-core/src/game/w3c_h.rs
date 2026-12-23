@@ -489,7 +489,7 @@ impl Game {
 
     /// Takes up to `n` counters of kind `k` off `id`; how many came off.
     pub(super) fn w3ch_remove(&mut self, id: ObjId, k: u8, n: i32) -> i32 {
-        let have = total(&self.w3ch_counters(id), W3cHKinds::One(k));
+        let have = total(&self.w4r2_loose(id), W3cHKinds::One(k));
         let n = n.min(have);
         if n <= 0 {
             return 0;
@@ -640,7 +640,7 @@ impl Game {
         if (k.by_number || k.one_each) && k.chosen.iter().any(|c| c.0 == id) {
             return Vec::new();
         }
-        self.w3ch_counters(id)
+        self.w4r2_loose(id)
             .into_iter()
             .filter(|(c, _)| k.kinds.has(*c))
             .filter(|(c, _)| !matches!(k.op, W3cHOp::MoveTo(b) if b == id || !self.w3ch_can_take(b, *c)))
@@ -1166,7 +1166,7 @@ impl Game {
     /// Whether `p` could pay the counters `c` asks of the source `id`.
     pub(super) fn w3ch_cost_ok(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> bool {
         c.remove
-            .is_none_or(|(k, n)| total(&self.w3ch_counters(id), k) >= i32::from(n))
+            .is_none_or(|(k, n)| total(&self.w4r2_loose(id), k) >= i32::from(n))
             && (!c.from_chosen() || !self.w3ch_cost_from(p, id, c).is_empty())
     }
 
@@ -1174,7 +1174,7 @@ impl Game {
     pub(super) fn w3ch_cost_from(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> Vec<ObjId> {
         self.permanents(p)
             .filter(|&x| c.from_any_permanent || (x != id && self.types_of(x).creature))
-            .filter(|&x| !self.w3ch_counters(x).is_empty())
+            .filter(|&x| !self.w4r2_loose(x).is_empty())
             .collect()
     }
 
@@ -1184,9 +1184,9 @@ impl Game {
         // Removing none from a mana ability adds no mana, so that isn't offered.
         let least = u8::from(self.is_mana_ability(id, n));
         if let Some(k) = c.remove_x {
-            (least..=small(total(&self.w3ch_counters(id), k)).min(99)).collect()
+            (least..=small(total(&self.w4r2_loose(id), k)).min(99)).collect()
         } else if let Some(k) = c.remove_all {
-            vec![small(total(&self.w3ch_counters(id), k))]
+            vec![small(total(&self.w4r2_loose(id), k))]
         } else if c.energy_x {
             (least..=self.players[p].energy.min(99) as u8).collect()
         } else {
@@ -1222,7 +1222,7 @@ impl Game {
                 .w3ch
                 .cost_kind
                 .take()
-                .or_else(|| self.w3ch_counters(v).first().map(|e| e.0));
+                .or_else(|| self.w4r2_loose(v).first().map(|e| e.0));
             if let Some(k) = k {
                 self.w3ch_remove(v, k, 1);
             }
