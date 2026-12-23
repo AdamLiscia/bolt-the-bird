@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5480,9 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
+    /// itself included).
+    W4cP2SourceIsntToken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6501,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
+    /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
+    W4cP2YouCastSharingTypeOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

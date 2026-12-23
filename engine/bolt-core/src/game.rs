@@ -165,6 +165,7 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+pub mod w4c_p2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3496,6 +3497,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Push 4 core, lane p2: given abilities (game/w4c_p2.rs).
+    pub w4cp2: w4c_p2::W4cP2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4026,6 +4029,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            w4cp2: w4c_p2::W4cP2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4249,6 +4253,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4cp2_note_def(def); // game/w4c_p2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4416,6 +4421,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
+        if self.w4cp2.on {
+            self.w4cp2_refresh(); // game/w4c_p2.rs
+        }
         id
     }
 
@@ -4437,6 +4445,11 @@ impl Game {
 
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
+        if self.w4cp2.on {
+            if let Some(d) = self.w4cp2_def(id) {
+                return d; // it has been given an ability (game/w4c_p2.rs)
+            }
+        }
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
@@ -4997,6 +5010,9 @@ impl Game {
     }
 
     fn lost_abilities(&self, id: ObjId) -> bool {
+        if self.w4cp2.on && self.w4cp2_outlasts(id) {
+            return false; // it was given an ability since (game/w4c_p2.rs)
+        }
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
@@ -5907,6 +5923,11 @@ impl Game {
                 .keywords
                 .with(self.obj(id).granted)
                 .with(self.obj(id).keyword_counters)
+        };
+        let printed = if self.w4cp2.on {
+            self.w4cp2_own_keywords(id, printed) // game/w4c_p2.rs
+        } else {
+            printed
         };
         let mut k = self.modifiers(id).fold(printed, |k, m| k.with(m.keywords));
         if !self.until_your_next_turn.is_empty() {
@@ -8823,6 +8844,9 @@ impl Game {
         if let (Some(g), Zone::Exile) = (gisa, self.obj(id).zone) {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
+        }
+        if self.w4cp2.on {
+            self.w4cp2_moved(id, from, to, last_controller); // it enters with its given abilities (game/w4c_p2.rs)
         }
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
@@ -15183,6 +15207,9 @@ impl Game {
                 {
                     continue; // Bonders' Enclave: "a creature with power 4 or greater"
                 }
+                if self.w4cp2.on && self.w4cp2_lost_activated(id, n) {
+                    continue; // given, and lost again (game/w4c_p2.rs)
+                }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
                 }
@@ -20363,6 +20390,9 @@ impl Game {
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
+        if self.w4cp2.on {
+            self.w4cp2_spell_cast(p, card); // Folk Hero (game/w4c_p2.rs)
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -21435,6 +21465,9 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            if self.w4cp2.on {
+                self.w4cp2_refresh(); // game/w4c_p2.rs
+            }
             if self.decision.is_some() || self.is_over() {
                 return;
             }
@@ -35090,6 +35123,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39176,6 +39210,7 @@ impl Game {
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
+            Some(Condition::W4cP2SourceIsntToken) => !self.is_token(source),
         }
     }
 
@@ -40056,6 +40091,9 @@ impl Game {
 
     fn enter(&mut self, step: Step) {
         self.step = step;
+        if self.w4cp2.on {
+            self.w4cp2_refresh(); // "until your next turn" (game/w4c_p2.rs)
+        }
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
@@ -40720,6 +40758,9 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
+        if self.w4cp2.on {
+            self.w4cp2_cleanup(); // game/w4c_p2.rs
+        }
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
@@ -42101,6 +42142,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4cp2.on {
+                self.w4cp2_refresh(); // game/w4c_p2.rs
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
