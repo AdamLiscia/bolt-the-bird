@@ -21441,6 +21441,9 @@ impl Game {
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
+        if self.w4b4_player_protected(item, item.targets[slot]) {
+            return false; // game/w4c_bugs4.rs
+        }
         match item.targets[slot] {
             Chosen::Player(p) => {
                 !self.players[p].lost && self.target_ok(f, item.controller, Target::Player(p))

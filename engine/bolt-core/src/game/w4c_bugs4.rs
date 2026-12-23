@@ -5,6 +5,8 @@
 //!   in it is that player. The trigger itself stays on the Aura or Equipment in this engine.
 //! - "[...] defending player controls" on an Equipment: `StackItem::about` is the player the equipped
 //!   creature attacks, for `Filter::lppa_about_controls` (CR 508.5).
+//! - A player's "hexproof from [color]" and protection from a card type are checked again as a spell or
+//!   ability resolves (CR 608.2b, 702.11c, 702.16b).
 
 use super::*;
 
@@ -84,5 +86,11 @@ impl Game {
                 self.triggered[i].about = Some(q);
             }
         }
+    }
+
+    /// Whether the player `t` can't be a target of `item` any more: Veil of Summer, Serra's Emissary.
+    pub(super) fn w4b4_player_protected(&self, item: &StackItem, t: Chosen) -> bool {
+        matches!(t, Chosen::Player(q) if self.protects_from_chosen_type(q, item.source)
+            || self.player_hexproof_from_colors_blocks(q, item))
     }
 }

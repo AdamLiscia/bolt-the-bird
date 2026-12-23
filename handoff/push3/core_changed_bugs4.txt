@@ -18,3 +18,6 @@ White Mage's Staff	bugs4: a trigger the creature has is its controller's
 Wizard's Staff	bugs4: a trigger the creature has is its controller's
 # 2: 'defending player controls' is that player's, whoever controls the Shield (CR 508.5).
 Captain America's Shield	bugs4: the defending player's creatures
+# 4: a player's hexproof from colors and protection from a card type, checked again on resolution (CR 608.2b).
+Veil of Summer	bugs4: a player target is illegal on resolution
+Serra's Emissary	bugs4: a player target is illegal on resolution
