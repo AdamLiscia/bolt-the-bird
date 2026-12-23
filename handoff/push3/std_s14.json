@@ -1,0 +1,674 @@
+[
+{
+"set": "ecl",
+"name": "Silvergill Mentor"
+},
+{
+"set": "ecl",
+"name": "Gnarlbark Elm"
+},
+{
+"set": "ecl",
+"name": "Unbury"
+},
+{
+"set": "ecl",
+"name": "Sourbread Auntie"
+},
+{
+"set": "ecl",
+"name": "Prismabasher"
+},
+{
+"set": "ecl",
+"name": "Glister Bairn"
+},
+{
+"set": "ecl",
+"name": "Appeal to Eirdu"
+},
+{
+"set": "ecl",
+"name": "Timid Shieldbearer"
+},
+{
+"set": "ecl",
+"name": "Summit Sentinel"
+},
+{
+"set": "ecl",
+"name": "Heirloom Auntie"
+},
+{
+"set": "ecl",
+"name": "Flame-Chain Mauler"
+},
+{
+"set": "ecl",
+"name": "Lys Alana Informant"
+},
+{
+"set": "ecl",
+"name": "Flaring Cinder"
+},
+{
+"set": "tla",
+"name": "The Legend of Yangchen // Avatar Yangchen"
+},
+{
+"set": "tla",
+"name": "The Legend of Roku // Avatar Roku"
+},
+{
+"set": "tla",
+"name": "Hakoda, Selfless Commander"
+},
+{
+"set": "tla",
+"name": "Boiling Rock Rioter"
+},
+{
+"set": "tla",
+"name": "Ran and Shaw"
+},
+{
+"set": "tla",
+"name": "Aang, Swift Savior // Aang and La, Ocean's Fury"
+},
+{
+"set": "tla",
+"name": "Katara, the Fearless"
+},
+{
+"set": "tla",
+"name": "Jasmine Dragon Tea Shop"
+},
+{
+"set": "tla",
+"name": "Earth Kingdom Protectors"
+},
+{
+"set": "tla",
+"name": "Team Avatar"
+},
+{
+"set": "tla",
+"name": "Invasion Submersible"
+},
+{
+"set": "tla",
+"name": "Teo, Spirited Glider"
+},
+{
+"set": "tla",
+"name": "Heartless Act"
+},
+{
+"set": "tla",
+"name": "Wolfbat"
+},
+{
+"set": "tla",
+"name": "Iroh's Demonstration"
+},
+{
+"set": "tla",
+"name": "War Balloon"
+},
+{
+"set": "tla",
+"name": "Haru, Hidden Talent"
+},
+{
+"set": "tla",
+"name": "True Ancestry"
+},
+{
+"set": "tla",
+"name": "Guru Pathik"
+},
+{
+"set": "tla",
+"name": "Suki, Kyoshi Warrior"
+},
+{
+"set": "tla",
+"name": "White Lotus Hideout"
+},
+{
+"set": "tla",
+"name": "Kyoshi Warriors"
+},
+{
+"set": "tla",
+"name": "Flexible Waterbender"
+},
+{
+"set": "tla",
+"name": "Otter-Penguin"
+},
+{
+"set": "tla",
+"name": "Corrupt Court Official"
+},
+{
+"set": "tla",
+"name": "Swampsnare Trap"
+},
+{
+"set": "tla",
+"name": "How to Start a Riot"
+},
+{
+"set": "tla",
+"name": "Ostrich-Horse"
+},
+{
+"set": "tla",
+"name": "Earth Kingdom Soldier"
+},
+{
+"set": "tla",
+"name": "Barrels of Blasting Jelly"
+},
+{
+"set": "tla",
+"name": "Omashu City"
+},
+{
+"set": "spm",
+"name": "Eddie Brock // Venom, Lethal Protector"
+},
+{
+"set": "spm",
+"name": "Mister Negative"
+},
+{
+"set": "spm",
+"name": "Hide on the Ceiling"
+},
+{
+"set": "spm",
+"name": "Morlun, Devourer of Spiders"
+},
+{
+"set": "spm",
+"name": "Kraven's Last Hunt"
+},
+{
+"set": "spm",
+"name": "Carnage, Crimson Chaos"
+},
+{
+"set": "spm",
+"name": "Spider-Woman, Stunning Savior"
+},
+{
+"set": "spm",
+"name": "Peter Parker's Camera"
+},
+{
+"set": "spm",
+"name": "Spider-UK"
+},
+{
+"set": "spm",
+"name": "Spider-Byte, Web Warden"
+},
+{
+"set": "spm",
+"name": "Molten Man, Inferno Incarnate"
+},
+{
+"set": "spm",
+"name": "Spiders-Man, Heroic Horde"
+},
+{
+"set": "spm",
+"name": "Scarlet Spider, Kaine"
+},
+{
+"set": "spm",
+"name": "Living Brain, Mechanical Marvel"
+},
+{
+"set": "spm",
+"name": "Spectacular Tactics"
+},
+{
+"set": "spm",
+"name": "Doc Ock's Henchmen"
+},
+{
+"set": "spm",
+"name": "Merciless Enforcers"
+},
+{
+"set": "spm",
+"name": "Electro's Bolt"
+},
+{
+"set": "spm",
+"name": "Guy in the Chair"
+},
+{
+"set": "spm",
+"name": "Gallant Citizen"
+},
+{
+"set": "spm",
+"name": "News Helicopter"
+},
+{
+"set": "spm",
+"name": "Suburban Sanctuary"
+},
+{
+"set": "eoe",
+"name": "Dawnsire, Sunstar Dreadnought"
+},
+{
+"set": "eoe",
+"name": "Hardlight Containment"
+},
+{
+"set": "eoe",
+"name": "Moonlit Meditation"
+},
+{
+"set": "eoe",
+"name": "Sunset Saboteur"
+},
+{
+"set": "eoe",
+"name": "Terminal Velocity"
+},
+{
+"set": "eoe",
+"name": "Genemorph Imago"
+},
+{
+"set": "eoe",
+"name": "Extinguisher Battleship"
+},
+{
+"set": "eoe",
+"name": "Honored Knight-Captain"
+},
+{
+"set": "eoe",
+"name": "Sunstar Lightsmith"
+},
+{
+"set": "eoe",
+"name": "Mechan Assembler"
+},
+{
+"set": "eoe",
+"name": "Uthros Psionicist"
+},
+{
+"set": "eoe",
+"name": "Lightless Evangel"
+},
+{
+"set": "eoe",
+"name": "Vote Out"
+},
+{
+"set": "eoe",
+"name": "Memorial Team Leader"
+},
+{
+"set": "eoe",
+"name": "Vaultguard Trooper"
+},
+{
+"set": "eoe",
+"name": "Harmonious Grovestrider"
+},
+{
+"set": "eoe",
+"name": "Seedship Impact"
+},
+{
+"set": "eoe",
+"name": "Seedship Broodtender"
+},
+{
+"set": "eoe",
+"name": "Auxiliary Boosters"
+},
+{
+"set": "eoe",
+"name": "Radiant Strike"
+},
+{
+"set": "eoe",
+"name": "Cryoshatter"
+},
+{
+"set": "eoe",
+"name": "Mental Modulation"
+},
+{
+"set": "eoe",
+"name": "Decode Transmissions"
+},
+{
+"set": "eoe",
+"name": "Perigee Beckoner"
+},
+{
+"set": "eoe",
+"name": "Kavaron Skywarden"
+},
+{
+"set": "eoe",
+"name": "Rig for War"
+},
+{
+"set": "eoe",
+"name": "Germinating Wurm"
+},
+{
+"set": "eoe",
+"name": "Chrome Companion"
+},
+{
+"set": "fin",
+"name": "Ancient Adamantoise"
+},
+{
+"set": "fin",
+"name": "From Father to Son"
+},
+{
+"set": "fin",
+"name": "Louisoix's Sacrifice"
+},
+{
+"set": "fin",
+"name": "Jecht, Reluctant Guardian // Braska's Final Aeon"
+},
+{
+"set": "fin",
+"name": "Summon: Brynhildr"
+},
+{
+"set": "fin",
+"name": "Sazh Katzroy"
+},
+{
+"set": "fin",
+"name": "Joshua, Phoenix's Dominant // Phoenix, Warden of Fire"
+},
+{
+"set": "fin",
+"name": "Excalibur II"
+},
+{
+"set": "fin",
+"name": "Ultimecia, Temporal Threat"
+},
+{
+"set": "fin",
+"name": "Ambrosia Whiteheart"
+},
+{
+"set": "fin",
+"name": "G'raha Tia"
+},
+{
+"set": "fin",
+"name": "Ether"
+},
+{
+"set": "fin",
+"name": "Summon: Shiva"
+},
+{
+"set": "fin",
+"name": "Fang, Fearless l'Cie"
+},
+{
+"set": "fin",
+"name": "Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark"
+},
+{
+"set": "fin",
+"name": "Prompto Argentum"
+},
+{
+"set": "fin",
+"name": "Unexpected Request"
+},
+{
+"set": "fin",
+"name": "Torgal, A Fine Hound"
+},
+{
+"set": "fin",
+"name": "Garnet, Princess of Alexandria"
+},
+{
+"set": "fin",
+"name": "Rufus Shinra"
+},
+{
+"set": "fin",
+"name": "PuPu UFO"
+},
+{
+"set": "fin",
+"name": "Coeurl"
+},
+{
+"set": "fin",
+"name": "Weapons Vendor"
+},
+{
+"set": "fin",
+"name": "Qiqirn Merchant"
+},
+{
+"set": "fin",
+"name": "Fight On!"
+},
+{
+"set": "fin",
+"name": "Vayne's Treachery"
+},
+{
+"set": "fin",
+"name": "Mysidian Elder"
+},
+{
+"set": "fin",
+"name": "Bard's Bow"
+},
+{
+"set": "fin",
+"name": "Summon: Fat Chocobo"
+},
+{
+"set": "fin",
+"name": "Monk's Fist"
+},
+{
+"set": "fin",
+"name": "Insomnia, Crown City"
+},
+{
+"set": "dft",
+"name": "Mu Yanling, Wind Rider"
+},
+{
+"set": "dft",
+"name": "Ketramose, the New Dawn"
+},
+{
+"set": "dft",
+"name": "Basri, Tomorrow's Champion"
+},
+{
+"set": "dft",
+"name": "Possession Engine"
+},
+{
+"set": "dft",
+"name": "Gonti, Night Minister"
+},
+{
+"set": "dft",
+"name": "Afterburner Expert"
+},
+{
+"set": "dft",
+"name": "Far Fortune, End Boss"
+},
+{
+"set": "dft",
+"name": "Lifecraft Engine"
+},
+{
+"set": "dft",
+"name": "Gloryheath Lynx"
+},
+{
+"set": "dft",
+"name": "Aether Syphon"
+},
+{
+"set": "dft",
+"name": "Spikeshell Harrier"
+},
+{
+"set": "dft",
+"name": "Intimidation Tactics"
+},
+{
+"set": "dft",
+"name": "Dracosaur Auxiliary"
+},
+{
+"set": "dft",
+"name": "Road Rage"
+},
+{
+"set": "dft",
+"name": "Fang Guardian"
+},
+{
+"set": "dft",
+"name": "Apocalypse Runner"
+},
+{
+"set": "dft",
+"name": "Embalmed Ascendant"
+},
+{
+"set": "dft",
+"name": "Skyserpent Seeker"
+},
+{
+"set": "dft",
+"name": "Country Roads"
+},
+{
+"set": "dft",
+"name": "Collision Course"
+},
+{
+"set": "dft",
+"name": "Spotcycle Scouter"
+},
+{
+"set": "dft",
+"name": "Howler's Heavy"
+},
+{
+"set": "dft",
+"name": "Trip Up"
+},
+{
+"set": "dft",
+"name": "Pactdoll Terror"
+},
+{
+"set": "dft",
+"name": "Clamorous Ironclad"
+},
+{
+"set": "dft",
+"name": "Pedal to the Metal"
+},
+{
+"set": "dft",
+"name": "Loxodon Surveyor"
+},
+{
+"set": "dft",
+"name": "Aetherjacket"
+},
+{
+"set": "dft",
+"name": "Wreck Remover"
+},
+{
+"set": "fdn",
+"name": "Death Baron"
+},
+{
+"set": "fdn",
+"name": "Ayli, Eternal Pilgrim"
+},
+{
+"set": "fdn",
+"name": "Kalastria Highborn"
+},
+{
+"set": "fdn",
+"name": "Exclusion Mage"
+},
+{
+"set": "fdn",
+"name": "Dawnwing Marshal"
+},
+{
+"set": "fdn",
+"name": "Mystical Teachings"
+},
+{
+"set": "fdn",
+"name": "Obliterating Bolt"
+},
+{
+"set": "fdn",
+"name": "Feldon's Cane"
+},
+{
+"set": "fdn",
+"name": "Gatekeeper of Malakir"
+},
+{
+"set": "fdn",
+"name": "Pacifism"
+},
+{
+"set": "fdn",
+"name": "Suspicious Shambler"
+},
+{
+"set": "fdn",
+"name": "Scorching Dragonfire"
+},
+{
+"set": "fdn",
+"name": "Goblin Firebomb"
+},
+{
+"set": "fdn",
+"name": "Sanguine Indulgence"
+}
+]

@@ -1,0 +1,674 @@
+[
+{
+"set": "ecl",
+"name": "Boggart Mischief"
+},
+{
+"set": "ecl",
+"name": "Perfect Intimidation"
+},
+{
+"set": "ecl",
+"name": "Kindle the Inner Flame"
+},
+{
+"set": "ecl",
+"name": "Dundoolin Weaver"
+},
+{
+"set": "ecl",
+"name": "Eclipsed Boggart"
+},
+{
+"set": "ecl",
+"name": "Voracious Tome-Skimmer"
+},
+{
+"set": "ecl",
+"name": "Shore Lurker"
+},
+{
+"set": "ecl",
+"name": "Kulrath Mystic"
+},
+{
+"set": "ecl",
+"name": "Blighted Blackthorn"
+},
+{
+"set": "ecl",
+"name": "Elder Auntie"
+},
+{
+"set": "ecl",
+"name": "Tweeze"
+},
+{
+"set": "ecl",
+"name": "Chaos Spewer"
+},
+{
+"set": "ecl",
+"name": "Stoic Grove-Guide"
+},
+{
+"set": "tla",
+"name": "Phoenix Fleet Airship"
+},
+{
+"set": "tla",
+"name": "Planetarium of Wan Shi Tong"
+},
+{
+"set": "tla",
+"name": "Ty Lee, Chi Blocker"
+},
+{
+"set": "tla",
+"name": "Raven Eagle"
+},
+{
+"set": "tla",
+"name": "Earthen Ally"
+},
+{
+"set": "tla",
+"name": "Fire Lord Zuko"
+},
+{
+"set": "tla",
+"name": "Toph, Hardheaded Teacher"
+},
+{
+"set": "tla",
+"name": "Appa, Loyal Sky Bison"
+},
+{
+"set": "tla",
+"name": "Master Piandao"
+},
+{
+"set": "tla",
+"name": "Crashing Wave"
+},
+{
+"set": "tla",
+"name": "Serpent of the Pass"
+},
+{
+"set": "tla",
+"name": "Fatal Fissure"
+},
+{
+"set": "tla",
+"name": "Ozai's Cruelty"
+},
+{
+"set": "tla",
+"name": "Crescent Island Temple"
+},
+{
+"set": "tla",
+"name": "Tiger-Dillo"
+},
+{
+"set": "tla",
+"name": "Earth Kingdom General"
+},
+{
+"set": "tla",
+"name": "Seismic Sense"
+},
+{
+"set": "tla",
+"name": "Dai Li Agents"
+},
+{
+"set": "tla",
+"name": "Long Feng, Grand Secretariat"
+},
+{
+"set": "tla",
+"name": "Zhao, Ruthless Admiral"
+},
+{
+"set": "tla",
+"name": "Curious Farm Animals"
+},
+{
+"set": "tla",
+"name": "Water Tribe Captain"
+},
+{
+"set": "tla",
+"name": "It'll Quench Ya!"
+},
+{
+"set": "tla",
+"name": "Beetle-Headed Merchants"
+},
+{
+"set": "tla",
+"name": "Merchant of Many Hats"
+},
+{
+"set": "tla",
+"name": "Fire Nation Cadets"
+},
+{
+"set": "tla",
+"name": "Badgermole"
+},
+{
+"set": "tla",
+"name": "Turtle-Duck"
+},
+{
+"set": "tla",
+"name": "Pretending Poxbearers"
+},
+{
+"set": "tla",
+"name": "Kyoshi Village"
+},
+{
+"set": "spm",
+"name": "Impostor Syndrome"
+},
+{
+"set": "spm",
+"name": "Web of Life and Destiny"
+},
+{
+"set": "spm",
+"name": "Spectacular Spider-Man"
+},
+{
+"set": "spm",
+"name": "Agent Venom"
+},
+{
+"set": "spm",
+"name": "Maximum Carnage"
+},
+{
+"set": "spm",
+"name": "Strength of Will"
+},
+{
+"set": "spm",
+"name": "Scarlet Spider, Ben Reilly"
+},
+{
+"set": "spm",
+"name": "Doc Ock's Tentacles"
+},
+{
+"set": "spm",
+"name": "Costume Closet"
+},
+{
+"set": "spm",
+"name": "Robotics Mastery"
+},
+{
+"set": "spm",
+"name": "The Spot's Portal"
+},
+{
+"set": "spm",
+"name": "Damage Control Crew"
+},
+{
+"set": "spm",
+"name": "Kraven, Proud Predator"
+},
+{
+"set": "spm",
+"name": "Vulture, Scheming Scavenger"
+},
+{
+"set": "spm",
+"name": "City Pigeon"
+},
+{
+"set": "spm",
+"name": "Amazing Acrobatics"
+},
+{
+"set": "spm",
+"name": "Whoosh!"
+},
+{
+"set": "spm",
+"name": "Venomized Cat"
+},
+{
+"set": "spm",
+"name": "Stegron the Dinosaur Man"
+},
+{
+"set": "spm",
+"name": "Scout the City"
+},
+{
+"set": "spm",
+"name": "Eerie Gravestone"
+},
+{
+"set": "spm",
+"name": "Ominous Asylum"
+},
+{
+"set": "eoe",
+"name": "Sothera, the Supervoid"
+},
+{
+"set": "eoe",
+"name": "Susur Secundi, Void Altar"
+},
+{
+"set": "eoe",
+"name": "Consult the Star Charts"
+},
+{
+"set": "eoe",
+"name": "Chorale of the Void"
+},
+{
+"set": "eoe",
+"name": "Pain for All"
+},
+{
+"set": "eoe",
+"name": "Biotech Specialist"
+},
+{
+"set": "eoe",
+"name": "Singularity Rupture"
+},
+{
+"set": "eoe",
+"name": "Dual-Sun Technique"
+},
+{
+"set": "eoe",
+"name": "Scout for Survivors"
+},
+{
+"set": "eoe",
+"name": "Desculpting Blast"
+},
+{
+"set": "eoe",
+"name": "Steelswarm Operator"
+},
+{
+"set": "eoe",
+"name": "Fell Gravship"
+},
+{
+"set": "eoe",
+"name": "Susurian Voidborn"
+},
+{
+"set": "eoe",
+"name": "Invasive Maneuvers"
+},
+{
+"set": "eoe",
+"name": "Systems Override"
+},
+{
+"set": "eoe",
+"name": "Eumidian Terrabotanist"
+},
+{
+"set": "eoe",
+"name": "Meltstrider's Resolve"
+},
+{
+"set": "eoe",
+"name": "Interceptor Mechan"
+},
+{
+"set": "eoe",
+"name": "Dauntless Scrapbot"
+},
+{
+"set": "eoe",
+"name": "Focus Fire"
+},
+{
+"set": "eoe",
+"name": "Zealous Display"
+},
+{
+"set": "eoe",
+"name": "Lost in Space"
+},
+{
+"set": "eoe",
+"name": "Beamsaw Prospector"
+},
+{
+"set": "eoe",
+"name": "Gravpack Monoist"
+},
+{
+"set": "eoe",
+"name": "Drill Too Deep"
+},
+{
+"set": "eoe",
+"name": "Oreplate Pangolin"
+},
+{
+"set": "eoe",
+"name": "Drix Fatemaker"
+},
+{
+"set": "eoe",
+"name": "Shattered Wings"
+},
+{
+"set": "fin",
+"name": "Summon: Knights of Round"
+},
+{
+"set": "fin",
+"name": "Aettir and Priwen"
+},
+{
+"set": "fin",
+"name": "Venat, Heart of Hydaelyn // Hydaelyn, the Mothercrystal"
+},
+{
+"set": "fin",
+"name": "Ardyn, the Usurper"
+},
+{
+"set": "fin",
+"name": "Gilgamesh, Master-at-Arms"
+},
+{
+"set": "fin",
+"name": "Bartz and Boko"
+},
+{
+"set": "fin",
+"name": "Golbez, Crystal Collector"
+},
+{
+"set": "fin",
+"name": "Squall, SeeD Mercenary"
+},
+{
+"set": "fin",
+"name": "Zanarkand, Ancient Metropolis // Lasting Fayth"
+},
+{
+"set": "fin",
+"name": "Magitek Scythe"
+},
+{
+"set": "fin",
+"name": "The Crystal's Chosen"
+},
+{
+"set": "fin",
+"name": "Zack Fair"
+},
+{
+"set": "fin",
+"name": "Sidequest: Card Collection // Magicked Card"
+},
+{
+"set": "fin",
+"name": "Valkyrie Aerial Unit"
+},
+{
+"set": "fin",
+"name": "Poison the Waters"
+},
+{
+"set": "fin",
+"name": "Fire Magic"
+},
+{
+"set": "fin",
+"name": "Sidequest: Play Blitzball // World Champion, Celestial Weapon"
+},
+{
+"set": "fin",
+"name": "Rydia's Return"
+},
+{
+"set": "fin",
+"name": "The Emperor of Palamecia // The Lord Master of Hell"
+},
+{
+"set": "fin",
+"name": "Locke Cole"
+},
+{
+"set": "fin",
+"name": "Zidane, Tantalus Thief"
+},
+{
+"set": "fin",
+"name": "The Gold Saucer"
+},
+{
+"set": "fin",
+"name": "Paladin's Arms"
+},
+{
+"set": "fin",
+"name": "Dreams of Laguna"
+},
+{
+"set": "fin",
+"name": "Stuck in Summoner's Sanctum"
+},
+{
+"set": "fin",
+"name": "Resentful Revelation"
+},
+{
+"set": "fin",
+"name": "Hill Gigas"
+},
+{
+"set": "fin",
+"name": "Warrior's Sword"
+},
+{
+"set": "fin",
+"name": "Gran Pulse Ochu"
+},
+{
+"set": "fin",
+"name": "Iron Giant"
+},
+{
+"set": "fin",
+"name": "Gohn, Town of Ruin"
+},
+{
+"set": "fin",
+"name": "Windurst, Federation Center"
+},
+{
+"set": "dft",
+"name": "Thunderous Velocipede"
+},
+{
+"set": "dft",
+"name": "Riptide Gearhulk"
+},
+{
+"set": "dft",
+"name": "Spectacular Pileup"
+},
+{
+"set": "dft",
+"name": "Cursecloth Wrappings"
+},
+{
+"set": "dft",
+"name": "Draconautics Engineer"
+},
+{
+"set": "dft",
+"name": "Caradora, Heart of Alacria"
+},
+{
+"set": "dft",
+"name": "Sita Varma, Masked Racer"
+},
+{
+"set": "dft",
+"name": "Cloudspire Captain"
+},
+{
+"set": "dft",
+"name": "Sundial, Dawn Tyrant"
+},
+{
+"set": "dft",
+"name": "Sabotage Strategist"
+},
+{
+"set": "dft",
+"name": "Gastal Raider"
+},
+{
+"set": "dft",
+"name": "Wickerfolk Indomitable"
+},
+{
+"set": "dft",
+"name": "Pacesetter Paragon"
+},
+{
+"set": "dft",
+"name": "Dredger's Insight"
+},
+{
+"set": "dft",
+"name": "Plow Through"
+},
+{
+"set": "dft",
+"name": "Cloudspire Coordinator"
+},
+{
+"set": "dft",
+"name": "Lagorin, Soul of Alacria"
+},
+{
+"set": "dft",
+"name": "Racers' Scoreboard"
+},
+{
+"set": "dft",
+"name": "Brightfield Glider"
+},
+{
+"set": "dft",
+"name": "Lightwheel Enhancements"
+},
+{
+"set": "dft",
+"name": "Gearseeker Serpent"
+},
+{
+"set": "dft",
+"name": "Skystreak Engineer"
+},
+{
+"set": "dft",
+"name": "Grim Javelineer"
+},
+{
+"set": "dft",
+"name": "Syphon Fuel"
+},
+{
+"set": "dft",
+"name": "Gilded Ghoda"
+},
+{
+"set": "dft",
+"name": "Bestow Greatness"
+},
+{
+"set": "dft",
+"name": "Stampeding Scurryfoot"
+},
+{
+"set": "dft",
+"name": "Starting Column"
+},
+{
+"set": "fdn",
+"name": "Sphinx of the Final Word"
+},
+{
+"set": "fdn",
+"name": "Ball Lightning"
+},
+{
+"set": "fdn",
+"name": "Adaptive Automaton"
+},
+{
+"set": "fdn",
+"name": "Leonin Vanguard"
+},
+{
+"set": "fdn",
+"name": "Goblin Oriflamme"
+},
+{
+"set": "fdn",
+"name": "Valorous Stance"
+},
+{
+"set": "fdn",
+"name": "Giant Cindermaw"
+},
+{
+"set": "fdn",
+"name": "Dryad Militant"
+},
+{
+"set": "fdn",
+"name": "Herald of Faith"
+},
+{
+"set": "fdn",
+"name": "Bishop's Soldier"
+},
+{
+"set": "fdn",
+"name": "Highborn Vampire"
+},
+{
+"set": "fdn",
+"name": "Goblin Smuggler"
+},
+{
+"set": "fdn",
+"name": "New Horizons"
+},
+{
+"set": "fdn",
+"name": "Dive Down"
+},
+{
+"set": "fdn",
+"name": "Vampire Interloper"
+}
+]
