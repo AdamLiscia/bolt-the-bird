@@ -1210,7 +1210,10 @@ impl Game {
     /// Disguise: a face-down Hunted Bonebrute has ward {2} (CR 702.168b).
     pub(super) fn lppc_disguise_ward(&self, id: ObjId) -> Option<ManaCost> {
         let o = self.obj(id);
-        (o.face_down && self.defs[o.def].lp_pc.disguise).then(|| ManaCost {
+        // Only cast face down: manifested it has no abilities (CR 701.40a), and a cloaked one's ward
+        // is cloak's own (CR 701.58a).
+        let cast = o.face_down && !o.w4bugs3_put_face_down;
+        (cast && self.defs[o.def].lp_pc.disguise).then(|| ManaCost {
             generic: 2,
             ..ManaCost::default()
         })

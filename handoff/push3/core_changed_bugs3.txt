@@ -44,3 +44,5 @@ Port Razer	bugs3 7: a creature that came back hasn't attacked this turn
 # 11: a manifested card with morph looks like any other in bots' samples
 Yedora, Grave Gardener	bugs3 11: a manifested card with morph looks like any other in bots' samples
 @text	\b[Mm]anifests?\b|\b[Cc]loaks?\b	bugs3 11: manifested or cloaked cards in bots' samples
+# 12: manifested, no ward
+Hunted Bonebrute	bugs3 12: manifested, no ward
