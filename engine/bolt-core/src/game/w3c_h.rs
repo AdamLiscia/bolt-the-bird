@@ -65,6 +65,8 @@ pub enum W3cHOp {
     May(&'static [Effect]),
     /// `Yes` pays this much energy, then runs these effects.
     PayEnergy(i32, &'static [Effect]),
+    /// Put a counter of the source's own kind on it, or remove one.
+    PutOrRemove,
     /// Put this many +1/+1 counters on the permanent picked.
     PutOn(i32),
 }
@@ -87,6 +89,8 @@ pub enum W3cHAsk {
     PutKind,
     /// `Pick` the creature to get the counters.
     PutOn,
+    /// `Mode(0)`: put a counter on `source`; `Mode(1)`: remove one; `No`: neither.
+    PutOrRemove,
     /// `Mode(n)`: pay n energy; `No`: pay none.
     EnergyAmount,
     /// `Yes`: pay the energy the card asks; `No`: don't.
@@ -278,6 +282,7 @@ impl Game {
                     11 => i32::from(o.time_counters),
                     12 => i32::from(o.shield_counters),
                     13 => o.loyalty,
+                    k if k >= w4c_counters2::W4C_COUNTERS2_NAMED => self.w4c_counters2_named(id, k),
                     _ => i32::from(o.lore),
                 };
                 (k, n)
@@ -448,9 +453,15 @@ impl Game {
         let n = self
             .vorinclex_scale(p, n)
             .saturating_mul(self.doubling(controller));
+        if self.w4cc2.on {
+            self.w4c_counters2_put_again(p, id, k, n); // game/w4c_counters2.rs
+        }
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;
+            n
+        } else if k >= w4c_counters2::W4C_COUNTERS2_NAMED {
+            self.w4c_counters2_add_named(id, k, n);
             n
         } else if k >= FINALITY {
             let o = self.obj_mut(id);
@@ -514,6 +525,7 @@ impl Game {
             FINALITY => o.finality = false,
             DECAYED => o.decayed = false,
             CORPSE => o.corpse_counter = false,
+            _ if k >= w4c_counters2::W4C_COUNTERS2_NAMED => self.w4c_counters2_add_named(id, k, -n),
             _ => {
                 if let Some((w, _)) = Keywords::ALL.get((k - KEYWORD) as usize) {
                     let left = Keywords::ALL
@@ -523,6 +535,9 @@ impl Game {
                     o.keyword_counters = left;
                 }
             }
+        }
+        if self.w4cc2.on {
+            self.w4c_counters2_removed(id, k, n); // game/w4c_counters2.rs
         }
         if k == 9 && n == have {
             let c = self.obj(id).controller;
@@ -582,6 +597,7 @@ impl Game {
             W3cHFrom::Source => vec![item.source],
             W3cHFrom::Slot(s) => Game::slot_object(item, legal, s).into_iter().collect(),
             W3cHFrom::Among(set) => self.w3ch_set(set, item.controller, item.source),
+            W3cHFrom::EventObject => item.extra.into_iter().collect(),
             W3cHFrom::Attached => self
                 .obj(item.source)
                 .attached_to
@@ -621,6 +637,7 @@ impl Game {
             W3cHOp::Cost { .. } => W3cHAsk::CostKind,
             W3cHOp::PutChoice(_) => W3cHAsk::PutKind,
             W3cHOp::PutOn(_) => W3cHAsk::PutOn,
+            W3cHOp::PutOrRemove => W3cHAsk::PutOrRemove,
             W3cHOp::Energy(_) => W3cHAsk::EnergyAmount,
             W3cHOp::PayEnergy(..) => W3cHAsk::PayEnergy,
             W3cHOp::May(_) => W3cHAsk::May,
@@ -713,6 +730,14 @@ impl Game {
             }
             W3cHOp::May(_) | W3cHOp::PayEnergy(..) => return vec![Action::Yes, Action::No],
             W3cHOp::PutOn(_) => return k.from.iter().map(|&x| Action::Pick(x)).collect(),
+            W3cHOp::PutOrRemove => {
+                let mut v = vec![Action::Mode(0)];
+                if self.w3ch_count_on(k.src, W3cHKinds::OWN) > 0 {
+                    v.push(Action::Mode(1));
+                }
+                v.push(Action::No);
+                return v;
+            }
             _ => {}
         }
         let mut v = Vec::new();
@@ -756,6 +781,16 @@ impl Game {
                 if let Action::Mode(n) = a {
                     self.w3ch_pay_energy(k.player, i32::from(n));
                     self.w3ch_queue(then);
+                }
+            }
+            (W3cHOp::PutOrRemove, a) => {
+                self.w3ch.pick = None;
+                match a {
+                    Action::Mode(0) => self.w3ch_put(k.player, k.src, 9, 1),
+                    Action::Mode(_) => {
+                        self.w3ch_remove(k.src, 9, 1);
+                    }
+                    _ => {}
                 }
             }
             (W3cHOp::PutOn(n), Action::Pick(x)) => {
@@ -949,6 +984,44 @@ impl Game {
                     self.move_to(src, Zone::Exile);
                     if self.obj(src).zone == Zone::Exile {
                         self.obj_mut(src).time_counters = n;
+                    }
+                }
+            }
+            W3cHEffect::TokenWithCounters { def, count } => {
+                let n = small(self.w3ch_count(count, item, legal));
+                let e = crate::effect::GrowPcEffect::TokenWithCounters { def, n };
+                self.run_effect(item, legal, Effect::GrowPc(e));
+            }
+            W3cHEffect::ActiveMayPutOrRemoveOwn => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.w3ch_start(W3cHPick::new(W3cHOp::PutOrRemove, src, self.active));
+                }
+            }
+            W3cHEffect::SacrificeSourceThen(n) => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.run_effect(item, legal, Effect::SacrificeSource);
+                    if self.obj(src).zone != Zone::Battlefield {
+                        self.run_effect(item, legal, Effect::Reflexive(n));
+                    }
+                }
+            }
+            W3cHEffect::ReflexiveAbout { slot, trigger } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let zcc = self.obj(x).zcc;
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(trigger),
+                        extra: Some(x),
+                        source_zcc: None,
+                        amount: zcc as i32,
+                        ..Game::casting(src, p)
+                    });
+                }
+            }
+            W3cHEffect::DestroyEventObject => {
+                if let Some(x) = item.extra {
+                    // The same object still (CR 400.7).
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc as i32 == item.amount {
+                        self.destroy(x);
                     }
                 }
             }
@@ -1300,6 +1373,56 @@ impl Game {
                     self.fill_triggering(before, id);
                 }
             }
+        }
+    }
+
+    /// Each creature in `hits` dealt that much combat damage to a player.
+    pub(super) fn w3ch_hits(&mut self, hits: &[(ObjId, i32)]) {
+        for &(a, amount) in hits {
+            if amount > 0 {
+                let before = self.triggered.len();
+                let w = When::W3cH(W3cHWhen::YourCreatureHitsPlayer);
+                self.fire(self.obj(a).controller, w, None);
+                for t in &mut self.triggered[before..] {
+                    t.extra = Some(a);
+                }
+            }
+        }
+    }
+
+    /// `p` cast the instant or sorcery spell `card`.
+    pub(super) fn w3ch_cast(&mut self, p: PlayerId, card: ObjId) {
+        let Some(item) = self.items.iter().rev().find(|i| i.source == card).cloned() else {
+            return;
+        };
+        // CR 202.3e: on the stack X is the value chosen.
+        let cost = self.cast_mana_cost(&item);
+        let mv = (cost.mana_value() + u32::from(cost.x) * u32::from(item.x)) as i32;
+        let before = self.triggered.len();
+        if mv > self.grpd.experience[p] as i32 {
+            let w = When::W3cH(W3cHWhen::YouCastInstantOrSorceryPastExperience);
+            self.fire(p, w, None);
+        }
+        for q in self.seats().collect::<Vec<_>>() {
+            self.fire(q, When::W3cH(W3cHWhen::PlayerCastsInstantOrSorcery), None);
+        }
+        for t in &mut self.triggered[before..] {
+            t.amount = mv;
+            t.extra = Some(card);
+        }
+    }
+
+    /// `id` entered under `c`'s control.
+    pub(super) fn w3ch_entered(&mut self, c: PlayerId, id: ObjId) {
+        let before = self.triggered.len();
+        let t = self.types_of(id);
+        if t.planeswalker {
+            self.fire(c, When::W3cH(W3cHWhen::PlaneswalkerYouControlEnters), None);
+            self.fill_triggering(before, id);
+        }
+        if t.artifact || self.has_subtype(id, "Artificer") {
+            let w = When::W3cH(W3cHWhen::ArtifactOrArtificerYouControlEnters);
+            self.fire(c, w, None);
         }
     }
 
@@ -1965,6 +2088,7 @@ mod tests {
                 W3cHEffect::MayPayEnergy { n: two, then: GAIN },
                 [false, false, true, true],
             ),
+            (W3cHEffect::ActiveMayPutOrRemoveOwn, [false, true, false, true]),
             (
                 W3cHEffect::PutOnChosen {
                     set: everywhere,

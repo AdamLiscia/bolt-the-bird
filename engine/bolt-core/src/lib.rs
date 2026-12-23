@@ -111,6 +111,10 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
+pub use game::w4c_counters2::{
+    w4c_counters2_own_kind, W4cCounters2Ask, W4cCounters2Effect, W4cCounters2Ext, W4cCounters2When,
+    W4C_COUNTERS2_BRIBERY, W4C_COUNTERS2_CONTESTED, W4C_COUNTERS2_FEATHER, W4C_COUNTERS2_NAMED,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

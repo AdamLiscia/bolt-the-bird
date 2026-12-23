@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane counters2: which counters were put where, and by whom.
+pub mod w4c_counters2;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2689,6 +2691,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core lane counters2 (game/w4c_counters2.rs), the question named by `W4cCounters2Ask`;
+    /// `W4cCounters2State::pick`.
+    W4cCounters2(w4c_counters2::W4cCounters2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3582,6 +3587,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Core lane counters2: counters put, and named kinds (game/w4c_counters2.rs).
+    pub w4cc2: w4c_counters2::W4cCounters2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4137,6 +4144,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cc2: w4c_counters2::W4cCounters2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4368,6 +4376,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4c_counters2_note(def); // game/w4c_counters2.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -5908,6 +5917,11 @@ impl Game {
         } else {
             k
         }; // game/w4c_becomes2.rs
+        let k = if self.w4cc2.on {
+            self.w4c_counters2_keywords(id, k)
+        } else {
+            k
+        }; // game/w4c_counters2.rs
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -7086,6 +7100,9 @@ impl Game {
         if o.lore > 0 {
             v.push(14);
         }
+        if self.w4cc2.on {
+            v.extend(self.w4c_counters2_named_kinds(id)); // game/w4c_counters2.rs
+        }
         v
     }
 
@@ -7140,6 +7157,9 @@ impl Game {
 
     /// One counter of kind `k` (`counter_kinds_on`' codes) off `id`; false if it has none.
     fn remove_counter_kind(&mut self, id: ObjId, k: u8) -> bool {
+        if k >= w4c_counters2::W4C_COUNTERS2_NAMED {
+            return self.w4c_counters2_take_named(id, k); // game/w4c_counters2.rs
+        }
         let o = self.obj_mut(id);
         match k {
             0 if o.counters > 0 => o.counters -= 1,
@@ -7159,6 +7179,9 @@ impl Game {
             14 if o.lore > 0 => o.lore -= 1,
             _ => return false,
         }
+        if self.w4cc2.on {
+            self.w4c_counters2_removed(id, k, 1); // game/w4c_counters2.rs
+        }
         true
     }
 
@@ -7176,6 +7199,10 @@ impl Game {
     fn add_counter_kind(&mut self, id: ObjId, k: u8) -> i32 {
         if self.cant_have_counters(id) {
             return 0;
+        }
+        if k >= w4c_counters2::W4C_COUNTERS2_NAMED {
+            self.w4c_counters2_add_named(id, k, 1); // game/w4c_counters2.rs
+            return 1;
         }
         match k {
             0 => {
@@ -7914,6 +7941,9 @@ impl Game {
         }
         if self.w4rs.on {
             self.w4rs2_counters_put(self.counter_putter(p), id); // Rikku (game/w4c_restrict2.rs)
+        }
+        if self.w4cc2.on {
+            self.w4c_counters2_put_on(id); // game/w4c_counters2.rs
         }
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
@@ -8803,6 +8833,11 @@ impl Game {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
         }
+        let w4c_counters2_kept = if self.w4cc2.on {
+            self.w4c_counters2_moving(id, to) // Me, the Immortal (game/w4c_counters2.rs)
+        } else {
+            None
+        };
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -9046,6 +9081,9 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+        }
+        if let Some(on) = w4c_counters2_kept {
+            self.w4c_counters2_moved(id, on);
         }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
@@ -9844,6 +9882,9 @@ impl Game {
             self.fire(c, When::AnotherPermanentYouControlEnters, Some(id));
             for t in &mut self.triggered[entering..] {
                 t.extra = Some(id); // the entering permanent (Kodama of the East Tree)
+            }
+            if self.w3ch.on {
+                self.w3ch_entered(c, id); // game/w3c_h.rs
             }
             if self.types_of(id).creature || self.types_of(id).artifact {
                 self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
@@ -11794,6 +11835,9 @@ impl Game {
         }
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
+        }
+        if f.w3ch_not_event && item.extra == Some(x) {
+            return false; // Puca's Covenant (game/w3c_h.rs)
         }
         if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
             return false; // Finale of Eternity (lane U)
@@ -13810,6 +13854,9 @@ impl Game {
             n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
+            }
+            if (t.instant || t.sorcery) && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience {
+                n += self.grpd.experience[p] as usize; // Mizzix (game/w3c_h.rs)
             }
             if !creature {
                 n += e.noncreature_spell_discount as usize; // Valeria Richards
@@ -18691,6 +18738,9 @@ impl Game {
             self.cast_snapshot = None;
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
+        if self.w4cc2.on {
+            self.w4c_counters2_look(None, None, None); // game/w4c_counters2.rs
+        }
         let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
 
         // In a free-cast window, casting works as it does with priority.
@@ -21139,6 +21189,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra.get_or_insert(card); // the spell (Metallurgic Summonings: its mana value)
             }
+            if self.w3ch.on {
+                self.w3ch_cast(p, card); // game/w3c_h.rs
+            }
             if self.obj(card).from_hand {
                 let before = self.triggered.len();
                 self.fire(p, When::YouCastInstantOrSorceryFromHand, None);
@@ -22096,6 +22149,9 @@ impl Game {
             if self.decision.is_some() || self.is_over() {
                 return;
             }
+            if self.w4cc2.on {
+                self.w4c_counters2_settle(); // the last effect's counters (game/w4c_counters2.rs)
+            }
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
@@ -22471,6 +22527,11 @@ impl Game {
         if n <= 0 {
             return;
         }
+        let n = if self.w4cc2.on {
+            n + self.w4c_counters2_placed(fallback, n) // Optimization Annex (game/w4c_counters2.rs)
+        } else {
+            n
+        };
         let p = self.resolving.as_ref().map_or(fallback, |r| r.item.controller);
         let before = self.triggered.len();
         self.fire(p, When::YouPutCounters, None);
@@ -35848,6 +35909,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cCounters2(e) => self.w4c_counters2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39306,6 +39368,9 @@ impl Game {
                     o.fellowship = 0;
                     o.kind_counters = 0;
                     o.void_counter = false;
+                    if self.w4cc2.on {
+                        self.w4c_counters2_clear_named(id); // game/w4c_counters2.rs
+                    }
                 }
             }
             Effect::ReturnPickFromGraveyardToHand(pick) => {
@@ -42090,6 +42155,12 @@ impl Game {
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
+        if self.w3ch.on {
+            self.w3ch_hits(&hit_player); // Marcus (game/w3c_h.rs)
+        }
+        if self.w4cc2.on {
+            self.w4c_counters2_hits(&hit_player); // Turf War (game/w4c_counters2.rs)
+        }
         if self.lppb.events_seen {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
         }
@@ -42897,6 +42968,9 @@ impl Game {
     fn state_based_actions(&mut self) {
         if self.w4c_becomes2.on {
             self.w4c_becomes2_tick(); // game/w4c_becomes2.rs
+        }
+        if self.w4cc2.on {
+            self.w4c_counters2_settle(); // game/w4c_counters2.rs
         }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
