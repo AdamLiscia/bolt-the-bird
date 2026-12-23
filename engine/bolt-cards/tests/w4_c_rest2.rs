@@ -432,6 +432,26 @@ fn vihaan_may_leave_the_treasures() {
     assert!(!g.types_of(mine).creature);
 }
 
+/// "Treasures you control", Vihaan too if he became one with the ability on the stack.
+#[test]
+fn vihaan_may_be_a_treasure_himself() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Vihaan, Goldwaker");
+    advance(&mut g, |g| g.step == Step::BeginCombat && !g.items.is_empty());
+    let aura = put(&mut g, 1, "Minimus Containment");
+    g.objects[aura.0 as usize].attached_to = Some((v, g.obj(v).zcc));
+    put(&mut g, 1, "Grizzly Bears"); // things settle
+    let t = g.types_of(v);
+    assert!(t.artifact && !t.creature && g.has_subtype(v, TREASURE));
+    run(&mut g, yes_or_first);
+    let t = g.types_of(v);
+    assert!(t.artifact && t.creature && t.legendary);
+    for s in [TREASURE, "Construct", "Assassin"] {
+        assert!(g.has_subtype(v, s), "{s}");
+    }
+    assert_eq!(pt(&g, v), (3, 3));
+}
+
 // ---------------------------------------------------------------- The Bears of Littjara
 
 #[test]
@@ -1000,6 +1020,32 @@ fn an_integrants_trigger_outlives_it() {
     zap(&mut g, 0, "Lightning Bolt", Target::Object(integrant));
     assert_eq!(zone(&g, integrant), Zone::Graveyard);
     assert_eq!(big.map(|x| pt(&g, x)), [(2, 2), (2, 2)]);
+}
+
+/// A copy with exceptions (game/w3c_c.rs) that's given an ability is still what its exceptions made it.
+#[test]
+fn an_integrant_leaves_a_copys_exceptions() {
+    let mut g = game2();
+    put(&mut g, 0, "Extraction Integrant");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let synth = hand(&mut g, 0, "Synth Infiltrator");
+    cast_with(&mut g, synth, |g| {
+        let a = Action::Pick(bears);
+        if g.legal_actions().contains(&a) {
+            a
+        } else {
+            first(g)
+        }
+    });
+    let given = |g: &Game| {
+        let is = |t: &&bolt_core::Trigger| t.when == bolt_core::When::W4cRest2CreatureBlocksThis;
+        g.def_of(synth).triggers.iter().filter(is).count()
+    };
+    assert_eq!((g.def_of(synth).name.as_str(), given(&g)), ("Grizzly Bears", 1));
+    assert!(g.types_of(synth).artifact && g.keywords(synth).has(Keywords::MENACE));
+    assert!(g.has_subtype(synth, "Synth") && g.has_subtype(synth, "Bear"));
+    turn_of(&mut g, 4, 1);
+    assert!(g.types_of(synth).artifact && given(&g) == 1, "and it stays so");
 }
 
 // ---------------------------------------------------------------- Tyranid Prime
