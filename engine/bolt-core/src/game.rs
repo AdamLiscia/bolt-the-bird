@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
+// Push 4, lane bugs51: two targets controlled by different players, on resolution.
+mod w4c_bugs51;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
@@ -3604,6 +3606,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4 core, lane bugs51 (game/w4c_bugs51.rs). Empty unless such a pair is on the stack.
+    pub w4b51: w4c_bugs51::W4cBugs51State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4137,6 +4141,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4b51: w4c_bugs51::W4cBugs51State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -8740,6 +8745,9 @@ impl Game {
             }
         }
         let last_controller = self.obj(id).controller;
+        if from == Zone::Battlefield {
+            self.w4b51_leaves(id, last_controller); // Run Away Together (game/w4c_bugs51.rs)
+        }
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
         }
@@ -21434,6 +21442,14 @@ impl Game {
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
+        let mut f = *f;
+        if let Some(apart) = self.w4b51_still_apart(item, slot) {
+            if !apart {
+                return false; // the same player controls both now (game/w4c_bugs51.rs)
+            }
+            f.lp_pd_pair = 0; // held against each other above, not against other candidates
+        }
+        let f = &f;
         match item.targets[slot] {
             Chosen::Player(p) => {
                 !self.players[p].lost && self.target_ok(f, item.controller, Target::Player(p))

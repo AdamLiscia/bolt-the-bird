@@ -1,0 +1,9 @@
+# Push 4 core, lane bugs51 (branch core-w4-bugs51): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Run Away Together: its targets were a creature you control and one an opponent controls. Now any two creatures with different
+# controllers, in either order (so two players differ too: the first target may be the opponent's).
+# All three: on resolution both targets are illegal if one player controls both; if one is gone, the other still counts.
+Run Away Together	bugs51: any two target creatures controlled by different players
+Modify Memory	bugs51: its two targets are held against each other as it resolves
+Kitsune, Dragon's Daughter	bugs51: its two targets are held against each other as it resolves
+# MERGE NOTE. bugs18 (03140944) and what contains it add `d.mana_ext.w4c_bugs18.leaves_at_once = true;` to the same script. Keep
+# both: that line, and bugs51's `first` and `second`.

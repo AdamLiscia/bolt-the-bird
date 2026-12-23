@@ -5552,7 +5552,11 @@ fn script_core(name: &str) -> Option<Script> {
         ),
         "Run Away Together" => s(
             &["Choose two target creatures controlled by different players. Return those creatures to their owners' hands."],
-            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+            |d, _| {
+                let first = Filter { lp_pd_pair: 0x13, ..CREATURE };
+                let second = Filter { lp_pd_pair: 0x03, ..CREATURE };
+                spell(d, vec![first, second], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
         ),
         "Goldvein Pick" => s(
             &[
