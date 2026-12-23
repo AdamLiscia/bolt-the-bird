@@ -27206,7 +27206,7 @@ impl Game {
                 self.next_hand_to_bottom(p, n);
             }
             (Decision::SacrificeAnyNumber { source, n }, Action::Pick(c)) => {
-                self.move_to(c, Zone::Graveyard);
+                self.w4cb10_sacrifice(c);
                 let more = self
                     .permanents(p)
                     .any(|x| x != source && !self.cant_be_sacrificed(x));
@@ -27260,7 +27260,7 @@ impl Game {
             (Decision::SignalTheClans { picked }, _) => self.signal_the_clans_done(p, picked),
             (Decision::BraidsSacrifice, Action::Pick(c)) => {
                 let types = self.types_of(c);
-                self.move_to(c, Zone::Graveyard);
+                self.w4cb10_sacrifice(c);
                 self.braids_next(p, self.next_seat(p), types);
             }
             (Decision::BraidsSacrifice, _) => {}
@@ -27311,7 +27311,7 @@ impl Game {
             }
             (Decision::TaintedPact { exiled }, _) => self.tainted_pact_next(p, exiled),
             (Decision::BraidsOpponent { controller, types }, Action::Pick(c)) => {
-                self.move_to(c, Zone::Graveyard);
+                self.w4cb10_sacrifice(c);
                 self.braids_next(controller, self.next_seat(p), types);
             }
             (Decision::BraidsOpponent { controller, types }, _) => {
@@ -27351,6 +27351,7 @@ impl Game {
                 a,
             ) => {
                 match a {
+                    Action::Pick(c) if sacrifice => self.w4cb10_sacrifice(c),
                     Action::Pick(c) => self.move_to(c, Zone::Graveyard),
                     _ => self.lose_life(p, life),
                 }
@@ -30511,7 +30512,7 @@ impl Game {
                     };
                     let cards: Vec<ObjId> = mine.into_iter().filter(|&c| self.power(c) == best).collect();
                     if cards.len() == 1 {
-                        self.move_to(cards[0], Zone::Graveyard);
+                        self.w4cb10_sacrifice(cards[0]);
                     } else {
                         self.ask(p, Decision::SacrificeOneOf { cards });
                         return;
@@ -35080,7 +35081,7 @@ impl Game {
                                 return;
                             }
                         }
-                        1 => self.move_to(mine[0], Zone::Graveyard),
+                        1 => self.w4cb10_sacrifice(mine[0]),
                         _ => {
                             self.ask(p, Decision::SacrificeCreatureOrPlaneswalker);
                             return;
