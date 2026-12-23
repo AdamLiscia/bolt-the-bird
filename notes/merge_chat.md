@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:30. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:31. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -173,6 +173,12 @@ All points from au) to ba) come from reading a trial merge; that merge is not co
 **bc) search with table, `determinize` in game.rs:** both add the same block after `pinned.extend(&self.free_casts);`, starting with `if self.pending == Pending::Decide(viewer)`, which pins `self.lppd.held`. Keep it once; twice is harmless.
 **bd) landtypes (edde26bc) with bugs16b, bugs60 and rest2, `move_to` in game.rs:** `def` comes from `self.landtypes_entering_def(id)`, the lines below it from the other lane. See handoff/push3/merge_landtypes.txt.
 
+**be) ruxa (4d2ad3f4) or skipslots with any lane that adds cards: one test goes red at the merge, not before.** `every_card_that_gives_creatures_abilities_is_known` (tests/w4_c_ruxa.rs) reads every scripted card's text and names the cards that Ruxa's lists don't know. "has / have": add the name to `GRANTS` (game/w4c_ruxa.rs). "gains": a line in `w4c_ruxa_gained` and the name in `CREATURES_GAIN`, or the name in `OTHERS_GAIN` if it gives a creature nothing. handoff/push3/merge_ruxa.txt lists the known ones (rest3, last7). Merge ruxa late, so the lists are filled only once.
+
+**bf) costs2 with any lane that changes `spell_cost`:** keep costs2's side. All increases go into `spell_cost_increases`, all reductions come after it; `w3cd_change_cost`, `mark` and `take_from_later` are gone. want10 (`w4c_want10_tax`) and want11 (`w4cw11_opponent_tax`): move their one line there.
+
+**bg) Ignored tests:** the final run includes them. dmgmod's and extort's are in handoff/push4/later_tests_<lane>.rs with a line saying when to put them back.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -310,7 +316,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last6 | d5324dd7 | not compiled; reviewed, no faults; needs the new trig3 |
 | copy6 | 214b1a72 | not compiled; reviewed; contains copy5 and facedown (that one not reviewed) |
 | count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
-| ruxa | 9c13a398 | not compiled |
+| ruxa | 4d2ad3f4 | not compiled; reviewed; merge late, see be) |
 | dblcount | da195c3f | not compiled; reviewed, no faults |
 | lastpower | 6d3c9185 | HOLD: one more fix; only with lastknown |
 | last7 | 9ed0a202 | not compiled |
@@ -320,7 +326,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | cmdhand | 9e0ecfbb | not compiled; replaces 8b1aba65 (leak); mutate: same question |
 | staysblocked | a79c5d31 | not compiled; see its merge note for control |
 | rest3 | 53bf9afb | not compiled; reviewed and fixed |
-| skipslots | 129140bb | not compiled |
+| skipslots | 6400f736 | not compiled; contains ruxa 4d2ad3f4; merge late, see be) |
 | lastcopy | 6745e014 | HOLD: waits for lastpower; only with lastknown |
 | landtypes | 012c824a | HOLD for the next train (lands entering under Blood Moon); tonight only landtypes1 |
 | umbra | f6dcbae5 | compiles; reviewed, one small known limit |
