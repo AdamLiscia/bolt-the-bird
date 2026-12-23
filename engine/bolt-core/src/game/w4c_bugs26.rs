@@ -112,8 +112,8 @@ impl Game {
             })
             .collect();
         let mut v = self.w4cb26_choices(f, it.controller, x);
-        // (Nor itself, CR 115.5; an equal one beside it is the same choice.)
-        v.retain(|n| !taken.contains(n) && self.items[*n] != *it);
+        // Nor itself (CR 115.5): `it` is an entry of `items`.
+        v.retain(|n| !taken.contains(n) && !std::ptr::eq(&self.items[*n], it));
         v
     }
 

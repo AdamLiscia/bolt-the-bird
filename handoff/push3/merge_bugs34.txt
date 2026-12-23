@@ -1,0 +1,15 @@
+Merge note, core-w4-bugs34 (based on core-w4-bugs26, 6aa693e3)
+
+1. core-w4-mutate (aa771324) changes the same lines of finish_cast in game.rs: its arm
+   `StackKind::Trigger(n) if n >= W4C_MUTATE_KEPT.start => None`. Take bugs34's line
+   (`let cond = self.w4cb34_trigger_condition(&t);`) and drop that arm: it asks `ability_of`, which knows
+   every number. Mutate's own arm in `ability_of` (`W4C_MUTATE_KEPT.contains(&n)`) must stay; the order of
+   the two arms there doesn't matter, the ranges don't meet.
+2. Trigger numbers: bugs34 uses 3 << 30 to 1 << 32 (not included), for emblems made by copies.
+3. Any lane that touches `new_target_options`: the filter `t != Target::Object(it.source)` is gone on
+   purpose. Don't bring it back in a keep-both merge.
+4. Triggers whose source is its own card again: `w4c_bugs34::w4c_bugs34_unlisted(n)` at the three places
+   (two in `move_to`, one in lp_x.rs). core-w4-dmgtrig2 and core-w4-trig3 have `w4c_dmgtrig2::unlisted`
+   on the same lines: take bugs34's.
+5. core-w4-p1 before 34a830aa (p1c) holds every number from 1 << 26 up itself: with item 4, those above
+   its block would happen twice. Merge p1c, not p1 alone.

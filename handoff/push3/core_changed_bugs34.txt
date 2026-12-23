@@ -1,0 +1,28 @@
+# Push 4 core, lane bugs34 (branch core-w4-bugs34): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# New targets for an ability: only games where one of these changes or copies a targeted ability whose source is legal for it
+Adric, Mathematical Genius	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Bolt Bend	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Deflecting Swat	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Illusionist's Bracers	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Kirol, Attentive First-Year	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Lithoform Engine	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Peter Parker's Camera	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Redirect Lightning	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Return the Favor	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Rings of Brighthearth	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Strionic Resonator	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Untimely Malfunction	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Weaver of Harmony	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Willbender	bugs34: an ability can be given its own source as its new target (CR 115.5 forbids only itself)
+Spellskite	bugs34: a spell or ability that targets an ability never changes to one of Spellskite's own abilities
+# Emblems with a triggered ability, made by a copy (Spark Double) that has left since: the next cast crashed the game, or the emblem did nothing
+Kaito, Cunning Infiltrator	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Lolth, Spider Queen	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Ob Nixilis Reignited	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Professor Dellian Fel	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Ajani, Sleeper Agent	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Tezzeret, Cruel Captain	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Chandra, Dressed to Kill	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Venser, the Sojourner	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
+Spark Double	bugs34: an emblem it made as a copy of a planeswalker keeps its ability after it has left
+Clever Impersonator	bugs34: an emblem it made as a copy of a planeswalker keeps its ability after it has left

@@ -4,15 +4,16 @@
 //! triggers of their own from `1 << 24` and `1 << 25` (`Game::trigger_snapshots`), and a source that was
 //! a copy has another definition once it has left. [`Game::ability_of`] knows them all; the code that
 //! looks at triggers as a spell is cast asks it instead of indexing the definition.
-
 //!
 //! An emblem has its ability for good (CR 114), so one made by a copy (Spark Double as Venser) can't look
 //! it up on that card later: it's kept here, under a number from `KEPT` up.
 
 use super::*;
 
-/// The first number of the abilities kept for emblems: past lane P's and lane F's.
-const KEPT: usize = 1 << 26;
+/// The first number of the abilities kept for emblems, up to `KEPT_LAST`: their block among the numbers
+/// of all lanes (1 << 24 is lp_p.rs, 1 << 25 is w3c_f.rs, 1 << 20 and 1 << 26 to 1 << 31 are push 4 lanes).
+const KEPT: usize = 3 << 30;
+const KEPT_LAST: usize = u32::MAX as usize;
 
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -43,7 +44,10 @@ impl Game {
 
     /// The ability kept under the trigger number `n`, if it's one of these.
     pub(super) fn w4cb34_kept(&self, n: usize) -> Option<&Ability> {
-        self.w4cb34.kept.get(n.checked_sub(KEPT)?)
+        if !(KEPT..=KEPT_LAST).contains(&n) {
+            return None;
+        }
+        self.w4cb34.kept.get(n - KEPT)
     }
 
     /// The condition of a trigger waiting to go on the stack, whatever its number.
