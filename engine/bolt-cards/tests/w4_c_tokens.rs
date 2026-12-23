@@ -450,10 +450,6 @@ fn creature_tokens_are_as_printed() {
             ("Tarmogoyf", "Lhurgoyf", (0, 1), G, NO, false, false),
         ),
         (
-            "assassin_1_1_black_lose",
-            ("Assassin", "Assassin", (1, 1), B, NO, false, false),
-        ),
-        (
             "human_knight_2_2_white_artifact_entered",
             ("Human Knight", "Human Knight", (2, 2), W, NO, false, false),
         ),
@@ -481,6 +477,106 @@ fn creature_tokens_are_as_printed() {
             "construct_1_1_artifact",
             ("Construct", "Construct", (1, 1), C, NO, true, false),
         ),
+        (
+            "plant_warrior_4_2_green_reach",
+            (
+                "Plant Warrior",
+                "Plant Warrior",
+                (4, 2),
+                G,
+                Keywords::REACH,
+                false,
+                false,
+            ),
+        ),
+        (
+            "assassin_1_1_black_deathtouch_haste",
+            (
+                "Assassin",
+                "Assassin",
+                (1, 1),
+                B,
+                touch.with(Keywords::HASTE),
+                false,
+                false,
+            ),
+        ),
+        (
+            "human_monk_1_1_green_mana",
+            ("Human Monk", "Human Monk", (1, 1), G, NO, false, false),
+        ),
+        (
+            "pirate_4_2_red_cant_block",
+            ("Pirate", "Pirate", (4, 2), R, NO, false, false),
+        ),
+        (
+            "wall_0_4_white_defender_flying",
+            ("Wall", "Wall", (0, 4), W, wall.with(fly), false, false),
+        ),
+        (
+            "construct_4_4_flying_haste",
+            ("Construct", "Construct", (4, 4), C, fly_haste, true, false),
+        ),
+        (
+            "goblin_army",
+            ("Goblin Army", "Goblin Army", (0, 0), B, NO, false, false),
+        ),
+        (
+            "tyranid_5_5_green",
+            ("Tyranid", "Tyranid", (5, 5), G, NO, false, false),
+        ),
+        (
+            "eldrazi_horror_3_2",
+            ("Eldrazi Horror", "Eldrazi Horror", (3, 2), C, NO, false, false),
+        ),
+        (
+            "kor_warrior_1_1_white",
+            ("Kor Warrior", "Kor Warrior", (1, 1), W, NO, false, false),
+        ),
+        (
+            "first_mate_ragavan",
+            ("First Mate Ragavan", "Monkey Pirate", (2, 1), R, NO, false, true),
+        ),
+        (
+            "horror_x_artifact_not_phyrexian",
+            ("Horror", "Horror", (0, 0), C, NO, true, false),
+        ),
+        (
+            "primo_the_indivisible",
+            ("Primo, the Indivisible", "Fractal", (0, 0), GU, NO, false, true),
+        ),
+        (
+            "survivor_1_1_red",
+            ("Survivor", "Survivor", (1, 1), R, NO, false, false),
+        ),
+        (
+            "assassin_1_1_black_lose",
+            ("Assassin", "Assassin", (1, 1), B, NO, false, false),
+        ),
+        (
+            "elemental_shaman_3_1_red_haste",
+            (
+                "Elemental Shaman",
+                "Elemental Shaman",
+                (3, 1),
+                R,
+                Keywords::HASTE,
+                false,
+                false,
+            ),
+        ),
+        (
+            "samurai_2_2_white_double_strike",
+            (
+                "Samurai",
+                "Samurai",
+                (2, 2),
+                W,
+                Keywords::DOUBLE_STRIKE,
+                false,
+                false,
+            ),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -500,7 +596,11 @@ fn creature_tokens_are_as_printed() {
 
 #[test]
 fn artifact_tokens_are_as_printed() {
-    for (key, name, sub) in [("sword", "Sword", "Equipment"), ("munitions", "Munitions", "")] {
+    for (key, name, sub) in [
+        ("sword", "Sword", "Equipment"),
+        ("munitions", "Munitions", ""),
+        ("replicated_ring", "Replicated Ring", ""),
+    ] {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap();
         assert!(
             d.token && d.types.artifact && !d.types.creature && !d.types.legendary,
@@ -566,7 +666,6 @@ const KEYS: &[&str] = &[
     "aetherborn_x_black",
     "marit_lage",
     "tarmogoyf",
-    "assassin_1_1_black_lose",
     "human_knight_2_2_white_artifact_entered",
     "ooze_x_green_trample",
     "vampire_demon_4_3_white_black_flying",
@@ -574,6 +673,24 @@ const KEYS: &[&str] = &[
     "zombie_1_1_white",
     "vampire_1_1_black_lifelink",
     "construct_1_1_artifact",
+    "plant_warrior_4_2_green_reach",
+    "assassin_1_1_black_deathtouch_haste",
+    "human_monk_1_1_green_mana",
+    "pirate_4_2_red_cant_block",
+    "wall_0_4_white_defender_flying",
+    "construct_4_4_flying_haste",
+    "goblin_army",
+    "replicated_ring",
+    "tyranid_5_5_green",
+    "eldrazi_horror_3_2",
+    "kor_warrior_1_1_white",
+    "first_mate_ragavan",
+    "horror_x_artifact_not_phyrexian",
+    "primo_the_indivisible",
+    "survivor_1_1_red",
+    "assassin_1_1_black_lose",
+    "elemental_shaman_3_1_red_haste",
+    "samurai_2_2_white_double_strike",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -1649,22 +1766,6 @@ fn changelings_and_enchantment_creatures_are_as_printed() {
 }
 
 #[test]
-fn the_assassin_makes_the_player_it_hits_lose() {
-    let mut g = game2();
-    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
-    attack_with(&mut g, &[a], 1, first);
-    advance(&mut g, |g| g.is_over());
-    assert!(g.players[1].lost && !g.players[0].lost);
-    let mut g = multi(4);
-    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
-    attack_with(&mut g, &[a], 2, first);
-    finish_combat(&mut g);
-    let lost: Vec<bool> = (0..4).map(|p| g.players[p].lost).collect();
-    assert_eq!(lost, [false, false, true, false], "only the player it hit");
-    assert!(!g.is_over());
-}
-
-#[test]
 fn the_companion_human_makes_your_doctors_cheaper() {
     let mut g = game_with(2, 1); // five lands
     let doctor = hand(&mut g, 0, "The Eighth Doctor"); // {4}{W}{U}
@@ -1735,10 +1836,11 @@ fn tarmogoyf_nest_makes_a_tarmogoyf() {
     let nest = hand(&mut g, 0, "Tarmogoyf Nest");
     act(&mut g, Action::Cast(nest));
     run(&mut g, pick(vec![obj(forest)]));
-    turn_of(&mut g, 5, 0);
     // A creature card in your graveyard, an instant in theirs: two card types.
     graveyard(&mut g, 0, "Grizzly Bears");
     graveyard(&mut g, 1, "Shock");
+    // The Forest itself taps for the ability, so it mustn't be one of the lands that paid for the Nest.
+    g.objects[forest.0 as usize].tapped = false;
     act(&mut g, Action::Activate(nest, 0));
     settle(&mut g);
     assert!(g.obj(forest).tapped);
@@ -1820,6 +1922,336 @@ fn the_eleventh_hour_tells_its_story() {
     assert_eq!((g.power(zero), g.toughness(zero)), (2, 2));
     assert_eq!(g.colors_of(zero), G);
     assert_eq!(g.obj(hour).zone, Zone::Graveyard, "after III");
+}
+
+#[test]
+fn vernal_sovereign_brings_elementals_that_count_your_creatures() {
+    let mut g = game_with(2, 8);
+    let sovereign = hand(&mut g, 0, "Vernal Sovereign");
+    cast_with(&mut g, sovereign, first);
+    put(&mut g, 1, "Grizzly Bears"); // not yours
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 1);
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+    g.objects[sovereign.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[sovereign], 1, first);
+    let made = tokens(&g, 0, "Elemental");
+    assert_eq!(made.len(), 2);
+    for x in made {
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+    }
+}
+
+/// The count is a characteristic-defining ability (CR 604.3): an effect that sets base power and
+/// toughness wins over it.
+#[test]
+fn counting_tokens_take_a_set_base_power_and_toughness() {
+    for key in ["elemental_green_white_your_creatures", "sculpture_per_sculpture"] {
+        let mut g = game_with(2, 8);
+        let x = put_token(&mut g, 0, key);
+        put_token(&mut g, 0, key);
+        g.objects[x.0 as usize].counters = 1;
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3), "{key}: two and a counter");
+        let umbra = hand(&mut g, 0, "Octopus Umbra"); // base power and toughness 8/8
+        act(&mut g, Action::Cast(umbra));
+        run(&mut g, pick(vec![obj(x)]));
+        assert_eq!((g.power(x), g.toughness(x)), (9, 9), "{key}: 8/8 and a counter");
+    }
+}
+
+#[test]
+fn the_human_monk_taps_for_green_and_the_pirate_cant_block() {
+    let mut g = game2();
+    let monk = put_token(&mut g, 0, "human_monk_1_1_green_mana");
+    let before = g.players[0].pool.len();
+    g.manual_mana[0] = true; // mana moves are offered only then
+    act(&mut g, Action::TapForMana(monk, 4));
+    g.manual_mana[0] = false;
+    assert!(g.obj(monk).tapped);
+    assert_eq!(g.players[0].pool.len(), before + 1);
+    put_token(&mut g, 1, "pirate_4_2_red_cant_block");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[bears], 1, first);
+    advance(&mut g, |g| {
+        let blocks = |a: &Action| format!("{a:?}").starts_with("Block");
+        assert!(!g.legal_actions().iter().any(blocks));
+        g.step == Step::Main2
+    });
+    assert_eq!(life(&g)[1], 38, "unblocked");
+}
+
+#[test]
+fn goblin_town_flunkies_amass_goblins_onto_one_army() {
+    let mut g = game_with(2, 8);
+    for n in 1..=2 {
+        let flunkies = hand(&mut g, 0, "Goblin-town Flunkies");
+        cast_with(&mut g, flunkies, first);
+        assert!(g.keywords(flunkies).has(Keywords::HASTE));
+        let army = tokens(&g, 0, "Goblin Army");
+        assert_eq!(army.len(), 1, "the second one goes onto the first Army");
+        assert_eq!((g.power(army[0]), g.toughness(army[0])), (n, n));
+        assert!(g.has_subtype(army[0], "Goblin") && g.has_subtype(army[0], "Army"));
+        assert_eq!(g.colors_of(army[0]), B);
+    }
+}
+
+#[test]
+fn amassing_goblins_makes_an_army_of_another_kind_a_goblin_too() {
+    let mut g = game_with(2, 8);
+    let zombies = put_token(&mut g, 0, "zombie_army");
+    g.objects[zombies.0 as usize].counters = 3;
+    let theirs = put_token(&mut g, 1, "zombie_army");
+    g.objects[theirs.0 as usize].counters = 1;
+    let pair = put(&mut g, 0, "Fearsome Goblin Pair");
+    murder(&mut g, pair);
+    assert!(tokens(&g, 0, "Goblin Army").is_empty(), "no new token");
+    assert_eq!((g.power(zombies), g.toughness(zombies)), (7, 7));
+    for sub in ["Zombie", "Goblin", "Army"] {
+        assert!(g.has_subtype(zombies, sub), "{sub}");
+    }
+    assert_eq!(g.power(theirs), 1, "an Army you control");
+    assert!(!g.has_subtype(theirs, "Goblin"));
+}
+
+#[test]
+fn misty_mountains_raider_asks_which_army() {
+    for want in [0, 1] {
+        let mut g = game2();
+        put(&mut g, 0, "Misty Mountains Raider");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let armies = [
+            put_token(&mut g, 0, "zombie_army"),
+            put_token(&mut g, 0, "goblin_army"),
+        ];
+        for a in armies {
+            g.objects[a.0 as usize].counters = 1;
+        }
+        let mut asked = vec![];
+        // Whenever you attack: the Raider itself stays home.
+        attack_with(&mut g, &[bears], 1, |g| {
+            asked = g.legal_actions();
+            Action::Pick(armies[want])
+        });
+        assert_eq!(asked, armies.map(Action::Pick), "the player chooses");
+        assert_eq!(g.power(armies[want]), 3);
+        assert_eq!(g.power(armies[1 - want]), 1);
+        assert_eq!(
+            g.has_subtype(armies[0], "Goblin"),
+            want == 0,
+            "only the chosen one"
+        );
+        assert_eq!(tokens(&g, 0, "Goblin Army").len(), 1);
+    }
+}
+
+#[test]
+fn gathering_of_darkness_returns_a_creature_card_or_none_and_amasses() {
+    for take in [true, false] {
+        let mut g = game2();
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let murder = graveyard(&mut g, 0, "Murder");
+        let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+        let card = hand(&mut g, 0, "Gathering of Darkness");
+        let mut offered = vec![];
+        cast_with(&mut g, card, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(obj(bears))) {
+                offered = object_targets(g);
+                assert!(l.contains(&Action::No), "up to one");
+                return if take {
+                    Action::Target(obj(bears))
+                } else {
+                    Action::No
+                };
+            }
+            l[0]
+        });
+        assert_eq!(offered, vec![bears], "only your creature cards");
+        assert_eq!(g.players[0].hand.contains(&bears), take);
+        assert_eq!(g.players[0].graveyard.contains(&bears), !take);
+        assert!(g.players[0].graveyard.contains(&murder));
+        assert!(g.players[1].graveyard.contains(&theirs));
+        let army = tokens(&g, 0, "Goblin Army");
+        assert_eq!(army.len(), 1);
+        assert_eq!((g.power(army[0]), g.toughness(army[0])), (3, 3));
+    }
+}
+
+#[test]
+fn rage_into_the_valley_draws_loses_one_and_amasses() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Rage into the Valley");
+    let (before, cards) = (life(&g), g.players[0].hand.len());
+    cast_with(&mut g, card, first);
+    assert_eq!(g.players[0].hand.len(), cards, "the spell left, one card came");
+    assert_eq!(life(&g), vec![before[0] - 1, before[1]]);
+    let army = tokens(&g, 0, "Goblin Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!((g.power(army[0]), g.toughness(army[0])), (2, 2));
+}
+
+#[test]
+fn replicating_ring_makes_eight_snow_rings_at_its_eighth_night_counter() {
+    let mut g = game2();
+    let ring = put(&mut g, 0, "Replicating Ring");
+    assert!(g.def_of(ring).types.snow);
+    g.objects[ring.0 as usize].kind_counters = 6;
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 6, "your upkeep only");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 7);
+    assert!(tokens(&g, 0, "Replicated Ring").is_empty());
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.objects[ring.0 as usize].kind_counters, 0, "all of them removed");
+    let rings = tokens(&g, 0, "Replicated Ring");
+    assert_eq!(rings.len(), 8);
+    for r in rings {
+        let d = g.def_of(r);
+        assert!(d.types.snow && d.types.artifact && !d.types.creature);
+        assert_eq!(d.mana, g.def_of(ring).mana, "one mana of any color");
+    }
+}
+
+#[test]
+fn vengeful_regrowth_makes_a_warrior_for_each_land_it_returns() {
+    for want in 0..=3 {
+        let mut g = game_with(2, 8);
+        let lands: Vec<ObjId> = (0..4).map(|_| graveyard(&mut g, 0, "Forest")).collect();
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let theirs = graveyard(&mut g, 1, "Forest");
+        let card = hand(&mut g, 0, "Vengeful Regrowth");
+        let mut chosen = 0;
+        cast_with(&mut g, card, |g| {
+            let offered = object_targets(g);
+            assert!(!offered.contains(&bears) && !offered.contains(&theirs));
+            if chosen < want {
+                chosen += 1;
+                Action::Target(obj(lands[chosen - 1]))
+            } else {
+                Action::No
+            }
+        });
+        for (i, &l) in lands.iter().enumerate() {
+            let o = &g.objects[l.0 as usize];
+            let back = i < want;
+            assert_eq!(o.zone == Zone::Battlefield, back, "{want}: land {i}");
+            assert!(!back || o.tapped);
+        }
+        assert_eq!(tokens(&g, 0, "Plant Warrior").len(), want);
+    }
+}
+
+#[test]
+fn vengeful_regrowth_flashes_back() {
+    let mut g = game_with(2, 8);
+    let land = graveyard(&mut g, 0, "Forest");
+    let card = graveyard(&mut g, 0, "Vengeful Regrowth");
+    act(&mut g, Action::CastFlashback(card));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let want = Action::Target(obj(land));
+        if l.contains(&want) {
+            want
+        } else {
+            Action::No
+        }
+    });
+    assert_eq!(g.objects[card.0 as usize].zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Plant Warrior").len(), 1);
+}
+
+#[test]
+fn vengeful_regrowth_counts_only_lands_still_there() {
+    let mut g = game_with(2, 8);
+    let lands: Vec<ObjId> = (0..2).map(|_| graveyard(&mut g, 0, "Forest")).collect();
+    let card = hand(&mut g, 0, "Vengeful Regrowth");
+    act(&mut g, Action::Cast(card));
+    let mut picks = lands.clone().into_iter();
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = picks.next().map_or(Action::No, |l| Action::Target(obj(l)));
+        act(&mut g, a);
+    }
+    // In response, one of them leaves the graveyard.
+    g.players[0].graveyard.retain(|&c| c != lands[0]);
+    g.exile.push(lands[0]);
+    let gone = &mut g.objects[lands[0].0 as usize];
+    gone.zone = Zone::Exile;
+    gone.zcc += 1;
+    settle(&mut g);
+    assert_eq!(g.objects[lands[0].0 as usize].zone, Zone::Exile);
+    assert_eq!(g.objects[lands[1].0 as usize].zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Plant Warrior").len(), 1);
+}
+
+/// Seat 0's `a` attacks seat 2 and its Bears another player, unblocked; up to `a`'s combat damage trigger
+/// on the stack. The Bears are declared first or last.
+fn hits_seat_2_beside_bears(g: &mut Game, a: ObjId, bears_at: usize, bears_first: bool) {
+    let bears = put(g, 0, "Grizzly Bears");
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let mut attacks = [(a, 2), (bears, bears_at)];
+    if bears_first {
+        attacks.reverse();
+    }
+    for (x, q) in attacks {
+        act(g, Action::AttackPlayer(x, q));
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| !g.items.is_empty() && g.pending == Pending::Priority(0));
+    assert_eq!(g.items.len(), 1, "only its trigger");
+}
+
+/// The engine: "that player" of a combat damage trigger is the player it hit, even if the creature dies
+/// before the trigger resolves (CR 603.10, 608.2h).
+#[test]
+fn a_hit_player_is_remembered_though_the_attacker_dies() {
+    for (bears_at, bears_first) in [(1, true), (1, false), (3, true), (3, false)] {
+        let mut g = multi(4);
+        let reaver = put(&mut g, 0, "Liliana's Reaver");
+        hits_seat_2_beside_bears(&mut g, reaver, bears_at, bears_first);
+        let cards = |g: &Game| -> Vec<usize> { (1..4).map(|q| g.players[q].hand.len()).collect() };
+        let before = cards(&g);
+        murder(&mut g, reaver);
+        assert_eq!(g.objects[reaver.0 as usize].zone, Zone::Graveyard);
+        let lost: Vec<usize> = before.iter().zip(cards(&g)).map(|(b, a)| b - a).collect();
+        assert_eq!(lost, [0, 1, 0], "seat 2 discards, whoever the Bears attacked");
+        assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+    }
+}
+
+/// The same for Vexing Radgull, whose "if they don't have any rad counters" also asks about that player.
+#[test]
+fn a_hit_player_gets_the_rad_counters_though_the_radgull_dies() {
+    for (bears_at, bears_first) in [(1, true), (1, false), (3, true), (3, false)] {
+        let mut g = multi(4);
+        let gull = put(&mut g, 0, "Vexing Radgull");
+        hits_seat_2_beside_bears(&mut g, gull, bears_at, bears_first);
+        murder(&mut g, gull);
+        assert_eq!(g.objects[gull.0 as usize].zone, Zone::Graveyard);
+        let rad: Vec<i32> = (0..4).map(|p| g.t8.rad[p].0).collect();
+        assert_eq!(rad, [0, 0, 2, 0], "seat 2, whoever the Bears attacked");
+    }
+}
+
+#[test]
+fn the_assassin_makes_the_player_it_hits_lose() {
+    let mut g = game2();
+    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+    attack_with(&mut g, &[a], 1, first);
+    advance(&mut g, |g| g.is_over());
+    assert!(g.players[1].lost && !g.players[0].lost);
+    // Four players, with and without the Assassin dying in response to its trigger.
+    for killed in [false, true] {
+        let mut g = multi(4);
+        let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+        hits_seat_2_beside_bears(&mut g, a, 3, false);
+        if killed {
+            murder(&mut g, a);
+        }
+        finish_combat(&mut g);
+        let lost: Vec<bool> = (0..4).map(|p| g.players[p].lost).collect();
+        assert_eq!(lost, [false, false, true, false], "only the player it hit");
+        assert!(!g.is_over());
+    }
 }
 
 #[test]

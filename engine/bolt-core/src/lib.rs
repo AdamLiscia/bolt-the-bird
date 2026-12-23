@@ -119,6 +119,8 @@ pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen,
 pub use game::w4c_gaps1::{W4cGaps1Ask, W4cGaps1Effect, W4cGaps1If, W4cGaps1When};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
 pub use game::w4c_ones2::{W4cOnes2Ask, W4cOnes2Effect, W4cOnes2Ext, W4cOnes2When};
+pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
+pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,

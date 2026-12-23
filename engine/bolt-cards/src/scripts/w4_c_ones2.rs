@@ -425,6 +425,32 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![attacks, blocks]);
             },
         ),
+        // The restriction and the requirement are lane restrict2's, the rest lane control's.
+        "Alexios, Deimos of Kosmos" => s(
+            &[
+                "Trample",
+                "Alexios attacks each combat if able, can't be sacrificed, and can't attack its owner.",
+                "At the beginning of each player's upkeep, that player gains control of Alexios, untaps it, and puts a +1/+1 counter on it. It gains haste until end of turn.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_control.effects = true;
+                d.mana_ext.w4c_control.cant_be_sacrificed = true;
+                for r in [
+                    W4cRestrictRule::MustAttack(W4cRestrictWho::THIS, W4cRestrictGoal::Any),
+                    W4cRestrictRule::CantAttackOwner(W4cRestrictWho::THIS),
+                ] {
+                    d.mana_ext.w4c_restrict.rules.push((bolt_core::W4cRestrictWhen::Always, r));
+                }
+                let each = |does| Effect::LaneW4cControl(Ctl::Each(What::Source, does));
+                let effects = vec![
+                    gain(What::Source, To::ActivePlayer, Until::Forever),
+                    each(Do::Untap),
+                    each(Do::PlusCountersByActivePlayer(1)),
+                    each(Do::Gains(Keywords::HASTE)),
+                ];
+                on(d, When::Upkeep { your_turn_only: false }, vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -457,4 +483,5 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "The Akroan War",
     "Domineering Will",
     "Master Warcraft",
+    "Alexios, Deimos of Kosmos",
 ];

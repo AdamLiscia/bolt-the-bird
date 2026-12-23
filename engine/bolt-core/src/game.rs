@@ -170,6 +170,8 @@ pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
 pub mod mp_md;
 pub use mp_md::SecretChoice;
+// Push 4, lane P11: composable target and card restrictions (`Filter::w4c_p11`, game/w4c_p11.rs).
+pub mod w4c_p11;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
@@ -3668,6 +3670,8 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4, lane P11 (Hope of Ghirapur): who was hit this turn, noncreature locks: game/w4c_p11.rs.
+    pub w4c_p11: w4c_p11::W4cP11State,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -4210,6 +4214,7 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            w4c_p11: w4c_p11::W4cP11State::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -7965,6 +7970,9 @@ impl Game {
         if self.w3ch.on {
             self.w3ch_put_on_creature(self.counter_putter(p), id); // game/w3c_h.rs
         }
+        if self.w4rs.on {
+            self.w4rs2_counters_put(self.counter_putter(p), id); // Rikku (game/w4c_restrict2.rs)
+        }
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
             self.obj_mut(id).counters_put_turn = turn;
@@ -10939,6 +10947,12 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                if !filter.w4c_p11.is_empty() {
+                    // Only a player damaged this turn: Hope of Ghirapur, Needle Drop (game/w4c_p11.rs).
+                    options.retain(
+                        |&t| !matches!(t, Target::Player(q) if !self.w4c_p11_player_ok(&filter, &c.item, q)),
+                    );
+                }
                 // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
                 if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
@@ -11279,6 +11293,9 @@ impl Game {
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
                 }
+                if !f.w4c_p11.is_empty() && o.zone == Zone::Exile {
+                    return w4c_p11::W4cP11Check::takes_exiled(f); // its checks just passed (game/w4c_p11.rs)
+                }
                 if let Some(n) = self
                     .ability_on_stack(id)
                     .filter(|_| f.abilities && o.zone != Zone::Stack)
@@ -11575,6 +11592,9 @@ impl Game {
                 return false;
             }
         }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, controller, id, None) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
+        }
         true
     }
 
@@ -11596,6 +11616,7 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4c_p11_exiled(f).iter().map(|&id| Target::Object(id))) // Sorceress's Schemes
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11754,6 +11775,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if !f.w4c_p11.is_empty() && !self.w4c_p11_player_ok(f, item, q) {
+                return false; // Hope of Ghirapur (game/w4c_p11.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -11926,6 +11950,9 @@ impl Game {
         }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, item.controller, x, Some(item)) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
         }
         true
     }
@@ -12575,6 +12602,9 @@ impl Game {
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
                 _ => true,
             });
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
@@ -16471,6 +16501,9 @@ impl Game {
         if let (true, Some(v)) = (self.activated_of(id, n).x_from_victim_mana_value, victim) {
             item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
         }
+        if self.w4rs.on {
+            self.w4rs2_activation_x(&mut item); // Agility Bobblehead (game/w4c_restrict2.rs)
+        }
         if self.is_mana_ability(id, n) {
             if self.lpec_may_ask(p, id, n)
                 && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, true))
@@ -17853,6 +17886,9 @@ impl Game {
         self.lpn_creature_attacks(c);
         // Kindred Discovery, O-Kagachi (lane U, game/lp_u.rs).
         self.lpu_creature_attacks(c);
+        if self.w4rs.on {
+            self.w4rs2_creature_attacks(c); // MacCready (game/w4c_restrict2.rs)
+        }
         self.mppd_creature_attacks(c); // Port Razer, more than two players (game/mp_pd.rs)
                                        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
                                        // by the attacker's controller.
@@ -17934,6 +17970,9 @@ impl Game {
             .collect();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+            if self.w4rs.on {
+                self.w4rs2_equipped_attacks(e, c); // Grappling Hook (game/w4c_restrict2.rs)
+            }
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -19765,6 +19804,9 @@ impl Game {
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
                 }
+                if self.w4rs.on {
+                    self.w4rs2_blocks_declared(); // flanking (game/w4c_restrict2.rs)
+                }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
                 self.give_priority(self.active);
@@ -21177,6 +21219,7 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
+        self.w4c_p11_note_spell(before, &item); // Hammerhead Tyrant (game/w4c_p11.rs)
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
@@ -21601,6 +21644,9 @@ impl Game {
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
@@ -39942,8 +39988,9 @@ impl Game {
                 }
                 self.draw(p);
             }
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),      // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),      // game/w3c_g.rs
         }
     }
 
@@ -42097,6 +42144,7 @@ impl Game {
             }
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
+                self.w4c_p11_combat_hit(source, q); // Hope of Ghirapur (game/w4c_p11.rs)
                 hit_whom.push((source, dealt, q));
                 if self.n_players() > 2 {
                     self.w4c_bugs11_hit(source, q); // who was hit this turn (game/w4c_bugs11.rs)
@@ -42396,8 +42444,10 @@ impl Game {
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
+            // "That player": the one it hit, also once it has left combat.
+            let struck = (self.n_players() > 2).then(|| self.defending_player(a));
             for t in &mut self.triggered[before..] {
-                t.amount = amount;
+                (t.amount, t.about) = (amount, struck);
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {
@@ -42407,7 +42457,7 @@ impl Game {
                 let before = self.triggered.len();
                 self.fire_source(a, When::DealsCombatDamageToPlayerFirstTimeEachTurn);
                 for t in &mut self.triggered[before..] {
-                    t.amount = amount;
+                    (t.amount, t.about) = (amount, struck);
                 }
             }
             if let Some(bello) = self.bello_for(a) {
@@ -42944,6 +42994,9 @@ impl Game {
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
                 }
+                if self.w4rs.on && amount > 0 {
+                    self.w4rs2_counters_put(by, id); // Rikku (game/w4c_restrict2.rs)
+                }
             }
             Target::Player(p) => {
                 let turn = self.turn;
@@ -43175,6 +43228,7 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        self.w4c_p11_damaged(target, amount); // Needle Drop (game/w4c_p11.rs)
         self.events.push(Event::Damage {
             source,
             target,

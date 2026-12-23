@@ -23,6 +23,11 @@
 
 use super::*;
 
+// Lane restrict2: more of these rules. A child module, so it reads this one's private parts.
+#[path = "w4c_restrict2.rs"]
+pub mod w4c_restrict2;
+use w4c_restrict2::W4cRestrict2Effect;
+
 /// Creatures (or other objects) a rule is about: whose, and which of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct W4cRestrictWho {
@@ -57,6 +62,8 @@ pub enum W4cRestrictWhose {
     OtherYours,
     Opponents,
     Anyone,
+    /// This player's.
+    Player(u8),
     /// Enchanted by an Aura you control (Eriette of the Charmed Apple).
     EnchantedByYourAura,
     /// The creature the source is attached to.
@@ -77,6 +84,12 @@ pub enum W4cRestrictWhich {
     Creature,
     /// Controlled by a player who cast a spell this turn (Angelic Arbiter).
     ControllerCastSpell,
+    PowerAtMost(i32),
+    /// This color, WUBRG index.
+    Color(u8),
+    With(Keywords),
+    /// With none of these keywords ("without flying or reach").
+    WithNone(Keywords),
 }
 
 /// The creatures a [`W4cRestrictRule::CantBeBlockedBy`] keeps from blocking.
@@ -91,6 +104,23 @@ pub enum W4cRestrictBlockers {
     With(Keywords),
     /// Creatures your opponents control.
     YourOpponents,
+    /// This color, WUBRG index.
+    Color(u8),
+    Subtype(&'static str),
+    /// Creatures that aren't artifacts ("except by artifact creatures").
+    NotArtifact,
+    /// Any creature, as long as defending player controls a permanent with this subtype (landwalk).
+    AnyIfDefenderControls(&'static str),
+    /// Any creature, unless the attacker attacks its owner or a permanent its owner controls (Become
+    /// the Pilot).
+    AnyUnlessAttackingItsOwner,
+    /// "Except by Spirits".
+    NotSubtype(&'static str),
+    /// Creatures the monarch controls (Azure Fleet Admiral).
+    TheMonarchs,
+    /// Any creature, as long as defending player controls the most creatures or is tied for the most
+    /// (Hooded Horror).
+    AnyIfDefenderHasMost,
 }
 
 /// Whom a [`W4cRestrictRule::CantAttack`] or [`W4cRestrictRule::CantBlock`] protects.
@@ -114,6 +144,10 @@ pub enum W4cRestrictGoal {
     Source,
     /// Attack this player ([`W4cRestrictEffect::TokensAttackEachOpponent`]).
     Player(u8),
+    /// Attack "that player", the one the trigger is about: only in an effect, which makes it `Player`.
+    ThatPlayer,
+    /// Attack the player in this target slot: only in an effect, which makes it `Player`.
+    SlotPlayer(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +206,18 @@ pub enum W4cRestrictRule {
     NoLegendRule(W4cRestrictWho),
     /// "Can't be the target of spells or abilities your opponents control."
     CantBeYourOpponentsTarget(W4cRestrictWho),
+    /// "[These] can't block [those]."
+    CantBlockThese(W4cRestrictWho, W4cRestrictWho),
+    /// "Can't attack its owner": planeswalkers its owner controls can still be attacked.
+    CantAttackOwner(W4cRestrictWho),
+    /// "Can't attack unless defending player controls" a permanent with this subtype.
+    NeedsDefenderToControl(W4cRestrictWho, &'static str),
+    /// "Must attack with at least one creature each combat if able."
+    OneMustAttack(W4cRestrictPlayers),
+    /// "Can attack as though it didn't have defender."
+    IgnoresDefender(W4cRestrictWho),
+    /// "Assigns combat damage equal to its toughness rather than its power."
+    AssignsByToughness(W4cRestrictWho),
 }
 
 /// When a permanent's rule applies.
@@ -186,6 +232,8 @@ pub enum W4cRestrictWhen {
 pub enum W4cRestrictHolds {
     /// You control another creature with power N or greater.
     AnotherWithPower(i32),
+    /// You control this many creatures or more (the source too).
+    CreaturesAtLeast(u8),
     /// You control a 1/1 creature.
     ControlOneOne,
     /// The source's power is N or greater.
@@ -201,6 +249,7 @@ pub enum W4cRestrictHolds {
     YourTurn,
     /// The source is attached to a creature and it's your turn (Conqueror's Flail).
     AttachedOnYourTurn,
+    DuringCombat,
 }
 
 /// A card's lane pieces (see [`crate::card::ManaExt::w4c_restrict`]).
@@ -210,6 +259,8 @@ pub struct W4cRestrictExt {
     pub rules: Vec<(W4cRestrictWhen, W4cRestrictRule)>,
     /// The card makes such rules as it resolves, or has a trigger only this lane fires.
     pub effects: bool,
+    /// "Where X is the number of [subtype]s you control as you activate this ability": which ability.
+    pub activation_x: Option<(u8, &'static str)>,
 }
 
 /// The object an effect's rule is about ([`W4cRestrictWhose::This`]).
@@ -218,6 +269,8 @@ pub enum W4cRestrictOn {
     Nothing,
     Source,
     Slot(u8),
+    /// The creature one of lane restrict2's triggers is about.
+    EventCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +281,7 @@ pub enum W4cRestrictUntil {
     TargetsNextTurn(u8),
     /// For as long as you control the source.
     YouControlSource,
+    EndOfYourNextTurn,
 }
 
 /// The lane's effects ([`Effect::LaneW4cRestrict`]).
@@ -251,6 +305,8 @@ pub enum W4cRestrictEffect {
     DefenderOfExtraLoses(i32),
     /// Prevent all damage that would be dealt to the source this turn (Gideon Jura).
     PreventDamageToSource,
+    /// Lane restrict2's effects (game/w4c_restrict2.rs).
+    Two(W4cRestrict2Effect),
 }
 
 /// What `LpPbWhy::W4cRestrictPick` asks.
@@ -259,6 +315,8 @@ pub enum W4cRestrictAsk {
     /// CR 510.1d: the source blocks several creatures. `Amount(n)`: n of its combat damage goes to
     /// the attacker [`Game::w4rs_damage_to`] names; the last one gets the rest.
     BlockerDamage,
+    /// `Mode(kind)`: the kind of counter (`Game::w3ch_counters`' number) that moves off `source`.
+    CounterToMove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -267,6 +325,10 @@ enum W4cRestrictEnds {
     NextTurnOf(PlayerId),
     DuringNextTurnOf(PlayerId),
     WhileYouControlSource,
+    /// Until the end of this player's next turn: live already.
+    ThroughNextTurnOf(PlayerId),
+    /// That combat of that turn (`Game::combats_this_turn`).
+    Combat(u32, u8),
 }
 
 /// A rule an effect made.
@@ -311,6 +373,10 @@ pub struct W4cRestrictState {
     /// (source, its zcc, the card exiled with it, its zcc in exile).
     exiled: Vec<(ObjId, u32, ObjId, u32)>,
     split: Option<W4cRestrictSplit>,
+    /// (blocker, its zcc, attacker, its zcc, turn): it blocks that attacker this turn if able.
+    pairs: Vec<(ObjId, u32, ObjId, u32, u32)>,
+    /// Whose counter moves from where to where, while its kind is asked.
+    moving: Option<(PlayerId, ObjId, ObjId)>,
 }
 
 /// One way for a creature to attack.
@@ -387,6 +453,8 @@ impl Game {
                 W4cRestrictEnds::NextTurnOf(_) => true,
                 W4cRestrictEnds::DuringNextTurnOf(_) => false,
                 W4cRestrictEnds::WhileYouControlSource => self.w4rs_still_controls(t),
+                W4cRestrictEnds::ThroughNextTurnOf(_) => true,
+                W4cRestrictEnds::Combat(n, k) => (n, k) == (self.turn, self.combats_this_turn),
             };
             if live && want(t.rule) {
                 v.push(W4cRestrictLive {
@@ -419,6 +487,7 @@ impl Game {
         let p = self.obj(x).controller;
         match h {
             W4cRestrictHolds::AnotherWithPower(n) => self.creatures(p).any(|c| c != x && self.power(c) >= n),
+            W4cRestrictHolds::CreaturesAtLeast(n) => self.creatures(p).count() >= n as usize,
             W4cRestrictHolds::ControlOneOne => self
                 .creatures(p)
                 .any(|c| self.power(c) == 1 && self.toughness(c) == 1),
@@ -436,6 +505,7 @@ impl Game {
             W4cRestrictHolds::AttachedToCreature => self.w4rs_attached(x),
             W4cRestrictHolds::YourTurn => self.active == p,
             W4cRestrictHolds::AttachedOnYourTurn => self.active == p && self.w4rs_attached(x),
+            W4cRestrictHolds::DuringCombat => self.w4rs2_in_combat_phase(),
         }
     }
 
@@ -458,6 +528,7 @@ impl Game {
             W4cRestrictWhose::OtherYours => o.controller == r.p && id != r.source,
             W4cRestrictWhose::Opponents => o.controller != r.p,
             W4cRestrictWhose::Anyone => true,
+            W4cRestrictWhose::Player(q) => o.controller == q as PlayerId,
             W4cRestrictWhose::Attached => self.obj(r.source).attached_to == Some((id, o.zcc)),
             W4cRestrictWhose::EnchantedByYourAura => self
                 .permanents(r.p)
@@ -474,6 +545,13 @@ impl Game {
                 W4cRestrictWhich::Token => self.is_token(id),
                 W4cRestrictWhich::Creature => self.types_of(id).creature,
                 W4cRestrictWhich::ControllerCastSpell => self.spells_cast[o.controller] > 0,
+                W4cRestrictWhich::PowerAtMost(n) => self.power(id) <= n,
+                W4cRestrictWhich::Color(c) => self.colors_of(id)[c as usize],
+                W4cRestrictWhich::With(k) => self.keywords(id).has(k),
+                W4cRestrictWhich::WithNone(k) => {
+                    let has = self.keywords(id);
+                    !Keywords::ALL.iter().any(|(one, _)| k.has(*one) && has.has(*one))
+                }
             }
     }
 
@@ -520,9 +598,16 @@ impl Game {
         self.w4rs.on = true;
         match e {
             W4cRestrictEffect::Rule { rule, on, until } => {
+                let Some(rule) = self.w4rs2_aim(item, legal, rule) else {
+                    return; // the target player is illegal
+                };
                 let object = match on {
                     W4cRestrictOn::Nothing => None,
                     W4cRestrictOn::Source => Some(item.source),
+                    W4cRestrictOn::EventCreature => match self.w4rs2_event(item) {
+                        Some(x) => Some(x),
+                        None => return,
+                    },
                     W4cRestrictOn::Slot(n) => match Game::slot_object(item, legal, n) {
                         Some(x) => Some(x),
                         None => return, // CR 608.2b
@@ -540,6 +625,7 @@ impl Game {
                         _ => return,
                     },
                     W4cRestrictUntil::YouControlSource => W4cRestrictEnds::WhileYouControlSource,
+                    W4cRestrictUntil::EndOfYourNextTurn => W4cRestrictEnds::ThroughNextTurnOf(p),
                 };
                 let t = W4cRestrictTurnRule {
                     rule,
@@ -554,6 +640,7 @@ impl Game {
                 }
                 self.w4rs.turn_rules.push(t);
             }
+            W4cRestrictEffect::Two(e) => self.w4rs2_effect(item, legal, e),
             W4cRestrictEffect::ActivePlayerSearches => {
                 if self.no_active_player() {
                     return;
@@ -633,6 +720,18 @@ impl Game {
         }
     }
 
+    /// `x` has this rule for this combat, from the effect of `item`.
+    fn w4rs_this_combat(&mut self, item: &StackItem, rule: W4cRestrictRule, x: ObjId) {
+        self.w4rs.turn_rules.push(W4cRestrictTurnRule {
+            rule,
+            source: (item.source, self.obj(item.source).zcc),
+            p: item.controller,
+            object: Some((x, self.obj(x).zcc)),
+            ends: W4cRestrictEnds::Combat(self.turn, self.combats_this_turn),
+            after_odric: None,
+        });
+    }
+
     /// A turn begins (`Game::begin_next_turn`): `active`'s, after `before`'s. "Until your next turn"
     /// ends, also for a player who left as their turn would have begun (CR 800.4m).
     pub(super) fn w4rs_turn_began(&mut self, before: PlayerId, active: PlayerId) {
@@ -658,12 +757,19 @@ impl Game {
             if t.ends == W4cRestrictEnds::DuringNextTurnOf(active) {
                 t.ends = W4cRestrictEnds::Turn(turn);
             }
+            if t.ends == W4cRestrictEnds::ThroughNextTurnOf(active) {
+                t.ends = W4cRestrictEnds::Turn(turn);
+            }
         }
         self.w4rs.turn_rules.retain(|t| match t.ends {
             W4cRestrictEnds::Turn(n) => n == turn,
             W4cRestrictEnds::NextTurnOf(q) | W4cRestrictEnds::DuringNextTurnOf(q) => !passed.contains(&q),
             W4cRestrictEnds::WhileYouControlSource => true,
+            W4cRestrictEnds::ThroughNextTurnOf(q) => !passed.contains(&q),
+            W4cRestrictEnds::Combat(n, _) => n == turn,
         });
+        self.w4rs.pairs.retain(|e| e.4 == turn);
+        self.w4rs.moving = None;
         self.w4rs.split = None;
     }
 
@@ -829,6 +935,9 @@ impl Game {
     /// battle is there, "can't attack you" waits for `w4rs_attack_ways`: a battle isn't you.
     pub(super) fn w4rs_cant_attack(&self, id: ObjId) -> bool {
         let q = self.defender();
+        if self.w4rs2_cant_attack_here(id) {
+            return true; // Slipstream Eel (game/w4c_restrict2.rs)
+        }
         let battle = self.w4rs_battle_in_play();
         self.w4rs_rules(|r| matches!(r, W4cRestrictRule::CantAttack(..)))
             .iter()
@@ -856,6 +965,9 @@ impl Game {
     /// `Game::attack_candidates`' hook: `k` without defender for a creature that can attack
     /// `Game::defender` as though it didn't have it.
     pub(super) fn w4rs_attack_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        if k.has(Keywords::DEFENDER) && self.w4rs2_ignores_defender(id) {
+            return k.without(Keywords::DEFENDER); // Wakestone Gargoyle (game/w4c_restrict2.rs)
+        }
         if k.has(Keywords::DEFENDER) && self.w4rs_past_defender(id, self.defender()) {
             return k.without(Keywords::DEFENDER);
         }
@@ -900,6 +1012,7 @@ impl Game {
                 W4cRestrictRule::MustAttack(..)
                 | W4cRestrictRule::CantAttackAlone(_)
                 | W4cRestrictRule::AttacksPastDefenderWhoAttackedYou => true,
+                W4cRestrictRule::OneMustAttack(_) | W4cRestrictRule::CantAttackOwner(_) => true,
                 W4cRestrictRule::CantAttack(_, W4cRestrictWhom::You) => battle,
                 _ => false,
             })
@@ -947,6 +1060,7 @@ impl Game {
                 let full = g.lppb_attack_you_full(q); // Crawlspace (CR 508.1c)
                 for c in g.attack_candidates(p) {
                     let not_you = g.w4rs_cant_attack_you(c, q);
+                    let full = full || g.w4rs2_cant_attack_player(c, q); // game/w4c_restrict2.rs
                     let score = |obj: Option<ObjId>| g.w4rs_attack_score(p, c, q, obj, &must);
                     if payable[0] && !full && !not_you {
                         v.push(W4cRestrictAttack {
@@ -964,6 +1078,7 @@ impl Game {
                     let players_only = g.keywords(c).has(Keywords::DEFENDER)
                         && g.obj(c).defender_ignored_turn != g.turn
                         && g.w4rs_past_defender(c, q);
+                    let players_only = players_only && !g.w4rs2_ignores_defender(c);
                     if players_only {
                         continue;
                     }
@@ -1001,6 +1116,7 @@ impl Game {
         n += u32::from(self.def_of(c).must_attack && !self.lost_abilities(c));
         n += u32::from(self.must_attack_turn[p] == self.turn && self.turn > 0);
         n += u32::from(self.mpmb_must_attack(c));
+        n += u32::from(self.w3cf.on && obj.is_none() && self.w4rs2_encored(p, c, q)); // encore
         if self.is_goaded(c) {
             // CR 701.15b: attacks if able, and a player other than each goading player if able.
             n += 1;
@@ -1025,6 +1141,7 @@ impl Game {
                 }
                 W4cRestrictGoal::Source => obj == Some(r.source) && self.obj(r.source).zcc == r.source_zcc,
                 W4cRestrictGoal::Player(x) => obj.is_none() && q == x as PlayerId,
+                W4cRestrictGoal::ThatPlayer | W4cRestrictGoal::SlotPlayer(_) => false, // never in force
             };
             n += u32::from(obeyed);
         }
@@ -1109,6 +1226,10 @@ impl Game {
                     || !declared.is_empty()
                     || (!arbiter && creatures.iter().any(|&d| d != c && !only_alone(d) && is_free(d))))
         });
+        let required = required
+            || (declared.is_empty()
+                && self.w4rs2_one_must_attack(p)
+                && ways.iter().any(|w| w.free && can_start(w.c)));
         if (!lonely && !required) || v.is_empty() {
             v.push(Action::FinishAttacks);
         }
@@ -1143,6 +1264,9 @@ impl Game {
         if self.w4rs_has_horsemanship(attacker) && !self.w4rs_has_horsemanship(blocker) {
             return true;
         }
+        if self.w4rs2_cant_block(blocker, attacker) {
+            return true; // game/w4c_restrict2.rs
+        }
         let stopped = self
             .w4rs_rules(|r| {
                 matches!(
@@ -1169,6 +1293,22 @@ impl Game {
                             W4cRestrictBlockers::Without(k) => !self.keywords(blocker).has(k),
                             W4cRestrictBlockers::With(k) => self.keywords(blocker).has(k),
                             W4cRestrictBlockers::YourOpponents => self.obj(blocker).controller != r.p,
+                            W4cRestrictBlockers::Color(c) => self.colors_of(blocker)[c as usize],
+                            W4cRestrictBlockers::Subtype(sub) => self.has_subtype(blocker, sub),
+                            W4cRestrictBlockers::NotSubtype(sub) => !self.has_subtype(blocker, sub),
+                            W4cRestrictBlockers::NotArtifact => !self.types_of(blocker).artifact,
+                            W4cRestrictBlockers::AnyIfDefenderControls(sub) => self
+                                .permanents(self.defending_player(attacker))
+                                .any(|x| self.has_subtype(x, sub)),
+                            W4cRestrictBlockers::AnyUnlessAttackingItsOwner => {
+                                !self.w4rs2_attacks_its_owner(attacker)
+                            }
+                            W4cRestrictBlockers::TheMonarchs => {
+                                self.monarch.is_some_and(|m| m.0 == self.obj(blocker).controller)
+                            }
+                            W4cRestrictBlockers::AnyIfDefenderHasMost => {
+                                self.w4rs2_defender_has_most_creatures(attacker)
+                            }
                         }
                 }
                 _ => false,
@@ -1213,6 +1353,9 @@ impl Game {
 
     /// Whether this lane lists the blocks (`w4rs_block_actions`).
     pub(super) fn w4rs_steers_blocks(&self) -> bool {
+        if self.w4rs2_pairs_live() {
+            return true; // Grappling Hook (game/w4c_restrict2.rs)
+        }
         !self
             .w4rs_rules(|r| {
                 matches!(
@@ -1336,6 +1479,7 @@ impl Game {
                         (x, xz, y, yz, t, k) == (b, bz, a, zcc, turn, self.combats_this_turn)
                     })
                     .count() as i64;
+                let pairs = pairs + self.w4rs2_pairs(b, a); // game/w4c_restrict2.rs
                 s.edges.push((i, j, weigh(lured + pairs)));
             }
         }
@@ -1691,10 +1835,17 @@ impl Game {
                 let left = self.w4rs_damage_to().map_or(0, |t| t.1.clamp(0, 255));
                 (0..=left as u8).map(Action::Amount).collect()
             }
+            W4cRestrictAsk::CounterToMove => match self.w4rs.moving {
+                Some((_, a, b)) => self.w4rs2_movable(a, b).into_iter().map(Action::Mode).collect(),
+                None => Vec::new(),
+            },
         }
     }
 
     pub(super) fn w4rs_decide(&mut self, a: Action) {
+        if self.w4rs2_decide(a) {
+            return; // a counter to move (game/w4c_restrict2.rs)
+        }
         let n = match a {
             Action::Amount(n) => n as i32,
             _ => 0,

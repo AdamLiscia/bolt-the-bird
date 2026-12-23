@@ -118,6 +118,9 @@ pub enum W4cControlDo {
     /// For as long as the player who controls it now does (Vislor Turlough).
     GoadWhileTheyControl,
     PlusCounters(i32),
+    /// The same, put there by "that player" at the beginning of a player's step (CR 122.6): what
+    /// changes how many looks at who puts them.
+    PlusCountersByActivePlayer(i32),
     /// It loses all abilities, and it can't attack or block, for as long as the source remains on
     /// the battlefield (Opportunistic Dragon).
     SuppressWhileSource,
@@ -1896,6 +1899,18 @@ impl Game {
                 self.w4cl.goaded_while.push((x, zcc, holder, p));
             }
             W4cControlDo::PlusCounters(n) => self.add_counters(x, n),
+            W4cControlDo::PlusCountersByActivePlayer(n) => {
+                // `Game::counter_putter` is the controller of what's resolving: not here.
+                let q = self.active;
+                let before = self
+                    .resolving
+                    .as_mut()
+                    .map(|r| std::mem::replace(&mut r.item.controller, q));
+                self.add_counters(x, n);
+                if let (Some(r), Some(p)) = (self.resolving.as_mut(), before) {
+                    r.item.controller = p;
+                }
+            }
             W4cControlDo::SuppressWhileSource | W4cControlDo::SuppressWhileSourceTapped => {
                 let tapped = does == W4cControlDo::SuppressWhileSourceTapped;
                 if self.still_same_source(item)

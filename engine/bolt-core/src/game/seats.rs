@@ -126,6 +126,7 @@ impl Game {
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
                 self.w4cl.kept_until.retain(|e| e.2 != q); // Stilt-Man (game/w4c_control.rs)
                 self.w4c_control_phased_passed(q, to); // CR 702.26n (game/w4c_control.rs)
+                self.w4c_p11.locks.retain(|l| l.until_turn_of != q); // Hope of Ghirapur
             }
         }
     }

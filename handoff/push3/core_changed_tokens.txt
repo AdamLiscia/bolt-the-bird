@@ -17,3 +17,42 @@ Sharding Sphinx	CMD: another token number, and blue (was colorless)
 Esika's Chariot	CMD: its token is now green (was colorless)
 Jolrael, Mwonvuli Recluse	CMD: its token is now green (was colorless)
 Infestation Sage	CMD: its Insect token is now black and green (was colorless)
+# Engine: a combat damage trigger remembers the player it hit; can differ only with more than two players
+Aberrant	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Balefire Dragon	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Banshee of the Dread Choir	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Battle Angels of Tyr	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Cavern-Hoard Dragon	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Dazzling Sphinx	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Demon of Loathing	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Demon of Wailing Agonies	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Diviner Spirit	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Dragon Mage	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Emissary of Despair	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Graveblade Marauder	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Hellkite Tyrant	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Ink-Eyes, Servant of Oni	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Klaw, Master of Sound	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Komainu Battle Armor	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Kotis, the Fangkeeper	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Liliana's Reaver	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Lord of the Void	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Merfolk Windrobber	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Mirko Vosk, Mind Drinker	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Planet Killer	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Questing Beast	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Ragavan, Nimble Pilferer	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Rapacious One	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Raving Dead	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Schema Thief	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Scion of Calamity	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Sergeant John Benton	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Shredder, Shadow Master	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Sunder Shaman	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Tinybones, the Pickpocket	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Unstoppable Slasher	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Vexing Radgull	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Wakka, Devoted Guardian	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Wrexial, the Risen Deep	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Xyris, the Writhing Storm	3+ players: its trigger is about the player it hit, even if the creature has left combat
+Yidris, Maelstrom Wielder	3+ players: its trigger is about the player it hit, even if the creature has left combat

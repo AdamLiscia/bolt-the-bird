@@ -1931,3 +1931,56 @@ fn master_warcrafts_player_leaves_while_choosing() {
     act(&mut g, Action::FinishAttacks);
     assert_eq!(g.combat.as_ref().unwrap().attackers, [v[0]]);
 }
+
+const ALEXIOS: &str = "Alexios, Deimos of Kosmos";
+
+#[test]
+fn alexios_deimos_of_kosmos() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, ALEXIOS)]);
+        let a = v[0];
+        // An edict finds nothing else to take, and he stays.
+        cast_new(&mut g, 0, "Innocent Blood", first);
+        assert_eq!(g.obj(a).zone, Zone::Battlefield);
+        // In turn order, each player gets him untapped, bigger and with haste. His owner has to
+        // attack with him; the others have to attack somebody else, if there is anybody.
+        for k in 0..=n {
+            let (turn, q) = (3 + k as u32, k % n);
+            turn_of_no(&mut g, turn, q);
+            assert_eq!(who(&g, a), q, "{n} seats, turn {turn}");
+            assert!(!g.obj(a).tapped);
+            assert_eq!((g.power(a), g.toughness(a)), (4 + k as i32, 4 + k as i32));
+            assert_eq!(g.keywords(a).has(Keywords::HASTE), k > 0);
+            let l = attacks_on(&mut g, turn, q);
+            if n == 2 && q == 1 {
+                assert!(!can(&l, a) && l.contains(&Action::FinishAttacks));
+                continue;
+            }
+            assert!(can(&l, a) && !l.contains(&Action::FinishAttacks));
+            let action = if n == 2 {
+                Action::Attack(a)
+            } else {
+                let others: Vec<usize> = (1..n).filter(|&x| x != q).collect();
+                assert_eq!(whom(&l, a), others);
+                Action::AttackPlayer(a, others[0])
+            };
+            let before: i32 = life(&g).iter().sum();
+            fight(&mut g, &[action]);
+            assert_eq!(life(&g).iter().sum::<i32>(), before - 4 - k as i32);
+            assert_eq!(g.players[0].life, 40);
+            assert!(g.obj(a).tapped);
+        }
+    }
+}
+
+#[test]
+fn alexios_gets_his_counter_from_that_player() {
+    // Seat 1's Vorinclex: seat 1 puts twice as many, everybody else half, rounded down.
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, ALEXIOS), (1, "Vorinclex, Monstrous Raider")]);
+        turn_of_no(&mut g, 4, 1);
+        assert_eq!((who(&g, v[0]), g.obj(v[0]).counters), (1, 2));
+        turn_of_no(&mut g, 5, 2 % n);
+        assert_eq!((who(&g, v[0]), g.obj(v[0]).counters), (2 % n, 2));
+    }
+}
