@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs26;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -11108,7 +11109,7 @@ impl Game {
                 }
                 if let Some(n) = self
                     .ability_on_stack(id)
-                    .filter(|_| f.abilities && o.zone != Zone::Stack)
+                    .filter(|_| f.abilities && !self.w4cb26_is_spell(id))
                 {
                     // "target ... ability": an ability of this source on the stack; "you control"
                     // (Lithoform Engine) is its controller, checked as it's targeted (CR 115.1, 601.2c).
@@ -11259,7 +11260,7 @@ impl Game {
         if f.land_cards && !self.types_of(id).land {
             return false; // Deathrite Shaman
         }
-        let on_stack = self.obj(id).zone == Zone::Stack;
+        let on_stack = self.w4cb26_is_spell(id);
         if f.color.is_some() || f.not_color.is_some() || f.monocolored {
             let colors = self.colors_of(id);
             if f.color.is_some_and(|c| !colors[c as usize])
@@ -11416,17 +11417,22 @@ impl Game {
                     .map(|&id| Target::Object(id)),
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
-            .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(
+                self.ability_sources()
+                    // (With `spells` too, a source on the stack is already there.)
+                    .filter(|&x| f.abilities && !(f.spells && self.obj(x).zone == Zone::Stack))
+                    .map(Target::Object),
+            )
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
 
-    /// Sources of abilities on the stack that aren't themselves on the stack, each once.
+    /// Sources of abilities on the stack, each once.
     fn ability_sources(&self) -> impl Iterator<Item = ObjId> + '_ {
         let mut seen: Vec<ObjId> = Vec::new();
         for i in &self.items {
             let spell = matches!(i.kind, StackKind::Spell | StackKind::SpellCopy);
-            if !spell && self.obj(i.source).zone != Zone::Stack && !seen.contains(&i.source) {
+            if !spell && !seen.contains(&i.source) {
                 seen.push(i.source);
             }
         }
@@ -11446,7 +11452,7 @@ impl Game {
     /// The stack entry a "target spell or ability" chose: the spell if `id` is on the stack, else
     /// the topmost ability of that source.
     fn targeted_item(&self, id: ObjId) -> Option<usize> {
-        if self.obj(id).zone == Zone::Stack {
+        if self.w4cb26_is_spell(id) {
             self.items
                 .iter()
                 .rposition(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
@@ -11473,7 +11479,10 @@ impl Game {
         self.candidates(&f, it.controller)
             .into_iter()
             .filter(|&t| self.slot_ok(it, &f, t))
-            .filter(|&t| !it.targets.contains(&chosen(t)))
+            .filter(|&t| {
+                self.w4cb26_new_target(it, &f, t)
+                    .unwrap_or_else(|| !it.targets.contains(&chosen(t)))
+            })
             .filter(|&t| t != Target::Object(it.source))
             .collect()
     }
@@ -13438,7 +13447,7 @@ impl Game {
                 .min(255) as u8,
             Some(Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(power, n)) => {
                 let big = match targets.first() {
-                    Some(&Chosen::Object(x, _)) => self.targeted_item(x).is_some_and(|i| {
+                    Some(&Chosen::Object(x, _)) => self.w4cb26_aimed(p, c, x).into_iter().any(|i| {
                         self.items[i].targets.iter().any(|t| match *t {
                             Chosen::Object(y, z) => {
                                 let o = self.obj(y);
@@ -27046,6 +27055,9 @@ impl Game {
                     };
                     self.items[item].targets[slot as usize] = chosen;
                     self.lppd_target_changed(item, slot as usize); // lane PD (game/lp_pd.rs)
+                    if self.w4cb26_retargeted(p, item, slot as usize, true) {
+                        return; // which ability of that source (game/w4c_bugs26.rs)
+                    }
                 }
                 self.ask_new_target(p, item, slot as usize + 1);
             }
@@ -27105,6 +27117,7 @@ impl Game {
                     Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                 };
                 self.items[item].targets[slot as usize] = chosen;
+                self.w4cb26_retargeted(p, item, slot as usize, false); // game/w4c_bugs26.rs
             }
             (Decision::TargetToSource { item, source }, Action::Mode(slot)) => {
                 let zcc = self.obj(source).zcc;
@@ -30647,7 +30660,7 @@ impl Game {
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if let Some(pos) = self.targeted_item(id) {
+                    if let Some(pos) = self.w4cb26_in_slot(item, n, id) {
                         let it = self.items[pos].clone();
                         if it.kind == StackKind::Spell {
                             if !self.uncounterable(id) {
@@ -32079,7 +32092,7 @@ impl Game {
             }
             Effect::ChangeTargets(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if let Some(i) = self.targeted_item(id) {
+                    if let Some(i) = self.w4cb26_in_slot(item, slot, id) {
                         self.ask_new_target(item.controller, i, 0);
                     }
                 }
@@ -36625,7 +36638,7 @@ impl Game {
             }
             Effect::ChangeTheTarget(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if let Some(i) = self.targeted_item(id) {
+                    if let Some(i) = self.w4cb26_in_slot(item, slot, id) {
                         let it = &self.items[i];
                         let a = self.ability_of(it);
                         let real =
@@ -36652,7 +36665,7 @@ impl Game {
             }
             Effect::ChangeATargetToSource(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if let Some(i) = self.targeted_item(id) {
+                    if let Some(i) = self.w4cb26_in_slot(item, slot, id) {
                         let slots = self.slots_to_source(i, src);
                         match slots.len() {
                             0 => {}

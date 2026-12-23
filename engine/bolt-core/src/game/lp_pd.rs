@@ -1627,7 +1627,7 @@ impl Game {
     /// `Filter::lp_pd_check` for `x`, chosen by `p` (see `LpPdCheck`).
     pub(super) fn lppd_target_ok(&self, f: &Filter, p: PlayerId, x: ObjId) -> bool {
         use crate::effect::LpPdCheck as C;
-        let on_stack = self.obj(x).zone == Zone::Stack;
+        let on_stack = self.w4cb26_is_spell(x);
         let none_of = |subs: &[&str]| !subs.iter().any(|s| self.has_subtype(x, s));
         let ty = self.types_of(x);
         let creature_here = !on_stack && ty.creature;

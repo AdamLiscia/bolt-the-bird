@@ -112,7 +112,7 @@ impl Game {
     /// enchantment source with `lppc_enchantment_source` (its source's current or last known types,
     /// CR 113.7a). Mana abilities never use the stack (CR 605.3b), so they're never candidates.
     pub(super) fn lppc_ability_target_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
-        if self.obj(id).zone == Zone::Stack {
+        if self.w4cb26_is_spell(id) {
             return false; // a spell, not an ability
         }
         let Some(n) = self.ability_on_stack(id) else {
@@ -635,6 +635,7 @@ impl Game {
         };
         if chosen != item.targets[0] {
             self.items[i].targets[0] = chosen;
+            self.w4cb26_retargeted_topmost(i, 0); // game/w4c_bugs26.rs
             let changed = self.items[i].clone();
             self.ward_check(&changed); // it became the target (CR 702.21a)
         }

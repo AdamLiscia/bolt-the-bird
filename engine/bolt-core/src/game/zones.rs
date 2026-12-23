@@ -525,7 +525,7 @@ impl Game {
         let Some(src) = Game::slot_object(item, legal, slot) else {
             return;
         };
-        let Some(n) = self.ability_on_stack(src) else {
+        let Some(n) = self.w4cb26_in_slot(item, slot, src) else {
             return;
         };
         if self.items[n].controller == item.controller {

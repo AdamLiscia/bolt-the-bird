@@ -177,16 +177,17 @@ impl Game {
                 let Some(id) = Game::slot_object(item, legal, slot) else {
                     return;
                 };
-                let Some(i) = self.ability_on_stack(id) else {
+                let Some(i) = self.w4cb26_in_slot(item, slot, id) else {
                     return;
                 };
                 if self.grpc11_nothing_countered() {
                     return;
                 }
-                self.items.remove(i);
+                let countered = self.items.remove(i);
                 self.events.push(Event::Fizzled { source: id });
                 let t = self.types_of(id);
                 if self.obj(id).zone == Zone::Battlefield
+                    && self.still_same_source(&countered) // CR 400.7
                     && (t.artifact || t.creature || t.planeswalker)
                     && self.obj(src).zone == Zone::Battlefield
                 {

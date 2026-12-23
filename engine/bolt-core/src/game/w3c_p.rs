@@ -26,7 +26,7 @@ use super::*;
 use crate::effect::SubsystemEffect;
 
 /// `StackItem::division` for a slot with no picked ability.
-const NO_PICK: u8 = 255;
+pub(super) const NO_PICK: u8 = 255;
 
 /// Lane P's state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -38,13 +38,20 @@ pub struct W3cPState {
     exiles: Vec<(ObjId, bool, Vec<ObjId>)>,
     /// Abilities picked as targets: (the ability's stack entry when it was picked, its index in
     /// `items` then). A stack entry that targets one holds its place here in `StackItem::division`,
-    /// under the target's slot (no "divided" ability targets abilities).
+    /// under the target's slot (no "divided" ability targets abilities). Every ability targeted is here
+    /// (lane bugs26): it exists on the stack independently of its source (CR 113.7a).
     abilities: Vec<(StackItem, usize)>,
     /// The ability `Game::ability_on_stack` answers for this source, while each of its abilities is
     /// checked as a target.
-    viewed: Option<(ObjId, usize)>,
+    pub(super) viewed: Option<(ObjId, usize)>,
     /// The answer to `Decision::W3cPStackAbility`, for `choose_target`.
     ability_answer: Option<usize>,
+    /// `Decision::W3cPStackAbility` was asked for a changed target: (the entry, its slot, whether its
+    /// other targets may change after it). Lane bugs26.
+    pub(super) retarget: Option<(usize, usize, bool)>,
+    /// What the spell being cast was aimed at: (the spell, its zcc, the index in `items`), for a cost
+    /// that depends on it. Lane bugs26.
+    pub(super) aimed: Option<(ObjId, u32, usize)>,
     /// The commander chosen for the "Equip commander" being activated: (the Equipment, the
     /// commander).
     equip: Option<(ObjId, ObjId)>,
@@ -257,6 +264,10 @@ impl Game {
                 } else if !self.w3cp_ask_counter(p, source, n, target, left.saturating_sub(1)) {
                     self.activate(p, source, n, None);
                 }
+                None
+            }
+            (Decision::W3cPStackAbility { options, .. }, Action::Mode(i)) if self.w3cp.retarget.is_some() => {
+                self.w4cb26_retarget_answered(p, options.get(i as usize).copied()); // game/w4c_bugs26.rs
                 None
             }
             (Decision::W3cPStackAbility { source, options }, Action::Mode(i)) => {
@@ -1036,9 +1047,9 @@ impl Game {
         let Some(id) = Game::slot_object(item, legal, slot) else {
             return;
         };
-        if self.obj(id).zone == Zone::Stack {
+        if self.obj(id).zone == Zone::Stack && self.w3cp_picked(item, slot as usize).is_none() {
             self.copy_any_target_spell(item, legal, slot);
-        } else if let Some(n) = self.ability_on_stack(id) {
+        } else if let Some(n) = self.w4cb26_in_slot(item, slot, id) {
             self.pending_copies.push(StackItem {
                 controller: item.controller,
                 ..self.items[n].clone()
@@ -1049,7 +1060,8 @@ impl Game {
     /// The one target of the spell or ability in `slot` becomes another its controller could choose
     /// (CR 115.7a); with no other, it stays.
     pub(super) fn w3cp_change_target(&mut self, item: &StackItem, legal: &[bool], slot: u8) {
-        let Some(i) = Game::slot_object(item, legal, slot).and_then(|id| self.targeted_item(id)) else {
+        let Some(i) = Game::slot_object(item, legal, slot).and_then(|id| self.w4cb26_in_slot(item, slot, id))
+        else {
             return;
         };
         let slots = 0..self.items[i].targets.len();
@@ -1077,7 +1089,7 @@ impl Game {
     // ---------------------------------------------------------------- abilities on the stack
 
     /// The abilities of `source` on the stack, by index in `items`, topmost first.
-    fn w3cp_abilities_of(&self, source: ObjId) -> Vec<usize> {
+    pub(super) fn w3cp_abilities_of(&self, source: ObjId) -> Vec<usize> {
         let ability = |i: &StackItem| !matches!(i.kind, StackKind::Spell | StackKind::SpellCopy);
         (0..self.items.len())
             .rev()
@@ -1085,18 +1097,20 @@ impl Game {
             .collect()
     }
 
-    /// Whether `id` has two or more abilities on the stack, each a target of its own.
+    /// Whether `id` has two or more abilities on the stack, each a target of its own (or is a spell
+    /// there itself, with one or more: a cast trigger).
     pub(super) fn w3cp_several_abilities(&self, id: ObjId) -> bool {
         self.w3cp.viewed.is_none_or(|v| v.0 != id)
-            && self.obj(id).zone != Zone::Stack
-            && self.w3cp_abilities_of(id).len() > 1
+            && self.w3cp_abilities_of(id).len() > usize::from(self.obj(id).zone != Zone::Stack)
     }
 
-    /// Those of them that `f` can target, topmost first.
+    /// Those of them that `f` can target, topmost first; the spell `id` is one too, if `f` takes spells.
     pub(super) fn w3cp_ability_options(&self, f: &Filter, controller: PlayerId, id: ObjId) -> Vec<usize> {
         let mut g = self.clone();
-        self.w3cp_abilities_of(id)
-            .into_iter()
+        let mut all = self.w3cp_abilities_of(id);
+        all.extend(self.w4cb26_spell_entry(id).filter(|_| f.spells));
+        all.sort_unstable_by(|a, b| b.cmp(a));
+        all.into_iter()
             .filter(|&n| {
                 g.w3cp.viewed = Some((id, n));
                 g.target_ok(f, controller, Target::Object(id))
@@ -1122,7 +1136,7 @@ impl Game {
     }
 
     /// The ability `item` picked for target number `slot`, if it did.
-    fn w3cp_picked(&self, item: &StackItem, slot: usize) -> Option<&(StackItem, usize)> {
+    pub(super) fn w3cp_picked(&self, item: &StackItem, slot: usize) -> Option<&(StackItem, usize)> {
         let &k = item.division.get(slot).filter(|&&k| k != NO_PICK)?;
         let f = self.ability_of(item).targets.get(slot)?;
         let picked = self.w3cp.abilities.get(k as usize).filter(|_| f.abilities)?;
@@ -1133,7 +1147,7 @@ impl Game {
 
     /// Where a picked ability is on the stack now: the entry equal to it, or (its targets or its
     /// controller changed since) the one that's otherwise the same. Entries only ever move down.
-    fn w3cp_locate(&self, picked: &(StackItem, usize)) -> Option<usize> {
+    pub(super) fn w3cp_locate(&self, picked: &(StackItem, usize)) -> Option<usize> {
         let (it, at) = picked;
         let all = self.w3cp_abilities_of(it.source);
         let alike = |n: usize| {
@@ -1153,7 +1167,9 @@ impl Game {
     /// CR 608.2b for target number `slot` of `item`, if it's a picked ability: whether it's still
     /// on the stack and still a legal target. `None`: it isn't one.
     pub(super) fn w3cp_ability_still_legal(&self, item: &StackItem, slot: usize) -> Option<bool> {
-        let picked = self.w3cp_picked(item, slot)?;
+        let Some(picked) = self.w3cp_picked(item, slot) else {
+            return self.w4cb26_spell_still_legal(item, slot);
+        };
         let f = self.ability_of(item).targets.get(slot)?;
         let id = picked.0.source;
         let Some(n) = self.w3cp_locate(picked) else {
@@ -1177,35 +1193,32 @@ impl Game {
         let (Some(&f), Target::Object(id)) = (a.targets.get(slot), target) else {
             return false;
         };
-        if !f.abilities || a.divide > 0 || !self.w3cp_several_abilities(id) {
+        if !f.abilities || a.divide > 0 {
             return false;
         }
         if let Some(n) = answer {
-            self.w3cp_pick_ability(slot, n);
+            self.w4cb26_choose(slot, n);
             return false;
         }
-        // Equal abilities one right above the other are the same choice.
-        let legal = self.w3cp_ability_options(&f, p, id);
-        let mut options: Vec<usize> = legal
-            .iter()
-            .copied()
-            .filter(|&n| !(legal.contains(&(n + 1)) && self.items[n] == self.items[n + 1]))
-            .collect();
-        options.truncate(u8::MAX as usize);
+        if !self.w3cp_several_abilities(id) {
+            if let Some(&n) = self.w3cp_abilities_of(id).first() {
+                self.w4cb26_choose(slot, n);
+            }
+            return false;
+        }
+        let options = self.w4cb26_choices(&f, p, id);
         if options.len() > 1 {
             self.ask(p, Decision::W3cPStackAbility { source: id, options });
             return true;
         }
         if let Some(&n) = options.first() {
-            if self.w3cp_abilities_of(id).first() != Some(&n) {
-                self.w3cp_pick_ability(slot, n); // the only legal one isn't the topmost
-            }
+            self.w4cb26_choose(slot, n); // the only legal one
         }
         false
     }
 
-    /// Records `items[n]` as the ability the entry being put on the stack targets with `slot`.
-    fn w3cp_pick_ability(&mut self, slot: usize, n: usize) {
+    /// Notes `items[n]` as a targeted ability; its place in `W3cPState::abilities`.
+    pub(super) fn w3cp_note_ability(&mut self, n: usize) -> Option<u8> {
         // A place no entry uses any more.
         let mut used: Vec<u8> = Vec::new();
         let entries = self
@@ -1222,19 +1235,14 @@ impl Game {
                 }
             }
         }
-        let Some(k) = (0..NO_PICK).find(|k| !used.contains(k)) else {
-            return; // 255 at once: the topmost, as with no pick
-        };
+        let k = (0..NO_PICK).find(|k| !used.contains(k))?; // (255 at once: the topmost, as with no pick)
         let entry = (self.items[n].clone(), n);
         let all = &mut self.w3cp.abilities;
         match all.get_mut(k as usize) {
             Some(e) => *e = entry,
             None => all.push(entry), // `k` is the lowest free place, so the next one
         }
-        if let Some(c) = self.choosing.as_mut() {
-            c.item.division.resize(slot, NO_PICK);
-            c.item.division.push(k);
-        }
+        Some(k)
     }
 }
 

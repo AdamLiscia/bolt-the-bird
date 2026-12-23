@@ -1,0 +1,29 @@
+# Push 4 core, lane bugs26 (branch core-w4-bugs26): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Abilities on the stack as targets (CR 113.7a, 608.2b, 115.7). Only games where one of these is cast or activated
+Adric, Mathematical Genius	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Bolt Bend	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Brokers Confluence	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Deflecting Swat	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Disallow	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Ertai Resurrected	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Kirol, Attentive First-Year	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Lithoform Engine	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Not of This World	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Overcharged Amalgam	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Peter Parker's Camera	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Redirect Lightning	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Return the Favor	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Siren Stormtamer	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Sister of Silence	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Spellskite	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Stifle	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Strionic Resonator	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Subcommander T'Pol	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Tale's End	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Tishana's Tidebinder	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones; a source that left and came back keeps its abilities
+Untimely Malfunction	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Verdant Command	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Voidslime	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Weaver of Harmony	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Willbender	bugs26: can target an ability whose source is a spell on the stack (a cast trigger); the ability stays its target when its source changes zones
+Grip of Chaos	bugs26: a random new target that is an ability stays that ability
