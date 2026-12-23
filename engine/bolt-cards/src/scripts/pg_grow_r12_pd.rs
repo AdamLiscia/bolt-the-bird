@@ -207,7 +207,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Faramir, Prince of Ithilien" => s(
             &["At the beginning of your end step, choose an opponent. At the beginning of that player's next end step, you draw a card if they didn't attack you that turn. Otherwise, create three 1/1 white Human Soldier creature tokens."],
             |d, t| {
-                let k = d.triggers.len() as u8 + 1;
+                let k = d.triggers.len() + 1;
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![gr(GrowPdEffect::FaramirChoose { trigger: k })]);
                 on(d, When::Never, vec![], vec![gr(GrowPdEffect::FaramirResolve { def: t.human_soldier })]);
             },

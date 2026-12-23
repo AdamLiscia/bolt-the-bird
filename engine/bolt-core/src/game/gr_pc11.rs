@@ -231,19 +231,12 @@ impl Game {
                     dies: None,
                 });
                 let turn = self.turn;
-                self.chosen_combat_damage
-                    .push((c, zcc, src, trigger as usize, p, turn));
+                self.chosen_combat_damage.push((c, zcc, src, trigger, p, turn));
             }
             GrowPcEffect::MayDiscardReflexive { trigger } => {
                 if !self.players[p].hand.is_empty() {
                     self.grpc.ask = Some(Ask11::IntiDiscard);
-                    self.ask(
-                        p,
-                        Decision::DiscardReflexive {
-                            source: src,
-                            trigger: trigger as usize,
-                        },
-                    );
+                    self.ask(p, Decision::DiscardReflexive { source: src, trigger });
                 }
             }
             GrowPcEffect::ExileTopPlayableUntilNextEndStep => {

@@ -517,7 +517,7 @@ impl Game {
                 if a != p && item.amount > 0 {
                     let r = &mut self.t8.rad[a];
                     r.0 += 2 * item.amount;
-                    r.1 = Some((src, rad as usize));
+                    r.1 = Some((src, rad));
                 }
             }
             LpPcEffect::RemoveKindCounterSelf => {

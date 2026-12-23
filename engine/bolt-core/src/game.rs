@@ -27,6 +27,7 @@ mod w4c_bugs;
 mod w4c_bugs26;
 pub mod w4c_bugs34;
 mod w4c_bugs43;
+pub mod w4c_bugs52;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3610,6 +3611,8 @@ pub struct Game {
     pub w3cp: w3c_p::W3cPState,
     /// Push 4, lane bugs34: the abilities of emblems made by copies (game/w4c_bugs34.rs).
     pub w4cb34: w4c_bugs34::W4cBugs34State,
+    /// Push 4, lane bugs52: game/w4c_bugs52.rs.
+    pub w4cb52: w4c_bugs52::W4cBugs52State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4144,6 +4147,7 @@ impl Game {
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
             w4cb34: w4c_bugs34::W4cBugs34State::default(),
+            w4cb52: w4c_bugs52::W4cBugs52State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -11789,7 +11793,8 @@ impl Game {
         let snapshot = self.obj(item.source).printed_def.is_some() || self.lpx_is_melded(item.source);
         if let (StackKind::Trigger(n), true) = (item.kind, snapshot) {
             if let Some(t) = self.def_of(item.source).triggers.get(n) {
-                let (src, zcc, a) = (item.source, self.obj(item.source).zcc, t.ability.clone());
+                let (src, zcc, mut a) = (item.source, self.obj(item.source).zcc, t.ability.clone());
+                self.w4cb52_trigger(src, zcc, &mut a); // the triggers it names (game/w4c_bugs52.rs)
                 self.trigger_snapshots.retain(|e| !(e.0 == src && e.2 == n));
                 self.trigger_snapshots.push((src, zcc, n, a));
             }

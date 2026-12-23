@@ -20,7 +20,7 @@ pub struct GrowPd12State {
     pub swamp_tide: (u32, u32),
     /// Faramir: (source, trigger, controller, chosen opponent, turn chosen) until that opponent's
     /// next end step.
-    pub faramir: Vec<(ObjId, u8, PlayerId, PlayerId, u32)>,
+    pub faramir: Vec<(ObjId, usize, PlayerId, PlayerId, u32)>,
     /// Who attacked whom this turn, while a Faramir watch is pending: (attacker, defender, turn).
     pub attacks: Vec<(PlayerId, PlayerId, u32)>,
     /// Urborg: (creature, zcc, turn) that lost first strike.
@@ -260,7 +260,7 @@ impl Game {
     /// An end step began: Faramir's delayed triggers for the active player.
     pub(super) fn grpd12_end_step(&mut self) {
         let (a, turn) = (self.active, self.turn);
-        let due: Vec<(ObjId, u8, PlayerId, PlayerId, u32)> = self
+        let due: Vec<(ObjId, usize, PlayerId, PlayerId, u32)> = self
             .grpd
             .r12
             .faramir
@@ -274,7 +274,7 @@ impl Game {
         self.grpd.r12.faramir.retain(|e| !(e.3 == a && e.4 < turn));
         for (x, k, c, q, _) in due {
             self.triggered.push(StackItem {
-                kind: StackKind::Trigger(k as usize),
+                kind: StackKind::Trigger(k),
                 about: Some(q),
                 ..Game::casting(x, c)
             });
@@ -1054,7 +1054,7 @@ impl Game {
                     self.grpd
                         .r12
                         .faramir
-                        .push((src, g.mv as u8, g.controller, q, turn));
+                        .push((src, g.mv as usize, g.controller, q, turn));
                 }
             }
             LpPbWhy::GrPdShinryuOpponent => {

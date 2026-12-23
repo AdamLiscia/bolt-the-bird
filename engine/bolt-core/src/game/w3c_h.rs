@@ -864,6 +864,7 @@ impl Game {
 
     /// Runs `effects` next in the resolution.
     fn w3ch_queue(&mut self, effects: &'static [Effect]) {
+        let effects = self.w4cb52_queued(effects); // game/w4c_bugs52.rs
         if let Some(r) = self.resolving.as_mut() {
             for e in effects.iter().rev() {
                 r.remaining.push_front(*e);

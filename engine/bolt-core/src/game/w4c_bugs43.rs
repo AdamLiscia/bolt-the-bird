@@ -18,11 +18,13 @@
 //! `w4cb43_random_targets`.
 
 use super::*;
-use crate::effect::{GrowPdEffect, LpPaEffect, SubsystemEffect, T8Effect, W3cHEffect};
+use crate::effect::{
+    GrowPcEffect, GrowPdEffect, LpNEffect, LpPaEffect, LpPcEffect, SubsystemEffect, T8Effect, W3cHEffect,
+};
 
 /// The number in the source's definition of the trigger `e` makes happen later, if it does that. (Not
-/// here: the rad triggers and those whose number is a `u8`, which no activated ability of a permanent has.)
-fn trigger_of(e: &mut Effect) -> Option<&mut usize> {
+/// here: Zenos's, which happens only while he is still there, and those only spells have.)
+pub(super) fn trigger_of(e: &mut Effect) -> Option<&mut usize> {
     match e {
         Effect::Reflexive(n)
         | Effect::DelayedOnAttackThisTurn(n)
@@ -47,7 +49,16 @@ fn trigger_of(e: &mut Effect) -> Option<&mut usize> {
         | Effect::ChooseCreatureCombatDamageTrigger { trigger: n, .. }
         | Effect::LaneLpPa(LpPaEffect::Reflexive(n) | LpPaEffect::WatchCombatDamage { trigger: n })
         | Effect::LaneT8(T8Effect::ReflexiveWithDiscardedManaValue(n))
-        | Effect::GrowPd(GrowPdEffect::SlotCombatDamageTrigger { trigger: n, .. })
+        | Effect::GrowPd(
+            GrowPdEffect::SlotCombatDamageTrigger { trigger: n, .. }
+            | GrowPdEffect::FaramirChoose { trigger: n },
+        )
+        | Effect::GrowPc(
+            GrowPcEffect::PumpPerDiscardDrawOnHit { trigger: n, .. }
+            | GrowPcEffect::MayDiscardReflexive { trigger: n },
+        )
+        | Effect::LaneLpN(LpNEffect::GetRad { trigger: n, .. })
+        | Effect::LaneLpPc(LpPcEffect::AttackerGetsTwiceRad { rad: n })
         | Effect::LaneW3cH(W3cHEffect::AtEndOfCombat(n)) => Some(n),
         Effect::Emblem(kind) | Effect::Subsystem(SubsystemEffect::EmblemForTarget { kind, .. }) => match kind
         {

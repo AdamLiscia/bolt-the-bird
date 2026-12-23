@@ -1180,7 +1180,8 @@ impl Game {
                 let own = t.source == id && t.source_zcc.is_none();
                 let ability = self.def_of(id).triggers.get(n).map(|x| x.ability.clone());
                 match ability {
-                    Some(a) if own && a.modes.is_empty() => {
+                    Some(mut a) if own && a.modes.is_empty() => {
+                        self.w4cb52_trigger(id, zcc, &mut a); // game/w4c_bugs52.rs
                         t.source_zcc = Some(zcc);
                         self.trigger_snapshots.retain(|e| !(e.0 == id && e.2 == n));
                         self.trigger_snapshots.push((id, zcc, n, a));

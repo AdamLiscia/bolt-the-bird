@@ -8467,7 +8467,7 @@ pub enum GrowPdEffect {
     /// it's a token with power 6 or greater.
     LifelinkIfTokenPowerSix(u8),
     /// Faramir: choose an opponent; at their next end step, the source's trigger `trigger` fires.
-    FaramirChoose { trigger: u8 },
+    FaramirChoose { trigger: usize },
     /// Faramir's delayed trigger: draw a card if `about` didn't attack you that turn, else three
     /// `def` tokens.
     FaramirResolve { def: usize },
@@ -8750,9 +8750,9 @@ pub enum GrowPcEffect {
     MayTapOrUntap(u8),
     /// Captain Howler: the creature in `slot` gets +2/+0 for each card discarded (the trigger's
     /// amount); the source's `trigger` draws whenever it deals combat damage to a player this turn.
-    PumpPerDiscardDrawOnHit { slot: u8, trigger: u8 },
+    PumpPerDiscardDrawOnHit { slot: u8, trigger: usize },
     /// Inti: you may discard a card; when you do, the source's `trigger` triggers.
-    MayDiscardReflexive { trigger: u8 },
+    MayDiscardReflexive { trigger: usize },
     /// Inti: exile the top card of your library; you may play it until your next end step.
     ExileTopPlayableUntilNextEndStep,
     /// Demonic Counsel: search for a Demon card, or with delirium any card, to your hand.
@@ -8876,7 +8876,7 @@ pub enum LpPcEffect {
     OpponentsDrawYouDrawThatMany,
     /// Struggle for Project Purity's Enclave: the attacking player gets twice `amount` rad
     /// counters; the source's trigger `rad` is their rad trigger (as Nuclear Fallout's).
-    AttackerGetsTwiceRad { rad: u8 },
+    AttackerGetsTwiceRad { rad: usize },
     /// Warp World (game/lp_pc_l.rs): each player shuffles the permanents they own into their
     /// library and reveals that many; artifact, creature and land cards enter together, then
     /// enchantment cards, then the rest go to the bottom in the order their owner chooses.

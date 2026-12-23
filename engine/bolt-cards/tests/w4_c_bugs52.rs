@@ -528,8 +528,8 @@ fn a_copied_faramirs_end_step_trigger_still_happens() {
         let choose = Action::ChoosePlayer(q);
         murder(&mut g, copy, vec![choose]);
         assert_eq!(zone(&g, copy), Zone::Graveyard);
-        let before = hand_len(&g, 0);
         advance(&mut g, |g| g.active == q && g.step == Step::End);
+        let before = hand_len(&g, 0);
         settle(&mut g);
         assert_eq!(hand_len(&g, 0), before + 1);
     }
