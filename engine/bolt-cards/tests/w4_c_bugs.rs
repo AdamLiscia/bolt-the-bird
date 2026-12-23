@@ -2932,3 +2932,92 @@ fn a_flashback_spell_discards_two_cards_for_its_additional_cost() {
         assert_eq!((g.players[0].hand.len(), g.obj(c).zone), (3, Zone::Exile));
     }
 }
+
+// ---------------------------------------------------------------- commander damage (CR 903.10a)
+
+/// Seat 0's commander `name` attacks `attacked(n)` and isn't blocked, `before` having been done in
+/// the declare blockers step: the commander damage recorded, their life and their poison counters.
+fn commander_hits(n: usize, name: &str, before: impl Fn(&mut Game, ObjId)) -> (i32, i32, i32) {
+    let q = attacked(n);
+    let mut g = multi(n);
+    let c = commander(&mut g, name, false);
+    to_blocked(&mut g, &[c], &[]);
+    before(&mut g, c);
+    finish_combat(&mut g);
+    let from = g.commander_damage_from.iter().filter(|e| (e.0, e.1) == (c, q));
+    let dealt = from.map(|e| e.2).sum();
+    assert_eq!(g.commander_damage[q], dealt);
+    (dealt, g.players[q].life, g.players[q].poison)
+}
+
+#[test]
+fn commander_damage_is_the_damage_dealt_not_the_life_lost() {
+    // CR 903.10a: "A player who's been dealt 21 or more combat damage by the same commander over the
+    // course of the game loses the game." What the damage does (CR 120.3) doesn't matter.
+    for n in [2, 4] {
+        let q = attacked(n);
+        // Infect, CR 702.90b: "Damage dealt to a player by a source with infect doesn't cause that
+        // player to lose life."
+        let skithiryx = "Skithiryx, the Blight Dragon";
+        assert_eq!(commander_hits(n, skithiryx, |_, _| ()), (4, 40, 4));
+        // Flare of Fortitude: "Until end of turn, your life total can't change".
+        let locked = |g: &mut Game, c| respond(g, q, "Flare of Fortitude", None, c);
+        assert_eq!(commander_hits(n, "Grizzly Bears", locked), (2, 40, 0));
+        // Bloodletter of Aclazotz: "If an opponent would lose life during your turn, they lose twice
+        // that much life instead." The damage is still 2.
+        supported("Bloodletter of Aclazotz");
+        let twice = |g: &mut Game, _| {
+            put(g, 0, "Bloodletter of Aclazotz");
+        };
+        assert_eq!(commander_hits(n, "Grizzly Bears", twice), (2, 36, 0));
+    }
+}
+
+#[test]
+fn commander_damage_counts_doubled_and_not_prevented_damage() {
+    // CR 120.4: replacement and prevention effects change the damage before it's dealt.
+    for n in [2, 4] {
+        let q = attacked(n);
+        // City on Fire: "it deals triple that damage instead."
+        supported("City on Fire");
+        let triple = |g: &mut Game, _| {
+            put(g, 0, "City on Fire");
+        };
+        assert_eq!(commander_hits(n, "Grizzly Bears", triple), (6, 34, 0));
+        assert_eq!(
+            commander_hits(n, "Skithiryx, the Blight Dragon", triple),
+            (12, 40, 12)
+        );
+        // Gisela: "If a source would deal damage to you or a permanent you control, prevent half that
+        // damage, rounded up."
+        supported("Gisela, Blade of Goldnight");
+        let half = |g: &mut Game, _| {
+            put(g, q, "Gisela, Blade of Goldnight");
+        };
+        assert_eq!(commander_hits(n, "Grizzly Bears", half), (1, 39, 0));
+        let none = |g: &mut Game, c| respond(g, q, "Darkness", None, c);
+        assert_eq!(commander_hits(n, "Grizzly Bears", none), (0, 40, 0));
+    }
+}
+
+#[test]
+fn a_commander_with_infect_wins_at_21_damage() {
+    supported("Skithiryx, the Blight Dragon");
+    for n in [2, 4] {
+        for before in [16, 17] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let c = commander(&mut g, "Skithiryx, the Blight Dragon", false);
+            g.commander_damage_from.push((c, q, before));
+            to_blocked(&mut g, &[c], &[]);
+            act(&mut g, Action::PassPriority);
+            for _ in 1..n {
+                if g.pending != Pending::GameOver && g.step == Step::DeclareBlockers {
+                    act(&mut g, Action::PassPriority);
+                }
+            }
+            assert_eq!(g.players[q].poison, 4);
+            assert_eq!(g.players[q].lost, before == 17, "{before} + 4");
+        }
+    }
+}
