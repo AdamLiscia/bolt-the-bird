@@ -1951,6 +1951,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "elemental_3_3_blue_red_flying",  // Artistic Process
     "mutavault",                      // Mutable Explorer
     "goblin_1_1_black_red",           // Boggart Mischief, Elder Auntie, Sourbread Auntie
+    // Cards push 3, token lane T5.
+    "angelo",                          // Rinoa Heartilly
+    "ninja_1_1_black",                 // Endless Foot Assault, Foot Mystic, Dark Leo & Shredder, ...
+    "insect_warrior_1_1_black_flying", // Lord Dregg, Insect Invader
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3744,6 +3748,37 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [false, false, true, true, false],
+        )),
+        // Rinoa Heartilly: "Angelo, a legendary 1/1 green and white Dog creature token"
+        "angelo" => {
+            let mut t = token(
+                "Angelo",
+                "Dog",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Endless Foot Assault, Foot Mystic: "a 1/1 black Ninja creature token"
+        "ninja_1_1_black" => Some(token(
+            "Ninja",
+            "Ninja",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Lord Dregg, Insect Invader: "a 1/1 black Insect Warrior creature token with flying"
+        "insect_warrior_1_1_black_flying" => Some(token(
+            "Insect Warrior",
+            "Insect Warrior",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, false, true, false, false],
         )),
         _ => None,
     }
