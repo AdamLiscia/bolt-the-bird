@@ -6,6 +6,12 @@
 //! [`W4cGyreturnState::on`], set only when a card using them is added to the game; the target checks
 //! behind `Filter::w4c_gyreturn`; the bottom of the library instead of a graveyard behind
 //! `W4cGyreturnState::bottom` not being empty.
+//!
+//! What a creature put onto the battlefield attacking attacks (`Decision::W4cGyreturnAttacks`, CR
+//! 508.4) isn't behind a flag: it's asked for older cards too, when there's a planeswalker or battle.
+//!
+//! Known limit: with Rest in Peace or Leyline of the Void, Quintorius's spell always goes to the bottom
+//! of its owner's library. Its owner should choose between the two replacements (CR 616.1).
 
 use super::*;
 use crate::card::Keywords;
@@ -199,6 +205,10 @@ impl Game {
             W4cGyreturnEffect::ReturnThisWithFinality { tapped } => {
                 if self.still_same_source(item) && self.w4c_gyreturn_return(src, p) {
                     self.obj_mut(src).tapped |= tapped;
+                } else if let Some(r) = self.resolving.as_mut() {
+                    // Whatever is on the battlefield now is another object (CR 400.7): nothing is
+                    // attached to it (Winter Soldier).
+                    r.remaining.clear();
                 }
             }
             W4cGyreturnEffect::WhenYouCreate(n) => {
@@ -211,6 +221,7 @@ impl Game {
                 if made.is_empty() {
                     return;
                 }
+                self.w4c_gyreturn_forget_made();
                 let state = &mut self.w4c_gyreturn;
                 state.batches += 1;
                 let batch = state.batches;
@@ -237,6 +248,7 @@ impl Game {
                     .filter(|&&(t, z)| self.obj(t).zcc == z && self.w4c_gyreturn_can_host(card, t, p))
                     .map(|h| h.0)
                     .collect();
+                self.w4c_gyreturn_forget_made();
                 match hosts[..] {
                     [] => self.w4c_gyreturn_return_attached(card, None, p),
                     [host] => self.w4c_gyreturn_return_attached(card, Some(host), p),
@@ -353,11 +365,31 @@ impl Game {
             return;
         };
         combat.attackers.push(c);
-        if self.multi_combat_now() {
+        if self.multi_combat_now() || !self.w4c_gyreturn_attackable(c).is_empty() {
             if let Some(r) = self.resolving.as_mut() {
                 let choose = crate::effect::W3cCEffect::ChooseAttacked(c);
                 r.remaining.push_front(Effect::LaneW3cC(choose));
             }
+        }
+    }
+
+    /// What `c`, put onto the battlefield attacking, may attack (CR 508.4), if that includes a
+    /// planeswalker or battle; empty if there are only players.
+    pub(super) fn w4c_gyreturn_attackable(&self, c: ObjId) -> Vec<Action> {
+        let mut v = self.lppa_reselect_actions(c);
+        v.retain(|&a| a != Action::No);
+        if v.iter().any(|a| matches!(a, Action::Pick(_))) {
+            v
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Drops the noted tokens of "when you do" triggers once none can be waiting: nothing else is
+    /// on the stack or about to go there (a copy of such a trigger still needs them).
+    fn w4c_gyreturn_forget_made(&mut self) {
+        if self.items.is_empty() && self.triggered.is_empty() {
+            self.w4c_gyreturn.made.clear();
         }
     }
 

@@ -2654,6 +2654,10 @@ pub enum Decision {
     /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs): which token the Aura or Equipment `card`
     /// returns attached to: `Pick` one of `hosts` (more than one was created).
     W4cGyreturnHost { card: ObjId, hosts: Vec<ObjId> },
+    /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs): what `attacker`, put onto the battlefield
+    /// attacking, attacks (CR 508.4): `ChoosePlayer`, or `Pick` a planeswalker or battle. Asked only
+    /// when there is one of those.
+    W4cGyreturnAttacks { attacker: ObjId },
     /// Push 4 core, lane P3 (game/w4c_p3.rs), asked of the seat the resolving card names: `Pick` one
     /// of `from` (`No`: none, if it's a `may`), what for being up to the card (destroy, return,
     /// gain control of, put into a hand ...).
@@ -25634,6 +25638,7 @@ impl Game {
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
             Decision::LaneW4cSingles(ask) => self.w4c_singles_legal(p, *ask), // game/w4c_singles.rs
             Decision::W4cGyreturnHost { hosts, .. } => hosts.iter().copied().map(Action::Pick).collect(),
+            Decision::W4cGyreturnAttacks { attacker } => self.w4c_gyreturn_attackable(*attacker),
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -29067,6 +29072,7 @@ impl Game {
             (Decision::LaneW4cSingles(ask), a) => self.w4c_singles_decide(p, ask, a),
             (Decision::LaneW4cGypick(k), a) => self.w4c_gypick_decide(p, k, a), // game/w4c_gypick.rs
             (Decision::W4cGyreturnHost { card, .. }, a) => self.w4c_gyreturn_host_chosen(p, card, a),
+            (Decision::W4cGyreturnAttacks { attacker }, a) => self.lppa_reselect(attacker, a),
             (
                 d @ (Decision::W4cP3Pick { .. }
                 | Decision::W4cP3Sacrifice { .. }

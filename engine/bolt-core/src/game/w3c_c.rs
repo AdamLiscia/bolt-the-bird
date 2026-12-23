@@ -912,7 +912,7 @@ impl Game {
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.push(id);
                 }
-                if self.multi_combat_now() {
+                if self.multi_combat_now() || !self.w4c_gyreturn_attackable(id).is_empty() {
                     // Asked one token at a time, right after this effect.
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining

@@ -1,0 +1,8 @@
+# Push 4 core, lane GYRETURN (core-w4-gyreturn): live cards whose behaviour changes on purpose, with or without one of its cards in the game.
+Flamerush Rider	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Living Laser	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Loki, the Deceiver	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Olivia, Crimson Bride	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Phantom Steed	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Redoubled Stormsinger	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
+Shaun, Father of Synths	gyreturn: what it puts onto the battlefield attacking may attack an opponent's planeswalker or a battle, too (CR 508.4)
