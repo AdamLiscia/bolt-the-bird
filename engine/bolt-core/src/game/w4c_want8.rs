@@ -231,6 +231,9 @@ impl Game {
             for n in self.w4c_want8_triggers(id, W4cWant8When::YoursExiled) {
                 self.w4c_want8.left.push((id, p, n));
             }
+            if self.def_of(id).mana_ext.w4c_want8.card {
+                self.obj_mut(id).kind_counters = 0; // CR 122.2: Chainsaw's cease to exist
+            }
         }
     }
 

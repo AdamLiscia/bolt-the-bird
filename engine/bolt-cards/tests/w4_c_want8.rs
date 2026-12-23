@@ -515,6 +515,29 @@ fn chainsaw_counts_each_batch_of_deaths_once() {
 }
 
 #[test]
+fn chainsaw_comes_back_without_its_rev_counters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let saw = put(&mut g, 0, "Chainsaw");
+        let theirs = put(&mut g, far(n), "Grizzly Bears");
+        shoot(&mut g, 0, "Shock", obj(theirs));
+        assert_eq!(g.obj(saw).kind_counters, 1);
+        cast_at(&mut g, 0, "Into the Roil", &[saw]);
+        assert_eq!(g.obj(saw).zone, Zone::Hand);
+        cast_with(&mut g, saw, no_or_first);
+        assert_eq!(
+            (g.obj(saw).zone, g.obj(saw).kind_counters),
+            (Zone::Battlefield, 0),
+            "{n}"
+        );
+        // The new one counts from there.
+        let theirs = put(&mut g, far(n), "Grizzly Bears");
+        shoot(&mut g, 0, "Shock", obj(theirs));
+        assert_eq!(g.obj(saw).kind_counters, 1, "{n}");
+    }
+}
+
+#[test]
 fn chainsaw_may_enter_without_a_target() {
     let mut g = game2();
     let mine = put(&mut g, 0, "Grizzly Bears");
