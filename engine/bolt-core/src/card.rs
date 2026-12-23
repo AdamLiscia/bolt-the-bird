@@ -1512,6 +1512,19 @@ pub struct CardDef {
     pub mp_mb: MpMbExt,
 }
 
+/// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cC2Ext {
+    /// "The \"legend rule\" doesn't apply to [these] you control."
+    pub no_legend_rule: Option<crate::effect::W4cC2Legends>,
+    /// With `W3cCExt::enter`: "it enters with additional counters on it equal to the same number and
+    /// kinds of counters the copied permanent has on it" (Dominion Saboteur).
+    pub enters_with_copied_counters: bool,
+    /// "Whenever you or a permanent you control becomes the target of a spell or ability an opponent
+    /// controls, counter that spell or ability unless that player pays N life" (Parnesse); 0: none.
+    pub targeting_yours_costs_life: u8,
+}
+
 /// A card's core lane C pieces (see [`GrowPcExt::w3c_c`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W3cCExt {
@@ -4849,6 +4862,8 @@ pub struct GrowPcExt {
     pub target_creature_or_planeswalker_spell: bool,
     /// Push 3, core lane C's pieces (copy effects), read in game/w3c_c.rs.
     pub w3c_c: W3cCExt,
+    /// Push 4, core lane C2's pieces, read in game/w4c_c2.rs.
+    pub w4c_c2: W4cC2Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
