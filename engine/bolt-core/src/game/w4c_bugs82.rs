@@ -16,6 +16,9 @@ impl Game {
         let token = self.is_token(id);
         let mut hits: Vec<(ObjId, usize)> = Vec::new();
         for any in self.permanents(controller) {
+            if self.lost_abilities(any) {
+                continue; // CR 113.10
+            }
             for (n, t) in self.def_of(any).triggers.iter().enumerate() {
                 let hit = match t.when {
                     When::NontokenYouControlEntersWithSubtype(sub) => !token && self.has_subtype(id, sub),
