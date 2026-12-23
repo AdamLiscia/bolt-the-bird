@@ -1,0 +1,7 @@
+# Push 4 core, lane bugs13 (core-w4-bugs13): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# 1: a permanent tapped by one of these becomes tapped: "becomes tapped" abilities trigger
+Charismatic Conqueror	bugs13 1: what it has tapped becomes tapped
+Myr Battlesphere	bugs13 1: what it has tapped becomes tapped
+Rust Elemental	bugs13 1: what it has tapped becomes tapped
+@text	\b[Rr]egenerates?\b	bugs13 1: a regenerated permanent becomes tapped
+@text	\bbecomes? tapped\b	bugs13 1: becoming tapped by regeneration, Charismatic Conqueror, Myr Battlesphere, Rust Elemental

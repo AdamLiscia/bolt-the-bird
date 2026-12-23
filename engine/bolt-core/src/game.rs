@@ -25535,7 +25535,7 @@ impl Game {
             }
             (Decision::MayTapElseOpponentToken { card, .. }, Action::Yes) => {
                 if self.obj(card).zone == Zone::Battlefield {
-                    self.obj_mut(card).tapped = true;
+                    self.become_tapped(card);
                 }
             }
             (Decision::MayTapElseOpponentToken { def, .. }, _) => {
@@ -40084,9 +40084,9 @@ impl Game {
         }
         let o = self.obj_mut(id);
         o.regen_shields = (turn, n - 1);
-        o.tapped = true;
         o.damage = 0;
         o.deathtouched = false;
+        self.become_tapped(id); // its triggers too (CR 701.26a; tests/w4_c_bugs13.rs)
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|&a| a != id);
             c.blocks.retain(|b| b.0 != id && b.1 != id);

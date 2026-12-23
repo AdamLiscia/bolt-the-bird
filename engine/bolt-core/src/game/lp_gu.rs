@@ -248,7 +248,7 @@ impl Game {
                 for c in chosen {
                     // Still an untapped Myr of yours (nothing else acts mid-resolution).
                     if self.obj(c).zone == Zone::Battlefield && !self.obj(c).tapped {
-                        self.obj_mut(c).tapped = true;
+                        self.become_tapped(c);
                         x += 1;
                     }
                 }

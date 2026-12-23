@@ -252,7 +252,7 @@ impl Game {
                 match options.len() {
                     0 => {
                         if self.obj(src).zone == Zone::Battlefield {
-                            self.obj_mut(src).tapped = true;
+                            self.become_tapped(src);
                         }
                         self.lose_life(p, n);
                     }
