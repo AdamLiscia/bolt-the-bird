@@ -793,6 +793,39 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature enters, create a 1/1 colorless Robot artifact creature token."],
             |d, t| on(d, When::Enters, vec![], vec![make_token(t.grown("robot_1_1_artifact"), 1)]),
         ),
+        "Hologram Stalker" => s(
+&["When this creature enters, return target permanent card from your graveyard to your hand.", "Whenever a card leaves your graveyard, create a 3/3 colorless Illusion artifact creature token. This ability triggers only once each turn."],
+|d, t| {
+let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+let illusion = make_token(t.grown("illusion_3_3_artifact"), 1);
+on(d, When::CardsLeaveYourGraveyard, vec![], vec![Effect::OnlyOnceEachTurn, illusion]);
+},
+),
+        "Stone-Giant of High Pass" => s(
+&["Whenever this creature enters or attacks, create a 3/1 colorless Wall artifact creature token with defender named Stone Boulder.", "{2}{R}, Sacrifice an artifact: This creature deals 4 damage to any target."],
+|d, t| {
+for when in [When::Enters, When::Attacks] {
+on(d, when, vec![], vec![make_token(t.grown("stone_boulder"), 1)]);
+}
+let n = activated(d, "{2}{R}", false, vec![Filter::ANY], vec![damage(4, Recipient::Target(0))]);
+d.activated[n].sacrifice_artifact = true;
+},
+),
+        "Super-Skrull" => s(
+&["{2}{W}: Create a 0/4 colorless Wall creature token with defender.", "{3}{G}: Super-Skrull gets +4/+4 until end of turn.", "{4}{R}: Super-Skrull deals 4 damage to target creature.", "{5}{U}: Target player draws four cards."],
+|d, t| {
+activated(d, "{2}{W}", false, vec![], vec![make_token(t.grown("wall_0_4_defender"), 1)]);
+activated(d, "{3}{G}", false, vec![], vec![Effect::PumpSelf { power: 4, toughness: 4 }]);
+activated(d, "{4}{R}", false, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
+let four = Effect::Draw { who: Who::TargetPlayer(0), n: 4 };
+activated(d, "{5}{U}", false, vec![Filter::PLAYER], vec![four]);
+},
+),
+        "Garrison Excavator" => s(
+&["Whenever one or more cards leave your graveyard, create a 2/2 red and white Spirit creature token."],
+|d, t| on(d, When::CardsLeaveYourGraveyard, vec![], vec![make_token(t.grown("spirit_2_2_red_white"), 1)]),
+),
         _ => None,
     }
 }
@@ -874,4 +907,8 @@ pub const W3_S1_SCRIPTED: &[&str] = &[
     "Way of the Wildspeaker",
     "Crustacean Commando",
     "Mechanized Ninja Cavalry",
+    "Hologram Stalker",
+    "Stone-Giant of High Pass",
+    "Super-Skrull",
+    "Garrison Excavator",
 ];

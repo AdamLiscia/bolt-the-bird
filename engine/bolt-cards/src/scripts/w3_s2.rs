@@ -977,20 +977,23 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // The trigger's amount is the +1/+1 counters the creature had as it left (as The Ozolith's).
-        "The Ooze" => s(
-            &[
-                "Whenever a creature you control with a +1/+1 counter on it leaves the battlefield, create a Mutagen token for each +1/+1 counter on it.",
-                "{T}: Exile target card from a graveyard. Create a Mutagen token.",
-            ],
-            |d, t| {
-                let def = t.grown("mutagen");
-                d.lp_pa.leaves_if_had_counter = true;
-                let each = Effect::CreateTokensAmount { def };
-                on(d, When::CreatureYouControlLeavesBattlefield, vec![], vec![each]);
-                let card = graveyard_cards(false, Controller::Any);
-                activated(d, "", true, vec![card], vec![Effect::Exile(0), make_token(def, 1)]);
-            },
-        ),
+        "Strife Scholar // Awaken the Ages" => s(&["Ward—Pay 2 life.", "This creature enters prepared."], |d, t| {
+d.ward_life = Some(2);
+let spirits = make_token(t.grown("spirit_2_2_red_white"), 2);
+prepare(d, "Awaken the Ages", "{5}{R}", Ability::new(vec![], vec![spirits]));
+d.prepare.enters_prepared = true;
+}),
+        "Mole Man, Moloid Master" => s(
+&["You may play lands from your graveyard.", "Landfall — Whenever a land you control enters, create a 1/1 green Minion creature token named Moloid with \"Whenever this token attacks, you may mill a card.\""],
+|d, t| {
+d.lands_from_graveyard = true;
+on(d, When::LandYouControlEnters, vec![], vec![make_token(t.grown("moloid"), 1)]);
+},
+),
+        "Falcon, Winged Wonder" => s(
+&["Avian Telepathy — When Falcon enters, create Redwing, a legendary 1/1 blue Bird Scout creature token with flying and \"Whenever Redwing attacks, surveil 1.\""],
+|d, t| on(d, When::Enters, vec![], vec![make_token(t.grown("redwing"), 1)]),
+),
         _ => None,
     }
 }
@@ -1065,5 +1068,7 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Okoye, Dora Milaje Leader",
     "S.H.I.E.L.D. Deployment Drone",
     "Ravenous Robots",
-    "The Ooze",
+    "Strife Scholar // Awaken the Ages",
+    "Mole Man, Moloid Master",
+    "Falcon, Winged Wonder",
 ];

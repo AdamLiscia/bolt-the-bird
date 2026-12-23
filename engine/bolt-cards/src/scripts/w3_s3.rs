@@ -880,6 +880,26 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BeginCombatYourTurn, vec![artifact_creature], vec![pump(0, 3, 0), grant(0, both)]);
             },
         ),
+        "Kwia Vigorbloom" => s(
+&["Flying, vigilance, lifelink, ward {2}", "Whenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn."],
+|d, t| {
+let three = Keywords::FLYING.with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+d.keywords = d.keywords.with(three);
+d.ward = ManaCost::parse("{2}");
+on(d, When::YouGainLife, vec![], vec![Effect::OnlyOnceEachTurn, token(t.grown("lotus"), 1)]);
+},
+),
+        "Ka-Zar of the Savage Land" => s(
+&["You may look at the top card of your library any time.", "You may play lands from the top of your library.", "When Ka-Zar enters, create Zabu, a legendary 2/2 green Cat creature token with \"Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu.\""],
+|d, t| {
+d.lands_from_top = true; // looking at the top card is information only
+on(d, When::Enters, vec![], vec![token(t.grown("zabu"), 1)]);
+},
+),
+        "Borough Backup" => s(&["Create two 3/2 white Hero creature tokens with vigilance.", BASIC_LANDCYCLING], |d, t| {
+spell(d, vec![], vec![token(t.grown("hero_3_2_white_vigilance"), 2)]);
+landcycling(d, SearchFor::BasicLand);
+}),
         _ => None,
     }
 }
@@ -962,4 +982,7 @@ pub const W3_S3_SCRIPTED: &[&str] = &[
     "Esgaroth Garrison",
     "Ooze Spill",
     "Baxter Stockman",
+    "Kwia Vigorbloom",
+    "Ka-Zar of the Savage Land",
+    "Borough Backup",
 ];
