@@ -61,9 +61,7 @@ impl Game {
                         !t.artifact && !t.land
                     })
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             LpGuEffect::SlotBecomesArtifact(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {

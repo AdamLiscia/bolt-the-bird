@@ -39,13 +39,7 @@ impl Game {
                         t.creature || (planeswalkers && t.planeswalker)
                     })
                     .collect();
-                for c in all {
-                    if no_regen {
-                        self.destroy_no_regen(c);
-                    } else {
-                        self.destroy(c);
-                    }
-                }
+                self.w4bugs18_destroy_all(all, !no_regen);
             }
             LpWEffect::SearchAnyUpToX => {
                 if item.x > 0 {

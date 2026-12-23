@@ -1577,9 +1577,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && Some(x) != keep)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             W3cGEffect::Trickery => self.w3cg_trickery(item, legal),
             W3cGEffect::LuckDice { def } => {
@@ -1651,9 +1649,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             W3cGEffect::AmountDamageToThatPlayer => {
                 let q = self.that_player(item);

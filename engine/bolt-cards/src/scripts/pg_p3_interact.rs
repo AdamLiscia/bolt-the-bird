@@ -177,6 +177,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Relic Crush" => s(&[
                 "Destroy target artifact or enchantment and up to one other target artifact or enchantment.",
             ], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let mut a = Ability::new(
                 vec![ARTIFACT_OR_ENCHANTMENT, ARTIFACT_OR_ENCHANTMENT],
                 vec![Effect::Destroy(0), Effect::Destroy(1)],

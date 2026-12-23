@@ -3,6 +3,7 @@
 //! `run_effect` (`Effect::{AttachAurasToSource, SearchAuraForSourceIfCast,
 //! SearchAuraForLoneAttacker}`), `decision_actions` and `decide` (`Decision::AttachAura`).
 
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 
 /// Dragonhawk's delayed end-step damage: (source, trigger number, controller, the turn whose end step
@@ -341,15 +342,7 @@ impl Game {
             .filter(|&x| self.obj(x).owner == p)
             .collect();
         let n = mine.len();
-        for x in mine {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue; // gone already (an Animate Dead's creature)
-            }
-            self.move_to(x, Zone::Library);
-            if self.obj(x).zone == Zone::Library && (self.is_token(x) || self.obj(x).card_copy) {
-                self.move_to(x, Zone::Gone); // a token shuffled in ceases to exist (CR 111.7)
-            }
-        }
+        self.w4bugs18_leave_together(mine, W4Bugs18Leave::Shuffled { tokens_cease: true });
         self.shuffle_library(p);
         let lib = &self.players[p].library;
         let revealed: Vec<ObjId> = lib.iter().rev().take(n).copied().collect();
@@ -393,6 +386,7 @@ impl Game {
             return;
         }
         let p = self.obj(aura).controller;
+        let first = self.triggered.len();
         for x in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(x) {
                 continue;
@@ -409,6 +403,7 @@ impl Game {
                 }
             }
         }
+        self.w4bugs2_also_entering(first, aura); // Yarok, Elesh Norn
     }
 
     /// Gisa, Glorious Resurrector's upkeep: the creature cards exiled with `src` (this object of
@@ -979,14 +974,9 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        let mut n = 0;
-        for c in all {
-            let nontoken = !self.is_token(c);
-            self.destroy(c);
-            if nontoken && self.obj(c).zone != Zone::Battlefield {
-                n += 1;
-            }
-        }
+        let nontokens: Vec<ObjId> = all.iter().copied().filter(|&c| !self.is_token(c)).collect();
+        let gone = self.w4bugs18_destroy_all(all, true);
+        let n = nontokens.iter().filter(|c| gone.contains(c)).count();
         for _ in 0..n {
             self.create_token(p, def);
             for t in self.last_created.clone() {
@@ -1010,8 +1000,8 @@ impl Game {
 
     /// Otherworld Atlas: each player, the active player first, draws a card for each of the
     /// source's kind counters.
-    pub(super) fn each_player_draws_per_kind_counter(&mut self, src: ObjId) {
-        let n = self.obj(src).kind_counters.max(0);
+    pub(super) fn each_player_draws_per_kind_counter(&mut self, item: &StackItem) {
+        let n = self.w4bugs2_kind_counters(item).max(0);
         let first = self.active;
         for q in std::iter::once(first).chain(self.opponents(first)) {
             for _ in 0..n {
@@ -1096,9 +1086,7 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).planeswalker)
             .collect();
-        for c in all {
-            self.destroy(c);
-        }
+        self.w4bugs18_destroy_all(all, true);
     }
 
     /// Final Act: each opponent of `p` (the one opponent) loses all counters: poison and energy,
@@ -1300,9 +1288,7 @@ impl Game {
             .copied()
             .filter(|&c| c != src && !self.types_of(c).land && !self.is_token(c))
             .collect();
-        for c in all {
-            self.destroy(c);
-        }
+        self.w4bugs18_destroy_all(all, true);
     }
 
     /// Arthur, Marigold Knight: `c` onto the battlefield tapped and attacking, back to its owner's

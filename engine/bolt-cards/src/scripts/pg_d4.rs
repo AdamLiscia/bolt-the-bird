@@ -51,6 +51,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Split: Destroy all lands.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 spell(
                     d,
                     vec![land(Controller::You), land(Controller::Opponent)],

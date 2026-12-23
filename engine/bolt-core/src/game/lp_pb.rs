@@ -598,9 +598,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
                     .collect();
-                for x in tapped {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(tapped, true);
             }
             LpPbEffect::GrowRevealTopLandTappedElseDraw => {
                 if let Some(&top) = self.players[p].library.last() {
@@ -1220,6 +1218,7 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1242,9 +1241,7 @@ impl Game {
                             }
                         })
                         .collect();
-                    for x in doomed {
-                        self.destroy(x);
-                    }
+                    self.w4bugs18_destroy_all(doomed, true);
                 }
                 LpPbWhy::GrowTalentSacrifice => match a {
                     Action::Pick(c) => {
@@ -1360,6 +1357,7 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -1898,7 +1896,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };

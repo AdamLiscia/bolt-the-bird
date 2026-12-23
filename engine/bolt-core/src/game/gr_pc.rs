@@ -395,16 +395,13 @@ impl Game {
                     .filter(|e| e.0 == src && e.1 == zcc)
                     .flat_map(|e| e.2.clone())
                     .collect();
-                let all: Vec<ObjId> = self.battlefield.clone();
-                for x in all {
+                let mut all: Vec<ObjId> = self.battlefield.clone();
+                all.retain(|&x| {
                     let t = self.types_of(x);
                     let spared = t.creature && kin.iter().any(|k| self.has_subtype(x, k));
-                    if ((t.creature && !spared) || t.artifact || t.enchantment)
-                        && self.obj(x).zone == Zone::Battlefield
-                    {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                    (t.creature && !spared) || t.artifact || t.enchantment
+                });
+                self.w4bugs18_exile_all(all);
                 self.grpc.convoked.retain(|e| e.0 != src);
             }
             GrowPcEffect::Winnowing => {

@@ -127,9 +127,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.lpo_enchanted(c))
                     .collect();
-                for c in all {
-                    self.destroy_no_regen(c);
-                }
+                self.w4bugs18_destroy_all(all, false);
             }
             LpOEffect::RemoveFromCombat(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {

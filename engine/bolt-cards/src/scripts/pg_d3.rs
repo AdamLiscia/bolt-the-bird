@@ -3227,6 +3227,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Semester's End" => s(
             &["Exile any number of target creatures and/or planeswalkers you control. At the beginning of the next end step, return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker."],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 // "Any number": up to eight targets (see docs/engine/QUESTIONS.md).
                 let yours = Filter { controller: Controller::You, ..CREATURE_OR_PLANESWALKER };
                 d.spell = Some(up_to(vec![yours; 8], (0..8).map(Effect::ExileReturnNextEndStepWithCounter).collect()));

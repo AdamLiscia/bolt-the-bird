@@ -959,16 +959,14 @@ impl Game {
         def: usize,
         picked: Vec<ObjId>,
     ) {
-        let mut n = 0;
-        for x in picked {
-            if self.obj(source).zone != Zone::Battlefield || self.obj(x).zone != Zone::Battlefield {
-                continue;
-            }
-            self.move_to(x, Zone::Exile);
+        // CR 610.3c: if the source already left, nothing is exiled.
+        let there = self.obj(source).zone == Zone::Battlefield;
+        let gone = self.w4bugs18_exile_all(if there { picked } else { Vec::new() });
+        let n = gone.len(); // a token exiled this way counts too (it ceases to exist afterwards)
+        for x in gone {
             if self.obj(x).zone == Zone::Exile {
                 self.links.push((source, self.obj(source).zcc, x));
             }
-            n += 1; // a token exiled this way counts too (it ceases to exist afterwards)
         }
         for _ in 0..n {
             self.create_token(p, def);

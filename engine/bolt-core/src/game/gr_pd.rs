@@ -223,7 +223,7 @@ impl Game {
             .map(|i| e.color_discounts[i] as usize)
             .sum();
         if let Some((a, b)) = e.subtypes_discount_per_counter {
-            if d.subtypes.iter().any(|s| s == a || s == b) {
+            if Game::w4bugs2_card_has_subtype(d, a) || Game::w4bugs2_card_has_subtype(d, b) {
                 n += self.obj(x).counters.max(0) as usize;
             }
         }
@@ -1279,7 +1279,7 @@ impl Game {
 
     pub(super) fn grpd_sleeper_asks(&self, card: ObjId) -> bool {
         self.def_of(card).gr_pd.enter_as_copy_of_died_this_turn
-            && self.obj(card).zone == Zone::Battlefield
+            && self.obj(card).zone == Zone::Stack
             && !self.grpd_sleeper_options().is_empty()
     }
 
@@ -1823,9 +1823,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && Some(x) != keep)
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPbWhy::GrPdEachSacrifice => {
                 if let (Action::Pick(x), Some(g)) = (a, self.grpd.ask.as_mut()) {
