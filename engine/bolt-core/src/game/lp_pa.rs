@@ -975,13 +975,10 @@ impl Game {
                 }
             }
             LpPaEffect::ReconfigureAttach(slot) => {
-                // CR 701.3: attach the source if it's still on the battlefield.
+                // CR 701.3: attach the source, if it may be (game/lp_f.rs).
                 let src = item.source;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if id != src && self.obj(src).zone == Zone::Battlefield {
-                        let zcc = self.obj(id).zcc;
-                        self.obj_mut(src).attached_to = Some((id, zcc));
-                    }
+                    self.lpf_attach_if_able(src, id, p);
                 }
             }
             LpPaEffect::YouChooseBlocksThisCombat => {
@@ -3591,10 +3588,7 @@ impl Game {
                 self.move_to_under(a, p);
                 if let (Some(h), Zone::Battlefield) = (host, self.obj(a).zone) {
                     // An Equipment that can't be attached enters unattached (CR 301.5c).
-                    if self.types_of(h).creature && !self.protected_from(h, a) {
-                        let zcc = self.obj(h).zcc;
-                        self.obj_mut(a).attached_to = Some((h, zcc));
-                    }
+                    self.lpf_attach_if_able(a, h, p);
                 }
             }
         }

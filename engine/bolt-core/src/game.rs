@@ -29515,12 +29515,9 @@ impl Game {
                 }
             }
             Effect::Attach { slot } => {
-                // CR 701.3: attach the source if it's still on the battlefield.
+                // CR 701.3: attach the source, if it may be (game/lp_f.rs).
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield {
-                        let zcc = self.obj(id).zcc;
-                        self.obj_mut(src).attached_to = Some((id, zcc));
-                    }
+                    self.lpf_attach_if_able(src, id, item.controller);
                 }
             }
             Effect::FightBetween { a, b } => {
@@ -29882,10 +29879,7 @@ impl Game {
             Effect::AttachToCreated => {
                 let made = self.last_created.last().copied();
                 if let Some(c) = made {
-                    if self.obj(src).zone == Zone::Battlefield && self.obj(c).zone == Zone::Battlefield {
-                        let zcc = self.obj(c).zcc;
-                        self.obj_mut(src).attached_to = Some((c, zcc));
-                    }
+                    self.lpf_attach_if_able(src, c, item.controller);
                 }
             }
             Effect::ReturnUpToPermanentCardsToHand(n) => {

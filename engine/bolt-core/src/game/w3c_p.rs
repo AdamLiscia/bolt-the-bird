@@ -1023,7 +1023,7 @@ impl Game {
             && self.obj(c).zcc == zcc
             && self.w3cp_commanders(item.controller, src).contains(&c)
         {
-            self.obj_mut(src).attached_to = Some((c, zcc));
+            self.lpf_attach_if_able(src, c, item.controller);
         }
         true
     }

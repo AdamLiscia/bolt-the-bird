@@ -677,8 +677,7 @@ impl Game {
                 let src = item.source;
                 if self.obj(src).zone == Zone::Battlefield {
                     if let Some(c) = self.equip_commander_choice(src) {
-                        let zcc = self.obj(c).zcc;
-                        self.obj_mut(src).attached_to = Some((c, zcc));
+                        self.lpf_attach_if_able(src, c, p);
                     }
                 }
             }

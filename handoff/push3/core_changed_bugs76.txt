@@ -5,3 +5,7 @@ Iron Hills Stalwart	bugs76: it doesn't attach an Equipment to a creature with pr
 Sigarda's Aid	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
 Weapons Vendor	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
 Contested War Zone	bugs76: it goes to the creature's last controller also if that creature has left before the trigger resolves (CR 608.2h)
+# Every permanent that attaches itself: equip, living weapon, "for Mirrodin!", job select, reconfigure, "when this Equipment
+# enters, attach it to", equip commander, Auras with "attach this Aura to". Only if it is no Equipment (or Aura) any more as the
+# ability resolves, is a creature by then without reconfigure, or the creature has protection from it. No list by name is possible.
+@text	\b[Ee]quip\b|[Ll]iving weapon|[Ff]or Mirrodin!|[Jj]ob select|[Rr]econfigure|\b[Aa]ttach (it|this|that|target|any|up)\b	bugs76: its source isn't attached if it became a creature or stopped being an Equipment before the ability resolves (CR 701.3b, 301.5c)

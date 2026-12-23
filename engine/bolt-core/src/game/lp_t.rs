@@ -85,12 +85,8 @@ impl Game {
                         continue;
                     }
                     entered.push(c);
-                    let ok = self.obj(host).zone == Zone::Battlefield
-                        && self.obj(host).zcc == zcc
-                        && self.types_of(host).creature
-                        && !self.protected_from(host, c);
-                    if ok {
-                        self.obj_mut(c).attached_to = Some((host, zcc));
+                    if self.obj(host).zcc == zcc {
+                        self.lpf_attach_if_able(c, host, p);
                     }
                 }
                 self.entered_together(&entered);

@@ -172,10 +172,7 @@ impl Game {
     pub(super) fn lpcl_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
             (Decision::LpClAttachEquipment { to }, Action::Pick(x)) => {
-                if self.lpf_can_attach(x, to, p) {
-                    let zcc = self.obj(to).zcc;
-                    self.obj_mut(x).attached_to = Some((to, zcc));
-                }
+                self.lpf_attach_if_able(x, to, p);
             }
             (Decision::LpClAttachEquipment { .. }, Action::No) => {}
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
