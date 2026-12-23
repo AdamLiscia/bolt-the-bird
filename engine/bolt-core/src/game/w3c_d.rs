@@ -334,6 +334,12 @@ impl W3cDChange {
         self.less -= n;
     }
 
+    /// Another reduction, by `n` (game/w4c_castcost.rs).
+    pub(super) fn w4c_less(&mut self, n: u32, cost: &mut ManaCost) {
+        self.less = self.less.saturating_add(n);
+        self.apply(cost);
+    }
+
     /// More increases come next (Thalia, Grand Arbiter: `Game::spell_cost` adds them last).
     pub(super) fn mark(&mut self, cost: &ManaCost) {
         self.before = cost.generic;

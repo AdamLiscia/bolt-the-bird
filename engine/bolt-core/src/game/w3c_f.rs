@@ -1743,6 +1743,11 @@ impl Game {
         });
     }
 
+    /// `w3cf_push_trigger` for game/w4c_castcost.rs.
+    pub(super) fn w4c_push_trigger(&mut self, source: ObjId, controller: PlayerId, ability: Ability) {
+        self.w3cf_push_trigger(source, controller, ability);
+    }
+
     /// `id` entered the battlefield (its enters triggers are being gathered).
     pub(super) fn w3cf_entered(&mut self, id: ObjId) {
         let o = self.obj(id);
