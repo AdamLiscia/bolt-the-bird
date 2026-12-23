@@ -147,3 +147,7 @@ Treachery	control: a newer control effect beats the Aura
 # permanents untap, and "doesn't untap during its controller's next untap step" waits for the next one (CR 614.10a).
 Savor the Moment	control: a skipped untap step doesn't happen
 Stasis	control: a skipped untap step doesn't happen
+
+# Steal Enchantment again, two-player games too: the first state-based check after it resolves put it into the graveyard,
+# because the check of what an Aura is on knew no enchantments (CR 303.4c, 704.5m). Now it stays.
+Steal Enchantment	control: an Aura on an enchantment stays there

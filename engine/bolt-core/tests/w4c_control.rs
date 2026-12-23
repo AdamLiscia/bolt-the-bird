@@ -200,3 +200,11 @@ fn off_without_a_card_of_the_lane() {
     g.add_card(0, TAP, Zone::Hand);
     assert!(g.w4cl.on);
 }
+
+#[test]
+fn the_shared_types_stay_small() {
+    // Every card definition, filter and effect holds these: bigger ones made the token table's stack
+    // frame outgrow a test thread's stack (12-23).
+    assert_eq!(std::mem::size_of_val(&CardDef::default().mana_ext.w4c_control), 8);
+    assert!(std::mem::size_of::<bolt_core::LpPdCheck>() <= 2);
+}

@@ -226,6 +226,16 @@ fn on_until(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// `turn_of`, declaring as little as the rules allow and turning every offer and payment down.
+fn turn_of_no(g: &mut Game, turn: u32, q: usize) {
+    on_until(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
 /// Seat `p` declares attackers on turn `turn`.
 fn attacks_on(g: &mut Game, turn: u32, p: usize) -> Vec<Action> {
     on_until(g, |g| {
@@ -251,14 +261,17 @@ fn can(l: &[Action], c: ObjId) -> bool {
     })
 }
 
-/// The players `c` can attack.
+/// The players `c` can attack, by seat number.
 fn whom(l: &[Action], c: ObjId) -> Vec<usize> {
-    l.iter()
+    let mut v: Vec<usize> = l
+        .iter()
         .filter_map(|a| match *a {
             Action::AttackPlayer(x, q) if x == c => Some(q),
             _ => None,
         })
-        .collect()
+        .collect();
+    v.sort_unstable();
+    v
 }
 
 fn cast_new(g: &mut Game, p: usize, name: &str, f: impl FnMut(&Game) -> Action) -> ObjId {
@@ -379,10 +392,10 @@ fn slicer_goes_around_the_table() {
 fn slicer_goes_back_to_whoever_had_it_when_the_borrower_leaves() {
     // CR 800.4a: the effect giving it to them ends.
     let (mut g, v) = table(4, &[(0, SLICER)]);
-    offer(&mut g, 5, 0);
+    offer(&mut g, 4, 0);
     act(&mut g, Action::Yes);
-    assert_eq!(who(&g, v[0]), 2);
-    g.concede(2);
+    assert_eq!(who(&g, v[0]), 1);
+    g.concede(1);
     assert_eq!((who(&g, v[0]), g.obj(v[0]).zone), (0, Zone::Battlefield));
 }
 
@@ -678,7 +691,7 @@ fn zidane_tantalus_thief() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
     // Zidane himself (CR 603.10a: it looks back), for the player who lost him.
-    turn_of(&mut g, 5, 2);
+    turn_of_no(&mut g, 5, 2); // (Slicer isn't lent again: it converts)
     cast_new(&mut g, 2, "Loki's Scepter", pick(vec![obj(z)]));
     assert_eq!(who(&g, z), 2);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 3);
@@ -768,16 +781,19 @@ fn agent_of_treachery() {
     cast_new(&mut g, 0, "Agent of Treachery", pick(vec![obj(v[2])]));
     assert_eq!(who(&g, v[2]), 0);
     let cards = g.players[0].hand.len();
-    turn_of(&mut g, 4, 1);
+    on_until(&mut g, |g| g.step == Step::End);
+    settle(&mut g);
     assert_eq!(g.players[0].hand.len(), cards); // one isn't three
     turn_of(&mut g, 5, 0);
     for c in [v[0], v[1]] {
         g.objects[c.0 as usize].controller = 0;
     }
     let cards = g.players[0].hand.len();
+    on_until(&mut g, |g| g.step == Step::End);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards + 3);
     turn_of(&mut g, 6, 1);
     assert_eq!(who(&g, v[2]), 0);
-    assert_eq!(g.players[0].hand.len(), cards + 3);
 }
 
 #[test]
@@ -1140,9 +1156,9 @@ fn a_gift_stays_when_the_giver_leaves() {
 #[test]
 fn a_lent_card_leaves_with_its_owner() {
     let (mut g, v) = table(4, &[(0, SLICER)]);
-    offer(&mut g, 5, 0);
+    offer(&mut g, 4, 0);
     act(&mut g, Action::Yes);
-    assert_eq!(who(&g, v[0]), 2);
+    assert_eq!(who(&g, v[0]), 1);
     g.concede(0);
     assert_ne!(g.obj(v[0]).zone, Zone::Battlefield);
     turn_of(&mut g, 6, 3); // and the game goes on
@@ -1194,7 +1210,6 @@ fn the_wrath_of_khan_exiling_nothing() {
     let (mut g, v) = table(2, &[(1, BEAR)]);
     cast_new(&mut g, 0, "The Wrath of Khan", pick(vec![obj(v[0])]));
     assert_eq!(g.obj(v[0]).zone, Zone::Graveyard); // 4 damage: nothing to gain at combat
-    attacks_on(&mut g, 3, 0);
     on_until(&mut g, |g| g.turn == 5 && g.pending == Pending::Decide(0));
     let n = g.players[0].hand.len();
     act(&mut g, Action::No);
@@ -1774,7 +1789,7 @@ fn a_leaving_owners_phased_out_permanents_leave() {
     turn_of(&mut g, 4, 1);
     g.concede(2);
     assert_eq!(g.obj(bear).zone, Zone::Left);
-    turn_of(&mut g, 7, 0);
+    turn_of(&mut g, 6, 0); // seat 3 had turn 5
     assert_eq!(g.obj(bear).zone, Zone::Left);
 }
 
@@ -1864,7 +1879,7 @@ fn lasting_ends(g: &mut Game, p: usize, lasting: &str, c: ObjId, x: ObjId) {
         "Sower of Temptation" => "Swords to Plowshares",
         "Shield Broker" => {
             g.objects[x.0 as usize].shield_counters = 0;
-            return on_until(g, |g| g.pending == Pending::Priority(0) && g.items.is_empty());
+            return act(g, Action::PassPriority); // the next player gets priority: a state-based check
         }
         _ => "Disenchant",
     };
@@ -2115,7 +2130,7 @@ fn nothing_phases_in_while_the_untap_step_is_skipped() {
             assert!(g.phased_out_now(v[0]));
             turn_of(&mut g, 4, 1);
             assert_eq!(g.phased_out_now(v[0]), stasis, "{n} {stasis}");
-            turn_of(&mut g, 4 + n as u32, 1); // their next one isn't skipped
+            turn_of_no(&mut g, 4 + n as u32, 1); // Stasis isn't paid for: this one isn't skipped
             assert!(!g.phased_out_now(v[0]), "{n} {stasis}");
         }
     }
@@ -2190,5 +2205,78 @@ fn until_your_next_turn_ends_even_if_its_untap_step_is_skipped() {
                 "{stasis}"
             );
         }
+    }
+}
+
+// Two rare cases the engine still gets wrong, not tested: Stasis itself phased out under the active
+// player phases in and stops the untapping, though the step has begun (CR 614.10: "Once a step ...
+// has started, it can no longer be skipped"); and what phased out under a player who left waits for
+// the same player's next untap step when the first one after it is skipped, not for anybody's (CR
+// 702.26n).
+
+/// Seat `q`'s first turn after seat 0's turn 3 with its untap step skipped (Stasis); there seat 0
+/// destroys the Stasis. The number of `q`'s next turn.
+fn stasis_for_one_turn(g: &mut Game, q: usize) -> u32 {
+    let stasis = put(g, 0, "Stasis");
+    let turn = 3 + q as u32;
+    turn_of(g, turn, q);
+    priority_to(g, 0);
+    cast_new(g, 0, "Disenchant", pick(vec![obj(stasis)]));
+    assert_eq!(g.obj(stasis).zone, Zone::Graveyard);
+    turn + g.n_players() as u32
+}
+
+fn on_top(g: &mut Game, p: usize, name: &str) {
+    let id = g.add_card(p, cid(name), Zone::Library);
+    g.players[p].library.retain(|&x| x != id);
+    g.players[p].library.push(id); // the top is the end
+}
+
+#[test]
+fn the_next_untap_step_is_the_first_that_isnt_skipped() {
+    // CR 614.10a: "Anything scheduled for the 'next' occurrence of something waits for the first
+    // occurrence that isn't skipped." Pollen Lullaby and Tamiyo's -2. (Taken over from lane bugs3.)
+    for n in [2, 4] {
+        let q = n / 2; // seat 1 of 2, seat 2 of 4
+        for lullaby in [false, true] {
+            let (mut g, v) = table(n, &[(q, BEAR), (0, "Tamiyo, Field Researcher")]);
+            if lullaby {
+                on_top(&mut g, 0, "Shivan Dragon");
+                on_top(&mut g, q, "Plains");
+                cast_new(&mut g, 0, "Pollen Lullaby", |g| match g.decision {
+                    Some(Decision::ChooseOpponent { .. }) => Action::ChoosePlayer(q),
+                    _ => yes_or_first(g),
+                });
+                tap(&mut g, v[0]);
+            } else {
+                g.objects[v[1].0 as usize].loyalty = 4;
+                act(&mut g, Action::Loyalty(v[1], 1)); // -2
+                act(&mut g, Action::Target(obj(v[0])));
+                run(&mut g, no_or_first);
+            }
+            assert!(g.obj(v[0]).tapped);
+            let next = stasis_for_one_turn(&mut g, q);
+            assert!(g.obj(v[0]).tapped);
+            turn_of(&mut g, next, q);
+            assert!(g.obj(v[0]).tapped, "{n} seats, Pollen Lullaby: {lullaby}");
+            turn_of(&mut g, next + n as u32, q);
+            assert!(!g.obj(v[0]).tapped, "{n} seats, Pollen Lullaby: {lullaby}");
+        }
+    }
+}
+
+#[test]
+fn a_skipped_untap_step_leaves_stun_counters() {
+    // CR 122.1d: one is removed instead of untapping, and nothing would untap (CR 614.10). (Taken
+    // over from lane bugs3.)
+    for n in [2, 4] {
+        let q = n / 2;
+        let (mut g, v) = table(n, &[(q, BEAR)]);
+        tap(&mut g, v[0]);
+        g.objects[v[0].0 as usize].stun = 1;
+        let next = stasis_for_one_turn(&mut g, q);
+        assert_eq!(g.obj(v[0]).stun, 1, "{n} seats");
+        turn_of(&mut g, next, q);
+        assert_eq!((g.obj(v[0]).stun, g.obj(v[0]).tapped), (0, true), "{n} seats");
     }
 }

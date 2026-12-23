@@ -307,7 +307,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let theirs = Filter {
                     any_permanent: false,
                     nonland_permanents: true,
-                    lp_pd_check: LpPdCheck::W4cControl(Check::ControllerHitBy("Pirate", 3)),
+                    lp_pd_check: LpPdCheck::W4cControl(Check::ControllerHitByPirates(3)),
                     ..PERMANENT
                 };
                 on(d, When::EndStep { your_turn_only: true }, vec![theirs], vec![gain(What::Slot(0), To::You, Until::Forever)]);

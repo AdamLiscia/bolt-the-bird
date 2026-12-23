@@ -45,7 +45,7 @@ pub struct W4cControlExt {
     /// `When::Never` trigger (Rainbow Vale).
     pub tapped_for_mana_then: Option<usize>,
     /// The combat damage creatures of this type deal to players is remembered for the turn
-    /// ([`W4cControlCheck::ControllerHitBy`]).
+    /// ([`W4cControlCheck::ControllerHitByPirates`]).
     pub counts_hits_by: Option<&'static str>,
     /// "You may choose not to untap [this] during your untap step." (Rubinia Soulsinger)
     pub may_stay_tapped: bool,
@@ -203,15 +203,16 @@ pub enum W4cControlIf {
     SourceTapped,
 }
 
-/// This lane's target restrictions (`LpPdCheck::W4cControl`).
+/// This lane's target restrictions (`LpPdCheck::W4cControl`). Small ones only: every `Filter` holds
+/// one, so a payload here makes all effects and card definitions bigger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cControlCheck {
     HumanOrArtifact,
     /// A player other than the source's owner, in `Game::slot_ok` (Crown of Doom).
     NotSourcesOwner,
-    /// Controlled by a player who was dealt combat damage by this many creatures of the type this
-    /// turn (Admiral Beckett Brass).
-    ControllerHitBy(&'static str, u8),
+    /// Controlled by a player who was dealt combat damage by this many Pirates this turn (Admiral
+    /// Beckett Brass, whose [`W4cControlExt::counts_hits_by`] is "Pirate").
+    ControllerHitByPirates(u8),
 }
 
 /// This lane's questions (`LpPbWhy::W4cControlPick`).
@@ -324,7 +325,7 @@ impl Game {
         let d = &self.defs[def];
         for f in std::iter::once(d).chain(d.back.as_deref()) {
             let e = &f.mana_ext.w4c_control;
-            if *e == W4cControlExt::default() {
+            if **e == W4cControlExt::default() {
                 continue;
             }
             self.w4cl.on = true;
@@ -725,7 +726,7 @@ impl Game {
             }
         }
         for a in self.battlefield.clone() {
-            if self.def_of(a).mana_ext.w4c_control == W4cControlExt::default() {
+            if *self.def_of(a).mana_ext.w4c_control == W4cControlExt::default() {
                 continue;
             }
             let az = self.obj(a).zcc;
@@ -1013,7 +1014,7 @@ impl Game {
         let gone = |q: PlayerId| who.contains(&q);
         let phased = self.phased_out.iter().map(|e| e.0);
         for x in self.battlefield.iter().copied().chain(phased).collect::<Vec<_>>() {
-            let (owner, zcc, now) = (self.obj(x).owner, self.obj(x).zcc, self.obj(x).controller);
+            let (owner, now) = (self.obj(x).owner, self.obj(x).controller);
             if gone(owner) {
                 continue; // it leaves too
             }
@@ -1382,10 +1383,10 @@ impl Game {
         match check {
             W4cControlCheck::NotSourcesOwner => true, // `w4c_control_slot_ok`
             W4cControlCheck::HumanOrArtifact => self.types_of(x).artifact || self.has_subtype(x, "Human"),
-            W4cControlCheck::ControllerHitBy(sub, n) => {
+            W4cControlCheck::ControllerHitByPirates(n) => {
                 let q = self.obj(x).controller;
                 let hits = self.w4cl.hits.iter();
-                hits.filter(|h| h.0 == sub && h.3 == q && h.4 == self.turn)
+                hits.filter(|h| h.0 == "Pirate" && h.3 == q && h.4 == self.turn)
                     .count()
                     >= n as usize
             }

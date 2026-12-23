@@ -10775,7 +10775,11 @@ impl Game {
                         let up_to_x = filter.up_to_x
                             && (c.item.targets.contains(&Chosen::Player(p))
                                 || !self.slot_ok(&c.item, &filter, Target::Player(p)));
+                        // Crown of Doom (game/w4c_control.rs).
+                        let owner =
+                            self.w4cl.on && !self.w4c_control_slot_ok(&c.item, &filter, Target::Player(p));
                         !pro && !taken
+                            && !owner
                             && !another
                             && !lppa
                             && !up_to_x
@@ -42949,6 +42953,7 @@ impl Game {
                                 || (ty.land && f.lands)
                                 || (ty.planeswalker && f.planeswalkers)
                                 || (ty.artifact && f.artifacts) // Mechanized Production
+                                || (ty.enchantment && f.enchantments) // Steal Enchantment
                         }
                         _ => ty.creature,
                     };
