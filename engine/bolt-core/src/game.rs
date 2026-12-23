@@ -165,9 +165,12 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
+pub mod w3c_e;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
+pub use w3c_e::W3CE_WAY;
 
 pub type PlayerId = usize;
 
@@ -2485,6 +2488,11 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane E (game/w3c_e.rs), about the card or source `source`. With `cost`: casting
+    /// it from a graveyard, `Pick` the next card that costs (exiled or discarded), or `No` not to
+    /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
+    /// the card `source`.
+    W3cE { source: ObjId, cost: bool },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3554,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
+    pub w3ce: w3c_e::W3cEState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4059,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3ce: w3c_e::W3cEState::default(),
         }
     }
 
@@ -4248,6 +4259,7 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w3ce_note_def(def); // game/w3c_e.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -7049,6 +7061,7 @@ impl Game {
     /// "Can't be countered": printed, or from an effect as it was cast.
     fn uncounterable(&self, id: ObjId) -> bool {
         self.def_of(id).uncounterable
+            || (self.w3ce.on && self.w3ce_uncounterable()) // Lier (game/w3c_e.rs)
             || self.obj(id).cast_uncounterable
             || self.statically_uncounterable(id)
             || self.uncounterable_this_turn(id)
@@ -8296,6 +8309,7 @@ impl Game {
                     FaceDownSlot::Any
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
+                Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             out.push((id, slot));
@@ -8490,6 +8504,9 @@ impl Game {
         }
         if to == Zone::Graveyard && self.grpc.on && self.grpc11_exiled_instead(owner) {
             to = Zone::Exile; // Necrodominance (game/gr_pc11.rs)
+        }
+        if to == Zone::Graveyard && self.w3ce.on && self.w3ce_exiled_instead(id, owner) {
+            to = Zone::Exile; // Abandoned Sarcophagus (game/w3c_e.rs)
         }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
@@ -9737,6 +9754,9 @@ impl Game {
             if self.grpc.on {
                 self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
             }
+            if self.w3ce.on {
+                self.w3ce_entered(id); // game/w3c_e.rs
+            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
@@ -10702,6 +10722,12 @@ impl Game {
                 return a;
             }
         }
+        if self.w3ce.on {
+            let last = k.saturating_sub(usize::from(fight_now) + usize::from(soulbond_now));
+            if let Some(a) = self.w3ce_activated(id, n, last) {
+                return a; // granted unearth and scavenge (game/w3c_e.rs)
+            }
+        }
         // Its source changed since it was activated: the granted ability it was.
         if let Some(a) = self.lpdk_granted_foretell_was(id, n) {
             return a;
@@ -11012,6 +11038,9 @@ impl Game {
         }
         if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {
             return false; // lane PD (game/lp_pd.rs)
+        }
+        if f.w3ce != w3c_e::W3cECards::Any && !self.w3ce_target_ok(f.w3ce, id) {
+            return false; // game/w3c_e.rs
         }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
@@ -11725,6 +11754,14 @@ impl Game {
             .chain(from_graveyard.map(|c| (c, false)))
             .chain(aftermath.map(|c| (c, false)))
             .chain(grave_land.map(|c| (c, false)))
+            .chain(
+                self.w3ce
+                    .on
+                    .then(|| self.w3ce_candidates(p))
+                    .into_iter()
+                    .flatten()
+                    .map(|c| (c, false)),
+            ) // game/w3c_e.rs
             .collect();
         let cant_cast = self.cant_cast_now(p);
         for (c, from_graveyard) in candidates {
@@ -12069,6 +12106,9 @@ impl Game {
             self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
             self.grpd_pit_actions(p, &mut v); // Into the Pit (game/gr_pd.rs)
         }
+        if self.w3ce.on {
+            self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
+        }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
@@ -12224,6 +12264,7 @@ impl Game {
                 .mana_ext
                 .cast_from_graveyard_if_control
                 .is_some_and(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
+            || (self.w3ce.on && self.w3ce_permits(p, c)) // game/w3c_e.rs
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
@@ -12970,6 +13011,8 @@ impl Game {
             f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
         } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
             f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
+        } else if let Some(f) = self.w3ce.on.then(|| self.w3ce_base_cost(c)).flatten() {
+            f.with_x(mode.x) // cast from a graveyard for another cost (game/w3c_e.rs)
         } else {
             def.cost.with_x(mode.x)
         };
@@ -13387,6 +13430,9 @@ impl Game {
         // Assist (game/lp_pb.rs): what the helping player already paid.
         if !self.lppb.assist_credit.is_empty() {
             cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
+        }
+        if self.w3ce.on {
+            cost = self.w3ce_cost(c, cost); // game/w3c_e.rs
         }
         cost
     }
@@ -15161,6 +15207,7 @@ impl Game {
                 .chain(self.granted_fight_of(id))
                 .chain(self.soulbond_granted_of(id))
                 .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
+                .chain(self.w3ce_granted_of(id)) // game/w3c_e.rs
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -16001,6 +16048,9 @@ impl Game {
         let a = self.activated_of(id, n).clone();
         self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
         self.activated_snapshots.push((id, n, a));
+        if self.w3ce.on {
+            self.w3ce_note_power(id); // scavenge (game/w3c_e.rs)
+        }
     }
 
     /// The mana an activation of ability `n` of `id` (`a`) costs, as `pay_activation` pays it:
@@ -16370,6 +16420,9 @@ impl Game {
             self.move_to(id, Zone::Exile); // Elvish Spirit Guide: "Exile this card from your hand"
         }
         if a.from_hand_discard && self.obj(id).zone == Zone::Hand {
+            if self.w3ce.on {
+                self.w3ce_cycling(id); // Abandoned Sarcophagus (game/w3c_e.rs)
+            }
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
             let before = self.triggered.len();
             self.fire_source(id, When::YouCycleThis);
@@ -18164,6 +18217,8 @@ impl Game {
             self.cast_snapshot = None;
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
+        let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
+
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
@@ -18213,6 +18268,9 @@ impl Game {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
+                if self.w3ce.on {
+                    self.w3ce_played(p, c); // game/w3c_e.rs
+                }
                 self.play_scorched_ruins(p, c, from_window);
             }
             (Pending::Priority(p), Action::PlayLand(c)) if self.def_of(c).lp_r.enters_sacrificing_a_swamp => {
@@ -18222,6 +18280,9 @@ impl Game {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
+                if self.w3ce.on {
+                    self.w3ce_played(p, c); // game/w3c_e.rs
+                }
                 self.lpr_play_lake(p, c, from_window);
             }
             (Pending::Priority(p), Action::PlayLand(c)) => {
@@ -18239,6 +18300,9 @@ impl Game {
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
+                if self.w3ce.on {
+                    self.w3ce_played(p, c); // game/w3c_e.rs
+                }
                 if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
                     // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
                     // other exiled cards `p` may play: the player who plays a land controls it
@@ -18343,6 +18407,9 @@ impl Game {
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, PARAGON_CAST)) => {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
                 self.cast(p, c, CastMode::default());
+            }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) if t >= W3CE_WAY => {
+                self.w3ce_use_way(p, c, t); // game/w3c_e.rs
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
@@ -19468,6 +19535,7 @@ impl Game {
             .iter()
             .filter(|&&x| x != card)
             .count()
+            .saturating_sub(if self.w3ce.on { self.w3ce_reserved(card) } else { 0 })
             .min(255) as u8
     }
 
@@ -19501,6 +19569,9 @@ impl Game {
             .copied()
             .filter(|&x| x != card)
             .collect();
+        if self.w3ce.on {
+            self.w3ce_not_spoken_for(&mut cards); // game/w3c_e.rs
+        }
         cards.sort_by_key(|&x| {
             let d = self.def_of(x);
             d.flashback.is_some() || d.harmonize || d.activated.iter().any(|a| a.from_graveyard)
@@ -19715,6 +19786,9 @@ impl Game {
             self.commander_casts[owner] = self.commander_casts[owner].saturating_add(1);
         }
         self.played_from_exile(p, card); // Prosper's Pact Boon
+        if self.w3ce.on {
+            self.w3ce_played(p, card); // game/w3c_e.rs
+        }
         if self.obj(card).zone == Zone::Exile {
             self.lpd_cast_from_exile(p, card); // lane D: Wild-Magic Sorcerer's "first spell"
             self.fire_with_extra(p, When::YouCastSpellFromExile, card); // Passionate Archaeologist
@@ -19722,6 +19796,8 @@ impl Game {
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
                                                                                        // Diluvian Primordial (lane P): a spell cast this way is exiled instead of going to a graveyard.
         let any_graveyard = self.lpp_cast_exiles(card) || any_graveyard;
+        // Lane E's ways and windows (game/w3c_e.rs).
+        let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -19875,6 +19951,9 @@ impl Game {
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
+        }
+        if self.w3ce.on {
+            self.w3ce_pay(p, card); // game/w3c_e.rs
         }
         if let Some(before) = arena_red {
             self.lppc_red_spent(p, card, before);
@@ -20363,6 +20442,9 @@ impl Game {
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
+        if self.w3ce.on {
+            self.w3ce_spell_cast(p, card); // game/w3c_e.rs
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -20790,6 +20872,9 @@ impl Game {
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
         }
+        if self.w3ce.on {
+            self.w3ce_filter(p, &mut v); // game/w3c_e.rs
+        }
         v
     }
 
@@ -20844,6 +20929,9 @@ impl Game {
         }
         if self.grpc.on && self.grpc.finale_copies {
             return self.put_pending_copies(self.active); // Finale of Promise's copies (game/gr_pc6.rs)
+        }
+        if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
+            return self.give_priority(p); // cast from priority (game/w3c_e.rs)
         }
         self.give_priority(self.active);
     }
@@ -21792,6 +21880,9 @@ impl Game {
     /// A spell leaves the stack: to the graveyard, or to exile if it was cast with flashback.
     fn leave_stack(&mut self, id: ObjId, flashback: bool) {
         let flashback = flashback || self.take_any_graveyard_cast(id); // The Great Work
+        if self.w3ce.on && !flashback && self.w3ce_to_bottom(id) {
+            return; // Quintorius, Loremaster (game/w3c_e.rs)
+        }
         self.move_to(id, if flashback { Zone::Exile } else { Zone::Graveyard });
     }
 
@@ -23984,6 +24075,7 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24259,6 +24351,9 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let Decision::W3cE { cost: true, .. } = d {
+            return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
         }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
@@ -27268,6 +27363,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a), // game/w3c_e.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -36572,6 +36668,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40388,6 +40485,9 @@ impl Game {
             }
             Step::End => {
                 self.monarch_end_step(); // the monarch draws (CR 724.2), game/zones.rs
+                if self.w3ce.on {
+                    self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
+                }
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
@@ -40751,6 +40851,9 @@ impl Game {
         }
         self.combat_damage_prevented.clear();
         self.combat_damage_by_prevented.clear();
+        if self.w3ce.on {
+            self.w3ce_cleanup(); // game/w3c_e.rs
+        }
         for o in &mut self.objects {
             o.flashback_eot = false;
             o.harmonize_eot = false;

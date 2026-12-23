@@ -305,6 +305,8 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
+    pub w3ce: crate::game::w3c_e::W3cECards,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +487,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4145,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6501,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 3 core, lane E's triggers (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
