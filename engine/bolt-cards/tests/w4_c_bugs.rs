@@ -2752,3 +2752,56 @@ fn a_ninja_attacks_the_player_the_returned_creature_attacked() {
         }
     }
 }
+
+// ---------------------------------------------------------------- no longer a creature (CR 506.4)
+
+/// Seat `p`'s Zoetic Cavern on the battlefield, face down: a 2/2 creature until it's turned up.
+fn cavern_face_down(g: &mut Game, p: usize) -> ObjId {
+    supported("Zoetic Cavern");
+    let c = put(g, p, "Zoetic Cavern");
+    g.objects[c.0 as usize].face_down = true;
+    assert_eq!((g.power(c), g.toughness(c)), (2, 2));
+    c
+}
+
+/// Seat `p` turns its Zoetic Cavern face up ("Morph {2}"): a land and nothing else.
+fn cavern_face_up(g: &mut Game, p: usize, c: ObjId) {
+    priority_to(g, p);
+    act(g, Action::Activate(c, 0));
+    settle(g);
+    assert!(!g.obj(c).face_down && !g.types_of(c).creature);
+}
+
+#[test]
+fn an_attacker_that_stops_being_a_creature_leaves_combat() {
+    // CR 506.4: a permanent is removed from combat if it "stops being a creature".
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = cavern_face_down(&mut g, 0);
+        attack_with(&mut g, c, None);
+        cavern_face_up(&mut g, 0, c);
+        assert!(g.combat.as_ref().is_none_or(|k| !k.attackers.contains(&c)));
+        finish_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+#[test]
+fn a_blocker_that_stops_being_a_creature_leaves_combat() {
+    // CR 506.4, 509.1h: the attacker stays blocked, and nothing is dealt damage.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let c = cavern_face_down(&mut g, q);
+        to_blocked(&mut g, &[bears], &[(c, bears)]);
+        cavern_face_up(&mut g, q, c);
+        let k = g.combat.as_ref().expect("in combat");
+        assert!(!k.is_blocking(c) && k.is_blocked(bears));
+        while g.step != Step::EndCombat {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(life(&g), vec![40; n]);
+        assert!(alive(&g, bears) && damage(&g, bears) == 0 && alive(&g, c));
+    }
+}
