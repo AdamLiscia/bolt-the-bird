@@ -22453,6 +22453,7 @@ impl Game {
             if r.acts
                 && self.def_of(source).unleash
                 && !self.w4g3.on
+                && !self.lost_abilities(source) // Dress Down (CR 614.12)
                 && self.obj(source).zone == Zone::Battlefield
             {
                 self.ask(r.item.controller, Decision::Unleash { card: source });

@@ -671,6 +671,70 @@ fn ixidron_turns_the_others_face_down() {
     }
 }
 
+/// CR 614.12: "check the characteristics of the permanent as it would exist on the battlefield, taking
+/// into account ... continuous effects that already exist and would apply to the permanent." A creature
+/// that enters under Dress Down has no "as this enters" ability.
+#[test]
+fn dress_down_stops_what_happens_as_a_creature_enters() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, q, "Serra Angel");
+        cast_at(&mut g, 0, "Dress Down", &[]);
+        let dress = named(&g, 0, "Dress Down")[0];
+        let nothing = |g: &Game| -> Action { panic!("asked {:?}", g.decision) };
+        let mut h = g.clone();
+        let ix = hand(&mut h, 0, "Ixidron");
+        cast_with(&mut h, ix, nothing);
+        assert!(!h.obj(bears).face_down && !h.obj(angel).face_down);
+
+        let archon = hand(&mut g, 0, "Guardian Archon");
+        cast_with(&mut g, archon, nothing);
+        assert_eq!(zone(&g, archon), Zone::Battlefield);
+        // It has its abilities back, but no player was chosen.
+        advance(&mut g, |g| {
+            g.step == Step::End
+                && zone(g, dress) == Zone::Graveyard
+                && g.items.is_empty()
+                && g.pending == Pending::Priority(0)
+        });
+        assert!(!g.obj(angel).face_down && g.keywords(angel).has(Keywords::FLYING));
+        assert!(!can(&g, Action::Activate(archon, 0)), "nobody to reveal");
+    }
+}
+
+#[test]
+fn dress_down_stops_a_creatures_own_unleash() {
+    // With a card of this lane in the game and without: two places ask.
+    for (n, bystander) in [
+        (2, "Sol Ring"),
+        (4, "Sol Ring"),
+        (2, "Cyber Conversion"),
+        (4, "Cyber Conversion"),
+    ] {
+        let mut g = multi(n);
+        g.add_card(1, cid(bystander), Zone::Exile);
+        assert_eq!(g.w4g3.on, bystander == "Cyber Conversion");
+        for dressed in [false, true] {
+            let mut h = g.clone();
+            if dressed {
+                cast_at(&mut h, 0, "Dress Down", &[]);
+            }
+            let imps = hand(&mut h, 0, "Chaos Imps");
+            let mut asked = 0;
+            cast_with(&mut h, imps, |g: &Game| {
+                assert!(matches!(g.decision, Some(Decision::Unleash { .. })));
+                asked += 1;
+                Action::Yes
+            });
+            assert_eq!(zone(&h, imps), Zone::Battlefield);
+            let want = i32::from(!dressed);
+            assert_eq!((asked, h.obj(imps).counters), (want, want), "{bystander} {n}");
+        }
+    }
+}
+
 #[test]
 fn ashcloud_phoenix_returns_face_down() {
     for n in [2, 4] {

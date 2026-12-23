@@ -407,8 +407,10 @@ impl Game {
     // ---------------------------------------------------------------- events
 
     /// `id` entered the battlefield, or just became what it entered as a copy of (CR 614.12, 707.5).
+    /// One that has no abilities as it enters (Dress Down) does none of it.
     pub(super) fn w4g3_entered(&mut self, id: ObjId) {
-        if self.obj(id).zone == Zone::Battlefield && self.types_of(id).creature {
+        let lost = self.lost_abilities(id);
+        if !lost && self.obj(id).zone == Zone::Battlefield && self.types_of(id).creature {
             let zcc = self.obj(id).zcc;
             let n = usize::from(self.def_of(id).unleash) + self.w4g3_unleash_given(id);
             self.w4g3.unleash.retain(|e| e.0 != id);
@@ -422,6 +424,9 @@ impl Game {
         let entry = (id, o.zcc, o.x);
         self.w4g3.entered_x.retain(|e| e.0 != id);
         self.w4g3.entered_x.push(entry);
+        if lost {
+            return;
+        }
         if ext.chooses_opponent {
             self.w4g3.to_choose.retain(|e| e.0 != id);
             self.w4g3.to_choose.push((id, entry.1));
