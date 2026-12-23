@@ -1,2 +1,4 @@
 # Push 4 core, lane cmdr1: live cards whose behaviour changes.
 Jaxis, the Troublemaker	a copy of the spell cast for its blitz cost has blitz too: haste, a card when it dies, sacrificed at the next end step (CR 707.10)
+Jaxis, the Troublemaker	cast for its printed blitz cost: whoever controls it as it dies draws the card, not whoever cast it (CR 603.3a)
+Jaxis, the Troublemaker	cast for its printed blitz cost during an end step: it keeps haste and its "draw a card" after that turn's cleanup (CR 702.152a)

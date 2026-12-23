@@ -22206,19 +22206,11 @@ impl Game {
                     self.return_to_hand_at_end.push((source, zcc));
                 }
                 // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
-                if let (true, Some(n)) = (r.item.alt, self.def_of(source).blitz) {
-                    if self.obj(source).zone == Zone::Battlefield {
-                        let zcc = self.obj(source).zcc;
-                        self.until_eot.push(Modifier {
-                            obj: source,
-                            zcc,
-                            power: 0,
-                            toughness: 0,
-                            keywords: Keywords::HASTE,
-                            dies: Some((source, n, r.item.controller)),
-                        });
-                        self.obj_mut(source).sacrifice_at_end = true;
-                    }
+                if r.item.alt
+                    && self.def_of(source).blitz.is_some()
+                    && self.obj(source).zone == Zone::Battlefield
+                {
+                    self.w4cmdr1_blitz(source); // game/w4c_cmdr1.rs
                 }
                 if self.w4cmdr1.on {
                     self.w4cmdr1_entered(source); // blitz (game/w4c_cmdr1.rs)
