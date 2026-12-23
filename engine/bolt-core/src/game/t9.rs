@@ -82,6 +82,8 @@ impl Game {
         self.t9_out_of_the_tombs(p)
             || !self.dredge_options(p).is_empty()
             || !self.mpma_thief_options(p, false).is_empty() // Notion Thieves (game/mp_ma.rs)
+            || (self.w4r.on && self.w4r_draw_asks(p)) // Abundance (game/w4c_replace.rs)
+            || (self.w4cg6.on && self.w4cg6_draw_asks(p, false)) // Thought Reflection
     }
 
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
@@ -94,6 +96,12 @@ impl Game {
         if self.t9.deferred.is_empty() && !self.t9_draw_needs_choice(p) {
             return false;
         }
+        self.t9_queue_draw(p);
+        true
+    }
+
+    /// `p`'s draw waits, with what has already replaced it.
+    pub(super) fn t9_queue_draw(&mut self, p: PlayerId) {
         let mark = W4Bugs2DrawMark {
             doubled_by: self.t9.w4bugs2_doubled_by.clone(),
             thief_chain: self.lp_c.thief_chain.clone(),
@@ -106,7 +114,6 @@ impl Game {
             self.t9.deferred.push_back(p);
             self.t9.w4bugs2_marks.push_back(mark);
         }
-        true
     }
 
     /// Lane bugs2: the draw that's about to happen, or that a decision is pending for, has been
@@ -126,6 +133,16 @@ impl Game {
                 Decision::Dredge { .. }
                     | Decision::ReturnCreatureInsteadOfDraw { .. }
                     | Decision::MaNotionThief { .. }
+                    | Decision::LpPbAsk {
+                        why: LpPbWhy::W4cGaps6DrawTwoFirst,
+                        ..
+                    }
+                    | Decision::LpPbAsk {
+                        why: LpPbWhy::W4cReplacePick(
+                            w4c_replace::W4cReplaceAsk::Draw | w4c_replace::W4cReplaceAsk::Bottom
+                        ),
+                        ..
+                    }
             )
         {
             return false;
@@ -173,6 +190,9 @@ impl Game {
         if self.t9_returnable_creatures(p).is_empty() {
             if !self.g5_cant_lose(p) {
                 self.players[p].lost = true;
+                if self.w4r.on {
+                    self.w4r_lose_instead(p); // game/w4c_replace.rs
+                }
             }
             return false;
         }

@@ -608,6 +608,9 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 3 core, lane N: with `sacrifice_artifact_or_creature`, only a creature or Vehicle (Gas
+    /// Guzzler; game/w3c_n.rs).
+    pub w3cn_creature_or_vehicle: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2033,6 +2036,10 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Push 4 core lane zonecast2's pieces, read in game/w4c_zonecast2.rs.
+    pub w4c_zonecast2: crate::game::w4c_zonecast2::W4cZonecast2Ext,
+    /// Push 4 core lane exilecast's piece, read in game/w4c_exilecast.rs. Two bytes.
+    pub w4c_exilecast: crate::game::w4c_exilecast::W4cxHas,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -3427,6 +3434,8 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 3 core, lane N: start your engines and max speed (game/w3c_n.rs).
+    pub w3c_n: crate::game::w3c_n::W3cNExt,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
@@ -3735,6 +3744,9 @@ pub struct LpVActivated {
     /// With `sacrifice_creature`: only a creature of the source's chosen creature type
     /// (`Object::chosen_type`; Etchings of the Chosen).
     pub sacrifice_of_chosen_type: bool,
+    /// With `sacrifice_subtype`: or a permanent with this subtype (Kalitas: "another Vampire or
+    /// Zombie"; game/w4c_replace.rs).
+    pub sacrifice_or_subtype: Option<&'static str>,
 }
 
 /// A card's lane MILL pieces (see [`CardDef::lp_mill`]), read in game/lp_mill.rs.
@@ -4385,6 +4397,10 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4, lane replace: "instead" effects (game/w4c_replace.rs).
+    pub w4c_replace: W4cReplaceExt,
+    /// Push 4, lane gaps6 (game/w4c_gaps6.rs). A few bytes.
+    pub w4c_gaps6: crate::game::w4c_gaps6::W4cGaps6Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4875,6 +4891,53 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// Push 4, lane replace: a card's replacement effects (game/w4c_replace.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cReplaceExt {
+    /// Turns the lane's hooks on; every card using the lane sets it.
+    pub on: bool,
+    /// "If one or more creature tokens would be created under your control, that many [this token]
+    /// are created instead." (Divine Visitation)
+    pub creature_tokens_instead: Option<usize>,
+    /// The same for tokens of any kind (Holo-Engineer).
+    pub tokens_instead: Option<usize>,
+    /// "The first time you would create one or more tokens during each of your turns, you may instead
+    /// choose a creature other than this and create that many tokens that are copies of that
+    /// creature." (Esix)
+    pub first_tokens_copy_another_creature: bool,
+    /// "The first time you would create one or more tokens each turn, you may instead create that
+    /// many tokens that are copies of enchanted permanent." (Moonlit Meditation)
+    pub first_tokens_copy_enchanted: bool,
+    /// "If a nontoken creature an opponent controls would die, instead exile it and ..." (Kalitas)
+    pub opponents_nontoken_creatures_exiled: Option<W4cReplaceDies>,
+    /// "If an instant or sorcery card would be put into a graveyard from anywhere, exile it
+    /// instead." (Dryad Militant)
+    pub instants_sorceries_exiled: bool,
+    /// "If you would draw a card, you may instead choose land or nonland and reveal cards ..."
+    /// (Abundance)
+    pub draw_land_or_nonland: bool,
+    /// "If you would draw a card, exile the top N cards of your library instead. You may play those
+    /// cards this turn." (Eruth)
+    pub draw_exiles_to_play: u8,
+    /// "If one or more +1/+1 counters would be put on another creature you control, that many plus
+    /// one are put on it instead." (Benevolent Hydra)
+    pub another_creature_counters_plus_one: bool,
+    /// "You may look at an additional two cards each time you surveil." (Enhanced Surveillance)
+    pub surveil_two_more: bool,
+    /// "If you would lose the game, instead exile this creature and your life total becomes equal to
+    /// your starting life total." (Exquisite Archangel)
+    pub lose_exiles_this_resets_life: bool,
+}
+
+/// What comes with exiling a creature that would die ([`W4cReplaceExt`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cReplaceDies {
+    /// You create this token.
+    pub token: Option<usize>,
+    /// You gain this much life.
+    pub life: i32,
 }
 
 /// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in

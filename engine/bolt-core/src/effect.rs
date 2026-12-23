@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// A permanent that isn't an enchantment (lane zonecast2: Audacious Swap).
+    W4zc2Nonenchantment,
 }
 
 impl Filter {
@@ -4169,6 +4171,8 @@ pub enum Effect {
     /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
     /// game/lp_pb.rs.
     LaneLpPb(LpPbEffect),
+    /// Push 4, lane replace: "instead" effects (game/w4c_replace.rs).
+    LaneW4cReplace(W4cReplaceEffect),
     /// "Add `n` mana in any combination of colors. Spend this mana only to ..." (`use_`): kept
     /// apart from the pool (game/restricted_mana.rs).
     AddRestrictedMana {
@@ -4203,6 +4207,14 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core lane zonecast2's effects (the next spell, more ways to cast): game/w4c_zonecast2.rs.
+    LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
+    /// Push 4 core lane exilecast's effects (casting cards just exiled): game/w4c_exilecast.rs.
+    LaneW4cExilecast(crate::game::w4c_exilecast::W4cExilecastEffect),
+    /// Push 3 core, lane N: the speed cards' effects (game/w3c_n.rs).
+    LaneW3cN(crate::game::w3c_n::W3cNEffect),
+    /// Push 4 core, lane gaps6 (game/w4c_gaps6.rs).
+    LaneW4cGaps6(crate::game::w4c_gaps6::W4cGaps6Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5079,6 +5091,8 @@ pub enum Scale {
     W3cA(&'static crate::game::w3c_a::W3cACount),
     /// Core lane H: "for each [kind] counter on" the source.
     W3cHPerCounterOnSource(W3cHKinds),
+    /// Push 3 core, lane N: your speed (Samut, the Driving Force; game/w3c_n.rs).
+    W3cNYourSpeed,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5583,6 +5597,12 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core lane zonecast2's (game/w4c_zonecast2.rs).
+    W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
+    /// Push 3 core, lane N: you have max speed (game/w3c_n.rs).
+    W3cNMaxSpeed,
+    /// Push 3 core, lane N: the source isn't a token (Zahur, Glory's Past, dying itself).
+    W3cNSourceNontoken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -9107,6 +9127,16 @@ pub struct W4cMassCards {
     pub haste: bool,
     /// They're black Zombies in addition to their other colors and types.
     pub black_zombies: bool,
+}
+
+/// Push 4, lane replace (game/w4c_replace.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cReplaceEffect {
+    /// "Counter target spell unless its controller pays {X}. If that spell is countered this way,
+    /// exile it instead of putting it into its owner's graveyard." (Syncopate)
+    CounterUnlessPaysXExile(u8),
+    /// "Shuffle your graveyard into your library." (Enhanced Surveillance)
+    ShuffleYourGraveyardIntoLibrary,
 }
 
 /// Push 3 core lane B ([`Effect::LaneW3cB`], game/w3c_b.rs): a branch taken as the effect resolves
