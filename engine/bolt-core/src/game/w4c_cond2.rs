@@ -188,6 +188,11 @@ impl Game {
         }
     }
 
+    /// The card types of the card `c` outside the battlefield (CR 205.2a), as bits.
+    pub(super) fn w4c_cond2_card_types(&self, c: ObjId) -> u16 {
+        type_bits(&self.def_of(c).types, self.def_of(c).lp_pa.kindred)
+    }
+
     /// How many Auras are attached to `id`.
     fn w4c_cond2_auras(&self, id: ObjId) -> usize {
         let host = Some((id, self.obj(id).zcc));

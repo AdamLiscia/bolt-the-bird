@@ -167,7 +167,7 @@ impl Game {
         }
     }
 
-    fn w4cfd_manifest(&mut self, p: PlayerId, card: ObjId) {
+    pub(super) fn w4cfd_manifest(&mut self, p: PlayerId, card: ObjId) {
         self.manifest(p, card);
         self.w4cfd_mark(card);
     }

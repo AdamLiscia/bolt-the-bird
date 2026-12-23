@@ -240,7 +240,7 @@ impl Game {
     /// The mana value of `id` where it is now (CR 202.3): X counts on the stack only, a split card or
     /// Room is the half being cast there, a Room's unlocked doors on the battlefield, and both halves
     /// elsewhere. (A transforming card's back face and a melded permanent have it in their `cost`.)
-    fn w4c_dmgmod_mana_value(&self, id: ObjId) -> u32 {
+    pub(super) fn w4c_dmgmod_mana_value(&self, id: ObjId) -> u32 {
         let (d, o) = (self.def_of(id), self.obj(id));
         let spell = |i: &&StackItem| {
             i.source == id

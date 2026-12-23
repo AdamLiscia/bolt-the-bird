@@ -178,6 +178,8 @@ pub mod oa;
 pub mod w4c_p1;
 // Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
 pub mod w4c_dietrig;
+// Push 4 core, lane fill1: the last pieces of six precon cards (game/w4c_fill1.rs).
+pub mod w4c_fill1;
 // Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
 pub mod w4c_dmgmod;
 // Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
@@ -3699,6 +3701,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     pub w4dr: w4c_dietrig::W4cDrState,
+    /// Push 4 core, lane fill1 (game/w4c_fill1.rs). Untouched in games without its cards.
+    pub w4cfill1: w4c_fill1::W4cFill1State,
     /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards.
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
     /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
@@ -4249,6 +4253,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4dr: w4c_dietrig::W4cDrState::default(),
+            w4cfill1: w4c_fill1::W4cFill1State::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
             w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
             w4c_dmgtrig2: w4c_dmgtrig2::W4cDmgtrig2State::default(),
@@ -4494,6 +4499,7 @@ impl Game {
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
         self.w4rs_note_def(def); // game/w4c_restrict.rs
         self.w4ct_note_def(def); // game/w4c_targets.rs
+        self.w4cfill1_note_def(def); // game/w4c_fill1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8967,6 +8973,9 @@ impl Game {
         if self.w4p1.on && from == Zone::Battlefield {
             self.w4cp1_leaving(id, to, lpx_uncommanded); // game/w4c_p1.rs
         }
+        if self.w4cfill1.on && from == Zone::Battlefield {
+            self.w4cfill1_leaving(id); // game/w4c_fill1.rs
+        }
         if self.w4c2.on && from == Zone::Battlefield {
             self.w4c2_leaving(id); // game/w4c_c2.rs
         }
@@ -10467,6 +10476,9 @@ impl Game {
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
                 self.lppa_land_entered(controller, id); // Necklace of Girion (game/lp_pa.rs)
                 self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
+                if self.w4cfill1.on {
+                    self.w4cfill1_land_entered(controller, id); // Akoum Hellkite (game/w4c_fill1.rs)
+                }
                 if self.resolving.is_some() {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
                     self.fire_opponents_of(controller, When::LandEntersUnderOpponentNotPlayed, None);
@@ -36364,6 +36376,7 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cDr(e) => self.w4cdr_effect(item, legal, e),
+            Effect::LaneW4cFill1(e) => self.w4cfill1_effect(item, legal, e),
             Effect::LaneW4cCond(e) => self.w4c_cond_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs

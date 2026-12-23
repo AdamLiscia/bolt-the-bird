@@ -1115,7 +1115,7 @@ impl Game {
 // ---------------------------------------------------------------- blocking
 
 impl Game {
-    fn w4rs_has_skulk(&self, id: ObjId) -> bool {
+    pub(super) fn w4rs_has_skulk(&self, id: ObjId) -> bool {
         self.w4rs_any(id, |r| match r {
             W4cRestrictRule::Skulk(who) => Some(who),
             _ => None,

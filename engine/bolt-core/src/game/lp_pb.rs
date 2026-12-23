@@ -1226,7 +1226,7 @@ impl Game {
                 LpPbWhy::W4cAddcostPick(_) => self.w4ac_decide(_p, a), // game/w4c_addcost.rs
                 LpPbWhy::W4cCondPick(_) => {}
                 LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a), // game/w4c_actcost.rs
-                LpPbWhy::W4cAtktrig(_) => self.w4cat_decide(a), // game/w4c_atktrig.rs
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_decide(a),    // game/w4c_atktrig.rs
                 LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {

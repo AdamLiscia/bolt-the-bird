@@ -4189,6 +4189,8 @@ pub enum Effect {
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
+    /// Push 4 core, lane fill1 (game/w4c_fill1.rs).
+    LaneW4cFill1(crate::game::w4c_fill1::W4cFill1Effect),
     /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
     /// (game/w4c_dmgmod.rs).
     LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
@@ -5756,6 +5758,8 @@ pub enum When {
     YouDrawSecond,
     /// Landfall: "Whenever a land you control enters".
     LandYouControlEnters,
+    /// The same, with "that land" for the ability (lane fill1, game/w4c_fill1.rs: Akoum Hellkite).
+    W4cFill1LandYouControlEnters,
     /// "Whenever this creature deals combat damage to a player".
     DealsCombatDamageToPlayer,
     /// "Whenever equipped creature deals combat damage to a player".

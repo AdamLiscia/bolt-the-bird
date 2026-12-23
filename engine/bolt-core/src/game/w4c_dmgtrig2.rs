@@ -302,12 +302,13 @@ impl Game {
     }
 
     /// Whether the creature has skulk (CR 702.118).
-    /// Merge note: lanes restrict and atktrig have their own skulk. Once they're on the same branch, this
-    /// must also ask `Game::w4rs_has_skulk` (game/w4c_restrict.rs) and `W4cAtktrigExt::skulk` of the
-    /// creature's definition, `lp_pb.w4c_atktrig.skulk` (game/w4c_atktrig.rs).
+    /// Given by this lane or lane fill1 until end of turn, by a rule of lane restrict, or printed (lane
+    /// atktrig).
     pub(super) fn w4c_dmgtrig2_has_skulk(&self, id: ObjId) -> bool {
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         self.w4c_dmgtrig2.skulk.contains(&(id, zcc, turn))
+            || (self.w4rs.on && self.w4rs_has_skulk(id))
+            || (self.w4cat.on && self.def_of(id).lp_pb.w4c_atktrig.skulk && !self.lost_abilities(id))
     }
 
     /// Skulk: `attacker` can't be blocked by creatures with greater power.

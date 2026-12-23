@@ -214,6 +214,8 @@ pub enum W4cActcostEffect {
     /// "Choose a color. Target player adds N mana of the chosen color for each" object paid
     /// (`StackItem::amount`).
     TargetPlayerAddsOneColorPerPaid { slot: u8, n: u8 },
+    /// "Target player adds one mana of any color": that player chooses it (The Warring Triad).
+    TargetPlayerAddsOneOfAnyColor(u8),
     /// "This becomes an artifact creature", with no end.
     BecomeArtifactCreature,
     /// "This creature has base power and toughness P/T until end of turn."
@@ -1247,6 +1249,14 @@ impl Game {
                 for to in self.players_for(item, legal, crate::effect::Who::TargetPlayer(slot)) {
                     let n = item.amount * i32::from(n);
                     self.w4ca_question(new(Asked::ManaColor { to, n }));
+                }
+            }
+            W4cActcostEffect::TargetPlayerAddsOneOfAnyColor(slot) => {
+                for to in self.players_for(item, legal, crate::effect::Who::TargetPlayer(slot)) {
+                    self.w4ca_question(W4cActcostPending {
+                        player: to,
+                        ..new(Asked::ManaColor { to, n: 1 })
+                    });
                 }
             }
             W4cActcostEffect::CastFoundFromLibraryFree => {

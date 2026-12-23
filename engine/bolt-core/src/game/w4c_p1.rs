@@ -449,7 +449,8 @@ impl Game {
         if self.w4p1.open {
             return;
         }
-        if !self.w4p1.recording && !self.battlefield.iter().any(|&x| self.w4cp1_watches(x)) {
+        let lands = !self.w4cfill1_land_types_asked().is_empty(); // game/w4c_fill1.rs
+        if !self.w4p1.recording && !lands && !self.battlefield.iter().any(|&x| self.w4cp1_watches(x)) {
             return;
         }
         let subtypes = self.w4cp1_subtypes_asked();
@@ -462,8 +463,18 @@ impl Game {
         self.w4p1.open = true;
     }
 
+    /// Whether `id`, the object with this zone-change count, had a subtype as the event under way began:
+    /// `None` if that wasn't noted. Only for the ones `w4cp1_subtypes_asked` lists.
+    pub(super) fn w4cp1_seen_subtype(&self, id: ObjId, zcc: u32, subtype: &str) -> Option<bool> {
+        if !self.w4p1.open {
+            return None;
+        }
+        let v = self.w4p1.seen.iter().find(|v| v.id == id && v.zcc == zcc)?;
+        Some(v.subtypes.contains(&subtype))
+    }
+
     fn w4cp1_subtypes_asked(&self) -> Vec<&'static str> {
-        let mut v = Vec::new();
+        let mut v = self.w4cfill1_land_types_asked().to_vec();
         for &x in &self.battlefield {
             for (_, w) in self.w4cp1_triggers(x) {
                 for was in w.was {
