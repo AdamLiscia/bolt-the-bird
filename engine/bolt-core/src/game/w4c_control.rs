@@ -365,6 +365,8 @@ impl Game {
         }
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|&a| a != x);
+            c.w4bugs_removed(x); // what it blocked stays blocked (CR 509.1h)
+            c.w4sb_not_attacked(x); // what attacks it attacks nothing (CR 506.4c)
             c.blocks.retain(|b| b.0 != x && b.1 != x);
             c.at_planeswalker.retain(|e| e.0 != x);
             c.attacked.retain(|e| e.0 != x);
@@ -1233,8 +1235,24 @@ impl Game {
         }
     }
 
-    /// Hook at end of combat, as it leaves: control "until end of combat" ends (CR 511.2, 511.3).
-    pub(super) fn w4c_control_combat_ends(&mut self) {
+    /// Hook at the top of `Game::enter`, `next` being the step that begins: as the combat phase ends,
+    /// so does control "until end of combat" (CR 511.2: not as the end of combat step begins).
+    pub(super) fn w4c_control_combat_left(&mut self, next: Step) {
+        let combat = |s: Step| {
+            matches!(
+                s,
+                Step::BeginCombat
+                    | Step::DeclareAttackers
+                    | Step::DeclareBlockers
+                    | Step::FirstStrikeDamage
+                    | Step::CombatDamage
+                    | Step::EndCombat
+            )
+        };
+        // From the last step to another combat phase's first, too.
+        if !combat(self.step) || (self.step != Step::EndCombat && combat(next)) {
+            return;
+        }
         self.w4c_control_outside_changes();
         self.w4c_control_end(|_, e| e.ends == W4cControlEnds::EndOfCombat);
         self.w4c_control_sweep();
@@ -1249,7 +1267,9 @@ impl Game {
         let mut walkers: Vec<ObjId> = Vec::new();
         for &a in &c.attackers {
             if let Some(&(_, w)) = c.at_planeswalker.iter().find(|e| e.0 == a) {
-                let there = self.obj(w).zone == Zone::Battlefield && self.types_of(w).planeswalker;
+                let there = self.obj(w).zone == Zone::Battlefield
+                    && self.types_of(w).planeswalker
+                    && !c.not_attacked.contains(&w);
                 if there && !walkers.contains(&w) {
                     walkers.push(w);
                 }
@@ -1958,7 +1978,7 @@ impl Game {
     // ---- questions ----
 
     pub(super) fn w4c_control_legal(&self, player: PlayerId, ask: W4cControlAsk) -> Vec<Action> {
-        match ask {
+        let picks = match ask {
             W4cControlAsk::HandOverOrConvert | W4cControlAsk::UntapSource => vec![Action::Yes, Action::No],
             W4cControlAsk::JoinAttackOn => self.w4c_control_attacked(),
             W4cControlAsk::SacrificeNontoken => self
@@ -1970,7 +1990,28 @@ impl Game {
                 let hand = self.players[player].hand.iter().copied();
                 hand.map(Action::Pick).chain([Action::No]).collect()
             }
+        };
+        if picks.is_empty() {
+            return vec![Action::No]; // a player left since it was asked, and all there was to pick
         }
+        picks
+    }
+
+    /// Hook of `Game::after_concede`: the player asked `UntapSource` left. Nothing is resolving; the
+    /// untap step goes on, for the others' permanents that untap in it. True if that was the question.
+    pub(super) fn w4c_control_untap_asked_left(&mut self) -> bool {
+        let asked = matches!(
+            self.decision,
+            Some(Decision::LpPbAsk {
+                why: LpPbWhy::W4cControlPick(W4cControlAsk::UntapSource),
+                ..
+            })
+        );
+        if asked {
+            self.decision = None;
+            self.enter(Step::Untap);
+        }
+        asked
     }
 
     pub(super) fn w4c_control_decide(

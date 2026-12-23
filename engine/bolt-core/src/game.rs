@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4, lane bugs11: rules that were right for two players only: game/w4c_bugs11.rs.
 pub mod w4c_bugs11;
+mod w4c_staysblocked;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -1004,8 +1005,21 @@ pub struct Combat {
     /// With a first-strike damage step: the attackers and blockers that had first strike or double
     /// strike as it began (CR 510.4, 702.7c). Empty without one.
     pub first_strikers: Vec<ObjId>,
+    /// Blockers that left the battlefield: no longer in combat, even back on the battlefield as a
+    /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
+    /// (CR 509.1h).
+    pub gone_blockers: Vec<ObjId>,
+    /// Attackers whose blocker was removed from combat with its `blocks` entry (regenerated, phased
+    /// out, under a new controller): they stay blocked (CR 509.1h).
+    pub stay_blocked: Vec<ObjId>,
+    /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
+    /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
+    pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
+    /// Planeswalkers and battles of `at_planeswalker` that were removed from combat: what attacks them
+    /// attacks nothing (CR 506.4c; game/w4c_staysblocked.rs).
+    pub not_attacked: Vec<ObjId>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
     /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
     pub unblocked_damage: Vec<ObjId>,
@@ -1018,7 +1032,7 @@ pub struct Combat {
 
 impl Combat {
     pub fn is_blocked(&self, attacker: ObjId) -> bool {
-        self.blocks.iter().any(|&(_, a)| a == attacker)
+        self.blocks.iter().any(|&(_, a)| a == attacker) || self.stay_blocked.contains(&attacker)
     }
 
     pub fn blockers_of(&self, attacker: ObjId) -> impl Iterator<Item = ObjId> + '_ {
@@ -1029,7 +1043,7 @@ impl Combat {
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
-        self.blocks.iter().any(|&(b, _)| b == blocker)
+        self.blocks.iter().any(|&(b, _)| b == blocker) && !self.gone_blockers.contains(&blocker)
     }
 }
 
@@ -3714,6 +3728,8 @@ pub struct Game {
     pub w4rs: w4c_restrict::W4cRestrictState,
     /// Push 4 core, lane type (game/w4c_type.rs).
     pub w4ty: w4c_type::W4cTypeState,
+    /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
+    pub w4bugs: w4c_bugs::W4BugsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4239,6 +4255,7 @@ impl Game {
             w4cbatch: w4c_batch::W4cBatchState::default(),
             w4rs: w4c_restrict::W4cRestrictState::default(),
             w4ty: w4c_type::W4cTypeState::default(),
+            w4bugs: w4c_bugs::W4BugsState::default(),
         }
     }
 
@@ -6485,6 +6502,8 @@ impl Game {
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
+                    c.w4bugs_removed(y);
+                    c.w4sb_not_attacked(y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
                 }
             }
@@ -8650,6 +8669,7 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             let slot = if self.w4cfd.on {
@@ -9192,6 +9212,11 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                c.stay_blocked.retain(|&a| a != id); // back as a new object, it isn't blocked
+                c.w4sb_not_attacked(id); // nor attacked
+                if c.is_blocking(id) {
+                    c.gone_blockers.push(id);
+                }
             }
         }
         if shuffle {
@@ -13008,7 +13033,7 @@ impl Game {
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect();
         }
-        if from_graveyard {
+        if from_graveyard && def.modes.is_empty() {
             // Dread Return: "Flashback—Sacrifice three creatures" needs that many to sacrifice.
             let victims = self.creatures(p).filter(|&x| !self.cant_be_sacrificed(x)).count();
             if (def.flashback_sacrifice as usize) > victims {
@@ -13040,6 +13065,9 @@ impl Game {
             return v;
         }
         if !def.modes.is_empty() {
+            if from_graveyard && !self.w4bugs_modal_flashback(p, c) {
+                return Vec::new(); // castable from there another way, offered as that
+            }
             // Will of the Abzan: both modes only while you control a commander.
             let commander = self.permanents(p).any(|x| self.is_commander(x));
             let last = def.modes.len() - 1;
@@ -13055,6 +13083,7 @@ impl Game {
                     if def.cost.x > 0 {
                         let mode = CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         };
                         return self.some_x_castable(p, c, mode);
@@ -13066,16 +13095,19 @@ impl Game {
                         Action::CastModal(c, m as u8),
                         CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         },
                     )
                 })
                 .collect();
             // Pyrrhic Strike: blighting a creature you control casts both modes.
-            if blight_both && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
+            let harmonizes = from_graveyard && (def.harmonize || self.obj(c).harmonize_eot);
+            if blight_both && !harmonizes && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
                 for x in self.creatures(p).collect::<Vec<_>>() {
                     let mode = CastMode {
                         mode: Some(last as u8),
+                        flashback: from_graveyard,
                         ..CastMode::with(x)
                     };
                     v.push((Action::CastWith(c, x), mode));
@@ -17146,6 +17178,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.w4bugs_exiled_face_down(id, Some(p), None);
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
@@ -19321,6 +19354,7 @@ impl Game {
                 };
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
+                    mode.flashback = self.w4bugs_modal_flashback(p, c);
                 }
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
@@ -19456,6 +19490,7 @@ impl Game {
                 let max = self.cast_x_max(p);
                 let mode = CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
@@ -19465,6 +19500,7 @@ impl Game {
                 c,
                 CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 },
             ),
@@ -20965,6 +21001,8 @@ impl Game {
         // Blight N: N -1/-1 counters on the named creature instead of sacrificing it.
         let blight = match self.def_of(card).extra_cost {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
+            // A modal one with flashback names the creature too (CR 118.9d).
+            Some(ExtraCost::BlightOrPay(n, _)) if item.mode.is_some() => Some(n),
             _ => None,
         };
         // Bitter Triumph: cast without naming a card, it pays the life.
@@ -26930,6 +26968,7 @@ impl Game {
             }
             (Decision::ScrollRackExile { mut exiled }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 exiled.push(c);
                 if self.players[p].hand.is_empty() {
                     self.scroll_rack_finish(p, exiled);
@@ -27068,6 +27107,7 @@ impl Game {
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
+                self.w4bugs_exiled_face_down(c, Some(p), Some(source));
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&x| x != c).collect();
                 self.put_among_rest(p, rest, false);
             }
@@ -32062,6 +32102,7 @@ impl Game {
                         let late = self.active == p && matches!(self.step, Step::End | Step::Cleanup);
                         let zcc = self.obj(c).zcc;
                         self.face_down_to_hand.push((c, zcc, p, self.turn, late));
+                        self.w4bugs_exiled_face_down(c, None, None);
                     }
                 }
             }
@@ -33346,6 +33387,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
+                    self.w4bugs_exiled_face_down(c, None, None); // Ugin's controller may look: not shown yet
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {
@@ -33997,7 +34039,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.w4bugs_every_player()
                 } else {
                     vec![item.controller]
                 };
@@ -37524,6 +37566,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
+                        c.w4bugs_removed(id);
+                        c.w4sb_not_attacked(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
@@ -40704,6 +40748,7 @@ impl Game {
         o.deathtouched = false;
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|&a| a != id);
+            c.w4bugs_removed(id);
             c.blocks.retain(|b| b.0 != id && b.1 != id);
         }
         true
@@ -41279,6 +41324,9 @@ impl Game {
         if self.w4cl.on && step == Step::Untap && self.w4c_control_untap_asks() {
             return; // Rubinia Soulsinger (game/w4c_control.rs)
         }
+        if self.w4cl.on {
+            self.w4c_control_combat_left(step); // Tahngarth (game/w4c_control.rs)
+        }
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
@@ -41549,9 +41597,6 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
-                }
-                if self.w4cl.on {
-                    self.w4c_control_combat_ends(); // Tahngarth (game/w4c_control.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);
@@ -42138,12 +42183,14 @@ impl Game {
             let k = self.keywords(a);
             let blockers: Vec<ObjId> = combat
                 .blockers_of(a)
-                .filter(|&b| self.obj(b).zone == Zone::Battlefield)
+                .filter(|&b| self.obj(b).zone == Zone::Battlefield && combat.is_blocking(b))
                 .collect();
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     // CR 506.4c: if the planeswalker left combat, the attacker deals no damage.
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), power))
                     }
                     Some(_) => {}
@@ -42168,7 +42215,9 @@ impl Game {
             }
             if left > 0 && k.has(Keywords::TRAMPLE) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), left))
                     }
                     Some(_) => {}
@@ -42181,6 +42230,8 @@ impl Game {
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
+                && combat.is_blocking(b)
+                && combat.attackers.contains(&a) // not one that left and returned (CR 400.7)
                 && self.deals_damage_now(b, first_strike_step)
             {
                 assigned.push((b, Target::Object(a), power));
@@ -43437,6 +43488,7 @@ impl Game {
             if self.w4ty.on {
                 self.w4ty_tick(); // timestamps (game/w4c_type.rs)
             }
+            self.w4sb_leave_combat(); // what stopped being a creature (game/w4c_staysblocked.rs)
             self.work();
             if self.w4cl.on {
                 self.w4c_control_watch(); // game/w4c_control.rs

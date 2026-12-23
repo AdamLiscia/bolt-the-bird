@@ -255,6 +255,9 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
+                if self.w4cl.on && self.w4c_control_untap_asked_left() {
+                    return; // Rubinia Soulsinger (game/w4c_control.rs)
+                }
                 self.decision = None;
                 if self.resolving.is_some() {
                     self.continue_resolving();
