@@ -3813,21 +3813,23 @@ impl Game {
         }
     }
 
+    /// Rith: the creature `id` was just dealt damage; excess damage (CR 120.10), if any, is remembered
+    /// (`before`: the creature before it).
+    pub(super) fn lppa_note_excess(&mut self, id: ObjId, before: w4c_dmgmod::BeforeDamage) {
+        let tracked = self
+            .lppa_watched()
+            .iter()
+            .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
+        let (q, turn) = (self.obj(id).controller, self.turn);
+        if tracked && self.w4c_excess_damage(id, before) > 0 && !self.lppa.excess.contains(&(q, turn)) {
+            self.lppa.excess.retain(|e| e.1 == turn);
+            self.lppa.excess.push((q, turn));
+        }
+    }
+
     /// Wrathful Red Dragon: the permanent `id` was dealt `amount` damage.
     pub(super) fn lppa_dealt_damage(&mut self, id: ObjId, amount: i32) {
         let q = self.obj(id).controller;
-        // Rith: excess damage (CR 120.10), the damage beyond lethal, to a creature.
-        if self.types_of(id).creature && self.obj(id).damage > self.toughness(id) && amount > 0 {
-            let turn = self.turn;
-            let tracked = self
-                .lppa_watched()
-                .iter()
-                .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
-            if tracked && !self.lppa.excess.contains(&(q, turn)) {
-                self.lppa.excess.retain(|e| e.1 == turn);
-                self.lppa.excess.push((q, turn));
-            }
-        }
         for x in self.lppa_watched() {
             if self.obj(x).controller != q {
                 continue;
