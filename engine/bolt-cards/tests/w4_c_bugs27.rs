@@ -677,3 +677,57 @@ fn growth_curve_targets_only_your_creatures() {
         assert_eq!(object_targets(&g), vec![v], "{n} seats");
     }
 }
+
+// ---- Semester's End ----
+
+/// "Each of them enters with ... an additional loyalty counter on it if it's a planeswalker": one
+/// event with the three Venser enters with anyway, so a replacement applies once to all four and
+/// All Will Be One triggers once, for all of them. A creature returned with him has its own event.
+#[test]
+fn semesters_ends_loyalty_counter_is_part_of_entering() {
+    for n in [2, 4] {
+        for (others, loyalty, plus) in [
+            (vec![], 4, 1),
+            (vec![LAEZEL], 5, 2),
+            (vec![SEASON], 8, 2),
+            (vec![VORINCLEX], 8, 2),
+            (vec![LAEZEL, SEASON], 10, 4),
+        ] {
+            let mut g = table(n, &others);
+            let will = put(&mut g, 0, ALL_WILL_BE_ONE);
+            let venser = put(&mut g, 0, "Venser, the Sojourner");
+            g.objects[venser.0 as usize].loyalty = 1;
+            let v = put(&mut g, 0, V);
+            untap_basics(&mut g);
+            let end = hand(&mut g, 0, "Semester's End");
+            act(&mut g, Action::Cast(end));
+            act(&mut g, Action::Target(obj(venser)));
+            act(&mut g, Action::Target(obj(v)));
+            run(&mut g, no_or_first);
+            assert_eq!(o(&g, venser).zone, Zone::Exile);
+            clear_log();
+            drive(&mut g, Step::End, pick(vec![Target::Player(far(n))]));
+            let at = format!("{n} seats, {others:?}");
+            assert_eq!(o(&g, venser).zone, Zone::Battlefield, "{at}");
+            assert_eq!((o(&g, venser).loyalty, counters(&g, v)), (loyalty, plus), "{at}");
+            assert_eq!(triggered(will), 2, "{at}: one for Venser, one for the creature");
+            assert_eq!(g.players[far(n)].life, 40 - loyalty - plus, "{at}");
+        }
+    }
+}
+
+/// An opponent's Vorinclex halves all of them at once: Ajani's four and one are five, so two (not
+/// two and one more).
+#[test]
+fn an_opponents_vorinclex_halves_semesters_ends_loyalty_once() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        put(&mut g, far(n), VORINCLEX);
+        let t = put(&mut g, 0, "Ajani Goldmane");
+        zap(&mut g, "Semester's End", t, no_or_first);
+        drive(&mut g, Step::End, first);
+        assert_eq!(o(&g, t).loyalty, 2, "{n} seats");
+        // The next planeswalker to enter gets nothing extra.
+        assert!(g.lphs.enter_loyalty.is_none());
+    }
+}

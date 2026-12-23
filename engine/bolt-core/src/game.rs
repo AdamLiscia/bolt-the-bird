@@ -9897,7 +9897,15 @@ impl Game {
                 } else {
                     0
                 };
-                let l = (l - fewer + more).max(0);
+                // Semester's End: an additional loyalty counter (game/d3.rs).
+                let extra = match self.lphs.enter_loyalty {
+                    Some((x, n)) if x == id => {
+                        self.lphs.enter_loyalty = None;
+                        n
+                    }
+                    _ => 0,
+                };
+                let l = (l - fewer + more + extra).max(0);
                 let l = if l > 0 {
                     l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
                 } else {

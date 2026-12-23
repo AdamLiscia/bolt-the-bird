@@ -25,6 +25,9 @@ pub struct LpHsState {
     /// While a permanent is given the counters it enters with: its controller, who puts them (CR
     /// 122.6a, game/w4c_bugs27.rs). `None` at any other time.
     pub enter_putter: Option<PlayerId>,
+    /// The planeswalker card about to enter with that many additional loyalty counters (Semester's
+    /// End). Taken as its loyalty counters are put, so that they are all one event.
+    pub enter_loyalty: Option<(ObjId, i32)>,
 }
 
 impl Game {

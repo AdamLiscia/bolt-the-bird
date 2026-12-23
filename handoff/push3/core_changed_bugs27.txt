@@ -27,3 +27,6 @@ Gallia, Tragic Host	bugs27: her counter is one she enters with
 
 # New card, scripted here because d makes it right (claimed by scales2; it was parked in tests/w3_s1.rs).
 Growth Curve	new card
+
+# Semester's End's additional loyalty counter is one event with the loyalty a planeswalker enters with.
+Semester's End	bugs27: its loyalty counter is part of entering (doublers, All Will Be One)

@@ -915,9 +915,12 @@ impl Game {
                 continue;
             }
             let owner = self.obj(c).owner;
+            // The loyalty counter is one event with the loyalty it enters with (CR 306.5b, 614.1c).
+            self.lphs.enter_loyalty = Some((c, 1));
             self.move_to_under(c, owner);
-            if self.types_of(c).planeswalker {
-                self.obj_mut(c).loyalty += 1;
+            let not_put = self.lphs.enter_loyalty.take().is_some();
+            if not_put && self.obj(c).zone == Zone::Battlefield && self.types_of(c).planeswalker {
+                self.obj_mut(c).loyalty += 1; // a planeswalker with no printed loyalty
             }
             if self.types_of(c).creature {
                 self.enter_add_counters(c, 1);
