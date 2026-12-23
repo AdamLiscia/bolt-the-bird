@@ -101,6 +101,9 @@ impl Game {
     /// The player putting counters now: the controller of what's resolving, else `fallback` (the
     /// permanent's controller, or a damage source's).
     pub(super) fn counter_putter(&self, fallback: PlayerId) -> PlayerId {
+        if let Some(p) = self.w4c_gaps4.putter {
+            return p; // Eye of Doom: the player who chose the permanent
+        }
         self.resolving.as_ref().map_or(fallback, |r| r.item.controller)
     }
 

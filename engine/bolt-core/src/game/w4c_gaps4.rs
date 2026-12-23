@@ -89,6 +89,9 @@ pub struct W4cGaps4State {
     start: PlayerId,
     /// The player asked.
     at: PlayerId,
+    /// The player putting counters now, where that isn't the controller of what's resolving
+    /// (`Game::counter_putter`).
+    pub(super) putter: Option<PlayerId>,
     /// Doom counters to put.
     picks: Vec<(PlayerId, ObjId)>,
     /// Whose permanent is in which pile.
@@ -236,13 +239,11 @@ impl Game {
                 continue;
             }
             self.w4c_gaps4.doom.push((x, self.obj(x).zcc));
+            // The player who chose it puts it.
+            self.w4c_gaps4.putter = Some(r);
+            self.counters_placed(r, 1);
             self.counter_put_on(x);
-            // `counters_placed`, but the player who chose it puts it.
-            let before = self.triggered.len();
-            self.fire(r, When::YouPutCounters, None);
-            for t in &mut self.triggered[before..] {
-                t.amount = 1;
-            }
+            self.w4c_gaps4.putter = None;
         }
     }
 
