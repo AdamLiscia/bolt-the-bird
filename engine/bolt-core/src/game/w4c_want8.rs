@@ -571,6 +571,15 @@ impl Game {
         }
     }
 
+    /// The player being asked has left the game: the round goes on with the others.
+    pub(super) fn w4c_want8_conceded(&mut self) {
+        if self.resolving.is_some() {
+            self.w4c_want8_next();
+        } else {
+            self.w4c_want8.pick = None;
+        }
+    }
+
     fn w4c_want8_ask(&mut self) {
         if let Some(k) = &self.w4c_want8.pick {
             let (player, source, why) = (k.player, k.source, LpPbWhy::W4cWant8Pick(k.ask));
@@ -610,9 +619,11 @@ impl Game {
             return vec![Action::No];
         };
         let taken = |c: &ObjId| k.chosen.iter().any(|x| x.1 == *c);
-        let open = k.options.iter().copied().filter(|c| !taken(c));
+        // A card may have left the game with its owner while the question was open.
+        let there = |c: &ObjId| self.obj(*c).zone != Zone::Left;
+        let open = k.options.iter().copied().filter(|c| !taken(c) && there(c));
         let mut v: Vec<Action> = open.map(Action::Pick).collect();
-        if k.ask == W4cWant8Ask::CopyExiled {
+        if v.is_empty() || k.ask == W4cWant8Ask::CopyExiled {
             v.push(Action::No);
         }
         v
@@ -633,7 +644,10 @@ impl Game {
     }
 
     /// Everyone has chosen.
-    fn w4c_want8_finish(&mut self, k: Pick) {
+    fn w4c_want8_finish(&mut self, mut k: Pick) {
+        // What left the game with a player since they chose stays out of it (CR 800.4a).
+        k.chosen
+            .retain(|&(p, c)| !self.has_left(p) && self.obj(c).zone != Zone::Left);
         match k.ask {
             W4cWant8Ask::Sacrifice => {
                 for &(p, c) in &k.chosen {
@@ -653,6 +667,9 @@ impl Game {
                     .count();
                 for &(_, c) in &k.chosen {
                     self.move_to(c, Zone::Graveyard);
+                }
+                if self.has_left(k.controller) {
+                    return;
                 }
                 for _ in 0..short {
                     self.draw(k.controller);

@@ -580,6 +580,113 @@ fn garruk_makes_each_player_sacrifice_and_a_beast_for_yours() {
     }
 }
 
+/// Passes, or answers with `no_or_first`, until an `LpPbAsk` is open for seat `p`.
+fn until_asked(g: &mut Game, p: usize) {
+    let mut guard = 0;
+    while !(matches!(g.decision, Some(Decision::LpPbAsk { .. })) && g.pending == Pending::Decide(p)) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => no_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+// Conceding ends a game of two, so these run at three and four seats.
+#[test]
+fn garruks_sacrifice_goes_on_when_the_player_asked_concedes() {
+    for n in [3, 4] {
+        for quitter in 1..n {
+            let mut g = multi(n);
+            let w = walker(&mut g, 0, "Garruk, Veiled Butcher", 5);
+            let mut kept = Vec::new();
+            let mut gone = Vec::new();
+            for p in 0..n {
+                kept.push(put(&mut g, p, "Grizzly Bears"));
+                gone.push(put(&mut g, p, "Savannah Lions"));
+            }
+            act(&mut g, Action::Loyalty(w, 1));
+            for p in 0..quitter {
+                until_asked(&mut g, p);
+                act(&mut g, Action::Pick(gone[p]));
+            }
+            until_asked(&mut g, quitter);
+            g.concede(quitter);
+            let who = asked(&mut g, &gone);
+            assert_eq!(who, (quitter + 1..n).collect::<Vec<_>>(), "{n}: {quitter} left");
+            for p in (0..n).filter(|&p| p != quitter) {
+                assert_eq!(g.obj(kept[p]).zone, Zone::Battlefield, "{n}: seat {p}");
+                let to = if p == 0 { Zone::Graveyard } else { Zone::Exile };
+                assert_eq!(g.obj(gone[p]).zone, to, "{n}: seat {p}, {quitter} left");
+            }
+            assert_eq!(g.obj(gone[quitter]).zone, Zone::Left);
+            assert_eq!(tokens(&g, 0, "Beast").len(), 1, "{n}: {quitter} left");
+        }
+    }
+}
+
+#[test]
+fn garruk_leaves_alone_what_left_with_a_player_who_had_chosen() {
+    for n in [3, 4] {
+        let mut g = multi(n);
+        let w = walker(&mut g, 0, "Garruk, Veiled Butcher", 5);
+        let mut gone = Vec::new();
+        for p in 0..n {
+            put(&mut g, p, "Grizzly Bears");
+            gone.push(put(&mut g, p, "Savannah Lions"));
+        }
+        act(&mut g, Action::Loyalty(w, 1));
+        for p in 0..2 {
+            until_asked(&mut g, p);
+            act(&mut g, Action::Pick(gone[p]));
+        }
+        until_asked(&mut g, 2);
+        g.concede(1);
+        assert_eq!(g.pending, Pending::Decide(2), "{n}: seat 2 is still asked");
+        let who = asked(&mut g, &gone);
+        assert_eq!(who, (2..n).collect::<Vec<_>>());
+        assert_eq!(g.obj(gone[1]).zone, Zone::Left, "{n}: not back in a graveyard");
+        assert_eq!(g.obj(gone[2]).zone, Zone::Exile);
+        assert_eq!(tokens(&g, 0, "Beast").len(), 1);
+    }
+}
+
+#[test]
+fn garruks_discard_goes_on_when_the_player_asked_concedes() {
+    for n in [3, 4] {
+        for halfway in [false, true] {
+            let mut g = multi(n);
+            for p in 0..n {
+                g.players[p].hand.clear();
+            }
+            let w = walker(&mut g, 0, "Garruk, Veiled Butcher", 5);
+            let mut want = Vec::new();
+            for p in 1..n {
+                want.push(hand(&mut g, p, "Mountain"));
+                want.push(hand(&mut g, p, "Shock"));
+                hand(&mut g, p, "Shock");
+            }
+            act(&mut g, Action::Loyalty(w, 2));
+            until_asked(&mut g, 1);
+            if halfway {
+                act(&mut g, Action::Pick(want[0]));
+                assert_eq!(g.pending, Pending::Decide(1));
+            }
+            g.concede(1);
+            let who = asked(&mut g, &want);
+            assert_eq!(who, (2..n).flat_map(|p| [p, p]).collect::<Vec<_>>(), "{n}");
+            assert_eq!(g.obj(want[0]).zone, Zone::Left, "{n}: {halfway}");
+            for p in 2..n {
+                assert_eq!(g.players[p].hand.len(), 1, "{n}: seat {p}");
+            }
+            // Each of the others discarded a land.
+            assert_eq!(g.players[0].hand.len(), n - 2, "{n}: {halfway}");
+        }
+    }
+}
+
 #[test]
 fn garruk_draws_for_each_opponent_who_kept_their_spells() {
     for n in [2, 4] {
@@ -771,6 +878,37 @@ fn kaya_surveils_then_exiles_a_card_from_any_graveyard() {
         );
         assert_eq!(g.def_of(spirit).name, "Spirit", "not a card from your graveyard");
         assert_eq!(g.obj(w).loyalty, 5);
+    }
+}
+
+#[test]
+fn kaya_no_longer_offers_the_cards_of_a_player_who_conceded() {
+    for n in [3, 4] {
+        for own in [true, false] {
+            let (mut g, w, _) = kaya(n);
+            for p in 0..n {
+                g.players[p].graveyard.clear();
+            }
+            let q = far(n);
+            let theirs = [
+                graveyard(&mut g, q, "Colossal Dreadmaw"),
+                graveyard(&mut g, q, "Savannah Lions"),
+            ];
+            let mine = own.then(|| graveyard(&mut g, 0, "Grizzly Bears"));
+            act(&mut g, Action::Loyalty(w, 0));
+            until_asked(&mut g, 0);
+            assert!(can(&g, Action::Pick(theirs[0])));
+            g.concede(q);
+            assert_eq!(g.pending, Pending::Decide(0));
+            let left = mine.map_or(Action::No, Action::Pick);
+            assert_eq!(g.legal_actions(), vec![left], "{n}: {own}");
+            act(&mut g, left);
+            settle(&mut g);
+            if let Some(c) = mine {
+                assert_eq!(g.obj(c).zone, Zone::Exile);
+            }
+            assert!(theirs.iter().all(|&c| g.obj(c).zone == Zone::Left));
+        }
     }
 }
 

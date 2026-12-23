@@ -247,6 +247,9 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.w4c_want8.on {
+                    self.w4c_want8_conceded(); // the others still choose (game/w4c_want8.rs)
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
