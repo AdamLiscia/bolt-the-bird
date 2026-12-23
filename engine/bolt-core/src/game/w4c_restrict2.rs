@@ -13,7 +13,7 @@
 //!   Equipment's "whenever equipped creature attacks", "whenever you put counters on a creature".
 
 use super::*;
-use crate::effect::LpHEffect;
+use crate::effect::{LpHEffect, W3cHEffect};
 use crate::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 
 /// The lane's effects ([`W4cRestrictEffect::Two`]).
@@ -39,6 +39,10 @@ pub enum W4cRestrict2Effect {
     /// can't block this turn (The Motherlode: "destroy target nonbasic land defending player controls,
     /// and creatures that player controls without flying can't block"; before the land goes).
     SlotsControllerCantBlockWithout { slot: u8, keywords: Keywords },
+    /// `Effect::Reflexive` ("when you do") that keeps the defending player its ability remembers (CR
+    /// 508.5, 603.12). The source's own attack triggers with it get that player as they trigger
+    /// (`Game::w4rs2_attack_triggers`).
+    Reflexive(usize),
 }
 
 impl Game {
@@ -108,6 +112,12 @@ impl Game {
                     after_odric: None,
                 });
             }
+            W4cRestrict2Effect::Reflexive(n) => self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                about: item.about,
+                source_zcc: item.source_zcc,
+                ..Game::casting(item.source, p)
+            }),
             W4cRestrict2Effect::MoveCounter { from, to } => {
                 let (Some(a), Some(b)) = (
                     Game::slot_object(item, legal, from),
@@ -278,6 +288,27 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.about = Some(p);
                 }
+            }
+        }
+    }
+
+    /// `c`'s own attack triggers just made (those since `before`) remember the defending player if
+    /// their "when you do" needs it: the creature may have left combat by then (CR 508.5).
+    pub(in crate::game) fn w4rs2_attack_triggers(&mut self, c: ObjId, before: usize) {
+        let q = self.defending_player(c);
+        let needs = |e: &Effect| match *e {
+            Effect::LaneW3cH(W3cHEffect::MayPayEnergy { then, .. }) => then.iter().any(|x| {
+                matches!(
+                    x,
+                    Effect::LaneW4cRestrict(W4cRestrictEffect::Two(W4cRestrict2Effect::Reflexive(_)))
+                )
+            }),
+            _ => false,
+        };
+        for i in before..self.triggered.len() {
+            let t = &self.triggered[i];
+            if t.source == c && self.ability_of(t).effects.iter().any(needs) {
+                self.triggered[i].about = Some(q);
             }
         }
     }

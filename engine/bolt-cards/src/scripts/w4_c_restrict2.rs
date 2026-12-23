@@ -416,9 +416,12 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever The Motherlode attacks, you may pay {E}{E}{E}{E}. When you do, destroy target nonbasic land defending player controls, and creatures that player controls without flying can't block this turn.",
             ],
             |d, _| {
+                lane(d);
                 let theirs = N::Permanents(W::Slot(0), What { nonbasic: true, ..What::LAND });
                 on(d, When::Enters, vec![OPPONENT], vec![W3cAEffect::Run(theirs, Do::Energy).effect()]);
-                let pay = W3cHEffect::MayPayEnergy { n: W3cHCount::Fixed(4), then: &[Effect::Reflexive(2)] };
+                // It keeps the defending player (CR 508.5), whatever happens to The Motherlode.
+                const WHEN_YOU_DO: Effect = Effect::LaneW4cRestrict(W4cRestrictEffect::Two(Two::Reflexive(2)));
+                let pay = W3cHEffect::MayPayEnergy { n: W3cHCount::Fixed(4), then: &[WHEN_YOU_DO] };
                 on(d, When::Attacks, vec![], vec![Effect::LaneW3cH(pay)]);
                 let land = Filter {
                     players: false,

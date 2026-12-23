@@ -1047,6 +1047,108 @@ fn the_motherlode_excavator() {
     assert!(blocks_of(&mut g, 2).contains(&block(v[5], c)));
 }
 
+/// Passes priority and answers the rest with `f` until `done`.
+fn play_until(g: &mut Game, done: impl Fn(&Game) -> bool, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn the_motherlode_remembers_the_defending_player_after_it_dies() {
+    // CR 508.5: "defending player" stays the player it was attacking.
+    let tower = "Reliquary Tower";
+    // (seats, The Motherlode dies before the payment, it attacks a planeswalker)
+    for (n, early, at_walker) in [
+        (2, true, false),
+        (2, false, false),
+        (4, true, false),
+        (4, false, false),
+        (4, true, true),
+        (4, false, true),
+    ] {
+        let q = n / 2; // the player attacked: not the next seat with four players
+        let mut board = vec![
+            (0, "The Motherlode, Excavator"),
+            (0, BIG),
+            (q, tower),
+            (q, BEAR),
+            (q, HAWK),
+        ];
+        board.extend((1..n).filter(|&p| p != q).map(|p| (p, tower)));
+        let (mut g, v) = table(n, &board);
+        let jace = walker(&mut g, q);
+        let murder = hand(&mut g, 0, "Murder");
+        g.players[0].energy = 4;
+        attacks_on(&mut g, 3, 0);
+        let to = |c| if n == 2 { Action::Attack(c) } else { at(c, q) };
+        let first_attack = if at_walker {
+            Action::AttackPlaneswalker(v[0], jace)
+        } else {
+            to(v[0])
+        };
+        declare(&mut g, &[first_attack, to(v[1])]);
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert_eq!(g.items.len(), 1); // the attack trigger
+        let kill = |g: &mut Game| {
+            let below = g.items.len();
+            act(g, Action::Cast(murder));
+            let dead = |g: &Game| g.items.len() == below && g.obj(murder).zone == Zone::Graveyard;
+            play_until(g, dead, pick(vec![obj(v[0])]));
+            assert_eq!(g.obj(v[0]).zone, Zone::Graveyard);
+        };
+        if early {
+            kill(&mut g);
+        }
+        play_until(
+            &mut g,
+            |g| g.players[0].energy == 0 && !g.items.is_empty() && g.pending == Pending::Priority(0),
+            |g| {
+                if matches!(g.pending, Pending::ChooseTarget(_)) {
+                    assert_eq!(object_targets(g), [v[2]], "{n} seats"); // only seat q's
+                }
+                aim(vec![obj(v[2])])(g)
+            },
+        );
+        if !early {
+            kill(&mut g);
+        }
+        settle(&mut g);
+        assert_eq!(g.obj(v[2]).zone, Zone::Graveyard, "{n} seats, early {early}");
+        assert!(v[5..].iter().all(|&x| g.obj(x).zone == Zone::Battlefield));
+        let l = blocks_of(&mut g, q);
+        assert!(!l.contains(&block(v[3], v[1])) && l.contains(&block(v[4], v[1])));
+    }
+}
+
+#[test]
+fn an_attack_trigger_without_that_when_you_do_stays_as_it_was() {
+    // The Motherlode in the game: another creature's attack trigger remembers nobody.
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "The Motherlode, Excavator"), (0, "Acolyte Hybrid")]);
+        assert!(g.w4rs.on);
+        attacks_on(&mut g, 3, 0);
+        let all: Vec<Action> = v
+            .iter()
+            .map(|&c| if n == 2 { Action::Attack(c) } else { at(c, 2) })
+            .collect();
+        for &a in &all {
+            act(&mut g, a);
+        }
+        let made: Vec<_> = g.triggered.iter().chain(&g.items).cloned().collect();
+        let about = |c: ObjId| made.iter().find(|t| t.source == c).map(|t| t.about);
+        assert_eq!(about(v[0]), Some(Some(n / 2)));
+        assert_eq!(about(v[1]), Some(None));
+    }
+}
+
 #[test]
 fn assault_formation() {
     let (mut g, v) = table(4, &[(0, "Assault Formation"), (0, WALL), (0, BIG), (0, WALL)]);

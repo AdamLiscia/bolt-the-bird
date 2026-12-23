@@ -17714,6 +17714,9 @@ impl Game {
                 });
             }
         }
+        if self.w4rs.on {
+            self.w4rs2_attack_triggers(c, before); // The Motherlode (game/w4c_restrict2.rs)
+        }
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {
