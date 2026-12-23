@@ -867,6 +867,31 @@ impl Game {
         }
     }
 
+    /// Hook of `id`'s leaves triggers, just collected: one that returns linked cards notes which object
+    /// left (its zcc on the battlefield, as the amount). The same card coming back is a new object with
+    /// no relation to what the first one exiled (CR 400.7).
+    pub(super) fn w4c_ones2_left(&mut self, id: ObjId) {
+        let returns: Vec<bool> = self
+            .def_of(id)
+            .triggers
+            .iter()
+            .map(|t| {
+                let linked =
+                    |e: &Effect| matches!(e, Effect::LaneW4cOnes2(W4cOnes2Effect::ReturnLinked { .. }));
+                t.when == When::LeavesBattlefield && t.ability.effects.iter().any(linked)
+            })
+            .collect();
+        let was = self.obj(id).zcc as i32 - 1;
+        for t in &mut self.triggered {
+            let StackKind::Trigger(n) = t.kind else {
+                continue;
+            };
+            if t.source == id && t.source_zcc.is_none() && returns.get(n) == Some(&true) {
+                t.amount = was;
+            }
+        }
+    }
+
     /// The other permanents of subtype `sub` that `p` controls (champion).
     fn w4c_ones2_others(&self, p: PlayerId, src: ObjId, sub: &str) -> Vec<ObjId> {
         self.permanents(p)
@@ -913,10 +938,10 @@ impl Game {
                 }
             }
             W4cOnes2Effect::ReturnLinked { yours } => {
-                // The source left: the object that exiled them had a lower zcc than the one now.
+                // Those of the object that left (`w4c_ones2_left`), not of an earlier one of its card.
                 let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4co2.linked)
                     .into_iter()
-                    .partition(|l| l.0 == src && l.1 < szcc);
+                    .partition(|l| l.0 == src && l.1 as i32 == item.amount);
                 self.w4co2.linked = rest;
                 let cards: Vec<ObjId> = due
                     .into_iter()

@@ -707,6 +707,38 @@ fn a_blinked_packmaster_returns_the_first_elf_and_champions_again() {
 }
 
 #[test]
+fn a_new_packmaster_doesnt_return_what_the_first_one_exiled() {
+    // The first one's leaves trigger is countered. The same card back is a new object (CR 400.7).
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "Llanowar Elves"), (0, "Elvish Mystic")]);
+        let pack = cast_new(&mut g, 0, "Wren's Run Packmaster", |_| Action::Pick(v[0]));
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, Action::Target(obj(pack)));
+        while g.obj(pack).zone == Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!((g.items.len(), g.pending), (1, Pending::Priority(0)));
+        cast_new(&mut g, 0, "Stifle", first);
+        assert_eq!(g.obj(v[0]).zone, Zone::Exile);
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast_new(&mut g, 0, "Zombify", |g| match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(pack)),
+            _ => pick_card(g, v[1]),
+        });
+        assert_eq!(
+            (g.obj(pack).zone, g.obj(v[1]).zone),
+            (Zone::Battlefield, Zone::Exile)
+        );
+        cast_new(&mut g, 0, "Murder", pick(vec![obj(pack)]));
+        assert_eq!(
+            (g.obj(v[0]).zone, g.obj(v[1]).zone),
+            (Zone::Exile, Zone::Battlefield)
+        );
+    }
+}
+
+#[test]
 fn trade_secrets() {
     for n in [2, 4] {
         let q = n - 1;

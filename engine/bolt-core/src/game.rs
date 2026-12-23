@@ -9513,6 +9513,9 @@ impl Game {
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.fire_source(id, When::LeavesBattlefield);
+            if self.w4co2.on {
+                self.w4c_ones2_left(id); // champion, Day of the Dragons (game/w4c_ones2.rs)
+            }
             // Ugin, the Ineffable: "When that token leaves the battlefield, put the exiled card into
             // your hand." (a delayed trigger, so it works with Ugin gone too)
             let was = self.obj(id).zcc - 1;
