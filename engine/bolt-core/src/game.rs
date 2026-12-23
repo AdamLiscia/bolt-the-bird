@@ -8923,6 +8923,7 @@ impl Game {
         }
         o.commander_choice_pending = commander_waits;
         o.zcc += 1;
+        o.milled_turn = 0; // a new object (CR 400.7); set below if it's being milled
         if to != Zone::Stack {
             o.cast_free = false;
         }
