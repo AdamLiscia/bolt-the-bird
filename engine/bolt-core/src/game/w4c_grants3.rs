@@ -492,6 +492,11 @@ impl Game {
         }
     }
 
+    /// A combat phase begins. The last one may have ended without its end of combat step (Time Stop).
+    pub(super) fn w4g3_combat_begins(&mut self) {
+        self.w4g3.attacked.clear();
+    }
+
     /// The end of combat step begins (CR 511.2).
     pub(super) fn w4g3_end_of_combat(&mut self) {
         let attacked = std::mem::take(&mut self.w4g3.attacked);

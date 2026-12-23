@@ -1546,6 +1546,35 @@ fn kytheon_becomes_gideon() {
 }
 
 #[test]
+fn kytheon_forgets_the_attackers_of_a_combat_that_was_cut_short() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let it = put(&mut g, 0, "Kytheon, Hero of Akros");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Fire Elemental");
+        put(&mut g, 1, "Grizzly Bears"); // seat 1 could attack, and doesn't
+        let three = [(it, q), (a, 1), (b, q)];
+        attack(&mut g, &three);
+        until_priority(&mut g, 0);
+        cast_at(&mut g, 0, "Time Stop", &[]);
+        assert!(!g.obj(it).transformed, "no end of combat step");
+        // The next combat has no attackers.
+        let turn = g.turn.max(4);
+        advance(&mut g, |g| {
+            assert!(g.turn <= turn);
+            (g.turn, g.active, g.step) == (turn, 1, Step::Main2) && g.pending == Pending::Priority(1)
+        });
+        assert!(!g.obj(it).transformed && g.types_of(it).creature);
+        // They count again when they attack again.
+        turn_of(&mut g, 3 + n as u32, 0);
+        attack(&mut g, &three);
+        finish_combat(&mut g);
+        assert!(g.obj(it).transformed);
+    }
+}
+
+#[test]
 fn kytheon_gains_indestructible() {
     let mut g = multi(4);
     let it = put(&mut g, 0, "Kytheon, Hero of Akros");

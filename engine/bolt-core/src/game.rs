@@ -41304,6 +41304,9 @@ impl Game {
             }
             Step::BeginCombat => {
                 self.combats_this_turn = self.combats_this_turn.saturating_add(1);
+                if self.w4g3.on {
+                    self.w4g3_combat_begins(); // Kytheon (game/w4c_grants3.rs)
+                }
                 if !self.lppa.legion.is_empty() {
                     self.lppa_legion_return(); // Legion's Initiative (game/lp_pa.rs)
                 }
