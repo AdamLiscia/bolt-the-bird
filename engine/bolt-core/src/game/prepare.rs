@@ -74,6 +74,7 @@ impl Game {
             let Some(o) = &self.def_of(id).omen else {
                 continue;
             };
+            let flash_all = flash_all || (self.w4casting.on && self.w4casting_half_flash(p)); // game/w4c_casting.rs
             let castable = (sorcery_timing || flash_all || o.instant)
                 && self.trigger_can_target(&Game::casting(id, p), &o.spell)
                 && self.mode_affordable(p, id, mode);

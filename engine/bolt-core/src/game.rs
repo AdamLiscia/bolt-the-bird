@@ -168,8 +168,16 @@ pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
 pub mod mp_md;
 pub use mp_md::SecretChoice;
+// Push 4, lane P11: composable target and card restrictions (`Filter::w4c_p11`, game/w4c_p11.rs).
+pub mod w4c_p11;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4, lane casting: other timings, extra loyalty activations, time counters.
+pub mod w4c_casting;
+// Push 4, lane suspend: suspend, vanishing, time counters, time travel.
+pub mod w4c_suspend;
+// Push 4 core, lane restrict: rules on attacking, blocking, casting and drawing.
+pub mod w4c_restrict;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -1069,6 +1077,8 @@ pub enum StackKind {
     },
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
+    /// Suspend's and vanishing's own triggers (CR 702.62a, 702.63a), lane suspend.
+    W4cSuspend(w4c_suspend::W4cSuspendTrigger),
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -2675,6 +2685,10 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    W4cSuspend(w4c_suspend::W4cSuspendAsk),
+    /// Push 4 core lane restrict's choices, one value per question (game/w4c_restrict.rs).
+    W4cRestrictPick(w4c_restrict::W4cRestrictAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3624,12 +3638,20 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4, lane P11 (Hope of Ghirapur): who was hit this turn, noncreature locks: game/w4c_p11.rs.
+    pub w4c_p11: w4c_p11::W4cP11State,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    pub w4casting: w4c_casting::W4cCastingState,
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    pub w4csuspend: w4c_suspend::W4cSuspendState,
+    /// Push 4 core lane restrict's rules and state: game/w4c_restrict.rs.
+    pub w4rs: w4c_restrict::W4cRestrictState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4147,9 +4169,13 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            w4c_p11: w4c_p11::W4cP11State::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4casting: w4c_casting::W4cCastingState::default(),
+            w4csuspend: w4c_suspend::W4cSuspendState::default(),
+            w4rs: w4c_restrict::W4cRestrictState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4359,6 +4385,9 @@ impl Game {
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4casting_note_def(def); // game/w4c_casting.rs
+        self.w4c_suspend_note_def(def); // game/w4c_suspend.rs
+        self.w4rs_note_def(def); // game/w4c_restrict.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -5628,6 +5657,8 @@ impl Game {
                                 c @ (StaticCondition::LpVLifeAtLeastOpponentAtMost(..)
                                 | StaticCondition::LpVTopOfLibraryBlack),
                             ) => self.lpv_condition(c, so.controller),
+                            // Tromokratis (game/w4c_restrict.rs)
+                            Some(StaticCondition::W4cRestrictNotInCombat) => self.w4rs_not_in_combat(src),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -6317,6 +6348,9 @@ impl Game {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
+                if self.w4csuspend.on {
+                    self.w4c_suspend_phased_out(y); // The War Doctor (game/w4c_suspend.rs)
+                }
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
@@ -6873,6 +6907,9 @@ impl Game {
 
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
+        if self.w4rs.on && self.w4rs_zone_blocked(p, zone) {
+            return true; // Kunoros (game/w4c_restrict.rs)
+        }
         if matches!(zone, Zone::Graveyard | Zone::Library) && self.lppb.lock_seen && self.lppb_cage_on() {
             return true; // Grafdigger's Cage (game/lp_pb.rs)
         }
@@ -7105,6 +7142,9 @@ impl Game {
             14 if o.lore > 0 => o.lore -= 1,
             _ => return false,
         }
+        if k == 11 {
+            self.w4c_suspend_removed(id, 1, false); // game/w4c_suspend.rs
+        }
         true
     }
 
@@ -7113,6 +7153,9 @@ impl Game {
         if self.remove_counter_kind(a, k) && self.add_counter_kind(b, k) > 0 {
             self.counters_placed(p, 1);
             self.counter_put_on(b);
+            if k == 11 {
+                self.w4c_suspend_put(b, 1, p); // game/w4c_suspend.rs
+            }
         }
     }
 
@@ -7165,11 +7208,14 @@ impl Game {
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
         let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
+        let time = self.obj(id).time_counters;
         for k in self.counter_kinds_on(id) {
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
             }
         }
+        let time = i32::from(self.obj(id).time_counters) - i32::from(time);
+        self.w4c_suspend_put(id, time, p); // game/w4c_suspend.rs
         if n > 0 {
             self.counters_placed(p, n);
             self.counter_put_on(id);
@@ -7796,6 +7842,7 @@ impl Game {
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
+            || (self.w4rs.on && self.w4rs_cant_cast(p)) // Angelic Arbiter (game/w4c_restrict.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -8563,6 +8610,9 @@ impl Game {
             self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
             self.note_target_tax(self.obj(id).def);
         }
+        if to == Zone::Battlefield && self.w4rs.on && self.w4rs_stays_in_graveyard(id) {
+            return; // Kunoros (game/w4c_restrict.rs)
+        }
         // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
         if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
             return;
@@ -8758,6 +8808,9 @@ impl Game {
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
+            if self.w4rs.on {
+                self.w4rs_dying(id); // Kardur (game/w4c_restrict.rs)
+            }
         }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
             let mut subs = Vec::new();
@@ -8865,6 +8918,9 @@ impl Game {
         // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
             from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
+        if self.w4csuspend.on {
+            self.w4c_suspend_leaving(id, from, to); // game/w4c_suspend.rs
+        }
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -9230,6 +9286,9 @@ impl Game {
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
             self.fire_opponents_of(owner, When::CardToOpponentsGraveyard, None);
+            if self.w4csuspend.on {
+                self.w4c_suspend_to_graveyard(id); // Nihilith (game/w4c_suspend.rs)
+            }
             self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
                                             // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
             if from != Zone::Battlefield && from != Zone::Gone && self.def_of(id).types.creature {
@@ -9245,6 +9304,9 @@ impl Game {
         {
             let owner = self.obj(id).owner;
             self.fire(owner, When::CreatureCardLeavesYourGraveyard, Some(id)); // not if it's the one
+        }
+        if self.w4csuspend.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_suspend_left(id, last_controller); // game/w4c_suspend.rs
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.fire_source(id, When::LeavesBattlefield);
@@ -9359,6 +9421,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra = Some(id);
             }
+        }
+        if self.w4csuspend.on && to == Zone::Exile && from != Zone::Exile && !self.is_token(id) {
+            self.w4c_suspend_exiled(id); // The War Doctor (game/w4c_suspend.rs)
         }
         if to == Zone::Exile && matches!(from, Zone::Library | Zone::Graveyard) {
             // Laelia: "one or more cards are put into exile from your library and/or graveyard".
@@ -9706,6 +9771,9 @@ impl Game {
         }
         // Artifact as it last existed on the battlefield (Ygra's Food artifacts).
         let artifact = self.types_of(id).artifact || (dies && self.obj(id).left_as_artifact);
+        if self.w4casting.on && dies && artifact {
+            self.w4casting_artifact_died(id); // Daretti's emblem (game/w4c_casting.rs)
+        }
         if dies && artifact {
             let owner = self.obj(id).owner;
             for q in self.seats() {
@@ -10112,6 +10180,9 @@ impl Game {
                 self.obj_mut(id).time_counters = n; // CR 702.63a
                 self.counters_placed(controller, n as i32);
             }
+            if self.w4csuspend.on {
+                self.w4c_suspend_entered(id); // game/w4c_suspend.rs
+            }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
@@ -10493,6 +10564,9 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
+        if self.w4rs.on && self.w4rs_cant_draw(p) {
+            return; // Spirit of the Labyrinth (game/w4c_restrict.rs)
+        }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self.opponents(p).any(|q| {
@@ -10646,6 +10720,9 @@ impl Game {
                 v
             }
             Pending::DeclareAttackers(p) if self.multi_combat_now() => self.multi_attack_actions(p),
+            Pending::DeclareAttackers(p) if self.w4rs.on && self.w4rs_steers_attacks() => {
+                self.w4rs_attack_actions(p) // game/w4c_restrict.rs
+            }
             Pending::DeclareAttackers(p) => {
                 let walkers: Vec<ObjId> = self
                     .permanents(self.defender())
@@ -10766,6 +10843,12 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                if !filter.w4c_p11.is_empty() {
+                    // Only a player damaged this turn: Hope of Ghirapur, Needle Drop (game/w4c_p11.rs).
+                    options.retain(
+                        |&t| !matches!(t, Target::Player(q) if !self.w4c_p11_player_ok(&filter, &c.item, q)),
+                    );
+                }
                 // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
                 if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
@@ -11066,6 +11149,7 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
+            StackKind::W4cSuspend(t) => w4c_suspend::w4c_suspend_ability(t),
         }
     }
 
@@ -11105,6 +11189,9 @@ impl Game {
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
+                }
+                if !f.w4c_p11.is_empty() && o.zone == Zone::Exile {
+                    return w4c_p11::W4cP11Check::takes_exiled(f); // its checks just passed (game/w4c_p11.rs)
                 }
                 if let Some(n) = self
                     .ability_on_stack(id)
@@ -11177,6 +11264,9 @@ impl Game {
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
+                if f.w4c_suspended_too && o.zone == Zone::Exile {
+                    return self.w4c_suspend_is_suspended(id); // game/w4c_suspend.rs
+                }
                 if o.zone != Zone::Battlefield {
                     return false;
                 }
@@ -11187,6 +11277,9 @@ impl Game {
                 // CR 702.11b: hexproof stops opponents' spells and abilities from targeting it.
                 if o.controller != controller && !f.triggering && self.keywords(id).has(Keywords::HEXPROOF) {
                     return false;
+                }
+                if self.w4rs.on && !f.triggering && self.w4rs_untargetable(id, controller) {
+                    return false; // Vines of Vastwood (game/w4c_restrict.rs)
                 }
                 if self.grpc.on && !f.triggering && self.grpc7_shielded(id, controller) {
                     return false; // Veilstone Amulet (game/gr_pc7.rs)
@@ -11366,6 +11459,9 @@ impl Game {
         if f.attacking && !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id)) {
             return false;
         }
+        if f.w4casting_attacking && !self.w4casting_is_attacking(id) {
+            return false; // Desert (game/w4c_casting.rs)
+        }
         if f.tapped_only && !self.obj(id).tapped {
             return false;
         }
@@ -11396,6 +11492,9 @@ impl Game {
                 return false;
             }
         }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, controller, id, None) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
+        }
         true
     }
 
@@ -11406,6 +11505,7 @@ impl Game {
             .iter()
             .flat_map(|pl| pl.graveyard.iter())
             .filter(|_| f.graveyard.is_some());
+        let suspended = self.exile.iter().filter(|_| f.w4c_suspended_too); // game/w4c_suspend.rs
         self.seats()
             .map(Target::Player)
             .chain(self.battlefield.iter().map(|&id| Target::Object(id)))
@@ -11417,6 +11517,8 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4c_p11_exiled(f).iter().map(|&id| Target::Object(id))) // Sorceress's Schemes
+            .chain(suspended.map(|&id| Target::Object(id)))
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11569,6 +11671,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if !f.w4c_p11.is_empty() && !self.w4c_p11_player_ok(f, item, q) {
+                return false; // Hope of Ghirapur (game/w4c_p11.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -11741,6 +11846,9 @@ impl Game {
         }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, item.controller, x, Some(item)) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
         }
         true
     }
@@ -12031,6 +12139,7 @@ impl Game {
                 let flash_sd = self
                     .permanents(p)
                     .any(|x| self.def_of(x).flash_sorceries_and_dragons);
+                let flash_sd = flash_sd || (self.w4casting.on && self.w4casting_half_flash(p)); // game/w4c_casting.rs
                 if (sorcery_timing || flash_all || o.instant || flash_sd)
                     && self.trigger_can_target(&Game::casting(c, p), &o.spell)
                     && self.mode_affordable(p, c, omen_mode)
@@ -12075,6 +12184,9 @@ impl Game {
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+                                                              // Raff Capashen, Quick Sliver (game/w4c_casting.rs).
+            let w4casting_timing = !normal_timing && self.w4casting.on && self.w4casting_flash(p, c);
+            let normal_timing = normal_timing || w4casting_timing;
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -12153,6 +12265,9 @@ impl Game {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
+                if w4casting_timing && self.w4casting_face_down_untimely(p, c, mode) {
+                    continue; // a face-down spell isn't historic or a Sliver (game/w4c_casting.rs)
+                }
                 if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
                     continue; // offering's "any time you could cast an instant"
                 }
@@ -12180,6 +12295,7 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.land || !def.types.is_permanent() || !timing {
                     continue;
                 }
@@ -12209,6 +12325,7 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.creature
                     && !def.types.land
                     && timing
@@ -12225,6 +12342,7 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if !def.types.land
                     && !def.zones.no_mana_cost
                     && def.modes.is_empty()
@@ -12272,6 +12390,7 @@ impl Game {
         for &c in &self.exile {
             let n = self.dissident_cast_counters(p, c);
             let def = self.def_of(c);
+            let flash_all = flash_all || (n > 0 && self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
             if n > 0
                 && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
                 && available >= n as i32
@@ -12288,6 +12407,7 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.land || def.zones.no_mana_cost || !timing || !self.breach_only(p, c) {
                     continue;
                 }
@@ -12360,6 +12480,9 @@ impl Game {
             }
             _ => true,
         });
+        if self.w4rs.on {
+            self.w4rs_drop_banned(p, &mut v); // Exclusion Ritual (game/w4c_restrict.rs)
+        }
         if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 {
             // Sanctum Prelate (game/lp_pd.rs): an X spell's mana value on the stack (CR 202.3e).
             v.retain(|a| match *a {
@@ -12376,6 +12499,9 @@ impl Game {
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
                 _ => true,
             });
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
@@ -12514,6 +12640,9 @@ impl Game {
                 },
             ));
         }
+        if self.w4csuspend.on {
+            return self.w4c_suspend_cost_modes(p, c, v); // The Face of Boe (game/w4c_suspend.rs)
+        }
         v
     }
 
@@ -12545,7 +12674,10 @@ impl Game {
             )];
         }
         // CR 202.1b: no mana cost, so it's cast only without paying it (suspend).
-        if def.zones.no_mana_cost && !self.obj(c).cast_free {
+        if def.zones.no_mana_cost
+            && !self.obj(c).cast_free
+            && !(self.w4csuspend.on && self.w4c_suspend_castable_without_cost(p, c))
+        {
             return Vec::new();
         }
         // Gaddock Teeg: noncreature spells with mana value 4 or more, or {X}, can't be cast.
@@ -13164,6 +13296,7 @@ impl Game {
         let free = (o.cast_free
             || free_subtype
             || citadel
+            || self.w4c_suspend_pays_zero(c) // As Foretold (game/w4c_suspend.rs)
             || (in_hand
                 && (self.lppa.cast_from_hand_free[p]
                     || self.permanents(p).any(|x| self.def_of(x).free_from_hand))))
@@ -13184,6 +13317,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if let (Some(m), false) = (self.w4c_suspend_cost_for(c, mode.x), mode.alt) {
+            m // The Face of Boe (game/w4c_suspend.rs)
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
         } else if mode.alt
@@ -13900,6 +14035,9 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4csuspend.on && self.w4c_suspend_zero_affords(p, c, mode) {
+            return true; // As Foretold (game/w4c_suspend.rs)
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -15135,7 +15273,8 @@ impl Game {
         }
         for id in self.permanents(p) {
             let o = self.obj(id);
-            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id))
+            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id)
+                && !self.w4casting_loyalty_left(id)) // The Chain Veil (game/w4c_casting.rs)
                 || self.activation_stopped(id)
             {
                 continue;
@@ -15224,6 +15363,9 @@ impl Game {
     }
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
+        if self.w4casting.on {
+            self.w4casting_loyalty_activated(id); // The Chain Veil (game/w4c_casting.rs)
+        }
         let controller = self.obj(id).controller;
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
@@ -15406,6 +15548,8 @@ impl Game {
                 | Effect::LaneLpG(crate::effect::LpGEffect::AddManaSacrificedLandCouldProduce)
                 // Lane GU: Metalworker.
                 | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
+                // Lane suspend: Rotating Fireplace (game/w4c_suspend.rs).
+                | Effect::LaneW4cSuspend(w4c_suspend::W4cSuspendEffect::AddColorlessPerCounter)
                 | Effect::LaneW3cA(w3c_a::W3cAEffect::Mana(..)) // game/w3c_a.rs
         )
     }
@@ -15456,12 +15600,19 @@ impl Game {
         } else {
             Vec::new()
         };
+        // Greater Gargadon: "Activate only if this card is suspended." (game/w4c_suspend.rs)
+        let suspended: Vec<ObjId> = if self.w4csuspend.on {
+            self.w4c_suspend_with_ability(p)
+        } else {
+            Vec::new()
+        };
         for id in self
             .permanents(p)
             .chain(graveyard)
             .chain(hand)
             .chain(command)
             .chain(anyones)
+            .chain(suspended)
         {
             let in_graveyard = self.obj(id).zone == Zone::Graveyard;
             let in_hand = self.obj(id).zone == Zone::Hand;
@@ -15482,6 +15633,9 @@ impl Game {
             {
                 if a.copy_only && n < self.def_of(id).activated.len() {
                     continue; // only a copy that keeps it has it
+                }
+                if self.w4csuspend.on && self.w4c_suspend_ability_off(id, n) {
+                    continue; // game/w4c_suspend.rs
                 }
                 if self.abolished(p, id) {
                     continue;
@@ -15530,11 +15684,13 @@ impl Game {
                     || (p == self.active
                         && matches!(self.step, Step::Main1 | Step::Main2)
                         && self.items.is_empty())
-                    || self.lpf_instant_equip(p, id, a); // Forge Anew (game/lp_f.rs)
+                    || self.lpf_instant_equip(p, id, a) // Forge Anew (game/lp_f.rs)
+                    || (self.w4casting.on && self.w4casting_any_time(p, id, a)); // game/w4c_casting.rs
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
+                    || (self.w4casting.on && self.w4casting_wrong_step(id, n)) // Desert (game/w4c_casting.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -15785,6 +15941,9 @@ impl Game {
                     };
                     for victim in victims {
                         for x in 0..=max {
+                            if self.w4csuspend.on && self.w4c_suspend_no_zero(id, x) {
+                                continue; // Aeon Chronicler: "X can't be 0." (game/w4c_suspend.rs)
+                            }
                             if a.life_x && self.players[p].life < x as i32 {
                                 continue; // "Pay X life"
                             }
@@ -16071,7 +16230,10 @@ impl Game {
                         .filter(|&c| {
                             let t = self.types_of(c);
                             // Barrin (pool-grow round 10): "Sacrifice a permanent".
-                            (t.artifact || t.creature || a.lppa_sacrifice_any_permanent)
+                            (t.artifact
+                                || t.creature
+                                || a.lppa_sacrifice_any_permanent
+                                || (self.w4csuspend.on && self.w4c_suspend_land_pays(id, c)))
                                 && !self.cant_be_sacrificed(c)
                         })
                         // "Sacrifice another creature or artifact" (Bartolomé del Presidio)
@@ -16240,6 +16402,9 @@ impl Game {
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
             }
+            if self.w4csuspend.on && self.w4c_suspend_now(p, id, n, 0) {
+                return; // suspending is a special action (game/w4c_suspend.rs)
+            }
             self.push_item(item);
             self.give_priority(p);
         } else {
@@ -16288,6 +16453,9 @@ impl Game {
             self.pay_activation(p, id, n, victim, x);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
+            }
+            if self.w4csuspend.on && self.w4c_suspend_now(p, id, n, x) {
+                return; // suspending is a special action (game/w4c_suspend.rs)
             }
             self.push_item(item);
             self.give_priority(p);
@@ -17490,6 +17658,14 @@ impl Game {
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
+            let k = if self.w4rs.on {
+                if self.w4rs_cant_attack(id) {
+                    return false; // Ensnaring Bridge (game/w4c_restrict.rs)
+                }
+                self.w4rs_attack_keywords(id, k) // Weathered Sentinels (game/w4c_restrict.rs)
+            } else {
+                k
+            };
             !o.tapped
                 && !barred
                 && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
@@ -17748,6 +17924,9 @@ impl Game {
             && self.lppa_cant_block(blocker, attacker)
         {
             return false; // Bothersome Quasit, Mirri (game/lp_pa.rs)
+        }
+        if self.w4rs.on && self.w4rs_cant_block(blocker, attacker) {
+            return false; // game/w4c_restrict.rs
         }
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
@@ -18278,6 +18457,9 @@ impl Game {
     }
 
     fn block_actions(&self, p: PlayerId) -> Vec<Action> {
+        if self.w4rs.on && self.w4rs_steers_blocks() {
+            return self.w4rs_block_actions(p); // game/w4c_restrict.rs
+        }
         let combat = self.combat.as_ref().expect("blocks happen in combat");
         // Silent Arbiter: one blocker each combat (so no menace blocks).
         let arbiter = self.silent_arbiter();
@@ -18331,6 +18513,19 @@ impl Game {
     /// paths for declarations, whose full lists can run to hundreds of thousands of actions.
     fn is_legal(&self, action: Action) -> bool {
         match (self.pending, action) {
+            (Pending::DeclareBlockers(_), Action::Block { .. })
+                if self.w4rs.on && self.w4rs_steers_blocks() =>
+            {
+                self.legal_actions().contains(&action) // game/w4c_restrict.rs
+            }
+            (Pending::DeclareAttackers(_), Action::Attack(_))
+                if self.w4rs.on
+                    && !self.multi_combat_now()
+                    && !self.attacking_planeswalker
+                    && self.w4rs_steers_attacks() =>
+            {
+                self.legal_actions().contains(&action) // game/w4c_restrict.rs
+            }
             (Pending::DeclareBlockers(p), Action::Block { blocker, attacker }) => {
                 let p = self.block_side(p); // Odric (game/lp_pa.rs)
                 let combat = self.combat.as_ref().expect("blocks happen in combat");
@@ -18386,6 +18581,9 @@ impl Game {
         } else {
             self.def_of(a).mana_ext.min_blockers as usize
         };
+        if self.w4rs.on {
+            return self.w4rs_min_blockers(a, menace.max(own)); // Tromokratis (game/w4c_restrict.rs)
+        }
         menace.max(own)
     }
 
@@ -19881,6 +20079,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.w4csuspend.on && self.w4c_suspend_zero_offer(p, card, mode) {
+            return; // As Foretold (game/w4c_suspend.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -20320,6 +20521,9 @@ impl Game {
         if let Some(before) = arena_red {
             self.lppc_red_spent(p, card, before);
         }
+        if self.w4csuspend.on {
+            self.w4c_suspend_cost_paid(card); // As Foretold (game/w4c_suspend.rs)
+        }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
@@ -20546,6 +20750,9 @@ impl Game {
         self.fire_opponents_of(p, When::OpponentCasts, None);
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Lavinia)
+        }
+        if self.w4csuspend.on {
+            self.w4c_suspend_spell_cast(p, card); // Deep-Sea Kraken, Impending Flux (game/w4c_suspend.rs)
         }
         self.fire_spent_more_than_power(p, card);
         if noncreature {
@@ -20840,6 +21047,7 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
+        self.w4c_p11_note_spell(before, &item); // Hammerhead Tyrant (game/w4c_p11.rs)
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
@@ -21103,6 +21311,7 @@ impl Game {
                     && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.lppb_spell_locked(p, c) // Deafening Silence (game/lp_pb.rs)
+                    && !(self.w4rs.on && self.w4rs_name_banned(p, c)) // game/w4c_restrict.rs
                     && self.mode_affordable(p, c, CastMode::default())
             })
             .collect()
@@ -21251,9 +21460,15 @@ impl Game {
                 }
             }
         }
+        if self.w4rs.on {
+            self.w4rs_drop_banned(p, &mut v); // Exclusion Ritual (game/w4c_restrict.rs)
+        }
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
@@ -21294,6 +21509,9 @@ impl Game {
             if self.obj(c).zone == Zone::Exile {
                 self.move_to(c, Zone::Graveyard); // Epic Experiment: those not cast
             }
+        }
+        if self.w4csuspend.on {
+            self.w4c_suspend_window_closing(); // game/w4c_suspend.rs
         }
         for c in std::mem::take(&mut self.free_casts) {
             self.obj_mut(c).cast_free = false;
@@ -22419,6 +22637,10 @@ impl Game {
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
+            Pick::W4cSuspendNonlandPermanentMvAtMost(n) => {
+                d.types.is_permanent() && !d.types.land && d.cost.mana_value() <= n
+                // Wilfred Mott
+            }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
         }
     }
@@ -22481,6 +22703,9 @@ impl Game {
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
+                if self.w4rs.on && self.w4rs_cant_draw(p) {
+                    continue; // CR 614.11a: no draw to replace (game/w4c_restrict.rs)
+                }
                 if self.t9_out_of_the_tombs(p) {
                     // Out of the Tombs (game/t9.rs): return a creature card instead, or lose.
                     if self.t9_ask_out_of_the_tombs(p, left - k, draws.clone(), draw_step) {
@@ -24528,6 +24753,15 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cRestrictPick(_),
+                ..
+            }
+        ) {
+            return self.w4rs_decide(a); // nothing is resolving (game/w4c_restrict.rs)
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {
@@ -24781,6 +25015,14 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let Decision::LpPbAsk {
+            why:
+                LpPbWhy::W4cSuspend(k @ (w4c_suspend::W4cSuspendAsk::Order | w4c_suspend::W4cSuspendAsk::PayZero)),
+            ..
+        } = d
+        {
+            return self.w4c_suspend_decide_outside(k, a); // game/w4c_suspend.rs
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
@@ -27626,6 +27868,9 @@ impl Game {
                 if self.obj(target).zone == Zone::Battlefield && self.add_counter_kind(target, k) > 0 {
                     self.counters_placed(p, 1);
                     self.counter_put_on(target);
+                    if k == 11 {
+                        self.w4c_suspend_put(target, 1, p); // game/w4c_suspend.rs
+                    }
                 }
             }
             (Decision::Proliferate { picked, .. }, _) if self.lppa.phase_out_choosing => {
@@ -28243,6 +28488,9 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
+            if self.w4rs.on && self.w4rs_name_banned(a, c) {
+                return None; // Exclusion Ritual (game/w4c_restrict.rs)
+            }
             let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
             let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
             (ready && targets && !self.cant_cast_now(a) && !prelate && !locked).then_some(c)
@@ -28559,6 +28807,8 @@ impl Game {
             })
             .sum::<u32>()
             + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
+            + if self.w4rs.on { self.w4rs_attack_tax(defender, at_planeswalker) } else { 0 }
+        // game/w4c_restrict.rs
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
@@ -31961,6 +32211,7 @@ impl Game {
                             self.obj_mut(id).loyalty = 2 * l;
                         }
                         let o = self.obj_mut(id);
+                        let time = i32::from(o.time_counters);
                         let added =
                             o.stun.max(0) + o.kind_counters.max(0) + o.quest.max(0) + o.time_counters as i32;
                         o.stun *= 2;
@@ -31968,6 +32219,7 @@ impl Game {
                         o.quest *= 2;
                         o.time_counters = o.time_counters.saturating_mul(2);
                         self.counters_placed(item.controller, added);
+                        self.w4c_suspend_put(id, time, item.controller); // game/w4c_suspend.rs
                     }
                 }
             }
@@ -33094,6 +33346,11 @@ impl Game {
             Effect::VanishingTick => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
+                    let stacked = self.w4c_suspend_stacked(src);
+                    self.w4c_suspend_removed(src, 1, !stacked); // game/w4c_suspend.rs
+                    if stacked {
+                        return; // the sacrifice is its own trigger
+                    }
                     if self.obj(src).time_counters == 0 && !self.cant_be_sacrificed(src) {
                         self.move_to(src, Zone::Graveyard); // CR 702.63a: sacrifice it
                     }
@@ -35650,6 +35907,9 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cCasting(e) => self.w4casting_effect(item, legal, e),
+            Effect::LaneW4cSuspend(e) => self.w4c_suspend_effect(item, legal, e),
+            Effect::LaneW4cRestrict(e) => self.w4rs_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -37452,6 +37712,10 @@ impl Game {
                             if self.add_counter_kind(id, kinds[0]) > 0 {
                                 self.counters_placed(item.controller, 1);
                                 self.counter_put_on(id);
+                                if kinds[0] == 11 {
+                                    self.w4c_suspend_put(id, 1, item.controller);
+                                    // game/w4c_suspend.rs
+                                }
                             }
                         } else {
                             self.ask(item.controller, Decision::ChooseCounterKind { target: id, kinds });
@@ -39103,6 +39367,7 @@ impl Game {
             }
             Effect::RemoveEveryKindOfCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let time = i32::from(self.obj(id).time_counters);
                     let o = self.obj_mut(id);
                     o.counters = 0;
                     o.stun = 0;
@@ -39114,6 +39379,7 @@ impl Game {
                     o.fellowship = 0;
                     o.kind_counters = 0;
                     o.void_counter = false;
+                    self.w4c_suspend_removed(id, time, false); // game/w4c_suspend.rs
                 }
             }
             Effect::ReturnPickFromGraveyardToHand(pick) => {
@@ -39500,8 +39766,9 @@ impl Game {
                 }
                 self.draw(p);
             }
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),      // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),      // game/w3c_g.rs
         }
     }
 
@@ -39602,6 +39869,8 @@ impl Game {
                 self.lpgu_condition(c, controller)
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
+            Some(Condition::W4cCasting(c)) => self.w4casting_condition(*c, controller),
+            Some(Condition::W4cSuspend(c)) => self.w4c_suspend_condition(*c, source),
             Some(Condition::LpPaOpponentDealtExcessThisTurn) => self.lppa_excess_this_turn(controller),
             Some(Condition::LpPaControlNoCreatures) => self.creatures(controller).next().is_none(),
             Some(Condition::LpPaAPlayerHandAtMost(n)) => (0..self.n_players())
@@ -40416,6 +40685,9 @@ impl Game {
                 }
             }
         }
+        if self.w4csuspend.on && !self.is_over() && self.w4c_suspend_before_priority(p) {
+            return; // the order of two triggers of one card (game/w4c_suspend.rs)
+        }
         // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
         if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
             return;
@@ -40644,6 +40916,9 @@ impl Game {
             }
         }
         self.s13_turn_began(active);
+        if self.w4rs.on {
+            self.w4rs_turn_began(before, active); // game/w4c_restrict.rs
+        }
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
@@ -40916,6 +41191,9 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                if self.w4casting.on {
+                    self.w4casting_note_attackers(); // Desert (game/w4c_casting.rs)
+                }
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }
@@ -41126,6 +41404,9 @@ impl Game {
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
+                if !self.w4casting.end_returns.is_empty() {
+                    self.w4casting_end_step(); // Daretti's delayed triggers (game/w4c_casting.rs)
+                }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
                 }
@@ -41233,16 +41514,21 @@ impl Game {
                     },
                     None,
                 );
+                if self.w4csuspend.on {
+                    self.w4c_suspend_upkeep(a); // the cards whose suspend uses the stack (game/w4c_suspend.rs)
+                }
                 // Suspend (CR 702.62a): remove a time counter; with the last one gone, cast it free.
                 let suspended: Vec<ObjId> = self
                     .exile
                     .iter()
                     .copied()
                     .filter(|&c| self.obj(c).owner == a && self.obj(c).time_counters > 0)
+                    .filter(|&c| !self.w4c_suspend_stacked(c))
                     .collect();
                 let mut ready = Vec::new();
                 for c in suspended {
                     self.obj_mut(c).time_counters -= 1;
+                    self.w4c_suspend_removed(c, 1, true); // game/w4c_suspend.rs
                     if self.obj(c).time_counters == 0 {
                         ready.push(c);
                     }
@@ -41459,6 +41745,9 @@ impl Game {
     /// Asks the active player about the next attacker in `left` (`Decision::AssignAsThoughUnblocked`);
     /// with none left, deals this step's combat damage and gives the active player priority.
     fn ask_unblocked_damage(&mut self, mut left: Vec<ObjId>, first_strike: bool) {
+        if self.w4rs.on && left.is_empty() && self.w4rs_ask_blocker_damage(first_strike) {
+            return; // a creature blocking several divides its damage (game/w4c_restrict.rs)
+        }
         if left.is_empty() {
             self.combat_damage(first_strike);
             self.give_priority(self.active);
@@ -41539,6 +41828,9 @@ impl Game {
                 assigned.push((b, Target::Object(a), power));
             }
         }
+        if self.w4rs.on {
+            self.w4rs_split_damage(&mut assigned); // game/w4c_restrict.rs
+        }
         let mut hit_player = Vec::new();
         let mut hit_whom: Vec<(ObjId, i32, PlayerId)> = Vec::new(); // the player each hit (lane K)
         self.hit_players_step.clear();
@@ -41607,6 +41899,7 @@ impl Game {
             }
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
+                self.w4c_p11_combat_hit(source, q); // Hope of Ghirapur (game/w4c_p11.rs)
                 hit_whom.push((source, dealt, q));
                 if !self.hit_players_step.contains(&q) {
                     self.hit_players_step.push(q);
@@ -42666,6 +42959,7 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        self.w4c_p11_damaged(target, amount); // Needle Drop (game/w4c_p11.rs)
         self.events.push(Event::Damage {
             source,
             target,
@@ -42690,6 +42984,9 @@ impl Game {
             self.grpc7_state_triggers(); // Endrek Sahr (game/gr_pc7.rs)
         }
         self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
+        if self.w4rs.on {
+            self.w4rs_watch(); // game/w4c_restrict.rs
+        }
         if self.grpd.on {
             self.grpd_unattach_watch(); // Grafted Exoskeleton (game/gr_pd.rs)
             if !self.grpd.paragon.is_empty() {
@@ -42980,6 +43277,7 @@ impl Game {
                 || self.legend_rule_off(self.obj(a).controller)
                 || (self.w3cf.on && self.w3cf_no_legend_rule(a)) // Sliver Gravemother (game/w3c_f.rs)
                 || self.lppb_not_legendary(a)
+                || (self.w4rs.on && self.w4rs_no_legend_rule(a))
             {
                 continue;
             }

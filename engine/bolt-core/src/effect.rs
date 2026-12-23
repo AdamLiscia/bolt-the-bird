@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,8 +312,17 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
+    /// Push 4, lane casting: an attacking creature, the end of combat step included (Desert;
+    /// `Game::w4casting_is_attacking`).
+    pub w4casting_attacking: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4, lane suspend: a suspended card in exile too (Clockspinning; game/w4c_suspend.rs).
+    pub w4c_suspended_too: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -498,7 +508,10 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_p11: &[],
+        w4casting_attacking: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_suspended_too: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4157,6 +4170,14 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    LaneW4cCasting(crate::game::w4c_casting::W4cCastingEffect),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    LaneW4cSuspend(crate::game::w4c_suspend::W4cSuspendEffect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5145,6 +5166,8 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -5208,6 +5231,10 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Whenever an artifact is put into your graveyard from the battlefield, ...": trigger number
+    /// `trigger` of the card that made it (written with `When::Never`), about that card (Daretti,
+    /// Scrap Savant; `Game::w4casting_artifact_died`).
+    W4cCastingYourArtifactDied { trigger: usize },
 }
 
 /// Which looked-at card may be picked.
@@ -5250,6 +5277,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Lane suspend: a nonland permanent card with mana value at most this (Wilfred Mott).
+    W4cSuspendNonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5542,6 +5571,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    W4cCasting(crate::game::w4c_casting::W4cCastingIf),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    W4cSuspend(crate::game::w4c_suspend::W4cSuspendIf),
     /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
     /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
     /// `OpponentControlsMoreLands` (game/w3c_k.rs).
@@ -6580,6 +6613,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
