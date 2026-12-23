@@ -2018,6 +2018,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 4, lane tokpieces.
+    "goblin_1_1_red_attack_each_combat",            // Goblin Spymaster
+    "elemental_0_1_red_returns_rekindling_phoenix", // Rekindling Phoenix
+    "pilot_1_1_colorless_crews",                    // Prodigy's Prototype
+    "smoke_blessing",                               // Smoke Spirits' Aid
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3866,79 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // Goblin Spymaster: "a 1/1 red Goblin creature token with "Creatures you control attack each
+        // combat if able.""
+        "goblin_1_1_red_attack_each_combat" => {
+            static YOURS_ATTACK: bolt_core::W4cTokExt = bolt_core::W4cTokExt {
+                rally: Some(bolt_core::W4cRally::Yours),
+                crews_plus: 0,
+                wants: "",
+            };
+            let red = [false, false, false, true, false];
+            let mut d = token("Goblin", "Goblin", 1, 1, Keywords::NONE, red);
+            d.mana_ext.w4c_tok = Some(&YOURS_ATTACK);
+            Some(d)
+        }
+        // Rekindling Phoenix: "a 0/1 red Elemental creature token with "At the beginning of your upkeep,
+        // sacrifice this token and return target card named Rekindling Phoenix from your graveyard to
+        // the battlefield. It gains haste until end of turn.""
+        "elemental_0_1_red_returns_rekindling_phoenix" => {
+            static WANTS_PHOENIX: bolt_core::W4cTokExt = bolt_core::W4cTokExt {
+                rally: None,
+                crews_plus: 0,
+                wants: "Rekindling Phoenix",
+            };
+            let red = [false, false, false, true, false];
+            let mut d = token("Elemental", "Elemental", 0, 1, Keywords::NONE, red);
+            d.mana_ext.w4c_tok = Some(&WANTS_PHOENIX);
+            let phoenix = Filter {
+                w3cc: bolt_core::effect::W3cOnly::NamedAsWanted,
+                ..graveyard_cards(false, Controller::You)
+            };
+            let back = bolt_core::W4cTokEffect::SacrificeSelfReturnWithHaste(0);
+            let upkeep = When::Upkeep { your_turn_only: true };
+            on(&mut d, upkeep, vec![phoenix], vec![Effect::LaneW4cTok(back)]);
+            Some(d)
+        }
+        // Prodigy's Prototype: "a 1/1 colorless Pilot creature token with "This token crews Vehicles as
+        // though its power were 2 greater."" (Defend the Rider's saddles Mounts that way too.)
+        "pilot_1_1_colorless_crews" => {
+            static CREWS: bolt_core::W4cTokExt = bolt_core::W4cTokExt {
+                rally: None,
+                crews_plus: 2,
+                wants: "",
+            };
+            let mut d = token("Pilot", "Pilot", 1, 1, Keywords::NONE, [false; 5]);
+            d.mana_ext.w4c_tok = Some(&CREWS);
+            Some(d)
+        }
+        // Smoke Spirits' Aid: "a red Aura enchantment token named Smoke Blessing" with enchant creature
+        // and "When enchanted creature dies, it deals 1 damage to its controller and you create a
+        // Treasure token."
+        "smoke_blessing" => {
+            let mut d = CardDef {
+                name: "Smoke Blessing".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string()],
+                colors: [false, false, false, true, false],
+                token: true,
+                aura: true,
+                ..CardDef::default()
+            };
+            d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+            let controller = Filter {
+                triggering: true,
+                ..Filter::ANY
+            };
+            let hit = bolt_core::W4cTokEffect::DeadCreatureHitsItsController(1);
+            let treasure = bolt_core::W4cTokEffect::Treasure;
+            let effects = vec![Effect::LaneW4cTok(hit), Effect::LaneW4cTok(treasure)];
+            on(&mut d, When::EnchantedCreatureDies, vec![controller], effects);
+            Some(d)
+        }
         _ => None,
     }
 }
@@ -4488,6 +4566,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w4_c_tokpieces::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4913,6 +4992,8 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w4_c_tokpieces;
+pub use w4_c_tokpieces::W4_C_TOKPIECES_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8783,6 +8864,7 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w4_c_tokpieces", W4_C_TOKPIECES_SCRIPTED),
         ]
     }
 

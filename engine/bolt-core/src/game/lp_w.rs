@@ -245,6 +245,7 @@ impl Game {
         } else {
             self.def_of(c).zones.crews_as_power_plus
         };
+        let plus = plus + self.w4c_tok_crews_plus(c); // crewing only (game/w4c_tokpieces.rs)
         (self.power(c) + plus).max(0)
     }
 }

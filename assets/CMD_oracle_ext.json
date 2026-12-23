@@ -167649,5 +167649,17 @@
  },
  {
   "token": "insect_1_1_black_flying"
+ },
+ {
+  "token": "goblin_1_1_red_attack_each_combat"
+ },
+ {
+  "token": "elemental_0_1_red_returns_rekindling_phoenix"
+ },
+ {
+  "token": "pilot_1_1_colorless_crews"
+ },
+ {
+  "token": "smoke_blessing"
  }
 ]
