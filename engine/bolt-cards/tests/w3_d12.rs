@@ -316,7 +316,7 @@ fn every_lane_w3_d12_card_is_supported() {
     // Space Beleren: no space sculptor (sectors).
     // Spot, Felis catus: no "another nontoken legendary permanent you control enters" trigger.
     // Thieving Varmint: no mana spendable only on spells you don't own.
-    // Storm Fleet Negotiator: no parley as an attack trigger counting nonland cards; token "Map, a colorless artifact with '{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.'"
+    // Storm Fleet Negotiator: [needs:count] no parley as an attack trigger counting nonland cards (only Selvala's).
     // Whiplash Trap: no alternative cost gated on an opponent's creatures entered this turn.
     // Redemptor Dreadnought: no optional additional cost of exiling a creature card from your graveyard, linked to the permanent.
     // Love on the Battlefield: no "attack with exactly two creatures" trigger that remembers those creatures.
@@ -342,7 +342,7 @@ fn every_lane_w3_d12_card_is_supported() {
     // Taigam, Sidisi's Hand: no "exile X cards from your graveyard" activation cost.
     // Sabin, Master Monk: no blitz with an added discard, nor cast from the graveyard for its blitz cost.
     // Bounty of the Luxa: no "remove all flood counters; if none were removed, ..., otherwise add mana".
-    // Wickersmith's Tools: no trigger for -1/-1 counters put on any creature; token "Scarecrow, a 2/2 colorless artifact creature" (X, tapped, by its charge counters).
+    // Wickersmith's Tools: [needs:counters] no trigger for -1/-1 counters put on any creature; no X tapped tokens by its charge counters.
     // Éomer, King of Rohan: no "enters with a counter for each other Human you control", no target player becomes the monarch.
     // Exocrine: no X damage to each player and each other creature.
     // Grishnákh, Brash Instigator: no reflexive target limited by the amassed Army's power.
@@ -354,11 +354,11 @@ fn every_lane_w3_d12_card_is_supported() {
     // Discovery // Dispersal: no "each opponent returns their greatest mana value nonland permanent, then discards".
     // Vindictive Lich: a modal trigger offers modes needing more different target players than there are opponents (trigger_can_target passes any player slot).
     // Secrets of the Dead: no "you cast a spell from your graveyard" trigger (LpPbYouCastNotFromHand is any zone but hand).
-    // Wasitora, Nekoru Queen: no "if the player can't sacrifice" branch; token "Cat Dragon, a 3/3 black, red, and green creature with flying".
+    // Wasitora, Nekoru Queen: [needs:branch] no "if the player can't sacrifice" branch.
     // Spectral Deluge: no bounce of opponents' creatures with toughness at most your Islands.
     // Ao, the Dawn Sky: no "any number of nonland permanents with total mana value 4 or less from the top seven", no counters on each creature or Vehicle.
     // Runic Repetition: no target in exile.
-    // Inquisitorial Rosette: token "Astartes Warrior, a 2/2 white creature with vigilance", created attacking.
+    // Inquisitorial Rosette: [needs:other] no token created attacking but untapped (CreateTokensTappedAndAttacking taps it).
     // Endurance Bobblehead: no "up to X targets" with X the number of a subtype you control.
     // Captain Mar-Vell, Space-Born: no flash for all spells only while an opponent has cast a spell this turn.
     // Sparkshaper Visionary: no planeswalkers becoming creatures with a granted combat-damage trigger.
