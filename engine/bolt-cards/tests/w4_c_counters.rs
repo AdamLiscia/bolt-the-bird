@@ -28,10 +28,17 @@ fn game_n(n: usize) -> Game {
 
 /// `game_n` with `k` of each basic land per player.
 fn game_with(n: usize, k: usize) -> Game {
+    game_led(n, k, "Bello, Bard of the Brambles")
+}
+
+/// `game_with`, player 0's commander being `leader`.
+fn game_led(n: usize, k: usize, leader: &str) -> Game {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
     let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
-    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<Vec<usize>> = (0..n)
+        .map(|p| vec![cid(if p == 0 { leader } else { names[p % 2] })])
+        .collect();
     let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
     let options = CommanderOptions {
         starting_life: 40,
@@ -651,4 +658,48 @@ fn skullbriar_keeps_its_counters_but_not_in_hand() {
     g.objects[bears.0 as usize].counters = 3;
     murder(&mut g, bears, first);
     assert_eq!(plus(&g, bears), 0);
+}
+
+/// Three +1/+1 counters, a stun counter and a flying counter.
+fn mark(g: &mut Game, id: ObjId) {
+    let o = &mut g.objects[id.0 as usize];
+    (o.counters, o.stun) = (3, 1);
+    o.keyword_counters = Keywords::FLYING;
+}
+
+fn marked(g: &Game, id: ObjId) -> bool {
+    let o = g.obj(id);
+    (o.counters, o.stun, o.keyword_counters) == (3, 1, Keywords::FLYING)
+}
+
+#[test]
+fn skullbriar_keeps_every_kind_of_counter_in_exile() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Skullbriar, the Walking Grave");
+    mark(&mut g, s);
+    let swords = hand(&mut g, 0, "Swords to Plowshares");
+    cast_with(&mut g, swords, pick(vec![Target::Object(s)]));
+    assert_eq!(g.obj(s).zone, Zone::Exile);
+    assert!(marked(&g, s));
+}
+
+#[test]
+fn skullbriar_the_commander_keeps_its_counters_in_the_command_zone() {
+    // Straight to the command zone, or by the owner's choice after it died.
+    for choice in [false, true] {
+        let mut g = game_led(4, 8, "Skullbriar, the Walking Grave");
+        g.commander_choice = choice;
+        let s = g.commanders[0].expect("a commander");
+        cast_with(&mut g, s, first);
+        assert_eq!((g.obj(s).zone, plus(&g, s)), (Zone::Battlefield, 0));
+        mark(&mut g, s);
+        murder(&mut g, s, yes_or_first);
+        assert_eq!(g.obj(s).zone, Zone::Command, "choice {choice}");
+        assert!(marked(&g, s), "in the command zone, choice {choice}");
+        cast_with(&mut g, s, first);
+        assert_eq!(g.obj(s).zone, Zone::Battlefield);
+        assert!(marked(&g, s), "cast again, choice {choice}");
+        assert_eq!(g.power(s), 4);
+        assert!(g.keywords(s).has(Keywords::FLYING));
+    }
 }
