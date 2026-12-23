@@ -467,7 +467,7 @@ fn assault_suit() {
     let l = attacks_on(&mut g, 5, 2);
     assert_eq!(whom(&l, bear), [1, 3]);
     assert!(l.contains(&Action::FinishAttacks));
-    turn_of(&mut g, 6, 3);
+    turn_of_no(&mut g, 6, 3); // the Suit's offer in seat 3's upkeep turned down
     assert_eq!(who(&g, bear), 0);
 }
 
@@ -545,8 +545,8 @@ fn vislor_turlough() {
     let l = attacks_on(&mut g, 5, 2);
     assert_eq!(whom(&l, c), [1, 3]);
     assert!(!l.contains(&Action::FinishAttacks));
-    // Still goaded turns later, until somebody else controls it.
-    turn_of(&mut g, 7, 0);
+    // Still goaded turns later, until somebody else controls it. (It has to attack on turn 5.)
+    turn_of_no(&mut g, 7, 0);
     assert!(g.is_goaded(c));
     cast_new(&mut g, 0, "Loki's Scepter", pick(vec![obj(c)]));
     assert_eq!(who(&g, c), 0);
