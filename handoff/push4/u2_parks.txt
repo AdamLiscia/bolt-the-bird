@@ -1,0 +1,114 @@
+# Lane U2 park lines (12-23, triage only; the cards stay unclaimed)
+Mana Geyser: [needs:count] no add-{R}-per-tapped-land-your-opponents-control mana effect
+Millikin: [needs:cost] no "Mill a card" activation cost
+Bolt Bend: [needs:cost] no "{3} less if you control a creature with power 4 or greater" reduction
+Aerith Gainsborough: [needs:count][needs:counters] no dies trigger putting X counters (X its own +1/+1 counters) on each legendary creature you control
+Grab the Prize: [needs:branch] no rider on whether the discarded additional-cost card was a land
+Snake Umbra: [needs:other] Curiosity's EnchantedDealsDamageToOpponent belongs to the Aura's controller; the granted "you may draw" must be the creature's controller's
+Thranduil's Company: [needs:branch] no extra land drop conditioned on controlling another Elf
+Palace Jailer: [needs:other] no exile "until an opponent becomes the monarch"
+Timberwatch Elf: [needs:count] no pump by the number of Elves on the battlefield (anyone's)
+Elixir of Immortality: [needs:other] no shuffle-the-source-and-your-graveyard-into-library effect
+Daretti, Scrap Savant: [needs:branch][needs:choice] no "sacrifice an artifact. If you do, return target artifact card" loyalty; no artifact-returning emblem
+Howlsquad Heavy: [needs:keyword-trigger] no start your engines / max speed
+Replicating Ring: [needs:counters][needs:token=Replicated Ring, colorless snow artifact token with "{T}: Add one mana of any color."] night counters and eight named tokens
+Scholar of New Horizons: [needs:counters][needs:branch] remove-a-counter-from-a-permanent cost; Plains to battlefield only if an opponent has more lands
+Descent into Avernus: [needs:counters][needs:count] descent counters; each player creates X Treasures and takes X
+Whelming Wave: [needs:other] BounceAllExceptLandsAndSubtypes keeps lands; no bounce-all-creatures-except-subtypes
+Goblin Welder: [needs:other] no simultaneous sacrifice-and-return swap with both targets checked
+Divine Reckoning: [needs:choice] no each-player-keeps-one-creature destroy
+Abundance: [needs:other] no draw replacement (choose land/nonland, reveal until)
+Bloodline Pretender: [needs:other] PermanentYouControlOfChosenTypeEnters isn't "another creature"
+Oath of Gideon: [needs:token=1/1 white Kor Ally creature token] Kor Ally token not grown
+Mortality Spear: [needs:cost] no "{2} less if you gained life this turn" reduction
+Conspicuous Snoop: [needs:zone-cast] cast Goblins from library top; gains the top card's activated abilities
+Jegantha, the Wellspring: [needs:other] no mana that can't be spent on generic costs
+Brawn: [needs:other] no static from the graveyard conditioned on controlling a Forest
+Loading Zone: [needs:counters][needs:zone-cast] no doubling of every counter kind on creatures/Spacecraft/Planets; warp
+Geode Golem: [needs:zone-cast] no free cast of your commander from the command zone on combat damage
+Iron Monger, Sadistic Tycoon: [needs:keyword-trigger] no "a creature you control connives" trigger
+Glittering Stockpile: [needs:counters][needs:count] stash counters; add X of one color by stash counters
+Zombie Apocalypse: [needs:other] no return-all-Zombie-cards-tapped then destroy all Humans
+Arcane Bombardment: [needs:random][needs:copy] random exile from graveyard, cast copies of every linked card
+Loki's Scepter: [needs:other] no "it becomes a Villain in addition" on the stolen creature
+Devastating Onslaught: [needs:copy] no X token copies of an artifact or creature with haste, sacrificed at end step
+Unholy Annex // Ritual Chamber: [needs:other] Room doors (unlock) not in core
+Hope of Ghirapur: [needs:other] no "player dealt combat damage by this creature this turn" target
+Zombie Master: [needs:other] no "other Zombie creatures, anyone's" swampwalk scope; no granted regenerate
+Lurrus of the Dream-Den: [needs:zone-cast] no cast permanent spell mv 2 or less from graveyard once each turn
+Open the Way: [needs:count] X capped by players; reveal until X lands
+Cauldron of Souls: [needs:other] no any-number-of-targets persist grant
+Interplanar Beacon: [needs:other] no planeswalker-spell cast trigger or planeswalker-only two-color mana
+Volcanic Torrent: [needs:count] X = spells cast this turn, to opponents' creatures and planeswalkers
+Ironheart, Clever Champion: [needs:cost] nonartifact_spells_improvise only; no noncreature spells have improvise
+Ingenious Prodigy: [needs:branch][needs:counters] may remove a +1/+1 counter at upkeep to draw
+Neheb, Dreadhorde Champion: [needs:count] discard any number, draw and add that much {R}
+Godo, Bandit Warlord: [needs:other] no "untap it and all Samurai you control" (Aurelia's untaps every creature)
+Flayer of the Hatebound: [needs:other] no "this or another creature enters from your graveyard" trigger
+Auton Soldier: [needs:copy] clone with artifact type and myriad
+Goblin King: [needs:other] no mountainwalk keyword; no "other Goblins, anyone's" lord scope
+Solitary Confinement: [needs:other] no player shroud (player_hexproof only); upkeep discard-or-sacrifice
+Ghoulish Impetus: [needs:other] no Aura returning at the next end step when enchanted creature dies
+Prize Pig: [needs:counters] ribbon counters per life gained, untap at three
+Waterlogged Teachings // Inundated Archive: [needs:other] no search for an instant card or a card with flash
+Brass Infiniscope: [needs:other] no "next spell with {X}" draw and half-X life gain
+The Mending of Dominaria: [needs:other] no return-all-lands then shuffle-graveyard chapter
+Lindblum, Industrial Regency // Mage Siege: [needs:other] back face (Mage Siege) not triaged; Town DFC untested
+Noxious Ghoul: [needs:other] no "this or another Zombie (anyone's) enters" with -1/-1 to all non-Zombies
+Hindering Light: [needs:other] targets_your_permanent excludes "targets you"
+Benevolent Hydra: [needs:other] Hardened Scales flag covers itself; needs "another creature"
+Relic of Progenitus: [needs:choice] no "target player exiles a card from their graveyard" (their choice)
+Haunted Fengraf: [needs:random] creature card at random from graveyard
+Wilhelt, the Rotcleaver: [needs:other] no another-Zombie-without-decayed dies trigger (parked before, w2_l8)
+Gríma, Saruman's Footman: [needs:zone-cast] exile from damaged player's library until instant/sorcery, cast free
+Piper Wright, Publick Reporter: [needs:count] investigate that many times; "whenever you sacrifice a Clue"
+Hanweir Garrison: [needs:token=1/1 red Human creature token] tapped and attacking
+Everlasting Torment: [needs:other] no all-damage-as-wither; no "players can't gain life"
+Baloth Prime: [needs:counters] enters with six stun counters; "whenever you sacrifice a land"
+Katsumasa, the Animator: [needs:other] three overlapping "up to three target noncreature artifacts" slots
+Portent: [needs:multiplayer][needs:other] reorder target player's top three, may shuffle, delayed draw
+Transit Mage: [needs:other] no search for an artifact with mana value 4 or 5
+Battle Cry Goblin: [needs:keyword-trigger] pack tactics
+Heartfire Hero: [needs:keyword-trigger] valiant; dies damage by power to each opponent
+Cloud's Limit Break: [needs:cost] tiered
+Jocasta, Automaton Avenger: [needs:other] no commander-deals-combat-damage trigger; return from graveyard attacking
+Saruman, the White Hand: [needs:choice] amass Orcs X by spell mana value
+Life Insurance: [needs:keyword-trigger] extort; nontoken creature dies lose 1 and Treasure
+Aven Courier: [needs:counters] counter of a chosen kind
+Karn Liberated: [needs:other] not in assets/CMD_oracle_ext.json, so not triaged
+Rhonas the Indomitable: [needs:other] no attack/block restriction on another power-4 creature (parked before, w2_l8)
+Rocket-Powered Goblin Glider: [needs:zone-cast] no "if it was cast from your graveyard" enters condition
+Citywide Bust: [needs:other] no destroy all creatures with toughness 4 or greater
+Blitzball Stadium: [needs:counters][needs:count] support X; draw per kind of counter
+Armaggon, Future Shark: [needs:other] three "up to" creature target slots can overlap
+Treeshaker Chimera: [needs:other] no "all creatures able to block this creature do so"
+Ugin's Mastery: [needs:other] manifest; turn face up on 6-power attack
+Boompile: [needs:random] coin flip
+Hordewing Skaab: [needs:count] draw/discard per opponent dealt damage by Zombies
+Demanding Dragon: [needs:branch] 5 damage unless that player sacrifices a creature
+Octavia, Living Thesis: [needs:cost] {8} less with eight instants/sorceries in graveyard; base 8/8 magecraft
+Galactus, Devourer of Worlds: [needs:other] attacks the opponent with the most life each combat unless Silver Surfer
+Wake the Dead: [needs:other] X creature-card target slots can overlap; sacrifice at end step
+Pantlaza, Sun-Favored: [needs:other] discover X by toughness, once each turn
+Minimus Containment: [needs:other] Aura making any nonland permanent a Treasure
+Havengul Lich: [needs:zone-cast] cast creature card from a graveyard; gains its activated abilities
+Thor, Asgard's Avenger: [needs:other] only red_damage_plus_two; no "another source you control" +1
+Summoning Materia: [needs:zone-cast] cast creatures from library top while attached; granted {T}: Add {G}
+The Akroan War: [needs:other] Saga control-while-on-battlefield, forced attacks until your next turn, tapped creatures self-damage
+Deathbringer Liege: [needs:other] no "other white/black creatures you control" lords; cast-color triggers with "if it's tapped"
+Out of Time: [needs:counters][needs:other] phase out all creatures until it leaves; time counters per creature
+Armix, Filigree Thrasher: [needs:count] -X/-X by artifacts plus artifact cards in graveyard
+Borrowing 100,000 Arrows: [needs:count] draw per tapped creature target opponent controls
+Little Bear: [needs:branch] counter only if the untapped creature is a Bear
+Summoner's Sending: [needs:branch][needs:token=1/1 white Spirit creature token with flying] counter if exiled mv 4+
+Fury Storm: [needs:count][needs:copy] copies per commander casts from the command zone
+Strago and Relm: [needs:zone-cast] exile from target opponent's library until, cast free with haste and sacrifice
+Deathmist Raptor: [needs:other] megamorph; returns when a permanent is turned face up
+Experiment Twelve: [needs:other] disguise; turned-face-up trigger
+Ichor Elixir: [needs:other] planar dice
+Thieving Amalgam: [needs:other] manifest from opponents' libraries; owner-loses trigger for stolen creatures
+Dredge the Mire: [needs:choice][needs:multiplayer] each opponent chooses a creature card for you to reanimate
+Nevermore: [needs:other] no "spells with the chosen name can't be cast"
+Polymorphist's Jest: [needs:other] no blue Frog type/color change on target player's creatures
+Bloodtracker: [needs:count] leaves-the-battlefield draw per +1/+1 counter (no amount on LeavesBattlefield)
+Myojin of Towering Might: [needs:counters] indestructible counter if cast from hand; distribute eight counters

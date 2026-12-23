@@ -112,3 +112,12 @@ f3 merges from the worktree.
 ## Report
 - A progress line every ~10 cards: the lane, the cards, the pushed hash (Mac: the commit).
 - A final report when you stop: the cards scripted with test names, the caps, the parks, and the check results.
+
+## Added 12-23 ~11:40 (all U lanes)
+- **Claim before you script.** The desktop registry (~/bolt-w3-tools/claim.py, mirrored read-only on origin
+  `claims-w4`) owns every card. Claim each card before writing it; if it is TAKEN, skip it with no park line. Mac
+  lanes claim through f3.
+- **Targeting limits.** "target player" slots are not de-duplicated in general (two can take the same player), and
+  slots with *different* filters ("target creature you control" + "another target creature") can still overlap:
+  both need lp_pd_pair or a park. Identical-filter slots do pick different objects.
+- **Script lines** leave out keyword-only lines ("Flying", "Trample, haste"); lib.rs drops them before comparing.

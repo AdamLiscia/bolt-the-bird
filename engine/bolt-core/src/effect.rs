@@ -4163,6 +4163,8 @@ pub enum Effect {
     },
     /// Cards push 4, core lane p910's effects: game/w4c_p910.rs.
     LaneW4cP910(W4cP910Effect),
+    /// Push 4 core, lane search: library searches and library placement (game/w4c_search.rs).
+    LaneW4cSearch(crate::game::w4c_search::W4cSearchEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6591,6 +6593,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Lane search: "Whenever one or more creatures you control with power N or greater attack", once,
+    /// with how many as the amount (The Earth King; game/w4c_search.rs).
+    W4cSearchYouAttackWithPowerAtLeast(i32),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
