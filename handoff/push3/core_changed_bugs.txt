@@ -238,3 +238,6 @@ Seshiro the Anointed	BUGS: triggers for each Snake that hits
 
 # A bestowed Aura is no Spirit.
 @needs	Hallowed Haunting	BUGS: a bestowed Aura is not counted as a Spirit	Ghostblade Eidolon
+
+# With three or more players: the ninja attacks the player the returned creature attacked.
+@text	\bNinjutsu \{	BUGS: with ninjutsu it attacks the right player at three or more seats

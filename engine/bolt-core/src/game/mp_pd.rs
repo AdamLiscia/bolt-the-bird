@@ -337,7 +337,7 @@ impl Game {
     }
 
     /// `c`, attacking, attacks player `q` (per-attacker combat).
-    fn mppd_attack_player(&mut self, c: ObjId, q: PlayerId) {
+    pub(super) fn mppd_attack_player(&mut self, c: ObjId, q: PlayerId) {
         if !self.multi_combat_now() || self.has_left(q) {
             return;
         }
