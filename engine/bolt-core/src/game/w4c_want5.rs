@@ -115,7 +115,7 @@ impl Game {
             }
             let counts = |x: &ObjId| {
                 let t = self.types_of(*x);
-                t.artifact || t.legendary || self.has_subtype(*x, "Saga")
+                t.artifact || t.legendary || self.is_saga(*x)
             };
             if self.permanents(p).filter(counts).count() >= 3 {
                 self.w4cw5.story[p] = true;
