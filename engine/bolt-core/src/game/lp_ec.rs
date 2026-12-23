@@ -317,6 +317,9 @@ impl Game {
         if r.checks {
             self.ward_check(&r.item);
             self.crime_check(&r.item);
+            if self.w4g7.battle {
+                self.w4g7_targets_chosen(&r.item); // Psychic Battle (game/w4c_gaps7.rs)
+            }
         }
         self.push_item(r.item);
         self.give_priority(r.then);

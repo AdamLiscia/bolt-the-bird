@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane gaps7: Psychic Battle, Archelos, Channel (game/w4c_gaps7.rs).
+pub mod w4c_gaps7;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core lane gaps7 (game/w4c_gaps7.rs): `Yes` or `No` to the question `W4cGaps7Ask` names.
+    W4cGaps7Pick(w4c_gaps7::W4cGaps7Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Core lane gaps7 (game/w4c_gaps7.rs).
+    pub w4g7: w4c_gaps7::W4cGaps7State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4g7: w4c_gaps7::W4cGaps7State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4351,6 +4358,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4g7_note_def(def); // game/w4c_gaps7.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -6696,6 +6704,9 @@ impl Game {
 
     /// Taps a permanent; if it was untapped, its "whenever this becomes tapped" triggers fire.
     fn become_tapped(&mut self, id: ObjId) {
+        if self.w4g7.archelos {
+            self.w4g7_settle(); // it has entered already (game/w4c_gaps7.rs)
+        }
         if self.obj(id).tapped {
             return;
         }
@@ -8352,6 +8363,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4g7_revealed()); // Psychic Battle (game/w4c_gaps7.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -8979,6 +8991,7 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+            self.w4g7_shuffled(owner); // game/w4c_gaps7.rs
         }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
@@ -9803,6 +9816,9 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
+            if self.w4g7.archelos {
+                self.w4g7_enters(id); // Archelos (game/w4c_gaps7.rs)
+            }
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
@@ -9929,6 +9945,9 @@ impl Game {
             }
             if self.w3ce.on {
                 self.w3ce_entered(id, from); // game/w3c_e.rs
+            }
+            if self.w4g7.archelos {
+                self.w4g7_entered(id, untapped); // Archelos (game/w4c_gaps7.rs)
             }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
@@ -10643,6 +10662,7 @@ impl Game {
                 } else {
                     v.extend(self.loop_mana_moves(p));
                 }
+                v.extend(self.w4g7_channel_move(p)); // Channel (game/w4c_gaps7.rs)
                 v
             }
             Pending::DeclareAttackers(p) if self.multi_combat_now() => self.multi_attack_actions(p),
@@ -11474,7 +11494,7 @@ impl Game {
             .into_iter()
             .filter(|&t| self.slot_ok(it, &f, t))
             .filter(|&t| !it.targets.contains(&chosen(t)))
-            .filter(|&t| t != Target::Object(it.source))
+            .filter(|&t| t != Target::Object(it.source) || self.w4g7_own_source(it))
             .collect()
     }
 
@@ -13825,7 +13845,11 @@ impl Game {
     /// the pool (at most 30).
     fn cast_x_max(&self, p: PlayerId) -> u8 {
         // Nexos: each basic land's second {C} for a cost with {X} (game/lp_pb.rs).
-        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p)).min(30) as u8
+        (self.untapped_sources(p).len()
+            + self.players[p].pool.len()
+            + self.lppb_x_extra(p)
+            + self.w4g7_channel_x(p)) // Channel's life (game/w4c_gaps7.rs)
+        .min(30) as u8
     }
 
     /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
@@ -14120,6 +14144,9 @@ impl Game {
     }
 
     fn pay_mana_for_inner(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
+        if !self.w4g7.channels.is_empty() {
+            self.w4g7_channel_pay(p, cost, exclude, spell); // Channel (game/w4c_gaps7.rs)
+        }
         // Food Chain: its mana pays for a creature spell first.
         let (mut after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
         if !self.rmana.pool.is_empty() {
@@ -14569,6 +14596,9 @@ impl Game {
     }
 
     fn tap_for_mana(&mut self, p: PlayerId, id: ObjId, c: u8) {
+        if !self.w4g7.channels.is_empty() && self.w4g7_channel_taken(p, id) {
+            return; // game/w4c_gaps7.rs
+        }
         if self.lacks_chapter_mana(id) && !self.blood_mooned(id) && !self.toxic_land(id) {
             // Urza's Saga before chapter I: not a mana ability yet, so nothing taps.
             self.pending = Pending::Priority(p);
@@ -14964,6 +14994,9 @@ impl Game {
     }
 
     fn can_pay_for(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) -> bool {
+        if !self.w4g7.channels.is_empty() && self.w4g7_channel_can_pay(p, cost, exclude, spell) {
+            return true; // Channel (game/w4c_gaps7.rs)
+        }
         // Food Chain: its mana pays for a creature spell first.
         let (mut after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
         if !self.rmana.pool.is_empty() {
@@ -20884,6 +20917,9 @@ impl Game {
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
+        if self.w4g7.battle {
+            self.w4g7_targets_chosen(&item); // Psychic Battle (game/w4c_gaps7.rs)
+        }
         let instant_or_sorcery =
             self.w3ck_cast_types(card, cast_mode).instant || self.w3ck_cast_types(card, cast_mode).sorcery;
         let casts_this = self
@@ -21394,6 +21430,9 @@ impl Game {
             }
             self.ward_check(&c.item);
             self.crime_check(&c.item);
+            if self.w4g7.battle {
+                self.w4g7_targets_chosen(&c.item); // Psychic Battle (game/w4c_gaps7.rs)
+            }
             self.push_item(c.item);
             if self.w3cp_next_copy(c.then) {
                 return; // the next copy's targets (game/w3c_p.rs)
@@ -21927,6 +21966,9 @@ impl Game {
             }
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
+            }
+            if self.w4g7.archelos {
+                self.w4g7_settle(); // what the last effect put there (game/w4c_gaps7.rs)
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
@@ -24524,6 +24566,7 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
+        self.w4g7_shuffled(p); // game/w4c_gaps7.rs
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
@@ -24781,6 +24824,14 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cGaps7Pick(_),
+            ..
+        } = d
+        {
+            return self.w4g7_answer(source, a); // game/w4c_gaps7.rs
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
@@ -27046,6 +27097,9 @@ impl Game {
                     };
                     self.items[item].targets[slot as usize] = chosen;
                     self.lppd_target_changed(item, slot as usize); // lane PD (game/lp_pd.rs)
+                    if self.w4g7.battle {
+                        self.w4g7_target_changed(item); // Psychic Battle (game/w4c_gaps7.rs)
+                    }
                 }
                 self.ask_new_target(p, item, slot as usize + 1);
             }
@@ -35656,6 +35710,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cGaps7(e) => self.w4g7_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40309,6 +40364,9 @@ impl Game {
             }
             // CR 603.3d: with no legal targets, the ability is removed from the stack.
         }
+        if !self.w4g7.due.is_empty() && self.w4g7_release_due() {
+            return self.put_triggers_on_stack(then); // Psychic Battle's, after the others (game/w4c_gaps7.rs)
+        }
         true
     }
 
@@ -40316,6 +40374,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4g7.archelos || self.w4g7.battle {
+            self.w4g7_before_priority(); // game/w4c_gaps7.rs
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
@@ -40361,6 +40422,9 @@ impl Game {
                 let owner = self.obj(c).controller;
                 self.ask(owner, Decision::ShockLand { card: c });
                 return;
+            }
+            if !self.w4g7.choices.is_empty() && self.w4g7_ask_entering(p) {
+                return; // "enters tapped" and "enters untapped" (game/w4c_gaps7.rs)
             }
             // Vesuva: "You may have this land enter tapped as a copy of any land on the battlefield."
             let vesuva = self
