@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::{LpPEffect, LpPaEffect, LpPbEffect};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -102,6 +103,70 @@ pub fn script(name: &str) -> Option<Script> {
         "Aeronaut Admiral" => s(&["Vehicles you control have flying."], |d, _| {
             static_on(d, Scope::OtherYourSubtypePermanents("Vehicle"), false, Keywords::FLYING);
         }),
+        // Ravenous as Jacked Rabbit; the graveyard landfall as Bloodghast's, with Furious
+        // Forebear's pay-then-return.
+        "Hormagaunt Horde" => s(
+            &[
+                "Ravenous",
+                "Endless Swarm — Whenever a land you control enters, you may pay {2}{G}. If you do, return this card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                conditional(d, When::Enters, Condition::XAtLeast(5), vec![], vec![draw(1)]);
+                d.gr_pc.graveyard_triggers = true;
+                let cost = ManaCost::parse("{2}{G}").expect("cost");
+                on(d, When::GrPcGraveyardLandYouControlEnters, vec![], vec![Effect::MayPay(cost), Effect::ReturnSelfToHand]);
+            },
+        ),
+        // Prepared as Leech Collector; Gleaming Splendor's opponent-second-draw trigger.
+        "Defacing Duskmage" => s(
+            &["Whenever an opponent draws their second card each turn, this creature becomes prepared."],
+            |d, _| {
+                d.prepare.card = true;
+                let edit = vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }, Effect::LoseLife { who: Who::EachOpponent, n: 2 }];
+                d.omen = Some(bolt_core::Omen {
+                    name: "Vandal's Edit".into(),
+                    cost: ManaCost::parse("{1}{W}{B}").expect("cost"),
+                    instant: true,
+                    spell: Ability::new(vec![], edit),
+                });
+                on(d, When::OpponentDrawsSecond, vec![], vec![Effect::LaneLpPa(LpPaEffect::BecomePrepared)]);
+            },
+        ),
+        // Cascade as Bituminous Blast; rebound as Ephemerate.
+        "Into the Time Vortex" => s(&["Cascade", "Rebound"], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            spell(d, vec![], vec![Effect::Rebound]);
+        }),
+        // "Your second main phase" as Scheming Silvertongue's; Ugin's put, up to one.
+        "Kona, Rescue Beastie" => s(
+            &["Survival — At the beginning of your second main phase, if Kona is tapped, you may put a permanent card from your hand onto the battlefield."],
+            |d, _| {
+                conditional(d, When::PostcombatMainYourTurn, Condition::SourceTapped, vec![], vec![Effect::PermanentsFromHandUpTo(1)]);
+            },
+        ),
+        // Diluvian Primordial's free cast that exiles the spell after; the damaged player's
+        // graveyard by `mp_that_player` (game/mp_pd.rs).
+        "Wrexial, the Risen Deep" => s(
+            &["Whenever Wrexial deals combat damage to a player, you may cast target instant or sorcery card from that player's graveyard without paying its mana cost. If that spell would be put into a graveyard, exile it instead."],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, mp_that_player: true, ..graveyard_cards(false, Controller::Opponent) };
+                on(d, When::DealsCombatDamageToPlayer, vec![card], vec![Effect::LaneLpP(LpPEffect::MayCastSlotFreeExiledAfter(0))]);
+            },
+        ),
+        // As Wrexial's cast; cipher as Hidden Strings.
+        "Arcane Heist" => s(
+            &[
+                "You may cast target instant or sorcery card from an opponent's graveyard without paying its mana cost. If that spell would be put into their graveyard, exile it instead.",
+                "Cipher",
+            ],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::Opponent) };
+                let effects = vec![Effect::LaneLpP(LpPEffect::MayCastSlotFreeExiledAfter(0)), Effect::LaneLpPb(LpPbEffect::Cipher)];
+                spell(d, vec![card], effects);
+                on(d, When::LpPbEncodedCreatureHit, vec![], vec![Effect::LaneLpPb(LpPbEffect::CastCipherCopy)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -117,4 +182,10 @@ pub const W3_L15_SCRIPTED: &[&str] = &[
     "Deepfire Elemental",
     "Root Elemental",
     "Aeronaut Admiral",
+    "Hormagaunt Horde",
+    "Defacing Duskmage",
+    "Into the Time Vortex",
+    "Kona, Rescue Beastie",
+    "Wrexial, the Risen Deep",
+    "Arcane Heist",
 ];

@@ -203,7 +203,8 @@ fn hand_len(g: &Game, p: usize) -> usize {
 
 #[test]
 fn every_lane_w3_l15_card_is_supported() {
-    // Parked (each needs a bolt-core piece or a new token):
+    // Parked (each needs a bolt-core piece or a new token): Devil's Play (a flashback cost with
+    // {X}: Action::CastFlashback casts at X 0, never through cast_maybe_x).
     for name in bolt_cards::scripts::W3_L15_SCRIPTED {
         supported(name);
     }
@@ -323,4 +324,129 @@ fn aeronaut_admiral_gives_vehicles_flying() {
     put(&mut g, 0, "Aeronaut Admiral");
     let v = put(&mut g, 0, "Cultivator's Caravan");
     assert!(g.keywords(v).has(Keywords::FLYING));
+}
+
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => first(g),
+    };
+    act(g, a);
+}
+
+/// Steps (first legal answers) until `p`'s free-cast window opens.
+fn to_free_cast(g: &mut Game, p: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::FreeCast(p) {
+        guard += 1;
+        assert!(guard < 500, "no free cast at {:?} {:?}", g.pending, g.decision);
+        step(g);
+    }
+}
+
+#[test]
+fn hormagaunt_horde_is_ravenous_and_returns_on_landfall() {
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Hormagaunt Horde");
+    act(&mut g, Action::CastX(h, 2));
+    settle(&mut g);
+    assert_eq!(g.obj(h).counters, 2);
+    let gy = graveyard(&mut g, 0, "Hormagaunt Horde");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(gy).zone, Zone::Hand, "paid {{2}}{{G}}");
+}
+
+#[test]
+fn defacing_duskmage_is_prepared_by_an_opponents_second_draw() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Defacing Duskmage");
+    assert!(!g.is_prepared(d));
+    let skeins = hand(&mut g, 0, "Vision Skeins");
+    cast_with(&mut g, skeins, first);
+    assert!(g.is_prepared(d));
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::CastOmen(d));
+    settle(&mut g);
+    assert!(!g.is_prepared(d));
+    assert_eq!(hand_len(&g, 0), cards + 2);
+    assert_eq!(life(&g), vec![38, 38]);
+}
+
+#[test]
+fn into_the_time_vortex_cascades_and_rebounds() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Into the Time Vortex");
+    act(&mut g, Action::Cast(c));
+    assert!(
+        !g.triggered.is_empty() || g.items.len() > 1,
+        "the cascade trigger"
+    );
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Exile, "rebound");
+}
+
+#[test]
+fn kona_puts_a_permanent_in_main_two_if_tapped() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kona, Rescue Beastie");
+    g.objects[k.0 as usize].tapped = true;
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| g.step == Step::Main2);
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(bear)) {
+            Action::Pick(bear)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+}
+
+#[test]
+fn wrexial_casts_a_spell_from_the_damaged_players_graveyard() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wrexial, the Risen Deep");
+    let bolt = graveyard(&mut g, 1, "Lightning Bolt");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(w));
+    act(&mut g, Action::FinishAttacks);
+    to_free_cast(&mut g, 0);
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 40 - 5 - 3);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+}
+
+#[test]
+fn arcane_heist_casts_an_opponents_spell_and_ciphers() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 1, "Lightning Bolt");
+    let h = hand(&mut g, 0, "Arcane Heist");
+    act(&mut g, Action::Cast(h));
+    act(&mut g, Action::Target(Target::Object(bolt)));
+    to_free_cast(&mut g, 0);
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [
+            Action::Target(Target::Player(1)),
+            Action::Yes,
+            Action::Pick(bear),
+            Action::Target(Target::Object(bear)),
+        ]
+        .into_iter()
+        .find(|a| l.contains(a))
+        .unwrap_or(l[0])
+    });
+    assert_eq!(life(&g)[1], 37);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert_eq!(g.obj(h).zone, Zone::Exile, "encoded on the Bears");
 }
