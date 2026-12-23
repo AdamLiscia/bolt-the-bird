@@ -1009,26 +1009,10 @@ fn tectonic_giant_ignores_abilities() {
     assert!(g.decision.is_none(), "an ability, not a spell");
 }
 
-/// A Sliver of the pool, found by type.
-fn some_sliver(but: &str) -> &'static str {
-    let s = set("CMD").unwrap();
-    let i = (0..s.defs.len())
-        .find(|&i| {
-            let d = &s.defs[i];
-            s.supported.get(i) == Some(&true)
-                && d.name != but
-                && d.types.creature
-                && d.ward.is_none()
-                && d.subtypes.iter().any(|x| x == "Sliver")
-        })
-        .expect("another Sliver");
-    s.defs[i].name.as_str()
-}
-
 #[test]
 fn diffusion_sliver() {
-    // Seat 2 bolts seat 0's other Sliver and can't, won't or does pay.
-    let name = some_sliver("Diffusion Sliver");
+    // Seat 2 targets seat 0's other Sliver and does or doesn't pay.
+    let name = "Blur Sliver";
     for pays in [false, true] {
         let mut g = game_n(4);
         put(&mut g, 0, "Diffusion Sliver");
