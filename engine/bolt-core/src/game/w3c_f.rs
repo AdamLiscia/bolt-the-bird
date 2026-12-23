@@ -1161,7 +1161,7 @@ impl Game {
 
     /// Asks how many times `p` pays `c`'s squad cost as it's cast for its miracle cost.
     pub(super) fn w3cf_ask_squad_miracle(&mut self, p: PlayerId, c: ObjId) {
-        let max = self.cast_x_max(p, PayFor::Spell(c));
+        let max = self.spell_x_max(p, PayFor::Spell(c));
         let mode = CastMode {
             alt: true,
             ..CastMode::default()
