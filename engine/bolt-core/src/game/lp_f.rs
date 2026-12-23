@@ -476,7 +476,8 @@ impl Game {
             return 0; // an adventure or Omen half doesn't have the permanent's subtypes
         }
         let subs = self.def_of(x).lp_f.spell_discount_subtypes;
-        usize::from(subs.iter().any(|s| self.has_base_subtype(c, s)))
+        let by = self.obj(x).controller;
+        usize::from(subs.iter().any(|s| self.w4c_bugs9_spell(by, c, s)))
     }
 
     /// Excalibur: the total mana value of the historic permanents `p` controls (artifacts,

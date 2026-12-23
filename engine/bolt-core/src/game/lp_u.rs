@@ -148,7 +148,10 @@ impl Game {
         let Some(t) = self.obj(src).chosen_type.as_deref() else {
             return false;
         };
-        self.has_base_subtype(id, t) || self.def_of(id).changeling || self.obj(id).copy_changeling
+        if self.obj(id).zone != Zone::Battlefield {
+            return self.w4c_bugs9_card(id, t);
+        }
+        self.w4c_bugs9_static(id, t)
     }
 
     /// The creatures `p` controls with the least toughness among them (bolster's choices).
@@ -166,10 +169,7 @@ impl Game {
             .library
             .iter()
             .copied()
-            .filter(|&c| {
-                let d = self.def_of(c);
-                d.types.is_permanent() && (d.subtypes.iter().any(|s| s == "Dragon") || d.changeling)
-            })
+            .filter(|&c| self.def_of(c).types.is_permanent() && self.w4c_bugs9_card(c, "Dragon"))
             .collect()
     }
 
@@ -325,7 +325,11 @@ impl Game {
             }
             if e.chosen_type_wubrg_discount
                 && self.obj(x).zone == Zone::Battlefield
-                && self.lpu_of_chosen_type(x, c)
+                && self
+                    .obj(x)
+                    .chosen_type
+                    .as_deref()
+                    .is_some_and(|t| self.w4c_bugs9_spell(p, c, t))
             {
                 wubrg = wubrg.saturating_add(1);
             }

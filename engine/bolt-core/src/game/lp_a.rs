@@ -91,18 +91,13 @@ impl Game {
                 let Some(died) = item.extra else {
                     return;
                 };
-                let dead = self.def_of(died);
-                let (types, changeling) = (dead.subtypes.clone(), dead.changeling);
+                let types = self.def_of(died).subtypes.clone();
+                let every = self.w4c_bugs9_was(died, w4c_bugs9::W4C_BUGS9_ANY);
                 let mut revealed = Vec::new();
                 let mut found = None;
                 while let Some(&c) = self.players[p].library.last() {
                     self.players[p].library.pop();
-                    let d = self.def_of(c);
-                    let shares = d.types.creature
-                        && (changeling && (d.changeling || !d.subtypes.is_empty())
-                            || d.changeling && !types.is_empty()
-                            || d.subtypes.iter().any(|s| types.contains(s)));
-                    if shares {
+                    if self.def_of(c).types.creature && self.w4c_bugs9_card_shares(c, every, &types) {
                         found = Some(c);
                         break;
                     }

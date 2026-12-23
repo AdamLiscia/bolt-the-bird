@@ -73,6 +73,7 @@ impl Game {
                     return;
                 }
                 self.add_counters(id, counters);
+                self.w4c_bugs9_animated(id, true);
                 let o = self.obj_mut(id);
                 o.animated = Some((0, 0));
                 o.granted = o.granted.with(Keywords::HASTE);

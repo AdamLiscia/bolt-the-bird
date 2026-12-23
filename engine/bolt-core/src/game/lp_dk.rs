@@ -141,7 +141,7 @@ impl Game {
     pub(super) fn lpdk_spirits_or_enchantments(&self, src: ObjId) -> usize {
         let p = self.obj(src).controller;
         self.permanents(p)
-            .filter(|&x| self.types_of(x).enchantment || self.has_base_subtype(x, "Spirit"))
+            .filter(|&x| self.types_of(x).enchantment || self.w4c_bugs9_static(x, "Spirit"))
             .count()
     }
 

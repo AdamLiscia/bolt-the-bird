@@ -362,10 +362,7 @@ impl Game {
         if self.is_token(id) {
             return;
         }
-        let hydra = self.def_of(id).subtypes.iter().any(|s| s == "Hydra")
-            || self.obj(id).last_subtypes.contains(&"Hydra")
-            || self.def_of(id).changeling;
-        if !hydra {
+        if !self.w4c_bugs9_was(id, "Hydra") {
             return;
         }
         for any in self.permanents(last_controller).collect::<Vec<_>>() {
