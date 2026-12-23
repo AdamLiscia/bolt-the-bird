@@ -37,6 +37,21 @@ Claim the Kingdom	bugs66: "when you do" needs the sacrifice, which counts as one
 Death to Our Enemies	bugs66: "when you do" needs the sacrifice, which counts as one
 Angelic Renewal	bugs66: "if you do" needs the sacrifice, which counts as one
 Sanctum of Ugin	bugs66: "if you do" needs the sacrifice, which counts as one
+# 2. "Exile this, then return it" (`Effect::ExileSelfReturn`): a token doesn't come back (CR 111.8). Only a game with a token copy of one
+# of these changes (or, for Deadeye Navigator, any token paired with it).
+Vorinclex // The Grand Evolution	bugs66: a token that's exiled doesn't return
+Nissa, Vastwood Seer // Nissa, Sage Animist	bugs66: a token that's exiled doesn't return
+Ral, Monsoon Mage // Ral, Leyline Prodigy	bugs66: a token that's exiled doesn't return
+Jin-Gitaxias // The Great Synthesis	bugs66: a token that's exiled doesn't return
+Liliana, Heretical Healer // Liliana, Defiant Necromancer	bugs66: a token that's exiled doesn't return
+Sheoldred // The True Scriptures	bugs66: a token that's exiled doesn't return
+Urabrask // The Great Work	bugs66: a token that's exiled doesn't return
+Elesh Norn // The Argent Etchings	bugs66: a token that's exiled doesn't return
+Jecht, Reluctant Guardian // Braska's Final Aeon	bugs66: a token that's exiled doesn't return
+Jill, Shiva's Dominant // Shiva, Warden of Ice	bugs66: a token that's exiled doesn't return
+Kimoyo Beads	bugs66: a token that's exiled doesn't return
+Aethergeode Miner	bugs66: a token that's exiled doesn't return
+Deadeye Navigator	bugs66: a token that's exiled doesn't return
 # MERGE NOTE. bugs50 (ced5996c) owns the arm `Effect::SacrificeSource => ...` in game.rs: that it counts as a sacrifice, and that
 # another player's permanent stays (CR 701.21a: `sacrifice_own`). This branch leaves that arm alone and puts one with a guard above
 # `Effect::ExileSelfReturn`, for a source that is a new object. Keep both; the guarded arm must stay above bugs50's. Nothing counts

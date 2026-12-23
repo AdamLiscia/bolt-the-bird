@@ -321,3 +321,32 @@ fn a_blinked_promise_of_bunrei_makes_no_spirits() {
         assert!(tokens(&g, 0, "Spirit").is_empty(), "{seats} seats");
     }
 }
+
+// ---- "Exile this, then return it": a token doesn't come back (CR 111.8) ----
+
+#[test]
+fn a_token_that_exiles_itself_does_not_return() {
+    for seats in [2, 4] {
+        let who = other_seat(seats);
+        let mut g = multi(seats);
+        let miner = put(&mut g, 0, "Aethergeode Miner");
+        let copy = hand(&mut g, 0, "Echocasting Symposium");
+        cast_with(&mut g, copy, pick(vec![Target::Player(who), obj(miner)]));
+        let token = tokens(&g, who, "Aethergeode Miner")[0];
+        g.players[0].energy = 2;
+        g.players[who].energy = 2;
+        advance(&mut g, |g| g.pending == Pending::Priority(who));
+        act(&mut g, Action::Activate(token, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(token).zone, Zone::Gone, "{seats} seats");
+        assert!(named(&g, who, "Aethergeode Miner").is_empty(), "{seats} seats");
+        assert_eq!(g.players[who].energy, 0);
+        // The card itself comes back, as a new object.
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        let zcc = g.obj(miner).zcc;
+        act(&mut g, Action::Activate(miner, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(miner).zone, Zone::Battlefield, "{seats} seats");
+        assert_ne!(g.obj(miner).zcc, zcc);
+    }
+}

@@ -30566,8 +30566,10 @@ impl Game {
             Effect::ExileSelfReturn { transformed } => {
                 if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
-                    // CR 712.14: only a double-faced card can return transformed.
+                    // CR 712.14: only a double-faced card can return transformed. CR 111.8: a token
+                    // that has left can't come back.
                     if self.obj(src).zone == Zone::Exile
+                        && !self.is_token(src)
                         && (!transformed || self.defs[self.obj(src).def].back.is_some())
                     {
                         self.obj_mut(src).transformed = transformed;
