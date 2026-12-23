@@ -736,12 +736,20 @@ impl Game {
             return self.ask(p, again);
         }
         v.left = 0;
-        match again {
+        self.w4dc_vote_goes_on(p, again);
+    }
+
+    /// `p` has no more votes to cast in the vote `d` asks for: on to the next player, or the result.
+    fn w4dc_vote_goes_on(&mut self, p: PlayerId, d: Decision) {
+        match d {
             Decision::LpPbAsk {
                 why: LpPbWhy::GrPdEvidence,
                 ..
             } => self.grpd_voter_done(p),
-            Decision::LpPbAsk { why, .. } => self.pdv_ask_next(why),
+            Decision::LpPbAsk {
+                why: why @ (LpPbWhy::VoteRedhornOrMoria | LpPbWhy::SecretVotePlayer),
+                ..
+            } => self.pdv_ask_next(why),
             Decision::ExpropriateVote {
                 voter,
                 next,
@@ -772,15 +780,92 @@ impl Game {
         self.w4dc.voting = None;
     }
 
-    /// Players left the game: a vote ends with its caster (CR 800.4a), and a voter's votes with them.
+    /// Players left the game: a vote ends with its caster (CR 800.4a). A voter's additional votes end in
+    /// [`Game::w4dc_voter_left`].
     pub(super) fn w4dc_voting_left(&mut self, who: &[PlayerId]) {
-        self.w4dc
-            .voting
-            .take_if(|v| who.contains(&v.caster) || who.contains(&v.voter));
+        self.w4dc.voting.take_if(|v| who.contains(&v.caster));
     }
 
-    /// Whether `d` asks about an additional vote in a vote that ended with its caster.
-    pub(super) fn w4dc_question_dropped(&self, d: Option<&Decision>) -> bool {
+    /// The next voter `next`, or whoever comes after them if they have left since (CR 101.4).
+    pub(super) fn w4dc_next_voter(&self, next: Option<PlayerId>) -> Option<PlayerId> {
+        next.and_then(|q| {
+            if self.has_left(q) {
+                self.chain_after(q)
+            } else {
+                Some(q)
+            }
+        })
+    }
+
+    /// Whether `d` is a vote in which the next player is reached only from the answer (the others queue
+    /// their next step before they ask).
+    fn w4dc_asks_a_vote(d: &Decision) -> bool {
+        matches!(
+            d,
+            Decision::ExpropriateVote { .. }
+                | Decision::WildOrFreeVote { .. }
+                | Decision::LpPbAsk {
+                    why: LpPbWhy::GrPdEvidence | LpPbWhy::VoteRedhornOrMoria | LpPbWhy::SecretVotePlayer,
+                    ..
+                }
+        )
+    }
+
+    /// `p` left the game while asked `d`. If it's a vote, or whether to vote an additional time, the
+    /// next player votes, and the votes already cast stand. If the vote was `p`'s own, it's over.
+    pub(super) fn w4dc_voter_left(&mut self, p: PlayerId, d: Decision) {
+        let voting = self.w4dc.voting.take_if(|v| v.voter == p);
+        let again = matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::GrPdVoteAgain,
+                ..
+            }
+        );
+        let vote = if again {
+            voting.and_then(|v| v.again)
+        } else {
+            Some(d)
+        };
+        let caster = self.resolving.as_ref().map(|r| r.item.controller);
+        if again && caster == Some(p) {
+            return self.w4dc_vote_is_over();
+        }
+        let Some(vote) = vote.filter(Game::w4dc_asks_a_vote) else {
+            return; // no vote, or one whose next step is queued
+        };
+        if caster.is_none_or(|c| self.has_left(c)) {
+            self.w4dc_vote_is_over();
+        } else {
+            self.w4dc_vote_goes_on(p, vote);
+        }
+    }
+
+    /// A vote whose caster left the game: nothing more of it happens (CR 800.4a), and a secret one
+    /// closes unrevealed.
+    fn w4dc_vote_is_over(&mut self) {
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.clear();
+        }
+        self.w4dc.voting = None;
+        self.grpd.ask = None;
+        if self.lppb.pd_vote.take().is_some() {
+            self.mpmd_close(); // game/mp_md.rs
+        }
+        self.w4cct.votes.clear(); // players never finished voting
+    }
+
+    /// Whether `d` asks for a vote, or an additional one, in a vote that ended with its caster.
+    pub(super) fn w4dc_question_dropped(&mut self) -> bool {
+        let gone = self
+            .resolving
+            .as_ref()
+            .is_some_and(|r| self.has_left(r.item.controller));
+        if gone && self.decision.as_ref().is_some_and(Game::w4dc_asks_a_vote) {
+            self.w4dc_vote_is_over();
+            return true;
+        }
+        let d = self.decision.as_ref();
         let again = matches!(
             d,
             Some(Decision::LpPbAsk {
@@ -788,7 +873,11 @@ impl Game {
                 ..
             })
         );
-        again && self.w4dc.voting.is_none()
+        let dropped = again && self.w4dc.voting.is_none();
+        if dropped {
+            self.w4dc_vote_is_over();
+        }
+        dropped
     }
 
     /// How many additional times `p` faces a villainous choice: one for each such permanent their

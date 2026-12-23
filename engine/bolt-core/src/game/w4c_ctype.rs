@@ -199,7 +199,7 @@ pub struct W4cCtypeState {
     to_bottom: Vec<(PlayerId, Vec<ObjId>)>,
     /// The vote in progress, whichever card's: its source, the voter and the choice, one entry per
     /// vote. Never shown (a secret vote's are here too). Kept only while `on`.
-    votes: Vec<(ObjId, PlayerId, SecretChoice)>,
+    pub(super) votes: Vec<(ObjId, PlayerId, SecretChoice)>,
     /// The creature type being chosen: for which source, then what.
     type_then: Option<(ObjId, W4cCtypeThen)>,
     /// Cloud Keys' chosen card types (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 sorcery).
@@ -944,7 +944,7 @@ impl Game {
                     | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
             )
         );
-        let ours = ours || self.w4dc_question_dropped(self.decision.as_ref());
+        let ours = ours || self.w4dc_question_dropped();
         if !ours || self.w4cct.ballot.is_some() || self.w4cct.each.is_some() {
             return;
         }

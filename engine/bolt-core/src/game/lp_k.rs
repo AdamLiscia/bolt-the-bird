@@ -103,6 +103,7 @@ impl Game {
         wild: u8,
         free: u8,
     ) {
+        let next = self.w4dc_next_voter(next); // game/w4c_dmgchange.rs
         let caster = if self.n_players() > 2 {
             self.chain_start
         } else if next.is_some() {

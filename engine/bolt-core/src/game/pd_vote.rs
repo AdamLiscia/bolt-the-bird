@@ -43,9 +43,11 @@ impl Game {
     }
 
     pub(super) fn pdv_ask_next(&mut self, why: LpPbWhy) {
+        let left: [bool; MAX_SEATS] = std::array::from_fn(|q| self.has_left(q));
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };
+        v.left.retain(|&q| !left[q]);
         if v.left.is_empty() {
             self.lppb.pd_result = self.lppb.pd_vote.take().expect("vote");
             if why == LpPbWhy::SecretVotePlayer {

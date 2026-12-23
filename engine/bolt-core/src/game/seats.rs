@@ -250,7 +250,9 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
-                self.decision = None;
+                if let Some(d) = self.decision.take() {
+                    self.w4dc_voter_left(q, d); // the next player votes (game/w4c_dmgchange.rs)
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

@@ -435,7 +435,8 @@ impl Game {
         time: u8,
         money: Vec<PlayerId>,
     ) {
-        // Two players: the caster voted first, so it's the voter while there's a next one.
+        let next = self.w4dc_next_voter(next); // game/w4c_dmgchange.rs
+                                               // Two players: the caster voted first, so it's the voter while there's a next one.
         let caster = if self.n_players() > 2 {
             self.chain_start
         } else if next.is_some() {

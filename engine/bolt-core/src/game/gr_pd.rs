@@ -563,7 +563,9 @@ impl Game {
     }
 
     fn grpd_next_vote(&mut self) {
+        let left: [bool; MAX_SEATS] = std::array::from_fn(|q| self.has_left(q));
         let Some(a) = self.grpd.ask.as_mut() else { return };
+        a.left.retain(|&q| !left[q]);
         if a.left.is_empty() {
             // Erestor, Model of Unity (game/w4c_ctype.rs).
             self.w4cct_finished();
