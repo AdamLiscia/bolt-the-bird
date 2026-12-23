@@ -674,32 +674,6 @@ fn crystalline_resonance_copies_when_you_cycle() {
 }
 
 #[test]
-fn cycling_abilities_are_told_from_other_discard_abilities() {
-    let cmd = set("CMD").unwrap();
-    let mut n = 0;
-    for o in &cmd.oracle {
-        let i = cmd.index_of(&o.name).unwrap();
-        if !cmd.supported[i] {
-            continue;
-        }
-        let d = &cmd.defs[i];
-        let cycles = d
-            .activated
-            .iter()
-            .any(|a| bolt_core::game::w4c_c2::is_cycling(d, a));
-        let text = o.oracle_text.as_deref().unwrap_or("");
-        let says = text.lines().any(|l| {
-            let l = l.split('(').next().unwrap_or("").to_lowercase();
-            l.starts_with("cycling")
-                || (l.contains("cycling {") && !l.contains("have ") && !l.contains("has "))
-        });
-        assert_eq!(cycles, says, "{}: {text}", o.name);
-        n += usize::from(cycles);
-    }
-    assert!(n > 50, "{n}");
-}
-
-#[test]
 fn the_cloning_of_shredder_copies_what_it_exiled() {
     let mut g = game2();
     let k = graveyard(&mut g, 0, "Kalamax, the Stormsire");

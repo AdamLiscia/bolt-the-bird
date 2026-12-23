@@ -22,6 +22,7 @@ use super::*;
 use crate::effect::{
     W3cCEffect, W3cObjs, W3cThen, W3cTokens, W3cUntil, W4cC2Effect, W4cC2Only, W4cCopy2Effect, W4cCopy2When,
 };
+use crate::Trigger;
 
 /// The numbers of this file's own triggers start here (lanes P and F have 1 << 24 and 1 << 25).
 const OWN_TRIGGERS: usize = 1 << 26;
@@ -1115,7 +1116,7 @@ mod tests {
         for (card, e) in [
             (a, Effect::Proliferate),
             (b, Effect::Proliferate),
-            (c, Effect::ShuffleYourLibrary),
+            (c, Effect::ShuffleSourceFromGraveyardIntoLibrary),
         ] {
             g.w4copy2_next_effect(e);
             g.move_to(card, Zone::Hand);
