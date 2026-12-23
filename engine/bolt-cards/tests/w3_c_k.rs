@@ -358,6 +358,116 @@ fn aerial_surveyor_checks_the_defending_player_four_seats() {
     );
 }
 
+// ---- Bug 4: each mode a different player (Vindictive Lich) ----
+
+/// Seat 0's Vindictive Lich dies to its own Murder; stops at the mode choice.
+fn lich_dies(g: &mut Game) {
+    let lich = put(g, 0, "Vindictive Lich");
+    let murder = hand(g, 0, "Murder");
+    act(g, Action::Cast(murder));
+    act(g, Action::Target(obj(lich)));
+    advance(g, |g| g.decision == Some(Decision::ChooseMode));
+}
+
+fn modes(g: &Game) -> Vec<u8> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Mode(m) => Some(m),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn vindictive_lich_two_seats_offers_only_single_modes() {
+    let mut g = multi(2);
+    lich_dies(&mut g);
+    // Modes are the nonempty sets of the three, by bit mask - 1: single modes are 0, 1 and 3.
+    assert_eq!(modes(&g), vec![0, 1, 3], "one opponent: one mode");
+    let before = life(&g)[1];
+    act(&mut g, Action::Mode(3));
+    run(&mut g, only(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before - 5);
+}
+
+#[test]
+fn vindictive_lich_four_seats_all_three_modes_hit_three_players() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    for _ in 0..3 {
+        hand(&mut g, 2, "Plains");
+    }
+    lich_dies(&mut g);
+    assert_eq!(
+        modes(&g),
+        (0..7).collect::<Vec<u8>>(),
+        "three opponents: every set"
+    );
+    let (h2, before) = (g.players[2].hand.len(), life(&g));
+    act(&mut g, Action::Mode(6));
+    let mut seats = vec![1, 2, 3].into_iter();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            // A player already chosen isn't offered again.
+            let q = seats.next().expect("three targets");
+            assert!(l.contains(&Action::Target(Target::Player(q))));
+            for &a in &l {
+                if let Action::Target(Target::Player(x)) = a {
+                    assert!(x >= q, "seat {x} was already chosen");
+                }
+            }
+            return Action::Target(Target::Player(q));
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "seat 1 sacrificed");
+    assert_eq!(g.players[2].hand.len(), h2 - 2, "seat 2 discarded two");
+    assert_eq!(life(&g)[3], before[3] - 5, "seat 3 lost 5");
+    assert_eq!(life(&g)[1], before[1]);
+}
+
+// ---- Bug 5: an enters trigger attaching to its own source (Heavenly Blademaster) ----
+
+#[test]
+fn heavenly_blademaster_attaches_any_number_to_itself_and_pumps_the_others() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let hammer = put(&mut g, 0, "Loxodon Warhammer");
+        let sword = put(&mut g, 0, "Buster Sword");
+        let keep = put(&mut g, 0, "Bonesplitter");
+        let bm = hand(&mut g, 0, "Heavenly Blademaster");
+        act(&mut g, Action::Cast(bm));
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            [Action::Pick(hammer), Action::Pick(sword), Action::No]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        });
+        assert_eq!(g.obj(bm).zone, Zone::Battlefield);
+        assert_eq!(g.obj(hammer).attached_to.map(|x| x.0), Some(bm), "{seats} seats");
+        assert_eq!(g.obj(sword).attached_to.map(|x| x.0), Some(bm), "{seats} seats");
+        assert_eq!(g.obj(keep).attached_to, None, "not chosen");
+        assert_eq!(
+            (g.power(bears), g.toughness(bears)),
+            (4, 4),
+            "+1/+1 for each of two"
+        );
+    }
+    // "You may": none attached, no pump.
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let hammer = put(&mut g, 0, "Loxodon Warhammer");
+    let bm = hand(&mut g, 0, "Heavenly Blademaster");
+    act(&mut g, Action::Cast(bm));
+    run(&mut g, no_or_first);
+    assert_eq!(g.obj(hammer).attached_to, None);
+    assert_eq!(g.power(bears), 2);
+}
+
 #[test]
 fn every_lane_w3_c_k_card_is_supported() {
     for name in bolt_cards::scripts::W3_C_K_SCRIPTED {

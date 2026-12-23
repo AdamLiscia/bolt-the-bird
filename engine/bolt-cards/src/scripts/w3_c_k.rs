@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::W3cKEffect;
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -39,6 +40,54 @@ pub fn script(name: &str) -> Option<Script> {
                 );
                 let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
                 d.activated[n].crew = 2;
+            },
+        ),
+        "Vindictive Lich" => s(
+            &[
+                "When this creature dies, choose one or more. Each mode must target a different player.",
+                "\u{2022} Target opponent sacrifices a creature of their choice.",
+                "\u{2022} Target opponent discards two cards.",
+                "\u{2022} Target opponent loses 5 life.",
+            ],
+            |d, _| {
+                // "One or more": a mode for each nonempty set of the three (CR 700.2), one
+                // target opponent per chosen mode, each a different player; a set needing more
+                // opponents than there are isn't offered (game/w3c_k.rs).
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let mut combos = Vec::new();
+                for mask in 1..8u8 {
+                    let mut effects = Vec::new();
+                    let mut k = 0u8;
+                    for i in 0..3u8 {
+                        if mask & (1 << i) == 0 {
+                            continue;
+                        }
+                        let who = Who::TargetPlayer(k);
+                        effects.push(match i {
+                            0 => Effect::SacrificeCreatures { who, n: 1 },
+                            1 => Effect::Discard { who, n: 2 },
+                            _ => Effect::LoseLife { who, n: 5 },
+                        });
+                        k += 1;
+                    }
+                    combos.push(Ability::new(vec![opponent; k as usize], effects));
+                }
+                on_modal(d, When::Dies, None, combos);
+                d.lp_pb.distinct_player_targets = true;
+            },
+        ),
+        "Heavenly Blademaster" => s(
+            &[
+                "When this creature enters, you may attach any number of Auras and Equipment you control to it.",
+                "Other creatures you control get +1/+1 for each Aura and Equipment attached to this creature.",
+            ],
+            |d, _| {
+                // "Any number" includes none, so the "you may" is the decision's `No`.
+                on(d, When::Enters, vec![], vec![Effect::LaneW3cK(W3cKEffect::AttachAnyNumberToSource)]);
+                // As Kellan, the Fae-Blooded's static.
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness, st.scale) = (1, 1, Some(Scale::LpFAuraOrEquipmentAttachedToThis));
             },
         ),
         _ => None,

@@ -8,8 +8,15 @@
 //! - "Defending player controls more lands than you" (Aerial Surveyor):
 //!   `Condition::W3cKDefendingPlayerControlsMoreLands`, the player the source attacks, not any
 //!   opponent (`OpponentControlsMoreLands`, which stays "an opponent").
+//! - Each target a different player (`LpPbExt::distinct_player_targets`): `trigger_can_target` no
+//!   longer passes a "target player" word with fewer legal players than slots, so a mode or a
+//!   mode set needing more different players than there are is not offered (Vindictive Lich,
+//!   Call the Coppercoats).
+//! - `W3cKEffect::AttachAnyNumberToSource`: Heavenly Blademaster's enters trigger attaches to the
+//!   source itself, which no target slot can name.
 
 use super::*;
+use crate::effect::W3cKEffect;
 
 impl Game {
     /// Whether `item`, cast for an alternative cost, used one of the costs `spell_cost` prices
@@ -33,5 +40,29 @@ impl Game {
         let lands = |q: PlayerId| self.permanents(q).filter(|&x| self.types_of(x).land).count();
         let q = self.defending_player(source);
         q != controller && lands(q) > lands(controller)
+    }
+
+    /// Whether every player target of `item` must be a different player, so a word of N player
+    /// slots needs N legal players (`LpPbExt::distinct_player_targets`, game/lp_pb.rs).
+    pub(super) fn w3ck_players_must_differ(&self, item: &StackItem) -> bool {
+        self.def_of(item.source).lp_pb.distinct_player_targets
+    }
+
+    /// Lane K's effects, from `run_effect`.
+    pub(super) fn w3ck_effect(&mut self, item: &StackItem, e: W3cKEffect) {
+        let p = item.controller;
+        match e {
+            W3cKEffect::AttachAnyNumberToSource => {
+                let src = item.source;
+                let o = self.obj(src);
+                if o.zone != Zone::Battlefield || o.controller != p {
+                    return;
+                }
+                let to = Chosen::Object(src, o.zcc);
+                if !self.lpf_attach_any_options(p, to).is_empty() {
+                    self.ask(p, Decision::LpFAttachAnyNumber { to });
+                }
+            }
+        }
     }
 }

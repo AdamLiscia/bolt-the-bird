@@ -4142,6 +4142,17 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
+    LaneW3cK(W3cKEffect),
+}
+
+/// Push 3 core, lane K's effects (game/w3c_k.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cKEffect {
+    /// Heavenly Blademaster: "you may attach any number of Auras and Equipment you control to it",
+    /// the source itself as `LpFEffect::AttachAnyNumberToSlot`'s target
+    /// (`Decision::LpFAttachAnyNumber`).
+    AttachAnyNumberToSource,
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

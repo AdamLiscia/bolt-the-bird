@@ -11586,6 +11586,7 @@ impl Game {
                 .count();
             legal >= word
                 || (legal > 0
+                    && !self.w3ck_players_must_differ(item) // Vindictive Lich (game/w3c_k.rs)
                     && self
                         .candidates(f, item.controller)
                         .iter()
@@ -38933,6 +38934,7 @@ impl Game {
                 }
                 self.draw(p);
             }
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, e), // game/w3c_k.rs
         }
     }
 
