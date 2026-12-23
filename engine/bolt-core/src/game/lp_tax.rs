@@ -46,7 +46,7 @@ impl Game {
     /// Whether `p` can pay `n` life (CR 119.4: no more than their life total; CR 119.8: none while
     /// their life total can't change).
     fn lptax_can_pay_life(&self, p: PlayerId, n: i32) -> bool {
-        n == 0 || (!self.life_locked(p) && self.players[p].life >= n)
+        self.life_to_pay(p) >= n
     }
 
     /// The mana part of an attack tax: `generic` plus `white` {W}.

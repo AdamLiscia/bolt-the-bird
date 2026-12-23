@@ -769,7 +769,7 @@ impl Game {
         }
         if let Some(life) = self.grpc7_ward_life() {
             // Gisa: "Ward—{2}, Pay 2 life." (CR 119.4: life can be paid only if you have it)
-            return Some(self.players[p].life >= life && self.can_pay(p, cost, None));
+            return Some(self.life_to_pay(p) >= life && self.can_pay(p, cost, None));
         }
         self.grpc_waterbend_ward()
             .is_some()

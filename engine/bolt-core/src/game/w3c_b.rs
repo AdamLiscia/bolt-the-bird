@@ -228,7 +228,7 @@ impl Game {
             W3cBAct::Choose => true,
             W3cBAct::PayMana(_) | W3cBAct::PayGenericGreatestPowerYouControl => true,
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s).is_some(),
-            W3cBAct::PayLife(n) => self.players[p].life >= n,
+            W3cBAct::PayLife(n) => self.life_to_pay(p) >= n,
             W3cBAct::SacrificeSource => sacrificeable(item.source),
             W3cBAct::SacrificeSlot(s) => Game::slot_object(item, legal, s).is_some_and(sacrificeable),
             W3cBAct::SacrificeCreature(sub) => !self.w3cb_sacrificeable_creatures(p, sub).is_empty(),
@@ -244,7 +244,7 @@ impl Game {
             | W3cBAct::PayMana(_)
             | W3cBAct::PayGenericGreatestPowerYouControl
             | W3cBAct::PayGenericSlotManaValue(_) => {}
-            W3cBAct::PayLife(n) => self.lose_life(p, n),
+            W3cBAct::PayLife(n) => self.pay_life(p, n),
             W3cBAct::SacrificeSource => {
                 let id = item.source;
                 self.move_to(id, Zone::Graveyard);

@@ -292,7 +292,7 @@ impl Game {
                 );
             }
             GrowPcEffect::PayAnyLifeDraw => {
-                let life = self.players[p].life;
+                let life = self.life_to_pay(p);
                 if life > 0 {
                     self.grpc.ask = Some(Ask11::NecroLife);
                     let max = life.min(255) as u8;
@@ -460,7 +460,7 @@ impl Game {
             // "Pay N life or pay {M}" (CR 601.2b): the caster's choice, life only if they have it
             // (CR 119.4).
             let mut v = vec![(Action::Cast(c), CastMode::default())];
-            if self.players[p].life >= life as i32 {
+            if self.life_to_pay(p) >= life as i32 {
                 let alt = CastMode {
                     alt: true,
                     ..CastMode::default()

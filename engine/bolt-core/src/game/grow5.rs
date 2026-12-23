@@ -752,8 +752,7 @@ impl Game {
 
     /// Whether `p` can pay Sivitri's life tax (CR 119.4, 119.8).
     pub(super) fn g5_life_tax_payable(&self, p: PlayerId) -> bool {
-        let n = self.g5_life_tax();
-        n == 0 || (!self.life_locked(p) && self.players[p].life >= n)
+        self.life_to_pay(p) >= self.g5_life_tax()
     }
 
     /// Kyodai's indestructible and Zurgo and Ojutai's hexproof (`G5State::kw_seen`).

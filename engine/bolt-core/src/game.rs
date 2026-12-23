@@ -6302,6 +6302,35 @@ impl Game {
         self.life_locked_until[p].is_some_and(|t| self.turn < t)
     }
 
+    /// The most life `p` can pay now: their life total (CR 119.4), or none while it can't change
+    /// (CR 119.8). Never less than 0: "players can always pay 0 life, no matter what their life total
+    /// is, and even if an effect says players can't pay life" (CR 119.4b). Every check of whether
+    /// life can be paid asks this; `pay_life` (game/lp_life.rs) pays it.
+    fn life_to_pay(&self, p: PlayerId) -> i32 {
+        if self.life_locked(p) {
+            0
+        } else {
+            self.players[p].life.max(0)
+        }
+    }
+
+    /// The life `card` asks for as it enters ("you may pay 2 life", or 3).
+    fn shock_cost(&self, card: ObjId) -> i32 {
+        match self.def_of(card).zones.shock_life {
+            0 => 2,
+            life => life,
+        }
+    }
+
+    /// `Decision::ShockLand`'s answers.
+    fn shock_actions(&self, p: PlayerId, card: ObjId) -> Vec<Action> {
+        if self.life_to_pay(p) >= self.shock_cost(card) {
+            vec![Action::Yes, Action::No]
+        } else {
+            vec![Action::No]
+        }
+    }
+
     /// Phase out `x` (and what's attached to it) until `p`'s next untap step: out of the battlefield
     /// list without a zone change, so nothing leaves or enters (CR 702.26).
     fn phase_out(&mut self, x: ObjId, p: PlayerId) {
@@ -10744,7 +10773,7 @@ impl Game {
                         let is_source = !self.slot_ok(&c.item, &filter, Target::Object(x));
                         let chosen = Chosen::Object(x, self.obj(x).zcc);
                         let taken = same_word.iter().any(|&i| c.item.targets.get(i) == Some(&chosen));
-                        !is_source && !taken
+                        !is_source && !taken && (!c.cast || self.life_tax_payable(&c.item, t))
                     }
                     // CR 115.3: one player can't fill two slots of a single "divided" target word.
                     Target::Player(p) => {
@@ -11832,7 +11861,7 @@ impl Game {
             let legal = self
                 .candidates(f, item.controller)
                 .into_iter()
-                .filter(|&t| self.slot_ok(item, f, t))
+                .filter(|&t| self.slot_ok(item, f, t) && self.life_tax_payable(item, t))
                 .count();
             legal >= word
                 || (legal > 0
@@ -11897,7 +11926,7 @@ impl Game {
                                                                                               // Valgavoth: a land, or a spell whose mana value you can pay in life.
             let valgavoth = self.valgavoth_exiled(p, c)
                 && (self.def_of(c).types.land
-                    || self.players[p].life >= self.def_of(c).cost.mana_value() as i32);
+                    || self.life_to_pay(p) >= self.def_of(c).cost.mana_value() as i32);
             stashed
                 || plotted
                 || own_permission
@@ -11938,7 +11967,7 @@ impl Game {
             let d = self.def_of(c);
             self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
                 let s = self.def_of(x);
-                if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
+                if s.citadel && (d.types.land || self.life_to_pay(p) >= d.cost.mana_value() as i32) {
                     return true; // Bolas's Citadel: it can pay the mana value in life
                 }
                 if self.top_cards_after_a_spell(p, x) {
@@ -12586,7 +12615,7 @@ impl Game {
         }
         if def.mana_ext.pay_x_life && !from_graveyard {
             // "Pay X life": X is chosen as it's cast, up to your life total (CR 119.4).
-            let max = self.players[p].life.clamp(0, 30) as u8;
+            let max = self.life_to_pay(p).min(30) as u8;
             return (0..=max)
                 .map(|x| {
                     (
@@ -12863,7 +12892,7 @@ impl Game {
             Some(ExtraCost::DiscardOrPayLife(life)) => {
                 // Bitter Triumph: pay the life, or name the card to discard.
                 let mut v = Vec::new();
-                if self.players[p].life >= *life {
+                if self.life_to_pay(p) >= *life {
                     v.push((Action::Cast(c), CastMode::default()));
                 }
                 for &x in &self.players[p].hand {
@@ -12926,7 +12955,7 @@ impl Game {
                 // Defiler of Vigor: a green permanent spell may cost {G} less for 2 life.
                 // Phyrexian mana (CR 107.4f): every Phyrexian pip paid with 2 life.
                 let life_pips: u8 = Game::phyrexian_pips(def); // hybrid ones too (lane T)
-                if life_pips > 0 && def.alt_cost.is_none() && self.players[p].life >= 2 * life_pips as i32 {
+                if life_pips > 0 && def.alt_cost.is_none() && self.life_to_pay(p) >= 2 * life_pips as i32 {
                     v.push((
                         Action::CastAlternative(c),
                         CastMode {
@@ -12939,7 +12968,7 @@ impl Game {
                 // the graveyard too, if its life can be paid).
                 let in_hand_now = self.obj(c).zone == Zone::Hand
                     || (def.mana_ext.warp_from_graveyard && self.obj(c).zone == Zone::Graveyard);
-                let warp_life_ok = def.warp.is_none() || self.players[p].life >= def.mana_ext.warp_life;
+                let warp_life_ok = def.warp.is_none() || self.life_to_pay(p) >= def.mana_ext.warp_life;
                 if in_hand_now
                     && warp_life_ok
                     && def.alt_cost.is_none()
@@ -13002,7 +13031,7 @@ impl Game {
                     && def.types.is_permanent()
                     && def.colors[4]
                     && def.cost.colored[4] > 0
-                    && self.players[p].life >= 2
+                    && self.life_to_pay(p) >= 2
                     && self
                         .permanents(p)
                         .any(|x| self.def_of(x).green_permanents_pay_life_for_g && !self.lost_abilities(x));
@@ -13047,7 +13076,7 @@ impl Game {
                 }
                 // Force of Will: pay life and exile a card of that color from your hand instead.
                 if let Some((color, life)) = def.mana_ext.pitch_with_life {
-                    if self.players[p].life >= life {
+                    if self.life_to_pay(p) >= life {
                         for &x in &self.players[p].hand {
                             if x != c && self.def_of(x).colors[color as usize] {
                                 v.push((Action::CastWith(c, x), CastMode::with(x)));
@@ -14998,7 +15027,7 @@ impl Game {
             return None;
         }
         (1..=cost.colored[2])
-            .take_while(|&k| self.players[p].life >= 2 * k as i32)
+            .take_while(|&k| self.life_to_pay(p) >= 2 * k as i32)
             .find(|&k| {
                 let mut c = *cost;
                 c.colored[2] -= k;
@@ -15562,7 +15591,7 @@ impl Game {
                     || (a.tap_untapped_legendary && self.untapped_legendary(p, id).is_none())
                     || (a.forage && !self.can_forage(p, id))
                     || (a.forecast && !(p == self.active && self.step == Step::Upkeep))
-                    || (a.life_per_commander_color && self.players[p].life < self.commander_color_count(p))
+                    || (a.life_per_commander_color && self.life_to_pay(p) < self.commander_color_count(p))
                     || !sorcery_ok
                     || (self.grpc.on && self.grpc11_activation_blocked(id, n)) // Glint-Horn
                     || self.s13_activation_blocked(p, a) // Incubation Druid: a type no land makes
@@ -15609,7 +15638,7 @@ impl Game {
                     || (a.lppb_min_red_noncombat_damage > 0
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
-                    || self.players[p].life < a.life
+                    || self.life_to_pay(p) < a.life
                     || !self.can_pay_for(
                         p,
                         // Lane F's equip costs (game/lp_f.rs), for the best target.
@@ -15785,7 +15814,7 @@ impl Game {
                     };
                     for victim in victims {
                         for x in 0..=max {
-                            if a.life_x && self.players[p].life < x as i32 {
+                            if a.life_x && self.life_to_pay(p) < x as i32 {
                                 continue; // "Pay X life"
                             }
                             if a.ability.targets_exactly_x {
@@ -16322,7 +16351,7 @@ impl Game {
             c.colored[k] = c.colored[k].saturating_sub(n);
         }
         let life = 2 * pips as i32;
-        if self.players[p].life >= life + a.life {
+        if self.life_to_pay(p) >= life + a.life {
             (c, life)
         } else {
             // Fewer pips with life and the rest with mana (CR 107.4f: each pip is its own choice),
@@ -16336,7 +16365,7 @@ impl Game {
                     )
                 })
                 .find(|(c, l)| {
-                    self.players[p].life >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
+                    self.life_to_pay(p) >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
                 })
                 .unwrap_or((a.mana, 0))
         }
@@ -16878,7 +16907,7 @@ impl Game {
             .collect();
         for (id, m) in base {
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
-            if life_cost > 0 && self.players[p].life < life_cost {
+            if life_cost > 0 && self.life_to_pay(p) < life_cost {
                 continue; // Mana Confluence: can't pay the life
             }
             if self.types_of(id).land && !self.def_of(id).vivid_mana {
@@ -17368,7 +17397,7 @@ impl Game {
                     .is_some_and(|sub| !self.permanents(p).any(|x| self.has_subtype(x, sub)))
                     || (d.mana_ext.colored_only_with_artifact
                         && !self.permanents(p).any(|x| self.types_of(x).artifact))
-                    || (d.mana_ext.colored_life_cost && self.players[p].life < 1)
+                    || (d.mana_ext.colored_life_cost && self.life_to_pay(p) < 1)
                     || (d.mana_ext.colored_removes_kind_counter && self.obj(id).kind_counters < 1)
                 {
                     // Tainted Wood: only its {C} without a Swamp.
@@ -17870,7 +17899,7 @@ impl Game {
     /// Whether `p` can pay an [`crate::card::AltCostExt`]'s life, sacrifices and taps.
     fn alt_ext_payable(&self, p: PlayerId, alt: &crate::card::AltCostExt) -> bool {
         let (sac, tap) = self.alt_ext_creatures(p, alt);
-        self.players[p].life >= alt.life
+        self.life_to_pay(p) >= alt.life
             && sac.len() >= alt.sacrifice as usize
             && tap.len() >= alt.tap as usize
             && self.alt_ext_returns(p, alt).len() >= alt.return_lands as usize
@@ -17879,6 +17908,8 @@ impl Game {
                 .if_you_control
                 .is_none_or(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
             && !(alt.no_land_cards_in_hand && self.players[p].hand.iter().any(|&x| self.def_of(x).types.land))
+            // Invigorate: "If a cost includes causing you to gain life, that cost can't be paid."
+            && (alt.opponent_gains == 0 || self.opponents(p).any(|q| !self.life_locked(q)))
     }
 
     /// The permanents an [`crate::card::AltCostExt`] returns to hand, as the engine picks them:
@@ -20224,6 +20255,21 @@ impl Game {
         } else {
             self.finish_cast(item);
         }
+    }
+
+    /// Whether the caster of `item`, a spell being cast, can pay the life it would cost to target `t`
+    /// besides what it targets already (Terror of the Peaks; CR 119.4).
+    fn life_tax_payable(&self, item: &StackItem, t: Target) -> bool {
+        let Target::Object(x) = t else {
+            return true;
+        };
+        let o = self.obj(x);
+        let tax = self.def_of(x).targeted_life_tax;
+        tax == 0
+            || item.kind != StackKind::Spell
+            || o.zone != Zone::Battlefield
+            || o.controller == item.controller
+            || self.life_to_pay(item.controller) >= tax + self.targeted_life_tax(item)
     }
 
     /// Terror of the Peaks: the life a spell's targets add to its cost ("cost an additional 3 life"
@@ -23150,14 +23196,14 @@ impl Game {
                 .collect(),
             Decision::PayWardLife { life, .. } => {
                 let mut v = Vec::new();
-                if self.players[p].life >= *life {
+                if self.life_to_pay(p) >= *life {
                     v.push(Action::Yes); // CR 119.4
                 }
                 v.push(Action::No);
                 v
             }
             Decision::CommanderToCommandZone { .. } => vec![Action::Yes, Action::No],
-            Decision::ShockLand { .. } => vec![Action::Yes, Action::No],
+            Decision::ShockLand { card } => self.shock_actions(p, *card),
             Decision::AssignAsThoughUnblocked { .. } => vec![Action::Yes, Action::No],
             Decision::SacrificeLandOrThis { .. } => {
                 let mut v: Vec<Action> = self
@@ -23526,7 +23572,7 @@ impl Game {
                 .map(Action::Pick)
                 .collect(),
             Decision::SylvanPayOrTop { .. } => {
-                if self.players[p].life >= 4 {
+                if self.life_to_pay(p) >= 4 {
                     vec![Action::Yes, Action::No]
                 } else {
                     vec![Action::No]
@@ -23642,7 +23688,7 @@ impl Game {
                     _ => 0,
                 };
                 if self.can_pay_for(p, cost, None, PayFor::Other)
-                    && (life == 0 || self.players[p].life >= life)
+                    && (life == 0 || self.life_to_pay(p) >= life)
                 {
                     v.push(Action::Yes);
                 }
@@ -24234,7 +24280,7 @@ impl Game {
             Decision::MayPayLife { .. } => vec![Action::Yes, Action::No],
             Decision::MayPayManaAndLife { cost, life, .. } => {
                 let mut v = Vec::new();
-                if self.can_pay(p, cost, None) && self.players[p].life >= *life {
+                if self.can_pay(p, cost, None) && self.life_to_pay(p) >= *life {
                     v.push(Action::Yes);
                 }
                 v.push(Action::No);
@@ -24503,6 +24549,10 @@ impl Game {
                 .opponents(p)
                 // Pramikon, The Second Doctor: not a player who can't be attacked (game/lp_pd.rs).
                 .filter(|&q| *purpose != PlayerPurpose::AttackTarget || !self.lppd_attack_barred(p, q))
+                // Invigorate's cost: an opponent who can gain life.
+                .filter(|&q| {
+                    !self.life_locked(q) || !matches!(self.after_choice, Some((AfterChoice::GainLife(_), _)))
+                })
                 .map(Action::ChoosePlayer)
                 .collect(),
             Decision::ChoosePlayer { .. } => self
@@ -25187,8 +25237,7 @@ impl Game {
         }
         if let Decision::ShockLand { card } = d {
             if a == Action::Yes {
-                let life = self.def_of(card).zones.shock_life;
-                self.pay_life(p, if life > 0 { life } else { 2 });
+                self.pay_life(p, self.shock_cost(card));
             } else {
                 self.obj_mut(card).tapped = true;
             }
@@ -37661,7 +37710,7 @@ impl Game {
             }
             Effect::MayPayLife(life) => {
                 let p = item.controller;
-                if self.players[p].life >= life {
+                if self.life_to_pay(p) >= life {
                     self.ask(p, Decision::MayPayLife { life });
                 } else {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -38361,7 +38410,7 @@ impl Game {
             }
             Effect::MayPayLifeAmount => {
                 let (p, life) = (item.controller, item.amount.max(0));
-                if self.players[p].life >= life {
+                if self.life_to_pay(p) >= life {
                     self.ask(p, Decision::MayPayLife { life });
                 } else {
                     self.resolving.as_mut().expect("resolving").remaining.clear();

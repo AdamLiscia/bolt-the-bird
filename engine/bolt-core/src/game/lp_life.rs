@@ -6,8 +6,9 @@
 //!   payment; paying life is losing that much life (so it still goes through `lose_life`, and
 //!   everything that cares about losing life sees it exactly as before).
 //! - CR 118.3c / 119.4: paying 0 life is not paying life, so it fires nothing.
-//! - CR 119.8: if a player's life total can't change, they can't pay life other than 0; the engine
-//!   already lets nothing change (`life_locked`), and nothing was paid, so nothing fires.
+//! - CR 119.8: if a player's life total can't change, they can't pay life other than 0. Every check of
+//!   whether life can be paid asks `Game::life_to_pay` (game.rs), so no such payment is offered; if
+//!   one is made all the same, nothing changes (`life_locked`) and nothing fires.
 //! - Losing life that isn't a payment (damage, drain, Dark Confidant, "loses N life unless")
 //!   keeps calling `lose_life` directly and never fires `When::YouPayLife`.
 //!
