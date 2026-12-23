@@ -605,6 +605,48 @@ fn tectonic_hellion_and_a_player_who_cant_be_made_to_sacrifice() {
 }
 
 #[test]
+fn tectonic_hellion_goes_on_when_someone_leaves_during_the_round() {
+    // Seats 1 and 3 tie. Seat 1 has chosen one land of two when somebody concedes: seat 1 itself, seat 3
+    // (still to choose), or seat 0, whose ability it is (CR 608.2m: it goes on).
+    for gone in [1, 3, 0] {
+        let mut g = multi(4);
+        put(&mut g, 1, "Forest");
+        put(&mut g, 3, "Forest");
+        let hellion = put(&mut g, 0, "Tectonic Hellion");
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        act(&mut g, Action::AttackPlayer(hellion, 2));
+        if matches!(g.pending, Pending::DeclareAttackers(_)) {
+            act(&mut g, Action::FinishAttacks);
+        }
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::SacrificeLands { .. }))
+        });
+        assert_eq!(g.pending, Pending::Decide(1));
+        let first_land = found(&g)[0];
+        act(&mut g, Action::Pick(first_land));
+        assert_eq!(g.pending, Pending::Decide(1));
+        g.concede(gone);
+        let mut asked: Vec<usize> = Vec::new();
+        while let Pending::Decide(p) = g.pending {
+            assert!(asked.len() < 5, "{gone} left: asked {asked:?}");
+            assert!(matches!(g.decision, Some(Decision::SacrificeLands { .. })));
+            assert!(found(&g).iter().all(|&x| g.obj(x).controller == p));
+            asked.push(p);
+            let land = found(&g)[0];
+            act(&mut g, Action::Pick(land));
+        }
+        let (want_asked, want_lands) = match gone {
+            1 => (vec![3, 3], vec![25, 0, 25, 24]),
+            3 => (vec![1], vec![25, 24, 25, 0]),
+            _ => (vec![1, 3, 3], vec![0, 24, 25, 24]),
+        };
+        assert_eq!(asked, want_asked, "{gone} left");
+        assert_eq!(lands(&g), want_lands, "{gone} left");
+        assert!(g.w4c_count3.picks.is_none(), "{gone} left: the round is over");
+    }
+}
+
+#[test]
 fn an_older_land_sacrifice_is_unchanged() {
     // `Decision::SacrificeLands` asked by another card: each land goes as it's chosen.
     let mut g = multi(4);
