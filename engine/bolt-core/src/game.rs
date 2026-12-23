@@ -13423,7 +13423,7 @@ impl Game {
                 .count()
                 .min(255) as u8,
             Some(Reduction::PerCreatureOnBattlefield) => {
-                (self.creatures(0).count() + self.creatures(1).count()).min(255) as u8
+                self.seats().map(|q| self.creatures(q).count()).sum::<usize>().min(255) as u8
             }
             Some(Reduction::GreatestPowerAmongYourCreatures) => self
                 .creatures(p)
