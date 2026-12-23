@@ -173,6 +173,7 @@ impl Game {
                         if self.obj(id).zone == Zone::Battlefield {
                             let zcc = self.obj(id).zcc;
                             self.lpo.duty.push((id, zcc, p));
+                            self.counter_put_on(id);
                         }
                     }
                 }

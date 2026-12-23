@@ -430,6 +430,7 @@ impl Game {
         self.obj_mut(id).kind_counters += n;
         self.counters_placed(controller, n);
         self.kind_counters_reached(id, before);
+        self.counter_put_on(id);
     }
 
     /// Landfall with the land known (Emeria Shepherd): `land` entered under `p`'s control.

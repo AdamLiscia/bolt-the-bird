@@ -10064,6 +10064,9 @@ impl Game {
                 let x = self.obj(id).x as i32;
                 let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+                if x > 0 {
+                    self.counter_put_on(id);
+                }
             }
             // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
             if def.lp_r.enters_with_kind_counter_if_cast_from_hand {
@@ -10075,6 +10078,9 @@ impl Game {
                 let x = self.vorinclex_scale(self.obj(id).controller, x);
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
+                if x > 0 {
+                    self.counter_put_on(id);
+                }
             }
             // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
             let historic =
@@ -28642,6 +28648,10 @@ impl Game {
         for &c in &kept {
             let zcc = self.obj(c).zcc;
             self.vows.push((c, zcc, caster));
+            // Its controller puts it there, not the spell's (`Game::counter_putter`).
+            let resolving = self.resolving.take();
+            self.counter_put_on(c);
+            self.resolving = resolving;
         }
         let doomed: Vec<ObjId> = self
             .battlefield
@@ -31834,6 +31844,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).kind_counters += 1; // an age counter
                     self.counters_placed(item.controller, 1);
+                    self.counter_put_on(src);
                     let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     let cost = ManaCost {
                         generic: n.saturating_mul(age),
@@ -32786,6 +32797,7 @@ impl Game {
                     if !self.is_commander(id) {
                         let (p, before) = (item.controller, self.obj(id).controller);
                         self.obj_mut(id).shield_counters += 1;
+                        self.counter_put_on(id); // its old controller still has it
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));
@@ -32928,6 +32940,7 @@ impl Game {
                     let n = n * self.doubling(self.obj(src).controller);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
+                    self.counter_put_on(src);
                 }
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
@@ -33844,6 +33857,7 @@ impl Game {
                     self.obj_mut(src).kind_counters += item.amount;
                     self.counters_placed(item.controller, item.amount);
                     self.kind_counters_reached(src, before);
+                    self.counter_put_on(src);
                 }
             }
             Effect::BounceThenMaySacrificeLandToCopy(n) => {
@@ -35924,6 +35938,7 @@ impl Game {
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
                     self.kind_counters_reached(src, before);
+                    self.counter_put_on(src);
                 }
             }
             Effect::MayBlightThen(n) => {
@@ -38654,6 +38669,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).kind_counters += 1; // an age counter
                     self.counters_placed(item.controller, 1);
+                    self.counter_put_on(src);
                     let n = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,
@@ -38669,6 +38685,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).kind_counters += 1; // an age counter
                     self.counters_placed(item.controller, 1);
+                    self.counter_put_on(src);
                     let need = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,

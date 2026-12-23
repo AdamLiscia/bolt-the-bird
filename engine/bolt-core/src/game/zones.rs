@@ -1512,6 +1512,7 @@ impl Game {
             self.obj_mut(id).kind_counters += n;
             let controller = self.obj(id).controller;
             self.counters_placed(controller, n);
+            self.counter_put_on(id);
         }
     }
 

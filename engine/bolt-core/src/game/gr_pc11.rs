@@ -786,6 +786,7 @@ impl Game {
         if g.copy_vanishing > 0 && self.def_of(card).vanishing == 0 {
             self.obj_mut(card).kind_counters += g.copy_vanishing as i32;
             self.grpc.vanishing.push((card, zcc));
+            self.counter_put_on(card);
         }
         if g.copy_as_vehicle_crew > 0 {
             self.grpc.mechs.push((card, zcc, g.copy_as_vehicle_crew));

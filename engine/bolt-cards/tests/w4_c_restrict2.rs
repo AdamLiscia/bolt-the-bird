@@ -1456,6 +1456,99 @@ fn rikku_moves_a_duty_counter_and_the_duty_ends() {
     }
 }
 
+/// The one ability of `c` that can be activated now.
+fn only_ability(g: &mut Game, c: ObjId) {
+    let mine = |a: &Action| matches!(a, Action::Activate(x, _) if *x == c);
+    let l: Vec<Action> = g.legal_actions().into_iter().filter(mine).collect();
+    assert_eq!(l.len(), 1, "{l:?}");
+    act(g, l[0]);
+    settle(g);
+}
+
+#[test]
+fn rikku_sees_a_creatures_own_counters() {
+    // CR 122.6: a level counter is a counter.
+    for n in [2, 4] {
+        let q = n / 2;
+        let board = [
+            (0, "Rikku, Resourceful Guardian"),
+            (0, "Guul Draz Assassin"),
+            (0, BEAR),
+            (q, BEAR),
+        ];
+        let (mut g, v) = table(n, &board);
+        only_ability(&mut g, v[1]);
+        assert_eq!(g.obj(v[1]).kind_counters, 1);
+        let hit = |c| if n == 2 { Action::Attack(c) } else { at(c, q) };
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[hit(v[1]), hit(v[2])]);
+        let l = blocks_of(&mut g, q);
+        assert!(!l.contains(&block(v[3], v[1])) && l.contains(&block(v[3], v[2])));
+    }
+}
+
+#[test]
+fn whenever_counters_are_put_sees_level_ice_shield_duty_and_vow_counters() {
+    let pink = "Danny Pink"; // "... on this creature for the first time each turn, draw a card."
+    for n in [2, 4] {
+        let q = n / 2;
+        let cards = |g: &Game, p: usize| g.players[p].hand.len();
+        // Level counters: the first one each turn draws.
+        let (mut g, v) = table(n, &[(0, pink), (0, "Guul Draz Assassin"), (q, pink)]);
+        let had = (cards(&g, 0), cards(&g, q));
+        only_ability(&mut g, v[1]);
+        only_ability(&mut g, v[1]);
+        assert_eq!((cards(&g, 0), cards(&g, q)), (had.0 + 1, had.1));
+        // A creature that enters with counters of its own kind (CR 122.6).
+        cast_new(&mut g, "Woolly Razorback", first);
+        assert_eq!(cards(&g, 0), had.0 + 2);
+        // A shield counter on an opponent's creature: theirs as it gets it, and "a creature you
+        // don't control" for the player who puts it there.
+        let board = [(0, pink), (0, "Generous Patron"), (q, pink), (q, BEAR)];
+        let (mut g, v) = table(n, &board);
+        let had = (cards(&g, 0), cards(&g, q));
+        cast_new(&mut g, "Shield Broker", pick(vec![obj(v[3])]));
+        assert_eq!((g.obj(v[3]).shield_counters, g.obj(v[3]).controller), (1, 0));
+        assert_eq!((cards(&g, 0), cards(&g, q)), (had.0 + 1, had.1 + 1));
+        // A duty counter: Generous Patron again.
+        let dead = graveyard(&mut g, q, BEAR);
+        cast_new(&mut g, "Immortal Obligation", pick(vec![obj(dead)]));
+        assert_eq!((cards(&g, 0), cards(&g, q)), (had.0 + 2, had.1 + 2));
+        // Vow counters: each player puts one on their own creature, so not Generous Patron's.
+        let (mut g, _) = table(n, &[(0, "Generous Patron"), (q, pink)]);
+        let had = (cards(&g, 0), cards(&g, q));
+        cast_new(&mut g, "Promise of Loyalty", first);
+        assert_eq!(g.vows.len(), 2);
+        assert_eq!((cards(&g, 0), cards(&g, q)), (had.0, had.1 + 1));
+    }
+}
+
+#[test]
+fn elspeth_resplendents_shield_counter_is_put_on_the_creature() {
+    for n in [2, 4] {
+        let (mut g, _) = table(n, &[(0, "Danny Pink")]);
+        let elspeth = put(&mut g, 0, "Elspeth Resplendent");
+        g.objects[elspeth.0 as usize].loyalty = 5;
+        let bear = g.add_card(0, cid(BEAR), Zone::Library);
+        let had = g.players[0].hand.len();
+        act(&mut g, Action::Activate(elspeth, 4)); // -3, after four +1s
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let want = Action::Pick(bear);
+            if l.contains(&want) {
+                want
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(
+            (g.obj(bear).zone, g.obj(bear).shield_counters),
+            (Zone::Battlefield, 1)
+        );
+        assert_eq!(g.players[0].hand.len(), had + 1);
+    }
+}
+
 #[test]
 fn council_of_reeds() {
     // Seat 2's two Kardurs aren't seat 0's creatures: one goes.

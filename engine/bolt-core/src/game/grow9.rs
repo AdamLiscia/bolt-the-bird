@@ -127,6 +127,7 @@ impl Game {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Battlefield {
                         self.obj_mut(c).kind_counters += n as i32;
+                        self.counter_put_on(c);
                     }
                 }
             }

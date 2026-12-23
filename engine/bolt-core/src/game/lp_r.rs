@@ -278,6 +278,9 @@ impl Game {
             let n = self.vorinclex_scale(self.obj(id).controller, 1); // lane T: Vorinclex
             self.obj_mut(id).kind_counters += n;
             self.counters_placed(self.obj(id).controller, n);
+            if n > 0 {
+                self.counter_put_on(id);
+            }
         }
     }
 

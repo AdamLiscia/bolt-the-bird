@@ -678,6 +678,7 @@ impl Game {
                 }
                 self.obj_mut(src).kind_counters += 1; // an age counter
                 self.counters_placed(p, 1);
+                self.counter_put_on(src);
                 let age = self.obj(src).kind_counters.max(0) as u32;
                 let mut a = start();
                 a.mv = age;
@@ -766,6 +767,7 @@ impl Game {
                 }
                 self.obj_mut(src).kind_counters += 1; // an age counter
                 self.counters_placed(p, 1);
+                self.counter_put_on(src);
                 let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                 let mut cost = ManaCost::default();
                 cost.colored[crate::Color::Black as usize] = age;

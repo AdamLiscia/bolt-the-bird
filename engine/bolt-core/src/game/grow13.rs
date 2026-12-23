@@ -475,6 +475,9 @@ impl Game {
             G13Effect::KindCountersSelfX => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).kind_counters += item.x as i32;
+                    if item.x > 0 {
+                        self.counter_put_on(src);
+                    }
                 }
             }
             G13Effect::DestroyMvEqualCounters => {

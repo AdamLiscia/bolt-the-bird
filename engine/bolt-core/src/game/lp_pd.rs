@@ -372,6 +372,7 @@ impl Game {
                     let n = n * self.doubling(self.obj(src).controller);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
+                    self.counter_put_on(src);
                 }
             }
             LpPdEffect::DoctorMayDraw(k) => {
@@ -1351,6 +1352,7 @@ impl Game {
         self.obj_mut(src).kind_counters += n;
         self.counters_placed(by, n);
         self.kind_counters_reached(src, before);
+        self.counter_put_on(src);
     }
 
     /// An object is now card `def` (created, or a copy/meld/become): notes it for the

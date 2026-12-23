@@ -1,3 +1,12 @@
-# Lane restrict2: no live card changes. Every hook waits for Game::w4rs.on, which only this lane's and
-# lane restrict's cards turn on. (Encore's "attacks that opponent" now also holds in a game with one of
-# lane restrict's attack rules; no such game was live.)
+# Lane restrict2. Its hooks wait for Game::w4rs.on, which only this lane's and lane restrict's cards turn
+# on. (Encore's "attacks that opponent" now also holds in a game with one of lane restrict's attack
+# rules; no such game was live.)
+# One live change (Rikku, Resourceful Guardian needs it too): shield, duty and vow counters and a card's
+# own named counters (level, ice, age, charge, ...) put on a creature now count for "whenever one or
+# more counters are put on a creature" (CR 122.6), as every other kind did. It takes a watcher and one of
+# these cards in the same game. (An artifact or enchantment that puts named counters on itself counts
+# too once something makes it a creature.)
+@needs	Danny Pink;Stalwart Successor;Hollowmurk Siege;Generous Patron;The Great Goblin;Mikey & Leo, Chaos & Order;Lasting Tarfire;Lord Jyscal Guado	restrict2: shield, duty, vow and named counters count as counters put on a creature	Armored Scrapgorger;Coretapper;Echo Mage;Elspeth Resplendent;Filigree Vector;Flesh Duplicate;Guul Draz Assassin;Herald of Leshrac;Immortal Obligation;Joraga Treespeaker;Kazandu Tuskcaller;Malcolm, Alluring Scoundrel;Myojin of Night's Reach;Phyrexian Soulgorger;Promise of Loyalty;Reconnaissance Partition;Sawblade Scamp;Shield Broker;Twitching Doll;War Balloon;Woolly Razorback
+@text	\bStation\b	restrict2: charge counters stationed onto a Spacecraft that is a creature count for "whenever counters are put on a creature"
+# Known gap: "move a counter" keeps no name for a card's own named counters, so a moved one counts as the
+# receiving card's own kind.

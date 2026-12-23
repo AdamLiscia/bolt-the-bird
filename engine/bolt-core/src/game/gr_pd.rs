@@ -817,6 +817,7 @@ impl Game {
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
                         self.obj_mut(c).shield_counters += 1;
+                        self.counter_put_on(c);
                     }
                 }
                 self.put_among_rest(g.controller, rest, false);

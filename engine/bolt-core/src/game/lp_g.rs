@@ -79,6 +79,7 @@ impl Game {
                 }
                 self.obj_mut(src).kind_counters += 1; // an age counter
                 self.counters_placed(p, 1);
+                self.counter_put_on(src);
                 let age = self.obj(src).kind_counters.max(0);
                 self.ask(
                     p,
