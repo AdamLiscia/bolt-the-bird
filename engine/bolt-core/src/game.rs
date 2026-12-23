@@ -165,6 +165,7 @@ pub mod gr_pd;
 // Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
 pub mod gr_pc11;
 pub mod gr_pd12;
+pub mod w4c_replace;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -2683,6 +2684,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4, lane replace (game/w4c_replace.rs): the question named by `W4cReplaceAsk`.
+    W4cReplacePick(w4c_replace::W4cReplaceAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3576,6 +3579,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4, lane replace: "instead" effects (game/w4c_replace.rs).
+    pub w4r: w4c_replace::W4cReplaceState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4125,6 +4130,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4r: w4c_replace::W4cReplaceState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4364,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4r_note_def(def); // game/w4c_replace.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8611,6 +8618,9 @@ impl Game {
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
+        if self.w4r.on {
+            to = self.w4r_headed(id, from, to); // Kalitas, Dryad Militant (game/w4c_replace.rs)
+        }
         // Dauthi Voidwalker: a card headed for its owner's graveyard while an opponent of that owner
         // controls a Voidwalker is exiled with a void counter instead (tokens aren't cards).
         let void = to == Zone::Graveyard
@@ -8998,6 +9008,9 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        if self.w4r.on {
+            self.w4r_moved(id); // game/w4c_replace.rs
+        }
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
@@ -9044,6 +9057,9 @@ impl Game {
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
+        }
+        if self.w4r.on && to == Zone::Battlefield && self.w4r_token_made(id, from, last_controller) {
+            return; // Divine Visitation, Esix (game/w4c_replace.rs)
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
@@ -9894,8 +9910,7 @@ impl Game {
                 } else {
                     l
                 };
-                let l = l * self.doubling(self.obj(id).controller);
-                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
+                let l = self.w4c_doublers_effect_puts(self.obj(id).controller, id, l);
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -10500,6 +10515,9 @@ impl Game {
             })
         {
             return;
+        }
+        if self.w4r.on && self.w4r_draw(p) {
+            return; // Eruth (game/w4c_replace.rs)
         }
         // Notion Thief (game/lp_c.rs): an opponent's draw other than their draw step's first is
         // skipped, and its controller draws instead.
@@ -15229,7 +15247,7 @@ impl Game {
                                                 // effect would put" (Doubling Season) doesn't apply.
         let cost = if cost > 0 {
             let c = cost + self.s16_laezel_plus(controller, id); // Lae'zel
-            self.w4c_doublers_cost_puts(controller, c)
+            self.w4c_doublers_cost_puts(controller, id, c)
         } else {
             cost
         };
@@ -16040,6 +16058,9 @@ impl Game {
                     if victims.len() < a.sacrifice_subtype_count.max(1) as usize {
                         victims.clear(); // "Sacrifice four Foods": not enough
                     }
+                    if self.w4r.on {
+                        self.w4r_or_subtype(p, id, a, &mut victims); // Kalitas (game/w4c_replace.rs)
+                    }
                     v.extend(
                         victims
                             .into_iter()
@@ -16554,7 +16575,7 @@ impl Game {
                 }
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
-                    let n = self.w4c_doublers_cost_puts(p, a.blight as i32);
+                    let n = self.w4c_doublers_cost_puts(p, v, a.blight as i32);
                     let n = self.minus_counters_for(v, n); // Vizier, Melira
                     self.obj_mut(v).counters -= n; // -1/-1 counters
                     self.w4c_doublers_report(p, n);
@@ -16616,7 +16637,7 @@ impl Game {
         }
         if a.minus_counter_cost && self.obj(id).zone == Zone::Battlefield {
             let controller = self.obj(id).controller;
-            let put = self.w4c_doublers_cost_puts(controller, 1);
+            let put = self.w4c_doublers_cost_puts(controller, id, 1);
             let n = self.minus_counters_for(id, put);
             self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
             self.counters_placed(controller, put);
@@ -20499,7 +20520,7 @@ impl Game {
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
-                let n = self.w4c_doublers_cost_puts(p, n as i32);
+                let n = self.w4c_doublers_cost_puts(p, x, n as i32);
                 let n = self.minus_counters_for(x, n); // Vizier of Remedies, Melira
                 self.obj_mut(x).counters -= n;
                 self.w4c_doublers_report(p, n);
@@ -21933,6 +21954,9 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            if self.w4r.on && self.w4r_before_effect() {
+                continue; // game/w4c_replace.rs
+            }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
@@ -22487,6 +22511,9 @@ impl Game {
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
+                if self.w4r.on && self.w4r_ask_draw(p, left - k, &draws, draw_step) {
+                    return true; // Abundance (game/w4c_replace.rs)
+                }
                 if self.t9_out_of_the_tombs(p) {
                     // Out of the Tombs (game/t9.rs): return a creature card instead, or lose.
                     if self.t9_ask_out_of_the_tombs(p, left - k, draws.clone(), draw_step) {
@@ -22652,6 +22679,9 @@ impl Game {
     fn ask(&mut self, p: PlayerId, d: Decision) {
         if self.has_left(p) {
             return; // CR 800.4a: a player who left makes no choices; the effect goes on without
+        }
+        if self.w4r.on && self.w4r_stashes(p, &d) {
+            return; // asked once lane replace's questions are answered (game/w4c_replace.rs)
         }
         if self.lpjn_stashes(p, &d) {
             return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
@@ -24636,6 +24666,13 @@ impl Game {
             self.lptax_next_pip(attacker, generic, pips, left - 1, life);
             return;
         }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cReplacePick(k),
+            ..
+        } = d
+        {
+            return self.w4r_decide(k, a); // game/w4c_replace.rs
+        }
         if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
             return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
         }
@@ -25615,6 +25652,9 @@ impl Game {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
                 if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
+                    if self.w4r.on {
+                        self.w4r_lose_instead(p); // game/w4c_replace.rs
+                    }
                 }
             }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
@@ -29289,6 +29329,9 @@ impl Game {
                 }
             }
             Effect::Surveil { n } => {
+                if self.w4r.on && self.w4r_ask_surveil(item.controller, n) {
+                    return; // Enhanced Surveillance (game/w4c_replace.rs)
+                }
                 self.fire(item.controller, When::YouScryOrSurveil, None);
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
@@ -32819,7 +32862,7 @@ impl Game {
                     n += self.players[q].hand.len().saturating_sub(before) as i32;
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, n);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
                 }
@@ -35688,6 +35731,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cReplace(e) => self.w4r_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40371,6 +40415,9 @@ impl Game {
             }
             self.after_choice = None;
         }
+        if self.w4r.on && self.w4r_before_priority(p) {
+            return; // tokens (game/w4c_replace.rs)
+        }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -40379,6 +40426,9 @@ impl Game {
         }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
+        if self.w4r.on && self.w4r_before_priority(p) {
+            return; // creatures that would have died (game/w4c_replace.rs)
+        }
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
         }
@@ -41318,7 +41368,7 @@ impl Game {
                 // A turn-based action, not an effect: Vorinclex sees it, Doubling Season doesn't.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
-                        let n = self.w4c_doublers_cost_puts(a, 1);
+                        let n = self.w4c_doublers_cost_puts(a, id, 1);
                         self.w4c_doublers_put_lore(a, id, n);
                     }
                 }
@@ -42468,7 +42518,7 @@ impl Game {
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
-                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
+                let amount = self.w4c_doublers_cost_puts(self.obj(source).controller, id, amount);
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;
@@ -42782,6 +42832,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4r.on {
+                self.w4r_sba(); // game/w4c_replace.rs
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");
@@ -42954,6 +43007,9 @@ impl Game {
                 let loses = !pl.lost
                     && !protected
                     && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned);
+                if self.w4r.on && loses && self.w4r_lose_instead(p) {
+                    continue; // Exquisite Archangel (game/w4c_replace.rs)
+                }
                 // The Golden Throne: "If you would lose the game, instead exile The Golden Throne and
                 // your life total becomes 1."
                 let throne = self

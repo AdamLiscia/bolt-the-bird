@@ -15,12 +15,14 @@ impl Game {
     /// with" included: CR 614.1c, 122.6). Not for +1/+1 counters.
     pub(super) fn w4c_doublers_effect_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
         let n = n.saturating_mul(self.doubling(self.obj(x).controller));
-        self.vorinclex_scale(by, n)
+        self.w4c_doublers_cost_puts(by, x, n)
     }
 
     /// The same for counters put to pay a cost: Doubling Season says "if an effect would put", so it
-    /// doesn't apply; Vorinclex's "if you would put" does.
-    pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, n: i32) -> i32 {
+    /// doesn't apply; Vorinclex's "if you would put" and Loading Zone's "would be put" do. The same goes
+    /// for the turn-based action of a Saga and for damage dealt as counters.
+    pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
+        let n = n.saturating_mul(self.w4r_counter_doubling(x)); // game/w4c_replace.rs
         self.vorinclex_scale(by, n)
     }
 

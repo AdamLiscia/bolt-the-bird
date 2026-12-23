@@ -293,7 +293,7 @@ impl Game {
             return;
         }
         let by = self.obj(source).controller;
-        let n = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+        let n = self.w4c_doublers_cost_puts(by, id, amount); // damage, not an effect
         let n = self.minus_counters_for(id, n); // Vizier of Remedies
         self.obj_mut(id).counters -= n;
         self.counters_placed(by, n);

@@ -32,7 +32,8 @@ impl Game {
     /// 1. every "that many plus one" (Hardened Scales and Ozolith on a creature its controller
     ///    controls, Lae'zel on a creature or planeswalker the putter controls), unless `with_plus`
     ///    is false;
-    /// 2. then every doubler (Doubling Season, Corpsejack Menace, The Earth Crystal, Primal Vigor);
+    /// 2. then every doubler (Doubling Season, Corpsejack Menace, The Earth Crystal, Primal Vigor,
+    ///    Loading Zone);
     /// 3. then Vorinclex, Monstrous Raider: doubled for each the putter controls, then halved
     ///    (rounded down) for each an opponent of the putter controls, last.
     ///
@@ -63,8 +64,15 @@ impl Game {
         } else {
             plus
         };
+        // Benevolent Hydra (game/w4c_replace.rs). Known cap: the same fixed order, not asked.
+        let plus = if with_plus && self.w4r.on {
+            plus + self.w4r_another_plus(id)
+        } else {
+            plus
+        };
         let n = (n + plus) * self.doubling(controller) * self.creature_counter_doubling(id);
-        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
+        let n = n * self.w4r_counter_doubling(id); // Loading Zone (game/w4c_replace.rs)
+                                                   // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
         self.vorinclex_scale(putter, n)
     }
 
