@@ -228,3 +228,7 @@ Zuko's Exile	BUGS: its controller is who last controlled it
 Ghostly Dancers	BUGS: the return can't be declined
 Inspiration from Beyond	BUGS: the return can't be declined
 Takenuma, Abandoned Mire	BUGS: the return can't be declined
+
+# Targets are chosen before the creatures are sacrificed.
+Priest of Forgotten Gods	BUGS: targets are chosen before the sacrifices
+Whisper, Blood Liturgist	BUGS: targets are chosen before the sacrifices

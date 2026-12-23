@@ -207,6 +207,17 @@ impl Game {
             self.apnap().collect()
         }
     }
+
+    /// "Sacrifice N creatures" with targets: the creatures picked, sacrificed as the costs are paid,
+    /// after the targets are chosen (CR 601.2h, 602.2b). Without targets they already were.
+    pub(super) fn w4bugs_pay_sacrifices(&mut self, p: PlayerId) {
+        for c in std::mem::take(&mut self.s16.cost_extra) {
+            if self.obj(c).zone == Zone::Battlefield {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
+            }
+        }
+    }
 }
 
 impl Combat {

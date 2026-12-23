@@ -16531,6 +16531,9 @@ impl Game {
         } else if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
+        if a.sacrifice_n_creatures > 0 {
+            self.w4bugs_pay_sacrifices(p); // Priest of Forgotten Gods (game/w4c_bugs.rs)
+        }
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.lppa_sacrifice_up_to > 0 {
             self.lppa_pay_sacrifices(p, victim); // Baba Lysaga (game/lp_pa.rs)
@@ -25150,6 +25153,10 @@ impl Game {
                                 need,
                             },
                         );
+                    } else if !self.activated_of(source, n).ability.targets.is_empty() {
+                        // CR 602.2b, 601.2c: targets first, then the cost (`w4bugs_pay_sacrifices`).
+                        self.s16.cost_extra = chosen;
+                        self.activate(p, source, n, None);
                     } else {
                         for c in chosen {
                             if self.obj(c).zone == Zone::Battlefield {
