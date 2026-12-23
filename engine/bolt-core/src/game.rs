@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane sunburst: the mana spent on a spell (game/w4c_sunburst.rs).
+pub mod w4c_sunburst;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,12 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Which mana to spend on `card`, a spell being cast, when that matters (sunburst, converge, Coin
+    /// of Mastery) and the automatic payment would fall short (game/w4c_sunburst.rs).
+    LaneW4cSunburst {
+        card: ObjId,
+        ask: Box<w4c_sunburst::W4cSunburstAsk>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3554,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    pub w4c_sunburst: w4c_sunburst::W4cSunburstState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4059,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_sunburst: w4c_sunburst::W4cSunburstState::default(),
         }
     }
 
@@ -4249,6 +4260,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_sunburst_note_def(def); // game/w4c_sunburst.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9817,6 +9829,9 @@ impl Game {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
                 self.enter_add_counters(id, extra);
             }
+            if self.w4c_sunburst.on {
+                self.w4c_sunburst_entered(id, from); // sunburst, converge (game/w4c_sunburst.rs)
+            }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
             if let Some(pos) = self.haste_from_mana.iter().position(|&e| e == (id, zcc)) {
@@ -13821,6 +13836,9 @@ impl Game {
             // Crucible of the Spirit Dragon and kin (game/restricted_mana.rs).
             let r = self.apply_restricted_mana(p, &mut after_chain, spell);
             self.spend_restricted_mana(&r);
+            if self.w4c_sunburst.on {
+                self.w4c_sunburst_restricted(p, spell, cost, &after_chain, &r); // game/w4c_sunburst.rs
+            }
         }
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
@@ -13879,6 +13897,13 @@ impl Game {
             }
         }
         let cost = &with_life;
+        let w4c_sunburst_bill; // the colors chosen (game/w4c_sunburst.rs)
+        let cost = if self.w4c_sunburst.on {
+            w4c_sunburst_bill = self.w4c_sunburst_bill(p, cost, exclude, spell, used, klauth);
+            &w4c_sunburst_bill
+        } else {
+            cost
+        };
         if !self.can_pay_direct(p, cost, exclude, spell)
             && self.devotee_fix(p, cost, exclude, spell).is_none()
         {
@@ -13892,6 +13917,9 @@ impl Game {
                     .filter(|&i| i >= pool_len && all[i].0.is_none() && !paid.contains(&i))
                     .map(|i| all[i].1)
                     .collect();
+                if self.w4c_sunburst.on {
+                    self.w4c_sunburst_paid_filtered(p, exclude, spell, cost, &used, &all, &paid);
+                }
                 for &f in &used {
                     self.become_tapped(f);
                 }
@@ -14022,6 +14050,9 @@ impl Game {
                     pained.push(sources[i - pool.len()].0);
                 }
             }
+        }
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_paid(p, exclude, spell, cost, &painless, &paid, &sources);
         }
         self.spent_mana_now.0.push((*cost, painless));
         for land in pained {
@@ -14301,6 +14332,9 @@ impl Game {
         } else {
             0
         };
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_tapped(p, id); // game/w4c_sunburst.rs
+        }
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
@@ -14544,6 +14578,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_hide(&mut v, spell); // game/w4c_sunburst.rs
         }
         v
     }
@@ -15112,6 +15149,9 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_mana_ability(p, item.source); // game/w4c_sunburst.rs
+        }
         self.resolve(item);
     }
 
@@ -16761,6 +16801,9 @@ impl Game {
                 };
                 out.extend(std::iter::repeat_n((id, c), monuments));
             }
+        }
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_counter_mana(p, &mut out); // game/w4c_sunburst.rs
         }
         out
     }
@@ -19819,6 +19862,9 @@ impl Game {
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
+        if self.w4c_sunburst.on && self.w4c_sunburst_ask(&item) {
+            return; // which mana to spend (game/w4c_sunburst.rs)
+        }
         let (p, card) = (item.controller, item.source);
         let flashback_cast = item.flashback;
         let sorcery_now = p == self.active
@@ -19983,6 +20029,9 @@ impl Game {
         let made = std::mem::take(&mut self.spent_mana_now);
         self.spent_mana.retain(|e| e.0 != card);
         self.spent_mana.push((card, made));
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_record(p, card); // game/w4c_sunburst.rs
+        }
         if let Some(m) = monolith {
             let turn = self.turn;
             self.monolith_used.retain(|e| e.0 != m);
@@ -20468,6 +20517,9 @@ impl Game {
         }
         if !self.colors_of(card).iter().any(|&c| c) {
             self.fire(p, When::YouCastColorless, None);
+        }
+        if self.w4c_sunburst.on {
+            self.w4c_sunburst_cast(p, card); // sunburst given to it (game/w4c_sunburst.rs)
         }
         // "Copy the next spell you cast this turn when you cast it" (Flamehold Grappler).
         let turn = self.turn;
@@ -23974,6 +24026,7 @@ impl Game {
                 (0..options.len() as u8).map(Action::Mode).collect()
             }
             Decision::LpEcPipsAsLife { options, .. } => options.iter().map(|&k| Action::Amount(k)).collect(),
+            Decision::LaneW4cSunburst { ask, .. } => Game::w4c_sunburst_legal(ask),
             Decision::LpTaxPhyrexianPip { .. } => vec![Action::Yes, Action::No],
             d @ Decision::LpClAttachEquipment { .. } => self.lpcl_answers(p, d),
             Decision::LpJnTokensInstead { .. } => self.lpjn_answers(),
@@ -24061,6 +24114,9 @@ impl Game {
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);
             return self.lpec_pips_answered(card, phyrexian, k);
+        }
+        if let Decision::LaneW4cSunburst { ask, .. } = d {
+            return self.w4c_sunburst_answered(*ask, a); // game/w4c_sunburst.rs
         }
         if let Decision::GrowSacrificeArtifactsForCost {
             source,
@@ -36572,6 +36628,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW4cSunburst(e) => self.w4c_sunburst_effect(item, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -38958,6 +39015,7 @@ impl Game {
                 self.players[controller].life >= self.starting_life + n
             }
             Some(Condition::SourceHasCounters) => self.obj(source).counters > 0,
+            Some(Condition::LaneW4cSunburst(c)) => self.w4c_sunburst_condition(*c, controller),
             Some(Condition::ColorlessSpentAtLeast(n)) => {
                 self.colorless_spent.iter().any(|&(c, k)| c == source && k >= *n)
             }

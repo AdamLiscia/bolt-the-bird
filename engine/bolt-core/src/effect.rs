@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5480,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstCondition),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
