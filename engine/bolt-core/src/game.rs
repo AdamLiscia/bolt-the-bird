@@ -152,6 +152,8 @@ pub mod w3c_g;
 pub mod w3c_h;
 // Push 4 core, lane counters2: which counters were put where, and by whom.
 pub mod w4c_counters2;
+// Push 4 core, lane counters3: counters others enter with, state triggers, each kind of counter.
+pub mod w4c_counters3;
 // Push 4 core, lane doublers: how many counters an effect really puts.
 pub mod w4c_doublers;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
@@ -2688,6 +2690,9 @@ pub enum LpPbWhy {
     /// Core lane counters2 (game/w4c_counters2.rs), the question named by `W4cCounters2Ask`;
     /// `W4cCounters2State::pick`.
     W4cCounters2(w4c_counters2::W4cCounters2Ask),
+    /// Core lane counters3 (game/w4c_counters3.rs), the question named by `W4cCounters3Ask`;
+    /// `W4cCounters3State::pick`.
+    W4cCounters3(w4c_counters3::W4cCounters3Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3583,6 +3588,8 @@ pub struct Game {
     pub w3ch: w3c_h::W3cHState,
     /// Core lane counters2: counters put, and named kinds (game/w4c_counters2.rs).
     pub w4cc2: w4c_counters2::W4cCounters2State,
+    /// Core lane counters3 (game/w4c_counters3.rs).
+    pub w4cc3: w4c_counters3::W4cCounters3State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4133,6 +4140,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
             w4cc2: w4c_counters2::W4cCounters2State::default(),
+            w4cc3: w4c_counters3::W4cCounters3State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4370,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.w4c_counters2_note(def); // game/w4c_counters2.rs
+        self.w4c_counters3_note(def); // game/w4c_counters3.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -10160,6 +10169,11 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            let bonus = if self.w4cc3.on {
+                bonus + self.w4c_counters3_enters(id, controller) // game/w4c_counters3.rs
+            } else {
+                bonus
+            };
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
@@ -35750,6 +35764,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cCounters2(e) => self.w4c_counters2_effect(item, legal, e),
+            Effect::LaneW4cCounters3(e) => self.w4c_counters3_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41649,6 +41664,7 @@ impl Game {
         self.hit_players_step.clear();
         let events_before = self.events.len();
         self.in_combat_damage = true;
+        self.w4c_counters3_combat_damage(); // Bloatfly Swarm (game/w4c_counters3.rs)
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
             // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
@@ -42345,6 +42361,9 @@ impl Game {
                 return self.lpns_damage_prevented(target, amount);
             }
         }
+        if let (true, Target::Object(id)) = (unpreventable && self.w4cc3.on && amount > 0, target) {
+            self.w4c_counters3_damage(id, amount); // still dealt (CR 615.12; game/w4c_counters3.rs)
+        }
         if let (false, Target::Object(id)) = (unpreventable, target) {
             if amount > 0 && self.lppd_betrayed(id) {
                 return; // Khârn the Betrayer (game/lp_pd.rs)
@@ -42367,6 +42386,9 @@ impl Game {
             }
             if amount > 0 && self.w3ch.on && self.w3ch_phantom(id) {
                 return; // Phantom Nishoba (game/w3c_h.rs)
+            }
+            if amount > 0 && self.w4cc3.on && self.w4c_counters3_damage(id, amount) {
+                return self.lpns_damage_prevented(target, amount); // Bloatfly Swarm
             }
             if amount > 0 && self.lppa_vindicator_prevents(id, amount) {
                 return; // Phyrexian Vindicator (game/lp_pa.rs)
@@ -42798,6 +42820,9 @@ impl Game {
         }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
         self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
+        if self.w4cc3.on {
+            self.w4c_counters3_state_triggers(); // Dark Depths (game/w4c_counters3.rs)
+        }
         if self.grpc.on {
             self.grpc7_state_triggers(); // Endrek Sahr (game/gr_pc7.rs)
         }

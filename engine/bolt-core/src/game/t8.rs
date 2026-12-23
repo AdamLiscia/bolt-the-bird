@@ -213,7 +213,11 @@ impl Game {
                 let milled = self.t8_mill(p, n);
                 let nonland = milled.iter().filter(|&&c| !self.def_of(c).types.land).count() as i32;
                 if nonland > 0 {
-                    self.lose_life(p, nonland);
+                    if self.w4c_counters3_radiation_heals(p) {
+                        self.gain_life(p, nonland); // Strong, the Brutish Thespian
+                    } else {
+                        self.lose_life(p, nonland);
+                    }
                     self.t8.rad[p].0 = (self.t8.rad[p].0 - nonland).max(0);
                 }
             }

@@ -2018,6 +2018,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    "marit_lage", // Dark Depths: "Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible"
+    "fish_1_1_blue_unblockable", // Exotic Pets: "1/1 blue Fish creature tokens with 'This token can't be blocked.'"
+    "treefolk_x_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3864,35 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        "marit_lage" => {
+            let flying = Keywords::FLYING.with(Keywords::INDESTRUCTIBLE);
+            let mut t = token(
+                "Marit Lage",
+                "Avatar",
+                20,
+                20,
+                flying,
+                [false, false, true, false, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        "fish_1_1_blue_unblockable" => Some(token(
+            "Fish",
+            "Fish",
+            1,
+            1,
+            Keywords::UNBLOCKABLE,
+            [false, true, false, false, false],
+        )),
+        "treefolk_x_x_green" => Some(token(
+            "Treefolk",
+            "Treefolk",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }
@@ -4489,6 +4521,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_counters2::script(name))
+        .or_else(|| w4_c_counters3::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4916,6 +4949,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_counters2;
 pub use w4_c_counters2::W4_C_COUNTERS2_SCRIPTED;
+mod w4_c_counters3;
+pub use w4_c_counters3::W4_C_COUNTERS3_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8787,6 +8822,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_counters2", W4_C_COUNTERS2_SCRIPTED),
+            ("w4_c_counters3", W4_C_COUNTERS3_SCRIPTED),
         ]
     }
 

@@ -4187,6 +4187,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane counters2 (game/w4c_counters2.rs).
     LaneW4cCounters2(crate::game::w4c_counters2::W4cCounters2Effect),
+    /// Cards push 4, core lane counters3 (game/w4c_counters3.rs).
+    LaneW4cCounters3(crate::game::w4c_counters3::W4cCounters3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6635,6 +6637,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Core lane counters2's triggers (game/w4c_counters2.rs).
     W4cCounters2(crate::game::w4c_counters2::W4cCounters2When),
+    /// Core lane counters3's triggers (game/w4c_counters3.rs).
+    W4cCounters3(crate::game::w4c_counters3::W4cCounters3When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

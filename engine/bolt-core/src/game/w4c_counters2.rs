@@ -705,6 +705,17 @@ impl Game {
         self.w4cc2.events.push(e);
     }
 
+    /// `w4c_counters2_kind_name` as far as it's known, for other lanes.
+    pub(super) fn w4c_counters2_label(&self, x: ObjId) -> String {
+        let own = &self.def_of(x).lp_pb.w4c_counters2.own_kind;
+        let zcc = self.obj(x).zcc;
+        let given = self.w4cc2.kind_names.iter().find(|e| e.0 == x && e.1 == zcc);
+        match given {
+            Some(e) if own.is_empty() => e.2.clone(),
+            _ => own.clone(),
+        }
+    }
+
     /// Each creature in `hits` dealt that much combat damage to a player.
     pub(super) fn w4c_counters2_hits(&mut self, hits: &[(ObjId, i32)]) {
         self.w4c_counters2_forget();
