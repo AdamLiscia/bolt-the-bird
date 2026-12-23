@@ -285,7 +285,8 @@ impl Game {
                 self.types_of(x).creature && (!self.lppa_reconfigured(x) || self.lost_abilities(x));
             return self.types_of(to).creature && !creature && !self.protected_from(to, x);
         }
-        self.has_subtype(x, "Aura") && self.could_enchant(x, to, p)
+        // "An Aura that's also a creature can't enchant anything." (CR 303.4d)
+        self.has_subtype(x, "Aura") && !self.types_of(x).creature && self.could_enchant(x, to, p)
     }
 
     /// Whether the source of `item` is still what "attach this" means: the object the ability came

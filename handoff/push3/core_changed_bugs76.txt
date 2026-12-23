@@ -10,3 +10,4 @@ Contested War Zone	bugs76: it goes to the creature's last controller also if tha
 # enters, attach it to", equip commander, Auras with "attach this Aura to". Only if it is no Equipment (or Aura) any more as the
 # ability resolves, is a new object because it left and came back (CR 400.7), is a creature by then without reconfigure, or the creature has protection from it. No list by name is possible.
 @text	\b[Ee]quip\b|[Ll]iving weapon|[Ff]or Mirrodin!|[Jj]ob select|[Rr]econfigure|\b[Aa]ttach (it|this|that|target|any|up)\b	bugs76: its source isn't attached if it became a creature, stopped being an Equipment, or left and came back before the ability resolves (CR 701.3b, 301.5c, 400.7)
+# An Aura that is also a creature isn't attached by any effect either (CR 303.4d). No live card is known that makes one.
