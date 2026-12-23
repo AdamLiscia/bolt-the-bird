@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs16: helpers for rules fixes: game/w4c_bugs16.rs.
+mod w4c_bugs16;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -7174,7 +7176,7 @@ impl Game {
     /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
     fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
         let a = self.activated_of(id, n);
-        let Some(f) = a.tap_named_permanent else {
+        let Some(f) = a.tap_named_permanent.map(Game::w4bugs16_untargeted) else {
             return Vec::new();
         };
         // Heritage Druid, Captivating Vampire: the source may be one of them.
@@ -16097,7 +16099,7 @@ impl Game {
                             .filter(|&c| !self.cant_pay_minus_counters_on(c))
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
-                } else if let Some(f) = a.tap_named_permanent {
+                } else if let Some(f) = a.tap_named_permanent.map(Game::w4bugs16_untargeted) {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
                     let cost = self.s13_ability_cost(p, id, a, a.mana, true);
@@ -22371,7 +22373,8 @@ impl Game {
                 return;
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
-            // color choice below: a Siege put onto the battlefield another way gets no mode.
+            // color choice below; one put onto the battlefield another way: before the next priority
+            // (`Game::lppd_ask_enter_choice`).
             if r.acts && self.def_of(source).unleash && self.obj(source).zone == Zone::Battlefield {
                 self.ask(r.item.controller, Decision::Unleash { card: source });
                 return;
@@ -25046,11 +25049,8 @@ impl Game {
             if a == Action::Yes {
                 self.add_counters(card, 1);
             }
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.lppd.enter_choices.retain(|e| e.0 != card); // asked
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::FlashbackSacrifice { left }, Action::Pick(c)) = (&d, a) {
@@ -25545,11 +25545,7 @@ impl Game {
             let o = self.obj_mut(card);
             o.chosen_type = Some(t);
             o.fellowship = n;
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
@@ -25641,6 +25637,9 @@ impl Game {
         if let (Decision::ChooseEnterMode { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).chosen_mode = Some(m);
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
+                if let (Some(q), Some(c)) = (self.lppd.enter_then.take(), self.after_choice.as_mut()) {
+                    c.1 = q; // who gets priority after it (game/lp_pd.rs)
+                }
                 return; // which opponent, more than two players (game/mp_pd.rs)
             }
             let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
@@ -25657,11 +25656,7 @@ impl Game {
         }
         if let (Decision::ChooseCardType { card }, Action::Mode(t)) = (&d, a) {
             self.obj_mut(*card).chosen_card_type = Some(t);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
@@ -25673,11 +25668,7 @@ impl Game {
                 return;
             }
             self.obj_mut(*card).chosen_number = Some(n);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {
@@ -33680,14 +33671,10 @@ impl Game {
                 }
             }
             Effect::DamageEqualSourcePower(n) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
-                if let Some(id) = Game::slot_object(item, legal, n) {
+                let power = self.w4bugs16_power_of(src, item.source_zcc);
+                if let Some(target) = Game::w4bugs16_target(item, legal, n) {
                     if power > 0 {
-                        self.deal_damage(src, Target::Object(id), power);
+                        self.deal_damage(src, target, power);
                     }
                 }
             }
@@ -34469,10 +34456,10 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
                     let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
-                    self.add_counters(id, c);
+                    if c > 0 {
+                        self.add_counters(id, c); // only +1/+1 counters (CR 122.1, 701.10e)
+                    }
                 }
             }
             Effect::GainLifeAmount => {
@@ -35331,22 +35318,18 @@ impl Game {
                     self.ask(p, Decision::ReturnOwnLand);
                 }
             }
-            Effect::DamageEqualSlotPower { from, to } => {
-                let Some(Chosen::Object(a, _)) = item.targets.get(from as usize).copied() else {
+            Effect::DamageEqualSlotPower { from, to } | Effect::W4Bugs16DamageSlotPower { from, to } => {
+                let Some(Chosen::Object(a, zcc)) = item.targets.get(from as usize).copied() else {
                     return;
                 };
-                let power = if self.obj(a).zone == Zone::Battlefield {
-                    self.power(a)
-                } else {
-                    self.obj(a).last_power // CR 608.2h: last known information
+                let power = self.w4bugs16_power_of(a, Some(zcc));
+                let Some(target) = Game::w4bugs16_target(item, legal, to) else {
+                    return;
                 };
-                let target = match item.targets.get(to as usize) {
-                    Some(&Chosen::Object(b, _)) if legal[to as usize] => Target::Object(b),
-                    Some(&Chosen::Player(q)) if legal[to as usize] => Target::Player(q),
-                    _ => return,
-                };
+                // "It deals damage" (Warstorm Surge) or "this creature deals damage" (Terror of the Peaks).
+                let it_deals = matches!(e, Effect::DamageEqualSlotPower { .. });
                 if power > 0 {
-                    self.deal_damage(a, target, power);
+                    self.deal_damage(if it_deals { a } else { src }, target, power);
                 }
             }
             Effect::ActivePlayerDraws(n) => {
@@ -39839,7 +39822,7 @@ impl Game {
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
                     .permanents(controller)
-                    .filter(|&x| self.types_of(x).land)
+                    .filter(|&x| self.types_of(x).land && !self.obj(x).face_down) // no name: CR 708.2a
                     .map(|x| self.def_of(x).name.as_str())
                     .collect();
                 names.sort_unstable();

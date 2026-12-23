@@ -1,0 +1,82 @@
+//! Push 4, lane bugs16: helpers for rules fixes.
+use super::*;
+
+impl Game {
+    /// A filter for something a cost or effect chooses without targeting it: shroud, hexproof and
+    /// the like only stop targeting (CR 702.18a, 702.11b).
+    pub(super) fn w4bugs16_untargeted(f: Filter) -> Filter {
+        Filter {
+            triggering: true,
+            ..f
+        }
+    }
+
+    /// Whether `id` has an "as this enters, choose" (CR 614.12), asked however it enters.
+    pub(super) fn w4bugs16_chooses_as_enters(&self, id: ObjId) -> bool {
+        let d = self.def_of(id);
+        d.choose_creature_type
+            || d.choose_color
+            || d.enter_modes
+            || d.unleash
+            || d.protection_chosen_card_type
+            || d.choose_number.is_some()
+    }
+
+    /// The choice `x` still needs as it entered, for the kinds lane PD's
+    /// `Game::lppd_ask_enter_choice` didn't have. An unleash that was asked has left its list.
+    pub(super) fn w4bugs16_enter_choice(&self, x: ObjId) -> Option<Decision> {
+        let (d, o) = (self.def_of(x), self.obj(x));
+        if d.unleash {
+            return Some(Decision::Unleash { card: x });
+        }
+        if d.protection_chosen_card_type && o.chosen_card_type.is_none() {
+            return Some(Decision::ChooseCardType { card: x });
+        }
+        if let Some((min, max)) = d.choose_number.filter(|_| o.chosen_number.is_none()) {
+            return Some(Decision::ChooseNumber { card: x, min, max });
+        }
+        if d.choose_creature_type && o.chosen_type.is_none() {
+            let options: Vec<String> = if d.creature_type_choices.is_empty() {
+                self.creature_types_known_to(o.controller)
+            } else {
+                d.creature_type_choices.iter().map(|s| s.to_string()).collect()
+            };
+            // With no creature cards to name, any choice does nothing (as when it's cast).
+            if !options.is_empty() {
+                return Some(Decision::ChooseCreatureType { card: x, options });
+            }
+        }
+        None
+    }
+
+    /// An "as this enters" choice was made: the player who was to get priority before it was asked
+    /// (the active player, asked as a spell resolved or a land was played).
+    pub(super) fn w4bugs16_after_enter_choice(&mut self) {
+        let then = self.lppd.enter_then.take().unwrap_or(self.active);
+        if self.end_turn {
+            self.end_the_turn();
+        } else {
+            self.give_priority(then);
+        }
+    }
+
+    /// `x`'s power if it is still the object that had the zone-change count `zcc` (`None`: not
+    /// recorded), else its power as it last was on the battlefield (CR 400.7, 608.2h).
+    pub(super) fn w4bugs16_power_of(&self, x: ObjId, zcc: Option<u32>) -> i32 {
+        let o = self.obj(x);
+        if o.zone == Zone::Battlefield && zcc.is_none_or(|z| z == o.zcc) {
+            self.power(x)
+        } else {
+            o.last_power
+        }
+    }
+
+    /// The target in `slot`, a player or an object, if it's still legal (CR 608.2b).
+    pub(super) fn w4bugs16_target(item: &StackItem, legal: &[bool], slot: u8) -> Option<Target> {
+        match item.targets.get(slot as usize) {
+            Some(&Chosen::Object(x, _)) if legal[slot as usize] => Some(Target::Object(x)),
+            Some(&Chosen::Player(q)) if legal[slot as usize] => Some(Target::Player(q)),
+            _ => None,
+        }
+    }
+}

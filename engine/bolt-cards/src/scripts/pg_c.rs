@@ -918,7 +918,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.targeted_life_tax = 3;
                 let it = Filter { triggering: true, ..CREATURE };
-                on(d, When::AnotherCreatureYouControlEnters, vec![it, Filter::ANY], vec![Effect::DamageEqualSlotPower { from: 0, to: 1 }]);
+                on(d, When::AnotherCreatureYouControlEnters, vec![it, Filter::ANY], vec![Effect::W4Bugs16DamageSlotPower { from: 0, to: 1 }]);
             },
         ),
         "Xenagos, the Reveler" => s(
