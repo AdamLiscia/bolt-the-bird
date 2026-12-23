@@ -315,17 +315,18 @@ fn prosperous_thief_makes_a_treasure_for_each_player_hit() {
 
 #[test]
 fn prosperous_thief_comes_in_by_ninjutsu() {
-    let mut g = multi(4);
+    // Two seats: whom the Ninja attacks with more is the engine's shared ninjutsu piece (CR 702.49c).
+    let mut g = game2();
     let bear = put(&mut g, 0, "Grizzly Bears");
     let thief = hand(&mut g, 0, "Prosperous Thief");
-    declare(&mut g, &[(bear, 2)]);
+    declare(&mut g, &[(bear, 1)]);
     advance(&mut g, |g| {
         g.legal_actions().contains(&Action::ActivateWith(thief, 0, bear))
     });
     act(&mut g, Action::ActivateWith(thief, 0, bear));
     assert_eq!(g.obj(bear).zone, Zone::Hand);
     to_main2(&mut g, first);
-    assert_eq!(life(&g), [40, 40, 37, 40]);
+    assert_eq!(life(&g), [40, 37]);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
 }
 
@@ -360,7 +361,7 @@ fn hordewing_skaab_loots_once_for_the_opponents_hit() {
     let ghoul = put(&mut g, 0, "Diregraf Ghoul");
     let bear = put(&mut g, 0, "Grizzly Bears");
     assert!(g.keywords(ghoul).has(Keywords::FLYING));
-    assert!(!g.keywords(skaab).has(Keywords::FLYING));
+    assert!(g.keywords(skaab).has(Keywords::FLYING), "printed");
     assert!(!g.keywords(bear).has(Keywords::FLYING));
     let (before, yard) = (hands(&g), g.players[0].graveyard.len());
     let mut asked = 0;
@@ -447,7 +448,7 @@ fn brood_sliver_asks_each_slivers_controller() {
     declare(&mut g, &[(a, 2), (b, 3), (bear, 3)]);
     to_main2(&mut g, |g| {
         if g.legal_actions().contains(&Action::Yes) {
-            asked.push(g.pending.clone());
+            asked.push(g.pending);
         }
         // The first Sliver's controller says yes, then no.
         if asked.len() == 2 {

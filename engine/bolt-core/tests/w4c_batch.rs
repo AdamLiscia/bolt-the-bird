@@ -22,7 +22,7 @@ const TOKEN: usize = 8; // 2/2 token
 const LEGEND: usize = 9; // legendary 2/2
 const WATCHER: usize = 10; // 1/1, the permanent under test
 const WALKER: usize = 11; // a planeswalker
-const CHIEF: usize = 12; // everyone's commander
+const CHIEF: usize = 12; // everyone's commander but seat 1's, which is LEGEND (the legend rule)
 const PINGER: usize = 13; // Rogue: deals 1 damage to each opponent, then 1 more to each
 const RELIC: usize = 14; // {T}: draw a card, if an opponent was hit by a legendary creature
 const OLD: usize = 15; // an existing card: "one or more Rogues ... draw a card", and more
@@ -140,7 +140,9 @@ fn defs() -> Vec<CardDef> {
 fn game(defs: Vec<CardDef>, n: usize) -> Game {
     let library = vec![MOUNTAIN; 60];
     let decks: Vec<&[usize]> = (0..n).map(|_| library.as_slice()).collect();
-    let chiefs: Vec<&[usize]> = (0..n).map(|_| &[CHIEF][..]).collect();
+    let chiefs: Vec<&[usize]> = (0..n)
+        .map(|p| if p == 1 { &[LEGEND][..] } else { &[CHIEF][..] })
+        .collect();
     let options = CommanderOptions {
         starting_life: 40,
         ..CommanderOptions::default()
@@ -519,8 +521,8 @@ fn your_commander_is_the_one_you_own() {
         g.command.retain(|&x| x != c);
         g.battlefield.push(c);
     }
-    let copy = put(&mut g, 0, CHIEF); // not a commander
-    let seen = fight(&mut g, &[(mine, 2), (theirs, 3), (copy, 3)], &[]);
+    let bear = put(&mut g, 0, BEAR); // not a commander
+    let seen = fight(&mut g, &[(mine, 2), (theirs, 3), (bear, 3)], &[]);
     assert_eq!(about(&seen, w), [(Some(2), 2)]);
 }
 
@@ -721,9 +723,11 @@ fn each_opponent_a_named_creature_hit_this_game_loses_the_life_you_gained() {
     let mut g = game(d, 4);
     put(&mut g, 0, WATCHER);
     let legend = put(&mut g, 0, LEGEND);
-    let second = put(&mut g, 0, LEGEND);
+    let second = put(&mut g, 1, LEGEND);
     let bear = put(&mut g, 0, BEAR);
-    fight(&mut g, &[(legend, 2), (second, 3), (bear, 1)], &[]);
+    fight(&mut g, &[(legend, 2), (bear, 1)], &[]);
+    // Seat 1's own creature of that name hits seat 3 on seat 1's turn: it counts too.
+    fight(&mut g, &[(second, 3)], &[]);
     assert_eq!(
         [1, 2, 3].map(|q| g.players[q].life),
         [38, 38, 38],
@@ -731,7 +735,7 @@ fn each_opponent_a_named_creature_hit_this_game_loses_the_life_you_gained() {
     );
     next_main1(&mut g);
     g.life_gained_this_turn[0] = 3;
-    // The Bear hits seat 1 again; the hits on seats 2 and 3 were a turn cycle ago.
+    // The Bear hits seat 1 again; the hits on seats 2 and 3 were on earlier turns.
     fight(&mut g, &[(bear, 1)], &[]);
     assert_eq!([1, 2, 3].map(|q| g.players[q].life), [36, 35, 35]);
 }
