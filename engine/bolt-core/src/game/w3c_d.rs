@@ -652,6 +652,7 @@ impl Game {
                     .iter()
                     .map(move |s| (x, *s))
             })
+            .filter(move |&(x, _)| !self.w4c_want10.on || self.w4c_want10_costs_on(x)) // game/w4c_want10.rs
             .filter(move |&(x, s)| {
                 let you = self.obj(x).controller == p;
                 match s.whose {

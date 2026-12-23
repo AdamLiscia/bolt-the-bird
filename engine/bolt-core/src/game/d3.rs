@@ -696,6 +696,9 @@ impl Game {
     /// Scry `n` (as `Effect::Scry`).
     pub(super) fn scry_now(&mut self, p: PlayerId, n: u8) {
         self.fire(p, When::YouScryOrSurveil, None);
+        if self.w4c_want10.on {
+            self.w4c_want10_scried(p, n); // game/w4c_want10.rs
+        }
         let cards: Vec<ObjId> = self.players[p]
             .library
             .iter()

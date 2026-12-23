@@ -94,5 +94,6 @@ impl Game {
             .must_attack
             .iter()
             .any(|&(x, z, t)| x == id && z == zcc && t == turn)
+            || (self.w4c_want10.on && self.w4c_want10_must_attack(id)) // game/w4c_want10.rs
     }
 }

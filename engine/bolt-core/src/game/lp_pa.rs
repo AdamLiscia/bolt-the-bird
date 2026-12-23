@@ -3985,6 +3985,9 @@ impl Game {
         if self.lppa.watch.is_empty() {
             return false;
         }
+        if self.w4c_want10.on && self.w4c_want10_defiler(p, c) {
+            return false; // Defiler of Dreams' `CastAlternative` (game/w4c_want10.rs)
+        }
         let d = self.def_of(c);
         let defiler = d.types.is_permanent()
             && d.colors[4]

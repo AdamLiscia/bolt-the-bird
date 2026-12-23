@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane want10: Classes, a Case and other single cards (game/w4c_want10.rs).
+pub mod w4c_want10;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane want10's choices (game/w4c_want10.rs).
+    W4cWant10Pick(w4c_want10::W4cWant10Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane want10's state (game/w4c_want10.rs).
+    pub w4c_want10: w4c_want10::W4cWant10State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_want10: w4c_want10::W4cWant10State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_want10_note_def(def); // game/w4c_want10.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6577,6 +6585,11 @@ impl Game {
         if self.bello_animates(id) {
             return (4, 4);
         }
+        if self.w4c_want10.on {
+            if let Some(pt) = self.w4c_want10_land_pt(id) {
+                return pt; // Druid Class (game/w4c_want10.rs)
+            }
+        }
         if let Some(pt) = o.animated {
             return pt;
         }
@@ -7261,6 +7274,7 @@ impl Game {
             .iter()
             .any(|&(e, z, t, h)| e == x && z == o.zcc && t == self.turn && (0..5).any(|k| h[k] && c[k]))
             || self.tam_hexproof_blocks(x, c)
+            || (self.w4c_want10.on && self.w4c_want10_hexproof(x, c)) // game/w4c_want10.rs
     }
 
     /// "[Creature / color] spells you control can't be countered." (Rhythm of the Wild, Surrak
@@ -9176,6 +9190,9 @@ impl Game {
     }
 
     fn zone_triggers_once(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        if self.w4c_want10.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4c_want10_entered(id); // Campsite Cuisine (game/w4c_want10.rs)
+        }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.is_saga(id) {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
@@ -10120,6 +10137,11 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            let bonus = if def.mana_ext.w4c_want10.counts_itself_from_graveyard {
+                bonus + self.w4c_want10_itself(id, controller, from) // game/w4c_want10.rs
+            } else {
+                bonus
+            };
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
@@ -11944,6 +11966,9 @@ impl Game {
                 if self.top_cards_after_a_spell(p, x) {
                     return true; // Fortune Teller's Talent, level 2: lands and spells
                 }
+                if self.w4c_want10.on && self.w4c_want10_top(c, x) {
+                    return true; // Crystal Skull, Case of the Locked Hothouse (game/w4c_want10.rs)
+                }
                 if d.types.land {
                     s.lands_from_top
                 } else {
@@ -13015,6 +13040,16 @@ impl Game {
                         },
                     ));
                 }
+                if self.w4c_want10.on && self.players[p].life >= 2 && self.w4c_want10_defiler(p, c) {
+                    // Defiler of Dreams (game/w4c_want10.rs)
+                    v.push((
+                        Action::CastAlternative(c),
+                        CastMode {
+                            alt: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
                 // Fist of Suns: {W}{U}{B}{R}{G} rather than the mana cost (game/lp_pa.rs).
                 if self.lppa_fist_alt(p, c) {
                     v.push((
@@ -13229,6 +13264,12 @@ impl Game {
                 None if def.mana_ext.cleave.is_some() => def.mana_ext.cleave.expect("cleave"),
                 None if self.monolith_alt(p, c) => ManaCost::default(), // Darksteel Monolith
                 None if self.lppa_fist_alt(p, c) => ManaCost::parse("{W}{U}{B}{R}{G}").expect("WUBRG"), // Fist of Suns
+                None if self.w4c_want10.on && self.w4c_want10_defiler(p, c) => {
+                    // Defiler of Dreams: 2 life paid, {U} less (game/w4c_want10.rs).
+                    let mut c = def.cost.with_x(mode.x);
+                    c.colored[1] = c.colored[1].saturating_sub(1);
+                    c
+                }
                 None => {
                     // Defiler of Vigor: 2 life paid, {G} less.
                     let mut c = def.cost.with_x(mode.x);
@@ -13667,6 +13708,10 @@ impl Game {
         if self.grpd.on {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
+        }
+        if self.w4c_want10.on && (!def.types.creature || mode.mode == Some(OMEN_MODE)) {
+            // Elspeth Conquers Death (game/w4c_want10.rs)
+            cost.generic = cost.generic.saturating_add(self.w4c_want10_tax(p));
         }
         w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
@@ -15540,6 +15585,7 @@ impl Game {
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || self.players[p].energy < a.lppa_energy as u32 // Demon of Dark Schemes
                     || !self.w3ch_cost_ok(p, id, &a.w3c_h) // game/w3c_h.rs
+                    || (self.w4c_want10.on && !self.w4c_want10_cost_ok(p, id, n)) // game/w4c_want10.rs
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.minus_counter_cost && self.cant_pay_minus_counters_on(id)) // Devoted Druid
                     || (a.remove_counters_self as i32 > self.counter_total(id))
@@ -16689,6 +16735,9 @@ impl Game {
             self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
         }
         self.obj_mut(id).counters -= a.remove_plus_counters as i32; // Walking Ballista, Karlov
+        if self.w4c_want10.on {
+            self.w4c_want10_pay_counters(id, n); // Hopeful Initiate (game/w4c_want10.rs)
+        }
         for _ in 0..a.remove_counters_self {
             self.remove_any_counter(id); // Glen Elendra Guardian, Reaping Willow
         }
@@ -19056,6 +19105,8 @@ impl Game {
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
+            (Pending::Priority(p), Action::Activate(id, n))
+                if self.w4c_want10.on && self.w4c_want10_asks_counters(p, id, n) => {} // Hopeful Initiate (game/w4c_want10.rs)
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -20843,6 +20894,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
+        if self.w4c_want10.on {
+            self.w4c_want10_cast(p, card, cast_mode, spell_mv); // game/w4c_want10.rs
+        }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
             self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
@@ -21121,6 +21175,11 @@ impl Game {
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
                 .count() as u8;
+        let drops = if self.w4c_want10.on {
+            drops + self.w4c_want10_extra_lands(p) // Druid Class (game/w4c_want10.rs)
+        } else {
+            drops
+        };
         self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
@@ -25116,6 +25175,14 @@ impl Game {
         ) && self.w3ch_paying_cost()
         {
             return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
+        }
+        if let Decision::LpPbAsk {
+            player,
+            why: LpPbWhy::W4cWant10Pick(w4c_want10::W4cWant10Ask::CounterFrom),
+            ..
+        } = d
+        {
+            return self.w4c_want10_counter_picked(player, a); // likewise (game/w4c_want10.rs)
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -29260,6 +29327,9 @@ impl Game {
             }
             Effect::Scry { n } => {
                 self.fire(item.controller, When::YouScryOrSurveil, None);
+                if self.w4c_want10.on {
+                    self.w4c_want10_scried(item.controller, n); // game/w4c_want10.rs
+                }
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
                 if !cards.is_empty() {
@@ -32722,6 +32792,9 @@ impl Game {
                     .copied()
                 {
                     self.fire(q, When::YouScryOrSurveil, None);
+                    if self.w4c_want10.on {
+                        self.w4c_want10_scried(q, item.x); // game/w4c_want10.rs
+                    }
                     let cards: Vec<ObjId> = self.players[q]
                         .library
                         .iter()
@@ -39502,6 +39575,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cWant10(e) => self.w4c_want10_effect(item, legal, e), // game/w4c_want10.rs
         }
     }
 
@@ -39761,6 +39835,9 @@ impl Game {
             Some(Condition::W3cESpellsCastThisTurnAtLeast(n)) => {
                 self.spells_cast[controller] as usize >= *n as usize
             } // game/w3c_e.rs
+            Some(Condition::W4cWant10CreaturesDiedThisTurnAtLeast(n)) => {
+                self.w3ca.died.iter().filter(|d| d.0 == self.turn).count() >= *n as usize
+            } // game/w4c_want10.rs
         }
     }
 
@@ -40631,6 +40708,9 @@ impl Game {
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
+        if self.w4c_want10.on {
+            self.w4c_want10_turn_began(active); // Elspeth Conquers Death (game/w4c_want10.rs)
+        }
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
         }
@@ -42290,6 +42370,11 @@ impl Game {
         };
         let amount = if amount > 0 && !self.lppa.watch.is_empty() {
             self.lppa_plus_two(source, target, amount) // Torbran, Thane of Red Fell (game/lp_pa.rs)
+        } else {
+            amount
+        };
+        let amount = if amount > 0 && self.w4c_want10.on {
+            self.w4c_want10_plus_two(source, target, amount) // Artist's Talent (game/w4c_want10.rs)
         } else {
             amount
         };

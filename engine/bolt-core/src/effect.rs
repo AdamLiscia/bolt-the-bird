@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// "creature or planeswalker card" (Elspeth Conquers Death; push 4 core, lane want10).
+    W4cWant10CreatureOrPlaneswalkerCard,
 }
 
 impl Filter {
@@ -4182,6 +4184,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane want10's effects: game/w4c_want10.rs.
+    LaneW4cWant10(crate::game::w4c_want10::W4cWant10Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5562,6 +5566,9 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// "if five or more creatures died this turn" (Lagomos, Hand of Hatred), anyone's. The card needs
+    /// `W3cAExt::counts_deaths`.
+    W4cWant10CreaturesDiedThisTurnAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6628,6 +6635,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane want10's triggers (game/w4c_want10.rs).
+    W4cWant10(crate::game::w4c_want10::W4cWant10When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
