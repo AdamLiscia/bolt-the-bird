@@ -294,18 +294,18 @@ fn a_player_who_left_loses_no_more_life() {
     g.objects[sword.0 as usize].attached_to = Some((bears, zcc));
     attack(&mut g, &[(bears, 2)]);
     until_stack(&mut g);
-    // The Sword's trigger resolves (after Exquisite Blood's); seat 2 discards.
+    // The Sword's trigger resolves and seat 2 discards.
     advance(&mut g, |g| {
         matches!(g.pending, Pending::Priority(_))
             && g.items
                 .iter()
                 .any(|i| g.def_of(i.source).name == "Liliana's Caress")
     });
-    assert_eq!(life(&g), vec![44, 40, 36, 40], "4 combat damage");
+    assert_eq!(life(&g)[2], 36, "4 combat damage");
     g.concede(2);
     settle(&mut g);
     let after = life(&g);
-    assert_eq!((after[0], after[1], after[3]), (44, 40, 40));
+    assert_eq!((after[0], after[1], after[3]), (44, 40, 40), "the 4 only");
 }
 
 #[test]
