@@ -32,7 +32,8 @@ fn mutate(d: &mut CardDef, cost: &str) {
 }
 
 pub fn script(name: &str) -> Option<Script> {
-    Some(match name {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
         "Otrimi, the Ever-Playful" => s(
             &[
                 "Mutate {1}{B}{G}{U}",
@@ -215,8 +216,8 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, MUTATES, vec![OPP_CREATURE], vec![Effect::Bounce(0)]);
             },
         ),
-        _ => return None,
-    })
+        _ => None,
+    }
 }
 
 pub const W4_C_MUTATE_SCRIPTED: &[&str] = &[

@@ -1107,7 +1107,7 @@ impl Game {
     }
 
     /// The permanent `id` merged with `card` (game/w4c_mutate.rs). That's newer than every copy effect
-    /// it has here, so `card` is part of what it is once they end (CR 613.7a, 731.2a).
+    /// it has here, so `card` is part of what it is once they end (CR 613.7b, 731.2a).
     pub(super) fn w3cc_merged(&mut self, id: ObjId, card: usize, on_top: bool) {
         let zcc = self.obj(id).zcc;
         // The new top card's characteristics replace the exceptions to the old one's.

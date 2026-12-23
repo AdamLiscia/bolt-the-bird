@@ -29,11 +29,13 @@
 //! **Its abilities once it's gone.** After it leaves, triggers on the stack and delayed ones are still the
 //! merged permanent's: [`Game::w4cmut_keep_abilities`] keeps them by number, from `W4C_MUTATE_KEPT` up.
 //!
+//! Rule numbers are those of the Comprehensive Rules effective November 6, 2026.
+//!
 //! Every hook is behind [`W4cMutateState::on`] (a card with mutate exists in this game) or
 //! `Object::w4c_merged`, so any other game runs as before.
 
 use super::*;
-use std::ops::{Deref, Index};
+use std::ops::{Deref, DerefMut, Index};
 
 /// What a card with mutate has besides its triggers (`ManaExt::w4c_mutate`). Its mutate cost is
 /// `CardDef::alt_cost`, and the target is in `CardDef::overload_spell`, as bestow's are.
@@ -125,6 +127,13 @@ impl Deref for W4cMutateDefs {
     }
 }
 
+/// For tests that change a card of the pool (`Arc::make_mut`).
+impl DerefMut for W4cMutateDefs {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.base
+    }
+}
+
 impl Index<usize> for W4cMutateDefs {
     type Output = CardDef;
 
@@ -189,7 +198,7 @@ pub struct W4cMutatePile {
 
 /// The cards of a merged permanent that left, while an effect may still find them (CR 731.3c).
 #[derive(Clone, Debug)]
-struct Apart {
+pub(super) struct Apart {
     host: ObjId,
     zcc: u32,
     others: Vec<(ObjId, u32)>,
@@ -222,10 +231,10 @@ pub struct W4cMutateState {
     /// How many times each object has mutated: (object, its zone-change count, times). Kept after it
     /// leaves (last known information).
     times: Vec<(ObjId, u32, u8)>,
-    apart: Vec<Apart>,
+    pub(super) apart: Vec<Apart>,
     into_library: Vec<IntoLibrary>,
     /// Cards whose owner puts them in order in their library (CR 731.3a), and who has priority next.
-    order: Vec<(PlayerId, Vec<ObjId>)>,
+    pub(super) order: Vec<(PlayerId, Vec<ObjId>)>,
     order_then: PlayerId,
     /// The resolving spell has just merged.
     merged_now: bool,
@@ -575,7 +584,7 @@ impl Game {
         };
         self.w4cmut.merged_now = true;
         // A copy with exceptions (game/w3c_c.rs), of the spell or of what it mutates onto: they're
-        // copiable values, so they're part of what merges (CR 707.9b).
+        // copiable values, so they're part of what merges (CR 707.9a-b).
         let card = self.w4cmut_def(spell);
         let card = self.w4cmut_formed(card, self.obj(spell).w3cc.form);
         let form = self.obj(host).w3cc.form;
@@ -651,7 +660,7 @@ impl Game {
             p.face = None;
         }
         self.w4cmut_rebuild(i);
-        // The copy effects it's under are older: `card` stays when they end (CR 613.7a).
+        // The copy effects it's under are older: `card` stays when they end (CR 613.7b, 731.2a).
         let mut until_eot = std::mem::take(&mut self.copy_until_eot);
         for e in until_eot.iter_mut().filter(|e| e.0 == host) {
             e.2 = self.w4cmut_joined(e.2, 0, card, on_top);
@@ -1724,7 +1733,10 @@ mod tests {
             let text = std::fs::read_to_string(f).expect("a source file");
             let lines = text.lines().take_while(|l| !l.starts_with("mod tests"));
             let lines = lines.map(str::trim).filter(|l| !l.starts_with("//"));
-            (f.display().to_string(), lines.map(str::to_string).collect())
+            (
+                f.display().to_string(),
+                lines.map(str::to_string).collect::<Vec<String>>(),
+            )
         };
         files.iter().map(read).collect()
     }
@@ -1810,7 +1822,7 @@ mod tests {
         assert!(gone.is_empty(), "no longer in the source: {gone:?}");
         for (&way, &copies) in &listed {
             match copies {
-                No(_) => {}
+                No(why) => assert!(!why.is_empty(), "{way}: say why"),
                 // Given a definition by their callers, which are in the list themselves.
                 _ if ["w3cc_show", "w3cf_copies", "w3cc_token_copies"].contains(&way) => {}
                 By(_) | Permanent => assert!(

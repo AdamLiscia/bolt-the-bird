@@ -1538,9 +1538,11 @@ fn nethroi_returns_nothing_if_the_total_power_rises_over_ten() {
     }
 }
 
-/// CR 731.2i: "If a merged permanent contains one or more double-faced components that can transform (see
-/// rule 712), transforming or converting that permanent causes each of those double-faced components to turn
-/// so that its other face is up."
+/// CR 731.2i, in the official Comprehensive Rules text file effective November 6, 2026 (MagicCompRules
+/// 20261106.txt): "A merged permanent is not a double-faced permanent even if it contains one or more
+/// double-faced components. If a merged permanent contains one or more double-faced components that can
+/// transform (see rule 712), transforming or converting that permanent causes each of those double-faced
+/// components to turn so that its other face is up."
 #[test]
 fn transforming_turns_the_double_faced_card_on_top_or_underneath() {
     for on_top in [true, false] {

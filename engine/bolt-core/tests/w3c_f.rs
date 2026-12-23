@@ -164,7 +164,7 @@ fn game_of(n: usize, lands: usize, extra: Vec<CardDef>) -> Game {
     let mut g = game(n, lands);
     let mut all = defs().to_vec();
     all.extend(extra);
-    g.defs = Arc::new(all);
+    g.defs = Arc::new(all).into();
     g
 }
 
