@@ -169,6 +169,10 @@ All points from au) to ba) come from reading a trial merge; that merge is not co
 
 **attack2 (398c2ce4) with core-w4-svc 601753a5:** svc gives `Effect::Piles`, `Decision::SplitPiles` and `Decision::ChoosePile` a field `face_down`. attack2 was built without it, so every place where it builds or matches one of the three needs the field: `face_down: false` for Jace, whose cards are revealed. In bolt-py lib.rs there is a conflict: take svc's side for the two pile questions, keep attack2's `cards` for `ChooseOpponent`, and check that `rest` is still shown to whoever splits.
 
+**bb) bugs67 (56bd2f87) with changeling (138e4edc), and search and table with either: changelings in searches.** bugs67 and changeling rewrite the same two lines in `library_matches` (game.rs), `SearchFor::Subtype` and `SearchFor::AnySubtype`. Take changeling's (`is(c, sub)`). Without one of the two, Goblin Recruiter and Dwarven Recruiter (search) and The Five Doctors (table) don't find changelings; with one, they do and nothing else is needed. Worth a test once they're together: Goblin Recruiter offers a changeling card. From reading, not compiled.
+**bc) search with table, `determinize` in game.rs:** both add the same block after `pinned.extend(&self.free_casts);`, starting with `if self.pending == Pending::Decide(viewer)`, which pins `self.lppd.held`. Keep it once; twice is harmless.
+**bd) landtypes (edde26bc) with bugs16b, bugs60 and rest2, `move_to` in game.rs:** `def` comes from `self.landtypes_entering_def(id)`, the lines below it from the other lane. See handoff/push3/merge_landtypes.txt.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -314,14 +318,14 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | oldbugs | 8df73777 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
-| staysblocked | d022220a | HOLD: three review faults are being fixed |
+| staysblocked | a79c5d31 | not compiled; see its merge note for control |
 | rest3 | 7e037e3e | not compiled; contains gypick, gyreturn, types2; not reviewed |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | edde26bc | not compiled; reviewed and fixed; see its merge_landtypes.txt for rest2, type3, bugs16b, bugs60 |
 | umbra | f6dcbae5 | compiles; reviewed, one small known limit |
 | oldbugs2 | 54d7978c | not compiled |
-| entercopy | 8d7dab20 | not compiled; reviewed, only one card missing in its list |
+| entercopy | a91efd57 | not compiled; reviewed |
 | changeling | 138e4edc | not compiled; contains seetypes and bugs9 |
 | consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
 | ready4 | aa8d1e15 | not compiled; not reviewed |
