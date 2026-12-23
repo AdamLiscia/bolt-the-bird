@@ -230,7 +230,43 @@ fn kill(g: &mut Game, x: ObjId) {
 
 #[test]
 fn every_lane_w3_l13_card_is_supported() {
-    // Parked: see the lane report.
+    // Parked (each needs a bolt-core piece): Battle Cry Goblin (no pack tactics), Rampaging Yao
+    // Guai (no destroy any number of artifacts/enchantments by total mana value X), Promise of
+    // Power (no X/X Demon by hand size), Omo (no everything counter), Norin the Wary (no "a player
+    // casts a spell or a creature attacks" trigger), Runed Halo (no chosen-name protection), Astarion's
+    // Thirst (no counters on a commander by the exiled power), Oath of Lieges (no each-upkeep fetch
+    // for the player behind on lands), Oviya (no trample for creatures attacking your opponents, no
+    // creature-or-Vehicle cheat), Bayek (no other-historic-creatures scope), Horn of Plenty (no
+    // pay-{1}-to-draw-at-end for any caster), Rockface Village ({C} plus a creature-only {R} on one
+    // land), Veteran Guardmouse (no valiant), Daretti, Scrap Savant (no sacrifice-an-artifact-if-you-do
+    // loyalty ability, no artifact-return emblem), Inscription of Abundance (no kicked "any number of
+    // modes"), Avatar of Slaughter (no "all creatures attack each combat"), Twice Upon a Time (no
+    // control-two-Doctors cast restriction), Arixmethes (no slumber counters), Confiscation Coup (no
+    // pay-energy-equal-to-mana-value steal), Grave Sifter (no each-player chosen-type return),
+    // Trenzalore Clocktower (no time counters on mana, Time Lord condition), Determined Iteration (no
+    // populate with haste and end-step sacrifice), Brainstealer Dragon, Mirkwood Trapper (no
+    // attacks-not-you trigger), Nihilith (no suspended trigger), Tavern Scoundrel and Fiery Gambit
+    // (no coin-flip wins), Sinister Waltz (no return two at random), Open the Way (no reveal until X
+    // lands), Urza's Rage (no kicked-only unpreventable damage), Saruman (no amass by the spell's
+    // mana value), Durnan (no look-four exile-and-cast with undaunted), Tomb Tyrant (no random Zombie
+    // return), Azure Fleet Admiral (no can't-be-blocked-by-the-monarch), Athreos (no devotion
+    // creature check, no coin-counter return), Unbound Flourishing (no X doubling or copying),
+    // Powder Ganger (no squad), Sequence Engine (no exile by mana value X from a graveyard), Necron
+    // Monolith (no token per creature milled), Eldrazi Confluence (no blink returning tapped), Dora
+    // Milaje Elite (no legendary permanents gain indestructible), Battle of Hoover Dam (no NCR/Legion
+    // choice), Enterprising Scallywag (no descended condition), Necroskitter (no -1/-1-counter death
+    // steal), Colossal Clone Master (no clone with land-count P/T), McCoy (no "with counters" scope
+    // for any counter kind), Synapse Sliver (no any-Sliver hit trigger for its controller), Tuvasa
+    // (no first-enchantment-spell-each-turn trigger), Power Pack (no random instant/sorcery exile to
+    // cast next upkeep), Obscura Confluence (no lose-abilities 1/1, targeted connive, player-chosen
+    // return), Recurring Insight (no draw by an opponent's hand size), Jo Grant (no granted cycling
+    // to historic cards), The Valeyard (no villainous choice or voting), Duchess (no quest counter on
+    // the damaging creature, no Junk token).
+    // Token parks: Sprouting Thrinax ("1/1 green Saproling creature tokens"; t.saproling is
+    // colourless), Kari Zev ("Ragavan, a legendary 2/1 red Monkey creature token", also no exile at
+    // end of combat), Alistair ("a 1/1 white Soldier creature token", also no pay-{8} historic
+    // pump), Belisarius Cawl ("a 2/2 white Astartes Warrior creature token with vigilance", also no
+    // tap-X-creatures cost), Preston Garvey (the green Settlement Aura token).
     for name in bolt_cards::scripts::W3_L13_SCRIPTED {
         supported(name);
     }
