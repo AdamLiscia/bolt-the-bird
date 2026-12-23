@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane want2 (game/w4c_want2.rs).
+    LaneW4cWant2(crate::game::w4c_want2::W4cWant2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5208,6 +5210,9 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Creatures you control get +N/+N." (Ajani Resolute, Gideon, Ally of Zendikar; push 4 lane
+    /// want2, `Game::want2_emblem_bonus`)
+    W4cWant2YourCreaturesGet(i32),
 }
 
 /// Which looked-at card may be picked.
@@ -6628,6 +6633,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane want2's events (game/w4c_want2.rs).
+    W4cWant2(crate::game::w4c_want2::W4cWant2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

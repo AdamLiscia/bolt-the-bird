@@ -67214,5 +67214,13 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Gideon, Ally of Zendikar",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Planeswalker"
+  ]
  }
 ]

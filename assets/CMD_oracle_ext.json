@@ -167649,5 +167649,26 @@
  },
  {
   "token": "insect_1_1_black_flying"
+ },
+ {
+  "name": "Gideon, Ally of Zendikar",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Planeswalker \u2014 Gideon",
+  "oracle_text": "+1: Until end of turn, Gideon becomes a 5/5 Human Soldier Ally creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.\n0: Create a 2/2 white Knight Ally creature token.\n\u22124: You get an emblem with \"Creatures you control get +1/+1.\"",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": "4",
+  "produced_mana": null,
+  "collector_number": "29"
+ },
+ {
+  "token": "knight_ally_2_2_white"
  }
 ]

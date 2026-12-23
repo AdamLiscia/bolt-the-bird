@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane want2: planeswalker pieces: game/w4c_want2.rs.
+pub mod w4c_want2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3574,6 +3576,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane want2 (game/w4c_want2.rs).
+    pub want2: w4c_want2::W4cWant2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4127,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            want2: w4c_want2::W4cWant2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.want2_note_def(def); // game/w4c_want2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6481,6 +6487,7 @@ impl Game {
                 .count() as i32;
         }
         b += self.garruk_emblems(id);
+        b += self.want2_emblem_bonus(id); // game/w4c_want2.rs
         b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
         if self.grpc.on {
             b += self.grpc_pt_bonus(id); // Vishgraz (game/gr_pc.rs)
@@ -9064,6 +9071,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
         }
+        if self.want2.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.want2_entered(id); // game/w4c_want2.rs
+        }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
@@ -10651,6 +10661,7 @@ impl Game {
                     .permanents(self.defender())
                     .filter(|&w| self.types_of(w).planeswalker)
                     .filter(|&w| !self.lpcl_cant_be_attacked(w)) // The Aetherspark (game/lp_cl.rs)
+                    .filter(|&w| !self.want2_walker_full(w)) // Tomik (game/w4c_want2.rs)
                     .collect();
                 // CR 310: a battle can be attacked by anyone but its protector (a Siege's
                 // controller and its allies; 1v1, the battles you control).
@@ -15225,6 +15236,9 @@ impl Game {
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
+        if self.want2.on {
+            self.want2_loyalty_activated(controller); // game/w4c_want2.rs
+        }
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
@@ -35656,6 +35670,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cWant2(e) => self.want2_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42181,6 +42196,9 @@ impl Game {
             if self.grpd.on && (self.grpd_damage_prevented(source) || self.grpd12_damage_prevented_to(target))
             {
                 return self.lpns_damage_prevented(target, amount); // Obscuring Haze (game/gr_pd.rs)
+            }
+            if !self.want2.prevented.is_empty() && self.want2_prevents_damage_to(target) {
+                return self.lpns_damage_prevented(target, amount); // game/w4c_want2.rs
             }
             if self.in_combat_damage && self.combat_damage_prevented_turn == Some(self.turn) {
                 return self.lpns_damage_prevented(target, amount); // Spore Frog, Fog

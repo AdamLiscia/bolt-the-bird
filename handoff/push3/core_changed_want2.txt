@@ -1,0 +1,7 @@
+# Push 4 core, lane want2 (branch core-w4-want2): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Five new cards and one new token; no card that was live before plays differently.
+Ajani Resolute	want2 card
+Ajani Unrelenting	want2 card
+Liliana the Faultless	want2 card
+Tomik, Orzhov Lawmage	want2 card
+Gideon, Ally of Zendikar	want2 card (new pool row, then the token row knight_ally_2_2_white)
