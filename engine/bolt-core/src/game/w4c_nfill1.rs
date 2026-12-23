@@ -112,10 +112,40 @@ pub struct W4cNfill1State {
     dying: Vec<W4cNfill1Dying>,
     /// Those triggers of a copy that's leaving, already waiting: kept while it becomes its own card.
     kept: Vec<StackItem>,
-    /// The effect being carried out is a `Destroy`: another right after it is of the same event.
-    destroying: bool,
+    /// The effect carried out last, if nothing ended its event since: the next one may be of the same.
+    last: Option<Effect>,
     /// Empty but for The Pandorica's.
     pub(super) holds: Vec<W4cNfill1Hold>,
+}
+
+/// Whether `e` is the rest of the "each player sacrifices" (or "each opponent") that `last` was part of:
+/// the same effect for the next players (`Game::split_each_opponent`).
+fn each_sacrifices_goes_on(last: Effect, e: Effect) -> bool {
+    use Effect as E;
+    // The effect with its players taken out, and those.
+    let split = |e: Effect| {
+        let you = Who::You;
+        Some(match e {
+            E::SacrificeCreatures { who, n } => (E::SacrificeCreatures { who: you, n }, who),
+            E::SacrificePermanents { who, n } => (E::SacrificePermanents { who: you, n }, who),
+            E::SacrificeCreatureOrPlaneswalkerElseDiscard { who } => {
+                (E::SacrificeCreatureOrPlaneswalkerElseDiscard { who: you }, who)
+            }
+            E::SacrificeGreatestPower(who) => (E::SacrificeGreatestPower(you), who),
+            E::SacrificeNontokenCreature(who) => (E::SacrificeNontokenCreature(you), who),
+            _ => return None,
+        })
+    };
+    let (Some((a, before)), Some((b, now))) = (split(last), split(e)) else {
+        return false;
+    };
+    a == b
+        && match (before, now) {
+            (Who::ActivePlayer, Who::NonActivePlayers)
+            | (Who::NonActivePlayers | Who::EachOpponent, Who::Seat(_)) => true,
+            (Who::Seat(p), Who::Seat(q)) => p != q,
+            _ => false,
+        }
 }
 
 impl Game {
@@ -284,18 +314,31 @@ impl Game {
         if self.w4c_nfill1.power_changed {
             self.w4c_nfill1.seen.clear();
             self.w4c_nfill1.dying.clear();
-            self.w4c_nfill1.destroying = false;
+            self.w4c_nfill1.last = None;
         }
     }
 
     /// Hook of `Game::continue_resolving`: `e` is next. One effect's permanents leave together, and so
-    /// do those of "destroy six target creatures", a `Destroy` for each.
+    /// do those of "destroy six target creatures", a `Destroy` for each, and of "each player
+    /// sacrifices", an effect for each player (CR 608.2e).
     pub(super) fn w4c_nfill1_next_effect(&mut self, e: Effect) {
-        let destroys = matches!(e, Effect::Destroy(_));
-        if !(destroys && self.w4c_nfill1.destroying) {
+        let same = match (self.w4c_nfill1.last, e) {
+            (Some(Effect::Destroy(_)), Effect::Destroy(_)) => !self.w4c_nfill1_destroys_in_turn(),
+            (Some(last), e) => each_sacrifices_goes_on(last, e),
+            (None, _) => false,
+        };
+        if !same {
             self.w4c_nfill1_new_event();
         }
-        self.w4c_nfill1.destroying = destroys;
+        self.w4c_nfill1.last = Some(e);
+    }
+
+    /// Whether what's resolving has a `Destroy` for each of several modes: instructions followed one
+    /// after another (CR 608.2c). The modes are chosen as one there, so only the card tells.
+    fn w4c_nfill1_destroys_in_turn(&self) -> bool {
+        self.resolving.as_ref().is_some_and(|r| {
+            ["Casualties of War", "Pyrrhic Strike"].contains(&self.def_of(r.item.source).name.as_str())
+        })
     }
 
     /// Hook of `Game::move_to`: `id` is about to go from the battlefield to `to`. If it's the first of
