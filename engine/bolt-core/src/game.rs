@@ -33373,14 +33373,10 @@ impl Game {
                 }
             }
             Effect::DamageEqualSourcePower(n) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
-                if let Some(id) = Game::slot_object(item, legal, n) {
+                let power = self.w4bugs16_power_of(src, item.source_zcc);
+                if let Some(target) = Game::w4bugs16_target(item, legal, n) {
                     if power > 0 {
-                        self.deal_damage(src, Target::Object(id), power);
+                        self.deal_damage(src, target, power);
                     }
                 }
             }
@@ -35023,22 +35019,18 @@ impl Game {
                     self.ask(p, Decision::ReturnOwnLand);
                 }
             }
-            Effect::DamageEqualSlotPower { from, to } => {
-                let Some(Chosen::Object(a, _)) = item.targets.get(from as usize).copied() else {
+            Effect::DamageEqualSlotPower { from, to } | Effect::W4Bugs16DamageSlotPower { from, to } => {
+                let Some(Chosen::Object(a, zcc)) = item.targets.get(from as usize).copied() else {
                     return;
                 };
-                let power = if self.obj(a).zone == Zone::Battlefield {
-                    self.power(a)
-                } else {
-                    self.obj(a).last_power // CR 608.2h: last known information
+                let power = self.w4bugs16_power_of(a, Some(zcc));
+                let Some(target) = Game::w4bugs16_target(item, legal, to) else {
+                    return;
                 };
-                let target = match item.targets.get(to as usize) {
-                    Some(&Chosen::Object(b, _)) if legal[to as usize] => Target::Object(b),
-                    Some(&Chosen::Player(q)) if legal[to as usize] => Target::Player(q),
-                    _ => return,
-                };
+                // "It deals damage" (Warstorm Surge) or "this creature deals damage" (Terror of the Peaks).
+                let it_deals = matches!(e, Effect::DamageEqualSlotPower { .. });
                 if power > 0 {
-                    self.deal_damage(a, target, power);
+                    self.deal_damage(if it_deals { a } else { src }, target, power);
                 }
             }
             Effect::ActivePlayerDraws(n) => {

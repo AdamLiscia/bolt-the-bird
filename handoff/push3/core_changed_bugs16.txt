@@ -59,3 +59,11 @@ Sage of the Fang	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
 Sazh Katzroy	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
 Solidarity of Heroes	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
 Zimone, Paradox Sculptor	bugs16: doubles every kind of counter, not only +1/+1 and stun counters
+# Damage equal to a creature's power (CR 400.7, 608.2h)
+Leafkin Avenger	bugs16: its damage to a player happens; last known power if it left and came back
+Heartfire Immolator	bugs16: last known power if it left and came back
+Jagged-Scar Archers	bugs16: last known power if it left and came back
+Blazing Bomb	bugs16: last known power if it left and came back
+Warstorm Surge	bugs16: last known power of a creature that left and came back
+Soul's Fire	bugs16: last known power of a creature that left and came back
+Terror of the Peaks	bugs16: Terror itself deals the damage; last known power of a creature that left and came back
