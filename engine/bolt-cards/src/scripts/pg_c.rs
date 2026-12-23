@@ -1642,7 +1642,8 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::ArtifactYouControlEnters, vec![], vec![damage(1, Recipient::EachOpponent)])
         }),
         "Mayhem Devil" => s(&["Whenever a player sacrifices a permanent, this creature deals 1 damage to any target."], |d, _| {
-            on(d, When::PlayerSacrificesAnother, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))])
+            // "A permanent": its own sacrifice too (game/w3c_k.rs).
+            on(d, When::W3cKPlayerSacrificesAPermanent, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))])
         }),
         "Teleportation Circle" => s(
             &["At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control."],
