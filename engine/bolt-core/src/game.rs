@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane A: counts and scales (game/w3c_a.rs).
+pub mod w3c_a;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane A (game/w3c_a.rs).
+    pub w3ca: w3c_a::W3cAState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4045,6 +4049,7 @@ impl Game {
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
+            w3ca: w3c_a::W3cAState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3ca_note_def(def); // game/w3c_a.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5681,6 +5687,7 @@ impl Game {
                                     })
                                     .count(),
                             ),
+                            Some(Scale::W3cA(c)) => Some(self.w3ca_scale(c, src, id) as usize),
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -6469,6 +6476,9 @@ impl Game {
         }
         if let Some(pt) = self.attached_base_pt(id) {
             return pt; // Super State
+        }
+        if let Some(pt) = self.w3ca_cda(id) {
+            return pt; // `*` (game/w3c_a.rs)
         }
         (1..=o.stage as usize)
             .rev()
@@ -9233,6 +9243,7 @@ impl Game {
                 }
             }
             self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)
+            self.w3ca_creature_died(id, last_controller); // game/w3c_a.rs
             for q in self.seats() {
                 self.fire(q, When::AnotherCreatureDies, Some(id));
             }
@@ -9922,6 +9933,8 @@ impl Game {
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
+            // Counted enters-with counters (game/w3c_a.rs).
+            let bonus = bonus + self.w3ca_enter_bonus(id, controller);
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -15093,6 +15106,7 @@ impl Game {
                 | Effect::LaneLpG(crate::effect::LpGEffect::AddManaSacrificedLandCouldProduce)
                 // Lane GU: Metalworker.
                 | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
+                | Effect::LaneW3cA(w3c_a::W3cAEffect::Mana(..)) // game/w3c_a.rs
         )
     }
 
@@ -35090,6 +35104,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, *e), // game/w3c_a.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
