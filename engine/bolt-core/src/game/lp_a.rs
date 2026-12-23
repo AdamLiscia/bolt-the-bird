@@ -246,7 +246,11 @@ impl Game {
         match (d, a) {
             (Decision::LpAReturnUntappedOrSacrifice { .. }, Action::Pick(l)) => self.move_to(l, Zone::Hand),
             (Decision::LpAReturnUntappedOrSacrifice { source, .. }, _) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                // Not one that somebody else controls by now (CR 701.21a).
+                if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }

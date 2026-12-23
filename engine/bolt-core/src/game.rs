@@ -26435,13 +26435,21 @@ impl Game {
                 }
             }
             (Decision::UpkeepGainLandsOrSacrifice { source, .. }, _) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                // Not one that somebody else controls by now (CR 701.21a).
+                if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
             }
             (Decision::UpkeepAddManaOrSacrifice { source, .. }, _) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                // Not one that somebody else controls by now (CR 701.21a).
+                if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
@@ -27237,7 +27245,11 @@ impl Game {
             }
             (Decision::ReturnLandOrSacrifice { .. }, Action::Pick(l)) => self.move_to(l, Zone::Hand),
             (Decision::ReturnLandOrSacrifice { source, .. }, Action::No) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                // Not one that somebody else controls by now (CR 701.21a).
+                if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
@@ -38625,7 +38637,11 @@ impl Game {
                 } else if let Some(&c) = mine.first() {
                     self.move_to(c, Zone::Graveyard);
                     self.sacrificed(c, p);
-                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                } else if self.obj(src).zone == Zone::Battlefield
+                    && self.obj(src).controller == p
+                    && !self.cant_be_sacrificed(src)
+                {
+                    // Not one that somebody else controls by now (CR 701.21a).
                     self.move_to(src, Zone::Graveyard);
                     self.sacrificed(src, p);
                 }

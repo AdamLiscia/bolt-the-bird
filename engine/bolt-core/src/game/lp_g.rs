@@ -175,7 +175,11 @@ impl Game {
             Decision::LpGPayLifeUpkeep { life, source } => {
                 if a == Action::Yes {
                     self.pay_life(p, life); // paying life is losing it (CR 119.4)
-                } else if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                } else if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
+                    // Not one that somebody else controls by now (CR 701.21a).
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
