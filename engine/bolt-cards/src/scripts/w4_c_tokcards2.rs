@@ -4,7 +4,7 @@
 use super::*;
 use bolt_core::{
     LpBEffect, W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
-    W4cSuspendEffect,
+    W4cSet2Effect, W4cSuspendEffect,
 };
 
 /// Marks a card with suspend or time travel: its time counters use the stack (game/w4c_suspend.rs).
@@ -88,6 +88,21 @@ pub fn script(name: &str) -> Option<Script> {
                 time_card(d);
                 let travel = Effect::LaneW4cSuspend(W4cSuspendEffect::TimeTravel(1));
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![travel]);
+            },
+        ),
+        "Transmogrifying Wand" => s(
+            &[
+                "This artifact enters with three charge counters on it.",
+                "{1}, {T}, Remove a charge counter from this artifact: Destroy target creature. Its controller creates a 2/4 white Ox creature token. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                // Charge counters are its own named kind; core lane H clears them as it leaves (CR 122.2).
+                d.lp_pb.w3c_h.on = true;
+                d.zones.enters_with_kind_counters = 3;
+                let ox = W4cSet2Effect::DestroyItsControllerCreates { slot: 0, def: t.grown("ox_2_4_white") };
+                let n = activated(d, "{1}", true, vec![CREATURE], vec![Effect::LaneW4cSet2(ox)]);
+                d.activated[n].remove_kind_counters = 1;
+                d.activated[n].sorcery = true;
             },
         ),
         _ => None,

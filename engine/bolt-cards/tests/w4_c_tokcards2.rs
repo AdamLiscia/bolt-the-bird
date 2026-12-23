@@ -713,3 +713,91 @@ fn time_beetle_skulks_past_and_time_travels() {
         "a counter was removed in exile"
     );
 }
+
+// ---- Transmogrifying Wand ----
+
+/// Counters of the permanent's own named kind (eyeball, study).
+fn own(g: &Game, x: ObjId) -> i32 {
+    g.obj(x).kind_counters
+}
+
+/// The first `Activate` or `ActivateWith` of ability `n` of `x`.
+fn activate(g: &mut Game, x: ObjId, n: usize) {
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::Activate(c, k) | Action::ActivateWith(c, k, _) if (c, k) == (x, n)))
+        .unwrap_or_else(|| panic!("ability {n} of {} isn't offered", g.def_of(x).name));
+    act(g, a);
+}
+
+fn can_activate(g: &Game, x: ObjId, n: usize) -> bool {
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::Activate(c, k) | Action::ActivateWith(c, k, _) if (c, k) == (x, n)))
+}
+
+/// Player 0 kills a creature with toughness 2 or less; `f` answers everything but the target.
+fn shock(g: &mut Game, x: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let c = hand(g, 0, "Shock");
+    cast_with(g, c, |g| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(o(x)),
+        _ => f(g),
+    });
+}
+
+#[test]
+fn transmogrifying_wand_turns_creatures_into_oxen() {
+    let mut g = game_n(4);
+    let w = hand(&mut g, 0, "Transmogrifying Wand");
+    cast_with(&mut g, w, first);
+    assert_eq!(own(&g, w), 3);
+    let oxen = |g: &Game| [0, 1, 2, 3].map(|q| tokens(g, q, "Ox").len());
+    let zap = |g: &mut Game, x: ObjId| {
+        g.objects[w.0 as usize].tapped = false;
+        activate(g, w, 0);
+        run(g, |g| match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(o(x)),
+            _ => first(g),
+        });
+    };
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    zap(&mut g, bear);
+    assert_eq!((zone(&g, bear), own(&g, w)), (Zone::Graveyard, 2));
+    assert_eq!(oxen(&g), [0, 0, 1, 0]);
+    let ox = tokens(&g, 2, "Ox")[0];
+    assert_eq!(pt(&g, ox), (2, 4));
+    assert_eq!(g.def_of(ox).colors, [true, false, false, false, false]);
+    // Seat 1's creature that seat 3 controls: seat 3 gets the Ox.
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bear.0 as usize].controller = 3;
+    zap(&mut g, bear);
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    assert_eq!(oxen(&g), [0, 0, 1, 1]);
+    // Ruling (2018-07-13): an indestructible creature's controller "gets an Ox token and gets to keep that
+    // creature".
+    let c = put(&mut g, 2, "Darksteel Colossus");
+    zap(&mut g, c);
+    assert_eq!((zone(&g, c), own(&g, w)), (Zone::Battlefield, 0));
+    assert_eq!(oxen(&g), [0, 0, 2, 1]);
+    g.objects[w.0 as usize].tapped = false;
+    assert!(!can_activate(&g, w, 0), "no counters left");
+}
+
+#[test]
+fn transmogrifying_wand_only_as_a_sorcery_and_only_if_the_target_is_there() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Transmogrifying Wand");
+    g.objects[w.0 as usize].kind_counters = 3;
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    // Ruling (2018-07-13): with an illegal target "No player creates an Ox token."
+    let mut gone = g.clone();
+    activate(&mut gone, w, 0);
+    act(&mut gone, Action::Target(o(bear)));
+    shock(&mut gone, bear, first);
+    assert_eq!(zone(&gone, bear), Zone::Graveyard);
+    assert!(tokens(&gone, 0, "Ox").is_empty() && tokens(&gone, 1, "Ox").is_empty());
+    advance(&mut g, |g| g.step == Step::Main1 && g.turn == 4);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert!(!can_activate(&g, w, 0), "not on another turn");
+}
