@@ -51,14 +51,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Crystalline Entity" => s(&["When this creature enters, if you cast it, destroy all nonartifact creatures."], |d, _| {
             on_if(d, Condition::CastIt, vec![], vec![Effect::DestroyAllNonartifactCreatures]);
         }),
-        "Picard, Leading by Example" => s(
-            &["{1}, {T}: Another target creature gets +X/+X until end of turn, where X is Picard's power. Activate only as a sorcery."],
-            |d, _| {
-                let another = Filter { other: true, ..CREATURE };
-                let n = activated(d, "{1}", true, vec![another], vec![Effect::PumpBySourcePower(0)]);
-                d.activated[n].sorcery = true;
-            },
-        ),
         "Blastoneuron" => s(
             &[
                 "When this creature enters, exile target creature card with mana value 3 or less from your graveyard. Create a token that's a copy of it. That token gains haste. Sacrifice it at the beginning of the next end step.",
@@ -608,6 +600,105 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BecomesTapped, vec![], vec![Effect::LaneLpPa(LpPaEffect::RemoveMinusCounterSelf)]);
             },
         ),
+        "Spatial Anomaly" => s(
+            &[
+                "{T}: Add {C}.",
+                "{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\"",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let planet = Effect::CreateTokensTapped { def: t.grown("new_planet"), n: 1 };
+                let n = activated(d, "{4}{R}", true, vec![CREATURE], vec![damage(2, Recipient::Target(0)), planet]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Craftwork Crusher" => s(
+            &[
+                "When this creature enters, choose two —",
+                "• This creature deals 4 damage to target creature or planeswalker.",
+                "• Create a 2/2 colorless Wizard Soldier creature token named Cadet.",
+                "• Draw a card.",
+            ],
+            |d, t| {
+                // Each pair of modes is one mode, done in printed order; with nothing to target,
+                // only the last pair can be chosen (CR 700.2b).
+                let hit = || damage(4, Recipient::Target(0));
+                let cadet = t.grown("cadet");
+                let mut a = Ability::new(vec![], vec![]);
+                a.modes = vec![
+                    Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![hit(), make(cadet, 1)]),
+                    Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![hit(), draw(1)]),
+                    Ability::new(vec![], vec![make(cadet, 1), draw(1)]),
+                ];
+                d.triggers.push(Trigger { when: When::Enters, ability: a });
+            },
+        ),
+        "Heartstring Puller" => s(
+            &["When this creature enters, create a 2/2 colorless Wizard Soldier creature token named Cadet."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.grown("cadet"), 1)]);
+            },
+        ),
+        "Long Lake Nuisance" => s(&["When this creature enters, recruit."], |d, t| {
+            let recruit = bolt_core::GrowPdEffect::Recruit { def: t.grown("human_soldier_1_1_white") };
+            on(d, When::Enters, vec![], vec![Effect::GrowPd(recruit)]);
+        }),
+        "S.H.I.E.L.D. Helicarrier" => s(
+            &["When this Vehicle enters, create two 1/1 white Soldier creature tokens.", "Crew 6"],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make(t.grown("soldier_1_1_white"), 2)]);
+                crew(d, 6);
+            },
+        ),
+        "Slithering Cryptid" => s(&["When this creature enters, create a Mutagen token."], |d, t| {
+            on(d, When::Enters, vec![], vec![make(t.grown("mutagen"), 1)]);
+        }),
+        "Moon Girl and Devil Dinosaur" => s(
+            &[
+                "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample.",
+                "Whenever an artifact you control enters, draw a card. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                // Already a Dinosaur, so the added subtype changes nothing.
+                let big = Effect::BecomeCreatureUntilEot { power: 6, toughness: 6, subtype: "Dinosaur", keywords: Keywords::TRAMPLE };
+                on(d, When::YouDrawSecond, vec![], vec![big]);
+                on(d, When::ArtifactYouControlEnters, vec![], vec![Effect::OnlyOnceEachTurn, draw(1)]);
+            },
+        ),
+        "Moment of Reckoning" => s(
+            &[
+                "Choose up to four. You may choose the same mode more than once.",
+                "• Destroy target nonland permanent.",
+                "• Return target nonland permanent card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                // Every multiset of modes is one mode (as Season of the Burrow's), the empty one
+                // last. Neighbouring slots alternate `other` (a no-op for a sorcery's targets), so a
+                // mode chosen twice may name the same object (`Game::same_word_slots`).
+                let nonland = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    ..Filter::ANY
+                };
+                let card = Filter { permanent_cards: true, nonland_cards: true, ..graveyard_cards(false, Controller::You) };
+                let mut sets = Vec::new();
+                for total in [4u8, 3, 2, 1, 0] {
+                    for destroys in (0..=total).rev() {
+                        let mut targets = Vec::new();
+                        let mut effects = Vec::new();
+                        for slot in 0..total {
+                            let kills = slot < destroys;
+                            targets.push(Filter { other: slot % 2 == 1, ..if kills { nonland } else { card } });
+                            effects.push(if kills { Effect::Destroy(slot) } else { Effect::Reanimate(slot) });
+                        }
+                        sets.push(Ability::new(targets, effects));
+                    }
+                }
+                modes(d, sets);
+            },
+        ),
         _ => None,
     }
 }
@@ -615,7 +706,6 @@ pub fn script(name: &str) -> Option<Script> {
 /// The cards this file scripts (one script per card: see `scripts::SCRIPT_FILES`).
 pub const W3_S6_SCRIPTED: &[&str] = &[
     "Crystalline Entity",
-    "Picard, Leading by Example",
     "Blastoneuron",
     "The Naked Time",
     "Amok Time",
@@ -683,4 +773,12 @@ pub const W3_S6_SCRIPTED: &[&str] = &[
     "Mutant Town Musicians",
     "Foot Elite",
     "Encumbered Reejerey",
+    "Spatial Anomaly",
+    "Craftwork Crusher",
+    "Heartstring Puller",
+    "Long Lake Nuisance",
+    "S.H.I.E.L.D. Helicarrier",
+    "Slithering Cryptid",
+    "Moon Girl and Devil Dinosaur",
+    "Moment of Reckoning",
 ];
