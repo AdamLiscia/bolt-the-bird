@@ -440,6 +440,7 @@ impl Game {
         let Some(b) = d.back.as_ref() else {
             return false;
         };
+        let timing_ok = timing_ok || (self.w4casting.on && self.w4casting_back_flash(p, c)); // game/w4c_casting.rs
         d.modal_back
             && d.modes.is_empty()
             && self.obj(c).zone == Zone::Hand

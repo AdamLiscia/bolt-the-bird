@@ -2027,6 +2027,10 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    pub w4c_casting: crate::game::w4c_casting::W4cCastingExt,
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    pub w4c_suspend: crate::game::w4c_suspend::W4cSuspendExt,
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,

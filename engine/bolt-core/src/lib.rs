@@ -104,6 +104,13 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
+pub use game::w4c_casting::{
+    W4cCastingEffect, W4cCastingExt, W4cCastingFlash, W4cCastingIf, W4cCastingLoss, W4cCastingSpells,
+    W4cCastingWhile,
+};
+pub use game::w4c_suspend::{
+    W4cSuspendAsk, W4cSuspendEffect, W4cSuspendExt, W4cSuspendIf, W4cSuspendTrigger, W4cSuspendWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

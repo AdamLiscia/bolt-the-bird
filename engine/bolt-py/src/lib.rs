@@ -667,6 +667,14 @@ impl Game {
         Ok(self.g.players[player].poison)
     }
 
+    /// Every permanent and card in exile with time counters on it, as (object id, how many): public
+    /// information, for the service's view only (not in `observation()`, so the play network's
+    /// inputs don't change). Lane suspend.
+    fn time_counters(&self) -> Vec<(i64, i32)> {
+        let all = self.g.w4c_suspend_time_counters();
+        all.into_iter().map(|(c, n)| (id(c), n)).collect()
+    }
+
     /// Player `player`'s emblems (CR 114), for the service's view only (not in `observation()`):
     /// (the card number of what made it, the kind of emblem), in the order they were made.
     fn emblems(&self, player: usize) -> PyResult<Vec<(i64, String)>> {
