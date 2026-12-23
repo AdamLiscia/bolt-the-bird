@@ -14,7 +14,7 @@ impl Game {
         (
             self.obj(id).controller,
             self.types_of(id).creature,
-            own && !self.lost_abilities(id),
+            own && self.obj(id).zone == Zone::Battlefield && !self.lost_abilities(id),
         )
     }
 
