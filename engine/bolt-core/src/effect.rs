@@ -313,6 +313,8 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
+    pub w4c_facedown: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +501,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_facedown: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4157,6 +4160,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
+    LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
     /// Core lane W4 mana (game/w4c_mana.rs).
     LaneW4cMana(W4cManaEffect),
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
@@ -4977,6 +4982,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane facedown: face-down creatures you control (Secret Plans).
+    W4cFacedownYours,
 }
 
 /// What a scaled static ability counts.
@@ -5575,6 +5582,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Lane facedown: you control no face-down permanents (Glitch Interpreter).
+    W4cFacedownNoneFaceDown,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6641,6 +6650,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
+    W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
