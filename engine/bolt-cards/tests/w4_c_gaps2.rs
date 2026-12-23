@@ -744,6 +744,31 @@ fn a_sacrifice_goes_on_if_the_stolen_permanents_leave() {
     assert_eq!(last.map(|x| zone(&g, x)), [Zone::Battlefield, Zone::Graveyard]);
 }
 
+/// CR 800.4d: "If a triggered ability that would be controlled by a player who has left the game would
+/// be put onto the stack, it isn't put on the stack." (With two seats the game is over.)
+#[test]
+fn reincarnation_does_nothing_after_its_controller_left() {
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        let bears = put(&mut g, 2, BEARS);
+        at(&mut g, "Reincarnation", bears);
+        if leaves {
+            g.concede(0);
+            assert_eq!(g.pending, Pending::Priority(1));
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+        cast_at(&mut g, 1, "Murder", bears);
+        settle(&mut g);
+        let want = if leaves {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(zone(&g, bears), want, "left: {leaves}");
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
