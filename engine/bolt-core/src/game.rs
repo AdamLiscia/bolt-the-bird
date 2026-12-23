@@ -190,6 +190,8 @@ pub mod w3c_d;
 pub mod w4c_p910;
 // Push 4, lane p4: the top cards of a library (game/w4c_p4.rs).
 pub mod w4c_p4;
+// Push 4 core, lane set2: two small effects (game/w4c_set2.rs).
+pub mod w4c_set2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -35779,6 +35781,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP910(e) => self.w4cp910_effect(item, legal, e),
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
+            Effect::LaneW4cSet2(e) => self.w4set2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

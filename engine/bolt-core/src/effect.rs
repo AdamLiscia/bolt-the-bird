@@ -4190,6 +4190,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
+    /// Push 4 core, lane set2: game/w4c_set2.rs.
+    LaneW4cSet2(crate::game::w4c_set2::W4cSet2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
