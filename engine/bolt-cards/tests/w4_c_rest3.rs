@@ -531,6 +531,35 @@ fn zombie_master_helps_everyones_other_zombies() {
     assert!(usable(&g, mine).is_empty(), "not seat 1's");
 }
 
+/// A copy with exceptions (game/w3c_c.rs) that's given an ability is still what its exceptions made it.
+#[test]
+fn zombie_master_leaves_a_copys_exceptions() {
+    let mut g = multi(4);
+    let ghoul = put(&mut g, 1, "Diregraf Ghoul");
+    let synth = hand(&mut g, 0, "Synth Infiltrator");
+    act(&mut g, Action::Cast(synth));
+    run(&mut g, |g| {
+        let a = Action::Pick(ghoul);
+        if can(g, a) {
+            a
+        } else {
+            first(g)
+        }
+    });
+    let is_synth = |g: &Game| {
+        let of = &g.def_of(synth).subtypes;
+        g.types_of(synth).artifact && ["Synth", "Zombie"].iter().all(|s| of.iter().any(|x| x == s))
+    };
+    assert!(g.def_of(synth).name == "Diregraf Ghoul" && is_synth(&g));
+    assert!(usable(&g, synth).is_empty());
+    let master = put(&mut g, 0, "Zombie Master");
+    settle(&mut g);
+    assert_eq!(usable(&g, synth).len(), 1, "it's a Zombie too");
+    assert!(is_synth(&g), "and still a Synth and an artifact");
+    zap(&mut g, "Swords to Plowshares", obj(master));
+    assert!(usable(&g, synth).is_empty() && is_synth(&g));
+}
+
 // ---------------------------------------------------------------- Cathedral Acolyte
 
 #[test]
