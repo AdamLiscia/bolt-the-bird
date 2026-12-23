@@ -1791,3 +1791,133 @@ fn comet_storm_kicks_use_the_whole_discount() {
         }
     }
 }
+
+/// What `c` can target with exactly `lands`; none if it can't be cast.
+fn targets_with(g: &Game, p: usize, c: ObjId, lands: &[(&str, usize)]) -> Vec<ObjId> {
+    let mut h = g.clone();
+    leave(&mut h, p, lands);
+    if !can(&h, Action::Cast(c)) {
+        return Vec::new();
+    }
+    act(&mut h, Action::Cast(c));
+    let mut v = object_targets(&h);
+    v.sort();
+    assert!(!v.is_empty(), "cast with no target it can be paid for");
+    v
+}
+
+#[test]
+fn a_tax_on_one_target_doesnt_hide_a_discount_for_another() {
+    // Luminous Rebuke {4}{W}, {3} less for a tapped creature; {2} more for the opponent's flier or Charix.
+    for n in [2, 4] {
+        for taxer in ["Charix, the Raging Isle", "Jubilant Skybonder"] {
+            let q = far(n);
+            let mut g = multi(n);
+            let taxed = put(&mut g, q, taxer);
+            let (tapped, whole) = (put(&mut g, q, "Merfolk Looter"), put(&mut g, q, "Merfolk Looter"));
+            g.objects[tapped.0 as usize].tapped = true;
+            let c = hand(&mut g, 0, "Luminous Rebuke");
+            let with = |g: &Game, k: usize| targets_with(g, 0, c, &[("Plains", k)]);
+            assert_eq!(with(&g, 1), vec![], "{taxer}");
+            for k in 2..5 {
+                assert_eq!(with(&g, k), vec![tapped], "{taxer}, {k} lands: only the cheap one");
+            }
+            assert_eq!(with(&g, 5), vec![tapped, whole], "{taxer}");
+            // Tapped, the taxed one costs 4.
+            g.objects[taxed.0 as usize].tapped = true;
+            assert_eq!(with(&g, 3), vec![tapped]);
+            assert_eq!(with(&g, 4), vec![taxed, tapped]);
+            // With no tapped creature it's 5, and nothing less is offered.
+            for x in [taxed, tapped] {
+                g.objects[x.0 as usize].tapped = false;
+            }
+            assert_eq!(with(&g, 4), vec![]);
+            assert_eq!(with(&g, 5), vec![tapped, whole]);
+        }
+    }
+}
+
+#[test]
+fn mystical_dispute_is_cheap_against_blue_beside_charix() {
+    // {2}{U}, {2} less for a blue spell.
+    for n in [2, 4] {
+        for taxer in ["Charix, the Raging Isle", "Jubilant Skybonder"] {
+            let q = far(n);
+            let mut g = multi(n);
+            put(&mut g, q, taxer);
+            let angel = put(&mut g, 0, "Serra Angel");
+            let blue = hand(&mut g, q, "Divination");
+            let red = hand(&mut g, q, "Lightning Strike");
+            let c = hand(&mut g, 0, "Mystical Dispute");
+            turn_of(&mut g, q);
+            let mut only_red = g.clone();
+            act(&mut g, Action::Cast(blue));
+            for g in [&mut g, &mut only_red] {
+                act(g, Action::Cast(red));
+                act(g, Action::Target(obj(angel)));
+                until_priority(g, 0);
+            }
+            assert_eq!(targets_with(&g, 0, c, &[]), vec![]);
+            for k in 1..3 {
+                assert_eq!(targets_with(&g, 0, c, &[("Island", k)]), vec![blue], "{taxer}, {k}");
+                assert_eq!(targets_with(&only_red, 0, c, &[("Island", k)]), vec![]);
+            }
+            let mut both = vec![blue, red];
+            both.sort();
+            assert_eq!(targets_with(&g, 0, c, &[("Island", 3)]), both);
+            assert_eq!(targets_with(&only_red, 0, c, &[("Island", 3)]), vec![red]);
+        }
+    }
+}
+
+#[test]
+fn not_of_this_world_is_free_for_a_big_creature_beside_charix() {
+    // {7}, {7} less against what targets a creature you control with power 7 or greater.
+    for n in [2, 4] {
+        for taxer in ["Charix, the Raging Isle", "Jubilant Skybonder"] {
+            let q = far(n);
+            let mut g = multi(n);
+            put(&mut g, q, taxer);
+            let (big, small) = (put(&mut g, 0, "Ghalta, Primal Hunger"), put(&mut g, 0, "Serra Angel"));
+            let (a, b) = (hand(&mut g, q, "Murder"), hand(&mut g, q, "Murder"));
+            let c = hand(&mut g, 0, "Not of This World");
+            turn_of(&mut g, q);
+            act(&mut g, Action::Cast(b));
+            act(&mut g, Action::Target(obj(small)));
+            let mut only_small = g.clone();
+            until_priority(&mut only_small, 0);
+            act(&mut g, Action::Cast(a));
+            act(&mut g, Action::Target(obj(big)));
+            until_priority(&mut g, 0);
+            for k in [0, 5] {
+                assert_eq!(targets_with(&g, 0, c, &[("Plains", k)]), vec![a], "{taxer}, {k}");
+                assert_eq!(targets_with(&only_small, 0, c, &[("Plains", k)]), vec![]);
+            }
+            let seven = [("Plains", 5), ("Island", 2)];
+            let mut both = vec![a, b];
+            both.sort();
+            assert_eq!(targets_with(&g, 0, c, &seven), both);
+            assert_eq!(targets_with(&only_small, 0, c, &seven), vec![b]);
+        }
+    }
+}
+
+#[test]
+fn pricing_each_target_beside_charix_is_short() {
+    // 40 creatures to price, none cheap: one step for each and one to start.
+    let mut g = multi(4);
+    put(&mut g, 2, "Charix, the Raging Isle");
+    for q in 0..3 {
+        for _ in 0..13 {
+            put(&mut g, q, "Serra Angel");
+        }
+    }
+    let c = hand(&mut g, 0, "Luminous Rebuke");
+    leave(&mut g, 0, &[("Plains", 4)]);
+    g.w3cd.take_steps();
+    assert!(!can(&g, Action::Cast(c)));
+    assert_eq!(g.w3cd.take_steps(), 41);
+    leave(&mut g, 0, &[("Plains", 1)]);
+    assert!(!can(&g, Action::Cast(c)));
+    assert_eq!(g.w3cd.take_steps(), 1, "no target can make it that cheap");
+}

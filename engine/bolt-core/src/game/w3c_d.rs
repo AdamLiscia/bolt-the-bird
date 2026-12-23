@@ -1054,6 +1054,20 @@ impl Game {
             .fold(own, |sum, (_, n)| sum.saturating_add(n))
     }
 
+    /// Whether an older reduction lowers `c`'s cost for its target, so a tax for another target (Charix,
+    /// Jubilant Skybonder) needs each target priced. Not with delve: how much of it to use is asked
+    /// before the targets, at the price without them.
+    pub(super) fn w3cd_older_by_target(&self, p: PlayerId, c: ObjId) -> bool {
+        matches!(
+            self.def_of(c).reduction,
+            Some(
+                Reduction::IfTargetsTapped(_)
+                    | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..)
+                    | Reduction::LpPaIfTargetsBlueSpell(_)
+            )
+        ) && self.delve_available(p, c) == 0
+    }
+
     /// `Game::mode_affordable_now` for a spell whose cost depends on its targets: whether some legal
     /// targets leave it payable.
     pub(super) fn w3cd_affordable_for_targets(

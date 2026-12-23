@@ -13729,6 +13729,9 @@ impl Game {
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
         let taxed = self.targeted_tax_possible(p);
+        if taxed && self.w3cd_older_by_target(p, c) {
+            return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
+        }
         if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
             return true;
         }
