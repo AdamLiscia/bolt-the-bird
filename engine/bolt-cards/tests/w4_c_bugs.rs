@@ -2039,6 +2039,36 @@ fn mana_for_creature_spells_pays_for_a_land_card_cast_face_down() {
     // spells or activate abilities of creature sources."
     for n in [2, 4] {
         assert!(cast_face_down(n, "Gwenna, Eyes of Gaea", 1, "Zoetic Cavern"));
+        assert!(cast_face_down(n, "Smokebraider", 3, "Zoetic Cavern"));
+        assert!(!cast_face_down(n, "Smokebraider", 1, "Zoetic Cavern"));
+    }
+}
+
+#[test]
+fn a_land_card_with_morph_is_played_or_cast_face_down() {
+    // CR 702.37c: face down it's a creature spell, so it's cast when one could be (CR 302.1), also with
+    // no land play left.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let cavern = hand(&mut g, 0, "Zoetic Cavern");
+        let forest = hand(&mut g, 0, "Forest");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        assert!(can(&g, Action::PlayLand(cavern)) && can(&g, Action::CastAlternative(cavern)));
+        assert!(!can(&g, Action::Cast(cavern)));
+        act(&mut g, Action::PlayLand(forest));
+        assert!(!can(&g, Action::PlayLand(cavern)) && can(&g, Action::CastAlternative(cavern)));
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert!(
+            !can(&g, Action::CastAlternative(cavern)),
+            "not with a spell on the stack"
+        );
+        settle(&mut g);
+        act(&mut g, Action::CastAlternative(cavern));
+        settle(&mut g);
+        let t = g.types_of(cavern);
+        assert!(g.obj(cavern).face_down && t.creature && !t.land);
+        assert_eq!((g.power(cavern), g.toughness(cavern)), (2, 2));
     }
 }
 
