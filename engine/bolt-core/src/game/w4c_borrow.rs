@@ -175,7 +175,8 @@ pub enum W4cBorrowFrom {
     YourGraveyard(W4cBorrowCard),
     /// "all cards [you own] in exile with [this] counters on them"
     ExiledWithCounter { counter: &'static str, you_own: bool },
-    /// The one card its other ability chose or exiled ([`W4cBorrowState::linked`]).
+    /// "the last chosen card", or "the exiled card": each of them, if its other ability exiled more
+    /// than one (CR 607.3; [`W4cBorrowState::linked`]).
     Linked,
     /// "all loyalty abilities of all other planeswalkers on the battlefield"
     OtherPlaneswalkersLoyalty,
@@ -313,7 +314,7 @@ pub enum W4cBorrowEffect {
     MayExileExtra,
     /// "Choose a creature card exiled with this": the linked card (Koh).
     ChooseExiledCreature,
-    /// "Exile another artifact you control until this leaves the battlefield": the linked card (Idris).
+    /// "Exile another artifact you control until this leaves the battlefield": a linked card (Idris).
     ExileYourArtifactUntilLeaves,
     /// "Each opponent exiles a card from their hand or a permanent they control." Each chooses in turn
     /// order, then all are exiled at once (CR 101.4; Nicol Bolas, Dragon-God).
@@ -431,7 +432,8 @@ pub struct W4cBorrowState {
     probe: FormProbe,
     /// Named counters on exiled cards: (card, its zone-change count, counter).
     pub counters: Vec<(ObjId, u32, &'static str)>,
-    /// The card a permanent last chose or exiled: (permanent, its zone-change count, card, its count).
+    /// The card a permanent last chose, or each that it exiled: (permanent, its zone-change count, card,
+    /// its count).
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
     /// Limited abilities activated.
     used: Vec<Used>,
@@ -673,7 +675,7 @@ fn lends(
 }
 
 /// "Until end of turn, this becomes a creature with '[trigger]'" (Raging Ravine): the trigger.
-fn while_animated(t: &Trigger) -> bool {
+pub(super) fn while_animated(t: &Trigger) -> bool {
     t.ability.condition == Some(Condition::AnimatedByOwnAbility)
 }
 
@@ -1203,11 +1205,14 @@ impl Game {
             .collect()
     }
 
-    /// The card `g` chose or exiled last, if it's still in exile.
-    fn w4cb_linked(&self, g: ObjId) -> Option<ObjId> {
+    /// The card `g` chose last or the cards it exiled, those still in exile.
+    fn w4cb_linked(&self, g: ObjId) -> Vec<ObjId> {
         let zcc = self.obj(g).zcc;
-        let last = self.w4cb.linked.iter().rev().find(|e| (e.0, e.1) == (g, zcc))?;
-        self.w4cb_exiled(last.2, last.3).then_some(last.2)
+        let linked = self.w4cb.linked.iter();
+        linked
+            .filter(|e| (e.0, e.1) == (g, zcc) && self.w4cb_exiled(e.2, e.3))
+            .map(|e| e.2)
+            .collect()
     }
 
     // ---- What an object lends ----
@@ -1654,8 +1659,9 @@ impl Game {
         {
             return 0;
         }
-        self.w4cb_linked(id)
-            .map_or(0, |c| self.def_of(c).cost.mana_value() as i32)
+        // CR 607.3: of more than one exiled card, "the sum of the answers is used".
+        let values = self.w4cb_linked(id).into_iter();
+        values.map(|c| self.def_of(c).cost.mana_value() as i32).sum()
     }
 
     /// Whether `use_` mana may pay for `spell` (`Game::restricted_mana_ok`).
@@ -1998,6 +2004,7 @@ impl Game {
             }
             W4cBorrowAsk::ExiledCreature => {
                 let zcc = self.obj(c).zcc;
+                self.w4cb.linked.retain(|e| (e.0, e.1) != k.src); // only "the last chosen card"
                 self.w4cb.linked.push((k.src.0, k.src.1, c, zcc));
             }
             W4cBorrowAsk::YourArtifact => {

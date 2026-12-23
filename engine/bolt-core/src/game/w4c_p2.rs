@@ -1082,8 +1082,10 @@ impl Game {
         for gives in statics.chain(effects).chain(borrowed) {
             match &**gives {
                 W4cP2Gives::Trigger(_) => w.triggers.push(gives.clone()),
-                W4cP2Gives::From { .. } => {
-                    if !w.triggers.contains(gives) {
+                W4cP2Gives::From { t, live, .. } => {
+                    // A triggered ability it has twice (from two exiled cards) triggers twice.
+                    let twice = *live && !w4c_borrow::while_animated(t);
+                    if twice || !w.triggers.contains(gives) {
                         w.triggers.push(gives.clone());
                     }
                 }

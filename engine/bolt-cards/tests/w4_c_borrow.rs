@@ -635,6 +635,46 @@ fn idris_has_the_artifacts_abilities_and_its_mana_value() {
 }
 
 #[test]
+fn idris_with_two_exiled_artifacts_has_both() {
+    // Panharmonicon: the imprint ability triggers twice, and "the exiled card" is each of the two
+    // (CR 607.3).
+    for n in [2, 4] {
+        for second in ["Staff of Domination", "Aetherflux Reservoir"] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Panharmonicon");
+            let res = put(&mut g, 0, "Aetherflux Reservoir"); // mana value 4
+            let other = put(&mut g, 0, second); // mana value 3, or 4
+            let idris = hand(&mut g, 0, "Idris, Soul of the TARDIS");
+            let mut asked = 0;
+            cast_with(&mut g, idris, |g| {
+                let pick = [res, other].map(Action::Pick).into_iter().find(|&a| can(g, a));
+                asked += usize::from(pick.is_some());
+                pick.unwrap_or_else(|| first(g))
+            });
+            assert_eq!(asked, 2);
+            assert_eq!((g.obj(res).zone, g.obj(other).zone), (Zone::Exile, Zone::Exile));
+            let twins = second == "Aetherflux Reservoir";
+            assert_eq!(power(&g, idris), if twins { 3 + 4 + 4 } else { 3 + 4 + 3 });
+            assert_eq!(usable_with(&g, idris, "Draw").len(), usize::from(!twins));
+            // The second spell this turn: 2 life for each Reservoir.
+            let before = life(&g)[0];
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            cast_with(&mut g, bears, first);
+            assert_eq!(life(&g)[0], before + if twins { 4 } else { 2 });
+            g.players[0].life = 60;
+            assert_eq!(usable_with(&g, idris, "Damage").len(), 1);
+            // Both come back.
+            murder(&mut g, idris);
+            assert_eq!(
+                named(&g, 0, "Aetherflux Reservoir").len(),
+                if twins { 2 } else { 1 }
+            );
+            assert_eq!(named(&g, 0, second).len(), if twins { 2 } else { 1 });
+        }
+    }
+}
+
+#[test]
 fn agathas_soul_cauldron_shares_what_it_exiled_and_any_mana_pays() {
     for n in [2, 4] {
         // Azure Mage's {3}{U} with Forests only.
