@@ -1530,3 +1530,31 @@ fn ordeal_of_nylea_remembers_the_attacker() {
         }
     }
 }
+
+/// CR 800.4d: a triggered ability of a player who has left isn't put on the stack. The far seat had taken
+/// seat 0's Ghoulish Impetus: it comes back for that player, or not at all.
+#[test]
+fn ghoulish_impetus_doesnt_return_for_a_player_who_left() {
+    for (n, leaves) in [(2, false), (4, false), (4, true)] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let aura = cast(&mut g, "Ghoulish Impetus", vec![aim(bear)]);
+        g.objects[aura.0 as usize].controller = q;
+        let angel = put(&mut g, 0, "Serra Angel");
+        murder(&mut g, bear, vec![]);
+        assert_eq!(zone(&g, aura), Zone::Graveyard);
+        if leaves {
+            g.players[q].life = 0;
+        }
+        end_step(&mut g);
+        settle(&mut g);
+        assert_eq!(g.has_left(q), leaves);
+        if leaves {
+            assert_eq!(zone(&g, aura), Zone::Graveyard);
+        } else {
+            assert_eq!(g.obj(aura).attached_to.map(|t| t.0), Some(angel), "{n} seats");
+            assert_eq!(g.obj(aura).controller, q);
+        }
+    }
+}
