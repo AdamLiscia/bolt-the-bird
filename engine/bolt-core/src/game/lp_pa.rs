@@ -34,9 +34,19 @@ use crate::effect::{LpPaCount, LpPaEffect};
 /// combat of the turn, the combat damage step it was used in).
 pub type RiaShield = (ObjId, u32, PlayerId, usize, u32, u8, Option<Step>);
 
+/// What a creature attacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaAttacked {
+    Player(PlayerId),
+    /// A planeswalker or battle: with its zone-change count and its controller.
+    Permanent(ObjId, u32, PlayerId),
+}
+
 /// Lane PA's playgroup state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct LpPaState {
+    /// Attackers a Cavalcade of Calamity triggered for this combat, and what each attacks or last attacked.
+    pub attacked: Vec<(ObjId, LpPaAttacked)>,
     /// Expand the Sphere's look, while its `Decision::PutFromAmong` is open: (lands put so far,
     /// up to how many). Only land cards may be put, tapped; at the end, proliferate once per land
     /// short of the most (`Game::lppa_expand_done`).
@@ -3113,6 +3123,9 @@ impl Game {
             c.attacked.retain(|e| e.0 != a);
             c.attacked.push((a, q));
         }
+        if self.lppa.attacked.iter().any(|e| e.0 == a) {
+            self.lppa_note_attacked(a);
+        }
     }
 }
 
@@ -4075,6 +4088,7 @@ impl Game {
 
     /// Cavalcade of Calamity: each attacker with power 1 or less its controller's Cavalcades see.
     fn lppa_small_attackers(&mut self, attackers: &[ObjId]) {
+        self.lppa.attacked.clear(); // another combat's
         for x in self.lppa_watched() {
             let Some(n) = self.def_of(x).lp_pa.small_attacker_trigger else {
                 continue;
@@ -4082,6 +4096,7 @@ impl Game {
             let k = self.obj(x).controller;
             for &a in attackers {
                 if self.obj(a).controller == k && self.power(a) <= 1 {
+                    self.lppa_note_attacked(a);
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(a),
@@ -4092,19 +4107,34 @@ impl Game {
         }
     }
 
-    /// The player or planeswalker attacker `a` is attacking.
+    /// Notes what `a` is attacking, for the abilities that ask once it has left combat.
+    fn lppa_note_attacked(&mut self, a: ObjId) {
+        let Some(c) = self.combat.as_ref().filter(|c| c.attackers.contains(&a)) else {
+            return;
+        };
+        let at = match c.at_planeswalker.iter().find(|e| e.0 == a) {
+            Some(&(_, w)) => LpPaAttacked::Permanent(w, self.obj(w).zcc, self.obj(w).controller),
+            None => {
+                let to = c.attacked.iter().find(|e| e.0 == a).map(|e| e.1);
+                LpPaAttacked::Player(to.unwrap_or_else(|| self.defender()))
+            }
+        };
+        self.lppa.attacked.retain(|e| e.0 != a);
+        self.lppa.attacked.push((a, at));
+    }
+
+    /// The player or planeswalker attacker `a` is attacking, or was attacking before it left combat (CR 508.5).
+    /// `None`: a battle, a planeswalker that isn't there to be attacked any more (CR 506.4c), or a player who
+    /// left.
     fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
-        let c = self.combat.as_ref()?;
-        if !c.attackers.contains(&a) {
-            return None;
+        match self.lppa.attacked.iter().find(|e| e.0 == a)?.1 {
+            LpPaAttacked::Player(q) => (!self.has_left(q)).then_some(Target::Player(q)),
+            LpPaAttacked::Permanent(w, zcc, q) => {
+                let o = self.obj(w);
+                let same = o.zone == Zone::Battlefield && o.zcc == zcc && o.controller == q;
+                (same && self.types_of(w).planeswalker).then_some(Target::Object(w))
+            }
         }
-        if let Some(&(_, w)) = c.at_planeswalker.iter().find(|w| w.0 == a) {
-            return Some(Target::Object(w));
-        }
-        if let Some(&(_, q)) = c.attacked.iter().find(|x| x.0 == a) {
-            return Some(Target::Player(q));
-        }
-        Some(Target::Player(self.defender()))
     }
 
     /// Samut: an instant or sorcery spell its controller controls a Samut.

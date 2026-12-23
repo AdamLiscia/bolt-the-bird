@@ -319,3 +319,121 @@ fn every_explore_can_put_the_card_into_the_graveyard() {
         assert_eq!((counters(&g, bears), zone(&g, ring)), (1, Zone::Graveyard));
     }
 }
+
+// ----- What an attacker was attacking -----
+
+/// Resolves the stack down to `k` entries, answering with `f`.
+fn resolve_to(g: &mut Game, k: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.items.len() > k || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert_eq!(g.items.len(), k);
+}
+
+/// Seat 0's Bond Beetle (0/1) attacks seat 1's Vivien Reid with Cavalcade of Calamity's ability on the stack.
+fn cavalcade_at_a_planeswalker(n: usize) -> (Game, ObjId, ObjId) {
+    let mut g = multi(n);
+    put(&mut g, 0, "Cavalcade of Calamity");
+    let beetle = put(&mut g, 0, "Bond Beetle");
+    let walker = put(&mut g, 1, "Vivien Reid");
+    g.objects[walker.0 as usize].loyalty = 3;
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlaneswalker(beetle, walker));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!(g.items.len(), 1);
+    (g, beetle, walker)
+}
+
+/// "This enchantment deals 1 damage to the player or planeswalker that creature is attacking." (Cavalcade of
+/// Calamity). CR 508.5: once it isn't attacking, the player it was attacking before it left combat.
+#[test]
+fn cavalcade_hits_the_attacked_player_after_the_attacker_died() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Cavalcade of Calamity");
+        let beetle = put(&mut g, 0, "Bond Beetle");
+        let q = n / 2; // seat 1 of 2, seat 2 of 4: not the next one
+        declare(&mut g, &[(beetle, q)]);
+        assert_eq!(g.items.len(), 1);
+        aim(&mut g, 1, "Murder", beetle);
+        resolve_to(&mut g, 1, first);
+        assert_eq!((zone(&g, beetle), life(&g)), (Zone::Graveyard, vec![40; n]));
+        run(&mut g, first);
+        let mut want = vec![40; n];
+        want[q] = 39;
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn cavalcade_hits_the_attacked_planeswalker_while_it_is_there() {
+    for n in [2, 4] {
+        let (mut g, beetle, walker) = cavalcade_at_a_planeswalker(n);
+        let (mut dead, mut gone, mut both) = (g.clone(), g.clone(), g.clone());
+        run(&mut g, first);
+        assert_eq!((g.obj(walker).loyalty, life(&g)), (2, vec![40; n]));
+        // The attacker died first: still the planeswalker.
+        aim(&mut dead, 1, "Murder", beetle);
+        run(&mut dead, first);
+        assert_eq!((dead.obj(walker).loyalty, life(&dead)), (2, vec![40; n]));
+        // The planeswalker left first: the attacker attacks nothing (CR 506.4c), and not its player.
+        aim(&mut gone, 0, "Lightning Bolt", walker);
+        run(&mut gone, first);
+        assert_eq!((zone(&gone, walker), life(&gone)), (Zone::Graveyard, vec![40; n]));
+        // Both left first.
+        aim(&mut both, 1, "Murder", beetle);
+        resolve_to(&mut both, 1, first);
+        aim(&mut both, 0, "Lightning Bolt", walker);
+        run(&mut both, first);
+        assert_eq!((zone(&both, walker), life(&both)), (Zone::Graveyard, vec![40; n]));
+    }
+}
+
+/// Portal Mage moves the attack before the attacker dies: the player it attacked last.
+#[test]
+fn cavalcade_follows_a_reselected_attack() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Cavalcade of Calamity");
+        let beetle = put(&mut g, 0, "Bond Beetle");
+        let walker = put(&mut g, 1, "Vivien Reid");
+        g.objects[walker.0 as usize].loyalty = 3;
+        declare(&mut g, &[(beetle, 1)]);
+        // With two seats the only other thing to attack is the planeswalker.
+        let to = if n == 2 {
+            Action::Pick(walker)
+        } else {
+            Action::ChoosePlayer(2)
+        };
+        let mage = hand(&mut g, 1, "Portal Mage");
+        priority(&mut g, 1);
+        act(&mut g, Action::Cast(mage));
+        let mut asked = false;
+        resolve_to(&mut g, 1, |g| {
+            if matches!(g.decision, Some(Decision::LpPaReselectAttack { .. })) {
+                asked = true;
+                return to;
+            }
+            first(g)
+        });
+        assert!(asked);
+        aim(&mut g, 1, "Murder", beetle);
+        run(&mut g, first);
+        let (loyalty, want) = if n == 2 {
+            (2, vec![40, 40])
+        } else {
+            (3, vec![40, 40, 39, 40])
+        };
+        assert_eq!(
+            (zone(&g, beetle), g.obj(walker).loyalty, life(&g)),
+            (Zone::Graveyard, loyalty, want)
+        );
+    }
+}

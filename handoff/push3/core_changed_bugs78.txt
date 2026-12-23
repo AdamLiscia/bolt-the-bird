@@ -9,3 +9,6 @@ Seasoned Dungeoneer	BUGS78: Yes to an explore puts the card into the graveyard
 Lieutenant Hikaru Sulu	BUGS78: Yes to an explore puts the card into the graveyard
 Captain Kathryn Janeway	BUGS78: Yes to an explore puts the card into the graveyard
 Restless Anchorage	BUGS78: its Map token: Yes to an explore puts the card into the graveyard
+
+# "The player or planeswalker that creature is attacking" once it has left combat (CR 508.5, 506.4c).
+Cavalcade of Calamity	BUGS78: 1 damage though the attacker has left combat; none in place of a planeswalker that left
