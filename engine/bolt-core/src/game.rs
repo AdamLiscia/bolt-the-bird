@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 4 core, lane cond: conditions usable everywhere (game/w4c_cond.rs).
 pub mod w4c_cond;
+// Push 4 core, lane cond2: more of them (game/w4c_cond2.rs).
+pub mod w4c_cond2;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -4672,6 +4674,9 @@ impl Game {
                 t.creature = false; // the Theros gods
             }
         }
+        if self.w4ccond.on && o.zone == Zone::Battlefield && self.w4c_cond2_not_a_creature(id) {
+            t.creature = false; // The Warring Triad (game/w4c_cond2.rs)
+        }
         if self.lpb.arcade_seen && self.lpb_arcade_enchantment(id, &t) {
             t.enchantment = true; // Secret Arcade (lane B)
         }
@@ -6624,6 +6629,9 @@ impl Game {
         if self.w4ccond.on {
             if let Some((_, pt)) = self.w4c_cond_becomes(id) {
                 return pt; // Goddric, Cloaked Reveler (game/w4c_cond.rs)
+            }
+            if let Some(pt) = self.w4c_cond2_base_pt(id) {
+                return pt; // Timber Paladin (game/w4c_cond2.rs)
             }
         }
         // Level up (CR 711.2): the highest level tier it has reached.
@@ -17574,6 +17582,7 @@ impl Game {
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
+                && !(self.w4ccond.on && self.w4c_cond2_cant_fight(id)) // Kefnet (game/w4c_cond2.rs)
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
@@ -17856,6 +17865,7 @@ impl Game {
         }
         if self.def_of(blocker).cant_block
             || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
+            || (self.w4ccond.on && self.w4c_cond2_cant_fight(blocker)) // Kefnet (game/w4c_cond2.rs)
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
@@ -22702,6 +22712,9 @@ impl Game {
         if let Target::Object(id) = target {
             if self.attacker_damage_prevented(id) {
                 return 0; // Iroas, God of Victory
+            }
+            if self.w4ccond.on && self.w4c_cond2_no_damage(id) {
+                return 0; // Multiclass Baldric (game/w4c_cond2.rs)
             }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for e in self.damage_shields_on.iter_mut() {
@@ -41001,6 +41014,9 @@ impl Game {
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }
+                if self.w4ccond.on {
+                    self.w4c_cond2_end_of_combat(); // Rose, Cutthroat Raider (game/w4c_cond2.rs)
+                }
                 self.combat = None;
                 self.give_priority(a);
             }
@@ -41918,6 +41934,7 @@ impl Game {
             self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
             if self.w4ccond.on {
                 self.w4c_cond_hit_player(a); // Lost Monarch of Ifnir (game/w4c_cond.rs)
+                self.w4c_cond2_hit_player(a, amount); // Kosei (game/w4c_cond2.rs)
             }
         }
         for p in self.seats() {

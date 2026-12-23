@@ -22,6 +22,7 @@
 
 use super::*;
 use crate::game::w3c_d::W3cDAbilityCost;
+use crate::game::w4c_cond2::{W4cCond2, W4cCond2Count, W4cCond2Effect, W4cCond2Ext, W4cCond2State};
 
 /// A card's lane cond pieces (see [`crate::card::ManaExt::w4c_cond`]).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -46,6 +47,8 @@ pub struct W4cCondExt {
     /// "As long as [this], [it] is a [creature type] with base power and toughness N/N. (It loses all
     /// other creature types.)"
     pub becomes_while: Option<(&'static W4cCond, &'static str, (i32, i32))>,
+    /// Lane cond2's statics (game/w4c_cond2.rs).
+    pub cond2: W4cCond2Ext,
 }
 
 /// Whose number a count is.
@@ -85,6 +88,8 @@ pub enum W4cCondCount {
     /// The greatest mana value among their artifacts; 0 with none.
     GreatestArtifactManaValue,
     LifeLostThisTurn,
+    /// Lane cond2's (game/w4c_cond2.rs).
+    Cond2(W4cCond2Count),
 }
 
 /// What a revealed card is.
@@ -160,6 +165,8 @@ pub enum W4cCond {
     /// Cards with at least this many different mana values are exiled with the source
     /// ([`W4cCondEffect::ExileFromHandWithSource`]).
     ExiledWithSourceManaValuesAtLeast(usize),
+    /// Lane cond2's tests (game/w4c_cond2.rs).
+    Cond2(W4cCond2),
 }
 
 /// The lane's effects ([`Effect::LaneW4cCond`]).
@@ -189,6 +196,8 @@ pub enum W4cCondEffect {
     /// "Mill `n` cards, then you may return a creature card from your graveyard to your hand": any
     /// creature card there, chosen as it resolves, not targeted.
     MillThenMayReturnCreatureCard { n: u8 },
+    /// Lane cond2's effects (game/w4c_cond2.rs).
+    Cond2(W4cCond2Effect),
 }
 
 /// What `LpPbWhy::W4cCondPick` asks.
@@ -280,6 +289,8 @@ pub struct W4cCondState {
     asked: Option<Asked>,
     /// The Aura whose enchanted player is being chosen.
     aura_for_player: Option<ObjId>,
+    /// Lane cond2's (game/w4c_cond2.rs).
+    pub(super) cond2: W4cCond2State,
 }
 
 const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
@@ -447,6 +458,7 @@ impl Game {
                 values.dedup();
                 values.len() >= n
             }
+            W4cCond::Cond2(c) => return self.w4c_cond2_test(c, p, source, item),
         };
         Some(yes)
     }
@@ -524,6 +536,7 @@ impl Game {
                 artifacts.map(value).max().unwrap_or(0) as usize
             }
             W4cCondCount::LifeLostThisTurn => return self.life_lost_now(q),
+            W4cCondCount::Cond2(c) => self.w4c_cond2_count(q, c),
         };
         n as i32
     }
@@ -541,6 +554,7 @@ impl Game {
         };
         self.w4ccond.left.retain(|l| l.id != id);
         self.w4ccond.left.push(left);
+        self.w4c_cond2_leaving(id);
     }
 
     /// `p` discarded `card` to pay for its ability `a`: counted if that's cycling (CR 702.29).
@@ -800,6 +814,7 @@ impl Game {
     pub(super) fn w4c_cond_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCondEffect) {
         let (src, p) = (item.source, item.controller);
         match e {
+            W4cCondEffect::Cond2(e) => self.w4c_cond2_effect(item, legal, e),
             W4cCondEffect::RevealTop => {
                 self.w4ccond.revealed = self.players[p].library.last().map(|&c| (c, self.obj(c).zcc));
             }

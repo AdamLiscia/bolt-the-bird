@@ -106,6 +106,7 @@ pub use game::w3c_e::{
 pub use game::w4c_cond::{
     W4cCond, W4cCondAsk, W4cCondCard, W4cCondCount, W4cCondEffect, W4cCondExt, W4cCondWho,
 };
+pub use game::w4c_cond2::{W4cCond2, W4cCond2Count, W4cCond2Effect, W4cCond2Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

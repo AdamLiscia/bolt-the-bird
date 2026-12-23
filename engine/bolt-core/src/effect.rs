@@ -6666,6 +6666,11 @@ pub enum When {
     /// Push 4 core lane cond: another creature you control with this subtype became blocked ("Other
     /// Zombies you control have afflict 3"). `extra` is that creature, `about` its defending player.
     W4cCondOtherYourSubtypeBecomesBlocked(&'static str),
+    /// Push 4 core lane cond2: this creature deals combat damage to a player, and the test holds as it
+    /// does (not again on resolution). `about` is that player, `amount` the damage.
+    W4cCond2HitsPlayerIf(&'static crate::game::w4c_cond::W4cCond),
+    /// Push 4 core lane cond2: "at end of combat on your turn".
+    W4cCond2EndOfCombatYourTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
