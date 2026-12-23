@@ -219,6 +219,73 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        // ---- batch 4 ----
+        // The target as Strionic Resonator's.
+        "Kirol, Attentive First-Year" => s(
+            &["Tap two untapped creatures you control: Copy target triggered ability you control. You may choose new targets for the copy. Activate only once each turn."],
+            |d, _| {
+                let ability = Filter {
+                    spells: false,
+                    abilities: true,
+                    lppc_ability_you_control: true,
+                    lppc_triggered_only: true,
+                    ..SPELL
+                };
+                let n = activated(d, "", false, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
+                let a = &mut d.activated[n];
+                a.tap_named_permanent = Some(YOUR_CREATURE);
+                a.tap_named_count = 2;
+                a.tap_named_includes_source = true;
+                a.once_each_turn = true;
+            },
+        ),
+        "Evershrike's Gift" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +1/+0 and has flying.",
+                "{1}{W}, Blight 2: Return this card from your graveyard to your hand. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.aura = true;
+                spell(d, vec![CREATURE], vec![]);
+                attached(d, false, 1, 0, Keywords::FLYING);
+                let n = activated(d, "{1}{W}", false, vec![], vec![Effect::ReturnSelfToHand]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].blight = 2;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Wanderbrine Trapper" => s(
+            &["{1}, {T}, Tap another untapped creature you control: Tap target creature an opponent controls."],
+            |d, _| {
+                let n = activated(d, "{1}", true, vec![OPP_CREATURE], vec![Effect::Tap(0)]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+            },
+        ),
+        // Power 0 printed, +1 per color (as Filigree Attendant's).
+        "Squawkroaster" => s(
+            &["Vivid \u{2014} Squawkroaster's power is equal to the number of colors among permanents you control."],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.scale = Some(Scale::PerColorAmongYourPermanents);
+            },
+        ),
+        "Gallant Fowlknight" => s(
+            &["When this creature enters, creatures you control get +1/+0 until end of turn. Kithkin creatures you control also gain first strike until end of turn."],
+            |d, _| {
+                on(
+                    d,
+                    When::Enters,
+                    vec![],
+                    vec![
+                        Effect::PumpAll { who: Who::You, power: 1, toughness: 0 },
+                        Effect::GrantSubtypeYouControlEot { sub: "Kithkin", keywords: Keywords::FIRST_STRIKE },
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -247,4 +314,9 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Mongoose Lizard",
     "Pillar Launch",
     "Kyoshi Battle Fan",
+    "Kirol, Attentive First-Year",
+    "Evershrike's Gift",
+    "Wanderbrine Trapper",
+    "Squawkroaster",
+    "Gallant Fowlknight",
 ];

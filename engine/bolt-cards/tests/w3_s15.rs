@@ -799,3 +799,114 @@ fn kyoshi_battle_fan_arrives_on_an_ally_and_can_move() {
     run(&mut g, pick(vec![Target::Object(bear)]));
     assert_eq!((g.power(ally[0]), g.power(bear)), (1, 3));
 }
+
+#[test]
+fn kirol_copies_your_triggered_ability_once_each_turn() {
+    let mut g = game2();
+    let k = g.add_card(0, cid("Kirol, Attentive First-Year"), Zone::Battlefield);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let more: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let l = hand(&mut g, 0, "Mongoose Lizard");
+    assert!(!any_activation(&g, k), "no triggered ability on the stack");
+    act(&mut g, Action::Cast(l));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        can(&g, Action::ActivateWith(k, 0, k)),
+        "Kirol may tap itself, even just arrived"
+    );
+    act(&mut g, Action::ActivateWith(k, 0, k));
+    assert!(can(&g, Action::Pick(bear)));
+    act(&mut g, Action::Pick(bear));
+    let t = object_targets(&g);
+    assert!(
+        !t.is_empty() && t.iter().all(|&x| x == l),
+        "the Lizard's trigger only"
+    );
+    act(&mut g, Action::Target(Target::Object(l)));
+    assert!(g.obj(k).tapped && g.obj(bear).tapped);
+    assert!(more.iter().all(|&m| !g.obj(m).tapped));
+    assert!(!any_activation(&g, k), "once each turn");
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].life, 38, "the trigger and its copy");
+}
+
+#[test]
+fn evershrikes_gift_comes_back_for_two_minus_counters() {
+    let mut g = game2();
+    let wurm = put(&mut g, 0, "Fire Elemental");
+    let theirs = put(&mut g, 1, "Fire Elemental");
+    let e = hand(&mut g, 0, "Evershrike's Gift");
+    cast_with(&mut g, e, pick(vec![Target::Object(wurm)]));
+    assert_eq!((g.power(wurm), g.toughness(wurm)), (6, 4));
+    assert!(g.keywords(wurm).has(Keywords::FLYING));
+    assert!(!any_activation(&g, e), "not from the battlefield");
+    g.move_card(e, Zone::Graveyard);
+    settle(&mut g);
+    assert!(can(&g, Action::ActivateWith(e, 0, wurm)));
+    assert!(
+        !can(&g, Action::ActivateWith(e, 0, theirs)),
+        "a creature you control"
+    );
+    act(&mut g, Action::ActivateWith(e, 0, wurm));
+    settle(&mut g);
+    assert_eq!(g.obj(e).zone, Zone::Hand);
+    assert_eq!((g.power(wurm), g.toughness(wurm)), (3, 2));
+    g.move_card(e, Zone::Graveyard);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(!any_activation(&g, e), "sorcery timing");
+}
+
+#[test]
+fn wanderbrine_trapper_taps_another_creature_to_tap_theirs() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Wanderbrine Trapper");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!any_activation(&g, t), "no other creature to tap");
+    let bear = g.add_card(0, cid("Grizzly Bears"), Zone::Battlefield);
+    assert!(!can(&g, Action::ActivateWith(t, 0, t)));
+    act(&mut g, Action::ActivateWith(t, 0, bear));
+    assert_eq!(object_targets(&g), vec![theirs]);
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    for c in [t, theirs, bear] {
+        assert!(g.obj(c).tapped);
+    }
+}
+
+#[test]
+fn squawkroasters_power_counts_colors_among_your_permanents() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Squawkroaster");
+    assert_eq!((g.power(s), g.toughness(s)), (1, 4), "itself is red");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(s), 2, "red and green");
+    put(&mut g, 1, "Merfolk Looter");
+    assert_eq!(g.power(s), 2, "an opponent's");
+    put(&mut g, 0, "Merfolk Looter");
+    assert_eq!((g.power(s), g.toughness(s)), (3, 4));
+}
+
+#[test]
+fn gallant_fowlknight_pumps_all_and_gives_kithkin_first_strike() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let kith = put(&mut g, 0, "Mistmeadow Council");
+    let theirs = put(&mut g, 1, "Mistmeadow Council");
+    let f = hand(&mut g, 0, "Gallant Fowlknight");
+    cast_with(&mut g, f, first);
+    assert_eq!(
+        (g.power(bear), g.power(kith), g.power(f), g.power(theirs)),
+        (3, 5, 4, 4)
+    );
+    let fs = |g: &Game, c| g.keywords(c).has(Keywords::FIRST_STRIKE);
+    assert!(fs(&g, kith) && fs(&g, f));
+    assert!(!fs(&g, bear) && !fs(&g, theirs));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(bear), 2);
+    assert!(!fs(&g, kith));
+}
