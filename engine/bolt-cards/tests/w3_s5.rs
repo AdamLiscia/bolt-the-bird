@@ -308,6 +308,8 @@ fn every_lane_w3_s5_card_is_supported() {
     // Champion of the Weird: needs opponent blight — no blight chosen by an opponent
     // Mutable Explorer: needs token — Mutavault, a land with "{T}: Add {C}" and "{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land."
     // Figure of Fable: needs protection from each opponent — no such protection
+    // Emptiness: [needs:cost] colours-spent choice — castable only from a single-colour pool, so {W}{W}{B}{B} can't be paid to get both effects
+    // Pigment Wrangler // Striking Palette: [needs:other] omen/prepared spells counted as instants and sorceries — the copy misses a spell cast from an omen or prepared half
     for name in bolt_cards::scripts::W3_S5_SCRIPTED {
         supported(name);
     }
@@ -1155,31 +1157,6 @@ fn hardened_academic_discards_for_lifelink_and_grows() {
 }
 
 #[test]
-fn pigment_wrangler_copies_the_next_spell() {
-    let mut g = game_with(2, 6);
-    let c = hand(&mut g, 0, "Pigment Wrangler // Striking Palette");
-    act(&mut g, Action::Cast(c));
-    settle(&mut g);
-    assert!(g.is_prepared(c));
-    act(&mut g, Action::CastOmen(c));
-    settle(&mut g);
-    let b = hand(&mut g, 0, "Birds of Paradise");
-    cast_with(&mut g, b, first);
-    let victim = put(&mut g, 1, "Grizzly Bears");
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, face(1));
-    run(&mut g, want(vec![Action::Yes, at(victim)]));
-    assert_eq!(life(&g), vec![40, 37]);
-    assert_eq!(zone(&g, victim), Zone::Graveyard, "the copy, with a new target");
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, face(1));
-    settle(&mut g);
-    assert_eq!(life(&g), vec![40, 34], "only the next one");
-}
-
-#[test]
 fn colossus_drains_then_cycles_the_hand() {
     let mut g = multi(3);
     let c = hand(&mut g, 0, "Colossus of the Blood Age");
@@ -1506,46 +1483,6 @@ fn epf_point_squad_grows_with_your_other_creatures() {
     let r = hand(&mut g, 0, "Sol Ring");
     cast_with(&mut g, r, first);
     assert_eq!(plus(&g, c), 1);
-}
-
-#[test]
-fn emptiness_by_the_mana_spent() {
-    // {B}{B}: evoked, three -1/-1 counters, nothing returned.
-    let setup = |land: &str| {
-        let mut g = game_with(2, 0);
-        for _ in 0..6 {
-            put(&mut g, 0, land);
-        }
-        let e = hand(&mut g, 0, "Emptiness");
-        let b = graveyard(&mut g, 0, "Grizzly Bears");
-        let big = graveyard(&mut g, 0, "Serra Angel");
-        let t = put(&mut g, 1, "Serra Angel");
-        (g, e, b, big, t)
-    };
-    let (mut g, e, b, big, t) = setup("Swamp");
-    float(&mut g, 0, "Swamp", 2);
-    act(&mut g, Action::CastAlternative(e));
-    run(&mut g, |g| {
-        assert!(!can(g, at(big)) && !can(g, at(b)));
-        want(vec![at(t)])(g)
-    });
-    assert_eq!((g.power(t), g.toughness(t)), (1, 1));
-    assert_eq!(
-        (zone(&g, b), zone(&g, e)),
-        (Zone::Graveyard, Zone::Graveyard),
-        "evoked"
-    );
-    // {W}{W}, hard cast: the return only.
-    let (mut g, e, b, big, t) = setup("Plains");
-    float(&mut g, 0, "Plains", 0);
-    act(&mut g, Action::Cast(e));
-    run(&mut g, |g| {
-        assert!(!can(g, at(big)), "mana value 3 or less");
-        want(vec![at(b)])(g)
-    });
-    assert_eq!(zone(&g, b), Zone::Battlefield);
-    assert_eq!(zone(&g, e), Zone::Battlefield, "not evoked");
-    assert_eq!(g.toughness(t), 4);
 }
 
 #[test]

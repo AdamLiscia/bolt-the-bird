@@ -265,13 +265,6 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].discard_any_card = true;
             on(d, When::CardsLeaveYourGraveyard, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
         }),
-        "Pigment Wrangler // Striking Palette" => s(&["This creature enters prepared."], |d, _| {
-            // The copy as Ral, Storm Conduit's -2 (its delayed trigger is `When::Never`).
-            let trigger = d.triggers.len();
-            let palette = Ability::new(vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(trigger)]);
-            prepare(d, "Striking Palette", "{R}", palette);
-            on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
-        }),
         "Colossus of the Blood Age" => s(&["When this creature enters, it deals 3 damage to each opponent and you gain 3 life.", "When this creature dies, discard any number of cards, then draw that many cards plus one."], |d, _| {
             let gain = Effect::GainLife { who: Who::You, n: 3 };
             on(d, When::Enters, vec![], vec![damage(3, Recipient::EachOpponent), gain]);
@@ -363,20 +356,6 @@ pub fn script(name: &str) -> Option<Script> {
         "EPF Point Squad" => s(&["Alliance — Whenever another creature you control enters, put a +1/+1 counter on this creature."], |d, _| {
             on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]);
         }),
-        "Emptiness" => s(&["When this creature enters, if {W}{W} was spent to cast it, return target creature card with mana value 3 or less from your graveyard to the battlefield.", "When this creature enters, if {B}{B} was spent to cast it, put three -1/-1 counters on up to one target creature.", "Evoke {W/B}{W/B}"], |d, _| {
-            // As Wistfulness: castable only from a pool of one color, so what was spent is exact.
-            d.mana_ext.cast_only_from_single_color_pool = true;
-            let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
-            on_if(d, Condition::ManaSpentToCastIncludes([2, 0, 0, 0, 0]), vec![card], vec![Effect::Reanimate(0)]);
-            let shrink = Effect::LaneLpPa(LpPaEffect::MinusCounters { slot: 0, n: 3 });
-            let mut ability = up_to(vec![CREATURE], vec![shrink]);
-            ability.condition = Some(Condition::ManaSpentToCastIncludes([0, 0, 2, 0, 0]));
-            d.triggers.push(Trigger { when: When::Enters, ability });
-            // Evoke {W/B}{W/B}, as Spitebellows.
-            d.alt_cost = Some((ManaCost::parse("{W/B}{W/B}").expect("cost"), 0));
-            d.mana_ext.evoke = true;
-            on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
-        }),
         "Clachan Festival" => s(&["When this enchantment enters, create two 1/1 green and white Kithkin creature tokens.", "{4}{W}: Create a 1/1 green and white Kithkin creature token."], |d, t| {
             let kithkin = |n| Effect::CreateToken { who: Who::You, def: t.kithkin, n };
             on(d, When::Enters, vec![], vec![kithkin(2)]);
@@ -432,7 +411,6 @@ pub const W3_S5_SCRIPTED: &[&str] = &[
     "Pensive Professor",
     "Flashback",
     "Hardened Academic",
-    "Pigment Wrangler // Striking Palette",
     "Colossus of the Blood Age",
     "Stress Dream",
     "Ascendant Dustspeaker",
@@ -450,7 +428,6 @@ pub const W3_S5_SCRIPTED: &[&str] = &[
     "Pain 101",
     "Guac & Marshmallow Pizza",
     "EPF Point Squad",
-    "Emptiness",
     "Clachan Festival",
     "Protective Response",
 ];
