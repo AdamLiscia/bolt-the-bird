@@ -1519,6 +1519,20 @@ pub struct CardDef {
     pub mp_mb: MpMbExt,
 }
 
+/// A card's core lane copy2 pieces (see [`GrowPcExt::w4c_copy2`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cCopy2Ext {
+    /// "Each red or green instant or sorcery spell you cast has conspire." (Wort, the Raidmother)
+    pub grants_conspire: bool,
+    /// "Artifact spells you cast have replicate" with this cost (Hugh, First of Many).
+    pub grants_replicate: Option<&'static ManaCost>,
+    /// With `W3cCExt::enter`: a copy of a creature card in exile with a takeover counter on it (The
+    /// Master, Formed Anew), instead of a permanent.
+    pub enter_from_takeover: bool,
+    /// "Cast this spell only during the declare blockers step", on anyone's turn (Mirror Match).
+    pub only_declare_blockers: bool,
+}
+
 /// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W4cC2Ext {
@@ -4888,6 +4902,8 @@ pub struct GrowPcExt {
     pub w3c_c: W3cCExt,
     /// Push 4, core lane C2's pieces, read in game/w4c_c2.rs.
     pub w4c_c2: W4cC2Ext,
+    /// Push 4, core lane copy2's pieces, read in game/w4c_copy2.rs.
+    pub w4c_copy2: W4cCopy2Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
