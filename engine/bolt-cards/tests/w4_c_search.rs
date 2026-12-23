@@ -1093,7 +1093,7 @@ fn cut_library(g: &mut Game, p: usize, k: usize) {
     let gone: Vec<ObjId> = g.players[p].library.drain(..at).collect();
     for c in gone {
         g.objects[c.0 as usize].zone = Zone::Exile;
-        g.players[p].exile.push(c);
+        g.exile.push(c);
     }
 }
 
