@@ -1216,3 +1216,124 @@ fn a_draw_a_notion_thief_takes_can_be_dredged() {
         }
     }
 }
+
+#[test]
+fn senseis_divining_top_draws_or_dredges_and_then_goes_on_top() {
+    supported("Sensei's Divining Top");
+    for n in [2, 4] {
+        for doubled in [false, true] {
+            for dredge in [false, true] {
+                let mut g = multi(n);
+                let top = put(&mut g, 0, "Sensei's Divining Top");
+                let loam = graveyard(&mut g, 0, "Life from the Loam");
+                if doubled {
+                    put(&mut g, 0, DRAW_DOUBLERS[0]);
+                }
+                act(&mut g, Action::Activate(top, 1));
+                let (cards, library) = (g.players[0].hand.len(), g.players[0].library.len());
+                let asked = run_asking(
+                    &mut g,
+                    |_, _| if dredge { Action::Pick(loam) } else { Action::No },
+                );
+                let draws = if doubled { 2 } else { 1 };
+                assert_eq!(asked[0], if dredge || !doubled { 1 } else { 3 });
+                assert_eq!(g.players[0].hand.len(), cards + if dredge { 1 } else { draws });
+                assert_eq!(g.obj(loam).zone == Zone::Hand, dredge);
+                assert_eq!(g.players[0].library.last(), Some(&top), "on top after the draw");
+                let gone = if dredge { 3 } else { draws };
+                assert_eq!(g.players[0].library.len(), library - gone + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn communal_brewing_counts_only_cards_really_drawn() {
+    supported("Communal Brewing");
+    for n in [2, 4] {
+        let q = seat(n);
+        // Seat `q` has a dredge card (`Some(whether it dredges)`) or none, and may double its draws.
+        for (loam, doubled, drawn) in [
+            (None, false, 1),
+            (Some(false), false, 1),
+            (Some(true), false, 0),
+            (Some(false), true, 2),
+        ] {
+            let mut g = multi(n);
+            if doubled {
+                put(&mut g, q, DRAW_DOUBLERS[0]);
+            }
+            let card = loam.map(|_| graveyard(&mut g, q, "Life from the Loam"));
+            let brew = hand(&mut g, 0, "Communal Brewing");
+            act(&mut g, Action::Cast(brew));
+            let mut choose = want((1..n).map(player).collect());
+            run(&mut g, |g: &Game| {
+                if !dredge_asked(g) {
+                    return choose(g); // every opponent
+                }
+                assert_eq!(g.obj(brew).kind_counters, 0, "the counters come after the draws");
+                match (loam, card) {
+                    (Some(true), Some(c)) => Action::Pick(c),
+                    _ => Action::No,
+                }
+            });
+            let others = n as i32 - 2;
+            assert_eq!(
+                g.obj(brew).kind_counters,
+                1 + others + drawn,
+                "{loam:?} {doubled}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mad_wizards_lair_offers_only_the_cards_drawn() {
+    supported("Nadaar, Selfless Paladin");
+    for n in [2, 4] {
+        for dredge in [None, Some(false), Some(true)] {
+            let mut g = multi(n);
+            // From the top: Sun Titan, Plains, Grizzly Bears; or the three milled, then those.
+            let mut cards = vec!["Grizzly Bears", "Plains", "Sun Titan"];
+            if dredge == Some(true) {
+                cards.extend(["Plains"; 3]);
+            }
+            let ids: Vec<ObjId> = cards
+                .iter()
+                .map(|c| g.add_card(0, cid(c), Zone::Library))
+                .collect();
+            assert_eq!(g.players[0].library.last(), ids.last());
+            let loam = dredge.map(|_| graveyard(&mut g, 0, "Life from the Loam"));
+            let held = hand(&mut g, 0, "Lightning Bolt");
+            g.venture[0] = Some((bolt_core::Dungeon::MadMage, 7)); // Deep Mines: next is the Lair
+            let nadaar = hand(&mut g, 0, "Nadaar, Selfless Paladin");
+            act(&mut g, Action::Cast(nadaar));
+            let asked = run_asking(&mut g, |_, _| match (dredge, loam) {
+                (Some(true), Some(c)) => Action::Pick(c), // the first of the three draws
+                _ => Action::No,
+            });
+            assert_eq!(asked[0], [0, 3, 1][dredge.map_or(0, |d| 1 + usize::from(d))]);
+            assert_eq!(g.pending, Pending::FreeCast(0), "{dredge:?}");
+            let free: Vec<ObjId> = g
+                .legal_actions()
+                .into_iter()
+                .filter_map(|a| match a {
+                    Action::Cast(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+            // Dredging takes one of the draws: the Titan and the Plains are drawn, not the Bears.
+            assert!(free.contains(&ids[2]), "Sun Titan");
+            assert_eq!(free.contains(&ids[0]), dredge != Some(true), "Grizzly Bears");
+            assert!(
+                !free.contains(&held) && !loam.is_some_and(|c| free.contains(&c)),
+                "not drawn"
+            );
+            let lands = tapped_lands(&g, 0);
+            act(&mut g, Action::Cast(ids[2]));
+            settle(&mut g);
+            assert_eq!(g.obj(ids[2]).zone, Zone::Battlefield);
+            assert_eq!(tapped_lands(&g, 0), lands, "without paying its mana cost");
+        }
+    }
+}

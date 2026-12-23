@@ -564,6 +564,17 @@ pub enum Recipient {
     Seat(u8),
 }
 
+/// `Effect::W4Bugs2AfterDraws`: which effect goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4Bugs2AfterDraws {
+    /// Sensei's Divining Top: the source on top of its owner's library.
+    SourceOnTop,
+    /// Communal Brewing: a counter, and one for each card drawn this way.
+    CountDrawn,
+    /// Mad Wizard's Lair: one of the cards drawn may be cast free.
+    CastOneFree,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     /// The source deals damage (CR 120). With kicker paid, `kicked` replaces `amount`.
@@ -2455,6 +2466,9 @@ pub enum Effect {
     UpkeepTokenCopyOfSource,
     /// Lane bugs2: what a `StackKind::W4Bugs2Time` trigger does (game/w4c_bugs2.rs).
     W4Bugs2TimeTrigger,
+    /// Lane bugs2: the rest of an effect that reads the cards it drew, once its draws are done
+    /// (game/w4c_bugs2.rs).
+    W4Bugs2AfterDraws(W4Bugs2AfterDraws),
     /// Lane bugs2: what a `StackKind::W4Bugs2UpkeepDraw` trigger does (Arcane Denial).
     W4Bugs2UpkeepDraw,
     /// Each player who controls an artifact or enchantment creates a token of definition `def`

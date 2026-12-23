@@ -189,4 +189,75 @@ impl Game {
         self.t9.w4bugs2_then = None;
         false
     }
+
+    /// The rest of `item`'s effect, which reads the cards it drew: at once, or if a draw waits for
+    /// a question (dredge, CR 702.52a), as the resolution's next effect, after the draws.
+    pub(super) fn w4bugs2_after_draws(&mut self, item: &StackItem, what: W4Bugs2AfterDraws) {
+        match self.resolving.as_mut().filter(|_| !self.t9.deferred.is_empty()) {
+            Some(r) => r.remaining.push_front(Effect::W4Bugs2AfterDraws(what)),
+            None => self.w4bugs2_finish_draws(item, what),
+        }
+    }
+
+    /// Communal Brewing: each of `drawing` draws a card, then the source gets a counter and one more
+    /// for each card drawn this way.
+    pub(super) fn w4bugs2_draw_counting(&mut self, item: &StackItem, drawing: &[PlayerId]) {
+        self.t9.w4bugs2_count = (1, Vec::new());
+        for &q in drawing {
+            let (hand, draws) = (self.players[q].hand.len(), self.draws_this_turn[q]);
+            let waiting = self.t9.deferred.len();
+            self.draw(q);
+            if self.t9.deferred.len() > waiting {
+                self.t9.w4bugs2_count.1.push((q, draws));
+            } else {
+                self.t9.w4bugs2_count.0 += self.players[q].hand.len().saturating_sub(hand) as i32;
+            }
+        }
+        self.w4bugs2_after_draws(item, W4Bugs2AfterDraws::CountDrawn);
+    }
+
+    /// `Effect::W4Bugs2AfterDraws`: every draw of `item`'s effect is done or replaced.
+    pub(super) fn w4bugs2_finish_draws(&mut self, item: &StackItem, what: W4Bugs2AfterDraws) {
+        let (p, src) = (item.controller, item.source);
+        match what {
+            W4Bugs2AfterDraws::SourceOnTop => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.move_to(src, Zone::Library);
+                }
+            }
+            W4Bugs2AfterDraws::CountDrawn => {
+                let (mut n, waited) = std::mem::take(&mut self.t9.w4bugs2_count);
+                for (q, draws) in waited {
+                    n += self.draws_this_turn[q].saturating_sub(draws) as i32; // a dredged one isn't drawn
+                }
+                if self.obj(src).zone == Zone::Battlefield {
+                    let n = n * self.doubling(self.obj(src).controller);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(p, n);
+                }
+            }
+            W4Bugs2AfterDraws::CastOneFree => {
+                let before = std::mem::take(&mut self.t9.w4bugs2_drawn_before);
+                let drawn: Vec<ObjId> = self.players[p]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let entry = (c, self.obj(c).zcc, self.turn);
+                        self.drawn_this_turn.contains(&entry)
+                            && !before.contains(&entry)
+                            && !self.types_of(c).land
+                    })
+                    .collect();
+                if !drawn.is_empty() {
+                    for &c in &drawn {
+                        self.obj_mut(c).cast_free = true;
+                    }
+                    self.free_casts.extend(drawn);
+                    self.free_caster = p;
+                    self.free_casts_one = true;
+                }
+            }
+        }
+    }
 }

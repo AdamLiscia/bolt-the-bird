@@ -169,6 +169,7 @@ pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
 use crate::effect::Dungeon;
+use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 
@@ -31095,12 +31096,9 @@ impl Game {
             }
             Effect::DrawThenSourceOnTop => {
                 let p = item.controller;
-                self.t9.no_defer += 1; // the draw comes before the source goes on top
                 self.draw(p);
-                self.t9.no_defer -= 1;
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.move_to(src, Zone::Library);
-                }
+                // The draw comes before the source goes on top.
+                self.w4bugs2_after_draws(item, W4Bugs2AfterDraws::SourceOnTop);
             }
             Effect::GrantFightAbilityEot => {
                 // CR 611.2c: the creatures you control as it resolves.
@@ -31890,26 +31888,11 @@ impl Game {
                 // Mad Wizard's Lair: the three drawn are revealed; one may be cast free as the
                 // ability finishes resolving (CR 608.2g), as Rishkar's Expertise's window.
                 let p = item.controller;
-                let before = self.players[p].hand.clone();
-                self.t9.no_defer += 1; // reads the drawn cards right away
+                self.t9.w4bugs2_drawn_before = self.drawn_this_turn.clone();
                 for _ in 0..3 {
                     self.draw(p);
                 }
-                self.t9.no_defer -= 1;
-                let drawn: Vec<ObjId> = self.players[p]
-                    .hand
-                    .iter()
-                    .copied()
-                    .filter(|c| !before.contains(c) && !self.types_of(*c).land)
-                    .collect();
-                if !drawn.is_empty() {
-                    for &c in &drawn {
-                        self.obj_mut(c).cast_free = true;
-                    }
-                    self.free_casts.extend(drawn);
-                    self.free_caster = p;
-                    self.free_casts_one = true;
-                }
+                self.w4bugs2_after_draws(item, W4Bugs2AfterDraws::CastOneFree);
             }
             Effect::FlipGainControlOfSpellOrCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -32293,19 +32276,8 @@ impl Game {
                 // Copies of the token share the card: once it's moved, the rest find it gone.
             }
             Effect::KindCounterSelfThenPerTargetDraw(slot) => {
-                let mut n = 1;
-                for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let before = self.players[q].hand.len();
-                    self.t9.no_defer += 1; // counts the card drawn right away
-                    self.draw(q);
-                    self.t9.no_defer -= 1;
-                    n += self.players[q].hand.len().saturating_sub(before) as i32;
-                }
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
-                }
+                let drawing = self.players_for(item, legal, Who::TargetPlayer(slot));
+                self.w4bugs2_draw_counting(item, &drawing);
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
                 let n = if self.obj(src).zone == Zone::Battlefield {
@@ -35750,6 +35722,7 @@ impl Game {
                 }
             }
             Effect::W4Bugs2TimeTrigger => self.w4bugs2_time_trigger(item),
+            Effect::W4Bugs2AfterDraws(what) => self.w4bugs2_finish_draws(item, what),
             Effect::W4Bugs2UpkeepDraw => self.w4bugs2_upkeep_draw(item),
             Effect::UpkeepTokenCopyOfSource => {
                 if let StackKind::UpkeepTokenCopy { zcc, def } = item.kind {

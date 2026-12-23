@@ -37,6 +37,11 @@ pub struct T9State {
     /// Lane bugs2: a draw from the queue is happening, or a decision about it is pending: what
     /// replaces it comes before the rest of the queue.
     pub w4bugs2_running: bool,
+    /// Lane bugs2, `W4Bugs2AfterDraws::CountDrawn`: the counters so far, and each player whose draw
+    /// waited with their `draws_this_turn` before it.
+    pub w4bugs2_count: (i32, Vec<(PlayerId, u32)>),
+    /// Lane bugs2, `W4Bugs2AfterDraws::CastOneFree`: `Game::drawn_this_turn` before the draws.
+    pub w4bugs2_drawn_before: Vec<(ObjId, u32, u32)>,
 }
 
 /// Lane bugs2: the replacement effects that already applied to one queued draw, so they don't

@@ -358,21 +358,13 @@ impl Game {
                 }
             }
             LpPdEffect::KindCounterSelfThenEachTargetDraws => {
-                let mut n = 1;
+                let mut drawing = Vec::new();
                 for (i, &c) in item.targets.iter().enumerate() {
                     if let (Chosen::Player(q), true) = (c, legal[i]) {
-                        let before = self.players[q].hand.len();
-                        self.t9.no_defer += 1; // counts the card drawn right away
-                        self.draw(q);
-                        self.t9.no_defer -= 1;
-                        n += self.players[q].hand.len().saturating_sub(before) as i32;
+                        drawing.push(q);
                     }
                 }
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
-                }
+                self.w4bugs2_draw_counting(item, &drawing); // game/w4c_bugs2.rs
             }
             LpPdEffect::DoctorMayDraw(k) => {
                 let me = item.controller;
