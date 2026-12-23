@@ -2101,6 +2101,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
+    // Cards push 4, lane last6: Blink.
+    "alien_angel_2_2_black_first_strike_vigilance",
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4677,6 +4679,23 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.types.artifact = true;
             Some(d)
         }
+        // Blink: a 2/2 black Alien Angel artifact creature token with first strike, vigilance, and
+        // "Whenever an opponent casts a creature spell, this token isn't a creature until end of turn."
+        "alien_angel_2_2_black_first_strike_vigilance" => {
+            let mut d = token(
+                "Alien Angel",
+                "Alien Angel",
+                2,
+                2,
+                Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE),
+                [false, false, true, false, false],
+            );
+            d.types.artifact = true;
+            let when = When::W4cP910(bolt_core::W4cP910When::OpponentCastsCreatureSpell);
+            let not_creature = Effect::LaneW4cTypes2(bolt_core::W4cTypes2Effect::SourceNotCreature);
+            on(&mut d, when, vec![], vec![not_creature]);
+            Some(d)
+        }
         _ => None,
     }
 }
@@ -5344,6 +5363,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_dmgtrig2::script(name))
         .or_else(|| w4_c_p910::script(name))
         .or_else(|| w4_c_types2::script(name))
+        .or_else(|| w4_c_last6::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -5823,6 +5843,8 @@ mod w4_c_p910;
 pub use w4_c_p910::W4_C_P910_SCRIPTED;
 mod w4_c_types2;
 pub use w4_c_types2::W4_C_TYPES2_SCRIPTED;
+mod w4_c_last6;
+pub use w4_c_last6::W4_C_LAST6_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9720,6 +9742,7 @@ mod one_script_per_card {
             ("w4_c_dmgtrig2", W4_C_DMGTRIG2_SCRIPTED),
             ("w4_c_p910", W4_C_P910_SCRIPTED),
             ("w4_c_types2", W4_C_TYPES2_SCRIPTED),
+            ("w4_c_last6", W4_C_LAST6_SCRIPTED),
         ]
     }
 

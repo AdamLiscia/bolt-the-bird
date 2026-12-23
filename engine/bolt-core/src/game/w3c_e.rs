@@ -167,6 +167,8 @@ pub enum W3cEFrom {
     ThisCard,
     /// Cards exiled with the permanent the way is printed on (`Game::exiled_with`).
     ExiledWith,
+    /// The hand of the player who has the way, for life rather than mana (game/w4c_last6.rs).
+    W4cLast6YourHand,
 }
 
 /// How often a way can be used.
@@ -189,6 +191,8 @@ pub enum W3cEWhile {
     TappedSubtypes(u8, &'static [&'static str]),
     /// You control a permanent of one of these colors (WUBRG).
     YouControlColor([bool; 5]),
+    /// This door of the Room the way is printed on is unlocked (CR 709.5).
+    W4cLast6DoorUnlocked(u8),
 }
 
 /// A way to cast (or play) cards from a graveyard or from exile.
@@ -973,6 +977,7 @@ impl Game {
                     let own = self.colors_of(x);
                     (0..5).any(|k| colors[k] && own[k])
                 }),
+                W3cEWhile::W4cLast6DoorUnlocked(k) => r.src.is_some_and(|(x, _)| self.door_applies(x, k)),
             }
     }
 
@@ -986,6 +991,7 @@ impl Game {
                 .collect(),
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
+            (None, W3cEFrom::W4cLast6YourHand) => self.players[p].hand.clone(),
         };
         cards
             .into_iter()
@@ -1075,6 +1081,12 @@ impl Game {
             if (r.way.plain() && !r.single) || !self.w3ce_usable(p, r) {
                 continue;
             }
+            if r.way.from == W3cEFrom::W4cLast6YourHand {
+                let cards = self.w4c_last6_castable(p, r.way); // game/w4c_last6.rs
+                let tag = W3CE_WAY + k as u8;
+                v.extend(cards.into_iter().map(|c| Action::CastFromGraveyardAs(c, tag)));
+                continue;
+            }
             let cards = self.w3ce_covered(p, r);
             if cards.is_empty() {
                 continue;
@@ -1142,6 +1154,11 @@ impl Game {
             discard: Vec::new(),
             paid: false,
         };
+        if from.way.from == W3cEFrom::W4cLast6YourHand {
+            self.w3ce.using = Some(used); // a spell, even a land's Adventure half
+            self.w3ce_choose_costs();
+            return false;
+        }
         if self.def_of(c).types.land {
             self.w3ce_note_use(&used);
             self.w3ce_ride(&used, zcc + 1);
@@ -1166,6 +1183,9 @@ impl Game {
         let Some(p) = self.pending.player() else {
             return action;
         };
+        if tag.is_some() && self.obj(c).zone == Zone::Hand {
+            return action; // a spell cast from hand for life (game/w4c_last6.rs)
+        }
         if !self.def_of(c).types.land || (tag.is_none() && !self.w3ce_permits(p, c)) {
             return action;
         }
@@ -1267,6 +1287,30 @@ impl Game {
             .chain(&self.w3ce.casting)
             .find(|u| u.card == c && u.zcc == zcc)
             .map(|u| &u.from.way)
+    }
+
+    /// Whether `c` is being cast from its caster's hand for life (game/w4c_last6.rs).
+    pub(super) fn w3ce_w4c_last6(&self, c: ObjId) -> bool {
+        self.w3ce_way_of(c)
+            .is_some_and(|w| w.from == W3cEFrom::W4cLast6YourHand)
+    }
+
+    /// The way being used to cast a card from hand for life, and the card.
+    pub(super) fn w3ce_w4c_last6_using(&self) -> Option<(W3cEWay, ObjId)> {
+        let u = self.w3ce.using.as_ref()?;
+        (u.from.way.from == W3cEFrom::W4cLast6YourHand).then_some((u.from.way, u.card))
+    }
+
+    /// A copy of the game to list the ways to cast `cards` with `way`.
+    pub(super) fn w3ce_w4c_last6_trial(&self, way: W3cEWay, cards: &[ObjId]) -> Game {
+        let mut g = self.clone();
+        g.w3ce.using = None;
+        g.w3ce.window = None;
+        g.w3ce.trial = Some(Trial {
+            way,
+            cards: cards.to_vec(),
+        });
+        g
     }
 
     /// What `c`'s way has its caster pay rather than its mana cost.

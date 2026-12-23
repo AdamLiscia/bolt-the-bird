@@ -180,6 +180,8 @@ pub mod w4c_dmgmod;
 pub mod w4c_dmgtrig;
 // Push 4 core: more damage triggers, excess damage (game/w4c_dmgtrig2.rs).
 pub mod w4c_dmgtrig2;
+// Push 4 core, lane LAST6: a spell cast from hand for life (game/w4c_last6.rs).
+mod w4c_last6;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -13288,6 +13290,7 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        let free = free || (self.w3ce.on && self.w4c_last6_no_mana_cost(c, mode)); // game/w4c_last6.rs
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13387,6 +13390,9 @@ impl Game {
             } else if let Some(k) = self.offspring_cost(p, c) {
                 cost = add_costs(&cost, &k);
             }
+        }
+        if mode.kicked && self.w3ce.on && self.w4c_last6_fused(c) {
+            cost = ManaCost::default(); // both halves for life (game/w4c_last6.rs)
         }
         // Multikicker: its cost once for each time it's kicked (X, for a card with no {X}).
         if let (Some(k), 0) = (def.mana_ext.multikicker, def.cost.x) {
@@ -13950,6 +13956,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if x > 0 && self.w3ce.on && self.w3ce_w4c_last6(card) {
+            return false; // no mana cost paid: X is 0 (game/w4c_last6.rs)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
@@ -20466,6 +20475,9 @@ impl Game {
         }
         if self.w3ce.on {
             self.w3ce_pay(p, card); // game/w3c_e.rs
+            if !self.w4c_last6_pay(p, &item) {
+                return; // its life can't be paid: `apply` rolls the cast back
+            }
         }
         if let Some(before) = arena_red {
             self.lppc_red_spent(p, card, before);
@@ -21352,6 +21364,9 @@ impl Game {
         let mut v = Vec::new();
         if self.cant_cast_now(p) {
             return v; // Voice of Victory
+        }
+        if let Some(v) = self.w3ce.on.then(|| self.w4c_last6_window(p)).flatten() {
+            return v; // game/w4c_last6.rs
         }
         // A one-spell window may also offer cards in hand or a graveyard (see `free_casts_one`).
         let one = self.free_casts_one;
@@ -37335,7 +37350,7 @@ impl Game {
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW4cDmgtrig2(e) => self.w4c_dmgtrig2_effect(item, legal, e), // game/w4c_dmgtrig2.rs
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),  // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
