@@ -1117,3 +1117,238 @@ fn a_creature_that_gains_flying_after_sundering_eruption_can_block() {
         assert_eq!(can, [true, true], "{n} seats: Angel, flying Turtle");
     }
 }
+
+// ---------------------------------------------------------------- what can't be sacrificed
+
+/// A creature token of the pool's named `name`, for `p`.
+fn put_token(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.name == name && d.types.creature)
+        .unwrap_or_else(|| panic!("no {name} token"));
+    let id = g.add_card(p, def, Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// Seat 0's end step this turn, with priority and nothing on the stack.
+fn end_step(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::End && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+}
+
+/// Seat 0's Hithlain Rope ("This artifact can't be sacrificed."), a 4/4 creature this turn: Cyberdrive
+/// Awakener entered, and is back in hand.
+fn rope_creature(g: &mut Game) -> ObjId {
+    supported("Hithlain Rope");
+    supported("Cyberdrive Awakener");
+    let rope = put(g, 0, "Hithlain Rope");
+    let awakener = hand(g, 0, "Cyberdrive Awakener");
+    cast_with(g, awakener, first);
+    g.move_card(awakener, Zone::Hand);
+    assert!(g.types_of(rope).creature);
+    rope
+}
+
+/// Resolves everything; what `Decision::SacrificeNonland` offers, answered `No`.
+fn nonland_offered(g: &mut Game) -> Vec<Action> {
+    let mut offered = Vec::new();
+    run(g, |g| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::SacrificeNonland)) {
+            offered = l;
+            return Action::No;
+        }
+        l[0]
+    });
+    offered
+}
+
+#[test]
+fn ziatora_isnt_offered_warrior_tokens_that_cant_be_sacrificed() {
+    // Zurgo: "During your end step, Warrior tokens you control have 'This token can't be sacrificed.'"
+    // Ziatora: "At the beginning of your end step, you may sacrifice another creature."
+    supported("Zurgo, Thunder's Decree");
+    supported("Ziatora, the Incinerator");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+        put(&mut g, 0, "Ziatora, the Incinerator");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        put_token(&mut g, 0, "Warrior");
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::SacrificeAnother { .. }))
+        });
+        let mut l = g.legal_actions();
+        l.sort_by_key(|a| format!("{a:?}"));
+        let mut want = vec![Action::Pick(zurgo), Action::Pick(bears), Action::No];
+        want.sort_by_key(|a| format!("{a:?}"));
+        assert_eq!(l, want, "{n} seats");
+    }
+}
+
+#[test]
+fn hithlain_rope_isnt_offered_to_effects_that_sacrifice_a_permanent() {
+    // Felothar: "you may sacrifice a nonland permanent". Witherbloom Charm: "You may sacrifice a
+    // permanent."
+    supported("Hithlain Rope");
+    supported("Felothar, Dawn of the Abzan");
+    supported("Witherbloom Charm");
+    let mut g = game2();
+    let rope = put(&mut g, 0, "Hithlain Rope");
+    let felothar = hand(&mut g, 0, "Felothar, Dawn of the Abzan");
+    act(&mut g, Action::Cast(felothar));
+    let l = nonland_offered(&mut g);
+    assert!(l.contains(&Action::Pick(felothar)), "{l:?}");
+    assert!(!l.contains(&Action::Pick(rope)), "{l:?}");
+    let charm = hand(&mut g, 0, "Witherbloom Charm");
+    act(&mut g, Action::CastModal(charm, 0));
+    let l = nonland_offered(&mut g);
+    assert!(l.contains(&Action::Pick(felothar)), "{l:?}");
+    assert!(!l.contains(&Action::Pick(rope)), "{l:?}");
+}
+
+#[test]
+fn victimize_with_only_hithlain_rope_returns_nothing() {
+    // "Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped."
+    supported("Victimize");
+    let mut g = game2();
+    let rope = rope_creature(&mut g);
+    let (a, b) = (
+        graveyard(&mut g, 0, "Grizzly Bears"),
+        graveyard(&mut g, 0, "Serra Angel"),
+    );
+    let c = hand(&mut g, 0, "Victimize");
+    cast_with(&mut g, c, pick(vec![obj(a), obj(b)]));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "it resolved");
+    assert!(alive(&g, rope));
+    assert_eq!([g.obj(a).zone, g.obj(b).zone], [Zone::Graveyard; 2]);
+}
+
+#[test]
+fn a_token_that_couldnt_be_sacrificed_at_the_end_step_stays_for_good() {
+    // Kiki-Jiki: "Sacrifice it at the beginning of the next end step", once. Every creature is a Warrior
+    // with Maskwood Nexus.
+    for name in [
+        "Zurgo, Thunder's Decree",
+        "Maskwood Nexus",
+        "Kiki-Jiki, Mirror Breaker",
+    ] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+        put(&mut g, 0, "Maskwood Nexus");
+        let kiki = put(&mut g, 0, "Kiki-Jiki, Mirror Breaker");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Activate(kiki, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        let copy = tokens(&g, 0, "Grizzly Bears");
+        assert_eq!(copy.len(), 1);
+        end_step(&mut g);
+        assert!(alive(&g, copy[0]), "{n} seats: your end step");
+        advance(&mut g, |g| g.turn == 5 || g.turn == 4 && g.step == Step::Cleanup);
+        assert!(alive(&g, copy[0]), "{n} seats: the next player's end step");
+        g.move_card(zurgo, Zone::Exile);
+        let next = 4 + n as u32;
+        advance(&mut g, |g| g.turn == next);
+        assert!(alive(&g, copy[0]), "{n} seats: your next end step, without Zurgo");
+    }
+}
+
+#[test]
+fn what_cant_be_sacrificed_cant_pay_a_cost() {
+    // Mogg Fanatic: "Sacrifice this creature: ..."; Altar of Dementia: "Sacrifice a creature: ...";
+    // Eldrazi Spawn: "Sacrifice this token: Add {C}."
+    for name in ["Kiki-Jiki, Mirror Breaker", "Mogg Fanatic", "Altar of Dementia"] {
+        supported(name);
+    }
+    let mut g = game2();
+    let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+    put(&mut g, 0, "Maskwood Nexus");
+    let kiki = put(&mut g, 0, "Kiki-Jiki, Mirror Breaker");
+    let fanatic = put(&mut g, 0, "Mogg Fanatic");
+    let altar = put(&mut g, 0, "Altar of Dementia");
+    let spawn = put_token(&mut g, 0, "Eldrazi Spawn");
+    act(&mut g, Action::Activate(kiki, 0));
+    run(&mut g, pick(vec![obj(fanatic)]));
+    let copy = tokens(&g, 0, "Mogg Fanatic")[0];
+    let can = |g: &Game| {
+        let l = g.legal_actions();
+        [
+            l.contains(&Action::Activate(fanatic, 0)),
+            l.contains(&Action::Activate(copy, 0)),
+            l.contains(&Action::ActivateWith(altar, 0, zurgo)),
+            l.contains(&Action::ActivateWith(altar, 0, copy)),
+            g.mana_sources(0).iter().any(|s| s.0 == spawn),
+        ]
+    };
+    assert_eq!(can(&g), [true; 5]);
+    end_step(&mut g);
+    assert!(alive(&g, copy) && alive(&g, spawn));
+    assert_eq!(can(&g), [true, false, true, false, false]);
+}
+
+#[test]
+fn chatterfangs_x_counts_only_what_can_be_sacrificed() {
+    // "{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn."
+    supported("Chatterfang, Squirrel General");
+    let mut g = game2();
+    let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+    put(&mut g, 0, "Maskwood Nexus");
+    let chatter = put(&mut g, 0, "Chatterfang, Squirrel General");
+    let warriors = [put_token(&mut g, 0, "Warrior"), put_token(&mut g, 0, "Warrior")];
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let most = |g: &Game| {
+        g.legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateX { id, x, .. } if id == chatter => Some(x),
+                _ => None,
+            })
+            .max()
+    };
+    assert_eq!(most(&g), Some(4));
+    end_step(&mut g);
+    assert_eq!(most(&g), Some(2));
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: chatter,
+            n: 0,
+            victim: None,
+            x: 2,
+        },
+    );
+    run(&mut g, pick(vec![obj(bears)]));
+    assert!(warriors.iter().all(|&w| alive(&g, w)));
+    assert_eq!(
+        [zurgo, chatter, bears].map(|x| g.obj(x).zone),
+        [Zone::Graveyard; 3]
+    );
+}
+
+#[test]
+fn a_player_who_cant_sacrifice_doesnt_when_each_player_does() {
+    // Barter in Blood: "Each player sacrifices two creatures of their choice."
+    supported("Barter in Blood");
+    supported("Sigarda, Host of Herons");
+    let bears = |g: &Game| -> Vec<usize> { (0..4).map(|q| named(g, q, "Grizzly Bears").len()).collect() };
+    // Seat 2: "Spells and abilities your opponents control can't cause you to sacrifice permanents."
+    let mut g = four_with(0..4, &["Grizzly Bears", "Grizzly Bears", "Grizzly Bears"]);
+    let sigarda = put(&mut g, 2, "Sigarda, Host of Herons");
+    let c = hand(&mut g, 0, "Barter in Blood");
+    cast_with(&mut g, c, first);
+    assert_eq!(bears(&g), [1, 1, 3, 1]);
+    assert!(alive(&g, sigarda));
+    // Seat 0's only creature is one that can't be sacrificed.
+    let mut g = four_with(1..4, &["Grizzly Bears", "Grizzly Bears", "Grizzly Bears"]);
+    let rope = rope_creature(&mut g);
+    let c = hand(&mut g, 0, "Barter in Blood");
+    cast_with(&mut g, c, first);
+    assert_eq!(bears(&g), [0, 1, 1, 1]);
+    assert!(alive(&g, rope));
+}
