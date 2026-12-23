@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:09. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:10. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -256,7 +256,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | count3 | b0691030 | not compiled |
 | count4 | 366db82f | HOLD: review faults are being fixed |
 | scope | 63ba822b | not compiled; contains p5 feb7d7f8 |
-| scope2 | b2428f7f | HOLD: five review faults are being fixed |
+| scope2 | 7b3c8eec | not compiled; contains p5 feb7d7f8 and scope 63ba822b |
 | seetypes | e08a6639 | not compiled |
 | everyone | f469b1e3 | not compiled |
 | monarch | daa4befb | not compiled |
@@ -269,8 +269,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | types2 | 164e1384 | not compiled |
 | gypick | 785ad3a9 | HOLD: review faults are being fixed |
 | gyback | 01b73bfc | not compiled |
-| table | 64ced400 | HOLD: Ground Seal fixed, two smaller faults still being fixed |
-| toplib | c86ede75 | not compiled |
+| table | 640d6f95 | not compiled |
+| toplib | c86ede75 | HOLD: needs the new looks2, a new hash is coming |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 398c2ce4 | not compiled; adds approved lines in bolt-py lib.rs |
@@ -310,7 +310,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest2 | 20a7f076 | HOLD: contains scope2, which gets fixes |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 8b1aba65 | not compiled |
+| cmdhand | 8b1aba65 | compiles |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | HOLD: contains the old dmgmod |
 | skipslots | f3b4ca0a | HOLD: one small review fault is being fixed |
