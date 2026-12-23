@@ -845,7 +845,7 @@ fn jace_casts_a_card_from_each_library() {
 //     cast_with(&mut g, spark, copying(original));
 //     act(&mut g, Action::Loyalty(spark, 0));
 //     settle(&mut g);
-//     let back = hand(&mut g, 0, "Boomerang");
+//     let back = hand(&mut g, 0, "Into the Roil");
 //     cast_with(&mut g, back, pick(vec![at(spark)]));
 //     assert_eq!(zone(&g, spark), Zone::Hand);
 //     cast_with(&mut g, spark, copying(bears[0]));
