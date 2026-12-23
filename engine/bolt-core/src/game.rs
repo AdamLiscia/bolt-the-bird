@@ -26412,7 +26412,11 @@ impl Game {
                     self.sacrificed(land, p);
                 }
                 _ => {
-                    if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                    // Not one that somebody else controls by now (CR 701.21a).
+                    if self.obj(source).zone == Zone::Battlefield
+                        && self.obj(source).controller == p
+                        && !self.cant_be_sacrificed(source)
+                    {
                         self.move_to(source, Zone::Graveyard);
                         self.sacrificed(source, p);
                     }
@@ -27066,7 +27070,11 @@ impl Game {
                 }
             }
             (Decision::PayUpkeep { source, .. }, _) => {
-                if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
+                // Not one that somebody else controls by now (CR 701.21a).
+                if self.obj(source).zone == Zone::Battlefield
+                    && self.obj(source).controller == p
+                    && !self.cant_be_sacrificed(source)
+                {
                     self.w4cb10_sacrifice(source);
                 }
                 if !self.lppd.kataki_left.is_empty() {
