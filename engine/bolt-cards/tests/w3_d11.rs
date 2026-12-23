@@ -249,7 +249,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Maester Seymour: counters equal to the source's power on another target; Monstrosity by counters
 // Cayth, Famed Mechanist: granted fabricate
 // Arbor Colossus: Monstrosity with a fixed N
-// B'Elanna Torres, Scrapper: optional reveal, draw if artifact, else counters
+// B'Elanna Torres, Scrapper: needs surveil order choice; also optional reveal, draw if artifact, else counters
 // Paradise Plume: any player casts a spell of the chosen color
 // Ob Nixilis of the Black Oath: token 5/5 black Demon with flying; emblem with an activated ability
 // Whispersteel Dagger: cast from the damaged player's graveyard
