@@ -1262,3 +1262,25 @@ fn spelunking_doesnt_untap_a_land_that_enters_together_with_it() {
         }
     }
 }
+
+/// "Create a token for each creature card in your graveyard" doesn't untap tokens that something
+/// has enter tapped (Authority of the Consuls, CR 614.1c).
+#[test]
+fn tokens_for_each_creature_card_enter_tapped_under_authority_of_the_consuls() {
+    for n in [2, 4] {
+        for (whose, tapped) in [(n - 1, true), (0, false)] {
+            supported("Spider Spawning");
+            let mut g = multi(n);
+            put(&mut g, whose, "Authority of the Consuls");
+            graveyard(&mut g, 0, "Grizzly Bears");
+            graveyard(&mut g, 0, "Savannah Lions");
+            let c = hand(&mut g, 0, "Spider Spawning");
+            cast_with(&mut g, c, first);
+            let spiders = tokens(&g, 0, "Spider");
+            assert_eq!(spiders.len(), 2, "{n} seats");
+            for t in spiders {
+                assert_eq!(g.obj(t).tapped, tapped, "{n} seats");
+            }
+        }
+    }
+}
