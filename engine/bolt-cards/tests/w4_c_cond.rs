@@ -2032,3 +2032,49 @@ fn ancient_cellarspawn_makes_changelings_cheaper() {
         assert!(!can(&g, Action::Cast(bear)));
     }
 }
+
+/// CR 800.4i: what a player did or lost this turn still counts once that player has left the game.
+#[test]
+fn rakdos_remembers_an_opponent_who_left() {
+    let mut g = game_n(4);
+    let r = hand(&mut g, 0, "Rakdos, Lord of Riots");
+    assert!(!can(&g, Action::Cast(r)));
+    g.players[2].life = 3;
+    bolt(&mut g, 2);
+    assert!(g.has_left(2));
+    assert!(can(&g, Action::Cast(r)));
+    cast_with(&mut g, r, first);
+    // {3}{W}{W} for {W}{W}: 3 life lost.
+    let angel = hand(&mut g, 0, "Serra Angel");
+    leave_untapped(&mut g, &["Plains", "Plains"]);
+    assert!(can(&g, Action::Cast(angel)));
+    leave_untapped(&mut g, &["Plains", "Island"]);
+    assert!(!can(&g, Action::Cast(angel)));
+    // Only this turn.
+    turn_of(&mut g, 4, 1);
+    turn_of(&mut g, 5, 3);
+    turn_of(&mut g, 6, 0);
+    let again = hand(&mut g, 0, "Rakdos, Lord of Riots");
+    assert!(!can(&g, Action::Cast(again)));
+}
+
+#[test]
+fn lictor_remembers_a_creature_of_an_opponent_who_left() {
+    for enters in [false, true] {
+        let mut g = game_n(4);
+        if enters {
+            let bear = hand(&mut g, 2, "Ashcoat Bear");
+            act(&mut g, Action::PassPriority);
+            act(&mut g, Action::PassPriority);
+            act(&mut g, Action::Cast(bear)); // flash
+            settle(&mut g);
+            assert_eq!(zone(&g, bear), Zone::Battlefield);
+        }
+        g.players[2].life = 3;
+        bolt(&mut g, 2);
+        assert!(g.has_left(2));
+        let l = hand(&mut g, 0, "Lictor");
+        cast_with(&mut g, l, first);
+        assert_eq!(tokens(&g, 0, "Tyranid Warrior").len(), usize::from(enters));
+    }
+}

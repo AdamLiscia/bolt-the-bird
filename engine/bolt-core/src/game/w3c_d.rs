@@ -515,7 +515,7 @@ impl Game {
                 _ => 0,
             },
             W3cDCount::LifeOpponentsLostThisTurn => self
-                .opponents(p)
+                .w4c_cond_opponents_ever(p) // who left the game counts too (CR 800.4i)
                 .filter(|&q| self.life_lost_turn[q].0 == self.turn)
                 .map(|q| self.life_lost_turn[q].1.max(0) as usize)
                 .sum(),

@@ -351,10 +351,10 @@ impl Game {
                 self.condition_holds(&ability, p, source)
             }
             W4cCond::AtLeast(who, count, n) => {
-                self.w4c_cond_who(p, who, |q| self.w4c_cond_count(q, count, source) >= n)
+                self.w4c_cond_who(p, who, count, |q| self.w4c_cond_count(q, count, source) >= n)
             }
             W4cCond::AtMost(who, count, n) => {
-                self.w4c_cond_who(p, who, |q| self.w4c_cond_count(q, count, source) <= n)
+                self.w4c_cond_who(p, who, count, |q| self.w4c_cond_count(q, count, source) <= n)
             }
             W4cCond::AnOpponentHasMore { count, by } => {
                 let mine = self.w4c_cond_count(p, count, source);
@@ -366,7 +366,7 @@ impl Game {
                 n == 0 || (turn == self.turn && died >= n)
             }
             W4cCond::ACreatureAttacked => self.attacked_this_turn.iter().any(|&a| a),
-            W4cCond::CreatureEnteredUnderAnOpponent => self.opponents(p).any(|q| {
+            W4cCond::CreatureEnteredUnderAnOpponent => self.w4c_cond_opponents_ever(p).any(|q| {
                 let (turn, n) = self.creatures_entered[q];
                 turn == self.turn && n > 0
             }),
@@ -485,9 +485,25 @@ impl Game {
             .any(|l| l.id == source && same(l.zcc) && last(l))
     }
 
-    fn w4c_cond_who(&self, p: PlayerId, who: W4cCondWho, ok: impl Fn(PlayerId) -> bool) -> bool {
+    /// `p`'s opponents, those who have left the game too: for what happened this turn. CR 800.4i: "the
+    /// effect uses the last known information about that player before they left the game."
+    pub(super) fn w4c_cond_opponents_ever(&self, p: PlayerId) -> impl Iterator<Item = PlayerId> {
+        (0..self.n_players()).filter(move |&q| q != p)
+    }
+
+    /// Whether `ok`, a test of `count`, holds for `who`.
+    fn w4c_cond_who(
+        &self,
+        p: PlayerId,
+        who: W4cCondWho,
+        count: W4cCondCount,
+        ok: impl Fn(PlayerId) -> bool,
+    ) -> bool {
         match who {
             W4cCondWho::You => ok(p),
+            W4cCondWho::AnOpponent if count == W4cCondCount::LifeLostThisTurn => {
+                self.w4c_cond_opponents_ever(p).any(ok)
+            }
             W4cCondWho::AnOpponent => self.opponents(p).any(ok),
         }
     }
