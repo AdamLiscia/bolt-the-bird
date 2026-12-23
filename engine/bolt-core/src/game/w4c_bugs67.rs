@@ -1,6 +1,43 @@
 //! Push 4 core, lane bugs67: faults found in the review of lane tokens.
 use super::*;
 
+/// Subtypes that aren't creature types (CR 205.3g to 205.3q) and aren't in `NONCREATURE_SUBTYPES`:
+/// a changeling isn't one of these.
+const W4B67_NOT_CREATURE_TYPES: [&str; 28] = [
+    "Adventure",
+    "Arcane",
+    "Attraction",
+    "Background",
+    "Battlefield",
+    "Blood",
+    "Cartouche",
+    "Case",
+    "Contraption",
+    "Fortification",
+    "Gold",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Lesson",
+    "Map",
+    "Omen",
+    "Plan",
+    "Planet",
+    "Powerstone",
+    "Role",
+    "Room",
+    "Rune",
+    "Shard",
+    "Siege",
+    "Spacecraft",
+    "Trap",
+];
+
+fn w4b67_creature_type(sub: &str) -> bool {
+    !NONCREATURE_SUBTYPES.contains(&sub) && !W4B67_NOT_CREATURE_TYPES.contains(&sub)
+}
+
 impl Game {
     /// CR 602.5d: an ability that's activated only as a sorcery, `p`'s to activate now.
     pub(super) fn w4b67_sorcery_ok(&self, p: PlayerId, a: &Activated) -> bool {
@@ -35,5 +72,21 @@ impl Game {
             None if o.zone != Zone::Battlefield => last,
             _ => o.kind_counters,
         }
+    }
+
+    /// Whether `c` has creature type `sub` because it has them all: changeling, which works in every
+    /// zone (CR 702.73a), or Maskwood Nexus for its controller's creature spells and cards.
+    pub(super) fn w4b67_every_type(&self, c: ObjId, sub: &str) -> bool {
+        w4b67_creature_type(sub) && (self.def_of(c).changeling || self.maskwood_every_type(c))
+    }
+
+    /// Whether card or spell `c` has subtype `sub`: printed, or as `w4b67_every_type`.
+    pub(super) fn w4b67_card_is(&self, c: ObjId, sub: &str) -> bool {
+        self.def_of(c).subtypes.iter().any(|s| s == sub) || self.w4b67_every_type(c, sub)
+    }
+
+    /// `w4b67_card_is` for a spell being cast, with the subtypes effects gave it.
+    pub(super) fn w4b67_spell_is(&self, c: ObjId, sub: &str) -> bool {
+        self.has_base_subtype(c, sub) || self.w4b67_every_type(c, sub)
     }
 }

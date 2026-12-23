@@ -143,3 +143,8 @@ Wedgelight Rammer	bugs67: counters of its own kind gone as it leaves
 Wishclaw Talisman	bugs67: counters of its own kind gone as it leaves
 Woolly Razorback	bugs67: counters of its own kind gone as it leaves
 Yisan, the Wanderer Bard	bugs67: counters of its own kind gone as it leaves
+
+# Fault 6: a changeling spell (or, with Maskwood Nexus, a creature spell) is of every creature type (CR 702.73a):
+# "whenever you cast a [type] spell", casting from the top, discounts, mana for [type] spells only.
+@text	\b[Cc]hangeling\b	bugs67: a changeling is cast, paid for and found as every creature type
+Maskwood Nexus	bugs67: creature spells and cards are every creature type for cast triggers, costs and searches
