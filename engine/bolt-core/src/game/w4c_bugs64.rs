@@ -347,7 +347,7 @@ impl Game {
         }
     }
 
-    fn w4b64_exile(&mut self, x: ObjId) {
+    pub(super) fn w4b64_exile(&mut self, x: ObjId) {
         // A phased-out permanent can be exiled this way (CR 702.26n), and nothing sees it leave.
         let phased = self.phased_out_now(x);
         let before = self.triggered.len();

@@ -5,7 +5,9 @@
 # The cards named here set control directly before; now, like every other, they also remove what they move from combat (CR 506.4).
 # More than two players: when the player who had it for good leaves, an older effect that is still going on applies again (CR 800.4a).
 # Reins of Power: what its caster had only until end of turn is its owner's at the cleanup step, not the caster's.
-# Two "until end of turn" effects on one permanent: the cleanup step gives it to who had it before the older one.
+# Two or more temporary effects on one permanent: one that ends under a newer one changes nothing (CR 613.7). First difference: the
+# state-based check or cleanup step at which one ends. Also when both are one player's: Sower of Temptation, Roil Elemental or Control
+# Magic on what its player has until end of turn keeps it.
 @text	[Gg]ains? control of|[Ee]xchange control|[Yy]ou control enchanted	bugs70: gaining control for good outlasts an older control effect
 Captivating Vampire	bugs70: a permanent it moves is removed from combat
 Blatant Thievery	bugs70: a permanent it moves is removed from combat
@@ -31,3 +33,7 @@ Reins of Power	bugs70: a loan its caster had ends at the cleanup step
 # - w4c_control.rs `w4c_control_resync` calls the setter to apply its own record, which may be the end of an effect: it must call
 #   `lppd_set_control`, not `lppd_give_control`.
 # - bugs64's `w4b64_ended` after each end stays, also after control's own ends.
+# - Keep both lanes' hooks where temporary effects end. This lane's `w4b70_cleanup_ends` and `w4b70_lasting_ends` come first; control's
+#   `w4c_control_cleanup_order` and `w4c_control_lasting_ends` then find nothing left that ends under another one.
+# - `w4b70_again` (an effect for who has it already) puts an entry with "before" and "to" the same player into the lists: control's
+#   `W4cControlState::order` handles that.

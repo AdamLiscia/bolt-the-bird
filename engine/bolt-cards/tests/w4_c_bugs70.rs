@@ -665,6 +665,169 @@ fn treasure_nabbers_end_takes_nothing_back() {
     }
 }
 
+// ---- temporary effects among themselves ----
+
+/// Seat 0, with priority, destroys its Sower of Temptation.
+fn sower_dies(g: &mut Game) {
+    let sower = named(g, 0, "Sower of Temptation")[0];
+    destroy(g, "Lightning Bolt", sower);
+}
+
+/// Sower of Temptation on what its player has until end of turn: it's theirs as long as Sower is there.
+#[test]
+fn sower_of_temptation_outlasts_its_players_own_loan() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 1, BEAR);
+        seize(&mut g, 0, x);
+        casts(&mut g, "Sower of Temptation", pick(vec![obj(x)]));
+        stays(&mut g, x, 0, "Sower of Temptation");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        sower_dies(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats, without Sower");
+        // Sower dies the same turn: the loan goes on until its own end.
+        let mut g = multi(n);
+        let x = put(&mut g, 1, BEAR);
+        seize(&mut g, 0, x);
+        casts(&mut g, "Sower of Temptation", pick(vec![obj(x)]));
+        sower_dies(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 0), "{n} seats, still lent");
+        next_turn(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats");
+    }
+}
+
+/// The other way round: the loan is the newer one, and Sower or the shield is gone before it ends.
+#[test]
+fn a_loan_outlasts_its_players_own_sower_or_broker() {
+    for n in [2, 4] {
+        for (name, other) in [("Sower of Temptation", false), ("Shield Broker", true)] {
+            for gone in [false, true] {
+                let mut g = multi(n);
+                let x = put(&mut g, 1, BEAR);
+                casts(&mut g, name, pick(vec![obj(x)]));
+                seize(&mut g, 0, x);
+                if gone {
+                    let hit = if other { x } else { named(&g, 0, name)[0] };
+                    at_target(&mut g, 0, "Lightning Bolt", hit, Action::Cast);
+                    assert_eq!(at(&g, x), (Zone::Battlefield, 0), "{name}, {n} seats, still lent");
+                }
+                next_turn(&mut g);
+                let q = usize::from(gone);
+                assert_eq!(
+                    at(&g, x),
+                    (Zone::Battlefield, q),
+                    "{name}, {n} seats, gone: {gone}"
+                );
+            }
+        }
+    }
+}
+
+/// Roil Elemental, "for as long as you control this creature", on a loan.
+#[test]
+fn roil_elemental_outlasts_its_players_own_loan() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 1, BEAR);
+        let roil = put(&mut g, 0, "Roil Elemental");
+        seize(&mut g, 0, x);
+        let land = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(land));
+        run(&mut g, |g| {
+            let a = Action::Target(obj(x));
+            if g.legal_actions().contains(&a) {
+                a
+            } else {
+                yes_or_first(g)
+            }
+        });
+        stays(&mut g, x, 0, "Roil Elemental");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        destroy(&mut g, "Murder", roil);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats");
+    }
+}
+
+/// Control Magic on a loan: the owner doesn't have it in between, so their untap step leaves it tapped.
+#[test]
+fn control_magic_takes_over_from_its_players_own_loan() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 1, BEAR);
+        seize(&mut g, 0, x);
+        at_target(&mut g, 0, "Control Magic", x, Action::Cast);
+        g.objects[x.0 as usize].tapped = true;
+        stays(&mut g, x, 0, "Control Magic");
+        assert_eq!(g.active, 1);
+        assert!(g.obj(x).tapped, "{n} seats: not seat 1's to untap");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        let aura = named(&g, 0, "Control Magic")[0];
+        destroy(&mut g, "Disenchant", aura);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats");
+    }
+}
+
+/// Different players: a loan that ends under Sower's newer effect gives nothing back, and Sower's end
+/// under a newer loan doesn't either (CR 613.7).
+#[test]
+fn an_effect_that_ends_under_a_newer_one_changes_nothing() {
+    for n in [2, 4] {
+        // At two seats seat 0 lends it first, or seat 1's loan would be on its own creature.
+        let mut g = multi(n);
+        let x = put(&mut g, 1, BEAR);
+        lent(&mut g, x);
+        casts(&mut g, "Sower of Temptation", pick(vec![obj(x)]));
+        stays(&mut g, x, 0, "a loan under Sower");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        sower_dies(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats");
+
+        let mut g = multi(n);
+        let owner = if n == 2 { 0 } else { 1 };
+        let x = put(&mut g, owner, BEAR);
+        if n == 2 {
+            seize(&mut g, 1, x);
+        }
+        casts(&mut g, "Sower of Temptation", pick(vec![obj(x)]));
+        seize(&mut g, n - 1, x);
+        sower_dies(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, n - 1), "{n} seats, the newer loan");
+        next_turn(&mut g);
+        assert_eq!(at(&g, x), (Zone::Battlefield, owner), "{n} seats, all over");
+    }
+}
+
+/// Both of seat 0's effects end when they leave; when somebody else over them does, both go on.
+#[test]
+fn a_loan_and_a_sower_of_one_player_when_somebody_leaves() {
+    for n in [3, 4] {
+        let start = || {
+            let mut g = multi(n);
+            let x = put(&mut g, 1, BEAR);
+            seize(&mut g, 0, x);
+            casts(&mut g, "Sower of Temptation", pick(vec![obj(x)]));
+            (g, x)
+        };
+        let (mut g, x) = start();
+        g.concede(0);
+        stays(&mut g, x, 1, "both the leaver's");
+        for lasting in [false, true] {
+            let (mut g, x) = start();
+            if lasting {
+                vampires(&mut g, 2, x);
+            } else {
+                seize(&mut g, 2, x);
+            }
+            g.concede(2);
+            stays(&mut g, x, 0, "Sower goes on");
+            advance(&mut g, |g| g.pending == Pending::Priority(0));
+            sower_dies(&mut g);
+            assert_eq!(at(&g, x), (Zone::Battlefield, 1), "{n} seats, lasting: {lasting}");
+        }
+    }
+}
+
 // ---- the lasting effect's player leaves (CR 800.4a) ----
 
 /// What was under it goes on until its own end.

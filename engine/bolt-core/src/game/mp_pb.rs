@@ -138,6 +138,7 @@ impl Game {
                     .collect();
                 let turn = self.turn;
                 for c in creatures {
+                    self.w4b70_again(c, p, super::w4c_bugs70::Ends::Turn); // theirs already
                     let (before, zcc) = (self.obj(c).controller, self.obj(c).zcc);
                     if before != p {
                         self.control_until_eot.push((c, zcc, before));

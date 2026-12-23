@@ -30739,6 +30739,7 @@ impl Game {
             Effect::GainControlWhileSource(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let p = item.controller;
+                    self.w4b70_again(id, p, w4c_bugs70::Ends::Controls(src, self.obj(src).zcc)); // theirs already
                     let before = self.obj(id).controller;
                     if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller == p && before != p
                     {
@@ -32673,6 +32674,7 @@ impl Game {
                     if !self.is_commander(id) {
                         let (p, before) = (item.controller, self.obj(id).controller);
                         self.obj_mut(id).shield_counters += 1;
+                        self.w4b70_again(id, p, w4c_bugs70::Ends::Shielded); // theirs already
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));
@@ -34375,6 +34377,7 @@ impl Game {
             Effect::EndTheTurn => self.end_turn = true,
             Effect::GainControlUntilEot(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
+                    self.w4b70_again(id, item.controller, w4c_bugs70::Ends::Turn); // theirs already
                     let (before, zcc) = (self.obj(id).controller, self.obj(id).zcc);
                     if before != item.controller {
                         self.control_until_eot.push((id, zcc, before));
@@ -35406,6 +35409,8 @@ impl Game {
             }
             Effect::GainControlUntilEndOfYourNextTurn(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
+                    let ends = w4c_bugs70::Ends::NextTurn(self.turn);
+                    self.w4b70_again(id, item.controller, ends); // theirs already
                     let (before, zcc) = (self.obj(id).controller, self.obj(id).zcc);
                     if before != item.controller && self.obj(id).zone == Zone::Battlefield {
                         let turn = self.turn;
@@ -41350,6 +41355,7 @@ impl Game {
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
+        self.w4b70_cleanup_ends(); // two or more control effects on one permanent (game/w4c_bugs70.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
@@ -41372,8 +41378,7 @@ impl Game {
                 self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
             }
         }
-        // The newest first: what is left is who had it before the oldest (CR 613.7; lane bugs70).
-        for (id, zcc, before) in std::mem::take(&mut self.control_until_eot).into_iter().rev() {
+        for (id, zcc, before) in std::mem::take(&mut self.control_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 let turn = self.turn;
                 let o = self.obj_mut(id);
@@ -42714,6 +42719,7 @@ impl Game {
             self.grpc7_state_triggers(); // Endrek Sahr (game/gr_pc7.rs)
         }
         self.w4b64_watch(); // game/w4c_bugs64.rs
+        self.w4b70_lasting_ends(); // two or more control effects on one permanent (game/w4c_bugs70.rs)
         self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
         if self.grpd.on {
             self.grpd_unattach_watch(); // Grafted Exoskeleton (game/gr_pd.rs)

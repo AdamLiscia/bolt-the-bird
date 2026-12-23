@@ -950,6 +950,7 @@ impl Game {
                 let Some(c) = Game::slot_object(item, legal, slot) else {
                     return;
                 };
+                self.w4b70_again(c, p, super::w4c_bugs70::Ends::There(src, self.obj(src).zcc)); // theirs already
                 let before = self.obj(c).controller;
                 if self.obj(src).zone == Zone::Battlefield && before != p {
                     let entry = (c, self.obj(c).zcc, src, self.obj(src).zcc, p, before);

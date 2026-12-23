@@ -821,6 +821,7 @@ impl Game {
             .filter(|&a| !self.w4b70_aura_under(a)) // a newer effect has it for good (CR 613.7)
             .collect();
         for a in auras {
+            self.w4b70_again_aura(a); // its controller has it already (game/w4c_bugs70.rs)
             let Some((id, zcc)) = self.obj(a).attached_to else {
                 continue;
             };

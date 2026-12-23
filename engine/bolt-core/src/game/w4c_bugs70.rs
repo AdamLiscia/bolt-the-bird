@@ -13,12 +13,17 @@
 //! [`Game::w4b70_newest`]: the older effects leave the engine's lists, so their end hands nothing back. With
 //! more than two players they're kept here ([`Under`]) until they end or the players over them have left. An
 //! Aura takes what it's on whenever its controller doesn't have it, so [`Over`] says which mustn't.
+//!
+//! Temporary effects among themselves: one that starts for the player who has the permanent already, through
+//! another temporary one, is noted too ([`Game::w4b70_again`]), or it would go back at the older one's end.
+//! And of two or more on one permanent, those that end are taken out together, then the newest that stays
+//! says who has it ([`Game::w4b70_cleanup_ends`], [`Game::w4b70_lasting_ends`]).
 
 use super::*;
 
 /// When an effect in [`Under`] ends: as in the list of `Game` it came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ends {
+pub(super) enum Ends {
     /// `Game::control_until_eot`.
     Turn,
     /// `Game::control_until_your_next_turn`: the turn it began.
@@ -41,6 +46,45 @@ struct Under {
     ends: Ends,
     /// The players of the lasting effects over it.
     over: Vec<PlayerId>,
+}
+
+/// A temporary control effect in one of the lists of `Game`: who had it before, who it gives it to (where the
+/// list says) and when it ends.
+#[derive(Clone, Copy, Debug)]
+struct Live {
+    before: PlayerId,
+    to: Option<PlayerId>,
+    ends: Ends,
+}
+
+/// The order of one permanent's effects, newest first, as places in `live`: each gives it to who the next
+/// newer one had it from, back from its controller `now`, if possible to its owner. Those of one list are in
+/// order already.
+fn newest_first(live: &[Live], now: PlayerId, owner: PlayerId) -> Vec<usize> {
+    fn go(live: &[Live], cur: PlayerId, last: Option<PlayerId>, path: &mut Vec<usize>) -> bool {
+        if path.len() == live.len() {
+            return last.is_none_or(|q| q == cur);
+        }
+        for i in (0..live.len()).rev() {
+            let kind = std::mem::discriminant(&live[i].ends);
+            let newer = (i + 1..live.len())
+                .any(|k| std::mem::discriminant(&live[k].ends) == kind && !path.contains(&k));
+            if path.contains(&i) || newer || live[i].to.is_some_and(|p| p != cur) {
+                continue;
+            }
+            path.push(i);
+            if go(live, live[i].before, last, path) {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+    let mut path = Vec::new();
+    if live.len() > 8 || !(go(live, now, Some(owner), &mut path) || go(live, now, None, &mut path)) {
+        path = (0..live.len()).rev().collect(); // something no list knows of happened in between
+    }
+    path
 }
 
 /// An Aura with "you control enchanted creature" on `x`, and the players of the lasting effects newer than it.
@@ -66,41 +110,191 @@ impl Game {
         self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc
     }
 
+    /// Whether a "for as long as" effect on `x` that gives it to `p` is over.
+    fn w4b70_over(&self, x: ObjId, ends: Ends, p: PlayerId) -> bool {
+        match ends {
+            Ends::Turn | Ends::NextTurn(_) => false,
+            Ends::Shielded => self.obj(x).shield_counters == 0,
+            Ends::There(src, z) => !self.w4b70_here(src, z),
+            Ends::Controls(src, z) => !self.w4b70_here(src, z) || self.obj(src).controller != p,
+        }
+    }
+
+    /// Whether an effect that gives something to `p` ends in this turn's cleanup step.
+    fn w4b70_over_this_turn(&self, ends: Ends, p: PlayerId) -> bool {
+        match ends {
+            Ends::Turn => true,
+            Ends::NextTurn(began) => p == self.active && self.turn > began,
+            _ => false,
+        }
+    }
+
+    /// The temporary effects on `x`, by list, each list oldest first.
+    fn w4b70_live(&self, x: ObjId) -> Vec<Live> {
+        let here = (x, self.obj(x).zcc);
+        let mut live = Vec::new();
+        for e in &self.lppa.control_while_on_battlefield {
+            if (e.0, e.1) == here {
+                let (before, to, ends) = (e.5, Some(e.4), Ends::There(e.2, e.3));
+                live.push(Live { before, to, ends });
+            }
+        }
+        for e in &self.control_while_shielded {
+            if (e.0, e.1) == here {
+                let (before, to, ends) = (e.3, Some(e.2), Ends::Shielded);
+                live.push(Live { before, to, ends });
+            }
+        }
+        for e in &self.control_while {
+            if (e.0, e.1) == here {
+                let (before, to, ends) = (e.5, Some(e.4), Ends::Controls(e.2, e.3));
+                live.push(Live { before, to, ends });
+            }
+        }
+        for e in &self.control_until_your_next_turn {
+            if (e.0, e.1) == here {
+                let (before, to, ends) = (e.2, Some(e.3), Ends::NextTurn(e.4));
+                live.push(Live { before, to, ends });
+            }
+        }
+        for e in &self.control_until_eot {
+            if (e.0, e.1) == here {
+                let (before, to, ends) = (e.2, None, Ends::Turn);
+                live.push(Live { before, to, ends });
+            }
+        }
+        live
+    }
+
+    /// Takes the temporary effects on `x` out of the lists.
+    fn w4b70_take(&mut self, x: ObjId) -> Vec<Live> {
+        let live = self.w4b70_live(x);
+        self.lppa.control_while_on_battlefield.retain(|e| e.0 != x);
+        self.control_while_shielded.retain(|e| e.0 != x);
+        self.control_while.retain(|e| e.0 != x);
+        self.control_until_your_next_turn.retain(|e| e.0 != x);
+        self.control_until_eot.retain(|e| e.0 != x);
+        live
+    }
+
+    /// Puts an effect on `x` for `to`, who had it from `before`, into its list, as the newest there.
+    fn w4b70_put(&mut self, x: ObjId, ends: Ends, before: PlayerId, to: PlayerId) {
+        let zcc = self.obj(x).zcc;
+        match ends {
+            Ends::Turn => self.control_until_eot.push((x, zcc, before)),
+            Ends::NextTurn(began) => self
+                .control_until_your_next_turn
+                .push((x, zcc, before, to, began)),
+            Ends::Controls(src, z) => self.control_while.push((x, zcc, src, z, to, before)),
+            Ends::Shielded => self.control_while_shielded.push((x, zcc, to, before)),
+            Ends::There(src, z) => {
+                let there = &mut self.lppa.control_while_on_battlefield;
+                there.push((x, zcc, src, z, to, before));
+            }
+        }
+    }
+
+    /// `p` gains control of `x` until `ends`. If a temporary effect gives it to them already, nothing changes
+    /// now, but this one may outlast it. If they have it otherwise, or don't have it, it does nothing here.
+    pub(super) fn w4b70_again(&mut self, x: ObjId, p: PlayerId, ends: Ends) {
+        let on = self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == p;
+        if !on || self.w4b70_over(x, ends, p) || self.w4b70_live(x).is_empty() {
+            return;
+        }
+        if self.n_players() > 2 {
+            self.w4b64_see(x);
+            if let Some(i) = self.w4b64_trail(x) {
+                self.w4b64.trails[i].by.push(p); // the trail sees only changes
+            }
+        }
+        self.w4b70_put(x, ends, p, p);
+    }
+
+    /// The same for an Aura with "you control enchanted creature", once.
+    pub(super) fn w4b70_again_aura(&mut self, aura: ObjId) {
+        let (zcc, p) = (self.obj(aura).zcc, self.obj(aura).controller);
+        let Some((x, z)) = self.obj(aura).attached_to else {
+            return;
+        };
+        let listed = self
+            .control_while
+            .iter()
+            .any(|e| (e.0, e.2, e.3) == (x, aura, zcc));
+        if self.w4b70_here(x, z) && !listed {
+            self.w4b70_again(x, p, Ends::Controls(aura, zcc));
+        }
+    }
+
+    /// In the cleanup step, before the lists hand anything back one by one.
+    pub(super) fn w4b70_cleanup_ends(&mut self) {
+        self.w4b70_ends(|g, _, ends, p| g.w4b70_over_this_turn(ends, p));
+    }
+
+    /// At the state-based actions, before the lists hand anything back one by one.
+    pub(super) fn w4b70_lasting_ends(&mut self) {
+        self.w4b70_ends(|g, x, ends, p| g.w4b70_over(x, ends, p));
+    }
+
+    /// On each permanent with two or more temporary effects, those that are `over` end together, and the
+    /// newest that stays says who has it (CR 613.7), else who had it before them all. One alone is left to
+    /// its list.
+    fn w4b70_ends(&mut self, over: impl Fn(&Game, ObjId, Ends, PlayerId) -> bool) {
+        let mut xs: Vec<ObjId> = Vec::new();
+        xs.extend(self.lppa.control_while_on_battlefield.iter().map(|e| e.0));
+        xs.extend(self.control_while_shielded.iter().map(|e| e.0));
+        xs.extend(self.control_while.iter().map(|e| e.0));
+        xs.extend(self.control_until_your_next_turn.iter().map(|e| e.0));
+        xs.extend(self.control_until_eot.iter().map(|e| e.0));
+        if xs.len() < 2 {
+            return;
+        }
+        xs.sort_unstable_by_key(|x| x.0);
+        xs.dedup();
+        for x in xs {
+            let live = self.w4b70_live(x);
+            if live.len() < 2 || self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            let now = self.obj(x).controller;
+            // Newest first: (who had it before, who it gives it to, when it ends).
+            let mut cur = now;
+            let mut chain = Vec::new();
+            for i in newest_first(&live, now, self.obj(x).owner) {
+                chain.push((live[i].before, live[i].to.unwrap_or(cur), live[i].ends));
+                cur = live[i].before;
+            }
+            let g: &Game = self;
+            let ended: Vec<bool> = chain.iter().map(|&(_, to, ends)| over(g, x, ends, to)).collect();
+            if !ended.contains(&true) {
+                continue;
+            }
+            // Out of the trail, the newest first, so that each still has its neighbour.
+            if let Some(i) = self.w4b64_trail(x) {
+                let by = &mut self.w4b64.trails[i].by;
+                for (&(before, to, _), _) in chain.iter().zip(&ended).filter(|e| *e.1) {
+                    if let Some(k) = (1..by.len()).rev().find(|&k| (by[k - 1], by[k]) == (before, to)) {
+                        by.remove(k);
+                    }
+                }
+            }
+            self.w4b70_take(x);
+            for (&(_, to, ends), _) in chain.iter().zip(&ended).rev().filter(|e| !*e.1) {
+                self.w4b70_put(x, ends, cur, to);
+                cur = to;
+            }
+            if self.has_left(cur) {
+                self.w4b64_exile(x); // CR 800.4c
+            } else {
+                self.lppd_set_control(x, cur);
+            }
+        }
+    }
+
     /// `q` is about to gain control of `x` for good, or has it already: nothing older decides any more.
     pub(super) fn w4b70_newest(&mut self, x: ObjId, q: PlayerId) {
         self.w4b70_over_auras(x, q);
         let zcc = self.obj(x).zcc;
-        let mut old: Vec<(PlayerId, Option<PlayerId>, Ends)> = Vec::new();
-        self.lppa.control_while_on_battlefield.retain(|e| {
-            if e.0 == x && e.1 == zcc {
-                old.push((e.5, Some(e.4), Ends::There(e.2, e.3)));
-            }
-            e.0 != x
-        });
-        self.control_while_shielded.retain(|e| {
-            if e.0 == x && e.1 == zcc {
-                old.push((e.3, Some(e.2), Ends::Shielded));
-            }
-            e.0 != x
-        });
-        self.control_while.retain(|e| {
-            if e.0 == x && e.1 == zcc {
-                old.push((e.5, Some(e.4), Ends::Controls(e.2, e.3)));
-            }
-            e.0 != x
-        });
-        self.control_until_your_next_turn.retain(|e| {
-            if e.0 == x && e.1 == zcc {
-                old.push((e.2, Some(e.3), Ends::NextTurn(e.4)));
-            }
-            e.0 != x
-        });
-        self.control_until_eot.retain(|e| {
-            if e.0 == x && e.1 == zcc {
-                old.push((e.2, None, Ends::Turn));
-            }
-            e.0 != x
-        });
+        let old = self.w4b70_take(x);
         if self.n_players() == 2 {
             return;
         }
@@ -113,7 +307,7 @@ impl Game {
         };
         let mut placed = false;
         // The newest first: of two that fit the same place, it's the later one's.
-        for (before, to, ends) in old.into_iter().rev() {
+        for Live { before, to, ends } in old.into_iter().rev() {
             let by = &self.w4b64.trails[i].by;
             let under = &self.w4b70.under;
             let at = (1..by.len()).rev().find(|&k| {
@@ -219,12 +413,7 @@ impl Game {
         if self.w4b70.under.is_empty() {
             return;
         }
-        self.w4b70_end(|g, u, p| match u.ends {
-            Ends::Turn | Ends::NextTurn(_) => false,
-            Ends::Shielded => g.obj(u.x).shield_counters == 0,
-            Ends::There(src, z) => !g.w4b70_here(src, z),
-            Ends::Controls(src, z) => !g.w4b70_here(src, z) || g.obj(src).controller != p,
-        });
+        self.w4b70_end(|g, u, p| g.w4b70_over(u.x, u.ends, p));
     }
 
     /// In the cleanup step: the effects in `under` that last until the end of this turn.
@@ -232,11 +421,7 @@ impl Game {
         if self.w4b70.under.is_empty() {
             return;
         }
-        self.w4b70_end(|g, u, p| match u.ends {
-            Ends::Turn => true,
-            Ends::NextTurn(began) => p == g.active && g.turn > began,
-            _ => false,
-        });
+        self.w4b70_end(|g, u, p| g.w4b70_over_this_turn(u.ends, p));
     }
 
     /// Players just left the game, and the trails still name them: their effects end (CR 800.4a), and one
@@ -271,19 +456,7 @@ impl Game {
                 self.w4b70.under.push(u);
                 continue;
             }
-            let (x, zcc) = (u.x, u.zcc);
-            match u.ends {
-                Ends::Turn => self.control_until_eot.push((x, zcc, before)),
-                Ends::NextTurn(began) => self
-                    .control_until_your_next_turn
-                    .push((x, zcc, before, to, began)),
-                Ends::Controls(src, z) => self.control_while.push((x, zcc, src, z, to, before)),
-                Ends::Shielded => self.control_while_shielded.push((x, zcc, to, before)),
-                Ends::There(src, z) => {
-                    let there = &mut self.lppa.control_while_on_battlefield;
-                    there.push((x, zcc, src, z, to, before));
-                }
-            }
+            self.w4b70_put(u.x, u.ends, before, to);
         }
     }
 }
