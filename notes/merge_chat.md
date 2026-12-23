@@ -73,6 +73,8 @@ Updated 2026-12-23, 17:28. Only notes that still hold. **Most of these come from
 
 **ac) oldbugs (978bdda5) with bugs35:** both limit how often a spell can be kicked, in `max_kicks` (`w4ob_kick_limit` and `w4b35_kick_limit`). They do the same thing: keep one. For Comet Storm, keep bugs35's 31 slots AND oldbugs' line `d.lp_pb.distinct_player_targets = true`. After the merge, Meteor Blast and Firestorm need that line too; check that Firestorm's X (paid by discarding) goes through bugs35's limit.
 
+**ad) castx with c2 (copy lanes):** castx replaces `w3cc_keep_choices` with `castx_copy_enters` in game.rs. Keep castx's version, before count4's hook. rest1 (91f95cb4) has it joined that way.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -215,3 +217,4 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last7 | a6908a29 | not compiled |
 | rest2 | ba86a1ee | not compiled |
 | oldbugs | 978bdda5 | not compiled |
+| rest1 | 91f95cb4 | not compiled |
