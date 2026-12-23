@@ -415,6 +415,9 @@ fn a_creature_that_died_before_its_player_left_counts() {
 #[test]
 fn a_creature_that_left_with_its_player_hasnt_died() {
     let mut g = deaths(5);
+    // One that did die: the count finds that one alone.
+    let dead = put(&mut g, 2, "Grizzly Bears");
+    murder(&mut g, dead);
     put(&mut g, 0, "Blood Artist");
     let bear = put(&mut g, 2, "Grizzly Bears");
     let before = life(&g);
@@ -423,19 +426,20 @@ fn a_creature_that_left_with_its_player_hasnt_died() {
     assert_eq!(zone(&g, bear), Zone::Left);
     assert_eq!(life(&g), before, "nothing died");
     assert!(g.players[2].graveyard.is_empty());
-    assert_eq!(died(&mut g), 0);
+    assert_eq!(died(&mut g), 1);
 }
 
 #[test]
 fn a_borrowed_creature_that_died_counts_whoever_leaves() {
     for gone in [1, 2] {
-        let mut g = deaths(5);
-        let bear = lent(&mut g, 1, 2);
+        let mut g = deaths(10);
+        let (bear, own) = (lent(&mut g, 1, 2), put(&mut g, gone, "Grizzly Bears"));
         murder(&mut g, bear);
+        murder(&mut g, own);
         g.concede(gone);
         let there = if gone == 1 { Zone::Left } else { Zone::Graveyard };
         assert_eq!(zone(&g, bear), there, "player {gone} left");
-        assert_eq!(died(&mut g), 1, "player {gone} left");
+        assert_eq!(died(&mut g), 2, "player {gone} left");
     }
 }
 
@@ -444,10 +448,13 @@ fn a_borrowed_creature_doesnt_die_as_a_player_leaves() {
     // Its owner: it leaves with them. Its controller: it goes back to its owner.
     for (gone, there) in [(1, Zone::Left), (2, Zone::Battlefield)] {
         let mut g = deaths(5);
+        // One that did die: the count finds that one alone.
+        let dead = put(&mut g, gone, "Grizzly Bears");
+        murder(&mut g, dead);
         let bear = lent(&mut g, 1, 2);
         g.concede(gone);
         assert_eq!(zone(&g, bear), there, "player {gone} left");
-        assert_eq!(died(&mut g), 0, "player {gone} left");
+        assert_eq!(died(&mut g), 1, "player {gone} left");
     }
 }
 
@@ -475,8 +482,10 @@ fn the_other_counts_of_the_dead_agree() {
 fn the_card_of_a_departed_player_cant_be_returned() {
     let mut g = deaths(10);
     let (mine, theirs) = (put(&mut g, 0, "Grizzly Bears"), lent(&mut g, 2, 0));
+    let own = put(&mut g, 2, "Grizzly Bears");
     murder(&mut g, mine);
     murder(&mut g, theirs);
+    murder(&mut g, own); // the one a count of only those still here would miss
     g.concede(2);
     assert_eq!(zone(&g, theirs), Zone::Left);
     let mut offered = Vec::new();
@@ -489,7 +498,7 @@ fn the_card_of_a_departed_player_cant_be_returned() {
         "{offered:?}"
     );
     assert_eq!([zone(&g, mine), zone(&g, theirs)], [Zone::Hand, Zone::Left]);
-    assert_eq!(died(&mut g), 2);
+    assert_eq!(died(&mut g), 3);
 }
 
 /// "Each opponent loses life equal to the life that player lost this turn. You gain life equal to the life
