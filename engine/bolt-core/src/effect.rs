@@ -4188,6 +4188,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane zonecast2's effects (the next spell, more ways to cast): game/w4c_zonecast2.rs.
     LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
+    /// Push 4 core, lane facex's effects (cards exiled face down): game/w4c_facex.rs.
+    LaneW4cFacex(crate::game::w4c_facex::W4cFacexEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

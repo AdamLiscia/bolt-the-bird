@@ -2032,6 +2032,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core lane zonecast2's pieces, read in game/w4c_zonecast2.rs.
     pub w4c_zonecast2: crate::game::w4c_zonecast2::W4cZonecast2Ext,
+    /// Push 4 core, lane facex's pieces, read in game/w4c_facex.rs.
+    pub w4c_facex: crate::game::w4c_facex::W4cFacexExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -4490,6 +4490,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_zonecast2::script(name))
         .or_else(|| w4_c_foretell::script(name))
+        .or_else(|| w4_c_facex::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4919,6 +4920,8 @@ mod w4_c_zonecast2;
 pub use w4_c_zonecast2::W4_C_ZONECAST2_SCRIPTED;
 mod w4_c_foretell;
 pub use w4_c_foretell::W4_C_FORETELL_SCRIPTED;
+mod w4_c_facex;
+pub use w4_c_facex::W4_C_FACEX_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8791,6 +8794,7 @@ mod one_script_per_card {
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_zonecast2", W4_C_ZONECAST2_SCRIPTED),
             ("w4_c_foretell", W4_C_FORETELL_SCRIPTED),
+            ("w4_c_facex", W4_C_FACEX_SCRIPTED),
         ]
     }
 

@@ -167,6 +167,8 @@ pub mod gr_pc11;
 pub mod gr_pd12;
 // Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
 pub mod w4c_zonecast2;
+// Push 4 core, lane facex: cards exiled face down and played later (game/w4c_facex.rs).
+pub mod w4c_facex;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -2694,6 +2696,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
     W4cZonecast2(w4c_zonecast2::W4zc2Why),
+    /// Core push 4, lane facex (game/w4c_facex.rs): `Pick` a card.
+    W4cFacex(w4c_facex::W4fxWhy),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3659,6 +3663,8 @@ pub struct Game {
     pub w4zc2: w4c_zonecast2::W4cZonecast2State,
     /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
     pub w4bugs: w4c_bugs::W4BugsState,
+    /// Push 4 core, lane facex: game/w4c_facex.rs. Untouched in games without its cards.
+    pub w4fx: w4c_facex::W4cFacexState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4174,6 +4180,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
+            w4fx: w4c_facex::W4cFacexState::default(),
         }
     }
 
@@ -4380,6 +4387,7 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w4zc2_note_def(def); // game/w4c_zonecast2.rs
+        self.w4fx_note_def(def); // game/w4c_facex.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
     }
@@ -8469,6 +8477,9 @@ impl Game {
                     }
                     FaceDownSlot::Any
                 }
+                Zone::Exile if self.w4fx.on && o.owner != viewer && self.w4fx_foretold(id) => {
+                    FaceDownSlot::Any // Ethereal Valkyrie: any card, lands too (game/w4c_facex.rs)
+                }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
                 Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
@@ -10373,6 +10384,9 @@ impl Game {
             if self.w4zc2.on {
                 self.w4zc2_left_battlefield(id, left_zcc); // The Day of the Doctor (game/w4c_zonecast2.rs)
             }
+            if self.w4fx.on {
+                self.w4fx_left_battlefield(id, left_zcc); // Intet, the Dreamer (game/w4c_facex.rs)
+            }
             let back: Vec<ObjId> = self
                 .links
                 .iter()
@@ -12103,7 +12117,8 @@ impl Game {
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
-                || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+                || (self.grpd.on && self.grpd12_flash(p, c)) // Bard's Company (game/gr_pd12.rs)
+                || (self.w4fx.on && self.w4fx_flash(p, c)); // Progenitor's Icon, Vivien (game/w4c_facex.rs)
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -12366,6 +12381,9 @@ impl Game {
         }
         if self.w3ce.on {
             self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
+        }
+        if self.w4fx.on {
+            self.w4fx_filter(&mut v); // Ethereal Valkyrie (game/w4c_facex.rs)
         }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
@@ -20895,6 +20913,9 @@ impl Game {
             let types = self.w3ck_cast_types(card, cast_mode);
             self.w4zc2_spell_cast(p, card, !noncreature, types, spell_mv); // game/w4c_zonecast2.rs
         }
+        if self.w4fx.on {
+            self.w4fx_spell_cast(p, card); // Progenitor's Icon (game/w4c_facex.rs)
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -21399,6 +21420,9 @@ impl Game {
         }
         if self.grpc.on && self.grpc.finale_copies {
             return self.put_pending_copies(self.active); // Finale of Promise's copies (game/gr_pc6.rs)
+        }
+        if self.w4fx.on {
+            self.w4fx_window_closed(); // Smuggler's Buggy (game/w4c_facex.rs)
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
@@ -35763,6 +35787,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
+            Effect::LaneW4cFacex(e) => self.w4fx_effect(item, legal, e),      // game/w4c_facex.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40425,6 +40450,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4fx.on {
+            self.w4fx_note_lookers(); // game/w4c_facex.rs
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
