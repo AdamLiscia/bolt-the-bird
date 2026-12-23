@@ -12,4 +12,10 @@ Label for the question: AssimilateRevealed, "Assimilate [card]".
 
 Limits:
 - Stargazer's token can be sent at a player, not at a planeswalker or battle (as lane C's tokens).
-- Stargazer's attack trigger isn't tied to six counters: something else that makes it a creature lets it work.
+- (Stargazer's attack trigger: see below.)
+
+After reviews/trek3.md:
+- effect.rs: Condition::W4cTrekStationAtLeast(n); game.rs, condition_holds: its arm; where a trigger resolves, it isn't
+  asked again. Stargazer's attack trigger exists only with six charge counters.
+- game.rs, determinize: the cards revealed for Gift of Perfection keep their identity while its question is open.
+- Gift of Perfection: cards of a player who left aren't offered or put back; with none left the answer is No.

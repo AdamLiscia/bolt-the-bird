@@ -482,6 +482,51 @@ fn gift_of_perfection_without_a_creature_card_does_nothing_more() {
     }
 }
 
+/// An opponent who leaves takes their revealed cards along (CR 800.4a), and a search keeps every
+/// revealed card what it is.
+#[test]
+fn gift_of_perfection_goes_on_when_an_opponent_leaves() {
+    for leavers in [vec![1], vec![1, 2]] {
+        let mut g = game_n(4);
+        let bear = top(&mut g, 1, "Grizzly Bears");
+        let lions = top(&mut g, 2, "Savannah Lions");
+        let mountain = top(&mut g, 2, "Mountain");
+        let gift = hand(&mut g, 0, "Gift of Perfection");
+        act(&mut g, Action::Cast(gift));
+        while !is_assimilate_question(&g) {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        for viewer in 0..4 {
+            let mut h = g.clone();
+            h.determinize(viewer, 5);
+            for c in [bear, lions, mountain] {
+                assert_eq!(h.def_of(c).name, g.def_of(c).name, "viewer {viewer}");
+            }
+        }
+        for &q in &leavers {
+            g.concede(q);
+        }
+        let want = if leavers.len() == 1 {
+            Action::Pick(lions)
+        } else {
+            Action::No
+        };
+        assert_eq!(g.legal_actions(), [want]);
+        act(&mut g, want);
+        settle(&mut g);
+        assert_eq!(zone(&g, bear), Zone::Left);
+        assert!(g.players[1].library.is_empty() && matches!(g.pending, Pending::Priority(_)));
+        if leavers.len() == 1 {
+            assert_eq!(zone(&g, lions), Zone::Battlefield);
+            assert_eq!(bottom(&g, 2, 1), [mountain]);
+        }
+    }
+}
+
 // ---- U.S.S. Stargazer, Here and There ----
 
 const ILLUSION: &str = "Spacecraft Illusion";
