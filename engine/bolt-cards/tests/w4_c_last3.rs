@@ -534,6 +534,33 @@ fn level_up_uses_the_last_known_power_of_a_creature_that_left() {
     }
 }
 
+#[test]
+fn level_up_leaves_a_creature_that_came_back_alone() {
+    // CR 400.7: the creature that comes back is a new object. Its counters aren't doubled, and the
+    // power asked about is the old one's. The old one's counters, the new one's, and the cards drawn.
+    for (counters, new, draws) in [(7, 20, 0), (8, 3, 1)] {
+        let mut g = multi(4);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let aura = put(&mut g, 0, "Level Up");
+        wear(&mut g, aura, bear);
+        g.objects[bear.0 as usize].counters = counters;
+        declare(&mut g, &[bear], 1);
+        let before = o(&g, bear).zcc;
+        let shift = hand(&mut g, 0, "Cloudshift");
+        act(&mut g, Action::Cast(shift));
+        act(&mut g, Action::Target(at(bear)));
+        while o(&g, bear).zcc == before || zone(&g, bear) != Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.items.len(), 1, "the trigger still waits");
+        g.objects[bear.0 as usize].counters = new;
+        let cards = g.players[0].hand.len();
+        settle(&mut g);
+        assert_eq!(o(&g, bear).counters, new, "not doubled");
+        assert_eq!(g.players[0].hand.len(), cards + draws, "power {}", 2 + counters);
+    }
+}
+
 // ----- Depthshaker Titan -----
 
 #[test]
@@ -585,4 +612,97 @@ fn depthshaker_titan_may_choose_no_artifacts() {
     turn_of(&mut g, 4, 1);
     assert_eq!(zone(&g, ring), Zone::Battlefield);
     assert_eq!(zone(&g, titan), Zone::Battlefield);
+}
+
+/// Seat 0's end step of this turn, once its first triggers are on the stack or it has priority.
+fn to_end_step(g: &mut Game) {
+    advance(g, |g| g.step == Step::End);
+}
+
+#[test]
+fn depthshaker_titan_sacrifices_only_what_you_control() {
+    let mut g = multi(4);
+    let ring = put(&mut g, 0, "Sol Ring");
+    let stone = put(&mut g, 0, "Mind Stone");
+    let titan = hand(&mut g, 0, "Depthshaker Titan");
+    cast_with(&mut g, titan, only(vec![ring, stone]));
+    g.objects[ring.0 as usize].controller = 2; // a player can't sacrifice another's (CR 701.21a)
+    turn_of(&mut g, 4, 1);
+    assert_eq!(zone(&g, stone), Zone::Graveyard);
+    assert_eq!(zone(&g, ring), Zone::Battlefield);
+    // "The next end step" has passed: it stays when you have it back too.
+    g.objects[ring.0 as usize].controller = 0;
+    turn_of(&mut g, 5, 2);
+    assert_eq!(zone(&g, ring), Zone::Battlefield);
+}
+
+#[test]
+fn depthshaker_titans_artifacts_are_sacrificed() {
+    let mut g = multi(4);
+    put(&mut g, 3, "Mayhem Devil"); // "Whenever a player sacrifices a permanent"
+    let ring = put(&mut g, 0, "Sol Ring");
+    let stone = put(&mut g, 0, "Mind Stone");
+    let titan = hand(&mut g, 0, "Depthshaker Titan");
+    cast_with(&mut g, titan, only(vec![ring, stone]));
+    let before = life(&g);
+    to_end_step(&mut g);
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!([ring, stone].map(|x| zone(&g, x)), [Zone::Graveyard; 2]);
+    assert_eq!(life(&g)[1], before[1] - 2, "one damage for each");
+}
+
+#[test]
+fn mobilized_warriors_that_cant_be_sacrificed_stay_for_good() {
+    // Zurgo: "During your end step, Warrior tokens you control have 'This token can't be
+    // sacrificed.'" Mobilize sacrifices only at the next end step, not at a later one.
+    let mut g = multi(4);
+    let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+    attack(&mut g, &[(zurgo, 1)]);
+    assert_eq!(tokens(&g, 0, "Warrior").len(), 2);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(tokens(&g, 0, "Warrior").len(), 2);
+    turn_of(&mut g, 5, 2);
+    assert_eq!(
+        tokens(&g, 0, "Warrior").len(),
+        2,
+        "seat 1's end step isn't the next one"
+    );
+}
+
+#[test]
+fn a_tokens_own_sacrifice_ability_works_for_whoever_controls_it() {
+    // Electroduplicate's token has "At the beginning of the end step, sacrifice this token."
+    let mut g = multi(4);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Electroduplicate");
+    cast_with(&mut g, c, pick(vec![at(bear)]));
+    let token = named(&g, 0, "Grizzly Bears")
+        .into_iter()
+        .find(|&x| x != bear)
+        .expect("a copy");
+    g.objects[token.0 as usize].controller = 2;
+    turn_of(&mut g, 4, 1);
+    assert_ne!(zone(&g, token), Zone::Battlefield);
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
+}
+
+#[test]
+fn cauldron_dance_has_its_creatures_controller_sacrifice_it() {
+    // "Its controller sacrifices it", where Sneak Attack has you sacrifice it.
+    let mut g = multi(4);
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    let ape = hand(&mut g, 0, "Fire Elemental");
+    let dance = hand(&mut g, 0, "Cauldron Dance");
+    let own = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[own], 1);
+    act(&mut g, Action::Cast(dance));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let want = [Action::Target(at(dead)), Action::Pick(ape)];
+        want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    assert_eq!(zone(&g, ape), Zone::Battlefield);
+    g.objects[ape.0 as usize].controller = 2;
+    turn_of(&mut g, 4, 1);
+    assert_eq!(zone(&g, ape), Zone::Graveyard);
 }
