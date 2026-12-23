@@ -4193,6 +4193,8 @@ pub enum Effect {
     LaneW4cCopy3(W4cCopy3Effect),
     /// Push 4, core lane copy4: copies of milled, revealed and exiled cards (game/w4c_copy4.rs).
     LaneW4cCopy4(W4cCopy4Effect),
+    /// Push 4, core lane copy5: the last copy cards (game/w4c_copy5.rs).
+    LaneW4cCopy5(W4cCopy5Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6653,6 +6655,8 @@ pub enum When {
     W4cCopy3(W4cCopy3When),
     /// Push 4, core lane copy4 (game/w4c_copy4.rs).
     W4cCopy4(W4cCopy4When),
+    /// Push 4, core lane copy5 (game/w4c_copy5.rs).
+    W4cCopy5(W4cCopy5When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9678,6 +9682,8 @@ pub enum W4cC2Only {
     Stack(W4cC2Stack),
     /// A permanent that entered this turn, under anyone's control.
     EnteredThisTurn,
+    /// A creature card exiled by [`W4cCopy5Effect::ExileOpponentsGraveyardsThen`] of the same spell.
+    ExiledThisWay,
 }
 
 /// Which spells and abilities [`W4cC2Only::Stack`] means. Mana abilities are never on the stack.
@@ -10091,4 +10097,41 @@ pub enum W4cCopy4When {
     CastInstantOrSorceryWithX,
     /// "Whenever you activate an ability, if that ability's activation cost contains {X}."
     ActivateAbilityWithX,
+}
+
+/// Core lane copy5's effects ([`Effect::LaneW4cCopy5`]), resolved in game/w4c_copy5.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy5Effect {
+    /// "You may exile an artifact card from your hand", exiled with the source. (Prototype Portal)
+    MayImprintArtifact,
+    /// "Create a token that's a copy of the exiled card", the one exiled with the source. (Prototype
+    /// Portal)
+    CopyExiledCard,
+    /// "This creature has base power and toughness X/X", for as long as it stays. (Gigantoplasm)
+    BasePowerToughnessX,
+    /// Which opponents can't sacrifice a creature, before they're told to. (Skull Storm)
+    NoteWhoCantSacrificeCreature,
+    /// "Each opponent who can't loses half their life, rounded up": those just noted. (Skull Storm)
+    TheyLoseHalfTheirLife,
+    /// "Exile [the targets]. Copy those cards. Cast the copies if able without paying their mana costs."
+    /// (Spelltwine)
+    ExileTargetsCastCopies,
+    /// "Exile each opponent's graveyard. When you do, ...": this trigger of the source, whose target is
+    /// restricted by [`W4cC2Only::ExiledThisWay`]. (Espers to Magicite)
+    ExileOpponentsGraveyardsThen(usize),
+    /// "For each opponent, choose a creature that player controls. Create a token that's a copy of one of
+    /// those creatures, except its power is equal to the total power of those creatures, its toughness is
+    /// equal to the total toughness of those creatures, and [`.0`]." (Benthic Anomaly)
+    CopyOneOfEachOpponents(W3cRider),
+    /// "Choose a planeswalker type. Until end of turn, whenever you activate an ability of a planeswalker
+    /// of that type, copy that ability. You may choose new targets for the copies." (Leori)
+    ChoosePlaneswalkerType,
+}
+
+/// Core lane copy5's triggers ([`When::W4cCopy5`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy5When {
+    /// "Whenever you cast an instant or sorcery spell from your library": "it" is what
+    /// `W4cC2Effect::CopyThatSpell` copies. (Melek)
+    CastInstantOrSorceryFromLibrary,
 }

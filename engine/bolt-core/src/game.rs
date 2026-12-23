@@ -184,6 +184,7 @@ pub mod w4c_c2;
 pub mod w4c_copy2;
 pub mod w4c_copy3;
 pub mod w4c_copy4;
+pub mod w4c_copy5;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3656,6 +3657,8 @@ pub struct Game {
     pub w4copy3: w4c_copy3::W4cCopy3State,
     /// Push 4, core lane copy4 (game/w4c_copy4.rs).
     pub w4copy4: w4c_copy4::W4cCopy4State,
+    /// Push 4, core lane copy5 (game/w4c_copy5.rs).
+    pub w4copy5: w4c_copy5::W4cCopy5State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4175,6 +4178,7 @@ impl Game {
             w4copy2: w4c_copy2::W4cCopy2State::default(),
             w4copy3: w4c_copy3::W4cCopy3State::default(),
             w4copy4: w4c_copy4::W4cCopy4State::default(),
+            w4copy5: w4c_copy5::W4cCopy5State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -4391,6 +4395,7 @@ impl Game {
         self.w4copy2_note_def(def); // game/w4c_copy2.rs
         self.w4copy3_note_def(def); // game/w4c_copy3.rs
         self.w4copy4_note_def(def); // game/w4c_copy4.rs
+        self.w4copy5_note_def(def); // game/w4c_copy5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8391,6 +8396,7 @@ impl Game {
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.w4copy4_sees_top(viewer)); // Vesuvan Drifter (game/w4c_copy4.rs)
+        pinned.extend(self.w4copy5_revealed_tops()); // Melek (game/w4c_copy5.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -11148,6 +11154,9 @@ impl Game {
         if let crate::effect::W4cC2Only::Stack(s) = f.w4c_c2 {
             return self.w4c2_stack_target_ok(s, controller, t); // game/w4c_c2.rs
         }
+        if w4c_copy5::exiled_this_way(f) {
+            return self.w4copy5_exiled_ok(t); // Espers to Magicite (game/w4c_copy5.rs)
+        }
         match t {
             Target::Player(p) => {
                 f.players
@@ -11466,6 +11475,9 @@ impl Game {
     pub fn candidates(&self, f: &Filter, controller: PlayerId) -> Vec<Target> {
         if let crate::effect::W4cC2Only::Stack(s) = f.w4c_c2 {
             return self.w4c2_stack_candidates(s, controller); // game/w4c_c2.rs
+        }
+        if w4c_copy5::exiled_this_way(f) {
+            return self.w4copy5_exiled_cards(); // Espers to Magicite (game/w4c_copy5.rs)
         }
         let graveyards = self
             .players
@@ -11839,6 +11851,9 @@ impl Game {
         if self.w4copy4.on {
             self.w4copy4_pushed(); // Unbound Flourishing (game/w4c_copy4.rs)
         }
+        if self.w4copy5.on {
+            self.w4copy5_pushed(); // Leori (game/w4c_copy5.rs)
+        }
         if self.w4c2.on {
             self.w4c2_pushed(); // game/w4c_c2.rs
         }
@@ -12033,6 +12048,8 @@ impl Game {
                         || s.top_spells_subtype
                             .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
                         || (s.top_spells_creatures && d.types.creature)
+                        // Melek, Izzet Paragon (game/w4c_copy5.rs)
+                        || (s.gr_pc.w4c_copy5.casts_top_instants_and_sorceries && (d.types.instant || d.types.sorcery))
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
                         || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
@@ -12255,6 +12272,9 @@ impl Game {
                 }
             }
         }
+        if self.w4copy5.on {
+            self.w4copy5_top_casts(p, sorcery_timing, &mut v); // Melek (game/w4c_copy5.rs)
+        }
         // Muldrotha: one permanent spell of each permanent type from your graveyard.
         if muldrotha {
             let flash_all = self.flash_all(p);
@@ -12465,6 +12485,9 @@ impl Game {
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
         self.w3cd_ability_actions(p, &mut v); // game/w3c_d.rs
+        if self.w4copy5.on {
+            self.w4copy5_abilities(p, &mut v); // Uyo, Prototype Portal (game/w4c_copy5.rs)
+        }
         v
     }
 
@@ -13174,6 +13197,8 @@ impl Game {
                     || self.permanents(p).any(|x| self.is_commander(x)))
                     && (!def.mana_ext.spectacle || self.opponents(p).any(|q| self.life_lost_this_turn[q]))
                     && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)) // lane D
+                    // Nemesis Trap (game/w4c_copy5.rs)
+                    && (!def.gr_pc.w4c_copy5.alt_cost_if_white_attacks || self.w4copy5_white_attacker())
                     // Mindbreak Trap (game/gr_pd.rs)
                     && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3));
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
@@ -16727,6 +16752,9 @@ impl Game {
                 self.sacrificed(v, p);
             }
         }
+        if self.w4copy5.on {
+            self.w4copy5_pay_lands(id, n); // Uyo (game/w4c_copy5.rs)
+        }
         if a.minus_counter_cost && self.obj(id).zone == Zone::Battlefield {
             let n = self.minus_counters_for(id, 1);
             self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
@@ -19199,6 +19227,8 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
+                if self.w4copy5.on && self.w4copy5_asks_lands(p, id, n, victim) => {} // Uyo (game/w4c_copy5.rs)
+            (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.activated_of(id, n).w3c_h.from_chosen() =>
             {
                 self.w3ch_activate_from(p, id, n, victim) // game/w3c_h.rs
@@ -20244,6 +20274,9 @@ impl Game {
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
         self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
         self.obj_mut(card).graveyard_origin = self.obj(card).zone == Zone::Graveyard;
+        if self.w4copy5.on {
+            self.w4copy5_casting(card); // Melek (game/w4c_copy5.rs)
+        }
         if self.grpc.on && self.obj(card).zone == Zone::Library {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
@@ -20981,6 +21014,9 @@ impl Game {
         }
         if self.w4copy4.on {
             self.w4copy4_spell_cast(&item); // Unbound Flourishing (game/w4c_copy4.rs)
+        }
+        if self.w4copy5.on {
+            self.w4copy5_spell_cast(&item); // Melek (game/w4c_copy5.rs)
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
@@ -35837,6 +35873,7 @@ impl Game {
             Effect::LaneW4cCopy2(e) => self.w4copy2_effect(item, legal, e), // game/w4c_copy2.rs
             Effect::LaneW4cCopy3(e) => self.w4copy3_effect(item, legal, e), // game/w4c_copy3.rs
             Effect::LaneW4cCopy4(e) => self.w4copy4_effect(item, legal, e), // game/w4c_copy4.rs
+            Effect::LaneW4cCopy5(e) => self.w4copy5_effect(item, legal, e), // game/w4c_copy5.rs
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),

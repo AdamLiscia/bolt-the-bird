@@ -67214,5 +67214,13 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Mirari",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
  }
 ]

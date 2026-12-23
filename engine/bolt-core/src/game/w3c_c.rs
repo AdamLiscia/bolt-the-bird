@@ -453,6 +453,18 @@ impl Game {
         made
     }
 
+    /// For lane copy5 (game/w4c_copy5.rs): token copies of the permanent `of` for `p` with this power and
+    /// toughness.
+    pub(super) fn w3cc_token_copies_sized(
+        &mut self,
+        p: PlayerId,
+        of: ObjId,
+        rider: W3cRider,
+        pt: (i32, i32),
+    ) -> Vec<ObjId> {
+        self.w3cc_token_copies(p, of, false, Some(rider), Some(pt))
+    }
+
     /// The objects `w` means.
     fn w3cc_objs(&self, item: &StackItem, legal: &[bool], w: W3cObjs) -> Vec<ObjId> {
         let p = item.controller;

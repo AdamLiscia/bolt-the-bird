@@ -198,6 +198,7 @@ impl Game {
             return; // a spell, a trigger, or a copy
         }
         let has_x = match item.kind {
+            StackKind::Activated(n) if self.activated_of(item.source, n).exiled_card_x => true, // Prototype Portal
             StackKind::Activated(n) => self.activated_of(item.source, n).mana.x > 0,
             _ => false, // −X isn't {X}
         };

@@ -65,6 +65,9 @@ impl Game {
         zirda: bool,
     ) -> ManaCost {
         let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
+        if self.w4copy5.on {
+            cost = self.w4copy5_ability_cost(source, a, cost); // Prototype Portal (game/w4c_copy5.rs)
+        }
         // CR 601.2f: increases first, then reductions.
         if a.lppa_more_per_card_in_hand {
             let n = self.players[p].hand.len().min(200) as u8; // Loreseeker's Stone

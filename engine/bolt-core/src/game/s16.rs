@@ -164,6 +164,9 @@ impl Game {
                 if let Some(v) = self.lpgu_cost_objects(p, source, n, chosen) {
                     return v; // Kuldotha Forgemaster (game/lp_gu.rs)
                 }
+                if let Some(v) = self.w4copy5_cost_objects(p, source, n, chosen) {
+                    return v; // Uyo (game/w4c_copy5.rs)
+                }
                 if self.activated_of(source, n).discard_cards == 0 {
                     return Vec::new();
                 }

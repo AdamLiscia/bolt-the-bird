@@ -605,6 +605,12 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// With `return_land`: return this many lands in all (Uyo: two); the player picks each
+    /// (game/w4c_copy5.rs). 0 or 1: one.
+    pub return_lands: u8,
+    /// {X} in the cost, where "X is the mana value of" the card exiled with the source; it can't be
+    /// activated without one (Prototype Portal, game/w4c_copy5.rs).
+    pub exiled_card_x: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1541,6 +1547,17 @@ pub struct W4cCopy3Ext {
 pub struct W4cCopy4Ext {
     /// "You may look at the top card of your library any time." See `Game::w4copy4_sees_top`.
     pub looks_at_top: bool,
+}
+
+/// A card's core lane copy5 pieces (see [`GrowPcExt::w4c_copy5`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cCopy5Ext {
+    /// `alt_cost` is offered only "if a white creature is attacking". (Nemesis Trap)
+    pub alt_cost_if_white_attacks: bool,
+    /// "You may cast instant and sorcery spells from the top of your library." (Melek)
+    pub casts_top_instants_and_sorceries: bool,
+    /// "Play with the top card of your library revealed." See `Game::w4copy5_revealed_top`.
+    pub top_revealed: bool,
 }
 
 /// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
@@ -4895,6 +4912,8 @@ pub struct GrowPcExt {
     pub w4c_copy3: W4cCopy3Ext,
     /// Push 4, core lane copy4's pieces, read in game/w4c_copy4.rs.
     pub w4c_copy4: W4cCopy4Ext,
+    /// Push 4, core lane copy5's pieces, read in game/w4c_copy5.rs.
+    pub w4c_copy5: W4cCopy5Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

@@ -69,6 +69,8 @@ pub enum W4cCopy4Why {
     MilledCreature { cards: Vec<ObjId>, rider: W3cRider },
     /// `Pick` which of the cards exiled with the source the token copies.
     ImprintedCard { cards: Vec<ObjId> },
+    /// Lane copy5's questions (game/w4c_copy5.rs).
+    Copy5(super::w4c_copy5::W4cCopy5Why),
 }
 
 fn ask_why(why: W4cCopy4Why) -> Decision {
@@ -190,6 +192,9 @@ impl Game {
             if self.activated_of(item.source, n).mana.x > 0 {
                 self.w4copy4_fire(&item, W4cCopy4When::ActivateAbilityWithX);
             }
+            if self.activated_of(item.source, n).exiled_card_x {
+                self.w4copy4_fire(&item, W4cCopy4When::ActivateAbilityWithX); // Prototype Portal
+            }
         }
     }
 
@@ -232,10 +237,14 @@ impl Game {
                 v
             }
             W4cCopy4Why::ImprintedCard { cards } => picks(cards),
+            W4cCopy4Why::Copy5(why) => self.w4copy5_answers(p, why),
         }
     }
 
     pub(super) fn w4copy4_decided(&mut self, p: PlayerId, why: W4cCopy4Why, a: Action) {
+        if let W4cCopy4Why::Copy5(why) = why {
+            return self.w4copy5_decided(p, why, a); // game/w4c_copy5.rs
+        }
         let item = self.resolving.as_ref().map(|r| r.item.clone());
         match (why, a, item) {
             (W4cCopy4Why::ExileFromHand { with }, Action::Pick(c), Some(item)) => {
@@ -257,6 +266,7 @@ impl Game {
             (
                 W4cCopy4Why::ExileFromHand { .. }
                 | W4cCopy4Why::MilledCreature { .. }
+                | W4cCopy4Why::Copy5(_)
                 | W4cCopy4Why::ImprintedCard { .. },
                 _,
                 _,
@@ -275,7 +285,7 @@ impl Game {
     }
 
     /// `item`'s source as the object the ability is of.
-    fn w4copy4_source(&self, item: &StackItem) -> (ObjId, u32) {
+    pub(super) fn w4copy4_source(&self, item: &StackItem) -> (ObjId, u32) {
         (item.source, item.source_zcc.unwrap_or(self.obj(item.source).zcc))
     }
 
@@ -320,10 +330,18 @@ impl Game {
     }
 
     /// The cards still exiled with `source`.
-    fn w4copy4_imprinted(&self, source: (ObjId, u32)) -> Vec<ObjId> {
+    pub(super) fn w4copy4_imprinted(&self, source: (ObjId, u32)) -> Vec<ObjId> {
         let there = |c: (ObjId, u32)| self.obj(c.0).zone == Zone::Exile && self.obj(c.0).zcc == c.1;
         let with = self.w4copy4.imprinted.iter().filter(|e| e.source == source);
         with.filter(|e| there(e.card)).map(|e| e.card.0).collect()
+    }
+
+    /// `card` was exiled with `source` by lane copy5 (game/w4c_copy5.rs).
+    pub(super) fn w4copy4_note_imprint(&mut self, source: (ObjId, u32), card: ObjId) {
+        if self.obj(card).zone == Zone::Exile {
+            let card = (card, self.obj(card).zcc);
+            self.w4copy4.imprinted.push(Imprinted { source, card });
+        }
     }
 
     /// Mimic Vat's imprint.

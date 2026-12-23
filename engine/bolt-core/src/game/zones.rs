@@ -457,6 +457,9 @@ impl Game {
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand
     /// whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
+        if self.w4copy5.on && self.w4copy5_top_back(c) {
+            return true; // Melek (game/w4c_copy5.rs)
+        }
         let d = &self.defs[self.obj(c).def];
         d.modal_back && d.modes.is_empty() && self.obj(c).zone == Zone::Hand && d.back.is_some()
     }

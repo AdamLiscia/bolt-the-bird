@@ -333,6 +333,8 @@ impl Game {
             (W4cC2Only::EnteredThisTurn, Target::Object(x)) => {
                 (self.obj(x).entered_turn != self.turn).then_some(false)
             }
+            (W4cC2Only::ExiledThisWay, Target::Object(x)) => Some(self.w4copy5_exiled_by(item.source, x)),
+            (W4cC2Only::ExiledThisWay, Target::Player(_)) => Some(false),
             (W4cC2Only::Stack(_) | W4cC2Only::EnteredThisTurn, Target::Player(_)) => Some(false),
         }
     }
@@ -987,6 +989,7 @@ impl Game {
         match self.ability_of(item).targets.get(slot as usize)?.w4c_c2 {
             W4cC2Only::Stack(s) => self.w4c2_target(item, slot as usize, s),
             W4cC2Only::Any | W4cC2Only::EnteredThisTurn => None,
+            W4cC2Only::ExiledThisWay => None,
         }
     }
 
