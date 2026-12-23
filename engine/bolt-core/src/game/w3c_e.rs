@@ -755,17 +755,15 @@ impl Game {
             if play.face_down {
                 self.w3ce_face_down(p, card);
             }
-            // "You may cast noncreature spells from among them" without paying: a half or face that
-            // is one will do (game/w4c_freecast.rs).
-            let limit = FreeLimit::new(u32::MAX, play.cards);
-            let half = play.mana == W3cEMana::Free && self.w4fc_any(card, limit);
+            // "You may cast noncreature spells from among them": a half or face that is one will do
+            // (game/w4c_freecast.rs).
+            let limit = FreeLimit::spells(play.cards);
+            let half = limit.what == play.cards && self.w4fc_any(card, limit);
             let fits = self.w3ce_matches(play.cards, card) && (play.lands || !self.def_of(card).types.land);
             if !fits && !half {
                 continue;
             }
-            if play.mana == W3cEMana::Free {
-                self.w4fc_allow(&[card], limit);
-            }
+            self.w4fc_allow(&[card], limit);
             self.w3ce.perms.push(Perm {
                 card,
                 zcc,

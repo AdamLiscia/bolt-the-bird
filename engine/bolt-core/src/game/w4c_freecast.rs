@@ -1,5 +1,5 @@
-//! Push 4 core, lane freecast: which half or face a card cast without paying its mana cost may be
-//! cast as.
+//! Push 4 core, lanes freecast and freecast2: which half or face a card may be cast as when an effect lets
+//! it be cast, without paying its mana cost or for it.
 //!
 //! A free-cast window (`Game::free_casts`) and a lasting free permission (`Object::cast_free` with
 //! `playable`) used to offer a card's front only. An effect now says what it lets be cast with
@@ -19,7 +19,11 @@
 //! - "that *card*", "target instant *card*": the effect looks at the card itself first (outside the
 //!   stack it has its normal characteristics only), then `FreeLimit::ANY`.
 //!
-//! An effect that says nothing offers the front only.
+//! An effect that says nothing offers the front only. So does a card exiled on an adventure: "It can't
+//! be cast as an Adventure this way" (CR 716.3d).
+//!
+//! A permission to cast for its cost (an exiled card you may play this turn, a cast window that is paid
+//! for) is said the same way; `Object::cast_free` tells whether it's free.
 
 use super::w3c_e::W3cECards;
 use super::*;
@@ -39,6 +43,17 @@ impl FreeLimit {
 
     pub const fn new(max_mv: u32, what: W3cECards) -> FreeLimit {
         FreeLimit { max_mv, what }
+    }
+
+    /// "[These] spells", of any mana value. What says something about the card in its zone (milled this
+    /// turn, a cycling ability) isn't about the spell.
+    pub fn spells(what: W3cECards) -> FreeLimit {
+        let what = match what {
+            W3cECards::Cycling | W3cECards::MilledThisTurn => W3cECards::Any,
+            W3cECards::CreatureNotFromBattlefieldThisTurn => W3cECards::Creature,
+            what => what,
+        };
+        FreeLimit::new(u32::MAX, what)
     }
 }
 
@@ -64,8 +79,8 @@ pub struct W4fcState {
 }
 
 impl Game {
-    /// `cards`, where they are now, may be cast without paying as anything within `limit`. To be
-    /// called wherever `cast_free` is set.
+    /// `cards`, where they are now, may be cast as anything within `limit`. To be called wherever
+    /// `cast_free` or `playable` is set, or a cast window opened.
     pub(super) fn w4fc_allow(&mut self, cards: &[ObjId], limit: FreeLimit) {
         let mut limits = std::mem::take(&mut self.w4fc.limits);
         limits.retain(|e| self.obj(e.0).zcc == e.1 && !cards.contains(&e.0));
@@ -88,14 +103,14 @@ impl Game {
             .any(|f| self.w4fc_fits(c, f, limit))
     }
 
-    /// What `c` may be cast as without paying, and whether its front may; `None` if no effect said.
+    /// What `c` may be cast as, and whether its front may; `None` if no effect said.
     fn w4fc_limit(&self, c: ObjId) -> Option<(FreeLimit, bool)> {
         let o = self.obj(c);
-        if !o.cast_free {
-            return None;
-        }
         if o.plotted.is_some_and(|(_, zcc)| zcc == o.zcc) {
             return Some((FreeLimit::ANY, true)); // CR 702.170d: "that card"
+        }
+        if o.playable.is_some_and(|(_, until)| until < self.turn) && !self.free_casts.contains(&c) {
+            return None; // it has ended, though the card is still there
         }
         let held = self.w4fc.limits.iter().find(|e| e.0 == c && e.1 == o.zcc);
         let (limit, front) = held.map(|e| (e.2, e.3))?;
@@ -109,7 +124,7 @@ impl Game {
         })
     }
 
-    /// Whether `c` may be cast without paying as `face`, by what the effect said. The front of a
+    /// Whether `c` may be cast as `face`, by what the effect said. The front of a
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
         match self.w4fc_limit(c) {
@@ -198,14 +213,14 @@ impl Game {
         {
             v.push(Action::CastOmen(c));
         }
-        if self.w4fc_ok(c, FreeFace::Back) && self.w4fc_back_free(p, c) {
+        if self.w4fc_ok(c, FreeFace::Back) && self.w4fc_back_castable(p, c) {
             v.push(Action::CastModal(c, 1));
         }
     }
 
-    /// Whether `p` could cast the back face of `c` without paying its mana cost (what else it costs
-    /// is checked), its timing aside.
-    pub(super) fn w4fc_back_free(&self, p: PlayerId, c: ObjId) -> bool {
+    /// Whether `p` could cast the back face of `c` from where it is, its timing aside: its targets and
+    /// what it costs `p` there, if anything.
+    pub(super) fn w4fc_back_castable(&self, p: PlayerId, c: ObjId) -> bool {
         let mut h = self.clone();
         h.obj_mut(c).transformed = true; // only that face is evaluated (CR 712.8c)
         let plain = |a: &Action| matches!(*a, Action::Cast(_) | Action::CastX(_, 0));

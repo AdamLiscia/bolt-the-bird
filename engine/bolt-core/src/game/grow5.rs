@@ -588,6 +588,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Hand {
                         self.move_to(c, Zone::Exile);
                         let owner = self.obj(c).owner;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((owner, u32::MAX)); // as long as it stays exiled
                         self.lppb.g5.inquisitor.retain(|&x| x != c);
                         self.lppb.g5.inquisitor.push(c);
