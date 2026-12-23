@@ -293,6 +293,14 @@ fn attack_player(g: &mut Game, attacker: ObjId, q: usize) {
     }
 }
 
+/// Plays the turn out, cleanup and all.
+fn end_turn(g: &mut Game) {
+    let turn = g.turn;
+    while g.turn == turn {
+        step(g);
+    }
+}
+
 #[test]
 fn every_lane_w3_s10_card_is_supported() {
     for name in bolt_cards::scripts::W3_S10_SCRIPTED {
@@ -347,6 +355,12 @@ fn every_lane_w3_s10_card_is_supported() {
     // Orbital Plunge: [needs:branch] excess damage rider on fixed damage — only DamageXExcessTokens checks it
     // Wurmwall Sweeper: [needs:choice] surveil order choice
     // Yuna, Hope of Spira: [needs:counters] finality counters and a scope of enchantment creatures — no reanimation adds a finality counter
+    // The Water Crystal: [needs:other] "mill that many plus four instead" — only doubling an opponent's mill exists
+    // Vincent Valentine // Galian Beast: [needs:count][needs:counters] counters equal to a dying opponent creature's power — no effect reads that power for counters on the source
+    // Choco, Seeker of Paradise: [needs:count] look at as many cards as attacking Birds with two destinations — no such effect
+    // Sin, Spira's Punishment: [needs:random][needs:copy] random graveyard exile that copies and repeats — no such effect
+    // Xande, Dark Mage: [needs:count] scale of noncreature, nonland cards in your graveyard — no such Scale
+    // Self-Destruct: [needs:other] power damage to any target that stops if the dealing creature is gone — Bite can't hit a player, DamageEqualSlotPower deals it anyway
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1299,4 +1313,129 @@ fn bombard_deals_four_to_a_creature() {
         run(&mut g, only(vec![obj(t)]));
     }
     assert_eq!((g.obj(x).zone, g.obj(y).damage), (Zone::Graveyard, 4));
+}
+#[test]
+fn samis_curiosity_gains_and_makes_a_lander() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Sami's Curiosity");
+    cast_with(&mut g, c, first);
+    assert_eq!((life(&g), tokens(&g, 0, "Lander").len()), (vec![42, 40], 1));
+}
+
+#[test]
+fn diplomatic_relations_bites_with_the_pumped_power() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let x = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Diplomatic Relations");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(object_targets(&g), vec![mine]);
+    act(&mut g, Action::Target(obj(mine)));
+    assert_eq!(object_targets(&g), vec![x]);
+    act(&mut g, Action::Target(obj(x)));
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(x).damage, g.obj(mine).damage, pt(&g, mine)),
+        (3, 0, (3, 2))
+    );
+    assert!(g.keywords(mine).has(Keywords::VIGILANCE));
+    // Your creature gone: no damage (CR 608.2b).
+    let mine = put(&mut g, 0, "Alpine Grizzly");
+    let c = hand(&mut g, 0, "Diplomatic Relations");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(mine)));
+    act(&mut g, Action::Target(obj(x)));
+    let k = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(k));
+    act(&mut g, Action::Target(obj(mine)));
+    settle(&mut g);
+    assert_eq!((g.obj(mine).zone, g.obj(x).damage), (Zone::Graveyard, 3));
+}
+
+#[test]
+fn zell_dincht_counts_lands_and_returns_one_at_your_end_step() {
+    let mut g = game_with(2, 1);
+    let z = put(&mut g, 0, "Zell Dincht");
+    assert_eq!(pt(&g, z), (5, 3));
+    for _ in 0..3 {
+        hand(&mut g, 0, "Plains");
+    }
+    for n in 6..8 {
+        let a = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::PlayLand(_)))
+            .unwrap();
+        act(&mut g, a);
+        assert_eq!(pt(&g, z), (n, 3));
+    }
+    assert!(
+        !g.legal_actions().iter().any(|a| matches!(a, Action::PlayLand(_))),
+        "two a turn"
+    );
+    let swamp = named(&g, 0, "Swamp")[0];
+    advance(&mut g, |g| g.legal_actions().contains(&Action::Pick(swamp)));
+    assert_eq!(g.step, Step::End);
+    act(&mut g, Action::Pick(swamp));
+    assert_eq!((g.obj(swamp).zone, g.power(z)), (Zone::Hand, 6));
+}
+
+#[test]
+fn relms_sketching_copies_an_artifact_creature_or_land() {
+    for name in ["Sol Ring", "Colossal Dreadmaw", "Overgrown Tomb"] {
+        let mut g = game2();
+        let x = put(&mut g, 1, name);
+        let e = put(&mut g, 1, "Glorious Anthem");
+        let c = hand(&mut g, 0, "Relm's Sketching");
+        act(&mut g, Action::Cast(c));
+        assert!(!object_targets(&g).contains(&e), "not an enchantment");
+        act(&mut g, Action::Target(obj(x)));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, name).len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn coral_sword_ambushes_and_re_equips() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = put(&mut g, 0, "Llanowar Elves");
+    put(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    let s = hand(&mut g, 0, "Coral Sword");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!(pt(&g, b), (3, 2), "flash, attached as it enters");
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE));
+    end_turn(&mut g);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert!(!g.keywords(b).has(Keywords::FIRST_STRIKE));
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, only(vec![obj(c)]));
+    assert_eq!((pt(&g, b), pt(&g, c)), ((2, 2), (2, 1)));
+}
+
+#[test]
+fn judge_magister_gabranth_grows_from_your_dead_creatures_and_artifacts() {
+    let mut g = game_with(2, 9);
+    let j = put(&mut g, 0, "Judge Magister Gabranth");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let o = put(&mut g, 0, "Ornithopter");
+    let t = put(&mut g, 1, "Grizzly Bears");
+    let f = put(&mut g, 0, "Bagel and Schmear");
+    for (x, n) in [(b, 1), (o, 2), (t, 2)] {
+        let k = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, k, only(vec![obj(x)]));
+        assert_eq!(
+            g.obj(j).counters,
+            n,
+            "an artifact creature once, an opponent's never"
+        );
+    }
+    act(&mut g, Action::Activate(f, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(j).counters, 3, "a noncreature artifact");
 }

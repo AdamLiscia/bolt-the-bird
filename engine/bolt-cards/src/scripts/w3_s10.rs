@@ -443,6 +443,60 @@ pub fn script(name: &str) -> Option<Script> {
         "Bombard" => s(&["Bombard deals 4 damage to target creature."], |d, _| {
             spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
         }),
+        "Sami's Curiosity" => s(&["You gain 2 life. Create a Lander token."], |d, t| {
+            spell(d, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }, token(t.lander)]);
+        }),
+        "Diplomatic Relations" => s(
+            &["Target creature you control gets +1/+0 and gains vigilance until end of turn. It deals damage equal to its power to target creature an opponent controls."],
+            |d, _| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::VIGILANCE },
+                    Effect::Bite { from: 0, to: 1 },
+                ];
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], effects);
+            },
+        ),
+        "Zell Dincht" => s(
+            &[
+                "You may play an additional land on each of your turns.",
+                "Zell Dincht gets +1/+0 for each land you control.",
+                "At the beginning of your end step, return a land you control to its owner's hand.",
+            ],
+            |d, _| {
+                d.extra_land_drops = 1;
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let lands = d.statics.last_mut().expect("just added");
+                lands.power = 1;
+                lands.scale = Some(Scale::PerLandYouControl);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::ReturnLandYouControl]);
+            },
+        ),
+        "Relm's Sketching" => s(&["Create a token that's a copy of target artifact, creature, or land."], |d, _| {
+            let target = Filter { lands: true, artifacts: true, ..CREATURE };
+            let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
+            spell(d, vec![target], vec![copy]);
+        }),
+        "Coral Sword" => s(
+            &[
+                "When this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.",
+                "Equipped creature gets +1/+0.",
+                "Equip {1}",
+            ],
+            |d, _| {
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE };
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }, grant]);
+                attached(d, false, 1, 0, Keywords::NONE);
+                equip(d, "{1}");
+            },
+        ),
+        "Judge Magister Gabranth" => s(
+            &["Whenever another creature or artifact you control dies, put a +1/+1 counter on Judge Magister Gabranth."],
+            |d, _| {
+                let when = When::AnotherCreatureOrArtifactYouControlToGraveyardFromBattlefield;
+                on(d, when, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -496,4 +550,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Weftblade Enhancer",
     "Illvoi Operative",
     "Bombard",
+    "Sami's Curiosity",
+    "Diplomatic Relations",
+    "Zell Dincht",
+    "Relm's Sketching",
+    "Coral Sword",
+    "Judge Magister Gabranth",
 ];
