@@ -494,3 +494,93 @@ fn fear_of_sleep_paralysis_and_nesting_grounds() {
         assert_eq!((g.obj(to).counters, g.obj(to).stun), (1, 0));
     }
 }
+
+/// A stun counter can't pay for a cost either: nothing can be removed from your own permanents while
+/// another player has Fear of Sleep Paralysis. Other counters still can.
+#[test]
+fn fear_of_sleep_paralysis_and_costs_that_remove_counters() {
+    for n in [2, 4] {
+        for with_fear in [true, false] {
+            let table = || {
+                let mut g = multi(n);
+                if with_fear {
+                    put(&mut g, far(n), "Fear of Sleep Paralysis");
+                }
+                g
+            };
+            let legal = |g: &Game, a: Action| g.legal_actions().contains(&a);
+            let counters = |g: &Game, x: ObjId| (g.obj(x).counters, g.obj(x).stun);
+
+            // "Remove a counter from this creature".
+            let mut g = table();
+            let nuisance = put(&mut g, 0, "Flitterwing Nuisance");
+            stun(&mut g, nuisance, 2);
+            let a = Action::Activate(nuisance, 0);
+            assert_eq!(legal(&g, a), !with_fear);
+            g.objects[nuisance.0 as usize].counters = -1;
+            act(&mut g, a);
+            if with_fear {
+                assert_eq!(counters(&g, nuisance), (0, 2), "the -1/-1 counter, unasked");
+            } else {
+                let kind = matches!(g.decision, Some(Decision::W3cPRemoveCounter { .. }));
+                assert!(kind, "either counter: {:?}", g.decision);
+            }
+
+            // "Remove a counter from a permanent you control".
+            let mut g = table();
+            let scholar = put(&mut g, 0, "Scholar of New Horizons");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            stun(&mut g, bears, 1);
+            let a = Action::ActivateWith(scholar, 0, bears);
+            assert_eq!(legal(&g, a), !with_fear);
+            if with_fear {
+                g.objects[bears.0 as usize].counters = 1;
+                act(&mut g, a);
+                assert_eq!(counters(&g, bears), (0, 1));
+            } else {
+                act(&mut g, a);
+                assert_eq!(counters(&g, bears), (0, 0));
+            }
+
+            // "Remove three counters from among other artifacts, creatures, and planeswalkers you
+            // control".
+            let mut g = table();
+            let tekuthal = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            stun(&mut g, bears, 3);
+            let a = Action::Activate(tekuthal, 0);
+            assert_eq!(legal(&g, a), !with_fear);
+            if with_fear {
+                g.objects[bears.0 as usize].counters = 3;
+            }
+            act(&mut g, a);
+            for _ in 0..3 {
+                act(&mut g, Action::Pick(bears));
+            }
+            assert_eq!(counters(&g, bears), (0, if with_fear { 3 } else { 0 }));
+            settle(&mut g);
+            assert!(g.keywords(tekuthal).has(Keywords::INDESTRUCTIBLE));
+
+            // "You may cast this card from your graveyard by removing six counters from among creatures
+            // you control".
+            let mut g = table();
+            let wurm = graveyard(&mut g, 0, "Quilled Greatwurm");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            stun(&mut g, bears, 6);
+            let a = Action::CastFromGraveyard(wurm);
+            assert_eq!(legal(&g, a), !with_fear);
+            if with_fear {
+                g.objects[bears.0 as usize].counters = 6;
+            }
+            act(&mut g, a);
+            let kind = if with_fear { 0 } else { 2 };
+            let Some(Decision::RemoveCountersForCast { options, .. }) = &g.decision else {
+                panic!("{:?}", g.decision)
+            };
+            assert_eq!(*options, [(bears, kind)]);
+            settle(&mut g);
+            assert_eq!(counters(&g, bears), (0, if with_fear { 6 } else { 0 }));
+            assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+        }
+    }
+}
