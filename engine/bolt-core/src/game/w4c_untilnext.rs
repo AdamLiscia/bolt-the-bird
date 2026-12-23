@@ -25,6 +25,9 @@ pub struct W4cUntilnextState {
 impl Game {
     /// `p` may play `c`, just exiled, until the end of their next turn (CR 611.2c).
     pub(super) fn w4c_untilnext_play(&mut self, c: ObjId, p: PlayerId) {
+        if self.has_left(p) {
+            return; // `next_turn_of` looks for a turn they'll take
+        }
         let until = self.next_turn_of(p);
         let o = self.obj_mut(c);
         o.playable = Some((p, until));
@@ -34,8 +37,13 @@ impl Game {
 
     /// Single Combat of `p`: no creature or planeswalker spells until the end of their next turn.
     pub(super) fn w4c_untilnext_lock_spells(&mut self, p: PlayerId) {
-        let until = self.next_turn_of(p).max(self.creature_walker_spells_locked_until);
-        self.creature_walker_spells_locked_until = until;
+        // A caster who has left takes no turn: put right as each turn begins, until it would have.
+        let until = if self.has_left(p) {
+            self.turn
+        } else {
+            self.next_turn_of(p)
+        };
+        self.creature_walker_spells_locked_until = until.max(self.creature_walker_spells_locked_until);
         self.w4cuntilnext.locks[p] = true;
     }
 
