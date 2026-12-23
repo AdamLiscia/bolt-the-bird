@@ -967,8 +967,7 @@ fn rise_of_the_witch_king_trades_a_creature_for_another_permanent_card() {
     while !matches!(g.pending, Pending::Decide(_)) {
         act(&mut g, Action::PassPriority);
     }
-    act(&mut g, Action::Pick(theirs));
-    act(&mut g, Action::Pick(mine));
+    act(&mut g, Action::Pick(theirs)); // you have one creature: no choice for you
     assert!(
         !g.legal_actions().contains(&Action::Pick(mine)),
         "another permanent card"
