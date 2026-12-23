@@ -5698,7 +5698,9 @@ impl Game {
                         if let Some(Scale::PerYouControlSubtype(sub)) = s.scale {
                             let n = self
                                 .permanents(so.controller)
-                                .filter(|&x| self.has_base_subtype(x, sub))
+                                .filter(|&x| {
+                                    self.has_base_subtype(x, sub) && !self.w4bugs_bestow_hides(x, sub)
+                                })
                                 .count() as i32;
                             s.power *= n;
                             s.toughness *= n;

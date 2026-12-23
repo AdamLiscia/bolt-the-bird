@@ -235,3 +235,6 @@ Whisper, Blood Liturgist	BUGS: targets are chosen before the sacrifices
 
 # "A Snake": once for each, not once for all.
 Seshiro the Anointed	BUGS: triggers for each Snake that hits
+
+# A bestowed Aura is no Spirit.
+@needs	Hallowed Haunting	BUGS: a bestowed Aura is not counted as a Spirit	Ghostblade Eidolon

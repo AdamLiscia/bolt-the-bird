@@ -404,4 +404,10 @@ impl Game {
             ..f
         }
     }
+
+    /// CR 702.103b: a bestowed permanent is an Aura, not a creature, so it doesn't have `sub` if
+    /// that's a creature type.
+    pub(super) fn w4bugs_bestow_hides(&self, x: ObjId, sub: &str) -> bool {
+        self.obj(x).bestowed && !NONCREATURE_SUBTYPES.contains(&sub)
+    }
 }
