@@ -1366,7 +1366,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cSuspend(k) => self.w4c_suspend_legal(*player, *k), // game/w4c_suspend.rs
-                LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
+                LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask),        // game/w4c_restrict.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
