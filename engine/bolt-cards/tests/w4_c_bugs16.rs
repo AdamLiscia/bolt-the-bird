@@ -576,3 +576,185 @@ fn a_face_down_land_has_no_name_for_field_of_the_dead() {
         }
     }
 }
+
+// ---- "As this enters, choose ...", however it enters (CR 614.12) ----
+
+/// The kind of the question asked now ("ChooseColor").
+fn kind(g: &Game) -> String {
+    let d = format!("{:?}", g.decision.as_ref().expect("a decision"));
+    d.split([' ', '{', '(']).next().unwrap().to_string()
+}
+
+/// Seat 0 casts `spell` at `target`, answering each question with `f`: who was asked what.
+fn asked_by(
+    g: &mut Game,
+    spell: &str,
+    target: ObjId,
+    f: impl Fn(&Game) -> Action,
+) -> Vec<(PlayerId, String)> {
+    let c = hand(g, 0, spell);
+    let mut asked = Vec::new();
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Object(target)));
+    run(g, |g| {
+        let Pending::Decide(q) = g.pending else {
+            panic!("{:?}", g.pending)
+        };
+        asked.push((q, kind(g)));
+        f(g)
+    });
+    assert_eq!(g.obj(target).zone, Zone::Battlefield);
+    assert_eq!(g.pending, Pending::Priority(0), "play goes on");
+    asked
+}
+
+fn one(q: PlayerId, what: &str) -> Vec<(PlayerId, String)> {
+    vec![(q, what.to_string())]
+}
+
+/// Reanimated from the last seat's graveyard: seat 0 controls it, so seat 0 chooses, not its owner.
+#[test]
+fn a_reanimated_metallic_mimics_controller_chooses_its_type() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Llanowar Elves");
+        let mimic = graveyard(&mut g, n - 1, "Metallic Mimic");
+        let asked = asked_by(&mut g, "Reanimate", mimic, first);
+        assert_eq!(asked, one(0, "ChooseCreatureType"), "{n} seats");
+        assert_eq!((g.obj(mimic).owner, g.obj(mimic).controller), (n - 1, 0));
+        assert!(g.obj(mimic).chosen_type.is_some());
+        // Blinked, it's a new object and the choice is made again.
+        let asked = asked_by(&mut g, "Cloudshift", mimic, first);
+        assert_eq!(asked, one(0, "ChooseCreatureType"), "{n} seats");
+    }
+}
+
+/// Seat 0's Lions hit seat 1 for 2; with Saskia the player chosen is dealt 2 as well.
+fn lions_hit_seat_1(mut g: Game, lions: ObjId) -> Vec<i32> {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(lions, 1));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && matches!(g.pending, Pending::Priority(_))
+    });
+    life(&g)
+}
+
+/// Four seats: "As Saskia enters, choose a player", reanimated and then blinked.
+#[test]
+fn saskia_reanimated_or_blinked_chooses_a_player() {
+    let mut g = multi(4);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let saskia = graveyard(&mut g, 0, "Saskia the Unyielding");
+    let asked = asked_by(&mut g, "Zombify", saskia, |g| {
+        let mut l = g.legal_actions();
+        l.sort_by_key(|a| format!("{a:?}"));
+        assert_eq!(l, (0..4).map(Action::ChoosePlayer).collect::<Vec<_>>());
+        Action::ChoosePlayer(3)
+    });
+    assert_eq!(asked, one(0, "ChoosePlayer"));
+    assert_eq!(lions_hit_seat_1(g.clone(), lions), [40, 38, 40, 38]);
+    let asked = asked_by(&mut g, "Cloudshift", saskia, |_| Action::ChoosePlayer(2));
+    assert_eq!(asked, one(0, "ChoosePlayer"));
+    assert_eq!(lions_hit_seat_1(g, lions), [40, 38, 38, 40]);
+}
+
+/// The other choices: a color, a number, a card type, unleash.
+#[test]
+fn every_kind_of_enters_choice_is_asked_when_reanimated_and_blinked() {
+    for n in [2, 4] {
+        for (name, what) in [
+            ("Quirion Elves", "ChooseColor"),
+            ("Talion, the Kindly Lord", "ChooseNumber"),
+            ("Serra's Emissary", "ChooseCardType"),
+            ("Chaos Imps", "Unleash"),
+        ] {
+            let mut g = multi(n);
+            let c = graveyard(&mut g, 0, name);
+            let asked = asked_by(&mut g, "Zombify", c, first);
+            assert_eq!(asked, one(0, what), "{n} seats: {name}");
+            assert_eq!(g.obj(c).counters, (what == "Unleash") as i32);
+            // Its own choice is gone: it asks again.
+            let asked = asked_by(&mut g, "Cloudshift", c, no_or_first);
+            assert_eq!(asked, one(0, what), "{n} seats: {name}, blinked");
+            assert_eq!(g.obj(c).counters, 0);
+        }
+    }
+}
+
+/// Lands fetched: Cavern of Souls asks for a type, Thriving Heath for a color.
+#[test]
+fn a_fetched_land_asks_its_enters_choice() {
+    for n in [2, 4] {
+        for (name, what) in [
+            ("Cavern of Souls", "ChooseCreatureType"),
+            ("Thriving Heath", "ChooseColor"),
+        ] {
+            let mut g = multi(n);
+            let land = g.add_card(0, cid(name), Zone::Library);
+            let forest = named(&g, 0, "Forest")[0];
+            let rotation = hand(&mut g, 0, "Crop Rotation");
+            act(&mut g, Action::CastWith(rotation, forest));
+            let mut asked = Vec::new();
+            run(&mut g, |g| {
+                if g.legal_actions().contains(&Action::Pick(land)) {
+                    return Action::Pick(land);
+                }
+                if g.obj(land).zone == Zone::Battlefield {
+                    asked.push(kind(g));
+                }
+                first(g)
+            });
+            assert_eq!(asked, [what], "{n} seats: {name}");
+            assert_eq!(g.pending, Pending::Priority(0));
+            let o = g.obj(land);
+            assert!(o.chosen_type.is_some() || o.chosen_color.is_some());
+        }
+    }
+}
+
+/// Two that enter together each ask, one after the other.
+#[test]
+fn a_siege_and_an_artifact_returned_together_both_ask() {
+    let mut g = game2();
+    put(&mut g, 0, "Llanowar Elves");
+    let siege = graveyard(&mut g, 0, "Outpost Siege");
+    let horn = graveyard(&mut g, 0, "Herald's Horn");
+    let vaults = hand(&mut g, 0, "Open the Vaults");
+    let mut asked = Vec::new();
+    cast_with(&mut g, vaults, |g| {
+        asked.push(kind(g));
+        first(g)
+    });
+    asked.sort();
+    assert_eq!(asked, ["ChooseCreatureType", "ChooseEnterMode"]);
+    assert!(g.obj(siege).chosen_mode.is_some() && g.obj(horn).chosen_type.is_some());
+}
+
+/// Cast, each asks once, as before.
+#[test]
+fn a_cast_permanent_still_asks_its_enters_choice_once() {
+    for n in [2, 4] {
+        for (name, what) in [
+            ("Metallic Mimic", "ChooseCreatureType"),
+            ("Quirion Elves", "ChooseColor"),
+            ("Talion, the Kindly Lord", "ChooseNumber"),
+            ("Serra's Emissary", "ChooseCardType"),
+            ("Chaos Imps", "Unleash"),
+            ("Outpost Siege", "ChooseEnterMode"),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Llanowar Elves");
+            let c = hand(&mut g, 0, name);
+            let mut asked = Vec::new();
+            cast_with(&mut g, c, |g| {
+                asked.push(kind(g));
+                first(g)
+            });
+            assert_eq!(asked, [what], "{n} seats: {name}");
+            assert_eq!(g.pending, Pending::Priority(0));
+        }
+    }
+}
