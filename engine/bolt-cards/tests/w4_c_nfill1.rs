@@ -12,6 +12,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::LpPbWhy;
 use bolt_core::game::MAX_SEATS;
+use bolt_core::W4cControlAsk;
 use bolt_core::W4cNfill1Ask;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
@@ -715,4 +716,118 @@ fn wreck_and_rebuild_may_leave_the_lands_in_the_graveyard() {
     run(&mut g, |_| Action::No);
     assert_eq!(g.permanents(0).count(), lands);
     assert_eq!(zone(&g, tower), Zone::Graveyard);
+}
+
+/// Whether The Pandorica's controller is asked if it untaps.
+fn asked_to_untap(g: &Game) -> bool {
+    matches!(
+        g.decision,
+        Some(Decision::LpPbAsk {
+            why: LpPbWhy::W4cControlPick(W4cControlAsk::UntapSource),
+            ..
+        })
+    )
+}
+
+/// Seat 0's Pandorica sends `x` away.
+fn seal(g: &mut Game, x: ObjId) -> ObjId {
+    let box_ = put(g, 0, "The Pandorica");
+    act(g, Action::Activate(box_, 0));
+    run(g, pick(vec![obj(x)]));
+    assert!(g.phased_out_now(x) && g.obj(box_).tapped);
+    box_
+}
+
+#[test]
+fn the_pandorica_keeps_a_permanent_away_while_it_stays_tapped() {
+    let mut g = game_n(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let clamp = put(&mut g, 2, "Skullclamp");
+    let zcc = g.obj(angel).zcc;
+    g.objects[clamp.0 as usize].attached_to = Some((angel, zcc));
+    g.objects[angel.0 as usize].tapped = true;
+    let land = named(&g, 2, "Plains")[0];
+    let box_ = put(&mut g, 0, "The Pandorica");
+    act(&mut g, Action::Activate(box_, 0));
+    let t = object_targets(&g);
+    assert!(t.contains(&angel) && t.contains(&clamp) && !t.contains(&land) && !t.contains(&box_));
+    run(&mut g, pick(vec![obj(angel)]));
+    assert!(
+        g.phased_out_now(angel) && g.phased_out_now(clamp),
+        "what's attached goes with it"
+    );
+    assert!(!g.obj(angel).tapped, "it untapped first");
+    // Its controller's untap steps don't bring it back.
+    turn_of(&mut g, 5, 2);
+    assert!(g.phased_out_now(angel) && g.phased_out_now(clamp));
+    let mut asks = 0;
+    turn_with(&mut g, 7, 0, |g| {
+        asks += asked_to_untap(g) as usize;
+        no_or_first(g)
+    });
+    assert_eq!(asks, 1);
+    assert!(g.obj(box_).tapped && !can(&g, Action::Activate(box_, 0)));
+    turn_of(&mut g, 9, 2);
+    assert!(g.phased_out_now(angel));
+    turn_with(&mut g, 11, 0, yes_or_first);
+    assert!(!g.obj(box_).tapped);
+    assert!(
+        !g.phased_out_now(angel) && !g.phased_out_now(clamp),
+        "in seat 0's upkeep"
+    );
+    assert_eq!(
+        (g.obj(angel).zcc, g.obj(angel).controller),
+        (zcc, 2),
+        "the same object"
+    );
+    assert_eq!(g.obj(clamp).attached_to, Some((angel, zcc)));
+    // Only as a sorcery.
+    assert!(can(&g, Action::Activate(box_, 0)));
+    turn_of(&mut g, 12, 1);
+    act(&mut g, Action::PassPriority);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!can(&g, Action::Activate(box_, 0)));
+}
+
+#[test]
+fn the_pandoricas_trigger_uses_the_stack_when_it_untaps_or_leaves() {
+    for spell in ["Dramatic Reversal", "Disenchant"] {
+        supported(spell);
+        let mut g = game_n(4);
+        let angel = put(&mut g, 2, "Serra Angel");
+        let box_ = seal(&mut g, angel);
+        untap_basics(&mut g);
+        let s = hand(&mut g, 0, spell);
+        act(&mut g, Action::Cast(s));
+        if let Pending::ChooseTarget(_) = g.pending {
+            act(&mut g, Action::Target(obj(box_)));
+        }
+        pass_until(&mut g, |g| !g.items.iter().any(|i| i.source == s));
+        assert!(g.phased_out_now(angel), "not before the trigger resolves");
+        assert_eq!(g.items.iter().filter(|i| i.source == box_).count(), 1);
+        settle(&mut g);
+        assert!(!g.phased_out_now(angel));
+        assert_eq!(g.obj(angel).controller, 2);
+    }
+}
+
+/// "For as long as The Pandorica remains tapped" does nothing if it's untapped already (CR 611.2b): the
+/// permanent phases in as usual, before its controller's untap step (CR 702.26a), stolen or not.
+#[test]
+fn the_pandorica_untapped_in_response_holds_nothing_back() {
+    let mut g = game_n(4);
+    let angel = put(&mut g, 3, "Serra Angel");
+    g.objects[angel.0 as usize].controller = 1;
+    let box_ = put(&mut g, 0, "The Pandorica");
+    act(&mut g, Action::Activate(box_, 0));
+    act(&mut g, Action::Target(obj(angel)));
+    let s = hand(&mut g, 0, "Dramatic Reversal");
+    act(&mut g, Action::Cast(s));
+    settle(&mut g);
+    assert!(!g.obj(box_).tapped && g.phased_out_now(angel));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.phased_out_now(angel), "its controller's next untap step");
+    assert_eq!(g.obj(angel).controller, 1);
 }

@@ -62,6 +62,28 @@ pub fn script(name: &str) -> Option<Script> {
                 d.flashback = ManaCost::parse("{3}{R}{G}");
             },
         ),
+        "The Pandorica" => s(
+            &[
+                "You may choose not to untap The Pandorica during your untap step.",
+                "{1}{W}, {T}: Untap another target nonland permanent, then it phases out. It can't phase in for as long as The Pandorica remains tapped. When The Pandorica becomes untapped or leaves the battlefield, that permanent phases in. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_control.may_stay_tapped = true;
+                let trigger = d.triggers.len();
+                on(d, When::Never, vec![], vec![op(Op::PhaseIn)]);
+                let other = Filter {
+                    other: true,
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    ..Filter::ANY
+                };
+                let out = op(Op::PhaseOutWhileTapped { slot: 0, trigger });
+                let n = activated(d, "{1}{W}", true, vec![other], vec![out]);
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -70,4 +92,5 @@ pub const W4_C_NFILL1_SCRIPTED: &[&str] = &[
     "Tezzeret, Betrayer of Flesh",
     "Angelic Aberration",
     "Wreck and Rebuild",
+    "The Pandorica",
 ];

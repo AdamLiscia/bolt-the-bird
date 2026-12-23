@@ -8068,6 +8068,9 @@ impl Game {
     /// `id` became untapped (it was tapped): "whenever this becomes untapped" triggers, and an
     /// Aura's granted once-each-turn one (Well Rested).
     fn became_untapped(&mut self, id: ObjId) {
+        if !self.w4c_nfill1.holds.is_empty() {
+            self.w4c_nfill1_became_untapped(id); // The Pandorica (game/w4c_nfill1.rs)
+        }
         self.fire_source(id, When::BecomesUntapped);
         // "Whenever a permanent becomes untapped" (Mesmeric Orb), anyone's.
         for q in self.seats() {
@@ -40598,6 +40601,9 @@ impl Game {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
         self.state_based_actions();
+        if !self.w4c_nfill1.holds.is_empty() {
+            self.w4c_nfill1_look_at_holds(); // The Pandorica (game/w4c_nfill1.rs)
+        }
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
@@ -40980,7 +40986,7 @@ impl Game {
                 // Phasing (CR 502.1): the active player's phased-out permanents phase in first.
                 let (back, still): (Vec<_>, Vec<_>) = std::mem::take(&mut self.phased_out)
                     .into_iter()
-                    .partition(|&(_, q)| q == a);
+                    .partition(|&(x, q)| q == a && !self.w4c_nfill1_stays_out(x)); // The Pandorica
                 self.phased_out = still;
                 for (x, _) in back {
                     if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {

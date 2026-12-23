@@ -11,9 +11,12 @@
 //!   types) and his emblem's "whenever an artifact you control becomes tapped".
 //! - Angelic Aberration: sacrifice any number of creatures with base power or toughness 1 or less, all
 //!   at once, then that many tokens.
+//! - The Pandorica: a permanent that phases out and can't phase in for as long as The Pandorica remains
+//!   tapped, with a delayed trigger for when it becomes untapped or leaves ([`W4cNfill1Hold`]; its
+//!   "you may choose not to untap" is lane control's).
 //!
 //! The hooks in the rest of the engine sit behind [`W4cNfill1State::on`], set only when a card with a
-//! [`W4cNfill1Ext`] is in the game.
+//! [`W4cNfill1Ext`] is in the game; The Pandorica's behind a hold being there.
 
 use super::*;
 use crate::effect::Who;
@@ -34,6 +37,12 @@ pub enum W4cNfill1Effect {
     /// "Sacrifice any number of creatures each with base power or toughness 1 or less. Create that
     /// many [tokens]." ([`W4cNfill1Ask::SacrificeSmall`])
     SacrificeSmallForTokens(usize),
+    /// "Untap [the target], then it phases out. It can't phase in for as long as [this] remains tapped.
+    /// When [this] becomes untapped or leaves the battlefield, that permanent phases in": the number of
+    /// the `When::Never` trigger that phases it in.
+    PhaseOutWhileTapped { slot: u8, trigger: usize },
+    /// That delayed trigger: the permanent in `extra`, with its zone-change count as `amount`, phases in.
+    PhaseIn,
 }
 
 /// What `LpPbWhy::W4cNfill1Pick` asks.
@@ -52,6 +61,21 @@ struct W4cNfill1Small {
     token: usize,
 }
 
+/// A permanent phased out by The Pandorica, until its delayed trigger triggers.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct W4cNfill1Hold {
+    /// The permanent and The Pandorica, each with its zone-change count.
+    held: (ObjId, u32),
+    source: (ObjId, u32),
+    /// The ability's controller, who controls the delayed trigger too (CR 603.7d).
+    player: PlayerId,
+    trigger: usize,
+    /// The source has been tapped since: it can become untapped.
+    tapped: bool,
+    /// "For as long as [the source] remains tapped" still lasts; once over, over (CR 611.2b).
+    lasts: bool,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cNfill1State {
@@ -62,6 +86,8 @@ pub struct W4cNfill1State {
     /// The payment being made leaves artifacts' mana abilities alone.
     pub(super) holding: bool,
     small: Option<W4cNfill1Small>,
+    /// Empty but for The Pandorica's.
+    pub(super) holds: Vec<W4cNfill1Hold>,
 }
 
 impl Game {
@@ -213,6 +239,88 @@ impl Game {
         }
     }
 
+    // ---------------------------------------------------------------- held phased out
+
+    /// Whether `h`'s source is still the same permanent, phased out or not (CR 702.26d).
+    fn w4c_nfill1_source_there(&self, h: &W4cNfill1Hold) -> bool {
+        let o = self.obj(h.source.0);
+        o.zone == Zone::Battlefield && o.zcc == h.source.1
+    }
+
+    /// Whether `h`'s source is there tapped. The duration ends if it phases out (CR 702.26f).
+    fn w4c_nfill1_source_tapped(&self, h: &W4cNfill1Hold) -> bool {
+        self.w4c_nfill1_source_there(h) && self.obj(h.source.0).tapped && !self.phased_out_now(h.source.0)
+    }
+
+    /// Whether `y` is the permanent `held` or attached to it (CR 702.26g).
+    fn w4c_nfill1_goes_with(&self, y: ObjId, held: (ObjId, u32)) -> bool {
+        (y, self.obj(y).zcc) == held || self.obj(y).attached_to == Some(held)
+    }
+
+    /// Hook of the untap step: the phased-out `y` can't phase in now.
+    pub(super) fn w4c_nfill1_stays_out(&self, y: ObjId) -> bool {
+        self.w4c_nfill1
+            .holds
+            .iter()
+            .any(|h| h.lasts && self.w4c_nfill1_source_tapped(h) && self.w4c_nfill1_goes_with(y, h.held))
+    }
+
+    /// `h`'s delayed trigger triggers, once (CR 603.7b).
+    fn w4c_nfill1_hold_over(&mut self, h: &W4cNfill1Hold) {
+        self.triggered.push(StackItem {
+            kind: StackKind::Trigger(h.trigger),
+            extra: Some(h.held.0),
+            amount: h.held.1 as i32,
+            ..Game::casting(h.source.0, h.player)
+        });
+    }
+
+    /// Hook of `Game::became_untapped`.
+    pub(super) fn w4c_nfill1_became_untapped(&mut self, id: ObjId) {
+        let now = (id, self.obj(id).zcc);
+        for h in std::mem::take(&mut self.w4c_nfill1.holds) {
+            if h.source == now {
+                self.w4c_nfill1_hold_over(&h);
+            } else {
+                self.w4c_nfill1.holds.push(h);
+            }
+        }
+    }
+
+    /// Hook of `Game::give_priority`, before triggers go on the stack: sources that left, or became
+    /// untapped by an effect that doesn't say so.
+    pub(super) fn w4c_nfill1_look_at_holds(&mut self) {
+        for mut h in std::mem::take(&mut self.w4c_nfill1.holds) {
+            if self.has_left(h.player) {
+                continue; // CR 800.4a: the trigger would be theirs
+            }
+            let tapped = self.obj(h.source.0).tapped;
+            if !self.w4c_nfill1_source_there(&h) || (h.tapped && !tapped) {
+                self.w4c_nfill1_hold_over(&h);
+                continue;
+            }
+            h.tapped = tapped;
+            h.lasts = h.lasts && self.w4c_nfill1_source_tapped(&h);
+            self.w4c_nfill1.holds.push(h);
+        }
+    }
+
+    /// `held` phases in, with what's attached to it: nothing enters the battlefield (CR 702.26d).
+    fn w4c_nfill1_phase_in(&mut self, held: (ObjId, u32)) {
+        let out = std::mem::take(&mut self.phased_out);
+        let (back, still): (Vec<_>, Vec<_>) = out
+            .into_iter()
+            .partition(|e| self.w4c_nfill1_goes_with(e.0, held));
+        self.phased_out = still;
+        for (y, _) in back {
+            if self.obj(y).zone == Zone::Battlefield && !self.battlefield.contains(&y) {
+                self.battlefield.push(y);
+                self.lppa_watch_enter(y); // phased in, as in the untap step
+                self.resync_static_source(y);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- effects
 
     pub(super) fn w4c_nfill1_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cNfill1Effect) {
@@ -229,6 +337,32 @@ impl Game {
                         ..TypeChange::default()
                     };
                     self.add_type_change(id, change);
+                }
+            }
+            W4cNfill1Effect::PhaseOutWhileTapped { slot, trigger } => {
+                let Some(id) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                self.untap_by_effect(id);
+                let q = self.obj(id).controller;
+                self.phase_out(id, q);
+                let mut h = W4cNfill1Hold {
+                    held: (id, self.obj(id).zcc),
+                    source: (src, self.obj(src).zcc),
+                    player: p,
+                    trigger,
+                    tapped: self.obj(src).tapped,
+                    lasts: true,
+                };
+                // Had it left already, it won't become untapped or leave any more (CR 603.7c).
+                if self.still_same_source(item) && self.w4c_nfill1_source_there(&h) {
+                    h.lasts = self.w4c_nfill1_source_tapped(&h);
+                    self.w4c_nfill1.holds.push(h);
+                }
+            }
+            W4cNfill1Effect::PhaseIn => {
+                if let Some(x) = item.extra {
+                    self.w4c_nfill1_phase_in((x, item.amount as u32));
                 }
             }
             W4cNfill1Effect::SacrificeSmallForTokens(token) => {
