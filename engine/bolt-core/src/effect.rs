@@ -313,6 +313,9 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
+    /// slot (Gaea's Blessing), in `Game::slot_ok`.
+    pub w4c_p910_first_targets_graveyard: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +502,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_p910_first_targets_graveyard: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -9884,6 +9888,8 @@ pub enum W4cP910When {
     YouDiscard { creature: bool, land: bool },
     /// "When the Nth +1/+1 counter is put on this".
     PlusCountersReach(i32),
+    /// "When this card is put into your graveyard from your library".
+    ThisMilled,
     /// Set up by another ability of the source (`W4cP910Effect::AtNextEndStep`); never triggers by
     /// itself.
     Delayed,
@@ -9993,6 +9999,12 @@ pub enum W4cP910Effect {
     ThatPlayerLosesLife(i32),
     /// That player loses that much life.
     ThatPlayerLosesAmount,
+    /// You may cast the card in the slot from your graveyard this turn, as usual otherwise (lane E's
+    /// permission, game/w3c_e.rs).
+    MayCastSlotThisTurn(u8),
+    /// The player in slot 0 shuffles the cards in the other slots from their graveyard into their
+    /// library (they shuffle even if there are none).
+    ShufflesTargetsIntoLibrary,
     /// Put a stun counter on the permanent in the slot.
     StunCounter(u8),
     /// That player loses 1 life for each spell they've cast this turn.

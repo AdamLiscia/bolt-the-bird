@@ -11602,6 +11602,9 @@ impl Game {
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
+        if f.w4c_p910_first_targets_graveyard && !self.w4cp910_first_targets_graveyard(item, x) {
+            return false; // Gaea's Blessing (game/w4c_p910.rs)
+        }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
         }
@@ -14360,6 +14363,9 @@ impl Game {
         }
         self.spent_mana_now.0.push((*cost, painless));
         for land in pained {
+            if self.w4cp910.on {
+                self.w4cp910_life_event(); // each tap is its own event (game/w4c_p910.rs)
+            }
             if self.def_of(land).mana_ext.colored_life_cost {
                 self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
             } else if self.def_of(land).mana_ext.colored_removes_kind_counter {
@@ -14672,6 +14678,9 @@ impl Game {
             self.players[p]
                 .pool
                 .extend(std::iter::repeat_n(colorless, monuments));
+        }
+        if self.w4cp910.on {
+            self.w4cp910_life_event(); // each tap is its own event (game/w4c_p910.rs)
         }
         if (self.def_of(id).pain_colored && c != 5)
             || (c < 5 && self.def_of(id).mana_ext.pain_colors[c as usize])

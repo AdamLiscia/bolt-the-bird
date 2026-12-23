@@ -789,6 +789,30 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, p9(countered), vec![IT], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
             },
         ),
+        "Heiko Yamazaki, the General" => s(
+            &[
+                "Whenever a Samurai or Warrior you control attacks alone, you may cast target artifact card from your graveyard this turn.",
+            ],
+            |d, _| {
+                let artifact = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                on(d, samurai_or_warrior_alone(), vec![artifact], vec![lane(P9Effect::MayCastSlotThisTurn(0))]);
+            },
+        ),
+        "Gaea's Blessing" => s(
+            &[
+                "Target player shuffles up to three target cards from their graveyard into their library.",
+                "Draw a card.",
+                "When this card is put into your graveyard from your library, shuffle your graveyard into your library.",
+            ],
+            |d, _| {
+                let theirs = Filter { w4c_p910_first_targets_graveyard: true, ..graveyard_cards(false, Controller::Any) };
+                let shuffle = lane(P9Effect::ShufflesTargetsIntoLibrary);
+                let mut a = Ability::new(vec![Filter::PLAYER, theirs, theirs, theirs], vec![shuffle, draw(1)]);
+                a.min_targets = Some(1); // the player
+                d.spell = Some(a);
+                on(d, p9(P9When::ThisMilled), vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
+            },
+        ),
         _ => None,
     }
 }
@@ -858,4 +882,6 @@ pub const W4_C_P910_SCRIPTED: &[&str] = &[
     "Frost Titan",
     "Black Bolt, Inhuman King",
     "Skyboon Evangelist",
+    "Heiko Yamazaki, the General",
+    "Gaea's Blessing",
 ];

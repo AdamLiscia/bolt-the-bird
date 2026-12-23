@@ -16,6 +16,7 @@
 //!   controller, and their own triggers, so a creature sees itself sacrificed, and permanents that
 //!   leave in the same event see each other.
 
+use super::w3c_e::{W3cEEffect, W3cEGrant, W3cEWay};
 use super::*;
 use crate::card::W4cP910Ext;
 use crate::effect::{W4cP910At, W4cP910Condition, W4cP910Effect, W4cP910What, W4cP910When};
@@ -173,6 +174,17 @@ impl Game {
 
     /// The current event is over: the triggers about all of it, then a clean slate.
     pub(super) fn w4cp910_flush(&mut self) {
+        self.w4cp910_life_event();
+        self.w4cp910.left.clear();
+        self.w4cp910.batched.clear();
+    }
+
+    /// The life lost in the current event is all counted (Ob Nixilis, Captive Kingpin). A payment of
+    /// life, and each land tapped for mana that hurts, is an event of its own.
+    ///
+    /// Our reading, which no ruling covers: if one opponent loses exactly 1 life while another loses
+    /// more, it triggers, once, for the one who lost exactly 1.
+    pub(super) fn w4cp910_life_event(&mut self) {
         let lost = std::mem::take(&mut self.w4cp910.life_lost);
         if lost.iter().any(|e| e.1 == 1) {
             for q in self.seats() {
@@ -187,8 +199,6 @@ impl Game {
                 }
             }
         }
-        self.w4cp910.left.clear();
-        self.w4cp910.batched.clear();
     }
 
     pub(super) fn w4cp910_lost_life(&mut self, p: PlayerId, n: i32) {
@@ -257,6 +267,14 @@ impl Game {
                             self.w4cp910_push(q, x, n, About::default());
                         }
                     }
+                }
+            }
+        }
+        if from == Zone::Library {
+            let owner = self.obj(id).owner;
+            for (n, w) in self.w4cp910_triggers_of(id) {
+                if w == W4cP910When::ThisMilled {
+                    self.w4cp910_push(owner, id, n, About::default());
                 }
             }
         }
@@ -493,6 +511,12 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Whether the card `x` is in the graveyard of the player `item` targets first.
+    pub(super) fn w4cp910_first_targets_graveyard(&self, item: &StackItem, x: ObjId) -> bool {
+        self.obj(x).zone == Zone::Graveyard
+            && matches!(item.targets.first(), Some(&Chosen::Player(q)) if q == self.obj(x).owner)
     }
 
     /// `p` committed a crime (CR 700.13).
@@ -956,6 +980,29 @@ impl Game {
                 if item.amount > 0 && !self.has_left(q) {
                     self.lose_life(q, item.amount);
                 }
+            }
+            W4cP910Effect::MayCastSlotThisTurn(slot) => {
+                // "You may cast [it] from your graveyard": nothing else to pay or do.
+                let grant = W3cEGrant::Way(W3cEWay::NONE);
+                self.w3ce.on = true;
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::LaneW3cE(W3cEEffect::GrantSlot { slot, grant }),
+                );
+            }
+            W4cP910Effect::ShufflesTargetsIntoLibrary => {
+                // An illegal player isn't affected (CR 608.2b).
+                let player = match item.targets.first() {
+                    Some(&Chosen::Player(q)) if legal[0] && !self.has_left(q) => q,
+                    _ => return,
+                };
+                for slot in 1..item.targets.len() {
+                    if let Some(c) = Game::slot_object(item, legal, slot as u8) {
+                        self.move_to(c, Zone::Library);
+                    }
+                }
+                self.shuffle_library(player);
             }
             W4cP910Effect::StunCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {

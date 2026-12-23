@@ -7,9 +7,6 @@
 // Decree of Justice: scripted by pc14
 // Wizened Mentor: [needs:token=1/1 white Zombie] ready with that token: its trigger is
 //   `W4cP910When::OpponentActivates { any_permanent: true, once_each_turn: true }` (bolt-core/tests/w4c_p910.rs)
-// Gaea's Blessing: [needs:other] up to three target cards from the target player's graveyard
-// Heiko Yamazaki, the General: [needs:zone-cast] "you may cast target artifact card from your graveyard
-//   this turn"; its trigger is ready (`W4cP910When::AttacksAlone`)
 
 #![allow(
     dead_code,
@@ -1816,7 +1813,10 @@ fn ob_nixilis_captive_kingpin() {
 
 #[test]
 fn ob_nixilis_adds_up_combat_damage() {
-    for (n, grew) in [(1, 1), (2, 0)] {
+    // Ruling (2023-05-12): "Ob Nixilis's last ability looks at all combat damage dealt to an opponent
+    // in total to determine whether it triggers. For example, if three 1/1 creatures deal combat
+    // damage to an opponent, that player loses 3 life. Ob Nixilis's ability won't trigger."
+    for (n, grew) in [(1, 1), (2, 0), (3, 0)] {
         let mut g = game2();
         let ob = put(&mut g, 0, "Ob Nixilis, Captive Kingpin");
         let a: Vec<(ObjId, usize)> = (0..n).map(|_| (put(&mut g, 0, "Memnite"), 1)).collect();
@@ -2085,4 +2085,294 @@ fn skyboon_evangelist_attackers() {
         [mine, plain].map(|x| g.keywords(x).has(Keywords::FLYING)),
         [true, false]
     );
+}
+
+/// Ob Nixilis for seat 0, in a 4-seat game on seat 1's turn 4, with seat 1's lands all tapped.
+fn ob_nixilis_on_seat_1s_turn() -> (Game, ObjId) {
+    let mut g = game_n(4);
+    let ob = put(&mut g, 0, "Ob Nixilis, Captive Kingpin");
+    turn_of(&mut g, 4, 1);
+    let lands: Vec<ObjId> = g.permanents(1).filter(|&x| g.def_of(x).types.land).collect();
+    for l in lands {
+        g.objects[l.0 as usize].tapped = true;
+    }
+    (g, ob)
+}
+
+#[test]
+fn ob_nixilis_exactly_one_damage_paid_or_lost() {
+    // Ruling (2023-05-12): "Ob Nixilis's last ability will trigger if an opponent is dealt exactly 1
+    // damage, pays exactly 1 life, or loses exactly 1 life some other way."
+    // Dealt 1 damage.
+    let mut g = game_n(4);
+    let ob = put(&mut g, 0, "Ob Nixilis, Captive Kingpin");
+    let bombs = put(&mut g, 0, "Goblin Bombardment");
+    let fodder = put(&mut g, 0, "Memnite");
+    act(&mut g, Action::ActivateWith(bombs, 0, fodder));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!((life(&g), counters(&g, ob)), (vec![40, 39, 40, 40], 1));
+    // Lost 1 life some other way.
+    put(&mut g, 0, "Blood Artist");
+    let fodder = put(&mut g, 0, "Memnite");
+    let shock = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Cast(shock));
+    act(&mut g, Action::Target(o(fodder)));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!((life(&g), counters(&g, ob)), (vec![41, 39, 39, 40], 2));
+    // Paid 1 life.
+    let (mut g, ob) = ob_nixilis_on_seat_1s_turn();
+    let foothills = put(&mut g, 1, "Wooded Foothills");
+    act(&mut g, Action::Activate(foothills, 0));
+    run(&mut g, first);
+    assert_eq!((life(&g), counters(&g, ob)), (vec![40, 39, 40, 40], 1));
+}
+
+#[test]
+fn ob_nixilis_counts_each_payment_by_itself() {
+    // Two lands tapped for one spell: 1 life paid, or 1 damage dealt, twice.
+    for (land, spell) in [
+        ("Mana Confluence", "Grizzly Bears"),
+        ("Battlefield Forge", "Swiftblade Vindicator"),
+    ] {
+        let (mut g, ob) = ob_nixilis_on_seat_1s_turn();
+        put(&mut g, 1, land);
+        put(&mut g, 1, land);
+        let c = hand(&mut g, 1, spell);
+        cast_with(&mut g, c, first);
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!((g.players[1].life, counters(&g, ob)), (38, 2), "{land}");
+    }
+}
+
+#[test]
+fn ob_nixilis_with_opponents_losing_different_amounts() {
+    // Our reading (no ruling covers it): seat 1 loses exactly 1, seat 2 loses 2: it triggers, once.
+    for (at, grew) in [(vec![1, 2, 2], 1), (vec![1, 2, 3], 1), (vec![1, 1, 2, 2], 0)] {
+        let mut g = multi(4);
+        let ob = put(&mut g, 0, "Ob Nixilis, Captive Kingpin");
+        let a: Vec<(ObjId, usize)> = at.iter().map(|&q| (put(&mut g, 0, "Memnite"), q)).collect();
+        attack(&mut g, &a);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(counters(&g, ob), grew, "{at:?}");
+    }
+}
+
+/// Heiko Yamazaki attacks (alone, unless `more`), with an artifact card in every graveyard. Returns
+/// (the game, seat 0's Mind Stone).
+fn heiko(more: bool) -> (Game, ObjId) {
+    let mut g = multi(4);
+    let h = put(&mut g, 0, "Heiko Yamazaki, the General");
+    let stone = graveyard(&mut g, 0, "Mind Stone");
+    graveyard(&mut g, 0, "Lightning Bolt");
+    for p in 1..4 {
+        graveyard(&mut g, p, "Sol Ring");
+    }
+    let mut attackers = vec![(h, 1)];
+    if more {
+        attackers.push((put(&mut g, 0, "Grizzly Bears"), 2));
+    }
+    declare(&mut g, &attackers);
+    (g, stone)
+}
+
+#[test]
+fn heiko_yamazaki_casts_the_artifact_this_turn() {
+    let (mut g, stone) = heiko(false);
+    assert_eq!(object_targets(&g), [stone], "an artifact card in your graveyard");
+    run(&mut g, first);
+    priority(&mut g, 0);
+    assert!(
+        !can(&g, Action::Cast(stone)),
+        "an artifact still waits for a main phase"
+    );
+    until_step(&mut g, Step::Main2);
+    let mut later = g.clone();
+    let tapped = tapped_lands(&g, 0);
+    act(&mut g, Action::Cast(stone));
+    assert_eq!(tapped_lands(&g, 0), tapped + 2, "its mana cost is paid");
+    run(&mut g, first);
+    assert_eq!(zone(&g, stone), Zone::Battlefield);
+    // It goes to the graveyard, not to exile, and it's a new object there: no second cast.
+    act(&mut g, Action::Activate(stone, 0));
+    run(&mut g, first);
+    assert_eq!(zone(&g, stone), Zone::Graveyard);
+    assert!(!can(&g, Action::Cast(stone)));
+    // Not cast this turn: the permission ends with it.
+    assert!(can(&later, Action::Cast(stone)));
+    turn_of(&mut later, 7, 0);
+    assert_eq!(zone(&later, stone), Zone::Graveyard);
+    assert!(!can(&later, Action::Cast(stone)));
+}
+
+#[test]
+fn heiko_yamazaki_needs_a_lone_samurai_or_warrior_of_yours() {
+    let (mut g, stone) = heiko(true);
+    assert!(
+        g.items.is_empty() && matches!(g.pending, Pending::Priority(_)),
+        "not alone"
+    );
+    until_step(&mut g, Step::Main2);
+    assert!(!can(&g, Action::Cast(stone)));
+    for (seat, name, triggers) in [
+        (0, "Unburied Earthcarver", true),
+        (0, "Grizzly Bears", false),
+        (2, "Unburied Earthcarver", false),
+    ] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Heiko Yamazaki, the General");
+        graveyard(&mut g, 0, "Mind Stone");
+        let a = put(&mut g, seat, name);
+        if seat == 2 {
+            turn_of(&mut g, 5, 2);
+        }
+        declare(&mut g, &[(a, 1)]);
+        assert_eq!(
+            matches!(g.pending, Pending::ChooseTarget(0)),
+            triggers,
+            "{name} of seat {seat}"
+        );
+    }
+}
+
+/// Seat `p`'s Scavenging Ooze exiles `card`, above anything on the stack.
+fn ooze(g: &mut Game, p: usize, card: ObjId) {
+    let x = put(g, p, "Scavenging Ooze");
+    priority(g, p);
+    let n = g.items.len();
+    act(g, Action::Activate(x, 0));
+    act(g, Action::Target(o(card)));
+    while g.items.len() > n {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(zone(g, card), Zone::Exile);
+}
+
+#[test]
+fn heiko_yamazaki_and_a_card_that_leaves_first() {
+    // Before the ability resolves, and after.
+    for before in [true, false] {
+        let (mut g, stone) = heiko(false);
+        act(&mut g, Action::Target(o(stone)));
+        if !before {
+            run(&mut g, first);
+        }
+        ooze(&mut g, 2, stone);
+        run(&mut g, first);
+        until_step(&mut g, Step::Main2);
+        assert_eq!(zone(&g, stone), Zone::Exile);
+        assert!(!can(&g, Action::Cast(stone)));
+    }
+}
+
+/// Seat 0 casts Gaea's Blessing at seat `q` and `cards`, leaving it on the stack.
+fn bless(g: &mut Game, q: usize, cards: &[ObjId]) -> ObjId {
+    let b = hand(g, 0, "Gaea's Blessing");
+    act(g, Action::Cast(b));
+    act(g, Action::Target(Target::Player(q)));
+    for &c in cards {
+        act(g, Action::Target(o(c)));
+    }
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::No);
+    }
+    assert_eq!(g.items.len(), 1);
+    b
+}
+
+#[test]
+fn gaeas_blessing_shuffles_one_players_cards() {
+    let mut g = game_n(4);
+    let cards = ["Sol Ring", "Grizzly Bears", "Shock", "Opt"].map(|n| graveyard(&mut g, 2, n));
+    let mine = graveyard(&mut g, 0, "Sol Ring");
+    let other = graveyard(&mut g, 1, "Sol Ring");
+    let mut none = g.clone();
+    let n = hand_size(&g, 0);
+    let library = g.players[2].library.clone();
+    let b = hand(&mut g, 0, "Gaea's Blessing");
+    act(&mut g, Action::Cast(b));
+    assert!(object_targets(&g).is_empty(), "the player first");
+    assert!(!can(&g, Action::No), "a target player is needed");
+    act(&mut g, Action::Target(Target::Player(2)));
+    let mut offered = object_targets(&g);
+    offered.sort_by_key(|x| x.0);
+    assert_eq!(offered, cards, "that player's graveyard only");
+    assert!(can(&g, Action::No), "up to three");
+    act(&mut g, Action::Target(o(cards[0])));
+    assert!(!can(&g, Action::Target(o(cards[0]))), "each card once");
+    act(&mut g, Action::Target(o(cards[1])));
+    act(&mut g, Action::Target(o(cards[2])));
+    assert_eq!(g.items.len(), 1, "three at most");
+    run(&mut g, first);
+    let l = Zone::Library;
+    assert_eq!(cards.map(|c| zone(&g, c)), [l, l, l, Zone::Graveyard]);
+    assert_eq!(
+        (hand_size(&g, 0), g.players[2].library.len()),
+        (n + 1, library.len() + 3)
+    );
+    assert_eq!([mine, other].map(|c| zone(&g, c)), [Zone::Graveyard; 2]);
+    assert_eq!(zone(&g, b), Zone::Graveyard, "from the stack: no trigger");
+    // No cards: they still shuffle, and you draw.
+    bless(&mut none, 2, &[]);
+    run(&mut none, first);
+    assert_eq!(cards.map(|c| zone(&none, c)), [Zone::Graveyard; 4]);
+    assert_eq!(hand_size(&none, 0), n + 1);
+    assert_eq!(none.players[2].library.len(), library.len());
+    assert_ne!(none.players[2].library, library);
+}
+
+#[test]
+fn gaeas_blessing_when_a_card_or_the_player_is_gone() {
+    // One card leaves the graveyard: the other is still shuffled in.
+    let mut g = game_n(4);
+    let (gone, stays) = (graveyard(&mut g, 2, "Sol Ring"), graveyard(&mut g, 2, "Shock"));
+    let n = hand_size(&g, 0);
+    bless(&mut g, 2, &[gone, stays]);
+    ooze(&mut g, 2, gone);
+    run(&mut g, first);
+    assert_eq!((zone(&g, gone), zone(&g, stays)), (Zone::Exile, Zone::Library));
+    assert_eq!(hand_size(&g, 0), n + 1);
+    // The player leaves the game: no target is legal, so nothing happens, the draw included.
+    let mut g = game_n(4);
+    let card = graveyard(&mut g, 2, "Sol Ring");
+    let n = hand_size(&g, 0);
+    let b = bless(&mut g, 2, &[card]);
+    g.players[2].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(2)));
+    run(&mut g, first);
+    assert!(g.has_left(2));
+    assert_eq!((hand_size(&g, 0), zone(&g, b)), (n, Zone::Graveyard));
+}
+
+#[test]
+fn gaeas_blessing_from_the_library() {
+    // Seat 0 mills half of seat 2's library, the Blessing on top of it.
+    let mut g = game_n(4);
+    let old = graveyard(&mut g, 2, "Shock");
+    let mine = graveyard(&mut g, 0, "Shock");
+    let b = g.add_card(2, cid("Gaea's Blessing"), Zone::Library);
+    let library = g.players[2].library.len();
+    let t = hand(&mut g, 0, "Traumatize");
+    cast_with(&mut g, t, pick(vec![Target::Player(2)]));
+    assert!(
+        g.players[2].graveyard.is_empty(),
+        "its owner's whole graveyard, the cards milled with it too"
+    );
+    assert_eq!(g.players[2].library.len(), library + 1);
+    assert_eq!([b, old].map(|c| zone(&g, c)), [Zone::Library; 2]);
+    assert_eq!(zone(&g, mine), Zone::Graveyard);
+    // Discarded, it stays.
+    let mut g = game2();
+    let looter = put(&mut g, 0, "Merfolk Looter");
+    let b = hand(&mut g, 0, "Gaea's Blessing");
+    act(&mut g, Action::Activate(looter, 0));
+    run(&mut g, |g| {
+        if can(g, Action::Discard(b)) {
+            Action::Discard(b)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(zone(&g, b), Zone::Graveyard);
 }
