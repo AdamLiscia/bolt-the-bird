@@ -2470,7 +2470,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // More than two players: two different target players (lane PD's per-player
                 // slots), each draws (`CardDef::mp_mb`).
                 let player = Filter { lp_pd_slot: bolt_core::LpPdSlot::Each, ..Filter::PLAYER };
-                let draws = vec![Effect::Draw { who: Who::TargetPlayer(0), n: 1 }, Effect::Draw { who: Who::TargetPlayer(1), n: 1 }];
+                let draws = vec![Effect::GrowPd(bolt_core::GrowPdEffect::TargetPlayersDraw(1))];
                 let mut mp = d.activated[n].clone();
                 mp.ability = Ability::new(vec![player, player], draws);
                 d.mp_mb.activated = vec![mp];

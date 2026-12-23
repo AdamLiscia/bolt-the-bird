@@ -26,6 +26,8 @@ pub struct GrowPdState {
     pub exo: Vec<(ObjId, u32, Option<Linked>)>,
     /// A choice in progress.
     pub ask: Option<GrPdAsk>,
+    /// The creatures the last "each player sacrifices a creature" took, and who sacrificed each.
+    pub each_sacrificed: Vec<(ObjId, PlayerId)>,
     /// Amazing Spider-Man has been in this game (gates the web-slinging casts).
     pub web: bool,
     /// Mnemonic Betrayal: the exiled cards (and their zcc) that go back at the next end step.
@@ -1729,6 +1731,15 @@ impl Game {
                 self.grpd.ask = Some(a);
                 self.grpd_next_each_sacrifice();
             }
+            GrowPdEffect::VastlandsFrom(k) => self.vastlands_from(k as usize),
+            GrowPdEffect::TargetPlayersDraw(n) => {
+                let targeted = |q: &PlayerId| {
+                    let mut slots = item.targets.iter().zip(legal);
+                    slots.any(|(&c, &ok)| ok && c == Chosen::Player(*q))
+                };
+                let draws = self.apnap().filter(targeted).map(|q| (q, n as u32)).collect();
+                self.draws_with_dredge(draws, false);
+            }
             e12 => self.grpd_effect12(item, legal, e12), // round 12 (game/gr_pd12.rs)
         }
     }
@@ -1739,6 +1750,9 @@ impl Game {
         loop {
             let Some(g) = self.grpd.ask.as_mut() else { return };
             if g.left.is_empty() {
+                let there = g.cards.iter().map(|&x| (x, &self.objects[x.0 as usize]));
+                let there = there.filter(|e| e.1.zone == Zone::Battlefield);
+                self.grpd.each_sacrificed = there.map(|(x, o)| (x, o.controller)).collect();
                 let chosen = std::mem::take(&mut g.cards);
                 self.grpd.ask = None;
                 let owners: Vec<(ObjId, PlayerId)> = chosen

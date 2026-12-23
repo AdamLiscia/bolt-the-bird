@@ -378,7 +378,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Rise of the Witch-king" => s(
             &["Each player sacrifices a creature of their choice. If you sacrificed a creature this way, you may return another permanent card from your graveyard to the battlefield."],
             |d, _| {
-                spell(d, vec![], vec![Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }, Effect::SacrificeThenReturnOther])
+                spell(d, vec![], vec![Effect::GrowPd(bolt_core::GrowPdEffect::EachPlayerSacrificesCreatureTogether), Effect::SacrificeThenReturnOther])
             },
         ),
         "Will of the Abzan" => s(

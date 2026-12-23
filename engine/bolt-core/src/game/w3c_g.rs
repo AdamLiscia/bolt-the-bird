@@ -367,9 +367,11 @@ enum FlipTask {
         heads: i32,
         then: Fx,
     },
+    /// The coin being flipped is for the opponent `at`; `won` and `lost` have a bit per seat.
     Opponents {
-        left: u8,
+        at: u8,
         won: u8,
+        lost: u8,
         win: Fx,
         lose: Fx,
     },
@@ -593,22 +595,34 @@ impl Game {
                 self.w3cg_push(then);
             }
             FlipTask::Opponents {
-                left,
-                won: mask,
+                at,
+                won: mut wins,
+                mut lost,
                 win,
                 lose,
             } => {
-                // `left` counts the opponents still to flip for; the coins go to them in turn order.
-                let opponents: Vec<PlayerId> = self.apnap_opponents(p).collect();
-                let i = opponents.len().saturating_sub(left as usize);
-                let mask = mask | ((won as u8) << i);
-                if left > 1 {
-                    let left = left - 1;
-                    let won = mask;
-                    return self.w3cg_flip(p, FlipTask::Opponents { left, won, win, lose });
+                *(if won { &mut wins } else { &mut lost }) |= 1 << at;
+                // Seats, not places in a list: each coin stays its opponent's when a player leaves.
+                let turn = |g: &Game, q: PlayerId| g.turn_dist(g.active, q);
+                let done = turn(self, at as PlayerId);
+                let next = self.apnap_opponents(p).find(|&q| turn(self, q) > done);
+                if let Some(q) = next {
+                    let (at, won) = (q as u8, wins);
+                    let task = FlipTask::Opponents {
+                        at,
+                        won,
+                        lost,
+                        win,
+                        lose,
+                    };
+                    return self.w3cg_flip(p, task);
                 }
-                for (i, &q) in opponents.iter().enumerate().rev() {
-                    self.w3cg_push(if mask & (1 << i) != 0 { win } else { lose });
+                let mut flipped: Vec<PlayerId> = (0..self.n_players())
+                    .filter(|&q| (wins | lost) & (1 << q) != 0)
+                    .collect();
+                flipped.sort_by_key(|&q| turn(self, q));
+                for q in flipped.into_iter().rev() {
+                    self.w3cg_push(if wins & (1 << q) != 0 { win } else { lose });
                     self.w3cg_push_one(W3cGEffect::About(q as u8));
                 }
             }
@@ -1109,13 +1123,13 @@ impl Game {
                 }
             }
             W3cGEffect::FlipForEachOpponent { win, lose } => {
-                let left = self.opponents(p).len() as u8;
-                if left > 0 {
+                if let Some(q) = self.apnap_opponents(p).next() {
                     self.w3cg_flip(
                         p,
                         FlipTask::Opponents {
-                            left,
+                            at: q as u8,
                             won: 0,
+                            lost: 0,
                             win,
                             lose,
                         },

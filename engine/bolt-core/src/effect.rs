@@ -1590,8 +1590,9 @@ pub enum Effect {
     Scapeshift,
     /// `who` sacrifices a creature with the greatest power among creatures they control.
     SacrificeGreatestPower(Who),
-    /// You sacrifice a creature; if you did, you may return another permanent card from your
-    /// graveyard to the battlefield (Rise of the Witch-king).
+    /// After `GrowPdEffect::EachPlayerSacrificesCreatureTogether`: if you sacrificed a creature, you
+    /// may return another permanent card from your graveyard to the battlefield (Rise of the
+    /// Witch-king).
     SacrificeThenReturnOther,
     /// Tap the permanent in `slot`; its activated abilities can't be activated this turn (Koma).
     TapStopActivations(u8),
@@ -8433,6 +8434,10 @@ pub enum GrowPdEffect {
     /// Innocent Blood: "Each player sacrifices a creature of their choice." Each player chooses in
     /// turn order (CR 101.4), then all the chosen creatures are sacrificed together (CR 701.21a).
     EachPlayerSacrificesCreatureTogether,
+    /// Core only: the rest of Explore the Vastlands, from this many seats after the active player.
+    VastlandsFrom(u8),
+    /// "[The] target players each draw [n] cards", in turn order (CR 101.4; Gleaming Splendor).
+    TargetPlayersDraw(u8),
     // ---- round 12 (game/gr_pd12.rs) ----
     /// Aclazotz: "each opponent discards a card. For each opponent who can't, you draw a card."
     OpponentsDiscardDrawPerCant,

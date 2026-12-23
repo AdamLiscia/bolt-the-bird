@@ -30510,9 +30510,11 @@ impl Game {
                 }
             }
             Effect::SacrificeThenReturnOther => {
+                // The sacrifices are made (`GrowPdEffect::EachPlayerSacrificesCreatureTogether`).
                 let p = item.controller;
-                if self.creatures(p).any(|c| !self.cant_be_sacrificed(c)) {
-                    self.ask(p, Decision::SacrificeThenReturnOther);
+                let yours = self.grpd.each_sacrificed.iter().find(|e| e.1 == p).map(|e| e.0);
+                if let Some(c) = yours {
+                    self.ask_return_other(p, c);
                 }
             }
             Effect::TapStopActivations(n) => {
@@ -39230,11 +39232,7 @@ impl Game {
             Effect::CastFromGraveyardAndExileInsteadThisTurn => {
                 self.cellar_turn[item.controller] = self.turn;
             }
-            Effect::EachPlayerTakesLandAndSpellFromTopFive => {
-                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
-                let next = self.chain_begin(p);
-                self.vastlands_ask(p, next);
-            }
+            Effect::EachPlayerTakesLandAndSpellFromTopFive => self.vastlands_from(0),
             Effect::DestroyTargetControllerCreatesTappedToken { slot, def } => {
                 self.destroy_controller_creates_tapped(item, legal, slot, def)
             }

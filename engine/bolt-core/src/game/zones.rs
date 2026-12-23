@@ -761,16 +761,21 @@ impl Game {
         (t.land && !land) || ((t.instant || t.sorcery) && !spell)
     }
 
-    /// Explore the Vastlands: ask `p` about their top five, then `next`.
-    pub(super) fn vastlands_ask(&mut self, p: PlayerId, next: Option<PlayerId>) {
+    /// Explore the Vastlands: ask the player `from` seats after the active player, or the first one
+    /// after them who's still in the game and has a library, about their top five. The seats after
+    /// that are queued, so they get their turn whoever leaves meanwhile.
+    pub(super) fn vastlands_from(&mut self, from: usize) {
+        let seats = from..self.n_players();
+        let has_cards = |&q: &PlayerId| !self.players[q].library.is_empty();
+        let mut left = seats.filter_map(|k| Some((k, self.apnap_seat(k).filter(has_cards)?)));
+        let Some((k, p)) = left.next() else { return };
+        let next = left.next().map(|e| e.1);
+        if let (Some(_), Some(r)) = (next, self.resolving.as_mut()) {
+            let rest = crate::GrowPdEffect::VastlandsFrom(k as u8 + 1);
+            r.remaining.push_front(Effect::GrowPd(rest));
+        }
         let lib = &self.players[p].library;
         let cards: Vec<ObjId> = lib.iter().rev().take(5).copied().collect();
-        if cards.is_empty() {
-            if let Some(q) = next {
-                self.vastlands_ask(q, None);
-            }
-            return;
-        }
         self.ask(
             p,
             Decision::ExploreVastlands {
@@ -784,7 +789,7 @@ impl Game {
 
     /// The answer to `Decision::ExploreVastlands`: a pick goes to the hand (asked again while the
     /// other kind can still be taken); `No`, or nothing left, puts the rest on the bottom in a random
-    /// order and asks `next`.
+    /// order (then `vastlands_from` asks the next player).
     pub(super) fn vastlands_answer(
         &mut self,
         p: PlayerId,
@@ -816,9 +821,6 @@ impl Game {
             }
         }
         self.put_among_rest(p, cards, false);
-        if let Some(q) = next {
-            self.vastlands_ask(q, None);
-        }
     }
 
     /// A Room's unlocked doors now (bit 0 left, bit 1 right); none off the battlefield.

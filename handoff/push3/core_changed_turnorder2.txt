@@ -1,0 +1,5 @@
+# Push 4 core, lane turnorder2, on top of lane turnorder. No flag gate.
+Rise of the Witch-king	turnorder2: every player chooses in turn order from the active player, then the creatures are sacrificed together, then you may return a card (before: the opponents first, you last); on every turn, at 2 seats too; a player with one creature isn't asked
+Wandering Archaic // Explore the Vastlands	turnorder2: every player is asked (before: only the first two); 3 or more seats only
+Mutalith Vortex Beast	turnorder2: a coin stays its opponent's when a player leaves between two flips; 3 or more seats only, with Krark's Thumb
+Gleaming Splendor	turnorder2: the two target players draw in turn order, not in the order they were chosen; 3 or more seats only
