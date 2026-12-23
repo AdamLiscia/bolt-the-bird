@@ -279,6 +279,14 @@ fn attack_as(g: &mut Game, p: usize, a: ObjId) {
     act(g, Action::FinishAttacks);
 }
 
+fn untap_lands(g: &mut Game, p: usize) {
+    for l in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(l).land {
+            g.objects[l.0 as usize].tapped = false;
+        }
+    }
+}
+
 #[test]
 fn every_lane_w3_d9_card_is_supported() {
     // Parked, one line per card (what each is missing):
@@ -301,6 +309,59 @@ fn every_lane_w3_d9_card_is_supported() {
     // Dark Apostle: "the next noncreature spell you cast this turn has cascade"
     // Gargoyle Flock: a "creature entered under your control this turn" condition; token "1/1 blue Tyranid Gargoyle creature token with flying"
     // Lazotep Reaver: amass that lets the player choose which Army gets the counter (Effect::Amass takes the first)
+    // Resurrection Orb: the "equipped creature dies" trigger putting that card in a target slot, so it can return under its owner's control at the next end step
+    // Fiery Encore: a "when you discard a nonland card this way" reflexive trigger carrying the discarded card's mana value
+    // Setzer, Wandering Gambler: a coin-flip "whenever you win" trigger; token "The Blackjack, a legendary 3/3 colorless Vehicle artifact token with flying and crew 2"
+    // Lothlórien Blade: the equipped creature dealing damage equal to its power to a target when it attacks (the trigger doesn't carry the creature)
+    // Pristine Angel: protection from artifacts and from each color only as long as it's untapped
+    // Alela, Cunning Conqueror: the "one or more Faeries deal combat damage to a player" trigger doesn't carry the damaged player, so "that player controls" is wrong with three or more seats
+    // Requiem Angel: an "another non-Spirit creature you control dies" trigger that counts tokens
+    // W'Kabi, Shield of the Nation: a "you attack with your commander" trigger; a control-an-artifact-with-mana-value-4 condition; token "4/4 green Rhino creature token with trample"
+    // Kalitas, Traitor of Ghet: exiling an opponent's dying nontoken creature and making a Zombie as the replacement
+    // Killmonger, Ruthless Usurper: +1/+0 per artifact the defending player controls; the damaged player sacrificing an artifact of their choice
+    // Thor, Asgard's Avenger: damage plus 1 from another source you control, any color (only Torbran's red plus 2 exists)
+    // Ensign Harry Kim, Operations: a greater-power-only check on the entering creature; removing two +1/+1 counters from among your creatures as a cost
+    // Age of Ultron: destroying up to one target per opponent plus deathtouch for artifact creatures; token "2/2 colorless Robot Villain artifact creature token"
+    // Oubliette: phasing a creature out until the source leaves the battlefield, and tapping it as it phases in
+    // Jenny, Generated Anomaly: exploring with the source on its own combat damage trigger (Explore needs the creature in a slot, which this trigger doesn't fill)
+    // Ruxa, Patient Professor: "creature with no abilities" as a filter and static scope; assigning combat damage as though unblocked
+    // Their Number Is Legion: casting itself from the graveyard with X; X tapped tokens
+    // One with the Kami: a "modified creature you control dies" trigger; X tokens by the dead creature's power
+    // Wort, the Raidmother: granting conspire to red or green instants and sorceries; token "1/1 red and green Goblin Warrior creature token"
+    // Kasla, the Broken Halo: a "you cast another spell that has convoke" trigger
+    // March from Velis Vel: choosing a nonbasic land type; those lands becoming copies of a creature until end of turn
+    // Chandra, Torch of Defiance: "you may cast that card; if you don't, 2 damage to each opponent"
+    // Doomed Artisan: Sculptures you control can't attack or block; token "0/0 colorless Sculpture artifact creature token with power and toughness each equal to the number of Sculptures you control"
+    // Turf War: contested counters on one target land per player, and giving a contested land to the attacker's controller
+    // Cmdr. Troi, Outgoing Empath: an opponent casting a spell from hand for free, which you copy, else you draw
+    // Interplanar Beacon: mana of two different colors spent only on planeswalker spells
+    // Rumbleweed: a cost reduction per land card in your graveyard
+    // Satya, Aetherflux Genius: a tapped and attacking token copy sacrificed at the next end step unless you pay energy equal to its mana value
+    // Helmut Zemo, Mastermind: casting a targeted instant or sorcery from the graveyard by paying for it, with a counter if you do
+    // Elemental Spectacle: tokens per color among permanents you control
+    // Evangel of Heliod: tokens equal to your devotion
+    // Space Marine Devastator: squad
+    // Zephyrim: squad
+    // Nantuko Cultivator: discarding any number of land cards for that many counters and cards
+    // Syr Armont, the Redeemer: token "Monster Role, a colorless Aura Role enchantment token with enchant creature and enchanted creature gets +1/+1 and has trample"
+    // Felothar the Steadfast: all your creatures assigning combat damage by toughness and attacking despite defender; drawing by the sacrificed creature's toughness, then discarding by its power
+    // Felix Five-Boots: doubling triggers caused by your creatures' combat damage to a player
+    // Peema Trailblazer: energy equal to the combat damage dealt
+    // Ordeal of Nylea: sacrificing the Aura at three +1/+1 counters; a "when you sacrifice this Aura" trigger
+    // Emissary of Grudges: choosing new targets for the secretly chosen player's spell or ability, once
+    // Sentinel Sarah Lyons: an "artifact entered under your control this turn" static; damage equal to your artifacts
+    // Ramirez DePietro, Pillager: exiling the damaged player's top card, castable for as long as it stays exiled, on a Pirates combat damage trigger
+    // Jar of Eyeballs: removing all eyeball counters as a cost and looking at that many cards
+    // Monstrosity of the Lake: tapping all opponents' creatures and putting a stun counter on each
+    // Ion Storm: removing a +1/+1 or charge counter from any permanent you control as a cost
+    // Volrath, the Shapestealer: becoming a copy until your next turn, except 7/5 and with this ability
+    // New Perspectives: paying {0} for cycling with seven or more cards in hand
+    // Coram, the Undertaker: power from the greatest creature card in all graveyards; playing a land and a spell from cards milled this turn
+    // Will Kenrith: base 0/3 and no abilities until your next turn; a cost reduction and a copying emblem for a target player; needs target-player choice for Partner with (no hard-wired "you")
+    // Obscuring Aether: a discount for face-down creature spells; turning itself face down
+    // Firebird, Blazing Ranger: other attacking creatures getting +X/+0 by its power
+    // Animal Friend: a token with a counter per other Aura and Equipment attached to the creature
+    // Elbrus, the Binding Blade: unattaching and then transforming on the equipped creature's combat damage
     for name in bolt_cards::scripts::W3_D9_SCRIPTED {
         supported(name);
     }
@@ -796,4 +857,440 @@ fn an_uncaged_bear_could_have_blocked() {
     attack_with(&mut g, &[mine]);
     to_blocks_or_main2(&mut g);
     assert!(can_block(&g, bear), "what Cage of Hands' test rules out");
+}
+
+#[test]
+fn sentinel_sliver_gives_your_slivers_vigilance() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sentinel Sliver");
+    let other = put(&mut g, 0, "Necrotic Sliver");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Necrotic Sliver");
+    assert!(g.keywords(s).has(Keywords::VIGILANCE));
+    assert!(g.keywords(other).has(Keywords::VIGILANCE));
+    assert!(!g.keywords(bear).has(Keywords::VIGILANCE));
+    assert!(!g.keywords(theirs).has(Keywords::VIGILANCE));
+    attack_with(&mut g, &[other, bear]);
+    assert!(!g.obj(other).tapped && g.obj(bear).tapped);
+}
+
+#[test]
+fn wydwen_returns_to_its_owners_hand_for_a_life() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wydwen, the Biting Gale");
+    act(&mut g, Action::Activate(w, 0));
+    assert_eq!(life(&g), [39, 40], "life is a cost");
+    assert_eq!(untapped_lands(&g, 0), 23);
+    settle(&mut g);
+    assert_eq!(g.obj(w).zone, Zone::Hand);
+    assert!(g.players[0].hand.contains(&w));
+}
+
+#[test]
+fn embodiment_of_insight_animates_a_land_on_landfall() {
+    for take in [true, false] {
+        let mut g = game2();
+        put(&mut g, 0, "Embodiment of Insight");
+        let land = named(&g, 0, "Forest")[0];
+        let plain = named(&g, 1, "Forest")[0];
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let drop = hand(&mut g, 0, "Mountain");
+        act(&mut g, Action::PlayLand(drop));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered.extend(object_targets(g));
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(Target::Object(land))) {
+                Action::Target(Target::Object(land))
+            } else if take {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert!(offered.contains(&drop) && !offered.contains(&plain) && !offered.contains(&bear));
+        assert_eq!(g.types_of(land).creature, take);
+        assert!(g.types_of(land).land);
+        if take {
+            assert_eq!((g.power(land), g.toughness(land)), (3, 3));
+            assert!(g.has_subtype(land, "Elemental"));
+            assert!(g.keywords(land).has(Keywords::HASTE));
+            assert!(g.keywords(land).has(Keywords::VIGILANCE), "a land creature");
+            turn_of(&mut g, 4, 1);
+            assert!(!g.types_of(land).creature, "until end of turn");
+        }
+        assert!(!g.keywords(bear).has(Keywords::VIGILANCE), "not a land");
+    }
+}
+
+#[test]
+fn laser_screwdriver_taps_surveils_goads_and_makes_mana() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let use_ = |g: &mut Game, n: usize| {
+        let s = put(g, 0, "Laser Screwdriver");
+        act(g, Action::Activate(s, n));
+        s
+    };
+    let s = use_(&mut g, 0);
+    assert!(!object_targets(&g).contains(&bear), "artifacts only");
+    act(&mut g, Action::Target(Target::Object(ring)));
+    settle(&mut g);
+    assert!(g.obj(ring).tapped && g.obj(s).tapped);
+    let top = on_top(&mut g, 0, "Lightning Bolt");
+    use_(&mut g, 1);
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [Action::Pick(top), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(top).zone, Zone::Graveyard);
+    use_(&mut g, 2);
+    assert!(!object_targets(&g).contains(&ring), "creatures only");
+    act(&mut g, Action::Target(Target::Object(bear)));
+    settle(&mut g);
+    assert!(g.is_goaded(bear));
+    assert_eq!(untapped_lands(&g, 0), 25 - 1 - 2 - 3);
+    let s = put(&mut g, 0, "Laser Screwdriver");
+    g.manual_mana[0] = true;
+    let legal = g.legal_actions();
+    assert!((0..5).all(|c| legal.contains(&Action::TapForMana(s, c))));
+}
+
+#[test]
+fn conclave_evangelist_copies_itself_when_it_connects() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Conclave Evangelist");
+    attack_with(&mut g, &[c]);
+    to_main2(&mut g);
+    assert_eq!(life(&g)[1], 36);
+    let t = tokens(&g, 0, "Conclave Evangelist");
+    assert_eq!(t.len(), 1, "no other opponent for myriad");
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (4, 4));
+    assert!(!g.obj(t[0]).tapped);
+    // Blocked, it makes none.
+    let mut g = game2();
+    let c = put(&mut g, 0, "Conclave Evangelist");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack_with(&mut g, &[c]);
+    to_blocks_or_main2(&mut g);
+    act(
+        &mut g,
+        Action::Block {
+            blocker: bear,
+            attacker: c,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    to_main2(&mut g);
+    assert!(tokens(&g, 0, "Conclave Evangelist").is_empty());
+}
+
+#[test]
+fn conclave_evangelists_myriad_attacks_each_other_opponent() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Conclave Evangelist");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(c, 2));
+    act(&mut g, Action::FinishAttacks);
+    advance_yes(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(life(&g), [40, 36, 36, 36]);
+    // The two myriad tokens are gone; each of the three hits left a copy.
+    assert_eq!(tokens(&g, 0, "Conclave Evangelist").len(), 3);
+}
+
+#[test]
+fn gryffs_boon_pumps_and_comes_back_attached() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Gryff's Boon");
+    cast_with(&mut g, c, pick(vec![Target::Object(a)]));
+    assert_eq!((g.power(a), g.toughness(a)), (3, 2));
+    assert!(g.keywords(a).has(Keywords::FLYING));
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, pick(vec![Target::Object(a)]));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    let lands = untapped_lands(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(untapped_lands(&g, 0), lands - 4);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!((g.power(b), g.toughness(b)), (3, 2));
+    assert!(g.keywords(b).has(Keywords::FLYING));
+    // Only as a sorcery, and only from the graveyard.
+    assert!(!g.legal_actions().contains(&Action::Activate(c, 0)));
+    let c = graveyard(&mut g, 0, "Gryff's Boon");
+    untap_lands(&mut g, 0);
+    assert!(g.legal_actions().contains(&Action::Activate(c, 0)));
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(!g.legal_actions().contains(&Action::Activate(c, 0)));
+}
+
+#[test]
+fn cosmic_crucible_adds_four_mana_and_copies_one_spell_a_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Cosmic Crucible");
+    let cast_bolt = |g: &mut Game, yes: bool| {
+        let c = hand(g, 0, "Lightning Bolt");
+        let mut asked = false;
+        cast_with(g, c, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Yes) {
+                asked = true;
+                return if yes { Action::Yes } else { Action::No };
+            }
+            pick(vec![Target::Player(1)])(g)
+        });
+        asked
+    };
+    assert!(cast_bolt(&mut g, false));
+    assert_eq!(life(&g)[1], 37, "declined");
+    assert!(cast_bolt(&mut g, true), "declining doesn't use it up");
+    assert_eq!(life(&g)[1], 31, "the spell and its copy");
+    assert!(!cast_bolt(&mut g, true), "once each turn");
+    assert_eq!(life(&g)[1], 28);
+    // A creature spell isn't copied; next turn it works again, and a permanent's copy is a token.
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(g.players[0].pool.len(), 4);
+    assert!(g.players[0].pool.iter().all(|m| m.colors == [true; 5]));
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    let mut asked = false;
+    cast_with(&mut g, bear, |g| {
+        asked = true;
+        first(g)
+    });
+    assert!(!asked);
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, yes_or_first);
+    assert_eq!(named(&g, 0, "Sol Ring").len(), 2);
+    assert_eq!(tokens(&g, 0, "Sol Ring").len(), 1);
+}
+
+#[test]
+fn cosmic_crucible_copy_may_have_new_targets() {
+    let mut g = game2();
+    put(&mut g, 0, "Cosmic Crucible");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(1)));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let there = Action::Target(Target::Object(bear));
+        if l.contains(&there) {
+            there
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(life(&g)[1], 37);
+}
+
+#[test]
+fn svyelun_is_indestructible_with_two_other_merfolk() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Svyelun of Sea and Sky");
+    put(&mut g, 0, "Merfolk Looter");
+    put(&mut g, 1, "Merfolk Looter");
+    put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.keywords(s).has(Keywords::INDESTRUCTIBLE),
+        "one other Merfolk of yours"
+    );
+    put(&mut g, 0, "Merfolk Looter");
+    assert!(g.keywords(s).has(Keywords::INDESTRUCTIBLE));
+    let h = hand_len(&g, 0);
+    attack_with(&mut g, &[s]);
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 1);
+}
+
+#[test]
+fn svyelun_wards_your_other_merfolk() {
+    // (the target, whether paying nothing stops Murder)
+    for (name, warded) in [
+        ("Merfolk Looter", true),
+        ("Llanowar Elves", false),
+        ("Svyelun of Sea and Sky", false),
+    ] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Svyelun of Sea and Sky");
+        let t = if name == "Svyelun of Sea and Sky" {
+            s
+        } else {
+            put(&mut g, 0, name)
+        };
+        let murder = hand(&mut g, 1, "Murder");
+        turn_of(&mut g, 4, 1);
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, Action::Target(Target::Object(t)));
+        run(&mut g, no_or_first);
+        assert_eq!(g.obj(t).zone == Zone::Battlefield, warded, "{name}");
+    }
+}
+
+#[test]
+fn redcap_gutter_dweller_makes_rats_and_eats_one_each_upkeep() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Redcap Gutter-Dweller");
+    cast_with(&mut g, c, first);
+    let rats = tokens(&g, 0, "Rat");
+    assert_eq!(rats.len(), 2);
+    assert_eq!((g.power(rats[0]), g.toughness(rats[0])), (1, 1));
+    turn_of(&mut g, 4, 1);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack_as(&mut g, 1, bear);
+    to_blocks_or_main2(&mut g);
+    assert!(!can_block(&g, rats[0]) && can_block(&g, c), "Rats can't block");
+    // Your upkeep: sacrifice one, or not.
+    for take in [false, true] {
+        let turn = if take { 7 } else { 5 };
+        let power = g.power(c);
+        let top = on_top(&mut g, 0, "Lightning Bolt");
+        g.start_turn(turn, 0);
+        let mut guard = 0;
+        while g.step != Step::Main1 || !g.items.is_empty() || g.pending != Pending::Priority(0) {
+            guard += 1;
+            assert!(guard < 200);
+            let l = g.legal_actions();
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ if !take && l.contains(&Action::No) => Action::No,
+                _ => l
+                    .iter()
+                    .copied()
+                    .find(|a| matches!(*a, Action::Pick(x) if x == rats[1]))
+                    .unwrap_or_else(|| yes_or_first(&g)),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.power(c), power + take as i32);
+        if take {
+            assert_eq!(g.obj(top).zone, Zone::Exile);
+            assert_eq!(tokens(&g, 0, "Rat"), [rats[0]]);
+            let play = Action::Cast(top);
+            assert!(g.legal_actions().contains(&play), "playable this turn");
+            turn_of(&mut g, 9, 0);
+            assert!(!g.legal_actions().contains(&play), "only that turn");
+        } else {
+            assert_eq!(tokens(&g, 0, "Rat").len(), 2);
+            assert_ne!(g.obj(top).zone, Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn channeled_force_discards_x_draws_x_and_burns_x() {
+    for aim in [true, false] {
+        let mut g = game2();
+        let t = put(&mut g, 1, "Frost Titan");
+        put(&mut g, 1, "Grizzly Bears");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Channeled Force");
+        for _ in 0..3 {
+            hand(&mut g, 0, "Sol Ring");
+        }
+        let (h0, h1) = (hand_len(&g, 0), hand_len(&g, 1));
+        act(&mut g, Action::CastX(c, 2));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let two = [Target::Player(1), Target::Object(bear)].map(Action::Target);
+            if l.contains(&two[0]) {
+                two[0]
+            } else if aim && l.contains(&two[1]) {
+                two[1]
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(hand_len(&g, 0), h0 - 3, "cast it and discarded two");
+        assert_eq!(hand_len(&g, 1), h1 + 2, "target player draws");
+        assert_eq!(
+            g.obj(bear).zone,
+            if aim { Zone::Graveyard } else { Zone::Battlefield }
+        );
+        assert_eq!(g.obj(t).zone, Zone::Battlefield);
+        assert_eq!(life(&g), [40, 40]);
+        assert_eq!(untapped_lands(&g, 0), 21, "X isn't mana");
+    }
+}
+
+#[test]
+fn surgehacker_mech_hits_for_twice_your_vehicles_and_is_crewed() {
+    let mut g = game2();
+    put(&mut g, 0, "Rolling Hamsphere");
+    put(&mut g, 1, "Rolling Hamsphere"); // not yours
+    let titan = put(&mut g, 1, "Kogla, the Titan Ape");
+    let mine = put(&mut g, 0, "Frost Titan");
+    let c = hand(&mut g, 0, "Surgehacker Mech");
+    let mut offered = Vec::new();
+    cast_with(&mut g, c, |g| {
+        offered.extend(object_targets(g));
+        pick(vec![Target::Object(titan)])(g)
+    });
+    assert_eq!(offered, [titan], "an opponent's creature or planeswalker");
+    assert_eq!(g.objects[titan.0 as usize].damage, 4, "two Vehicles");
+    assert!(!g.types_of(c).creature);
+    let crew: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if x == c))
+        .collect();
+    act(&mut g, crew[0]);
+    settle(&mut g);
+    assert!(g.types_of(c).creature && g.obj(mine).tapped);
+    assert_eq!((g.power(c), g.toughness(c)), (5, 5));
+    // Power 2 isn't enough.
+    let mut g = game2();
+    let c = put(&mut g, 0, "Surgehacker Mech");
+    put(&mut g, 0, "Grizzly Bears");
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if x == c)));
+}
+
+#[test]
+fn hoverguard_sweepers_bounces_up_to_two_different_creatures() {
+    for n in 0..=2 {
+        let mut g = game2();
+        let a = put(&mut g, 1, "Grizzly Bears");
+        let b = put(&mut g, 0, "Llanowar Elves");
+        let ring = put(&mut g, 1, "Sol Ring");
+        let c = hand(&mut g, 0, "Hoverguard Sweepers");
+        let mut picked = Vec::new();
+        cast_with(&mut g, c, |g| {
+            let offered = object_targets(g);
+            assert!(!offered.contains(&ring));
+            assert!(
+                picked.iter().all(|x| !offered.contains(x)),
+                "not the same one twice"
+            );
+            match [a, b].into_iter().find(|x| offered.contains(x)) {
+                Some(x) if picked.len() < n => {
+                    picked.push(x);
+                    Action::Target(Target::Object(x))
+                }
+                _ => no_or_first(g),
+            }
+        });
+        assert_eq!(picked.len(), n);
+        assert_eq!(g.players[1].hand.contains(&a), n >= 1);
+        assert_eq!(g.players[0].hand.contains(&b), n >= 2);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    }
 }
