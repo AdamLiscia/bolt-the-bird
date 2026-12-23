@@ -598,24 +598,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![another], e);
             },
         ),
-        "Vibrance" => s(
-            &[
-                "When this creature enters, if {R}{R} was spent to cast it, this creature deals 3 damage to any target.",
-                "When this creature enters, if {G}{G} was spent to cast it, search your library for a land card, reveal it, put it into your hand, then shuffle. You gain 2 life.",
-                "Evoke {R/G}{R/G}",
-            ],
-            |d, _| {
-                let (rr, gg) = ([0, 0, 0, 2, 0], [0, 0, 0, 0, 2]);
-                on_if(d, Condition::ManaSpentToCastIncludes(rr), vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
-                let find = vec![search(SearchFor::Land, SearchTo::Hand), gain(2)];
-                on_if(d, Condition::ManaSpentToCastIncludes(gg), vec![], find);
-                // Evoke, as Wistfulness's (pg_d1.rs).
-                d.alt_cost = Some((ManaCost::parse("{R/G}{R/G}").expect("cost"), 0));
-                d.mana_ext.evoke = true;
-                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
-                d.mana_ext.cast_only_from_single_color_pool = true;
-            },
-        ),
         "Encumbered Reejerey" => s(
             &[
                 "This creature enters with three -1/-1 counters on it.",
@@ -700,6 +682,5 @@ pub const W3_S6_SCRIPTED: &[&str] = &[
     "Shredder's Revenge",
     "Mutant Town Musicians",
     "Foot Elite",
-    "Vibrance",
     "Encumbered Reejerey",
 ];

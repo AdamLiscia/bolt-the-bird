@@ -299,6 +299,7 @@ fn every_lane_w3_s6_card_is_supported() {
     // Sapling Nursery: needs indestructible for Treefolk and Forests — permanents by subtype, until end of turn
     // Grub's Command: needs milled cards to hand — each Goblin card among the five
     // Thoughtweft Imbuer: needs attacks-alone trigger — for any creature you control
+    // Vibrance: [needs:cost] colours-spent choice — castable only from a single-colour pool, so {R}{R}{G}{G} can't be paid to get both effects
     for name in bolt_cards::scripts::W3_S6_SCRIPTED {
         supported(name);
     }
@@ -1469,53 +1470,6 @@ fn foot_elite_helps_another_creature() {
     });
     assert_eq!((g.power(b), g.power(f)), (3, 2));
     assert!(g.keywords(b).has(Keywords::INDESTRUCTIBLE));
-}
-
-/// Vibrance, cast with exactly `lands` tapped for mana: (life, whether the land was found).
-fn vibrance(lands: &[(&str, u8)], evoke: bool) -> (Vec<i32>, bool, Zone) {
-    let mut g = game2();
-    let f = g.add_card(0, cid("Command Tower"), Zone::Library);
-    let c = hand(&mut g, 0, "Vibrance");
-    g.manual_mana[0] = true;
-    for &(name, color) in lands {
-        let l = named(&g, 0, name)
-            .into_iter()
-            .find(|&l| !g.obj(l).tapped)
-            .expect("a land");
-        act(&mut g, Action::TapForMana(l, color));
-    }
-    act(
-        &mut g,
-        if evoke {
-            Action::CastAlternative(c)
-        } else {
-            Action::Cast(c)
-        },
-    );
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        [Action::Target(Target::Player(1)), Action::Pick(f)]
-            .into_iter()
-            .find(|a| l.contains(a))
-            .unwrap_or(l[0])
-    });
-    (life(&g), zone(&g, f) == Zone::Hand, zone(&g, c))
-}
-
-#[test]
-fn vibrance_does_what_its_colors_say() {
-    let (r, gr) = (("Mountain", 3), ("Forest", 4));
-    assert_eq!(vibrance(&[r; 5], false), (vec![40, 37], false, Zone::Battlefield));
-    assert_eq!(vibrance(&[gr; 5], false), (vec![42, 40], true, Zone::Battlefield));
-    assert_eq!(
-        vibrance(&[r, r, r, gr, gr], false),
-        (vec![42, 37], true, Zone::Battlefield)
-    );
-    assert_eq!(
-        vibrance(&[r, r], true),
-        (vec![40, 37], false, Zone::Graveyard),
-        "evoked"
-    );
 }
 
 #[test]
