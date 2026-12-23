@@ -30063,7 +30063,7 @@ impl Game {
             }
             Effect::BlinkSlot(slot) => {
                 let mut out = Vec::new();
-                for slot in self.w4b19_blinked_together(slot) {
+                for slot in self.w4b19_blinked_together(slot, false) {
                     if let Some(id) = Game::slot_object(item, legal, slot) {
                         if self.obj(id).zone == Zone::Battlefield {
                             self.move_to(id, Zone::Exile);
@@ -34024,12 +34024,18 @@ impl Game {
                 }
             }
             Effect::BlinkSlotToOwner(slot) => {
-                if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(id).zone == Zone::Battlefield {
-                        self.move_to(id, Zone::Exile);
-                        let owner = self.obj(id).owner;
-                        self.move_to_under(id, owner);
+                let mut out = Vec::new();
+                for slot in self.w4b19_blinked_together(slot, true) {
+                    if let Some(id) = Game::slot_object(item, legal, slot) {
+                        if self.obj(id).zone == Zone::Battlefield {
+                            self.move_to(id, Zone::Exile);
+                            out.push(id);
+                        }
                     }
+                }
+                for id in out {
+                    let owner = self.obj(id).owner;
+                    self.move_to_under(id, owner);
                 }
             }
             Effect::CountersSlotMoreIfSubtype {

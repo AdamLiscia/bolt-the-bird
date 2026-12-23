@@ -9,8 +9,8 @@
 //! - an effect that does it one after the other says so with [`Game::w4b19_event_over`] in between:
 //!   Primal Surge ("repeat this process"), `Decision::LandTappedDrawRepeat`, Delina (each roll),
 //!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Thieves' Auction (each
-//!   pick), Verdant Mastery (one for an opponent, then two), Warp World (creatures and lands,
-//!   enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
+//!   pick), Warp World (creatures and lands, enchantments, the rest) and Glimpse of Tomorrow (the
+//!   Auras come last). Verdant Mastery needs none: basic lands only, which don't watch;
 //! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`];
 //! - outside a resolving effect, a group is put between [`Game::w4b19_new_event`] and
 //!   [`Game::w4b19_event_over`].
@@ -85,16 +85,20 @@ impl Game {
     }
 
     /// "Exile two target creatures, then return those cards" is one `BlinkSlot` a target in a
-    /// script: takes the ones that follow `slot`'s off the list and returns the slots of all of
-    /// them, so that they're all exiled before any returns.
-    pub(super) fn w4b19_blinked_together(&mut self, slot: u8) -> Vec<u8> {
+    /// script (`to_owner`: one `BlinkSlotToOwner`): takes the ones that follow `slot`'s off the list
+    /// and returns the slots of all of them, so that they're all exiled before any returns.
+    pub(super) fn w4b19_blinked_together(&mut self, slot: u8, to_owner: bool) -> Vec<u8> {
         let mut slots = vec![slot];
         if w4b19_off() {
             return slots;
         }
         if let Some(r) = self.resolving.as_mut() {
-            while let Some(&Effect::BlinkSlot(n)) = r.remaining.front() {
-                slots.push(n);
+            while let Some(&e) = r.remaining.front() {
+                match e {
+                    Effect::BlinkSlot(n) if !to_owner => slots.push(n),
+                    Effect::BlinkSlotToOwner(n) if to_owner => slots.push(n),
+                    _ => break,
+                }
                 r.remaining.pop_front();
             }
         }

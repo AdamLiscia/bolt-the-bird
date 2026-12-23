@@ -77,10 +77,8 @@ impl Game {
             }
             warp.rest.push_back((p, revealed));
         }
-        let mut entered = Vec::new();
         for (p, c) in first {
             self.move_to_under(c, p);
-            entered.push(c);
         }
         self.w4b19_event_over(); // the enchantments come after them (game/w4c_bugs19.rs)
         self.lppc.warp = Some(warp);
