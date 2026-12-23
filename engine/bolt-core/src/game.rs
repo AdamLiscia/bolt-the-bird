@@ -636,7 +636,7 @@ pub struct TypeChange {
     /// A creature in addition to its other types (layer 4; Ride the Shoopuf).
     pub creature: bool,
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
-    /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
+    /// types, their subtypes and its creature types (layer 4, CR 205.1a); supertypes stay (CR 205.4b).
     pub creature_form: Option<&'static str>,
 }
 
@@ -4822,10 +4822,11 @@ impl Game {
             t.creature = true; // Ride the Shoopuf
         }
         if self.type_changes(id).any(|c| c.creature_form.is_some()) {
-            // Oko's +1: "becomes a green Elk creature" (supertypes stay, CR 205.1b).
+            // Oko's +1: "becomes a green Elk creature" (supertypes stay, CR 205.4b).
             t = Types {
                 creature: true,
                 legendary: t.legendary,
+                basic: t.basic,
                 snow: t.snow,
                 ..Types::default()
             };
@@ -4888,7 +4889,7 @@ impl Game {
     }
 
     /// The type changes from resolved effects that apply to `id` now (`Object::type_changes`).
-    fn type_changes(&self, id: ObjId) -> impl Iterator<Item = &TypeChange> + '_ {
+    fn type_changes(&self, id: ObjId) -> impl DoubleEndedIterator<Item = &TypeChange> + '_ {
         let o = self.obj(id);
         let turn = self.turn;
         o.type_changes.iter().filter(move |c| {
@@ -4928,7 +4929,8 @@ impl Game {
 
     /// Whether a resolved effect made `id` a Treasure artifact (`TypeChange::treasure_form`).
     pub fn treasure_form(&self, id: ObjId) -> bool {
-        self.type_changes(id).any(|c| c.treasure_form)
+        let mut forms = self.type_changes(id).filter(|c| c.treasure_form || c.creature_form.is_some());
+        forms.next_back().is_some_and(|c| c.treasure_form) // not once Oko made it an Elk
     }
 
     /// Whether tapping `id` for mana sacrifices it: a Treasure, printed or made one by an effect.
@@ -5303,6 +5305,9 @@ impl Game {
     /// Printed or gained creature types, ignoring types from static abilities (used while working
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
+        if let Some(has) = self.w4c_changeling_form(id, s) {
+            return has; // Oko's +1: an Elk and nothing else
+        }
         let o = self.obj(id);
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
@@ -5339,7 +5344,7 @@ impl Game {
                 // (`Static::subtype`, through `statics_on`).
                 return false;
             }
-            if st.base_pt.is_some() || st.set_colors.is_some() {
+            if (st.base_pt.is_some() || st.set_colors.is_some()) && !self.w4c_changeling_noggled(id, s) {
                 return s == "Citizen"; // Witness Protection
             }
         }
@@ -5390,9 +5395,10 @@ impl Game {
                 return false;
             }
         }
+        let form = self.w4c_changeling_form(id, s);
         if creature_type {
-            if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
-                return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
+            if let Some(has) = form {
+                return has; // Oko's +1: "a green Elk creature" (no other creature types)
             }
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
@@ -5400,7 +5406,7 @@ impl Game {
             if self.lpb_equipped_subtype(id, s) {
                 return true; // Black Mage's Rod (lane B)
             }
-            if self.maskwood_every_type(id) {
+            if self.w4c_bugs9.every_type_seen && self.maskwood_every_type(id) {
                 return true; // Maskwood Nexus
             }
         }
@@ -5411,6 +5417,7 @@ impl Game {
             return true; // changeling: every creature type
         }
         if self.def_of(id).zones.every_nonbasic_land_type
+            && form.is_none() // no land any more, printed types gone (CR 205.1a)
             && NONBASIC_LAND_TYPES.contains(&s)
             && !self.blood_mooned(id)
         {
@@ -5434,6 +5441,7 @@ impl Game {
             return true; // Ashaya, Soul of the Wild
         }
         if LAND_TYPES.contains(&s)
+            && form.is_none()
             && self.def_of(id).mana_ext.choose_basic_land_type
             && self.obj(id).chosen_type.as_deref() == Some(s)
         {
@@ -16989,6 +16997,7 @@ impl Game {
         if o.stage > 0 {
             v.extend(self.def_of(id).stages[o.stage as usize - 1].subtypes);
         }
+        v.extend(self.w4c_changeling_given_types(id));
         v.sort_unstable();
         v.dedup();
         v.retain(|t| w4c_changeling_creature_type(t) && self.has_subtype(id, t));

@@ -2324,7 +2324,8 @@ impl Game {
             };
             return self
                 .permanents(p)
-                .filter(|&x| Some(x) != exclude && self.types_of(x).basic && self.can_tap(x))
+                .filter(|&x| Some(x) != exclude && self.types_of(x).land)
+                .filter(|&x| self.types_of(x).basic && self.can_tap(x))
                 .map(|x| (x, cc))
                 .collect();
         }
@@ -2430,7 +2431,7 @@ impl Game {
             return 0;
         }
         self.permanents(p)
-            .filter(|&x| self.types_of(x).basic && self.can_tap(x))
+            .filter(|&x| self.types_of(x).land && self.types_of(x).basic && self.can_tap(x))
             .count()
     }
 
