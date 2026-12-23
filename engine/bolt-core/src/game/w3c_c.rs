@@ -1484,6 +1484,9 @@ impl Game {
                 if let Some(l) = self.def_of(card).loyalty {
                     self.obj_mut(card).loyalty = l;
                 }
+                if self.w4c_count4.enters {
+                    self.w4c_count4_entered_as(card); // it entered as the copy (game/w4c_count4.rs)
+                }
             }
             self.obj_mut(card).w3cc.mine = true;
         }

@@ -1,0 +1,2 @@
+# Lane count4 (push 4 core): live cards whose behaviour changes.
+# None by name. One rule in combat damage (the same two lines as lane bugs has): a blocker deals its damage to the creature it blocked only while that creature is still attacking, so not to one that left the battlefield and came back (CR 400.7), whatever moved it (Cloudshift, Ephemerate and the like).

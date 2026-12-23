@@ -181,6 +181,9 @@ pub struct W4cCount4State {
     pub tapped_picks: bool,
     /// `Decision::MayCreatureFromHand` is asked by `CreatureFromHandCountersIfX`, of this player.
     pub entering: Option<PlayerId>,
+    /// `Decision::UntapLandsUpTo` is asked by this lane's effect: lands other players control too. Set
+    /// or cleared as each such effect starts.
+    pub any_lands: bool,
     /// What `ReturnTapped` returned.
     pub returned: Vec<(ObjId, u32)>,
 }
@@ -412,6 +415,18 @@ impl Game {
         self.w4c_count4.entered.push(e);
     }
 
+    /// `id` just became a copy, or a creature type was chosen for it, as it entered (CR 707.5, 614.12):
+    /// what it entered as is worked out again.
+    pub(super) fn w4c_count4_entered_as(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        let nontoken_creature = self.types_of(id).creature && !self.is_token(id);
+        let goblin = self.has_subtype(id, "Goblin");
+        let entered = &mut self.w4c_count4.entered;
+        for e in entered.iter_mut().filter(|e| (e.id, e.zcc) == (id, zcc)) {
+            (e.nontoken_creature, e.goblin) = (nontoken_creature, goblin);
+        }
+    }
+
     /// `id` is about to leave the battlefield: what it was attached to, and who controlled it.
     pub(super) fn w4c_count4_leaving(&mut self, id: ObjId) {
         let turn = self.turn;
@@ -484,6 +499,7 @@ impl Game {
             }
             W4cCount4Effect::UntapLandsUpTo(c) => {
                 let n = n_of(self, c).min(255) as u8;
+                self.w4c_count4.any_lands = true; // "untap up to X lands": anyone's
                 self.ask_untap_lands(p, n);
             }
             W4cCount4Effect::MillAmountTakeLands => {
@@ -629,7 +645,7 @@ impl Game {
             c.at_planeswalker.retain(|e| e.0 != id);
             c.attacked.retain(|e| e.0 != id);
             c.unblocked_damage.retain(|&a| a != id);
-            c.blocks.retain(|b| b.1 != id);
+            // What blocked `id` is still a blocking creature (CR 509.1g).
             if let Some(nobody) = nobody {
                 for b in c.blocks.iter_mut().filter(|b| b.0 == id) {
                     b.0 = nobody;
