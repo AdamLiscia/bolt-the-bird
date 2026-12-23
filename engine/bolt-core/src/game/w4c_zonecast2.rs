@@ -1072,6 +1072,11 @@ impl Game {
         self.w4zc2.priced.iter().find(|e| e.0 == c).map_or(0, |e| e.1)
     }
 
+    /// Its player left the game: what the ability would do next doesn't happen.
+    pub(super) fn w4zc2_window_dropped(&mut self) {
+        self.w4zc2.open = None;
+    }
+
     /// The window closed. True if the ability went on resolving, which gives priority itself.
     pub(super) fn w4zc2_window_closed(&mut self) -> bool {
         self.w3ce_free_again();

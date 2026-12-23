@@ -288,11 +288,21 @@ impl Game {
         })
     }
 
+    /// The free casts are a player's who left the game: nobody casts them, and nothing happens for their
+    /// not doing it, as the spell or ability left with them (CR 800.4a).
+    pub(super) fn w4permit_caster_left(&mut self) {
+        self.w4zc2_window_dropped();
+        self.close_free_casts();
+    }
+
     /// The next card to choose, or the window when they're chosen. A whole hand leaves no choice.
     fn w4permit_show_next(&mut self) {
         let Some(mut s) = self.w4permit.showing.take() else {
             return;
         };
+        if self.has_left(s.caster) {
+            return; // the spell left with its caster (CR 800.4a)
+        }
         let options = self.w4permit_unchosen(&s);
         if options.len() <= s.left {
             s.chosen.extend(options);

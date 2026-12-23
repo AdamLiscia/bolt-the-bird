@@ -21495,6 +21495,9 @@ impl Game {
     /// Offers the free casts, or closes the window if nothing can be cast.
     fn open_free_casts(&mut self) {
         let p = self.free_caster;
+        if self.has_left(p) {
+            return self.w4permit_caster_left(); // game/w4c_permit.rs
+        }
         if self.free_cast_actions(p).is_empty() {
             self.close_free_casts();
         } else {
