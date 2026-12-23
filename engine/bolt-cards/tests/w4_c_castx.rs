@@ -741,3 +741,52 @@ fn a_copy_of_a_spell_cast_for_prowl_was_too() {
         assert_eq!([cards[0] - library(&g, 0), cards[1] - library(&g, 2)], [n, n]);
     }
 }
+
+// ---- The number of kicks ----
+
+#[test]
+fn lightkeeper_of_emeria_gains_2_for_each_kick() {
+    supported("Lightkeeper of Emeria");
+    for (n, kicks) in [(2, 1), (2, 3), (4, 3)] {
+        let mut g = game_n(n);
+        let l = hand(&mut g, 0, "Lightkeeper of Emeria");
+        cast_x(&mut g, l, kicks, first);
+        let mut want = vec![40; n];
+        want[0] += 2 * i32::from(kicks);
+        assert_eq!(life(&g), want);
+        // Blinked: not cast, so not kicked.
+        cast_at(&mut g, "Cloudshift", l, first);
+        assert_eq!((zone(&g, l), life(&g)), (Zone::Battlefield, want));
+    }
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Lightkeeper of Emeria");
+    cast_with(&mut g, l, first);
+    assert_eq!((zone(&g, l), life(&g)[0]), (Zone::Battlefield, 40));
+}
+
+#[test]
+fn lightkeeper_of_emeria_dead_in_response_still_gains() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Lightkeeper of Emeria");
+    enter_with_x(&mut g, l, 2, first);
+    cast_at(&mut g, "Murder", l, first);
+    assert_eq!((zone(&g, l), life(&g)[0]), (Zone::Graveyard, 44));
+}
+
+#[test]
+fn lightkeeper_of_emeria_copies() {
+    // A copy of the spell was kicked as often; a clone wasn't, whatever its own X.
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Lightkeeper of Emeria");
+    act(&mut g, Action::CastX(l, 2));
+    let see = hand(&mut g, 0, "See Double");
+    act(&mut g, Action::CastModal(see, 0));
+    act(&mut g, Action::Target(obj(l)));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Lightkeeper of Emeria").len(), 1);
+    assert_eq!(life(&g)[0], 48);
+    let bird = hand(&mut g, 0, "Mockingbird");
+    cast_x(&mut g, bird, 3, copying(l));
+    assert_eq!(named(&g, 0, "Lightkeeper of Emeria").len(), 3);
+    assert_eq!(life(&g)[0], 48);
+}
