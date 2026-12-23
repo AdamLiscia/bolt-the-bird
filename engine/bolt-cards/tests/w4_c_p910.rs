@@ -1506,7 +1506,11 @@ fn brass_infiniscope() {
     act(&mut later, Action::CastX(c, 4));
     run(&mut later, pick(vec![Target::Player(1)]));
     assert_eq!((hand_size(&later, 0), later.players[0].life), (n - 1, 40));
-    for &l in lands.iter().filter(|&&l| g.def_of(l).name != "Forest") {
+    let others: Vec<ObjId> = lands
+        .into_iter()
+        .filter(|&l| g.def_of(l).name != "Forest")
+        .collect();
+    for l in others {
         g.objects[l.0 as usize].tapped = true;
     }
     let c = hand(&mut g, 0, "Stream of Life");
