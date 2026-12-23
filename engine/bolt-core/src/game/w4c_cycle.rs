@@ -39,14 +39,12 @@ pub enum W4cCycleEffect {
     ShuffleSourceInOrPutOntoBattlefieldAfter(u8),
 }
 
-/// One card cycled: who, on which turn, its definition, and the object after the discard.
+/// One card cycled: who, on which turn, and its definition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Cycled {
     by: PlayerId,
     turn: u32,
     def: usize,
-    card: ObjId,
-    zcc: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -83,8 +81,6 @@ impl Game {
             by: p,
             turn: self.turn,
             def: o.def,
-            card,
-            zcc: o.zcc,
         };
         self.w4c_cycle.cycled.push(entry);
         self.fire(p, When::W4cCycle(W4cCycleWhen::You), None);
@@ -120,10 +116,9 @@ impl Game {
             }
             W4cCycleEffect::ShuffleSourceInOrPutOntoBattlefieldAfter(times) => {
                 let src = item.source;
-                // It's the card that was cycled only while it hasn't changed zones since.
-                let last = self.w4c_cycle.cycled.iter().rev().find(|c| c.card == src);
+                // It's the card that was cycled only while it hasn't changed zones since (CR 400.7).
                 let here =
-                    self.obj(src).zone == Zone::Graveyard && last.is_none_or(|c| c.zcc == self.obj(src).zcc);
+                    self.obj(src).zone == Zone::Graveyard && item.source_zcc == Some(self.obj(src).zcc);
                 let name = &self.def_of(src).name;
                 let count = self
                     .w4c_cycle
