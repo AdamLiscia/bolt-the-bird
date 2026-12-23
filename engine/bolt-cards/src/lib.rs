@@ -1449,6 +1449,7 @@ mod tests {
             scripts::W4_C_COPY2_SCRIPTED,
             scripts::W4_C_GYPICK_SCRIPTED,
             scripts::W4_C_MANA_SCRIPTED,
+            scripts::W4_C_BECOMES2_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

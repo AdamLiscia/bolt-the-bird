@@ -1003,6 +1003,9 @@ impl Game {
 
     /// Whether creatures `a` and `b` share a creature type (changelings have all).
     fn shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
+        if self.w4c_becomes2.on && self.w4c_becomes2_share(a, b) {
+            return true; // game/w4c_becomes2.rs
+        }
         self.def_of(a)
             .subtypes
             .iter()

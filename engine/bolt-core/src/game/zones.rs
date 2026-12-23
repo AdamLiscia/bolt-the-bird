@@ -1657,6 +1657,9 @@ impl Game {
     /// Whether the card `c` shares a creature type with a creature `p` controls (changeling on
     /// either side counts as every creature type; `has_subtype` covers the creature's own).
     pub(super) fn shares_creature_type_with_yours(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.w4c_becomes2.on && self.creatures(p).any(|x| self.w4c_becomes2_share(x, c)) {
+            return true; // game/w4c_becomes2.rs
+        }
         let d = self.def_of(c);
         self.creatures(p).any(|x| {
             if d.changeling {

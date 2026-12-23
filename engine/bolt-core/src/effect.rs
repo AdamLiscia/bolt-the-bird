@@ -4227,6 +4227,8 @@ pub enum Effect {
     LaneW4cCopy2(W4cCopy2Effect),
     /// Push 4 core, lane gypick: picks as an effect resolves, library placement (game/w4c_gypick.rs).
     LaneW4cGypick(&'static crate::game::w4c_gypick::W4cGypickEffect),
+    /// Push 4 core, lane becomes2: new types, colors and sizes (game/w4c_becomes2.rs).
+    LaneW4cBecomes2(crate::game::w4c_becomes2::W4cBecomes2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6762,6 +6764,9 @@ pub enum When {
     /// Push 4 core, lane gypick: "Whenever this or another creature you control dies, if it was enchanted
     /// or equipped". The creature is the trigger's `extra`.
     LaneW4cGypickDiedWithAttachments,
+    /// Lane becomes2: "Whenever you cast a noncreature spell you don't own" (Don Andres; the spell in
+    /// `extra`), game/w4c_becomes2.rs.
+    W4cBecomes2CastNotOwned,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

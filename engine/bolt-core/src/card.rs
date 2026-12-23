@@ -3483,6 +3483,8 @@ pub struct ZonesExt {
     pub w4c_dmgtrig_choose_player: bool,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 4 core, lane becomes2's piece: a static ability that changes types (game/w4c_becomes2.rs).
+    pub w4c_becomes2: crate::game::w4c_becomes2::W4cBecomes2Ext,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
