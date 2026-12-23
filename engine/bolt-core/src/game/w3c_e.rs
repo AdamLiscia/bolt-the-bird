@@ -1032,12 +1032,15 @@ impl Game {
         // Lane zonecast2's ways say what the spell may be themselves (game/w4c_zonecast2.rs).
         let own = self.w4zc2_way_limit(p, &r.way, r.src);
         let (spells, limit) = (spells || own.is_some(), own.unwrap_or(limit));
+        // "From among cards ... you've surveilled this turn": about the card, whatever it's cast as.
+        let surveilled = r.way.cards == W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn);
         cards
             .into_iter()
             .filter(|&c| {
                 let d = self.def_of(c);
                 let card = (r.way.lands || !d.types.land) && self.w3ce_matches(r.way.cards, c);
                 (card || (spells && !d.types.land && self.w4fc_any(c, limit)))
+                    && (card || !surveilled) // lane zonecast2
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana

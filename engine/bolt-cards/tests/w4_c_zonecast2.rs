@@ -859,12 +859,14 @@ fn eye_of_duskmantle_pays_life_for_cards_surveilled_this_turn() {
     let forest = library(&mut g, 0, "Forest");
     let vampire = library(&mut g, 0, "Highborn Vampire");
     let milled = graveyard(&mut g, 0, "Swab Goblin");
+    let halves = graveyard(&mut g, 0, KNIGHT);
     surveil_two(&mut g);
     assert_eq!(
         (zone(&g, forest), zone(&g, vampire)),
         (Zone::Graveyard, Zone::Graveyard)
     );
     assert!(way(&g, milled).is_none(), "put there another way");
+    assert!(way(&g, halves).is_none(), "neither of its halves");
     let mut later = g.clone();
     let mut poor = g.clone();
     poor.players[0].life = 3;
