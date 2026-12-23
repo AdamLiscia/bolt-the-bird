@@ -165,9 +165,9 @@ fn pt(g: &Game, x: ObjId) -> (i32, i32) {
 fn nothing_runs_before_the_first_effect() {
     let mut g = game(FROG);
     let bear = put(&mut g, 0, BEAR);
-    assert!(!g.w4ct.on);
+    assert!(!g.w4ty.on);
     cast(&mut g, WISP, bear);
-    assert!(g.w4ct.on);
+    assert!(g.w4ty.on);
 }
 
 #[test]

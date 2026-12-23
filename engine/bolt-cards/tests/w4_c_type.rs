@@ -871,7 +871,7 @@ fn existing_cards_are_unchanged_with_the_lane_on() {
             g.add_card(k % 2, i, Zone::Battlefield);
         }
         let before = facts(&g);
-        g.w4ct.on = true;
+        g.w4ty.on = true;
         assert_eq!(facts(&g), before);
     }
 }
@@ -881,7 +881,7 @@ fn existing_effects_are_unchanged_with_the_lane_on() {
     // Blood Moon, Auras, a manland, a crewed Vehicle, Oko's Elk, Dress Down.
     let build = |on: bool| {
         let mut g = game2();
-        g.w4ct.on = on;
+        g.w4ty.on = on;
         let mut seen = vec![];
         let elf = put(&mut g, 0, "Llanowar Elves");
         let artist = put(&mut g, 0, "Blood Artist");

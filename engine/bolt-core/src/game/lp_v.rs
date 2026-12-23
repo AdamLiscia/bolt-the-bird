@@ -400,8 +400,8 @@ impl Game {
             }
         }
         v.retain(|s| !NONCREATURE_SUBTYPES.contains(s));
-        if self.w4ct.on {
-            v = self.w4ct_creature_types(id, v); // game/w4c_type.rs
+        if self.w4ty.on {
+            v = self.w4ty_creature_types(id, v); // game/w4c_type.rs
         }
         v
     }
@@ -415,8 +415,8 @@ impl Game {
         };
         let every = |x: ObjId| {
             let all = every(x);
-            if self.w4ct.on {
-                self.w4ct_every(x, all)
+            if self.w4ty.on {
+                self.w4ty_every(x, all)
             } else {
                 all
             } // game/w4c_type.rs
