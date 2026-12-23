@@ -256,7 +256,7 @@ fn every_lane_w3_s7_card_is_supported() {
     // Black Widow, Super Spy: needs exile until nonland choice — a counter, or cast the exiled card this turn with mana of any type
     // Thanos, the Mad Titan: needs power-up — once only, cheaper by its mana cost the turn it entered
     // Leader, Super-Genius: needs connive replacement — draw a card first whenever your creature would connive
-    // Doom Reigns Supreme: needs plan counters trigger — "when the fifth plan counter is put on this enchantment"
+    // Doom Reigns Supreme: needs free casts from an opponent's library — exile their top five, cast up to two of those spells free
     // The Scarlet Witch: needs source power reduction — instants and sorceries with mana value 4 or greater cost X less, X her power
     // Armor Wars: needs turn-long artifact reduction — chapter II, with a "may draw for each artifact" in chapter I
     // The Ruinous Wrecking Crew: needs choose up to X modes — up to X of four modes as it enters
