@@ -11,7 +11,11 @@
 //! - "Isn't a creature until end of turn" ([`W4cBecomeChange::not_creature`]): it also loses its
 //!   creature types and leaves combat (CR 506.4). What it blocked stays blocked (CR 509.1h).
 //! - Weeping Angel's combat damage is held back and the creature is shuffled away once all the
-//!   step's damage is dealt, before state-based actions.
+//!   step's damage is dealt, before state-based actions. If another effect would replace or prevent
+//!   the same damage (Vigor, a shield counter), the creature's controller chooses first (CR 616.1,
+//!   [`Decision::LaneW4cBecome`]), before any of the step's damage. Which effects those are is seen by
+//!   dealing the damage in a copy of the game.
+//! - An ability finds only the object it's from, or about, not one that left and came back (CR 400.7).
 //!
 //! Every hook sits behind [`W4cBecomeState::on`], set by a card definition with one of these pieces,
 //! so a game without one runs exactly as before.
@@ -127,6 +131,14 @@ pub struct W4cBecomeState {
     pub on: bool,
     /// The creatures a Weeping Angel would have dealt combat damage this step, with their `zcc`.
     hit: Vec<(ObjId, u32)>,
+    /// The attackers as they were declared, with their `zcc`.
+    attacks: Vec<(ObjId, u32)>,
+    /// Still to ask about, this step: a Weeping Angel and the creature it will damage.
+    order: Vec<(ObjId, ObjId)>,
+    /// Those answered: whether the Angel's effect comes first.
+    ordered: Vec<(ObjId, ObjId, bool)>,
+    /// In a copy of the game: the combat damage Weeping Angels deal to creatures.
+    probe: Option<Vec<(ObjId, ObjId, i32)>>,
 }
 
 impl Game {
@@ -176,9 +188,142 @@ impl Game {
         if self.type_changes(id).any(|c| c.w4c_become.legendary) {
             t.legendary = true;
         }
+        // An artifact change later than the last "becomes a [type] creature" (CR 613.7).
+        let after = |c: &TypeChange| {
+            let form = c.creature_form.is_some() || c.treasure_form;
+            (form || c.artifact).then_some(!form)
+        };
+        if self.type_changes(id).filter_map(after).last() == Some(true) {
+            t.artifact = true;
+        }
         if self.w4c_become_isnt_creature(id) {
             t.creature = false;
         }
+    }
+
+    /// Whether a change later than the last "becomes a [type] creature" on `id` gives it type `s`.
+    pub(super) fn w4c_become_later_subtype(&self, id: ObjId, s: &str) -> bool {
+        let changes: Vec<&TypeChange> = self.type_changes(id).collect();
+        let form = changes.iter().rposition(|c| c.creature_form.is_some());
+        form.is_some_and(|n| {
+            changes[n + 1..]
+                .iter()
+                .any(|c| c.subtypes.contains(&s) || c.all_creature_types)
+        })
+    }
+
+    /// The attacker `c` was declared.
+    pub(super) fn w4c_become_attacks(&mut self, c: ObjId) {
+        let zcc = self.obj(c).zcc;
+        self.w4c_become.attacks.retain(|e| e.0 != c);
+        self.w4c_become.attacks.push((c, zcc));
+    }
+
+    /// Whether `item`'s source is on the battlefield and still the same object (CR 400.7).
+    fn w4c_become_source_here(&self, item: &StackItem) -> bool {
+        self.obj(item.source).zone == Zone::Battlefield && self.still_same_source(item)
+    }
+
+    /// Whether `source` is dealing `id` combat damage a Weeping Angel's effect applies to.
+    fn w4c_become_applies(&self, source: ObjId, id: ObjId) -> bool {
+        self.in_combat_damage
+            && self.def_of(source).zones.w4c_become.combat_damage_shuffles
+            && !self.lost_abilities(source)
+            && self.types_of(id).creature
+    }
+
+    /// Asks about the first Weeping Angel's damage this step that another effect would replace or
+    /// prevent too. False if there is nothing to ask.
+    pub(super) fn w4c_become_asks_order(&mut self, first_strike: bool) -> bool {
+        self.w4c_become.ordered.clear();
+        self.w4c_become.order = self.w4c_become_contested(first_strike);
+        self.w4c_become_ask_next(first_strike)
+    }
+
+    fn w4c_become_ask_next(&mut self, first_strike: bool) -> bool {
+        while !self.w4c_become.order.is_empty() {
+            let (angel, creature) = self.w4c_become.order.remove(0);
+            let p = self.obj(creature).controller;
+            if !self.has_left(p) {
+                let d = Decision::LaneW4cBecome {
+                    angel,
+                    creature,
+                    first_strike,
+                };
+                self.ask(p, d);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The answer to [`Decision::LaneW4cBecome`]; after the last one the damage is dealt.
+    pub(super) fn w4c_become_ordered(&mut self, d: &Decision, a: Action, first_strike: bool) {
+        if let Decision::LaneW4cBecome { angel, creature, .. } = *d {
+            let yes = a == Action::Yes;
+            self.w4c_become.ordered.push((angel, creature, yes));
+        }
+        if !self.w4c_become_ask_next(first_strike) {
+            self.combat_damage(first_strike);
+            self.give_priority(self.active);
+        }
+    }
+
+    /// The damage of Weeping Angels to creatures this step that another effect would stop too.
+    fn w4c_become_contested(&self, first_strike: bool) -> Vec<(ObjId, ObjId)> {
+        let Some(c) = &self.combat else {
+            return Vec::new();
+        };
+        let mut fighting = c.attackers.iter().chain(c.blocks.iter().map(|(b, _)| b));
+        if !fighting.any(|&x| self.def_of(x).zones.w4c_become.combat_damage_shuffles) {
+            return Vec::new();
+        }
+        let mut copy = self.clone();
+        copy.w4c_become.probe = Some(Vec::new());
+        copy.combat_damage(first_strike);
+        let hits = copy.w4c_become.probe.take().unwrap_or_default();
+        hits.into_iter()
+            .filter(|&(angel, creature, n)| {
+                // Without the Angel's effect, is none of it dealt?
+                let mut copy = self.clone();
+                copy.in_combat_damage = true;
+                copy.w4c_become.ordered = vec![(angel, creature, false)];
+                let from = copy.events.len();
+                copy.deal_damage(angel, Target::Object(creature), n);
+                !copy.events[from..].iter().any(|e| {
+                    matches!(e, Event::Damage { source, target, amount }
+                        if *source == angel && *target == Target::Object(creature) && *amount > 0)
+                })
+            })
+            .map(|(angel, creature, _)| (angel, creature))
+            .collect()
+    }
+
+    /// Before every other effect on this damage: a Weeping Angel's, if that was chosen. True if the
+    /// damage is prevented; if it can't be, the rest still applies to it (CR 615.12).
+    pub(super) fn w4c_become_first(&mut self, source: ObjId, target: Target, amount: i32) -> bool {
+        let Target::Object(id) = target else {
+            return false;
+        };
+        if !self.w4c_become_applies(source, id) {
+            return false;
+        }
+        if let Some(seen) = self.w4c_become.probe.as_mut() {
+            seen.push((source, id, amount));
+            return false;
+        }
+        if !self.w4c_become.ordered.contains(&(source, id, true)) {
+            return false;
+        }
+        let zcc = self.obj(id).zcc;
+        self.w4c_become.hit.push((id, zcc));
+        let cant_be_prevented = self.def_of(source).damage_cant_be_prevented
+            || (self.grpc.on && self.grpc_unpreventable())
+            || (self.types_of(source).creature
+                && self
+                    .permanents(self.obj(source).controller)
+                    .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)));
+        !cant_be_prevented
     }
 
     /// Whether `id` was removed from combat while it was blocking.
@@ -194,10 +339,8 @@ impl Game {
         let Target::Object(id) = target else {
             return false;
         };
-        let replaces = self.in_combat_damage
-            && self.def_of(source).zones.w4c_become.combat_damage_shuffles
-            && !self.lost_abilities(source)
-            && self.types_of(id).creature;
+        let replaces =
+            self.w4c_become_applies(source, id) && !self.w4c_become.ordered.contains(&(source, id, false)); // another effect was chosen
         if replaces {
             let zcc = self.obj(id).zcc;
             self.w4c_become.hit.push((id, zcc));
@@ -208,6 +351,7 @@ impl Game {
     /// The combat damage step's damage is dealt: the owners shuffle what Weeping Angels hit into
     /// their libraries.
     pub(super) fn w4c_become_shuffle_hit(&mut self) {
+        self.w4c_become.ordered.clear();
         let mut owners: Vec<PlayerId> = Vec::new();
         for (id, zcc) in std::mem::take(&mut self.w4c_become.hit) {
             let o = self.obj(id);
@@ -230,6 +374,7 @@ impl Game {
         match e {
             W4cBecomeEffect::Become(who, form) => {
                 let on: Vec<ObjId> = match who {
+                    W4cBecomeWho::Source if !self.w4c_become_source_here(item) => Vec::new(),
                     W4cBecomeWho::Source => vec![src],
                     W4cBecomeWho::Targets => (0..item.targets.len())
                         .filter_map(|n| Game::slot_object(item, legal, n as u8))
@@ -250,7 +395,7 @@ impl Game {
                 }
             }
             W4cBecomeEffect::SourceIsntACreature => {
-                if self.obj(src).zone != Zone::Battlefield {
+                if !self.w4c_become_source_here(item) {
                     return;
                 }
                 let change = TypeChange {
@@ -277,6 +422,10 @@ impl Game {
                 let Some(it) = item.extra.filter(|&c| self.obj(c).zone == Zone::Battlefield) else {
                     return;
                 };
+                let zcc = self.obj(it).zcc;
+                if self.w4c_become.attacks.iter().any(|e| e.0 == it && e.1 != zcc) {
+                    return; // it left and came back: not that creature any more
+                }
                 let yours: Vec<ObjId> = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).collect();
                 for x in yours {
                     self.deal_damage(x, Target::Object(it), n);
@@ -309,9 +458,7 @@ impl Game {
                     .filter(|&x| self.has_subtype(x, "Gate"));
                 2 * gates.count() as i32
             }
-            W4cBecomePt::SourcePower if self.obj(item.source).zone == Zone::Battlefield => {
-                self.power(item.source)
-            }
+            W4cBecomePt::SourcePower if self.w4c_become_source_here(item) => self.power(item.source),
             W4cBecomePt::SourcePower => self.obj(item.source).last_power,
             W4cBecomePt::ManaValue if self.obj(id).eternalized => 0, // no mana cost
             W4cBecomePt::ManaValue => self.def_of(id).cost.mana_value() as i32,

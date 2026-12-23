@@ -2562,6 +2562,14 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane become (game/w4c_become.rs): the Weeping Angel `angel` is about to deal combat
+    /// damage to `creature`, and another effect would replace or prevent it all. `creature`'s controller
+    /// chooses (CR 616.1): `Yes`, it's shuffled into its owner's library; `No`, the other effect.
+    LaneW4cBecome {
+        angel: ObjId,
+        creature: ObjId,
+        first_strike: bool,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -5284,6 +5292,9 @@ impl Game {
             return false; // no creature types either (game/w4c_become.rs)
         }
         if creature_type {
+            if self.w4c_become.on && self.w4c_become_later_subtype(id, s) {
+                return true; // given after the form below (game/w4c_become.rs)
+            }
             if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
                 return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
             }
@@ -23182,6 +23193,7 @@ impl Game {
             Decision::CommanderToCommandZone { .. } => vec![Action::Yes, Action::No],
             Decision::ShockLand { .. } => vec![Action::Yes, Action::No],
             Decision::AssignAsThoughUnblocked { .. } => vec![Action::Yes, Action::No],
+            Decision::LaneW4cBecome { .. } => vec![Action::Yes, Action::No], // game/w4c_become.rs
             Decision::SacrificeLandOrThis { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -24655,6 +24667,9 @@ impl Game {
         }
         if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
             return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
+        }
+        if let Decision::LaneW4cBecome { first_strike, .. } = d {
+            return self.w4c_become_ordered(&d, a, first_strike); // game/w4c_become.rs
         }
         if let Decision::AssignAsThoughUnblocked {
             card,
@@ -41487,6 +41502,9 @@ impl Game {
     /// with none left, deals this step's combat damage and gives the active player priority.
     fn ask_unblocked_damage(&mut self, mut left: Vec<ObjId>, first_strike: bool) {
         if left.is_empty() {
+            if self.w4c_become.on && self.w4c_become_asks_order(first_strike) {
+                return; // Weeping Angel or another replacement (game/w4c_become.rs)
+            }
             self.combat_damage(first_strike);
             self.give_priority(self.active);
         } else {
@@ -42168,6 +42186,9 @@ impl Game {
         } else {
             target
         };
+        if self.w4c_become.on && amount > 0 && self.w4c_become_first(source, target, amount) {
+            return; // Weeping Angel's, chosen before the others (game/w4c_become.rs)
+        }
         // A shield counter: even unpreventable damage is replaced (CR 122.1c).
         if let (true, Target::Object(id)) = (amount > 0, target) {
             if self.use_shield_counter(id) {

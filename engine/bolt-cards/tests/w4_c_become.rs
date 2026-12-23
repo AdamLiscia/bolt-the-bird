@@ -834,3 +834,167 @@ fn artifacts_that_become_creatures_for_good_are_sacrificed_at_the_next_end_step(
     assert_eq!(zone(&g, ring), Zone::Graveyard);
     assert_eq!(zone(&g, stone), Zone::Battlefield);
 }
+
+// ----- Objects that left and came back, and the order of effects -----
+
+/// Seat `p` exiles its creature `c` with Cloudshift and it comes back, before anything else resolves.
+fn cloudshift(g: &mut Game, p: usize, c: ObjId) {
+    let blink = hand(g, p, "Cloudshift");
+    priority_to(g, p);
+    let (zcc, waiting) = (o(g, c).zcc, g.items.len());
+    act(g, Action::Cast(blink));
+    let mut guard = 0;
+    while o(g, c).zone != Zone::Battlefield || o(g, c).zcc == zcc {
+        guard += 1;
+        assert!(guard < 50, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(at(c)),
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    assert!(g.items.len() >= waiting, "what was on the stack still waits");
+}
+
+#[test]
+fn a_weeping_angel_that_left_and_came_back_doesnt_freeze() {
+    let mut g = multi(4);
+    let angel = put(&mut g, 1, "Weeping Angel");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Cast(elves));
+    cloudshift(&mut g, 1, angel);
+    settle(&mut g);
+    assert!(g.types_of(angel).creature, "a new object (CR 400.7)");
+    assert!(g.has_subtype(angel, "Angel"));
+}
+
+#[test]
+fn obuun_uses_his_last_power_if_he_left_and_came_back() {
+    let mut g = multi(4);
+    let obuun = put(&mut g, 0, "Obuun, Mul Daya Ancestor");
+    g.objects[obuun.0 as usize].counters = 2;
+    let land = named(&g, 0, "Forest")[0];
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(at(land)));
+    cloudshift(&mut g, 0, obuun);
+    settle(&mut g);
+    assert_eq!(pt(&g, obuun), (3, 3));
+    assert_eq!(pt(&g, land), (5, 5), "CR 608.2h");
+}
+
+#[test]
+fn sarkhans_dragons_dont_burn_an_attacker_that_left_and_came_back() {
+    let mut g = multi(4);
+    walker(&mut g, 1, "Sarkhan the Masterless", 5);
+    put(&mut g, 1, "Shivan Dragon");
+    let gone = put(&mut g, 0, "Serra Angel");
+    let stays = put(&mut g, 0, "Serra Angel");
+    declare(&mut g, &[gone, stays], 1);
+    cloudshift(&mut g, 0, gone);
+    settle(&mut g);
+    assert_eq!((o(&g, gone).damage, o(&g, stays).damage), (0, 1));
+}
+
+#[test]
+fn an_artifact_change_after_a_creature_form_counts() {
+    let mut g = game2();
+    let sarkhan = walker(&mut g, 0, "Sarkhan the Masterless", 5);
+    let garruk = walker(&mut g, 0, "Garruk Wildspeaker", 3);
+    act(&mut g, Action::Loyalty(sarkhan, 0));
+    settle(&mut g);
+    let iron = hand(&mut g, 0, "I Am Iron Man");
+    cast_with(&mut g, iron, pick(vec![at(garruk)]));
+    let t = g.types_of(garruk);
+    assert!(t.artifact && t.creature && t.legendary && !t.planeswalker);
+    assert!(g.has_subtype(garruk, "Dragon"), "it keeps its creature types");
+    assert!(!g.types_of(sarkhan).artifact);
+}
+
+#[test]
+fn an_artifact_change_before_a_creature_form_is_gone() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let iron = hand(&mut g, 0, "I Am Iron Man");
+    cast_with(&mut g, iron, pick(vec![at(bears)]));
+    assert!(g.types_of(bears).artifact);
+    let oko = walker(&mut g, 0, "Oko, Thief of Crowns", 4);
+    act(&mut g, Action::Loyalty(oko, 1));
+    run(&mut g, pick(vec![at(bears)]));
+    let t = g.types_of(bears);
+    assert!(t.creature && !t.artifact && g.has_subtype(bears, "Elk"));
+}
+
+// ----- Weeping Angel and other replacement effects -----
+
+/// Seat 0's `name` attacks seat 2, whose Weeping Angel blocks it; `ready` first. The question asked
+/// before the first-strike damage is answered with `a`.
+fn angel_blocks(name: &str, ready: impl FnOnce(&mut Game, ObjId), a: Action) -> (Game, ObjId, ObjId) {
+    let mut g = multi(4);
+    let angel = put(&mut g, 2, "Weeping Angel");
+    let c = put(&mut g, 0, name);
+    ready(&mut g, c);
+    declare(&mut g, &[c], 2);
+    block(&mut g, &[(angel, c)]);
+    let mut asked = 0;
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 200, "{:?}", g.pending);
+        let answer = match &g.decision {
+            Some(Decision::LaneW4cBecome {
+                angel: x, creature, ..
+            }) => {
+                assert_eq!((*x, *creature), (angel, c));
+                assert_eq!(g.pending, Pending::Decide(0), "the creature's controller");
+                assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+                assert_eq!(o(&g, c).damage, 0, "before any damage");
+                asked += 1;
+                a
+            }
+            _ if matches!(g.pending, Pending::Priority(_)) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, answer);
+    }
+    assert_eq!(asked, 1);
+    (g, angel, c)
+}
+
+#[test]
+fn weeping_angel_or_vigor_is_up_to_the_creatures_controller() {
+    let vigor = |g: &mut Game, _: ObjId| {
+        put(g, 0, "Vigor");
+    };
+    let (g, _, bears) = angel_blocks("Grizzly Bears", vigor, Action::Yes);
+    assert_eq!(zone(&g, bears), Zone::Library);
+    let (g, angel, bears) = angel_blocks("Grizzly Bears", vigor, Action::No);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!((pt(&g, bears), o(&g, bears).damage), ((4, 4), 0));
+    assert_eq!(zone(&g, angel), Zone::Graveyard, "the Bears deal their damage");
+}
+
+#[test]
+fn weeping_angel_or_a_shield_counter_is_up_to_the_creatures_controller() {
+    let shield = |g: &mut Game, c: ObjId| g.objects[c.0 as usize].shield_counters = 1;
+    let (g, _, bears) = angel_blocks("Grizzly Bears", shield, Action::Yes);
+    assert_eq!(zone(&g, bears), Zone::Library);
+    let (g, _, bears) = angel_blocks("Grizzly Bears", shield, Action::No);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    assert_eq!((o(&g, bears).shield_counters, o(&g, bears).damage), (0, 0));
+}
+
+#[test]
+fn weeping_angel_alone_asks_nothing() {
+    let mut g = multi(4);
+    let angel = put(&mut g, 2, "Weeping Angel");
+    put(&mut g, 1, "Vigor"); // another player's
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[bears], 2);
+    block(&mut g, &[(angel, bears)]);
+    while g.step != Step::Main2 {
+        assert!(!matches!(g.pending, Pending::Decide(_)), "{:?}", g.decision);
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(zone(&g, bears), Zone::Library);
+}
