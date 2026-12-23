@@ -2261,143 +2261,16 @@ fn sin_hands_its_counters_over_and_goes_back_to_the_library() {
     }
 }
 
-// ---- The Flood of Mars ----
-
-const FLOOD: u8 = bolt_core::W4C_COUNTERS3_FLOOD;
-
+/// These put kinds of counters under numbers the nets don't know: they wait for Adam
+/// (handoff/push4/waiting_adam_counter_kinds.txt).
 #[test]
-fn the_flood_of_mars_turns_a_creature_into_itself() {
-    for (n, q) in TABLES {
-        let mut g = multi(n);
-        let flood = put(&mut g, 0, "The Flood of Mars");
-        let bear = put(&mut g, q, "Grizzly Bears");
-        plus(&mut g, bear, 1);
-        let mut offered = Vec::new();
-        attack(&mut g, &[(flood, q)], |g| {
-            offered.extend(object_targets(g));
-            pick(vec![obj(bear)])(g)
-        });
-        assert!(!offered.contains(&flood), "{n} seats: another");
-        assert_eq!(g.def_of(bear).name, "The Flood of Mars", "{n} seats");
-        assert_eq!(
-            (g.power(bear), g.toughness(bear)),
-            (4, 4),
-            "{n} seats: 3/3 and its counter"
-        );
-        assert!(g.keywords(bear).has(Keywords::ISLANDWALK));
-        assert_eq!(g.w4c_counters2_named(bear, FLOOD), 1, "{n} seats");
-        // It stays one, and has the ability itself.
-        let next = g.turn + q as u32;
-        turn_of(&mut g, next, q);
-        assert_eq!(g.def_of(bear).name, "The Flood of Mars", "{n} seats");
-        let elf = put(&mut g, 0, "Llanowar Elves");
-        attack(&mut g, &[(bear, 0)], pick(vec![obj(elf)]));
-        assert_eq!(g.def_of(elf).name, "The Flood of Mars", "{n} seats");
-    }
-}
-
-#[test]
-fn the_flood_of_mars_makes_a_land_an_island_too() {
-    for (n, q) in TABLES {
-        let mut g = game_with(n, 0);
-        g.multi_combat = n > 2;
-        let flood = put(&mut g, 0, "The Flood of Mars");
-        let forest = put(&mut g, 0, "Forest");
-        let spell = hand(&mut g, 0, "Slip Out the Back"); // {U}
-        assert!(!can(&g, Action::Cast(spell)), "{n} seats: no blue mana");
-        combat(&mut g, &[(flood, q)], pick(vec![obj(forest)]));
-        assert_eq!(g.w4c_counters2_named(forest, FLOOD), 1, "{n} seats");
-        assert!(g.has_subtype(forest, "Island") && g.has_subtype(forest, "Forest"));
-        assert_eq!(g.def_of(forest).name, "Forest", "{n} seats");
-        assert!(can(&g, Action::Cast(spell)), "{n} seats: it taps for {{U}}");
-        let elf = hand(&mut g, 0, "Llanowar Elves"); // {G}, as before
-        let next = g.turn + n as u32;
-        turn_of(&mut g, next, 0);
-        assert!(
-            can(&g, Action::Cast(elf)) && can(&g, Action::Cast(spell)),
-            "{n} seats: it stays"
-        );
-    }
-}
-
-/// Islandwalk: the land it flooded is an Island for the next attack.
-#[test]
-fn the_flood_of_mars_walks_on_the_island_it_made() {
-    for (n, q) in TABLES {
-        let mut g = game_with(n, 0);
-        g.multi_combat = n > 2;
-        let flood = put(&mut g, 0, "The Flood of Mars");
-        let forest = put(&mut g, q, "Forest");
-        let bear = put(&mut g, q, "Grizzly Bears");
-        attack(&mut g, &[(flood, q)], pick(vec![obj(forest)]));
-        let mut guard = 0;
-        while !matches!(g.pending, Pending::DeclareBlockers(_)) && g.step != Step::Main2 {
-            guard += 1;
-            assert!(guard < 50, "stuck at {:?}", g.pending);
-            act(&mut g, Action::PassPriority);
-        }
-        let block = Action::Block {
-            blocker: bear,
-            attacker: flood,
-        };
-        assert!(!can(&g, block), "{n} seats");
-    }
-}
-
-// ---- The War in Heaven ----
-
-const NECRODERMIS: u8 = bolt_core::W4C_COUNTERS3_NECRODERMIS;
-
-#[test]
-fn the_war_in_heaven_draws_then_mills() {
-    for (n, _) in TABLES {
-        let mut g = multi(n);
-        let saga = cast(&mut g, "The War in Heaven", first);
-        assert_eq!((hands(&g)[0], g.players[0].life), (3, 37), "{n} seats");
-        let next = g.turn + n as u32;
-        turn_of(&mut g, next, 0);
-        assert_eq!(g.obj(saga).lore, 2, "{n} seats");
-        assert_eq!(g.players[0].graveyard.len(), 3, "{n} seats");
-    }
-}
-
-#[test]
-fn the_war_in_heaven_returns_eight_mana_worth_as_artifacts() {
-    for (n, q) in TABLES {
-        let mut g = multi(n);
-        let saga = put(&mut g, 0, "The War in Heaven");
-        g.objects[saga.0 as usize].lore = 2;
-        let dino = graveyard(&mut g, 0, "Colossal Dreadmaw"); // 6
-        let bear = graveyard(&mut g, 0, "Grizzly Bears"); // 2
-        let elf = graveyard(&mut g, 0, "Llanowar Elves"); // 1
-        let memnite = graveyard(&mut g, 0, "Memnite"); // 0
-        let theirs = graveyard(&mut g, q, "Memnite");
-        let mut offered = Vec::new();
-        let next = g.turn + n as u32;
-        turn_with(&mut g, next, 0, |g| {
-            let l = object_targets(g);
-            if !l.is_empty() {
-                offered.push(l);
-            }
-            pick(vec![obj(dino), obj(bear), obj(memnite)])(g)
-        });
-        assert_eq!(offered.len(), 3, "{n} seats");
-        assert!(offered.iter().all(|l| !l.contains(&theirs)), "{n} seats");
-        assert!(offered[1].contains(&elf), "{n} seats: 7 is fine");
-        assert!(!offered[2].contains(&elf), "{n} seats: 9 is too much");
-        for x in [dino, bear, memnite] {
-            assert_eq!(g.obj(x).zone, Zone::Battlefield, "{n} seats");
-            assert!(g.types_of(x).artifact && g.types_of(x).creature, "{n} seats");
-            assert_eq!(g.w4c_counters2_named(x, NECRODERMIS), 1, "{n} seats");
-        }
-        assert_eq!(g.obj(elf).zone, Zone::Graveyard);
-        assert_eq!(
-            g.obj(saga).zone,
-            Zone::Graveyard,
-            "{n} seats: after its last chapter"
-        );
-        // Back in the graveyard it's no artifact any more.
-        zap(&mut g, "Murder", bear, first);
-        assert!(!g.types_of(bear).artifact, "{n} seats");
+fn the_waiting_cards_have_no_script() {
+    for name in [
+        "Aven Mimeomancer",
+        "Turf War",
+        "The Flood of Mars",
+        "The War in Heaven",
+    ] {
+        assert!(!set("CMD").unwrap().supported[cid(name)], "{name}");
     }
 }
