@@ -1530,3 +1530,24 @@ fn turf_war_contests_a_land_of_each_player() {
         assert_eq!(back.count(), 2);
     }
 }
+
+/// CR 613.7: the newer control effect wins, so an older one that ends doesn't give the land back.
+/// (With two players it could only go back to the player who took it.)
+#[test]
+fn turf_war_keeps_a_land_borrowed_until_end_of_turn() {
+    let mut g = multi(4);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let lands: Vec<ObjId> = (0..4).map(|p| named(&g, p, "Forest")[0]).collect();
+    let want = lands.iter().map(|&x| obj(x)).collect();
+    cast(&mut g, "Turf War", pick(want));
+    // Seat 2 has seat 3's land until end of turn.
+    let land = lands[3];
+    let zcc = g.obj(land).zcc;
+    g.objects[land.0 as usize].controller = 2;
+    g.control_until_eot.push((land, zcc, 3));
+    combat(&mut g, &[(bear, 2)], answers(vec![Action::Pick(land)]));
+    assert_eq!(g.obj(land).controller, 0);
+    assert_eq!(g.obj(lands[2]).controller, 2);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(land).controller, 0);
+}

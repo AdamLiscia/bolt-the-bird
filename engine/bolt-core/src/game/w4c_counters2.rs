@@ -1035,12 +1035,7 @@ impl Game {
 
     /// `p` gains control of `x` for good and untaps it.
     fn w4c_counters2_take(&mut self, p: PlayerId, x: ObjId) {
-        let turn = self.turn;
-        if self.obj(x).controller != p {
-            let o = self.obj_mut(x);
-            o.controller = p;
-            o.since_turn = turn; // CR 302.6
-        }
+        self.lppd_give_control(x, p); // over older control effects, and out of combat (game/lp_pd.rs)
         self.untap_by_effect(x);
     }
 
