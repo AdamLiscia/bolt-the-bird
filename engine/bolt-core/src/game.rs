@@ -21577,6 +21577,8 @@ impl Game {
         // An ability it targets isn't the permanent it's from (game/w4c_bugs29.rs).
         let own = self.w4cb29_without_abilities(item);
         let item = own.as_ref().unwrap_or(item);
+        let once = Game::w4cb54_each_once(item); // game/w4c_bugs54.rs
+        let item = once.as_ref().unwrap_or(item);
         let w4cb40 = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)

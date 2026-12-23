@@ -10,6 +10,13 @@
 //! any number of the targets unchanged"), or that only changed places with another (CR 115.7e: "only the
 //! final set of targets is evaluated"), triggers nothing.
 //!
+//! One spell can target the same permanent with several "target" words (CR 115.3). It still becomes a target
+//! of that spell once: CR 601.2c, "The chosen objects and/or players each become a target of that spell.
+//! (Any abilities that trigger when those objects and/or players become the target of a spell trigger at
+//! this point [...].)" The cards' rulings say so outright (Bonecrusher Giant, 2019-10-04: "If a spell
+//! targets Bonecrusher Giant more than once, its ability triggers only once"; Battle Mammoth, 2021-02-05,
+//! the same for a spell or ability).
+//!
 //! A copy is another spell (CR 707.10), so what it targets becomes its target as it's put on the stack,
 //! also when it keeps the original's targets: CR 707.10c, "Once the player has decided what the copy's
 //! targets will be, the copy is put onto the stack with those targets." See `Game::ward_check`'s callers.
@@ -40,8 +47,8 @@ impl Game {
         let Some(mut item) = self.items.get(n).cloned() else {
             return;
         };
-        // `ward_check` looks at permanents only: a player stands in for the others, so that each of the
-        // rest keeps its slot.
+        // For `ward_check`, its own controller stands in for the others, so that each of the rest keeps its
+        // slot.
         let mut seen = before;
         let mut new = false;
         for s in 0..item.targets.len() {
@@ -57,6 +64,21 @@ impl Game {
             self.w4cb40.placed = Some(n); // game/w4c_bugs40.rs
             self.ward_check(&item);
         }
+    }
+
+    /// `item` with each object and player among its targets only once, for `ward_check`: its controller
+    /// stands in for the repeated ones. `None`: use it as it is.
+    pub(super) fn w4cb54_each_once(item: &StackItem) -> Option<StackItem> {
+        let again = |s: usize| item.targets[..s].contains(&item.targets[s]);
+        let slots: Vec<usize> = (0..item.targets.len()).filter(|&s| again(s)).collect();
+        if slots.is_empty() {
+            return None;
+        }
+        let mut once = item.clone();
+        for s in slots {
+            once.targets[s] = Chosen::Player(item.controller);
+        }
+        Some(once)
     }
 
     // ---- Kira, Great Glass-Spinner ----
