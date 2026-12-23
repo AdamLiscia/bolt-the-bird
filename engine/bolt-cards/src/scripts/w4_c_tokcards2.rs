@@ -4,7 +4,13 @@
 use super::*;
 use bolt_core::{
     LpBEffect, W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
+    W4cSuspendEffect,
 };
+
+/// Marks a card with suspend or time travel: its time counters use the stack (game/w4c_suspend.rs).
+fn time_card(d: &mut CardDef) {
+    d.mana_ext.w4c_suspend.card = true;
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -49,6 +55,39 @@ pub fn script(name: &str) -> Option<Script> {
                 let back = Effect::LaneW4cActtrig(W4cActtrigEffect::ReturnWithFinality(0));
                 let n = activated(d, "{6}", true, vec![card], vec![back]);
                 d.activated[n].sorcery = true;
+            },
+        ),
+        "Dinosaurs on a Spaceship" => s(
+            &[
+                "Other Dinosaurs you control get +1/+1 and have vigilance and trample.",
+                "Suspend 4—{3}{R}{W}",
+                "Whenever a time counter is removed from this card while it's exiled, create a 2/2 red and white Dinosaur creature token with flying and haste.",
+            ],
+            |d, t| {
+                lord(d, "Dinosaur");
+                let others = d.statics.last_mut().expect("the lord static");
+                others.keywords = Keywords::VIGILANCE.with(Keywords::TRAMPLE);
+                // Suspend, as lane suspend's cards have it.
+                let n = activated(d, "{3}{R}{W}", false, vec![], vec![Effect::SuspendSource(4)]);
+                d.activated[n].plot = true;
+                d.activated[n].sorcery = true;
+                time_card(d);
+                // Fired by lane suspend's code only, once for each counter.
+                let def = t.grown("dinosaur_2_2_red_white_flying_haste");
+                on(d, When::Never, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
+                d.mana_ext.w4c_suspend.each_removed_in_exile = Some(d.triggers.len() - 1);
+            },
+        ),
+        "Time Beetle" => s(
+            &[
+                "Skulk",
+                "Parallel Universe — Whenever this creature deals combat damage to a player, time travel.",
+            ],
+            |d, _| {
+                d.lp_pb.w4c_atktrig.skulk = true; // lane atktrig's flag, not lane restrict's
+                time_card(d);
+                let travel = Effect::LaneW4cSuspend(W4cSuspendEffect::TimeTravel(1));
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![travel]);
             },
         ),
         _ => None,

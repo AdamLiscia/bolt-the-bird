@@ -13,8 +13,10 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::game::{LpPbWhy, MAX_SEATS};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, W4cSuspendAsk, Zone,
+};
 use common::act;
 
 fn cid(name: &str) -> usize {
@@ -564,4 +566,150 @@ fn an_artifact_shuris_fabricator_returned_is_exiled_when_sacrificed() {
     settle(&mut g);
     assert_eq!(g.obj(stone).zone, Zone::Exile);
     assert_eq!(g.players[0].hand.len(), cards + 1);
+}
+
+// ---- Time counters ----
+
+fn answer(g: &mut Game, a: Action) {
+    assert!(can(g, a), "{a:?} not in {:?}", g.legal_actions());
+    act(g, a);
+}
+
+/// Every player passes once: the top of the stack resolves.
+fn resolve_one(g: &mut Game) {
+    for _ in 0..g.n_players() {
+        assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
+/// `p`'s next upkeep (not one that's on now), with priority and any upkeep triggers on the stack.
+fn upkeep(g: &mut Game, p: usize) {
+    advance(g, |g| g.step != Step::Upkeep);
+    advance(g, |g| {
+        g.active == p && g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+fn time(g: &Game, x: ObjId) -> u8 {
+    g.obj(x).time_counters
+}
+
+/// Who is asked what now (`Decision::LpPbAsk`): (player, the object it's about, why).
+fn asked(g: &Game) -> Option<(usize, ObjId, LpPbWhy)> {
+    match &g.decision {
+        Some(Decision::LpPbAsk { source, player, why }) => Some((*player, *source, *why)),
+        _ => None,
+    }
+}
+
+const TRAVEL: LpPbWhy = LpPbWhy::W4cSuspend(W4cSuspendAsk::Travel);
+const ORDER: LpPbWhy = LpPbWhy::W4cSuspend(W4cSuspendAsk::Order);
+const ADD: Action = Action::Mode(1);
+const REMOVE: Action = Action::Mode(2);
+
+#[test]
+fn dinosaurs_on_a_spaceship_sends_a_dinosaur_ahead_for_each_counter() {
+    let mut g = multi(4);
+    let ship = hand(&mut g, 0, "Dinosaurs on a Spaceship");
+    answer(&mut g, Action::Activate(ship, 0));
+    // Ruling (2024-02-02): suspending "doesn't use the stack and can't be responded to."
+    assert!(g.items.is_empty());
+    assert_eq!((zone(&g, ship), time(&g, ship)), (Zone::Exile, 4));
+    upkeep(&mut g, 1);
+    assert!(g.items.is_empty(), "only in its owner's upkeep");
+    upkeep(&mut g, 0);
+    resolve_one(&mut g);
+    assert_eq!((time(&g, ship), g.items.len()), (3, 1));
+    assert!(tokens(&g, 0, "Dinosaur").is_empty(), "a trigger on the stack");
+    resolve_one(&mut g);
+    let t = tokens(&g, 0, "Dinosaur");
+    assert_eq!(t.len(), 1);
+    assert_eq!(pt(&g, t[0]), (2, 2));
+    assert!(g.keywords(t[0]).has(Keywords::FLYING) && g.keywords(t[0]).has(Keywords::HASTE));
+    assert_eq!(g.colors_of(t[0]), [true, false, false, true, false]);
+    assert!((1..4).all(|q| tokens(&g, q, "Dinosaur").is_empty()));
+
+    // Ruling (2023-10-13): for the last counter "both its last ability and the \"cast this spell\" part
+    // of the suspend ability will trigger. They can be put on the stack in either order."
+    g.objects[ship.0 as usize].time_counters = 1;
+    upkeep(&mut g, 1);
+    upkeep(&mut g, 0);
+    resolve_one(&mut g);
+    assert_eq!(asked(&g), Some((0, ship, ORDER)));
+    answer(&mut g, Action::Mode(0)); // the Dinosaur first
+    assert_eq!(g.items.len(), 2);
+    resolve_one(&mut g);
+    assert_eq!(tokens(&g, 0, "Dinosaur").len(), 2);
+    resolve_one(&mut g);
+    assert_eq!(g.pending, Pending::FreeCast(0));
+    answer(&mut g, Action::Cast(ship));
+    settle(&mut g);
+    assert_eq!(zone(&g, ship), Zone::Battlefield);
+    assert_eq!(pt(&g, ship), (7, 7), "other Dinosaurs only");
+    assert!(g.keywords(ship).has(Keywords::HASTE), "suspend");
+    for x in tokens(&g, 0, "Dinosaur") {
+        assert_eq!(pt(&g, x), (3, 3));
+        assert!(g.keywords(x).has(Keywords::VIGILANCE) && g.keywords(x).has(Keywords::TRAMPLE));
+    }
+}
+
+#[test]
+fn dinosaurs_on_a_spaceship_helps_only_your_other_dinosaurs() {
+    let mut g = multi(4);
+    let theirs = put(&mut g, 2, "Regal Imperiosaur");
+    let size = pt(&g, theirs);
+    let mine = put(&mut g, 0, "Regal Imperiosaur");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(pt(&g, mine), size);
+    let ship = hand(&mut g, 0, "Dinosaurs on a Spaceship");
+    cast_with(&mut g, ship, first); // for its mana cost
+    assert_eq!(pt(&g, ship), (8, 8), "the Imperiosaur's own +1/+1");
+    assert!(g.keywords(ship).has(Keywords::VIGILANCE) && g.keywords(ship).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(ship).has(Keywords::HASTE), "not suspended");
+    assert_eq!(pt(&g, mine), (size.0 + 1, size.1 + 1));
+    assert!(g.keywords(mine).has(Keywords::VIGILANCE) && g.keywords(mine).has(Keywords::TRAMPLE));
+    assert_eq!((pt(&g, theirs), pt(&g, bears)), (size, (2, 2)));
+    assert!(!g.keywords(theirs).has(Keywords::VIGILANCE) && !g.keywords(bears).has(Keywords::TRAMPLE));
+    assert!(tokens(&g, 0, "Dinosaur").is_empty());
+}
+
+#[test]
+fn time_beetle_skulks_past_and_time_travels() {
+    let mut g = multi(4);
+    let beetle = put(&mut g, 0, "Time Beetle");
+    let ship = hand(&mut g, 0, "Dinosaurs on a Spaceship");
+    answer(&mut g, Action::Activate(ship, 0));
+    let clock = put(&mut g, 0, "Rotating Fireplace");
+    let theirs = put(&mut g, 2, "Rotating Fireplace");
+    for x in [clock, theirs] {
+        g.objects[x.0 as usize].time_counters = 1;
+    }
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let small = put(&mut g, 2, "Memnite");
+    declare(&mut g, &[(beetle, 2)]);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    let with = |blocker| Action::Block {
+        blocker,
+        attacker: beetle,
+    };
+    assert!(!can(&g, with(bears)), "greater power");
+    assert!(can(&g, with(small)), "equal power");
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| asked(g).is_some());
+    assert_eq!(life(&g), [40, 40, 39, 40]);
+    // Each permanent you control with a time counter and each suspended card you own, one question each;
+    // ruling (2023-10-13): "Then those changes all happen simultaneously."
+    assert_eq!(asked(&g), Some((0, clock, TRAVEL)));
+    answer(&mut g, ADD);
+    assert_eq!(asked(&g), Some((0, ship, TRAVEL)));
+    assert_eq!(time(&g, clock), 1, "not yet");
+    answer(&mut g, REMOVE);
+    settle(&mut g);
+    assert_eq!([clock, ship, theirs].map(|x| time(&g, x)), [2, 3, 1]);
+    assert_eq!(
+        tokens(&g, 0, "Dinosaur").len(),
+        1,
+        "a counter was removed in exile"
+    );
 }
