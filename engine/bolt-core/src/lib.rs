@@ -104,6 +104,7 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_delay::{W4cDelayBy, W4cDelayEffect, W4cDelayExt, W4cDelayTo, W4cDelayUntil, W4cDelayWhen};
+pub use game::w4c_later2::W4cL2Effect;
 pub use game::w4c_targets::{
     W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
 };

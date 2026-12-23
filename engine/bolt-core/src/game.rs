@@ -192,6 +192,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane targets: target lists (game/w4c_targets.rs).
 pub mod w4c_targets;
+// Push 4 core, lane later2: cards on lane delay's delayed triggers (game/w4c_later2.rs).
+pub mod w4c_later2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -639,6 +641,9 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// "Becomes a [subtype] artifact creature" (Vronos's -7; with `artifact` and `creature`): this
+    /// is its only creature type, and its other card types and subtypes stay (CR 205.1b).
+    pub w4cl2_only_creature_type: Option<&'static str>,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2687,6 +2692,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane later2 (game/w4c_later2.rs): `W4cL2State::pick`.
+    W4cL2Pick(w4c_later2::W4cL2Kind),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3654,6 +3661,8 @@ pub struct Game {
     pub w4c_delay: w4c_delay::W4cDelayState,
     /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
     pub w4ct: w4c_targets::W4cTargetsState,
+    /// Push 4 core lane later2: the choice waiting for a player's answer (game/w4c_later2.rs).
+    pub w4cl2: w4c_later2::W4cL2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4170,6 +4179,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4ct: w4c_targets::W4cTargetsState::default(),
+            w4cl2: w4c_later2::W4cL2State::default(),
         }
     }
 
@@ -5284,6 +5294,10 @@ impl Game {
             }
         }
         if creature_type {
+            let only = self.type_changes(id).filter_map(|c| c.w4cl2_only_creature_type);
+            if let Some(only) = only.last() {
+                return s == only; // Vronos's Construct (game/w4c_later2.rs)
+            }
             if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
                 return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
             }
@@ -8760,6 +8774,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4c_delay.on {
+                self.w4c_delay_leaving(id); // game/w4c_delay.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9206,7 +9223,8 @@ impl Game {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
         }
         if self.w4c_delay.on && dies {
-            self.w4c_delay_died(id); // game/w4c_delay.rs
+            self.w4c_delay_died(id, last_controller); // game/w4c_delay.rs
+            self.w4cl2_died(id, last_controller); // Tiana (game/w4c_later2.rs)
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
@@ -22763,6 +22781,7 @@ impl Game {
                     SearchFor::CreatureMvExactly(mv) => d.types.creature && d.cost.mana_value() == mv,
                     SearchFor::ArtifactManaValue(mv) => d.types.artifact && d.cost.mana_value() == mv,
                     SearchFor::Artifact => d.types.artifact,
+                    SearchFor::W4cL2ArtifactOrCreature => d.types.artifact || d.types.creature,
                     SearchFor::CreatureOrLand => d.types.creature || d.types.land,
                     SearchFor::ArtifactWithManaAbilityOrBasicLand => {
                         (d.types.basic && d.types.land) || (d.types.artifact && Game::has_mana_ability(d))
@@ -35720,6 +35739,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
+            Effect::LaneW4cL2(e) => self.w4cl2_effect(item, legal, e), // game/w4c_later2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41349,6 +41369,9 @@ impl Game {
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
                 self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
+                if self.w4c_delay.on {
+                    self.w4c_delay_main_phase(); // game/w4c_delay.rs
+                }
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
                     None => self.give_priority(a),
@@ -41357,6 +41380,9 @@ impl Game {
             Step::Main2 => {
                 self.next_main_mana(a);
                 self.fire(a, When::PostcombatMainYourTurn, None); // Tymna the Weaver
+                if self.w4c_delay.on {
+                    self.w4c_delay_main_phase(); // game/w4c_delay.rs
+                }
                 self.give_priority(a);
             }
         }

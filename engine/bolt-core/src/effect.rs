@@ -376,6 +376,9 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// "enchantment, tapped artifact, or tapped creature" (Nahiri, the Harbinger; push 4 core, lane
+    /// later2): with `enchantments`, `artifacts` and `creatures`.
+    W4cL2TappedUnlessEnchantment,
 }
 
 impl Filter {
@@ -4190,6 +4193,8 @@ pub enum Effect {
     LaneW4cDelay(crate::game::w4c_delay::W4cDelayEffect),
     /// Push 4 core lane targets' effects: game/w4c_targets.rs.
     LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
+    /// Push 4 core lane later2's effects: game/w4c_later2.rs.
+    LaneW4cL2(crate::game::w4c_later2::W4cL2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4828,6 +4833,8 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// "an artifact or creature card" (Nahiri, the Harbinger; push 4 core, lane later2).
+    W4cL2ArtifactOrCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6636,6 +6643,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever an Aura or Equipment you control is put into a graveyard from the battlefield", with
+    /// that card in a `triggering` slot 0 (Tiana; push 4 core lane later2, game/w4c_later2.rs).
+    W4cL2AuraOrEquipmentYouControlDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

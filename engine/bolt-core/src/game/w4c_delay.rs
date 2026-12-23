@@ -8,8 +8,10 @@
 //! - slot 0, if its first filter is `triggering`: that creature as the object it is now, or the card
 //!   it became as it died. The slot is illegal once that object is gone (CR 400.7), so a card that
 //!   left the graveyard isn't found, and a token never is;
-//! - `StackItem::about`: the player dealt damage, or the monarch attacked;
-//! - `StackItem::amount`: the combat damage dealt, or the spell's mana value.
+//! - `StackItem::about`: the player dealt damage, the monarch attacked, or who cast the spell;
+//! - `StackItem::amount`: the combat damage dealt, the spell's mana value, the power a creature died
+//!   with, or for an end step the zone-change count of the object it's about (a card in exile has no
+//!   slot).
 //!
 //! "When" is over once it has triggered; "whenever" lasts as long as its [`W4cDelayUntil`]. Each time
 //! one is set up it's one more ability, so two of the same both trigger.
@@ -17,7 +19,9 @@
 //! Hooks (each behind `W4cDelayState::on`, which only a definition with [`W4cDelayExt::card`] turns
 //! on): `Game::move_to` as something dies, attackers declared, the end of `Game::combat_damage`, a
 //! spell cast, the beginning of an end step and of a turn, and where flash is worked out
-//! (`Game::flash_all` and the four places in game/gr_pd.rs that don't ask it).
+//! (`Game::flash_all` and the four places in game/gr_pd.rs that don't ask it). Lane later2 added
+//! `Game::w4c_delay_leaving`, as something is about to leave the battlefield, and the beginning of a
+//! main phase.
 
 use super::*;
 
@@ -40,6 +44,19 @@ pub enum W4cDelayWhen {
     CombatDamage { by: W4cDelayBy, to: W4cDelayTo },
     /// "When you next cast a spell": once. The amount is its mana value (CR 202.3e).
     YouNextCastSpell,
+    /// "Whenever that creature deals combat damage to a player", the one in this slot (lane later2,
+    /// as everything below).
+    SlotDealsCombatDamageToPlayer(u8),
+    /// "Whenever another creature dies": not the source. It was a creature as it left.
+    AnotherCreatureDies,
+    /// "Whenever a nontoken creature you control dies", whoever's graveyard it goes to.
+    YourNontokenCreatureDies,
+    /// "Whenever you cast a noncreature spell."
+    YouCastNoncreature,
+    /// "Whenever that player casts a spell": the player the resolving trigger is about.
+    ThatPlayerCasts,
+    /// "At the beginning of the next main phase": once.
+    NextMainPhase,
 }
 
 /// What deals the combat damage.
@@ -51,6 +68,8 @@ pub enum W4cDelayBy {
     AnySubtype(&'static str),
     /// The source of the ability, as the same object.
     This,
+    /// "A creature you control", as it deals the damage.
+    YourCreature,
 }
 
 /// What the combat damage is dealt to.
@@ -62,6 +81,10 @@ pub enum W4cDelayTo {
     AnyPlayer,
     /// The source of the ability, as the same object.
     This,
+    /// "That player": the one in this target slot. Waiting, it's a [`W4cDelayTo::Seat`].
+    SlotPlayer(u8),
+    /// This player.
+    Seat(PlayerId),
 }
 
 /// How long a delayed trigger waits.
@@ -71,6 +94,8 @@ pub enum W4cDelayUntil {
     EndOfTurn,
     /// "Until your next turn": over as that turn begins, before its untap step.
     YourNextTurn,
+    /// "Until the end of defending player's next turn": the player the resolving trigger is about.
+    EndOfThatPlayersNextTurn,
 }
 
 /// Lane delay's effects ([`Effect::LaneW4cDelay`]).
@@ -85,6 +110,12 @@ pub enum W4cDelayEffect {
     /// "At the beginning of the next end step", the source's trigger number `trigger`, about the
     /// object in `slot` as it is now.
     DelayedNextEndStep { slot: u8, trigger: usize },
+    /// "At the beginning of the next end step", one trigger about every object in the ability's slots:
+    /// the trigger has a `triggering` filter for each, and its slots are those objects, in order.
+    DelayedNextEndStepAll { trigger: usize },
+    /// "Creatures you control gain 'Whenever this creature attacks, ...' until end of turn" (the
+    /// source's trigger number `trigger`), as `DelayedGrantToYourCreatures`.
+    DelayedGrantAttackToYourCreatures { trigger: usize },
     /// "Until end of turn, creatures you control gain 'Whenever this creature deals combat damage to a
     /// player, ...'" (the source's trigger number `trigger`): those you control now (CR 611.2c). The
     /// trigger is controlled by the creature's controller.
@@ -120,12 +151,26 @@ enum Awaited {
     },
     YouCast,
     NextEndStep(ObjId, u32),
+    HitsPlayer(ObjId, u32),
+    AnotherCreatureDies,
+    YourNontokenCreatureDies,
+    YouCastNoncreature,
+    PlayerCasts(PlayerId),
+    NextMainPhase,
+    /// A granted "whenever this creature attacks", as `Granted`.
+    GrantedAttack {
+        creature: ObjId,
+        zcc: u32,
+        lost: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ends {
     Turn(u32),
     TurnOf(PlayerId),
+    /// The end of this player's next turn, once it has begun its number.
+    EndOfTurnOf(PlayerId, Option<u32>),
     Never,
 }
 
@@ -141,6 +186,16 @@ struct Waiting {
     controller: PlayerId,
     /// The ability, if the source has or had it as a copy of something else (`w4c_delay_copied`).
     copied: Option<Ability>,
+    /// The other objects it's about, for the slots after the first (`DelayedNextEndStepAll`).
+    also: Vec<(ObjId, u32)>,
+}
+
+/// A permanent as it was just before it left the battlefield.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct W4cDelayLeaving {
+    pub id: ObjId,
+    pub creature: bool,
+    pub aura_or_equipment: bool,
 }
 
 /// Lane delay's state on [`Game`].
@@ -154,6 +209,10 @@ pub struct W4cDelayState {
     dealt: Vec<(ObjId, u32)>,
     /// Players whose next spell this turn has flash, and the turn.
     flash: Vec<(PlayerId, u32)>,
+    /// The permanent leaving the battlefield now.
+    pub(super) leaving: Option<W4cDelayLeaving>,
+    /// Players dealt combat damage, and the turn.
+    pub(super) combat_hit: Vec<(PlayerId, u32)>,
 }
 
 impl Game {
@@ -172,12 +231,32 @@ impl Game {
                     W4cDelayWhen::SlotAttacksMonarch(slot) => {
                         that(self, slot).map(|(c, z)| Awaited::AttacksMonarch(c, z))
                     }
-                    W4cDelayWhen::CombatDamage { by, to } => Some(Awaited::CombatDamage { by, to }),
+                    W4cDelayWhen::CombatDamage { by, to } => {
+                        let to = match to {
+                            W4cDelayTo::SlotPlayer(slot) => match item.targets.get(slot as usize) {
+                                Some(&Chosen::Player(q)) if legal[slot as usize] => Some(W4cDelayTo::Seat(q)),
+                                _ => None,
+                            },
+                            to => Some(to),
+                        };
+                        to.map(|to| Awaited::CombatDamage { by, to })
+                    }
                     W4cDelayWhen::YouNextCastSpell => Some(Awaited::YouCast),
+                    W4cDelayWhen::SlotDealsCombatDamageToPlayer(slot) => {
+                        that(self, slot).map(|(c, z)| Awaited::HitsPlayer(c, z))
+                    }
+                    W4cDelayWhen::AnotherCreatureDies => Some(Awaited::AnotherCreatureDies),
+                    W4cDelayWhen::YourNontokenCreatureDies => Some(Awaited::YourNontokenCreatureDies),
+                    W4cDelayWhen::YouCastNoncreature => Some(Awaited::YouCastNoncreature),
+                    W4cDelayWhen::ThatPlayerCasts => Some(Awaited::PlayerCasts(self.that_player(item))),
+                    W4cDelayWhen::NextMainPhase => Some(Awaited::NextMainPhase),
                 };
                 let ends = match until {
                     W4cDelayUntil::EndOfTurn => Ends::Turn(self.turn),
                     W4cDelayUntil::YourNextTurn => Ends::TurnOf(p),
+                    W4cDelayUntil::EndOfThatPlayersNextTurn => {
+                        Ends::EndOfTurnOf(self.that_player(item), None)
+                    }
                 };
                 if let Some(event) = event {
                     self.w4c_delay_wait(item, event, ends, trigger);
@@ -186,6 +265,23 @@ impl Game {
             W4cDelayEffect::DelayedNextEndStep { slot, trigger } => {
                 if let Some((c, z)) = that(self, slot) {
                     self.w4c_delay_wait(item, Awaited::NextEndStep(c, z), Ends::Never, trigger);
+                }
+            }
+            W4cDelayEffect::DelayedNextEndStepAll { trigger } => {
+                let mut those = (0..item.targets.len() as u8).filter_map(|slot| that(self, slot));
+                let Some((c, z)) = those.next() else { return };
+                let also = those.collect();
+                self.w4c_delay_wait(item, Awaited::NextEndStep(c, z), Ends::Never, trigger);
+                self.w4c_delay.waiting.last_mut().expect("just added").also = also;
+            }
+            W4cDelayEffect::DelayedGrantAttackToYourCreatures { trigger } => {
+                for creature in self.creatures(p).collect::<Vec<_>>() {
+                    let event = Awaited::GrantedAttack {
+                        creature,
+                        zcc: self.obj(creature).zcc,
+                        lost: self.lost_abilities(creature),
+                    };
+                    self.w4c_delay_wait(item, event, Ends::Turn(self.turn), trigger);
                 }
             }
             W4cDelayEffect::DelayedGrantToYourCreatures { trigger } => {
@@ -227,6 +323,19 @@ impl Game {
         }
     }
 
+    /// "At the beginning of the next end step", about `c` as it is now, wherever it is: for an effect
+    /// that finds or moves it itself (game/w4c_later2.rs).
+    pub(super) fn w4c_delay_at_end_step(&mut self, item: &StackItem, c: ObjId, trigger: usize) {
+        let event = Awaited::NextEndStep(c, self.obj(c).zcc);
+        self.w4c_delay_wait(item, event, Ends::Never, trigger);
+    }
+
+    /// "When `c` dies this turn", the same way.
+    pub(super) fn w4c_delay_as_it_dies(&mut self, item: &StackItem, c: ObjId, trigger: usize) {
+        let event = Awaited::Dies(c, self.obj(c).zcc);
+        self.w4c_delay_wait(item, event, Ends::Turn(self.turn), trigger);
+    }
+
     fn w4c_delay_wait(&mut self, item: &StackItem, event: Awaited, ends: Ends, trigger: usize) {
         let source = item.source;
         let copied = self.w4c_delay_copied(item, trigger);
@@ -238,6 +347,7 @@ impl Game {
             trigger,
             controller: item.controller,
             copied,
+            also: Vec::new(),
         });
     }
 
@@ -306,6 +416,8 @@ impl Game {
         };
         if self.ability_of(&t).targets.first().is_some_and(|f| f.triggering) {
             t.targets = vec![Chosen::Object(that.0, that.1)];
+            t.targets
+                .extend(w.also.iter().map(|&(c, zcc)| Chosen::Object(c, zcc)));
         }
         self.triggered.push(t);
     }
@@ -316,16 +428,61 @@ impl Game {
     }
 
     /// `id` was just put into a graveyard from the battlefield: it's a new object there (CR 400.7).
-    pub(super) fn w4c_delay_died(&mut self, id: ObjId) {
+    pub(super) fn w4c_delay_died(&mut self, id: ObjId, last_controller: PlayerId) {
         let now = self.obj(id).zcc;
         let was = now - 1;
         for w in self.w4c_delay_take(|_, w| w.event == Awaited::Dies(id, was)) {
             self.w4c_delay_fire(&w, w.controller, (id, now), None, 0);
         }
+        // "Whenever ... dies": what it was as it left (CR 603.10a).
+        let Some(left) = self.w4c_delay.leaving.filter(|l| l.id == id && l.creature) else {
+            return;
+        };
+        let (token, power) = (self.is_token(id), self.obj(left.id).last_power);
+        for w in self.w4c_delay.waiting.clone() {
+            let it = match w.event {
+                Awaited::AnotherCreatureDies => (id, was) != (w.source, w.source_zcc),
+                Awaited::YourNontokenCreatureDies => !token && last_controller == w.controller,
+                _ => false,
+            };
+            if it {
+                self.w4c_delay_fire(&w, w.controller, (id, now), Some(last_controller), power);
+            }
+        }
     }
 
-    /// Attackers were just declared (CR 508.1): "whenever that creature attacks the monarch".
+    /// `id` is about to leave the battlefield.
+    pub(super) fn w4c_delay_leaving(&mut self, id: ObjId) {
+        self.w4c_delay.leaving = Some(W4cDelayLeaving {
+            id,
+            creature: self.types_of(id).creature,
+            aura_or_equipment: self.has_subtype(id, "Aura") || self.has_subtype(id, "Equipment"),
+        });
+    }
+
+    /// A main phase begins (CR 505.4).
+    pub(super) fn w4c_delay_main_phase(&mut self) {
+        for w in self.w4c_delay_take(|_, w| w.event == Awaited::NextMainPhase) {
+            let that = (w.source, w.source_zcc);
+            self.w4c_delay_fire(&w, w.controller, that, None, 0);
+        }
+    }
+
+    /// Attackers were just declared (CR 508.1): "whenever this creature attacks", granted, and
+    /// "whenever that creature attacks the monarch".
     pub(super) fn w4c_delay_attackers_declared(&mut self) {
+        self.w4cl2_attackers_declared(); // game/w4c_later2.rs
+        for a in self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone()) {
+            let that = (a, self.obj(a).zcc);
+            for w in self.w4c_delay.waiting.clone() {
+                if let Awaited::GrantedAttack { creature, zcc, lost } = w.event {
+                    if that == (creature, zcc) && (lost || !self.lost_abilities(a)) {
+                        let (p, q) = (self.obj(a).controller, self.defending_player(a));
+                        self.w4c_delay_fire(&w, p, that, Some(q), 0);
+                    }
+                }
+            }
+        }
         let (Some((monarch, _)), Some(combat)) = (self.monarch, self.combat.clone()) else {
             return;
         };
@@ -347,6 +504,20 @@ impl Game {
     /// left the battlefield yet.
     pub(super) fn w4c_delay_combat_damage(&mut self, from: usize) {
         self.w4c_delay.dealt.clear();
+        let turn = self.turn;
+        self.w4c_delay.combat_hit.retain(|h| h.1 == turn);
+        for e in &self.events[from..] {
+            if let Event::Damage {
+                target: Target::Player(q),
+                amount: 1..,
+                ..
+            } = *e
+            {
+                if !self.w4c_delay.combat_hit.contains(&(q, turn)) {
+                    self.w4c_delay.combat_hit.push((q, turn));
+                }
+            }
+        }
         if self.w4c_delay.waiting.is_empty() {
             return;
         }
@@ -386,15 +557,24 @@ impl Game {
                             W4cDelayBy::AnyCreature => self.types_of(source).creature,
                             W4cDelayBy::AnySubtype(sub) => self.has_subtype(source, sub),
                             W4cDelayBy::This => that == this,
+                            W4cDelayBy::YourCreature => {
+                                self.types_of(source).creature && self.obj(source).controller == w.controller
+                            }
                         };
                         let to = match (to, target) {
                             (W4cDelayTo::You, Target::Player(q)) => q == w.controller,
                             (W4cDelayTo::Opponent, Target::Player(q)) => q != w.controller,
                             (W4cDelayTo::AnyPlayer, Target::Player(_)) => true,
+                            (W4cDelayTo::Seat(to), Target::Player(q)) => q == to,
                             (W4cDelayTo::This, Target::Object(x)) => (x, self.obj(x).zcc) == this,
                             _ => false,
                         };
                         if by && to {
+                            self.w4c_delay_fire(&w, w.controller, that, about, amount);
+                        }
+                    }
+                    Awaited::HitsPlayer(c, zcc) => {
+                        if that == (c, zcc) && about.is_some() {
                             self.w4c_delay_fire(&w, w.controller, that, about, amount);
                         }
                     }
@@ -417,6 +597,17 @@ impl Game {
     pub(super) fn w4c_delay_spell_cast(&mut self, item: &StackItem) {
         let (p, card) = (item.controller, item.source);
         self.w4c_delay.flash.retain(|f| f.0 != p);
+        let noncreature = !self.w3ck_cast_types(card, item.mode).creature;
+        for w in self.w4c_delay.waiting.clone() {
+            let it = match w.event {
+                Awaited::YouCastNoncreature => noncreature && w.controller == p,
+                Awaited::PlayerCasts(q) => q == p,
+                _ => false,
+            };
+            if it {
+                self.w4c_delay_fire(&w, w.controller, (card, self.obj(card).zcc), Some(p), 0);
+            }
+        }
         let now = self.w4c_delay_take(|_, w| w.event == Awaited::YouCast && w.controller == p);
         if now.is_empty() {
             return;
@@ -438,7 +629,7 @@ impl Game {
     pub(super) fn w4c_delay_end_step(&mut self) {
         for w in self.w4c_delay_take(|_, w| matches!(w.event, Awaited::NextEndStep(..))) {
             if let Awaited::NextEndStep(c, zcc) = w.event {
-                self.w4c_delay_fire(&w, w.controller, (c, zcc), None, 0);
+                self.w4c_delay_fire(&w, w.controller, (c, zcc), None, zcc as i32);
             }
         }
     }
@@ -448,7 +639,16 @@ impl Game {
     pub(super) fn w4c_delay_turn_began(&mut self, active: PlayerId) {
         let turn = self.turn;
         self.w4c_delay.flash.retain(|f| f.1 == turn);
-        let ends = self.w4c_delay_take(|g, w| !g.w4c_delay_lasts(w) || w.ends == Ends::TurnOf(active));
+        for w in &mut self.w4c_delay.waiting {
+            if w.ends == Ends::EndOfTurnOf(active, None) {
+                w.ends = Ends::EndOfTurnOf(active, Some(turn));
+            }
+        }
+        let ends = self.w4c_delay_take(|g, w| {
+            !g.w4c_delay_lasts(w)
+                || w.ends == Ends::TurnOf(active)
+                || matches!(w.ends, Ends::EndOfTurnOf(q, during) if g.has_left(q) || during.is_some_and(|t| t != turn))
+        });
         drop(ends);
     }
 }
