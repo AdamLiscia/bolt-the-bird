@@ -131,6 +131,13 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(d, -8, Ability::new(vec![], vec![a2(Op::SearchEachLibraryCastFree)]));
             },
         ),
+        "Sleep" => s(
+            &["Tap all creatures target player controls. Those creatures don't untap during that player's next untap step."],
+            |d, _| {
+                lane(d);
+                spell(d, vec![Filter::PLAYER], vec![a2(Op::TapAndHoldCreaturesOf(0))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -151,19 +158,9 @@ pub fn script(name: &str) -> Option<Script> {
 //       },
 //   ),
 //
-// Sleep: needs a row in the CMD pool; its effect is here (`TapAndHoldCreaturesOf`). Claim kept. Its test
-// is in comments at the end of tests/w4_c_attack2.rs.
-//   "Sleep" => s(
-//       &["Tap all creatures target player controls. Those creatures don't untap during that player's next untap step."],
-//       |d, _| {
-//           lane(d);
-//           spell(d, vec![Filter::PLAYER], vec![a2(Op::TapAndHoldCreaturesOf(0))]);
-//       },
-//   ),
-//
-// Hostility: needs a row in the CMD pool, a 3/1 red Elemental Shaman token with haste, and "if a spell you
-// control would deal damage to an opponent, prevent it" with a token for each 1 prevented: lanes dmgmod and
-// prevent have no prevention limited to your spells that makes tokens.
+// Hostility: needs a 3/1 red Elemental Shaman token with haste, and "if a spell you control would deal
+// damage to an opponent, prevent that damage" with a token for each 1 prevented (for lane prevent2). Its
+// pool row is in. Claim kept.
 //
 // Master Warcraft: missing piece: another player declares the attacks, and every defending player's
 // blocks, for a turn (`Pending::DeclareAttackers`/`DeclareBlockers` answered by a chosen player). Lane
@@ -183,4 +180,5 @@ pub const W4_C_ATTACK2_SCRIPTED: &[&str] = &[
     "Breaching Leviathan",
     "Xantcha, Sleeper Agent",
     "Jace, Architect of Thought",
+    "Sleep",
 ];

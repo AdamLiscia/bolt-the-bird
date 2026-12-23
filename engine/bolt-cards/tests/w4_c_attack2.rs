@@ -823,18 +823,21 @@ fn jace_casts_a_card_from_each_library() {
     assert_eq!(g.obj(cards[1]).controller, 0);
 }
 
-// Sleep has no row in the CMD pool yet (see scripts/w4_c_attack2.rs):
-//
-// #[test]
-// fn sleep_taps_and_holds_the_target_players_creatures() {
-//     let mut g = multi(4);
-//     let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
-//     let sleep = hand(&mut g, 0, "Sleep");
-//     cast_with(&mut g, sleep, pick(vec![Target::Player(2)]));
-//     assert_eq!(bears.iter().map(|&x| g.obj(x).tapped).collect::<Vec<_>>(), [false, false, true, false]);
-//     let turn = g.turn;
-//     turn_of(&mut g, turn + 2, 2);
-//     assert!(g.obj(bears[2]).tapped);
-//     turn_of(&mut g, turn + 6, 2);
-//     assert!(!g.obj(bears[2]).tapped);
-// }
+// ---- Sleep ----
+
+#[test]
+fn sleep_taps_and_holds_the_target_players_creatures() {
+    let mut g = multi(4);
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let sleep = hand(&mut g, 0, "Sleep");
+    cast_with(&mut g, sleep, pick(vec![Target::Player(2)]));
+    assert_eq!(
+        bears.iter().map(|&x| g.obj(x).tapped).collect::<Vec<_>>(),
+        [false, false, true, false]
+    );
+    let turn = g.turn;
+    turn_of(&mut g, turn + 2, 2);
+    assert!(g.obj(bears[2]).tapped);
+    turn_of(&mut g, turn + 6, 2);
+    assert!(!g.obj(bears[2]).tapped);
+}

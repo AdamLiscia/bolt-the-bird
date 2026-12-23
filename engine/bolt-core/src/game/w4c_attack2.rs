@@ -20,8 +20,11 @@
 
 use super::*;
 
-/// The first own trigger number: no card has that many triggers (as game/w3c_f.rs's).
-const JACE_TRIGGER: usize = 1 << 26;
+/// The own trigger number of Jace's +1: no card has that many triggers. Every lane that pushes such
+/// triggers needs its own numbers, or one card's trigger could run another's effect. In use: from
+/// `1 << 24` (game/lp_p.rs), `1 << 25` (game/w3c_f.rs), and in the push 4 lanes `1 << 26` (p1),
+/// `1 << 27` and `1 << 28` (trig3), `1 << 29` (dmgdies), `1 << 30` (copy2), `1 << 31` (dmgtrig2).
+const JACE_TRIGGER: usize = (1 << 31) + 1;
 
 /// A card's lane pieces ([`crate::card::ManaExt::w4c_attack2`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

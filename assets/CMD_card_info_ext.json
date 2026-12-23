@@ -67214,5 +67214,21 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Sleep",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Hostility",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]
