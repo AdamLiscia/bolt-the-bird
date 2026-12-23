@@ -19,3 +19,16 @@ Merge note, core-w4-control
 
    and take out its first comment, "That the attacker stays blocked (CR 509.1h) is lane bugs' fix."
    Neither the line nor the assertion has been compiled: they need bugs-blocked.
+
+2. With chat's staysblocked (da0ec7bf). Same function, same place: it also needs `w4sb_not_attacked`. With both
+   lanes in, `w4c_control_out_of_combat` reads:
+
+         if let Some(c) = self.combat.as_mut() {
+             c.attackers.retain(|&a| a != x);
+   +         c.w4bugs_removed(x);
+   +         c.w4sb_not_attacked(x);
+             c.blocks.retain(|b| b.0 != x && b.1 != x);
+
+   Both before `c.blocks.retain(...)`, in this order, as `lppd_give_control` (lp_pd.rs) has them at da0ec7bf.
+   da0ec7bf contains `w4bugs_removed` too, so with it in, note 1's line is already the first of these two.
+   Not compiled.

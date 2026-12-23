@@ -986,6 +986,21 @@ fn okiba_reckoner_raid() {
     assert!(g.keywords(copter).has(Keywords::MENACE) && !g.keywords(other).has(Keywords::MENACE));
 }
 
+#[test]
+fn a_token_copy_of_okiba_reckoner_raid_doesnt_come_back() {
+    // CR 111.8: a token that left the battlefield can't come back.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = cast_new(&mut g, 0, OKIBA, first);
+        g.objects[c.0 as usize].copy_token = true;
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield); // chapter II
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        assert!(!g.battlefield.contains(&c) && !g.exile.contains(&c), "{n} seats");
+        assert_eq!(life(&g)[0], 42); // chapters I and II
+    }
+}
+
 // ---------------------------------------------------------------- newest wins, and existing cards
 
 #[test]

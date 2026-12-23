@@ -1747,8 +1747,11 @@ impl Game {
                     return;
                 }
                 self.move_to(src, Zone::Exile);
-                // CR 712.14: only a double-faced card can return transformed.
-                if self.obj(src).zone == Zone::Exile && self.defs[self.obj(src).def].back.is_some() {
+                // CR 712.14: only a double-faced card can return transformed; CR 111.8: a token can't at all.
+                if self.obj(src).zone == Zone::Exile
+                    && !self.is_token(src)
+                    && self.defs[self.obj(src).def].back.is_some()
+                {
                     self.obj_mut(src).transformed = true;
                     self.move_to_under(src, p);
                     if self.obj(src).zone != Zone::Battlefield {
