@@ -1737,7 +1737,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);

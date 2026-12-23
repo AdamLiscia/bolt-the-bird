@@ -289,7 +289,7 @@ impl Game {
                 }
             }
             LpPdEffect::DamageYouPerCounter => {
-                let n = self.obj(src).kind_counters;
+                let n = self.w4bugs2_kind_counters(item);
                 if n > 0 {
                     self.deal_damage(src, Target::Player(p), n);
                 }

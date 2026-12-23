@@ -223,7 +223,7 @@ impl Game {
             .map(|i| e.color_discounts[i] as usize)
             .sum();
         if let Some((a, b)) = e.subtypes_discount_per_counter {
-            if d.subtypes.iter().any(|s| s == a || s == b) {
+            if Game::w4bugs2_card_has_subtype(d, a) || Game::w4bugs2_card_has_subtype(d, b) {
                 n += self.obj(x).counters.max(0) as usize;
             }
         }

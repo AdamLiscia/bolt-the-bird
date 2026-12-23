@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -440,6 +441,9 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// How many of them the object it was before had when it entered as this one (last known
+    /// information, CR 608.2h): `Game::w4bugs2_kind_counters`.
+    pub w4bugs2_last_kind_counters: i32,
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4360,6 +4364,7 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            w4bugs2_last_kind_counters: 0,
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -8796,6 +8801,11 @@ impl Game {
             o.controller = o.owner;
         }
         if to == Zone::Battlefield {
+            // CR 400.7, 122.2: a new object, without the counters it had before. Reset here, not as
+            // it left: until now they were its last known information.
+            if from != Zone::Battlefield {
+                o.w4bugs2_last_kind_counters = std::mem::take(&mut o.kind_counters);
+            }
             o.since_turn = turn;
             o.was_cast = false;
             o.dealt_damage = false;
@@ -13429,7 +13439,7 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                if mode.mode != Some(OMEN_MODE) && Game::w4bugs2_card_has_subtype(def, sub) {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -13453,7 +13463,7 @@ impl Game {
                 n += e.chosen_type_spell_discount as usize; // Gathering Stone
             }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
-                if def.subtypes.iter().any(|s| s == "Eldrazi") {
+                if Game::w4bugs2_card_has_subtype(def, "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
                 }
                 if let Some((mv, less)) = e.colorless_big_spell_discount {
@@ -13467,7 +13477,7 @@ impl Game {
                                                                 // Momo: the first non-Lemur creature spell with flying during each of your turns.
                 if p == self.active
                     && self.flier_cast_turn[p] != self.turn
-                    && !def.subtypes.iter().any(|s| s == "Lemur")
+                    && !Game::w4bugs2_card_has_subtype(def, "Lemur")
                 {
                     n += e.first_flier_discount_your_turn as usize;
                 }
@@ -20209,8 +20219,9 @@ impl Game {
         }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
-        let flier =
-            d.types.creature && d.keywords.has(Keywords::FLYING) && !d.subtypes.iter().any(|s| s == "Lemur");
+        let flier = d.types.creature
+            && d.keywords.has(Keywords::FLYING)
+            && !Game::w4bugs2_card_has_subtype(d, "Lemur");
         if flier {
             self.flier_cast_turn[p] = self.turn; // Momo's "first ... each of your turns"
         }
@@ -28987,7 +28998,9 @@ impl Game {
             }
             Effect::Reanimate(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if self.obj(id).zone == Zone::Graveyard {
+                    if self.obj(id).zone == Zone::Graveyard
+                        && !self.w4bugs2_returns_as_aura(id, item.controller)
+                    {
                         self.move_to_under(id, item.controller);
                     }
                 }
@@ -30908,7 +30921,7 @@ impl Game {
                 let p = item.controller;
                 let toks: Vec<ObjId> = self.creatures(p).filter(|&c| self.is_token(c)).collect();
                 match toks.len() {
-                    0 => {}
+                    0 => self.last_created.clear(), // "the token created this way": there's none
                     1 => self.populate_copy(p, toks[0]),
                     _ => self.ask(p, Decision::Populate),
                 }
@@ -31419,6 +31432,7 @@ impl Game {
                         o.quest *= 2;
                         o.time_counters = o.time_counters.saturating_mul(2);
                         self.counters_placed(item.controller, added);
+                        self.w4bugs2_double_other_kinds(item.controller, id);
                     }
                 }
             }
@@ -32158,7 +32172,7 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    let x = self.obj(src).kind_counters.clamp(0, 255) as u8;
+                    let x = self.w4bugs2_kind_counters(item).clamp(0, 255) as u8;
                     let player = item.controller;
                     self.ask(q, Decision::LetDrawOrMill { player, x });
                 }
@@ -32829,6 +32843,11 @@ impl Game {
                         self.deal_damage(src, Target::Object(id), power);
                     }
                 }
+                if let (Some(&Chosen::Player(q)), true) = (item.targets.get(n as usize), power > 0) {
+                    if legal[n as usize] {
+                        self.deal_damage(src, Target::Player(q), power); // Leafkin Avenger
+                    }
+                }
             }
             Effect::BottomAndGainToughness(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -33155,7 +33174,8 @@ impl Game {
                 self.run_effect(item, legal, Effect::Grant { slot, keywords });
             }
             Effect::KindCountersSelfAmount => {
-                if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
+                let here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
+                if here && item.amount > 0 {
                     let before = self.obj(src).kind_counters;
                     self.obj_mut(src).kind_counters += item.amount;
                     self.counters_placed(item.controller, item.amount);
@@ -33608,9 +33628,7 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
                     let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
                     self.add_counters(id, c);
                 }
             }
@@ -35224,7 +35242,7 @@ impl Game {
                 }
             }
             Effect::KindCounterSelf(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     let n = n * self.doubling(self.obj(src).controller);
                     let before = self.obj(src).kind_counters;
                     self.obj_mut(src).kind_counters += n;
@@ -38677,7 +38695,7 @@ impl Game {
                     self.draw_half_library_lose_half_life(q);
                 }
             }
-            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(src),
+            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(item),
             Effect::SearchCreatureBySacrificedMvPlusCounter { plus } => {
                 if let Some(v) = item.extra {
                     let mv = self.def_of(v).cost.mana_value() + plus as u32;
@@ -38703,13 +38721,13 @@ impl Game {
                 self.exile_defending_hand_draw_that_many(src, item.controller)
             }
             Effect::YouLoseLifePerKindCounter => {
-                let n = self.obj(src).kind_counters.max(0);
+                let n = self.w4bugs2_kind_counters(item).max(0);
                 if n > 0 {
                     self.lose_life(item.controller, n);
                 }
             }
             Effect::YouDrawPerKindCounter => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4bugs2_kind_counters(item).max(0) {
                     self.draw(item.controller);
                 }
             }
@@ -38866,7 +38884,7 @@ impl Game {
             Effect::DiscardThenMayCastFreeIfKindCounters(n) => {
                 let p = item.controller;
                 if !self.players[p].hand.is_empty() {
-                    let free = self.obj(src).kind_counters >= n as i32;
+                    let free = self.w4bugs2_kind_counters(item) >= n as i32;
                     self.ask(p, Decision::DiscardMayCastFree { free });
                 }
             }
