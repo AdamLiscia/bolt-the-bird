@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane bugs10: every sacrifice is announced (game/w4c_bugs10.rs).
+pub mod w4c_bugs10;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3630,6 +3632,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane bugs10 (game/w4c_bugs10.rs).
+    pub w4cb10: w4c_bugs10::W4cB10State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4154,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4cb10: w4c_bugs10::W4cB10State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -40902,9 +40907,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
                     .collect();
-                for c in doomed {
-                    self.move_to(c, Zone::Graveyard);
-                }
+                self.w4cb10_sacrifice_all(&doomed);
                 // "At end of combat, exile this token." (Delina, Mirage Phalanx)
                 let gone: Vec<ObjId> = self
                     .battlefield
@@ -41038,9 +41041,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
                     .collect();
-                for c in doomed {
-                    self.move_to(c, Zone::Graveyard);
-                }
+                self.w4cb10_sacrifice_all(&doomed);
                 // "Exile them at the beginning of the next end step."
                 let exiled: Vec<ObjId> = self
                     .battlefield
