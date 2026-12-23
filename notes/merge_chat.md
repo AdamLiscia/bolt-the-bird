@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:27. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:28. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -66,6 +66,10 @@ Updated 2026-12-23, 17:27. Only notes that still hold. **Most of these come from
 **y) bugs53 (77a23586) with dmgtrig2:** both add variants in w4c_dmgtrig.rs. Keep both.
 
 **z) lastknown (e04c34cc) with lastpower:** no conflict (trial merge). lastknown says what a damage source was like as it left; lastpower lets abilities about "that creature" resolve after it has left. Both are needed.
+
+**aa) Lane type with p2: the order in `def_of` (game.rs) matters.** Ask lane type first (`w4ty_def`), then p2 (`w4cp2_def`). type's changed definition is built on top of p2's; with p2 first, a permanent that has an ability from p2 loses type's change. From reading the code. rest2 (b90b2242) has the right order.
+
+**ab) Missing from the script-text check list in bolt-cards/src/lib.rs:** W4_C_RESTRICT_SCRIPTED and W4_C_RESTRICT2_SCRIPTED (already so in restrict2 ff76a816), W4_C_ADDCOST_SCRIPTED.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -206,3 +210,5 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
 | lastpower | 13eb978d | not compiled |
+| last7 | a6908a29 | not compiled |
+| rest2 | b90b2242 | not compiled |
