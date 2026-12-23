@@ -217,6 +217,7 @@ pub fn measure(g: &Game) -> Quant {
             .filter(|e| e.0 == p && now(e.4, e.5))
             .map(|e| e.3 as i64)
             .sum::<i64>();
+        r += g.w4cmana.pool.iter().filter(|u| u.player == p).count() as i64;
         q.restricted.push(r);
         q.library.push(pl.library.len() as i64);
         q.graveyard.push(pl.graveyard.len() as i64);

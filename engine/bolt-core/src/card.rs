@@ -1970,6 +1970,8 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Core lane W4 mana (game/w4c_mana.rs).
+    pub w4c_mana: W4cManaExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4801,4 +4803,23 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// Core lane W4 mana: a card's restricted and additional mana ([`ManaExt::w4c_mana`],
+/// game/w4c_mana.rs).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W4cManaExt {
+    /// The restriction on all of [`CardDef::mana`] (Freya Crescent).
+    pub use_: Option<crate::effect::W4cManaUse>,
+    /// A second ability, "{T}: Add one mana of any color. Spend this mana only to ..." beside an
+    /// unrestricted [`CardDef::mana`] (Turtle Lair). `ManaExt::colored_life_cost` if it costs 1 life.
+    pub any_color_for: Option<crate::effect::W4cManaUse>,
+    /// "Whenever enchanted land is tapped for mana, its controller adds an additional ...": the
+    /// mana and how many (Overgrowth, Dawn's Reflection).
+    pub land_aura: Option<(ManaSource, u8)>,
+    /// "If you tap a permanent for mana, it produces twice as much of that mana instead." (Mana
+    /// Reflection)
+    pub doubles_mana: bool,
+    /// The rider on [`CardDef::paid_mana`] when an automatic payment uses it (Study Hall).
+    pub paid_rider: Option<crate::effect::W4cManaRider>,
 }
