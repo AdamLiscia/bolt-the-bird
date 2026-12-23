@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:15. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:16. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -319,7 +319,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | fca3a0e6 | not compiled; being reviewed; see its merge_landtypes.txt for rest2 and type3 |
-| umbra | 8b25acce | not compiled; reviewed, one small known limit |
+| umbra | f6dcbae5 | compiles; reviewed, one small known limit |
 | oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
 | changeling | b1d862e2 | HOLD: three review faults are being fixed |
