@@ -615,6 +615,34 @@ fn departed_deckhand() {
 }
 
 #[test]
+fn departed_deckhand_is_sacrificed_by_its_controller() {
+    let ship = "Departed Deckhand";
+    for n in [2, 4] {
+        let q = n / 2;
+        // A real sacrifice: "whenever a player sacrifices a permanent" sees it.
+        let (mut g, v) = table(n, &[(0, ship), (q, "Mayhem Devil")]);
+        let growth = hand(&mut g, 0, "Giant Growth");
+        cast_with(&mut g, growth, aim(vec![obj(v[0]), Target::Player(0)]));
+        assert_eq!((g.obj(v[0]).zone, life(&g)[0]), (Zone::Graveyard, 39));
+        // Another player takes it with the trigger on the stack: seat 0 can't sacrifice it (CR
+        // 701.21a).
+        let (mut g, v) = table(n, &[(0, ship), (q, "Mayhem Devil")]);
+        let growth = hand(&mut g, 0, "Giant Growth");
+        act(&mut g, Action::Cast(growth));
+        act(&mut g, Action::Target(obj(v[0])));
+        assert_eq!(g.items.len(), 2);
+        g.objects[v[0].0 as usize].controller = q;
+        settle(&mut g);
+        assert_eq!((g.obj(v[0]).zone, g.obj(v[0]).controller), (Zone::Battlefield, q));
+        assert_eq!(life(&g), vec![40; n]);
+        // The target of an ability: it stays.
+        let (mut g, v) = table(n, &[(0, ship), (0, ship)]);
+        activate(&mut g, v[0], 0, vec![obj(v[1])]);
+        assert!(v.iter().all(|&x| g.obj(x).zone == Zone::Battlefield));
+    }
+}
+
+#[test]
 fn silhana_ledgewalker() {
     let (mut g, v) = table(4, &[(0, "Silhana Ledgewalker"), (2, BEAR), (2, HAWK)]);
     assert!(g.keywords(v[0]).has(Keywords::HEXPROOF));

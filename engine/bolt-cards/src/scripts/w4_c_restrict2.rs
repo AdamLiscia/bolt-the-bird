@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::effect::{W3cWhen, W3cWhich};
+use bolt_core::effect::{W3cBAct, W3cBEffect, W3cBWho, W3cWhen, W3cWhich};
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
 };
@@ -219,7 +219,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "{3}{U}: Another target creature you control can't be blocked this turn except by Spirits.",
             ],
             |d, _| {
-                on(d, When::BecomesTargetOfSpell, vec![], vec![Effect::SacrificeSource]);
+                // As its controller, and only while they still control it (CR 701.21a).
+                let sacrifice = W3cBEffect::Must {
+                    who: W3cBWho::You,
+                    act: W3cBAct::SacrificeSource,
+                    then: &[],
+                    otherwise: &[],
+                };
+                on(d, When::BecomesTargetOfSpell, vec![], vec![Effect::LaneW3cB(sacrifice)]);
                 let ghostly = Rule::CantBeBlockedBy(These::THIS, By::NotSubtype("Spirit"));
                 rule(d, ghostly);
                 let other = Filter { other: true, ..YOUR_CREATURE };
