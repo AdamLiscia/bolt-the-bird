@@ -305,6 +305,10 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4 core lane phases (Goblin Welder): 1, an artifact whose controller has an artifact card
+    /// to target in their graveyard; 2, an artifact card in the graveyard of the first target's
+    /// controller. In `Game::slot_ok` (game/w4c_phases.rs).
+    pub w4c_phases_swap: u8,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +489,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4c_phases_swap: 0,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4147,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core lane phases' effects: game/w4c_phases.rs.
+    LaneW4cPhases(crate::game::w4c_phases::W4cPhasesEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4913,6 +4920,12 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Push 4 core lane phases: other creatures you control of this color (WUBRG index; Murkfiend
+    /// Liege).
+    W4cPhasesOtherYourCreaturesOfColor(u8),
+    /// Push 4 core lane phases: the source and the creature it's paired with (soulbond, CR 702.95),
+    /// while it's paired (Druid's Familiar).
+    W4cPhasesSoulbondPair,
 }
 
 /// What a scaled static ability counts.

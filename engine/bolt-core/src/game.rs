@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane phases: phasing, additional phases, group untaps (game/w4c_phases.rs).
+pub mod w4c_phases;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core lane phases' state: game/w4c_phases.rs.
+    pub w4cphases: w4c_phases::W4cPhasesState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4cphases: w4c_phases::W4cPhasesState::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_phases_note_def(def); // game/w4c_phases.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5374,6 +5380,10 @@ impl Game {
                             // Saryth, Inspirit (pool-grow r9)
                             Scope::G9OtherYourUntappedCreatures => mine && creature && src != id && !o.tapped,
                             Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
+                            Scope::W4cPhasesOtherYourCreaturesOfColor(c) => {
+                                mine && creature && src != id && self.colors_of(id)[c as usize]
+                            }
+                            Scope::W4cPhasesSoulbondPair => creature && self.w4c_phases_in_pair(src, id),
                             Scope::G5CreaturesOfChosenType => {
                                 creature
                                     && so
@@ -6176,6 +6186,9 @@ impl Game {
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
+                if self.w4cphases.on {
+                    self.w4c_phases_phased_out(y); // no longer paired (game/w4c_phases.rs)
+                }
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
@@ -8628,6 +8641,9 @@ impl Game {
         self.zone_list(owner, to).push(id);
         if from == Zone::Battlefield {
             self.lppa_watch_leave(id); // lane PA (game/lp_pa.rs)
+            if self.w4cphases.on {
+                self.w4c_phases_leaving(id); // what an Aura was attached to (game/w4c_phases.rs)
+            }
             if !self.lppa.earthbent.is_empty() {
                 let zcc = self.obj(id).zcc;
                 self.lppa_earthbent_leaves(id, zcc, to); // earthbend (game/lp_pa.rs)
@@ -8835,6 +8851,9 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield && !self.lpx.melded.is_empty() {
             let follow = if to == Zone::Command { lpx_uncommanded } else { to };
             self.lpx_left_battlefield(id, follow);
+        }
+        if self.w4cphases.on && from == Zone::Battlefield {
+            self.w4c_phases_left(id); // "until this leaves": phases in (game/w4c_phases.rs)
         }
     }
 
@@ -10506,6 +10525,7 @@ impl Game {
                 let given: u8 = c.item.division.iter().sum();
                 // Every target after this one still needs at least 1 (CR 601.2d).
                 let after = (c.item.targets.len() - c.item.division.len() - 1) as u8;
+                let after = self.w4c_phases_divided(&c.item, after as usize) as u8; // Magma Opus
                 (1..=total - given - after).map(Action::Amount).collect()
             }
             Pending::ChooseTarget(_) => {
@@ -11328,6 +11348,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if f.w4c_phases_swap != 0 && !self.w4c_phases_swap_ok(item, f, x) {
+            return false; // Goblin Welder (game/w4c_phases.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -13821,6 +13844,9 @@ impl Game {
             // Crucible of the Spirit Dragon and kin (game/restricted_mana.rs).
             let r = self.apply_restricted_mana(p, &mut after_chain, spell);
             self.spend_restricted_mana(&r);
+        }
+        if self.w4cphases.on {
+            self.w4c_phases_special_mana(spell, cost, &after_chain); // game/w4c_phases.rs
         }
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
@@ -17248,6 +17274,9 @@ impl Game {
         if !self.attacked_creatures_this_turn.contains(&c) {
             self.attacked_creatures_this_turn.push(c);
         }
+        if self.w4cphases.on {
+            self.w4c_phases_attacked(c); // Full Throttle (game/w4c_phases.rs)
+        }
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
         }
@@ -20190,6 +20219,9 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        if self.w4cphases.on {
+            self.w4c_phases_spell_cast(p, card); // Overmaster, mana spent (game/w4c_phases.rs)
+        }
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
@@ -20869,6 +20901,7 @@ impl Game {
         let mut c = self.choosing.take().expect("choosing targets");
         let total = self.divide_total(&c.item);
         let k = c.item.targets.len();
+        let k = self.w4c_phases_divided(&c.item, k); // Magma Opus (game/w4c_phases.rs)
         if total > 0 && k > 0 && c.item.division.len() < k {
             if c.item.division.len() + 1 < k {
                 self.pending = Pending::Divide(c.item.controller);
@@ -35090,6 +35123,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cPhases(e) => self.w4c_phases_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39865,6 +39899,9 @@ impl Game {
     // ---------------------------------------------------------------- turn structure
 
     fn end_step(&mut self) {
+        if self.w4cphases.on && self.w4c_phases_end_step() {
+            return; // an additional phase (game/w4c_phases.rs)
+        }
         // The active player left (CR 800.4j): the turn goes on to its end without an active
         // player; `enter` skips their turn-based actions (game/seats.rs `no_active_player`).
         let next = match self.step {
@@ -39957,6 +39994,9 @@ impl Game {
     }
 
     fn begin_next_turn(&mut self) {
+        if self.w4cphases.on {
+            self.w4c_phases_turn_began(); // game/w4c_phases.rs
+        }
         self.ready_foretold();
         self.instants_sorceries_cast = [0; MAX_SEATS];
         self.spells_cast_last_turn = self.spells_cast;
@@ -40169,6 +40209,9 @@ impl Game {
                         }
                     }
                     self.lpgu_untap_artifacts_on_others_untap(o); // Unwinding Clock (game/lp_gu.rs)
+                    if self.w4cphases.on {
+                        self.w4c_phases_others_untap(o); // Murkfiend Liege (game/w4c_phases.rs)
+                    }
                 }
                 // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
                 // Winter Moon (pool-grow): its tapped nonbasic lands wait for the one choice.
@@ -40357,6 +40400,9 @@ impl Game {
                         self.untap_by_effect(c);
                     }
                 }
+                if self.w4cphases.on {
+                    self.w4c_phases_begin_combat(); // Full Throttle (game/w4c_phases.rs)
+                }
                 self.fire(a, When::BeginCombatYourTurn, None);
                 self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)
                 self.fire(a, When::BeginCombatEachTurn, None);
@@ -40518,6 +40564,9 @@ impl Game {
                 }
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
+                }
+                if self.w4cphases.on {
+                    self.w4c_phases_end_step_began(); // tokens to exile (game/w4c_phases.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
