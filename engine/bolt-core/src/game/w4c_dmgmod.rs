@@ -268,7 +268,7 @@ impl Game {
             artifact: t.artifact,
             creature: t.creature,
             plus_counter: self.obj(id).counters > 0,
-            any_counter: self.has_counter(id),
+            any_counter: self.w4dc_any_counter(id), // game/w4c_dmgchange.rs
             mana_value: self.w4c_dmgmod_mana_value(id),
         }
     }

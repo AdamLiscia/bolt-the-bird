@@ -1,0 +1,6 @@
+Lane dmgchange, how it merges.
+
+kwcounters2 (a81f389e or later): its `has_counter` (game.rs) knows every kind of counter, named ones too.
+  Keep its `has_counter`. In game/w4c_dmgchange.rs make the body of `w4dc_any_counter` just
+  `self.has_counter(x)` (or call `has_counter` at its two uses and delete it). Until then a creature whose
+  only counter is of a named kind isn't doubled by Raphael, the Muscle.

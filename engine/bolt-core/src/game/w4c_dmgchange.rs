@@ -292,11 +292,26 @@ impl Game {
 
     // ---- damage changes ----
 
+    /// Whether `x` has a counter on it, of any kind (Raphael, the Muscle). `has_counter` leaves out the
+    /// kinds listed here; once lane kwcounters2 is merged it knows them all, and this is only
+    /// `has_counter` (handoff/push4/merge_dmgchange.txt).
+    pub(super) fn w4dc_any_counter(&self, x: ObjId) -> bool {
+        let o = self.obj(x);
+        self.has_counter(x)
+            || o.quest > 0
+            || o.kind_counters > 0
+            || o.slime > 0
+            || o.time_counters > 0
+            || o.shield_counters > 0
+            || o.lore > 0
+            || o.corpse_counter
+    }
+
     pub(super) fn w4dc_note_counters(&mut self) {
         let combat = self.combat.as_ref();
         self.w4dc.combat_counters = combat.map_or(Vec::new(), |_| {
             let all = self.battlefield.iter().copied();
-            all.filter(|&x| self.has_counter(x)).collect()
+            all.filter(|&x| self.w4dc_any_counter(x)).collect()
         });
     }
 
