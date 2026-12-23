@@ -283,6 +283,9 @@ impl Game {
 
     /// Whether `source` has wither (Midnight Banshee).
     pub(super) fn lpr_wither(&self, source: ObjId) -> bool {
+        if self.w4c_dmgmod.on && self.w4c_dmgmod_withers() {
+            return true; // Everlasting Torment (game/w4c_dmgmod.rs)
+        }
         self.def_of(source).lp_r.wither && !self.lost_abilities(source)
     }
 
@@ -312,6 +315,9 @@ impl Game {
         }
         if self.lppb.g5.damage_seen {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
+        }
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_withered(id, amount); // game/w4c_dmgmod.rs
         }
     }
 

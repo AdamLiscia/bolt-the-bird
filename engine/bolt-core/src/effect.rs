@@ -4142,6 +4142,9 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
