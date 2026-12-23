@@ -3869,6 +3869,12 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s16::script(name))
         .or_else(|| w3_s17::script(name))
         .or_else(|| w3_s18::script(name))
+        .or_else(|| w3_s19::script(name))
+        .or_else(|| w3_s20::script(name))
+        .or_else(|| w3_s21::script(name))
+        .or_else(|| w3_s22::script(name))
+        .or_else(|| w3_s23::script(name))
+        .or_else(|| w3_s24::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4271,6 +4277,18 @@ mod w3_s17;
 pub use w3_s17::W3_S17_SCRIPTED;
 mod w3_s18;
 pub use w3_s18::W3_S18_SCRIPTED;
+mod w3_s19;
+pub use w3_s19::W3_S19_SCRIPTED;
+mod w3_s20;
+pub use w3_s20::W3_S20_SCRIPTED;
+mod w3_s21;
+pub use w3_s21::W3_S21_SCRIPTED;
+mod w3_s22;
+pub use w3_s22::W3_S22_SCRIPTED;
+mod w3_s23;
+pub use w3_s23::W3_S23_SCRIPTED;
+mod w3_s24;
+pub use w3_s24::W3_S24_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8146,6 +8164,12 @@ mod one_script_per_card {
             ("w3_s16", W3_S16_SCRIPTED),
             ("w3_s17", W3_S17_SCRIPTED),
             ("w3_s18", W3_S18_SCRIPTED),
+            ("w3_s19", W3_S19_SCRIPTED),
+            ("w3_s20", W3_S20_SCRIPTED),
+            ("w3_s21", W3_S21_SCRIPTED),
+            ("w3_s22", W3_S22_SCRIPTED),
+            ("w3_s23", W3_S23_SCRIPTED),
+            ("w3_s24", W3_S24_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
