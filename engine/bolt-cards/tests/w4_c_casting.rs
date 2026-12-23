@@ -606,6 +606,16 @@ fn darettis_emblem_returns_your_artifacts_at_the_next_end_step() {
     assert_eq!(g.obj(late).zone, Zone::Battlefield);
 }
 
+// Official ruling, 2014-07-18, from Scryfall's rulings for the card, supplied by f3:
+// "Because the last ability modifies the rules of the game, it affects not only planeswalkers you control
+// when it resolves, but also planeswalkers that come under your control later in the turn."
+// "After the last ability resolves, you'll essentially be able to activate a loyalty ability of each
+// planeswalker you control a total of twice during your turn. The timing rules for when you can activate
+// loyalty abilities apply each time; it must be your main phase and the stack must be empty."
+// "Each additional time The Chain Veil's last ability resolves will allow you to activate a loyalty ability
+// of each planeswalker you control an additional time. For example, if you activate The Chain Veil's last
+// ability, untap it, then activate it again, you can activate a loyalty ability of a planeswalker you
+// control three times that turn."
 #[test]
 fn the_chain_veil_gives_each_of_your_planeswalkers_one_more_activation() {
     let mut g = multi(4);
@@ -647,6 +657,51 @@ fn the_chain_veil_gives_each_of_your_planeswalkers_one_more_activation() {
     assert!(!can(&g, plus(d)));
 }
 
+// Official ruling, 2014-07-18, from Scryfall's rulings for the card, supplied by f3:
+// "Each additional time The Chain Veil's last ability resolves will allow you to activate a loyalty ability
+// of each planeswalker you control an additional time. For example, if you activate The Chain Veil's last
+// ability, untap it, then activate it again, you can activate a loyalty ability of a planeswalker you
+// control three times that turn."
+#[test]
+fn the_chain_veil_used_twice_in_a_turn_allows_three_activations() {
+    let mut g = multi(4);
+    let veil = put(&mut g, 0, "The Chain Veil");
+    let d = walker(&mut g, 0, "Daretti, Scrap Savant", 3);
+    for _ in 0..2 {
+        g.objects[veil.0 as usize].tapped = false; // untapped in between
+        act(&mut g, Action::Activate(veil, 0));
+        settle(&mut g);
+    }
+    for _ in 0..3 {
+        act(&mut g, Action::Loyalty(d, 0));
+        run(&mut g, no_or_first);
+    }
+    assert!(!can(&g, Action::Loyalty(d, 0)), "not a fourth");
+    assert_eq!(g.obj(d).loyalty, 9);
+}
+
+// Oath of Teferi's ruling, 2018-04-27 (read 12-23 at https://mtg.wtf/card/dom/200/Oath-of-Teferi):
+// "If you somehow control more than one Oath of Teferi, you won't be able to activate abilities of
+// planeswalkers you control more than twice in one turn."
+#[test]
+fn two_oaths_of_teferi_still_allow_only_two_activations() {
+    let mut g = multi(4);
+    // Oath of Teferi is legendary: Sakashima turns the legend rule off, so both stay.
+    put(&mut g, 0, "Sakashima of a Thousand Faces");
+    put(&mut g, 0, "Oath of Teferi");
+    put(&mut g, 0, "Oath of Teferi");
+    let d = walker(&mut g, 0, "Daretti, Scrap Savant", 3);
+    for _ in 0..2 {
+        act(&mut g, Action::Loyalty(d, 0));
+        run(&mut g, no_or_first);
+    }
+    assert_eq!(named(&g, 0, "Oath of Teferi").len(), 2, "both still there");
+    assert!(!can(&g, Action::Loyalty(d, 0)), "not a third");
+    assert_eq!(g.obj(d).loyalty, 7);
+}
+
+// There is no official ruling for The Chain Veil with Oath of Teferi. Three activations is f3's own
+// reasoning (12-23): the Oath makes the base twice, and each Chain Veil resolution adds one more.
 #[test]
 fn the_chain_veil_and_oath_of_teferi_make_three() {
     let mut g = game2();
@@ -662,6 +717,10 @@ fn the_chain_veil_and_oath_of_teferi_make_three() {
     assert!(!can(&g, Action::Loyalty(d, 0)));
 }
 
+// Gatherer rulings, 7/18/2014 (read 12-23 at https://gatherer.wizards.com/CMM/en-us/943/the-chain-veil):
+// "For the first ability, it doesn't matter whether the planeswalker is still on the battlefield as your end
+// step begins. If you activated one of its loyalty abilities that turn, The Chain Veil's triggered ability
+// won't trigger."
 #[test]
 fn the_chain_veil_costs_2_life_in_your_end_step_without_a_loyalty_ability() {
     let mut g = multi(4);
