@@ -251,84 +251,83 @@ fn can_cast(g: &Game, id: ObjId) -> bool {
 
 #[test]
 fn every_lane_w3_d2_card_is_supported() {
-    supported("Venomthrope"); // keywords only: supported before this lane
-                              // Parked:
-                              // Rocksteady, Mutant Marauder: needs target-player choice for Partner with (no hard-wired "you")
-                              // Silvar, Devourer of the Free: needs target-player choice for Partner with (no hard-wired "you")
-                              // Burakos, Party Leader: no party-size count for an effect (only a cost reduction and a full-party check).
-                              // Curse of Conformity: no static on the enchanted player's nonlegendary creatures (base 3/3, no creature types).
-                              // Shard of the Nightbringer: no "loses half their life, you gain that much" without kicker.
-                              // Trash for Treasure: no plain "sacrifice an artifact" additional cost (only the X one, Reshape's).
-                              // Endless Foot Assault: no squad; token "a 1/1 black Ninja creature token".
-                              // Vexing Radgull: no "two rad counters if they have none, otherwise proliferate".
-                              // Ascendant Acolyte: no "enters with a +1/+1 counter for each +1/+1 counter among other creatures you control".
-                              // Cait, Cage Brawler: no you-and-defender loot that compares the discarded cards' mana values.
-                              // Seal of the Guildpact: no choice of two colors as it enters, nor a per-chosen-color discount.
-                              // War Cadence: no "creatures can't block unless their controller pays {X} each" this turn.
-                              // Goldwardens' Gambit: no "for each of those tokens, you may attach an Equipment you control to it".
-                              // Kosei, Penitent Warlord: no "enchanted, equipped, and has a counter" condition on its trigger.
-                              // Hero of Bretagard: no trigger on your cards exiled from hand or permanents your spells and abilities exile, with the count.
-                              // Truth or Consequences: no secret truth-or-consequences vote (Círdan's secret vote is for players), nor a random opponent.
-                              // Mari, the Killing Quill: no exile with a hit counter, nor the granted remove-a-hit-counter trigger.
-                              // Smelting Vat: no "up to two noncreature artifacts with total mana value at most the sacrificed one's" from the top eight.
-                              // Aetherborn Marauder: no "move any number of +1/+1 counters from other permanents you control onto this".
-                              // The Ninth Doctor: no additional upkeep after this one when it untaps in your untap step.
-                              // Oona's Blackguard: the plus-counter combat-damage trigger doesn't carry the damaged player ("that player", 3+ seats).
-                              // Haldir, Lórien Lieutenant: no pump of other Elves by the source's +1/+1 counters.
-                              // Archon of Valor's Reach: no card type chosen as it enters that players can't cast.
-                              // Mog, Moogle Warrior: no each-player-may-discard with the two riders; token "a 1/2 white Moogle creature token with lifelink".
-                              // Admiral Beckett Brass: no "controlled by a player dealt combat damage by three or more Pirates this turn" filter.
-                              // Abstract Performance: no face-down and face-up piles an opponent chooses from.
-                              // Master of Predicaments: no guess about a chosen card's mana value.
-                              // Vesuvan Drifter: no "may reveal your top card; become a copy of that creature card until end of turn, with flying".
-                              // Dusk Urchins: no "-1/-1 counter on this", nor a draw for each -1/-1 counter it died with.
-                              // Parnesse, the Subtle Brush: no counter-unless-pays-life for any target of yours, nor a copy trigger for opponents.
-                              // Massacre Girl, Known Killer: no wither for creatures you control, nor a died-with-toughness-below-1 trigger.
-                              // Chandra, Awakened Inferno: no untargeted emblem for each opponent, nor "if dealt damage this way would die, exile it" on X damage.
-                              // Ghalta and Mavren: no attacking X/X by the greatest power among other attackers; token "an X/X green Dinosaur creature token with trample".
-                              // Reincarnation: no "when that creature dies this turn" return of a chosen creature card from its owner's graveyard under that owner.
-                              // Aminatou, Veil Piercer: no miracle grant to enchantment cards at their cost less {4} (Lorehold's is instants and sorceries for {2}).
-                              // Plasm Capture: no any-combination mana at your next first main phase (Mana Drain's is colorless, any main phase).
-                              // Renegade Bull: no +X/+0 by the cast spell's mana value (Skittering Cicada's is +X/+X).
-                              // Wayta, Trainer Prodigy: no {2} less when both targets are yours, nor doubling of your creatures' damage triggers.
-                              // From the Ashes: no destroy-all-nonbasic-lands with a basic for each (Wave of Vitriol sacrifices, and other types too).
-                              // Firespout: no damage to each creature with flying alone.
-                              // Zenith Flare: no count of cards with cycling in your graveyard.
-                              // Zndrsplt, Eye of Wisdom: no flip-until-you-lose without copies, nor a player-wins-a-flip trigger.
-                              // Expansion Algorithm: no proliferate X times.
-                              // Gix, Yawgmoth Praetor: no pay-1-life-to-draw for the hitting creature's controller, nor a discard-X-cards cost.
-                              // Boromir, Gondor's Hope: no look-at-top pick of "a Human or artifact card".
-                              // Mole Module: no "mill four, may put a permanent card from among them onto the battlefield".
-                              // Nuka-Nuke Launcher: no "until end of their next turn, two rad counters whenever they cast a spell".
-                              // Cadric, Soul Kindler: no legend-rule exemption for tokens only, nor a nontoken legendary permanent enters trigger.
-                              // Saheeli's Directive: no "any number of artifact cards with mana value X or less" from the top X (Genesis Wave's is any permanent).
-                              // Wakka, Devoted Guardian: no "if a counter was put on this creature this turn" condition.
-                              // Trynn, Champion of Freedom: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
-                              // Haunting Imitation: no each-player top-card reveal that copies the creature cards as 1/1 flying Spirits.
-                              // Glissa Sunslayer: no "remove up to three counters from target permanent".
-                              // Turn to Frog: no "loses all abilities until end of turn" for one target (LoseAllAbilities lasts).
-                              // Bladegriff Prototype: no target chosen by the damaged player.
-                              // Tesak, Judith's Hellhound: no unleash grant to other Dogs, haste static by counters, nor {R} per attacker.
-                              // Ground Assault: no damage equal to the number of lands you control.
-                              // Teferi, Temporal Archmage: no emblem letting all your planeswalkers activate at instant speed on any turn.
-                              // Oft-Nabbed Goat: no opponents-only activated ability that gives them control, nor its dies trigger.
-                              // Rootha, Mastering the Moment: no greatest mana value among instants and sorceries cast this turn; token "an X/X blue and red Elemental creature token with flying and haste".
-                              // Rough // Tumble: no damage to each creature with flying alone (Tumble).
-                              // Counterflux: no "counter each spell you don't control" (overload).
-                              // Soulherder: no "whenever a creature is exiled from the battlefield" trigger.
-                              // Blazing Sunsteel: no +1/+0 for each opponent, nor an equipped-creature-is-dealt-damage trigger.
-                              // Vision, Synthezoid Avenger: no "a player casts a spell on a turn that isn't theirs" trigger (another opponent's turn, 3+ seats).
-                              // Onakke Oathkeeper: no attack tax for planeswalkers only.
-                              // Oath of Eorl: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
-                              // The Master, Multiplied: no legend-rule exemption for creature tokens only, nor "your triggers can't make you sacrifice or exile creature tokens".
-                              // Great Intelligence's Plan: no villainous choice of discard three or a free spell from hand.
-                              // Alicia Masters, Skilled Sculptor: no "if you've cast a noncreature spell this turn" condition.
-                              // Weeping Angel: no "isn't a creature until end of turn", nor combat damage replaced by a shuffle into the library.
-                              // Captain of the Watch: token "a 1/1 white Soldier creature token" (the shared one is colorless).
-                              // Architect of the Untamed: token "a 6/6 colorless Beast artifact creature token".
-                              // Clamavus: no +1/+1 per +1/+1 counter on each creature.
-                              // Tomik, Wielder of Law: no affinity for planeswalkers (the per-permanent discount reads subtypes only).
-                              // Behemoth of Vault 0: no "may pay {E} equal to the target's mana value; when you do, destroy it".
+    // Keywords only, supported before this lane:
+    supported("Venomthrope");
+    // Parked:
+    // Burakos, Party Leader: no party-size count for an effect (only a cost reduction and a full-party check).
+    // Curse of Conformity: no static on the enchanted player's nonlegendary creatures (base 3/3, no creature types).
+    // Shard of the Nightbringer: no "loses half their life, you gain that much" without kicker.
+    // Trash for Treasure: no plain "sacrifice an artifact" additional cost (only the X one, Reshape's).
+    // Endless Foot Assault: no squad; token "a 1/1 black Ninja creature token".
+    // Vexing Radgull: no "two rad counters if they have none, otherwise proliferate".
+    // Ascendant Acolyte: no "enters with a +1/+1 counter for each +1/+1 counter among other creatures you control".
+    // Cait, Cage Brawler: no you-and-defender loot that compares the discarded cards' mana values.
+    // Seal of the Guildpact: no choice of two colors as it enters, nor a per-chosen-color discount.
+    // War Cadence: no "creatures can't block unless their controller pays {X} each" this turn.
+    // Goldwardens' Gambit: no "for each of those tokens, you may attach an Equipment you control to it".
+    // Kosei, Penitent Warlord: no "enchanted, equipped, and has a counter" condition on its trigger.
+    // Hero of Bretagard: no trigger on your cards exiled from hand or permanents your spells and abilities exile, with the count.
+    // Truth or Consequences: no secret truth-or-consequences vote (Círdan's secret vote is for players), nor a random opponent.
+    // Mari, the Killing Quill: no exile with a hit counter, nor the granted remove-a-hit-counter trigger.
+    // Smelting Vat: no "up to two noncreature artifacts with total mana value at most the sacrificed one's" from the top eight.
+    // Aetherborn Marauder: no "move any number of +1/+1 counters from other permanents you control onto this".
+    // The Ninth Doctor: no additional upkeep after this one when it untaps in your untap step.
+    // Oona's Blackguard: the plus-counter combat-damage trigger doesn't carry the damaged player ("that player", 3+ seats).
+    // Haldir, Lórien Lieutenant: no pump of other Elves by the source's +1/+1 counters.
+    // Archon of Valor's Reach: no card type chosen as it enters that players can't cast.
+    // Mog, Moogle Warrior: no each-player-may-discard with the two riders; token "a 1/2 white Moogle creature token with lifelink".
+    // Admiral Beckett Brass: no "controlled by a player dealt combat damage by three or more Pirates this turn" filter.
+    // Abstract Performance: no face-down and face-up piles an opponent chooses from.
+    // Master of Predicaments: no guess about a chosen card's mana value.
+    // Vesuvan Drifter: no "may reveal your top card; become a copy of that creature card until end of turn, with flying".
+    // Dusk Urchins: no "-1/-1 counter on this", nor a draw for each -1/-1 counter it died with.
+    // Parnesse, the Subtle Brush: no counter-unless-pays-life for any target of yours, nor a copy trigger for opponents.
+    // Massacre Girl, Known Killer: no wither for creatures you control, nor a died-with-toughness-below-1 trigger.
+    // Chandra, Awakened Inferno: no untargeted emblem for each opponent, nor "if dealt damage this way would die, exile it" on X damage.
+    // Ghalta and Mavren: no attacking X/X by the greatest power among other attackers; token "an X/X green Dinosaur creature token with trample".
+    // Reincarnation: no "when that creature dies this turn" return of a chosen creature card from its owner's graveyard under that owner.
+    // Aminatou, Veil Piercer: no miracle grant to enchantment cards at their cost less {4} (Lorehold's is instants and sorceries for {2}).
+    // Plasm Capture: no any-combination mana at your next first main phase (Mana Drain's is colorless, any main phase).
+    // Renegade Bull: no +X/+0 by the cast spell's mana value (Skittering Cicada's is +X/+X).
+    // Wayta, Trainer Prodigy: no {2} less when both targets are yours, nor doubling of your creatures' damage triggers.
+    // From the Ashes: no destroy-all-nonbasic-lands with a basic for each (Wave of Vitriol sacrifices, and other types too).
+    // Firespout: no damage to each creature with flying alone.
+    // Zenith Flare: no count of cards with cycling in your graveyard.
+    // Zndrsplt, Eye of Wisdom: no flip-until-you-lose without copies, nor a player-wins-a-flip trigger.
+    // Expansion Algorithm: no proliferate X times.
+    // Gix, Yawgmoth Praetor: no pay-1-life-to-draw for the hitting creature's controller, nor a discard-X-cards cost.
+    // Boromir, Gondor's Hope: no look-at-top pick of "a Human or artifact card".
+    // Mole Module: no "mill four, may put a permanent card from among them onto the battlefield".
+    // Nuka-Nuke Launcher: no "until end of their next turn, two rad counters whenever they cast a spell".
+    // Cadric, Soul Kindler: no legend-rule exemption for tokens only, nor a nontoken legendary permanent enters trigger.
+    // Saheeli's Directive: no "any number of artifact cards with mana value X or less" from the top X (Genesis Wave's is any permanent).
+    // Wakka, Devoted Guardian: no "if a counter was put on this creature this turn" condition.
+    // Trynn, Champion of Freedom: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
+    // Haunting Imitation: no each-player top-card reveal that copies the creature cards as 1/1 flying Spirits.
+    // Glissa Sunslayer: no "remove up to three counters from target permanent".
+    // Turn to Frog: no "loses all abilities until end of turn" for one target (LoseAllAbilities lasts).
+    // Bladegriff Prototype: no target chosen by the damaged player.
+    // Tesak, Judith's Hellhound: no unleash grant to other Dogs, haste static by counters, nor {R} per attacker.
+    // Ground Assault: no damage equal to the number of lands you control.
+    // Teferi, Temporal Archmage: no emblem letting all your planeswalkers activate at instant speed on any turn.
+    // Oft-Nabbed Goat: no opponents-only activated ability that gives them control, nor its dies trigger.
+    // Rootha, Mastering the Moment: no greatest mana value among instants and sorceries cast this turn; token "an X/X blue and red Elemental creature token with flying and haste".
+    // Rough // Tumble: no damage to each creature with flying alone (Tumble).
+    // Counterflux: no "counter each spell you don't control" (overload).
+    // Soulherder: no "whenever a creature is exiled from the battlefield" trigger.
+    // Blazing Sunsteel: no +1/+0 for each opponent, nor an equipped-creature-is-dealt-damage trigger.
+    // Vision, Synthezoid Avenger: no "a player casts a spell on a turn that isn't theirs" trigger (another opponent's turn, 3+ seats).
+    // Onakke Oathkeeper: no attack tax for planeswalkers only.
+    // Oath of Eorl: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
+    // The Master, Multiplied: no legend-rule exemption for creature tokens only, nor "your triggers can't make you sacrifice or exile creature tokens".
+    // Great Intelligence's Plan: no villainous choice of discard three or a free spell from hand.
+    // Alicia Masters, Skilled Sculptor: no "if you've cast a noncreature spell this turn" condition.
+    // Weeping Angel: no "isn't a creature until end of turn", nor combat damage replaced by a shuffle into the library.
+    // Captain of the Watch: token "a 1/1 white Soldier creature token" (the shared one is colorless).
+    // Architect of the Untamed: token "a 6/6 colorless Beast artifact creature token".
+    // Clamavus: no +1/+1 per +1/+1 counter on each creature.
+    // Tomik, Wielder of Law: no affinity for planeswalkers (the per-permanent discount reads subtypes only).
+    // Behemoth of Vault 0: no "may pay {E} equal to the target's mana value; when you do, destroy it".
     for name in bolt_cards::scripts::W3_D2_SCRIPTED {
         supported(name);
     }
@@ -715,6 +714,109 @@ fn lorthos_pays_eight_to_freeze_up_to_eight_permanents() {
             assert!(theirs.iter().all(|&t| !g.obj(t).tapped));
         }
     }
+}
+
+/// `card` enters under seat 0 in an `n`-seat game with a `partner` in every library; its "Partner
+/// with" trigger targets seat `q`, who takes their copy or not (as tests/w3_d1.rs's Timin).
+fn partner_with(card: &str, partner: &str, n: usize, q: usize, take: bool) {
+    let mut g = multi(n);
+    let copies: Vec<ObjId> = (0..n)
+        .map(|p| g.add_card(p, cid(partner), Zone::Library))
+        .collect();
+    let c = hand(&mut g, 0, card);
+    let size = g.players[q].library.len();
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.pending,
+        Pending::ChooseTarget(0),
+        "its controller chooses the player"
+    );
+    for p in 0..n {
+        assert!(
+            g.legal_actions().contains(&Action::Target(Target::Player(p))),
+            "any seat"
+        );
+    }
+    act(&mut g, Action::Target(Target::Player(q)));
+    while matches!(g.pending, Pending::Priority(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(q), "the target player decides");
+    let mut offered = g.legal_actions();
+    assert!(offered.contains(&Action::No), "may");
+    offered.retain(|a| matches!(a, Action::Pick(_)));
+    assert_eq!(
+        offered,
+        vec![Action::Pick(copies[q])],
+        "only their own library's copy"
+    );
+    act(&mut g, if take { Action::Pick(copies[q]) } else { Action::No });
+    settle(&mut g);
+    for (p, &x) in copies.iter().enumerate() {
+        let want = if take && p == q { Zone::Hand } else { Zone::Library };
+        assert_eq!((g.obj(x).zone, g.obj(x).owner), (want, p));
+        assert_eq!(g.players[p].hand.contains(&x), want == Zone::Hand);
+    }
+    assert_eq!(g.players[q].library.len(), size - take as usize);
+}
+
+/// An opponent, yourself, declined, and every seat of four.
+fn partner_with_any_player(card: &str, partner: &str) {
+    for q in 0..2 {
+        partner_with(card, partner, 2, q, true);
+        partner_with(card, partner, 2, q, false);
+    }
+    for q in 0..4 {
+        partner_with(card, partner, 4, q, true);
+    }
+    partner_with(card, partner, 4, 2, false);
+}
+
+#[test]
+fn rocksteady_partner_with_bebop_targets_any_player() {
+    partner_with_any_player("Rocksteady, Mutant Marauder", "Bebop, Skull & Crossbones");
+}
+
+#[test]
+fn silvar_partner_with_trynn_targets_any_player() {
+    partner_with_any_player("Silvar, Devourer of the Free", "Trynn, Champion of Freedom");
+}
+
+#[test]
+fn rocksteady_grows_a_creature_for_nontokens() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Rocksteady, Mutant Marauder");
+    cast_with(&mut g, r, yes_or_first);
+    assert_eq!(g.obj(r).counters, 0, "not for itself");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, pick(vec![Target::Object(r)]));
+    assert_eq!(g.obj(r).counters, 1);
+    let c = hand(&mut g, 0, "Path of the Ghosthunter");
+    act(&mut g, Action::CastX(c, 1));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 1);
+    assert_eq!(g.obj(r).counters + g.obj(b).counters, 1, "not for a token");
+}
+
+#[test]
+fn silvar_eats_humans() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Silvar, Devourer of the Free");
+    cast_with(&mut g, s, yes_or_first);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let h = put(&mut g, 0, "Eternal Witness");
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(s, 0, b)),
+        "a Bear"
+    );
+    act(&mut g, Action::ActivateWith(s, 0, h));
+    settle(&mut g);
+    assert_eq!(g.obj(h).zone, Zone::Graveyard);
+    assert_eq!(g.power(s), 5);
+    assert!(g.keywords(s).has(Keywords::INDESTRUCTIBLE));
 }
 
 #[test]
