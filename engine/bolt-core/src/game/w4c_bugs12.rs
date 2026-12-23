@@ -124,10 +124,17 @@ impl Game {
     }
 
     /// `continue_resolving`'s hook, before each effect: the noted copies' extras, unless the next
-    /// effect goes on creating copies in the same event (a kicked Rite of Replication).
+    /// effect goes on creating copies in the same event (a kicked Rite of Replication, Hate Mirage).
     pub(super) fn w4b12_copies_before_effect(&mut self) {
         let next = self.resolving.as_ref().and_then(|r| r.remaining.front());
-        if !matches!(next, Some(Effect::CopyToken { .. })) {
+        let more = matches!(
+            next,
+            Some(
+                Effect::CopyToken { .. }
+                    | Effect::LaneLpPa(crate::effect::LpPaEffect::CopyTokenHasteExileAtEnd(_))
+            )
+        );
+        if !more {
             self.w4b12_copies_extras();
         }
     }

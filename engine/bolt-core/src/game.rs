@@ -21946,7 +21946,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            self.w4b17_event(true); // the tokens it creates are created at once (game/w4c_bugs17.rs)
             self.run_effect(&item, &legal, e);
+            self.w4b17_event(false);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -29135,12 +29137,17 @@ impl Game {
                         crown_player = Some(p);
                         continue;
                     }
-                    self.w4b17_event(true);
+                    let own = !self.w4b17_in_event();
+                    if own {
+                        self.w4b17_event(true);
+                    }
                     for _ in 0..n {
                         self.create_token(p, def);
                         made.extend(self.last_created.iter().copied());
                     }
-                    self.w4b17_event(false);
+                    if own {
+                        self.w4b17_event(false);
+                    }
                 }
                 self.last_created = made;
                 if let Some(p) = crown_player {
@@ -31322,6 +31329,7 @@ impl Game {
             Effect::Investigate { def, n } => {
                 let p = item.controller;
                 for _ in 0..n {
+                    self.w4b17_next_event(); // one after the other (CR 701.36)
                     let turn = self.turn;
                     let (t, k) = self.investigated_turn[p];
                     let k = if t == turn { k } else { 0 };

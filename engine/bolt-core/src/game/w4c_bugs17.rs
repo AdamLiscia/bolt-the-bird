@@ -46,6 +46,7 @@ struct Mark {
 /// Which extra of "one or more tokens" (one for all the tokens created at once).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Once {
+    Tokens,
     Treasures,
     Artifacts,
 }
@@ -93,6 +94,18 @@ impl Game {
     /// One effect starts (or stops) creating tokens: "one or more tokens" is all it creates.
     pub(super) fn w4b17_event(&mut self, open: bool) {
         self.w4b17.event = open.then(Vec::new);
+    }
+
+    /// Whether an effect is creating tokens as one event now.
+    pub(super) fn w4b17_in_event(&self) -> bool {
+        self.w4b17.event.is_some()
+    }
+
+    /// The effect going on creates tokens once more, after those so far ("investigate twice").
+    pub(super) fn w4b17_next_event(&mut self) {
+        if let Some(done) = &mut self.w4b17.event {
+            done.clear();
+        }
     }
 
     /// Whether `k` still applies for `p` to the tokens being created now; from here on it has.
@@ -276,8 +289,10 @@ impl Game {
         let Some(&(first, ..)) = c.made.first() else {
             return;
         };
-        for &t in &c.once {
-            self.w4b17_one_extra(p, first, t);
+        if !c.once.is_empty() && self.w4b17_once(p, Once::Tokens) {
+            for &t in &c.once {
+                self.w4b17_one_extra(p, first, t);
+            }
         }
         let treasure = c.made.iter().find(|m| c.once_if_made.contains(&m.1));
         if let Some(&(x, def, ..)) = treasure {
