@@ -25,6 +25,10 @@
 //! to the command zone is kept (`drop`, `add`) and swapped on `Yes` (Reyhan).
 //!
 //! **Several commanders at once**: each owner in turn, the active player first (CR 101.4).
+//!
+//! **The search's guesses** (`Game::determinize`). Everyone knows a commander by its object, so in a hand
+//! or library it stays itself (`cmdhand_hidden`), and only its place is a guess: any of its owner's
+//! hidden cards could be it (`cmdhand_place`), unless its place is known ([`W4cCmdhandKnown`]).
 
 use super::*;
 
@@ -37,6 +41,28 @@ pub struct W4cCmdhandState {
     asked: Option<Box<W4cCmdhandAsked>>,
     /// Second halves of split effects, the last one first to run (`W4cCmdhandEffect::SecondHalf`).
     halves: Vec<W4cCmdhandHalf>,
+    /// Commanders in a hand or library whose place someone besides the engine knows.
+    known: Vec<W4cCmdhandKnown>,
+}
+
+/// Where a commander in a hidden zone is known to be.
+#[derive(Clone, Debug)]
+struct W4cCmdhandKnown {
+    card: ObjId,
+    zcc: u32,
+    /// Everyone knows, else only its owner.
+    everyone: bool,
+    place: W4cCmdhandPlace,
+}
+
+#[derive(Clone, Debug)]
+enum W4cCmdhandPlace {
+    /// In its owner's hand. `left`: the cards that left that hand since; while one of them is face
+    /// down, it could be the commander.
+    Hand { left: Vec<ObjId> },
+    /// In its owner's library, with exactly these cards from the bottom up to it. Certain while they
+    /// lie as they did.
+    Library(Vec<ObjId>),
 }
 
 #[derive(Clone, Debug)]
@@ -47,6 +73,10 @@ struct W4cCmdhandWait {
     drop: Vec<StackItem>,
     /// Triggers that do.
     add: Vec<StackItem>,
+    /// Everyone saw it go there: it came from a public zone.
+    public: bool,
+    /// The random number generator as it moved: unchanged, no shuffle has hidden its place.
+    rng: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +172,8 @@ impl Game {
             zcc,
             drop,
             add,
+            public: self.cmdhand_public(id, from),
+            rng: self.rng.state(),
         });
     }
 
@@ -211,6 +243,16 @@ impl Game {
                 let lib = &mut self.players[owner].library;
                 let at = lib.len().saturating_sub(above); // the top is the end
                 lib.insert(at, card);
+                if self.rng.state() == wait.rng {
+                    let below = lib[..=at].to_vec();
+                    self.w4c_cmdhand.known.retain(|k| k.card != card);
+                    self.w4c_cmdhand.known.push(W4cCmdhandKnown {
+                        card,
+                        zcc: wait.zcc,
+                        everyone: wait.public,
+                        place: W4cCmdhandPlace::Library(below),
+                    });
+                }
                 self.obj_mut(card).zone = Zone::Library;
             }
             return;
@@ -333,6 +375,180 @@ impl Game {
         }
         if let W4cCmdhandThen::Ask(_, d) = then {
             self.decision = Some(*d);
+        }
+    }
+
+    // ---- who knows where it is (`determinize`) ----
+
+    /// Whether everyone saw `id` leave `from`, which it just did: not a hand, a library, or a card
+    /// face down in exile.
+    fn cmdhand_public(&self, id: ObjId, from: Zone) -> bool {
+        let was = (id, self.obj(id).zcc.wrapping_sub(1));
+        match from {
+            Zone::Hand | Zone::Library => false,
+            Zone::Exile => {
+                !self.obj(id).face_down
+                    && !self.face_down_exiled.contains(&was)
+                    && !self.foretold.contains(&was)
+            }
+            _ => true,
+        }
+    }
+
+    /// `move_to`'s hook: `id` just went from or to a hand.
+    pub(super) fn cmdhand_moved(&mut self, id: ObjId, from: Zone, to: Zone) {
+        let commander = to == Zone::Hand && self.is_commander(id);
+        if from == to || (self.w4c_cmdhand.known.is_empty() && !commander) {
+            return;
+        }
+        let owner = self.obj(id).owner;
+        let mut known = std::mem::take(&mut self.w4c_cmdhand.known);
+        let before = known.iter().position(|k| k.card == id).map(|i| known.remove(i));
+        if from == Zone::Hand {
+            // Another card of that hand, put where nobody else sees which it is: it may have been the
+            // commander.
+            known.retain(|k| {
+                let hand = matches!(k.place, W4cCmdhandPlace::Hand { .. });
+                to != Zone::Library || !hand || self.obj(k.card).owner != owner
+            });
+            for k in known.iter_mut().filter(|k| self.obj(k.card).owner == owner) {
+                if let W4cCmdhandPlace::Hand { left } = &mut k.place {
+                    if !left.contains(&id) {
+                        left.push(id);
+                    }
+                }
+            }
+        }
+        let zcc = self.obj(id).zcc;
+        let seen = commander
+            && match before {
+                // Drawn while everyone knew it was on top.
+                Some(W4cCmdhandKnown {
+                    zcc: z,
+                    everyone: true,
+                    place: W4cCmdhandPlace::Library(below),
+                    ..
+                }) if from == Zone::Library => {
+                    z + 1 == zcc && below[..below.len() - 1] == self.players[owner].library[..]
+                }
+                _ => self.cmdhand_public(id, from),
+            };
+        if seen {
+            known.push(W4cCmdhandKnown {
+                card: id,
+                zcc,
+                everyone: true,
+                place: W4cCmdhandPlace::Hand { left: Vec::new() },
+            });
+        }
+        self.w4c_cmdhand.known = known;
+    }
+
+    /// `p`'s library was shuffled: nobody knows where in it a commander is.
+    pub(super) fn cmdhand_shuffled(&mut self, p: PlayerId) {
+        if self.w4c_cmdhand.known.is_empty() {
+            return;
+        }
+        let mut known = std::mem::take(&mut self.w4c_cmdhand.known);
+        known.retain(|k| matches!(k.place, W4cCmdhandPlace::Hand { .. }) || self.obj(k.card).owner != p);
+        self.w4c_cmdhand.known = known;
+    }
+
+    /// `ask`'s hook: `p` is asked something. If that shows them a commander in a library (scry, a
+    /// search), the others can't be sure of its place any more, nor its owner if it's someone else.
+    pub(super) fn cmdhand_looked(&mut self, p: PlayerId) {
+        let library = |k: &W4cCmdhandKnown| matches!(k.place, W4cCmdhandPlace::Library(_));
+        if !self.w4c_cmdhand.known.iter().any(library) {
+            return;
+        }
+        let (legal, asked) = (self.legal_actions(), format!("{:?}", self.decision));
+        let mut known = std::mem::take(&mut self.w4c_cmdhand.known);
+        known.retain_mut(|k| {
+            let shown = legal.contains(&Action::Pick(k.card)) || asked.contains(&format!("{:?}", k.card));
+            if !shown || !library(k) {
+                return true;
+            }
+            k.everyone = false;
+            self.obj(k.card).owner == p
+        });
+        self.w4c_cmdhand.known = known;
+    }
+
+    /// Whether `viewer` knows for certain where the commander `c`, in a hand or library, is.
+    fn cmdhand_certain(&self, viewer: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        let known = self.w4c_cmdhand.known.iter();
+        known
+            .filter(|k| k.card == c && k.zcc == o.zcc && (k.everyone || o.owner == viewer))
+            .any(|k| match &k.place {
+                W4cCmdhandPlace::Hand { left } => {
+                    let d = &self.defs[o.def];
+                    let hidden = self.hidden_face_down(viewer);
+                    let could_be_it = |e: &(ObjId, FaceDownSlot)| left.contains(&e.0) && e.1.admits(d);
+                    let exiled = left.iter().any(|&x| {
+                        let e = self.obj(x);
+                        let may_look = e.playable.is_some_and(|p| p.0 == viewer);
+                        e.zone == Zone::Exile && self.exiled_face_down(x) && !may_look
+                    });
+                    o.zone == Zone::Hand && !exiled && !hidden.iter().any(could_be_it)
+                }
+                W4cCmdhandPlace::Library(below) => {
+                    o.zone == Zone::Library && self.players[o.owner].library.starts_with(below)
+                }
+            })
+    }
+
+    /// The commanders in a hand or library that `viewer` can't see, but for those in `pinned` already.
+    pub(super) fn cmdhand_hidden(&self, viewer: PlayerId, pinned: &[ObjId]) -> Vec<ObjId> {
+        let all = self.commanders.iter().chain(self.partners.iter());
+        all.flatten()
+            .copied()
+            .filter(|&c| {
+                let o = self.obj(c);
+                let hidden = o.zone == Zone::Library || (o.zone == Zone::Hand && o.owner != viewer);
+                hidden && !pinned.contains(&c)
+            })
+            .collect()
+    }
+
+    /// Puts each of `commanders` (`cmdhand_hidden`'s) where any of its owner's hidden cards is, each
+    /// equally likely; one whose place `viewer` knows, or whose owner is being asked, stays. A zone in
+    /// `shown` keeps its cards, and none of the other `pinned` cards moves.
+    pub(super) fn cmdhand_place(
+        &mut self,
+        viewer: PlayerId,
+        commanders: &[ObjId],
+        pinned: &[ObjId],
+        shown: &[(PlayerId, Zone)],
+        rng: &mut Rng,
+    ) {
+        let w = &self.w4c_cmdhand;
+        let mut asked: Vec<ObjId> = w.waiting.iter().map(|w| w.card).collect();
+        asked.extend(w.asked.iter().map(|a| a.wait.card));
+        let mut moving = commanders.to_vec();
+        moving.retain(|&c| !asked.contains(&c) && !self.cmdhand_certain(viewer, c));
+        for (i, &c) in moving.iter().enumerate() {
+            let (owner, zone) = (self.obj(c).owner, self.obj(c).zone);
+            let held = owner == viewer || shown.iter().any(|s| s.0 == owner);
+            let mut places: Vec<(Zone, usize)> = Vec::new();
+            for z in [Zone::Hand, Zone::Library] {
+                if held && z != zone {
+                    continue;
+                }
+                let list = self.zone_list(owner, z);
+                // Not one placed before it; one still to be placed may give way (partners).
+                let free = |x: &ObjId| !pinned.contains(x) || moving[i..].contains(x);
+                places.extend((0..list.len()).filter(|&k| free(&list[k])).map(|k| (z, k)));
+            }
+            let (z, k) = places[rng.below(places.len())];
+            let from = self.zone_list(owner, zone);
+            let at = from.iter().position(|&x| x == c).expect("it's in its zone");
+            let other = self.zone_list(owner, z)[k];
+            self.zone_list(owner, zone)[at] = other;
+            self.zone_list(owner, z)[k] = c;
+            self.obj_mut(other).zone = zone;
+            self.obj_mut(c).zone = z;
+            self.w4c_cmdhand.known.retain(|k| k.card != c);
         }
     }
 

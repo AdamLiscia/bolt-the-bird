@@ -8338,6 +8338,8 @@ impl Game {
     /// in exile, the opponent's foretold card) is redealt as well, from its owner's hidden cards
     /// that could be in its place: a morph card for a morph, a foretell card for a foretold card,
     /// any card for a manifest. It doesn't keep its true identity.
+    ///
+    /// A commander in a hand or library does keep it; its place is a guess unless `viewer` knows it.
     pub fn determinize(&mut self, viewer: PlayerId, seed: u64) {
         let mut rng = Rng::new(seed);
         // A hidden card something still refers to (a trigger it put on the stack, a link) keeps its
@@ -8383,6 +8385,10 @@ impl Game {
                 }
             }
         }
+        // A commander is known by its object: it stays itself, in a place that gives nothing away
+        // (game/w4c_cmdhand.rs).
+        let commanders = self.cmdhand_hidden(viewer, &pinned);
+        pinned.extend(&commanders);
         let in_shown = |g: &Game, c: ObjId| shown.contains(&(g.obj(c).owner, g.obj(c).zone));
         for (slot, fits) in self.hidden_face_down(viewer) {
             if pinned.contains(&slot) {
@@ -8408,6 +8414,12 @@ impl Game {
             let (a, b) = (self.obj(slot).def, self.obj(other).def);
             self.obj_mut(slot).def = b;
             self.obj_mut(other).def = a;
+            if self.is_commander(slot) {
+                // Clara Oswald's color goes with her card.
+                let (a, b) = (self.obj(slot).w3cc.form, self.obj(other).w3cc.form);
+                self.obj_mut(slot).w3cc.form = b;
+                self.obj_mut(other).w3cc.form = a;
+            }
         }
         let mut redeal = |g: &mut Game, mut ids: Vec<ObjId>| {
             ids.retain(|c| !pinned.contains(c));
@@ -8429,6 +8441,9 @@ impl Game {
         }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
+        if !commanders.is_empty() {
+            self.cmdhand_place(viewer, &commanders, &pinned, &shown, &mut rng);
+        }
         self.rng = Rng::new(rng.next_u64());
     }
 
@@ -8991,6 +9006,7 @@ impl Game {
             let mut lib = std::mem::take(&mut self.players[owner].library);
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
+            self.cmdhand_shuffled(owner); // game/w4c_cmdhand.rs
         }
         self.events.push(Event::Moved { card: id, from, to });
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
@@ -9005,6 +9021,9 @@ impl Game {
         self.zone_triggers(id, from, to, last_controller);
         if let Some(other) = other_way {
             self.cmdhand_note(id, from, last_controller, triggers, other); // game/w4c_cmdhand.rs
+        }
+        if from == Zone::Hand || to == Zone::Hand {
+            self.cmdhand_moved(id, from, to); // who knows where a commander is
         }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
@@ -22693,6 +22712,7 @@ impl Game {
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
         self.oa_note_ask(p); // Opposition Agent (game/oa.rs)
+        self.cmdhand_looked(p); // at a commander in a library (game/w4c_cmdhand.rs)
     }
 
     fn library_matches(&self, p: PlayerId, what: SearchFor) -> Vec<ObjId> {
@@ -24552,6 +24572,7 @@ impl Game {
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
+        self.cmdhand_shuffled(p); // game/w4c_cmdhand.rs
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
