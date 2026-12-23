@@ -172,7 +172,8 @@ impl Game {
                 }
             }
             LpPdEffect::FuseCounterDamageThenGive(slot) => {
-                if self.obj(src).zone == Zone::Battlefield {
+                let there = !self.w4bugs28_source_is_new(item);
+                if there && self.obj(src).zone == Zone::Battlefield {
                     self.lppd_add_kind_counter(src, p);
                 }
                 if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
@@ -180,7 +181,9 @@ impl Game {
                     if n > 0 {
                         self.deal_damage(src, Target::Player(q), n);
                     }
-                    self.lppd_give_control(src, q);
+                    if there {
+                        self.lppd_give_control(src, q);
+                    }
                 }
             }
             LpPdEffect::GiveSourceDrawTwoQuest(slot) => {
@@ -251,7 +254,7 @@ impl Game {
                 let options = self.sacrifice_another_options(p, src);
                 match options.len() {
                     0 => {
-                        if self.obj(src).zone == Zone::Battlefield {
+                        if self.w4bugs28_source_there(item) {
                             self.obj_mut(src).tapped = true;
                         }
                         self.lose_life(p, n);
@@ -368,7 +371,7 @@ impl Game {
                         n += self.players[q].hand.len().saturating_sub(before) as i32;
                     }
                 }
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     let n = n * self.doubling(self.obj(src).controller);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);

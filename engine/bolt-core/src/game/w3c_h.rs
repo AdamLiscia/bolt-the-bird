@@ -1097,7 +1097,7 @@ impl Game {
             W3cHEffect::RemoveAllBut { kinds, keep } => {
                 self.w3ch.removed = 0;
                 let extra = self.w3ch_count_on(src, kinds) - keep;
-                if let (Some(k), true) = (kinds.code(), self.obj(src).zone == Zone::Battlefield) {
+                if let (Some(k), true) = (kinds.code(), self.w4bugs28_source_there(item)) {
                     self.w3ch.removed = self.w3ch_remove(src, k, extra);
                 }
             }
@@ -1133,7 +1133,7 @@ impl Game {
                 if let (Some(k), Some(k2), Some(b)) =
                     (kind.code(), becomes.code(), Game::slot_object(item, legal, to))
                 {
-                    if b != src && self.obj(src).zone == Zone::Battlefield && self.w3ch_can_take(b, k2) {
+                    if b != src && self.w4bugs28_source_there(item) && self.w3ch_can_take(b, k2) {
                         self.w3ch.removed = self.w3ch_remove(src, k, 1);
                         self.w3ch_put(p, b, k2, self.w3ch.removed);
                     }

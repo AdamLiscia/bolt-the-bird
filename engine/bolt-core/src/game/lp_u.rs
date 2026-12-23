@@ -356,11 +356,12 @@ impl Game {
         match (d, a) {
             (Decision::LpUBolster { n, .. }, Action::Pick(c)) => self.add_counters(c, n),
             (Decision::LpUScionSearch, a) => {
-                let src = self.resolving.as_ref().map(|r| r.item.source);
+                let of = self.resolving.as_ref().map(|r| &r.item);
+                let src = of.filter(|i| self.w4bugs28_source_there(i)).map(|i| i.source);
                 if let Action::Pick(c) = a {
                     self.move_to(c, Zone::Graveyard);
                     if let Some(src) = src {
-                        if self.obj(c).zone == Zone::Graveyard && self.obj(src).zone == Zone::Battlefield {
+                        if self.obj(c).zone == Zone::Graveyard {
                             self.lpu_copy_until_eot(src, c, false);
                         }
                     }

@@ -188,7 +188,7 @@ impl Game {
                 let t = self.types_of(id);
                 if self.obj(id).zone == Zone::Battlefield
                     && (t.artifact || t.creature || t.planeswalker)
-                    && self.obj(src).zone == Zone::Battlefield
+                    && self.w4bugs28_source_there(item)
                 {
                     let (zcc, szcc) = (self.obj(id).zcc, self.obj(src).zcc);
                     self.grpc.tidebound.push((id, zcc, src, szcc));

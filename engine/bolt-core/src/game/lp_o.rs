@@ -84,7 +84,7 @@ impl Game {
                         return;
                     }
                     self.lpo_suspect(id);
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         let (z, sz) = (self.obj(id).zcc, self.obj(src).zcc);
                         self.lpo.goaded_while.push((id, z, src, sz));
                     }
@@ -100,7 +100,7 @@ impl Game {
                         let (zcc, until) = (self.obj(id).zcc, self.next_turn_of(p));
                         self.goaded.push((id, zcc, until, p));
                         let x = self.power(id).max(0);
-                        if x > 0 && self.obj(src).zone == Zone::Battlefield {
+                        if x > 0 && self.w4bugs28_source_there(item) {
                             self.add_counters(src, x);
                         }
                     }

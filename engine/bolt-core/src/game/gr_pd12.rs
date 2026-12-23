@@ -346,7 +346,7 @@ impl Game {
             GrowPdEffect::PumpSelfAndSubtypeHandSize(sub) => {
                 let x = self.players[p].hand.len() as i32;
                 let mut who: Vec<ObjId> = self.creatures(p).filter(|&c| self.has_subtype(c, sub)).collect();
-                if self.obj(src).zone == Zone::Battlefield && !who.contains(&src) {
+                if self.w4bugs28_source_there(item) && !who.contains(&src) {
                     who.push(src);
                 }
                 for c in who {

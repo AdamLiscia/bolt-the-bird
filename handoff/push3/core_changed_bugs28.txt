@@ -6,3 +6,5 @@
 # "You may sacrifice this. If you do": only games where it left, or left and came back, before that ability resolved
 Angelic Renewal	bugs28: returns nothing when it can't be sacrificed any more
 Sanctum of Ugin	bugs28: searches for nothing when it can't be sacrificed any more
+# Lane bugs30 (branch core-w4-bugs30): the same for the effects in the lanes' own files (Ramos, Blast Zone, Sower of Temptation, reconfigure, "sacrifice
+# it unless you pay"): the same games, the pattern above. No game without a source that left and came back differs.

@@ -313,7 +313,7 @@ impl Game {
                 self.lppc.fate.clear();
             }
             LpPcEffect::ExertSelfHasteRed => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.w4bugs28_source_there(item) {
                     let turn = self.turn;
                     let o = self.obj_mut(src);
                     o.exerted_turn = Some(turn);

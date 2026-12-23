@@ -4,6 +4,10 @@
 //! do to "this creature" can't find. One check, before an effect runs (`Game::run_effect`), covers
 //! the effects in `w4bugs28_only_for_its_source`.
 use super::*;
+use crate::effect::{
+    G13Effect, GrowPcEffect, GrowPdEffect, LpAEffect, LpClEffect, LpHEffect, LpPaEffect, LpPbEffect,
+    LpPcEffect, LpPdEffect, LpSEffect, LpUEffect, S13Effect, SubsystemEffect, W3cFEffect,
+};
 
 /// Effects that do nothing but something to the permanent their ability came from. Not in the list,
 /// for a reason:
@@ -78,7 +82,59 @@ fn w4bugs28_only_for_its_source(e: &Effect) -> bool {
             | Effect::StunSelf(_)
             | Effect::SubtypeUntilEotSelf(_)
             | Effect::VanishingTick
-    )
+    ) || w4bugs30_lane_only_for_its_source(e)
+}
+
+/// The same for the effects in the lanes' own files. Not in this list either: those that do more
+/// than change the source (they ask `Game::w4bugs28_source_there` for that part), those that look
+/// up what it is or last was, and those that find the card in the zone it went to.
+fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
+    match e {
+        Effect::Subsystem(e) => matches!(e, SubsystemEffect::AttachToYourCommander),
+        Effect::GrowPc(e) => matches!(e, GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(_)),
+        Effect::GrowPd(e) => matches!(
+            e,
+            GrowPdEffect::PumpSelfBySacrificedPower
+                // "You may pay {E} and return this to hand. If you do": it can't be returned.
+                | GrowPdEffect::ReanimatePayingEnergy(_)
+                | GrowPdEffect::ThoughtLashUpkeep
+        ),
+        Effect::LaneLpA(e) => matches!(e, LpAEffect::ReturnUntappedSubtypeOrSacrifice(_)),
+        Effect::LaneLpCl(e) => matches!(e, LpClEffect::LoyaltyCountersAmount),
+        Effect::LaneLpH(e) => matches!(e, LpHEffect::TwoCountersPerRemovedAtNextEndStep),
+        Effect::LaneLpPa(e) => matches!(
+            e,
+            LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(_)
+                // "For as long as this creature remains": over before it starts (CR 611.2b).
+                | LpPaEffect::GainControlWhileSourceOnBattlefield(_)
+                | LpPaEffect::ReconfigureAttach(_)
+                | LpPaEffect::ReconfigureUnattach
+                | LpPaEffect::RemoveMinusCounterSelf
+                | LpPaEffect::RemoveTimeCounterSelf
+                | LpPaEffect::SacrificeSourceUnlessPay(_)
+        ),
+        Effect::LaneLpPb(e) => matches!(
+            e,
+            LpPbEffect::GrowMelee | LpPbEffect::Harness | LpPbEffect::G13(G13Effect::KindCountersSelfX)
+        ),
+        Effect::LaneLpPc(e) => matches!(e, LpPcEffect::RemoveKindCounterSelf),
+        Effect::LaneLpPd(e) => matches!(
+            e,
+            // Its reward is for the opponent gaining control of it ("when they do").
+            LpPdEffect::GiveSourceDrawTwoQuest(_)
+                | LpPdEffect::MinusToughnessCounterSelf
+                | LpPdEffect::RemoveCounter
+                | LpPdEffect::SacrificeUnlessPay(_)
+        ),
+        Effect::LaneLpS(e) => matches!(e, LpSEffect::RemoveKindCounterThenDestroyIfNone),
+        Effect::LaneLpU(e) => matches!(
+            e,
+            LpUEffect::BecomeCopyOfSlotUntilEotArtifact(_) | LpUEffect::CountersSelfPerExtraColors
+        ),
+        Effect::LaneS13(e) => matches!(e, S13Effect::MoveOnePlusCounterFromSourceTo(_)),
+        Effect::LaneW3cF(e) => matches!(e, W3cFEffect::PumpSelfPerDefendersLand),
+        _ => false,
+    }
 }
 
 impl Game {
@@ -94,6 +150,12 @@ impl Game {
     /// list above.
     pub(super) fn w4bugs28_source_is_new(&self, item: &StackItem) -> bool {
         self.w4bugs28_new_source && !self.still_same_source(item)
+    }
+
+    /// Whether the source of `item` is on the battlefield, and the object it was: for the part of an
+    /// effect that's about its source, when there's more to it.
+    pub(super) fn w4bugs28_source_there(&self, item: &StackItem) -> bool {
+        self.obj(item.source).zone == Zone::Battlefield && !self.w4bugs28_source_is_new(item)
     }
 
     /// Whether effect `e` of `item` does nothing because its source has become another object.

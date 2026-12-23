@@ -783,7 +783,7 @@ impl Game {
                 // The intervening "if" (CR 603.4), checked as it resolves.
                 if self.lppb.g13.left_under[p] == self.turn && self.turn > 0 {
                     self.create_token(p, def);
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4bugs28_source_there(item) {
                         self.add_counters(src, 1);
                     }
                 }
