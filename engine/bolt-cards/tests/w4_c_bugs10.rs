@@ -1362,3 +1362,55 @@ fn necromancy_as_a_sorcery_stays() {
         assert!(!gone(&g, angel) && !gone(&g, nec), "{seats} seats");
     }
 }
+
+#[test]
+fn evoke_and_uro_taken_with_the_trigger_on_the_stack_stay() {
+    for seats in SEATS {
+        for (name, evoked) in [("Mulldrifter", true), ("Uro, Titan of Nature's Wrath", false)] {
+            let q = far(seats);
+            let mut g = multi(seats);
+            let e = ears(&mut g, 0);
+            let c = hand(&mut g, 0, name);
+            act(
+                &mut g,
+                if evoked {
+                    Action::CastAlternative(c)
+                } else {
+                    Action::Cast(c)
+                },
+            );
+            let want = e.want(vec![]);
+            go(&mut g, &want, |g| !gone(g, c));
+            until_trigger(&mut g, c, &want);
+            take(&mut g, c, q);
+            done_now(&mut g, &want);
+            assert_eq!((gone(&g, c), g.obj(c).controller), (false, q), "{name}");
+            e.check(&g, &vec![0; seats]);
+        }
+    }
+}
+
+#[test]
+fn phantasmal_image_taken_with_its_trigger_on_the_stack_stays() {
+    for seats in SEATS {
+        for taken in [false, true] {
+            let q = far(seats);
+            let mut g = multi(seats);
+            let e = ears(&mut g, 0);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let image = cast(&mut g, "Phantasmal Image", vec![Action::Pick(bear)]);
+            assert_eq!(g.def_of(image).name, "Grizzly Bears");
+            let growth = hand(&mut g, 0, "Giant Growth");
+            act(&mut g, Action::Cast(growth));
+            act(&mut g, aim(image));
+            let want = e.want(vec![]);
+            until_trigger(&mut g, image, &want);
+            if taken {
+                take(&mut g, image, q);
+            }
+            done_now(&mut g, &want);
+            assert_eq!(gone(&g, image), !taken, "{seats} seats");
+            e.check(&g, &only_seat(seats, 0, i32::from(!taken)));
+        }
+    }
+}
