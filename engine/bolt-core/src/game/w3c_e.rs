@@ -734,8 +734,14 @@ impl Game {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
-            W3cECards::CreatureWithoutAbilities => t.creature && d.w4c_ruxa_no_abilities(),
+            W3cECards::CreatureWithoutAbilities => t.creature && self.w4c_ruxa_has_no_abilities(c),
         }
+    }
+
+    /// Whether the graveyard card `c` gained an ability until end of turn (game/w4c_ruxa.rs).
+    pub(super) fn w3ce_card_gained(&self, c: ObjId) -> bool {
+        let zcc = self.obj(c).zcc;
+        self.w3ce.grants.iter().any(|e| e.0 == c && e.1 == zcc)
     }
 
     /// `Filter::w3ce`: a graveyard card that's one of `cards`.
@@ -1458,6 +1464,9 @@ impl Game {
         let o = self.obj_mut(id);
         o.tapped |= tapped;
         o.corpse_counter |= exiled;
+        if exiled && self.w4c_ruxa.on {
+            self.w4c_ruxa_mark(id); // The Eighth Doctor's "it gains 'If this permanent would leave'"
+        }
     }
 
     /// Drops the casts this lane's permissions and ways don't allow.

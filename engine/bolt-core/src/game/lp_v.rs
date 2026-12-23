@@ -251,6 +251,15 @@ impl Game {
                     .filter(|e| e.0 == id && e.1 == zcc)
                     .map(|e| e.2),
             );
+            if self.w4c_ruxa.on
+                && self
+                    .lpv
+                    .bloodthirst_grants
+                    .iter()
+                    .any(|e| e.0 == id && e.1 == zcc)
+            {
+                self.w4c_ruxa_mark(id); // it keeps bloodthirst (game/w4c_ruxa.rs)
+            }
             self.lpv.bloodthirst_grants.retain(|e| e.0 != id);
         }
         if !instances.is_empty() {

@@ -3631,6 +3631,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4, lane ruxa: creatures without abilities (game/w4c_ruxa.rs).
+    pub w4c_ruxa: w4c_ruxa::W4cRuxaState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4151,6 +4153,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_ruxa: w4c_ruxa::W4cRuxaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4363,6 +4366,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_ruxa_note_def(def); // game/w4c_ruxa.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6651,6 +6655,7 @@ impl Game {
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4c_ruxa.on { self.w4c_ruxa_bonus(id) } else { 0 } // Ruxa (game/w4c_ruxa.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -6682,6 +6687,7 @@ impl Game {
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4c_ruxa.on { self.w4c_ruxa_bonus(id) } else { 0 } // Ruxa (game/w4c_ruxa.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -20159,6 +20165,9 @@ impl Game {
             self.any_graveyard_casts.push((card, self.obj(card).zcc));
         }
         self.obj_mut(card).citadel_cast = citadel;
+        if self.w4c_ruxa.on {
+            self.w4c_ruxa_cast(p, card); // game/w4c_ruxa.rs
+        }
         let pitch_evoked =
             self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
         if mode.alt && self.def_of(card).mana_ext.prowl {
@@ -41435,6 +41444,9 @@ impl Game {
         };
         combat.unblocked_damage.clear();
         let combat = combat.clone();
+        if self.w4c_ruxa.on {
+            return self.w4c_ruxa_unblocked(&combat, first_strike); // game/w4c_ruxa.rs
+        }
         let p = self.active;
         let zilortha = self
             .permanents(p)

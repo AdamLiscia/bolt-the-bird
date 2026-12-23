@@ -2033,6 +2033,10 @@ pub struct ManaExt {
     /// The card has rules text (reminder text isn't), so it has an ability even if nothing else here
     /// says so: devoid, partner. Set from the card's text by bolt-cards (game/w4c_ruxa.rs).
     pub w4c_ruxa_rules_text: bool,
+    /// "Creatures you control with no abilities get +1/+1. For each creature you control with no
+    /// abilities, you may have that creature assign its combat damage as though it weren't blocked."
+    /// (Ruxa, Patient Professor; game/w4c_ruxa.rs)
+    pub w4c_ruxa_professor: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
