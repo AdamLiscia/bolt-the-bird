@@ -319,6 +319,9 @@ pub struct Activated {
     /// `ActivateX` with that victim and X its mana value plus 1, the mana value its target needs
     /// (Sidisi; see `Filter::mana_value_is_x`).
     pub sacrifice_mv_x: bool,
+    /// "{X}, ..., Exile an artifact card with mana value X from your graveyard": activated as
+    /// `ActivateX` with that card, which is the ability's `extra` (lane gaps1: Osgir).
+    pub w4c_gaps1_exile_artifact_mv_x: bool,
     /// "Discard your hand" in the cost.
     pub discard_hand: bool,
     /// "Pay X life" in the cost of an ability with {X} (Krumar Initiate).
@@ -605,6 +608,12 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
+    /// as many as it has (`Action::ActivateX`).
+    pub w4c_mass_remove_x_kind_counters: bool,
+    /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
+    /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
+    pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2032,6 +2041,9 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core, lane trek (game/w4c_trek.rs).
     pub w4c_trek: crate::game::w4c_trek::W4cTrekExt,
+    /// Push 4 core lane restrict's rules on attacking, blocking, casting and drawing, read in
+    /// game/w4c_restrict.rs.
+    pub w4c_restrict: crate::game::w4c_restrict::W4cRestrictExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4381,6 +4393,9 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
+    /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
+    pub w4c_mass_fresh_kind_counters: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4483,6 +4498,18 @@ pub enum MpPcRole {
     /// Its script is right at any table.
     #[default]
     Plain,
+    /// Lane bugs11 (game/w4c_bugs11.rs): it investigates once for each opponent (Ethereal
+    /// Investigator).
+    W4cBugs11InvestigatePerOpponent,
+    /// Lane bugs11: the tokens it creates are one for each opponent (Chittering Witch).
+    W4cBugs11TokenPerOpponent,
+    /// Lane bugs11: the life paid and the cards drawn are one for each opponent dealt combat damage
+    /// this turn (Tymna the Weaver).
+    W4cBugs11PerOpponentHit,
+    /// Lane bugs11: its target attacks you or a planeswalker you control (Soul Snare).
+    W4cBugs11AttackingYouOrYours,
+    /// Lane bugs11: its "each other player" is each player but the caster (Zenith Chronicler).
+    W4cBugs11EachPlayerButCaster,
     /// "Defending player" / "that player": the script's `Who::EachOpponent` (and "each creature
     /// they control", "each artifact that player controls") is the one player the ability is about
     /// (`Game::mppc_that_player`), and a target an opponent controls must be theirs (annihilator,

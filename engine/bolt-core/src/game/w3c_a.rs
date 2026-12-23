@@ -520,7 +520,7 @@ fn w3ca_keyword_count(k: Keywords) -> i32 {
 
 /// What a count is relative to.
 #[derive(Clone, Copy)]
-struct At<'a> {
+pub(super) struct At<'a> {
     you: PlayerId,
     source: ObjId,
     item: Option<(&'a StackItem, &'a [bool])>,
@@ -531,7 +531,7 @@ struct At<'a> {
 }
 
 impl Game {
-    fn w3ca_at<'a>(item: &'a StackItem, legal: &'a [bool]) -> At<'a> {
+    pub(super) fn w3ca_at<'a>(item: &'a StackItem, legal: &'a [bool]) -> At<'a> {
         At {
             you: item.controller,
             source: item.source,
@@ -841,7 +841,7 @@ impl Game {
     }
 
     /// The count, not yet clamped at 0.
-    fn w3ca_count(&self, c: W3cACount, at: &At) -> i32 {
+    pub(super) fn w3ca_count(&self, c: W3cACount, at: &At) -> i32 {
         let sum = |v: Vec<ObjId>, stat| -> i32 {
             v.into_iter()
                 .map(|x| self.w3ca_now(x, stat, at))
@@ -1408,6 +1408,7 @@ impl Game {
                 for (x, n) in objects(self, on) {
                     let n = self.minus_counters_for(x, n); // Vizier of Remedies
                     self.obj_mut(x).counters -= n;
+                    self.w4c_gaps1_minus_put(x, n);
                     self.counters_placed(p, n);
                 }
             }

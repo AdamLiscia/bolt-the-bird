@@ -532,15 +532,16 @@ impl Game {
     /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
     /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
     /// doesn't loses 2 life and `controller` draws.
-    pub(crate) fn braids_next(&mut self, controller: PlayerId, mut q: PlayerId, types: Types) {
-        while q != controller {
+    pub(crate) fn braids_next(&mut self, controller: PlayerId, next: Option<PlayerId>, types: Types) {
+        let mut next = next;
+        while let Some(q) = next {
             if !self.braids_options(q, Some(types)).is_empty() {
                 self.ask(q, Decision::BraidsOpponent { controller, types });
                 return;
             }
             self.lose_life(q, 2);
             self.draw(controller);
-            q = self.next_seat(q);
+            next = self.w4c_bugs11_after(controller, q);
         }
     }
 }
@@ -646,8 +647,7 @@ impl Game {
     /// The next player in APNAP order after `q` (CR 101.4), or `None` once it's back to the active
     /// player: "each player, starting with the active player" chains.
     pub(crate) fn apnap_after(&self, q: PlayerId) -> Option<PlayerId> {
-        let n = self.next_seat(q);
-        (n != self.active).then_some(n)
+        self.w4c_bugs11_after(self.active, q)
     }
 }
 
@@ -800,8 +800,7 @@ impl Game {
         if self.n_players() == 2 {
             return None;
         }
-        let n = self.next_seat(q);
-        (n != self.chain_start && n != q).then_some(n)
+        self.w4c_bugs11_after(self.chain_start, q)
     }
 }
 
@@ -999,6 +998,9 @@ impl Game {
     /// able" (CR 701.15b). FinishAttacks while no attack requirement can still be met for free
     /// (CR 508.1d).
     pub(super) fn multi_attack_actions(&self, p: PlayerId) -> Vec<Action> {
+        if self.w4rs.on && self.w4rs_steers_attacks() {
+            return self.w4rs_attack_actions(p); // game/w4c_restrict.rs
+        }
         let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
         let mut v: Vec<Action> = Vec::new();
         let mut finish = true;
@@ -1025,6 +1027,7 @@ impl Game {
                     .permanents(q)
                     .filter(|&w| g.types_of(w).planeswalker)
                     .filter(|&w| !g.lpcl_cant_be_attacked(w))
+                    .filter(|&w| !g.w4c_gaps1_barred(p, w))
                     .collect();
                 let mut battles = g.battles_protected_by(p, q);
                 battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)

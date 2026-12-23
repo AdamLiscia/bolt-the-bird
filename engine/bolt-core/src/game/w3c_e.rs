@@ -84,6 +84,8 @@ pub enum W3cECards {
     HistoricPermanent,
     /// A card with a cycling ability.
     Cycling,
+    /// Core lane oneoff2: a card with foretell.
+    W4cForetell,
     /// A creature card put into the graveyard this turn from anywhere but the battlefield.
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
@@ -728,6 +730,7 @@ impl Game {
                 t.is_permanent() && (t.artifact || t.legendary || self.has_subtype(c, "Saga"))
             }
             W3cECards::Cycling => d.activated.iter().any(|a| a.from_hand_discard),
+            W3cECards::W4cForetell => d.mana_ext.foretell.is_some(),
             W3cECards::CreatureNotFromBattlefieldThisTurn => {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }

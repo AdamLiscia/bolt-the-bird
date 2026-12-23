@@ -502,6 +502,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         let n = self.minus_counters_for(id, n as i32); // Vizier of Remedies
                         self.obj_mut(id).counters -= n;
+                        self.w4c_gaps1_minus_put(id, n);
                         self.counters_placed(p, n);
                     }
                 }
@@ -2955,6 +2956,12 @@ impl Game {
     /// Every `Pending::DeclareBlockers` is handed out through here.
     pub(super) fn lppa_block_declarer(&mut self, d: PlayerId) -> PlayerId {
         self.lppa.declaring_for = None;
+        if self.w4rs.on {
+            if let Some(c) = self.w4rs_block_chooser(d) {
+                self.lppa.declaring_for = Some(d);
+                return c; // Brutal Hordechief (game/w4c_restrict.rs)
+            }
+        }
         let Some((c, turn, k)) = self.lppa.block_chooser else {
             return d;
         };

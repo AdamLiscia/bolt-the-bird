@@ -424,7 +424,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Soul Snare" => s(
             &["{W}, Sacrifice this enchantment: Exile target creature that's attacking you or a planeswalker you control."],
             |d, _| {
-                // Two players: an attacking creature you don't control attacks you or yours.
+                // Two players: an attacking creature you don't control attacks you or yours. More:
+                // game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11AttackingYouOrYours;
                 let attacker = Filter { attacking: true, ..OPP_CREATURE };
                 let n = activated(d, "{W}", false, vec![attacker], vec![Effect::Exile(0)]);
                 d.activated[n].sacrifice_self = true;

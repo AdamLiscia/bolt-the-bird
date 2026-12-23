@@ -4184,6 +4184,19 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane trek (game/w4c_trek.rs).
     LaneW4cTrek(crate::game::w4c_trek::W4cTrekEffect),
+    /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
+    LaneW4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2Effect),
+    /// Cards push 4, core lane eachpick: "each player chooses" (game/w4c_eachpick.rs).
+    LaneW4cEachpick(crate::game::w4c_eachpick::W4cEachpickEffect),
+    /// Cards push 4, core lane gaps1: missing commanders (game/w4c_gaps1.rs).
+    LaneW4cGaps1(crate::game::w4c_gaps1::W4cGaps1Effect),
+    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
+    /// game/w4c_mass.rs.
+    LaneW4cMass(W4cMassEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4226,6 +4239,8 @@ pub enum RestrictedManaUse {
     W4cTrekColoredSpell,
     /// Spells (Klauth).
     W4cTrekSpell,
+    /// Core lane oneoff2: foretelling cards, and spells that have foretell (Niko Defies Destiny).
+    W4cForetell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5170,6 +5185,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5587,6 +5604,10 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Lane trek: "if you're the monarch" (Ginger, Queen of Sweets).
     W4cTrekYouAreMonarch,
+    /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
+    W4cOneoff2If(crate::game::w4c_oneoff2::W4cOneoff2Cond),
+    /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
+    W4cGaps1If(crate::game::w4c_gaps1::W4cGaps1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6659,6 +6680,18 @@ pub enum When {
     /// Lane trek: "Equipped creature has 'Whenever this creature attacks'": its controller's ability,
     /// the creature in `StackItem::extra` (The Sword of Kahless; game/w4c_trek.rs).
     W4cTrekEquippedCreaturesOwnAttack,
+    /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
+    W4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2When),
+    /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
+    W4cGaps1(crate::game::w4c_gaps1::W4cGaps1When),
+    /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
+    /// relatives (game/w4c_batch.rs).
+    W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
+    /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
+    W4cBatchYouAttackWithCommanderFromGraveyard,
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9806,4 +9839,178 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// Core lane mass (cards push 4): effects on everything that passes a list of tests
+/// ([`Effect::LaneW4cMass`]), resolved in game/w4c_mass.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassEffect {
+    /// Every permanent that passes `tests`, worked out once as this happens; then each of `acts` in
+    /// order, on that same set, at the same time for all of it.
+    All {
+        who: W4cMassWho,
+        tests: &'static [W4cMassTest],
+        acts: &'static [W4cMassAct],
+    },
+    /// The source deals this much damage to each player.
+    DamageEachPlayer(W4cMassNum),
+    /// Cards from graveyards onto the battlefield under your control, together.
+    Reanimate(W4cMassCards),
+    /// Every card of your graveyard that passes `tests` goes to your hand.
+    GraveyardToHand { tests: &'static [W4cMassTest] },
+    /// You have no maximum hand size for the rest of the game.
+    NoMaximumHandSize,
+    /// "Until end of turn, whenever a [subtype] attacks": the source's trigger `trigger` (a
+    /// `When::Never` one) for each such attacker, whoever controls it.
+    WatchAttacks {
+        subtypes: &'static [&'static str],
+        trigger: usize,
+    },
+    /// "Choose a creature type" as this resolves (`Decision::ChooseCreatureType`), for
+    /// `W4cMassTest::NotChosenType`.
+    ChooseCreatureType,
+    /// "The color of your choice" as this resolves (`Decision::ChooseColor`), for
+    /// `W4cMassTest::ChosenColor`.
+    ChooseColor,
+    /// "Choose odd or even" (`Decision::LpPbAsk`, `LpPbWhy::W4cMassOddOrEven`), for
+    /// `W4cMassTest::ChosenParity`.
+    ChooseOddOrEven,
+    /// Internal: the next owner orders the cards `W4cMassAct::LibraryBottom` put on the bottom of
+    /// their library (`Decision::BottomOrder`).
+    OrderTucked,
+    /// Cascade for a spell with {X} in its mana cost.
+    CascadeWithX,
+}
+
+/// Whose permanents a [`W4cMassEffect::All`] looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassWho {
+    Everyone,
+    You,
+    /// Every opponent's.
+    Opponents,
+}
+
+/// What a permanent or card is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassKind {
+    /// A permanent card (for cards in a graveyard).
+    Permanent,
+    Creature,
+    Planeswalker,
+    Artifact,
+    Enchantment,
+    Land,
+    BasicLand,
+    Legendary,
+    Subtype(&'static str),
+    /// WUBRG, 0-4.
+    Color(u8),
+    Multicolored,
+    AllColors,
+    /// A creature with flying.
+    Flier,
+    /// A creature without flying.
+    NonFlier,
+    Token,
+    Commander,
+}
+
+/// How a number compares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassCmp {
+    Less,
+    AtMost,
+    Equal,
+    AtLeast,
+    More,
+}
+
+/// A number in a mass effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassNum {
+    N(i32),
+    /// X, plus this much.
+    XPlus(i32),
+    /// The power of the target in this slot now; an illegal target gives none.
+    SlotPower(u8),
+    /// The mana value of the card revealed as a cost (`StackItem::extra`).
+    RevealedManaValue,
+    /// The cards in your hand.
+    CardsInHand,
+}
+
+/// One test of a mass effect; a permanent or card must pass them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassTest {
+    /// It is at least one of these.
+    OneOf(&'static [W4cMassKind]),
+    /// It is none of these.
+    NoneOf(&'static [W4cMassKind]),
+    Power(W4cMassCmp, W4cMassNum),
+    Toughness(W4cMassCmp, W4cMassNum),
+    ManaValue(W4cMassCmp, W4cMassNum),
+    /// "Other": not the source.
+    NotSource,
+    /// "Other": not the creature `Effect::Reanimate` of this slot put onto the battlefield. Passes
+    /// nothing if that creature isn't there.
+    NotReturned(u8),
+    /// It didn't enter this turn.
+    NotEnteredThisTurn,
+    /// The target in this slot, or a permanent with the same name.
+    NamedLikeSlot(u8),
+    /// It has the color chosen by `W4cMassEffect::ChooseColor`.
+    ChosenColor,
+    /// It isn't of the type chosen by `W4cMassEffect::ChooseCreatureType`.
+    NotChosenType,
+    /// Its mana value is odd or even, as chosen by `W4cMassEffect::ChooseOddOrEven`.
+    ChosenParity,
+}
+
+/// What a [`W4cMassEffect::All`] does to the permanents it affects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassAct {
+    Destroy,
+    /// "They can't be regenerated."
+    DestroyNoRegeneration,
+    Exile,
+    /// Until the source leaves the battlefield.
+    ExileUntilSourceLeaves,
+    /// To its owner's hand.
+    ReturnToHand,
+    /// On the bottom of its owner's library, each owner ordering their own.
+    LibraryBottom,
+    /// The source deals this much damage to each.
+    Damage(W4cMassNum),
+    /// Each deals damage equal to its power to itself.
+    DamageItselfByPower,
+    /// The creature `Effect::Reanimate` of this slot put onto the battlefield deals damage equal to
+    /// its power to each.
+    DamageByReturned(u8),
+    /// +power/+toughness until end of turn.
+    Pump(i32, i32),
+    /// Haste until end of turn.
+    Haste,
+    Tap,
+    Untap,
+    /// One stun counter on each.
+    StunCounter,
+    GainControlUntilEot,
+    /// For good.
+    GainControl,
+    /// Until end of turn.
+    LoseAbilities,
+}
+
+/// The cards a [`W4cMassEffect::Reanimate`] puts onto the battlefield, and how they enter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cMassCards {
+    /// Every graveyard, not only yours.
+    pub all_graveyards: bool,
+    pub tests: &'static [W4cMassTest],
+    pub tapped: bool,
+    /// They gain haste until end of turn.
+    pub haste: bool,
+    /// They're black Zombies in addition to their other colors and types.
+    pub black_zombies: bool,
 }

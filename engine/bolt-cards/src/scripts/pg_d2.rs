@@ -878,7 +878,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Zenith Chronicler" => s(
             &["Whenever a player casts their first multicolored spell each turn, each other player draws a card."],
             |d, _| {
-                // 1v1: "each other player" is the caster's opponent.
+                // 1v1: "each other player" is the caster's opponent. More: game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11EachPlayerButCaster;
                 on(d, When::YouCastFirstMulticolored, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }]);
                 on(d, When::OpponentCastsFirstMulticolored, vec![], vec![draw(1)]);
             },
@@ -2384,7 +2385,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Sharding Sphinx" => s(
             &["Whenever an artifact creature you control deals combat damage to a player, you may create a 1/1 blue Thopter artifact creature token with flying."],
             |d, t| {
-                let thopter = Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 };
+                let def = t.grown_or("thopter_1_1_blue_artifact_flying", t.thopter);
+                let thopter = Effect::CreateToken { who: Who::You, def, n: 1 };
                 may(d, When::YourArtifactCreatureDealsCombatDamageToPlayer, vec![], vec![thopter]);
             },
         ),
@@ -2560,7 +2562,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // 1v1: X is 1 when the opponent was dealt combat damage this turn, else the trigger
-                // does nothing.
+                // does nothing. More players: game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11PerOpponentHit;
                 let dealt = Condition::OpponentDealtCombatDamageThisTurn;
                 conditional(d, When::PostcombatMainYourTurn, dealt, vec![], vec![Effect::MayPayLife(1), draw(1)]);
             },
