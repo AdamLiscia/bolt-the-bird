@@ -41,6 +41,19 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{2}", false, vec![], vec![search(mountain, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
         }),
+        // Madness as Markov Baron's.
+        "Big Game Hunter" => s(
+            &[
+                "When this creature enters, destroy target creature with power 4 or greater. It can't be regenerated.",
+                "Madness {B}",
+            ],
+            |d, _| {
+                let big = Filter { creature_min_power: Some(4), ..CREATURE };
+                on(d, When::Enters, vec![big], vec![Effect::DestroyNoRegen(0)]);
+                d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         // Exalted as pg_d1's helper.
         "Qasali Pridemage" => s(&["Exalted", "{1}, Sacrifice this creature: Destroy target artifact or enchantment."], |d, _| {
             on(d, When::YouAttack, vec![], vec![Effect::Exalted]);
@@ -173,6 +186,44 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.escape = Some((ManaCost::parse("{2}{W}").expect("cost"), 0, 0));
             },
         ),
+        // Ravenous as Jacked Rabbit's; "that many": the combat damage is the trigger's amount.
+        "Tervigon" => s(
+            &[
+                "Ravenous",
+                "Spawn Termagants \u{2014} Whenever this creature deals combat damage to a player, create that many 1/1 green Tyranid creature tokens.",
+            ],
+            |d, t| {
+                d.enters_with_x_counters = true;
+                conditional(d, When::Enters, Condition::XAtLeast(5), vec![], vec![draw(1)]);
+                let spawn = Effect::CreateTokensAmount { def: t.grown("tyranid_1_1_green") };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![spawn]);
+            },
+        ),
+        // Harridan is a Tyranid itself, so its own hits are the subtype trigger's too.
+        "Tyranid Harridan" => s(
+            &[
+                "Flying, ward {4}",
+                "Shrieking Gargoyles — Whenever this creature or another Tyranid you control deals combat damage to a player, create a 1/1 blue Tyranid Gargoyle creature token with flying.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{4}");
+                let gargoyle = Effect::CreateToken { who: Who::You, def: t.grown("tyranid_gargoyle_1_1_blue_flying"), n: 1 };
+                on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Tyranid"), vec![], vec![gargoyle]);
+            },
+        ),
+        "Sand Scout" => s(
+            &[
+                "When this creature enters, if an opponent controls more lands than you, search your library for a Desert card, put it onto the battlefield tapped, then shuffle.",
+                "Whenever one or more land cards are put into your graveyard from anywhere, create a 1/1 red, green, and white Sand Warrior creature token. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                let desert = search(SearchFor::AnySubtype(&["Desert"]), SearchTo::Battlefield { tapped: true });
+                conditional(d, When::Enters, Condition::OpponentControlsMoreLands, vec![], vec![desert]);
+                let warrior = Effect::CreateToken { who: Who::You, def: t.grown("sand_warrior_1_1_red_green_white"), n: 1 };
+                on(d, When::LandCardsToYourGraveyard, vec![], vec![Effect::OnlyOnceEachTurn, warrior]);
+            },
+        ),
         _ => None,
     }
 }
@@ -183,6 +234,7 @@ pub const W3_D13_SCRIPTED: &[&str] = &[
     "Bonescythe Sliver",
     "Striking Sliver",
     "Chartooth Cougar",
+    "Big Game Hunter",
     "Qasali Pridemage",
     "Scavenged Brawler",
     "Ethersworn Sphinx",
@@ -196,4 +248,7 @@ pub const W3_D13_SCRIPTED: &[&str] = &[
     "Yavimaya Enchantress",
     "Everything Pizza",
     "Raffine's Guidance",
+    "Tervigon",
+    "Tyranid Harridan",
+    "Sand Scout",
 ];

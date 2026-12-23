@@ -201,82 +201,73 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_s8_card_is_supported() {
     // Parked, one line per card:
-    // Seven of Nine, Unassimilated: needs discard unless — "unless you control five or more differently named lands"; also base 7/9 for good
-    // Quark, Humble Proprietor: needs can't sacrifice — a static that stops you sacrificing Treasure tokens
-    // Sulu, Space Swashbuckler: needs condition — an Equipment or Spacecraft entered under your control this turn
-    // Romulan Bird-of-Prey: needs condition — hexproof and a trigger only while this isn't a creature
-    // Dominion Infiltration: needs token copies with changelings — X target creatures, hasty changeling copies exiled at the next end step
-    // Branching Timeline: needs differently named lands — reveal the top X, X the differently named lands you control (strange new worlds)
-    // Live Long and Prosper: needs double life — double your life total; no maximum hand size until your next turn
-    // U.S.S. Enterprise-D, Galaxy-Class: needs trigger — charge counters put on this for the first time each turn
-    // Brad Boimler, Eager Ensign: needs counters plus one — a one-turn "that many plus one" for every kind of counter
-    // Saavik, Stoic Student: needs count — creature types among your non-Borg creatures (federation)
-    // Dominion Saboteur: needs copy — enter as a nonlegendary copy with the copied permanent's counters
-    // Erica Ortegas, Plucky Pilot: needs delayed return — "if you do, return a land you control at the next end step"
-    // David and Carol Marcus, Creators: needs token — tapped colorless Planet land named New Planet, "{T}: Add one mana of any color."
-    // Sylvia Tilly, Joy of Discovery: needs combined cost — pay {1} and exile a graveyard card as one choice, then a reflexive counter
-    // The Doctor, EMH: needs counters on creatures with counters — a +1/+1 counter on each creature you control with any counter
-    // Temporal Anomaly: needs token — tapped colorless Planet land named New Planet, "{T}: Add one mana of any color."
-    // Pet Sehlat: needs attack restriction — "can't attack alone"
-    // Marooned: needs beam up — "can't be beamed up"
-    // Genesis Effect: needs token — tapped colorless Planet land named New Planet, "{T}: Add one mana of any color."
-    // First Contact: needs condition — this is the first spell you've cast this game
-    // Bloodline Recollector // Ancestral Craving: needs condition — three or more creatures died this turn
-    // Avatar of Burgeoning Echoes: needs counters per land — that many +1/+1 counters on a target creature
-    // Garruk, Veiled Butcher: needs token — green 4/4 Beast with trample (also the loyalty effects)
-    // Repurposed Enforcer: needs empower X — empower Jace X, X the creatures you control
-    // Extrapolate the Impossible: needs outside the game — cards you own from outside the game
-    // Identity Echo: needs reveal until — a creature or planeswalker card onto the battlefield
-    // Break Under Pressure: needs target player sacrifices — greatest mana value creature or planeswalker, by a target opponent
-    // Flourishing Grapple: needs filter — a red or white creature or planeswalker
-    // Grim Repriser: needs condition — an opponent has been dealt noncombat damage this turn
-    // Eye of Jace: needs condition — threshold checked only as the trigger resolves, after its surveil
-    // Thalia, the Survivor: needs tax — only opponents' noncreature spells cost {1} more
-    // Danitha, Spear of Agony: needs trigger — you cast a spell that targets an opponent or their creature
-    // Way of the Deathbringer: needs token — green 4/4 Beast with trample
-    // Marwyn, the Clearcutter: needs activation cost — sacrifice an artifact or land
-    // Fblthp, Knows the Way: needs domain power — power equal to your basic land types (also X basics with different names)
-    // Way of the Paradox: needs trigger — whenever you activate a loyalty ability
-    // Surgical Precision: needs filter — a creature with toughness 4 or greater
-    // Semester Foreseer // Peer Review: needs token — colorless 2/2 Wizard Soldier named Cadet
-    // Fatehold Chronologist // Peer Review: needs token — colorless 2/2 Wizard Soldier named Cadet
-    // Inside Information: needs cast for life — play the exiled cards, paying life equal to mana value
-    // An Unexpected Party // At the Door: needs adventure with X — the engine casts an Adventure half without an X
-    // Rhovanion Rampager: needs amass Army choice (engine picks first Army)
-    // The Misty Mountains Cold: needs sacrifice this, if you do — the Dragon only if the Saga was sacrificed
-    // Dwalin, Weaponmaster: needs hone counters — +1/+0 to the equipped creature for each
-    // Iron Hills Blacksmith: needs token — colorless Equipment named Axe, "Equipped creature gets +1/+0", equip {2}
-    // Great Ugly-Looking Goblin // Clap! Snap!: needs amass Army choice (engine picks first Army)
-    // Misty Mountains Raider: needs amass Army choice (engine picks first Army)
-    // The Chief Warg: needs trigger-only condition — "whenever you attack while you control" isn't checked again on resolution
-    // Patient Instructor: needs token — white 1/1 Human Soldier
-    // Captain America, Super-Soldier: needs shield counters — enters with one, and hexproof while it has one
-    // Doctor Doom: needs token — colorless 3/3 Robot Villain artifact creature named Doombot
-    // Iron Man Armor: needs animate self — a 0/0 Construct Hero with flying and +1/+1 for each artifact you control
-    // Loki, God of Mischief: needs trigger — a player or permanent becomes the target of an ability you control
-    // Elektra, Daughter of the Hand: needs sneak for creatures — entering tapped and attacking
-    // The Astonishing Ant-Man: needs activation cost — remove any number of +1/+1 counters
-    // Scientist Supreme of A.I.M.: needs filter — an ability from an artifact source
-    // Worlds Within Worlds: needs each player puts creatures — any number from hand, then the exiled cards to hands
-    // Gleaming Bastion: needs land condition — entered this turn or you control a basic land
-    // Mockingbird, Ace Agent: needs trigger — you cast a spell that targets a creature you control
-    // Attuma, Atlantean Warlord: needs trigger — Merfolk attack a player (once for each player, not planeswalkers)
-    // Rewrite History: needs trigger — one or more creatures you control become tapped
-    // Grim Reaper, Lethal Legionnaire: needs finality counter — on a creature returned attacking
-    // Whiplash, Vengeful Engineer: needs count — Equipment attached to the source
-    // Loki Laufeyson: needs power-up — an ability activated once, cheaper the turn it entered
-    // Hellcat, Undying Vigilante: needs return without abilities — returns with a counter, loses all abilities, gains haste
-    // She-Hulk, Jade Defender: needs power-up — an ability activated once, cheaper the turn it entered
-    // Black Panther, Vanguard: needs trigger — another nontoken Hero you control enters
-    // Spider-Man, To the Rescue: needs filter — a nonattacking creature
-    // Villainous Hideout: needs connive target — target Villain connives
-    // Aerial Doombot: needs power-up — an ability activated once, cheaper the turn it entered
-    // HULK SMASH!: needs teamwork — tapping creatures with total power 4 as a cost
-    // Vision of Love: needs choice — sacrifice an artifact or discard a card
-    // Powerful Broker: needs another counter of each kind — on a target permanent or player
-    // Test of Priorities: needs surveil order choice
-    // Rogue Artificial Intelligence: needs surveil order choice
-    // A.I.M. Synthoids: needs surveil order choice
+    // Seven of Nine, Unassimilated: [needs:count] needs discard unless — "unless you control five or more differently named lands"; also base 7/9 for good
+    // Quark, Humble Proprietor: [needs:other] needs can't sacrifice — a static that stops you sacrificing Treasure tokens
+    // Sulu, Space Swashbuckler: [needs:branch] needs condition — an Equipment or Spacecraft entered under your control this turn
+    // Romulan Bird-of-Prey: [needs:other] needs condition — hexproof and a trigger only while this isn't a creature
+    // Dominion Infiltration: [needs:copy] needs token copies with changelings — X target creatures, hasty changeling copies exiled at the next end step
+    // Branching Timeline: [needs:count] needs differently named lands — reveal the top X, X the differently named lands you control (strange new worlds)
+    // Live Long and Prosper: [needs:other] needs double life — double your life total; no maximum hand size until your next turn
+    // U.S.S. Enterprise-D, Galaxy-Class: [needs:counters] needs trigger — charge counters put on this for the first time each turn
+    // Brad Boimler, Eager Ensign: [needs:counters] needs counters plus one — a one-turn "that many plus one" for every kind of counter
+    // Saavik, Stoic Student: [needs:count] needs count — creature types among your non-Borg creatures (federation)
+    // Dominion Saboteur: [needs:copy] needs copy — enter as a nonlegendary copy with the copied permanent's counters
+    // Erica Ortegas, Plucky Pilot: [needs:branch] needs delayed return — "if you do, return a land you control at the next end step"
+    // Sylvia Tilly, Joy of Discovery: [needs:choice] needs combined cost — pay {1} and exile a graveyard card as one choice, then a reflexive counter
+    // The Doctor, EMH: [needs:counters] needs counters on creatures with counters — a +1/+1 counter on each creature you control with any counter
+    // Pet Sehlat: [needs:other] needs attack restriction — "can't attack alone"
+    // Marooned: [needs:other] needs beam up — "can't be beamed up"
+    // First Contact: [needs:branch] needs condition — this is the first spell you've cast this game
+    // Bloodline Recollector // Ancestral Craving: [needs:branch] needs condition — three or more creatures died this turn
+    // Avatar of Burgeoning Echoes: [needs:counters] needs counters per land — that many +1/+1 counters on a target creature
+    // Garruk, Veiled Butcher: [needs:branch][needs:count][needs:multiplayer] −2's Beast only if you sacrificed; −3's card for each opponent who didn't discard two nonland cards; PumpUntilYourNextTurn lasts two turns, too short with 3+ players (the Beast exists now)
+    // Repurposed Enforcer: [needs:count] needs empower X — empower Jace X, X the creatures you control
+    // Extrapolate the Impossible: [needs:zone-cast] needs outside the game — cards you own from outside the game
+    // Identity Echo: [needs:other] needs reveal until — a creature or planeswalker card onto the battlefield
+    // Break Under Pressure: [needs:other] needs target player sacrifices — greatest mana value creature or planeswalker, by a target opponent
+    // Flourishing Grapple: [needs:other] needs filter — a red or white creature or planeswalker
+    // Grim Repriser: [needs:branch] needs condition — an opponent has been dealt noncombat damage this turn
+    // Eye of Jace: [needs:other] needs condition — threshold checked only as the trigger resolves, after its surveil
+    // Thalia, the Survivor: [needs:cost] needs tax — only opponents' noncreature spells cost {1} more
+    // Danitha, Spear of Agony: [needs:other] needs trigger — you cast a spell that targets an opponent or their creature
+    // Marwyn, the Clearcutter: [needs:cost] needs activation cost — sacrifice an artifact or land
+    // Fblthp, Knows the Way: [needs:count] needs domain power — power equal to your basic land types (also X basics with different names)
+    // Way of the Paradox: [needs:other] needs trigger — whenever you activate a loyalty ability
+    // Surgical Precision: [needs:other] needs filter — a creature with toughness 4 or greater
+    // Inside Information: [needs:cost] needs cast for life — play the exiled cards, paying life equal to mana value
+    // An Unexpected Party // At the Door: [needs:zone-cast] needs adventure with X — the engine casts an Adventure half without an X
+    // Rhovanion Rampager: [needs:choice] needs amass Army choice (engine picks first Army)
+    // The Misty Mountains Cold: [needs:branch] needs sacrifice this, if you do — the Dragon only if the Saga was sacrificed
+    // Dwalin, Weaponmaster: [needs:counters] needs hone counters — +1/+0 to the equipped creature for each
+    // Great Ugly-Looking Goblin // Clap! Snap!: [needs:choice] needs amass Army choice (engine picks first Army)
+    // Misty Mountains Raider: [needs:choice] needs amass Army choice (engine picks first Army)
+    // The Chief Warg: [needs:other] needs trigger-only condition — "whenever you attack while you control" isn't checked again on resolution
+    // Captain America, Super-Soldier: [needs:counters] needs shield counters — enters with one, and hexproof while it has one
+    // Doctor Doom: [needs:other] indestructible as long as you control an artifact creature or a Plan, no such static condition (the Doombot token exists now)
+    // Iron Man Armor: [needs:count] needs animate self — a 0/0 Construct Hero with flying and +1/+1 for each artifact you control
+    // Loki, God of Mischief: [needs:other] needs trigger — a player or permanent becomes the target of an ability you control
+    // Elektra, Daughter of the Hand: [needs:cost] needs sneak for creatures — entering tapped and attacking
+    // The Astonishing Ant-Man: [needs:cost] needs activation cost — remove any number of +1/+1 counters
+    // Scientist Supreme of A.I.M.: [needs:other] needs filter — an ability from an artifact source
+    // Worlds Within Worlds: [needs:other] needs each player puts creatures — any number from hand, then the exiled cards to hands
+    // Gleaming Bastion: [needs:branch] needs land condition — entered this turn or you control a basic land
+    // Mockingbird, Ace Agent: [needs:other] needs trigger — you cast a spell that targets a creature you control
+    // Attuma, Atlantean Warlord: [needs:other] needs trigger — Merfolk attack a player (once for each player, not planeswalkers)
+    // Rewrite History: [needs:other] needs trigger — one or more creatures you control become tapped
+    // Grim Reaper, Lethal Legionnaire: [needs:counters] needs finality counter — on a creature returned attacking
+    // Whiplash, Vengeful Engineer: [needs:count] needs count — Equipment attached to the source
+    // Loki Laufeyson: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // Hellcat, Undying Vigilante: [needs:other] needs return without abilities — returns with a counter, loses all abilities, gains haste
+    // She-Hulk, Jade Defender: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // Spider-Man, To the Rescue: [needs:other] needs filter — a nonattacking creature
+    // Villainous Hideout: [needs:other] needs connive target — target Villain connives
+    // Aerial Doombot: [needs:cost] needs power-up — an ability activated once, cheaper the turn it entered
+    // HULK SMASH!: [needs:cost] needs teamwork — tapping creatures with total power 4 as a cost
+    // Vision of Love: [needs:choice] needs choice — sacrifice an artifact or discard a card
+    // Powerful Broker: [needs:counters] needs another counter of each kind — on a target permanent or player
+    // Test of Priorities: [needs:choice] needs surveil order choice
+    // Rogue Artificial Intelligence: [needs:choice] needs surveil order choice
+    // A.I.M. Synthoids: [needs:choice] needs surveil order choice
     for name in bolt_cards::scripts::W3_S8_SCRIPTED {
         supported(name);
     }
@@ -925,4 +916,159 @@ fn roxxon_brutes_grows_a_creature_on_the_second_draw_and_landcycles() {
     act(&mut g, Action::Activate(r, 0));
     settle(&mut g);
     assert_eq!((g.obj(r).zone, hand_len(&g, 0)), (Zone::Graveyard, n));
+}
+
+#[test]
+fn genesis_effect_burns_a_creature_and_trades_your_land_for_a_planet() {
+    let mut g = game2();
+    let (a, bears) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Grizzly Bears"));
+    let (mine, theirs) = (named(&g, 0, "Plains"), named(&g, 1, "Plains"));
+    let c = hand(&mut g, 0, "Genesis Effect");
+    act(&mut g, Action::Cast(c));
+    assert!(object_targets(&g).contains(&bears));
+    act(&mut g, Action::Target(Target::Object(a)));
+    let lands = object_targets(&g);
+    assert!(
+        lands.contains(&mine[0]) && !lands.contains(&theirs[0]),
+        "a land you control"
+    );
+    run(&mut g, pick(t(mine[0])));
+    assert_eq!([a, mine[0]].map(|x| g.obj(x).zone), [Zone::Graveyard; 2]);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    let planet = tokens(&g, 0, "New Planet");
+    assert_eq!(planet.len(), 1);
+    assert!(g.obj(planet[0]).tapped && g.types_of(planet[0]).land && g.has_subtype(planet[0], "Planet"));
+    assert_eq!(g.def_of(planet[0]).mana.expect("mana").colors, [true; 5]);
+    // Six damage, not destruction: a 7/7 lives, and the land still goes.
+    let mut g = game2();
+    let big = put(&mut g, 1, "Serra Angel");
+    g.objects[big.0 as usize].counters = 3; // 7/7
+    let land = named(&g, 0, "Island")[0];
+    let c = hand(&mut g, 0, "Genesis Effect");
+    cast_with(&mut g, c, pick(vec![Target::Object(big), Target::Object(land)]));
+    assert_eq!(
+        (g.obj(big).zone, g.obj(land).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+    assert_eq!(tokens(&g, 0, "New Planet").len(), 1);
+}
+
+#[test]
+fn way_of_the_deathbringer_makes_jace_who_may_trade_a_creature_for_a_beast() {
+    for (loyalty, sacrifice) in [(5, true), (5, false), (2, true)] {
+        let mut g = game2();
+        let w = hand(&mut g, 0, "Way of the Deathbringer");
+        cast_with(&mut g, w, first);
+        let j = g.permanents(0).find(|&x| g.is_token(x)).expect("Jace");
+        assert!(g.types_of(j).planeswalker && g.has_subtype(j, "Jace"));
+        assert_eq!(g.obj(j).loyalty, 5);
+        g.objects[j.0 as usize].loyalty = loyalty;
+        let (b, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+        // Jace's own two abilities, then the granted one.
+        assert!(!g.legal_actions().contains(&Action::Loyalty(j, 3)));
+        act(&mut g, Action::Loyalty(j, 2));
+        assert_eq!(g.obj(j).loyalty, loyalty - 2);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if sacrifice {
+                *l.iter().find(|&&a| a != Action::No).expect("a creature")
+            } else {
+                assert!(l.contains(&Action::No), "you may");
+                Action::No
+            }
+        });
+        assert_eq!(g.obj(b).zone == Zone::Graveyard, sacrifice);
+        assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+        let beast = tokens(&g, 0, "Beast");
+        assert_eq!(beast.len(), sacrifice as usize);
+        for x in beast {
+            assert_eq!((g.power(x), g.toughness(x)), (4, 4));
+            assert!(g.keywords(x).has(Keywords::TRAMPLE));
+            assert_eq!(g.colors_of(x), [false, false, false, false, true]);
+        }
+    }
+    // With no creature there's nothing to sacrifice, so no Beast.
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Way of the Deathbringer");
+    cast_with(&mut g, w, first);
+    let j = g.permanents(0).find(|&x| g.is_token(x)).expect("Jace");
+    act(&mut g, Action::Loyalty(j, 2));
+    run(&mut g, yes_or_first);
+    assert_eq!((g.obj(j).loyalty, tokens(&g, 0, "Beast").len()), (3, 0));
+}
+
+#[test]
+fn way_of_the_deathbringer_gives_the_ability_to_your_planeswalkers_only() {
+    let mut g = game2();
+    put(&mut g, 0, "Way of the Deathbringer");
+    let mine = put(&mut g, 0, "Ugin, the Spirit Dragon"); // three loyalty abilities of its own
+    let theirs = put(&mut g, 1, "Ugin, the Spirit Dragon");
+    g.objects[mine.0 as usize].loyalty = 7;
+    g.objects[theirs.0 as usize].loyalty = 7;
+    assert!(g.legal_actions().contains(&Action::Loyalty(mine, 3)));
+    turn_of(&mut g, 4, 1);
+    assert!(g.legal_actions().contains(&Action::Loyalty(theirs, 0)));
+    assert!(!g.legal_actions().contains(&Action::Loyalty(theirs, 3)));
+}
+
+#[test]
+fn black_panther_answers_another_nontoken_hero_with_a_soldier_or_a_pump() {
+    for m in [0, 1] {
+        let mut g = game2();
+        let p = hand(&mut g, 0, "Black Panther, Vanguard");
+        cast_with(&mut g, p, first);
+        assert!(tokens(&g, 0, "Soldier").is_empty(), "another Hero, not itself");
+        assert_eq!(g.power(p), 4);
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let b = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, b, mode_then(m, vec![]));
+        assert_eq!((tokens(&g, 0, "Soldier").len(), g.power(p)), (0, 4), "not a Hero");
+        let v = hand(&mut g, 0, "Agent Venom");
+        cast_with(&mut g, v, mode_then(m, vec![]));
+        let soldiers = tokens(&g, 0, "Soldier");
+        assert_eq!(soldiers.len(), 1 - m as usize);
+        for &x in &soldiers {
+            assert_eq!((g.power(x), g.toughness(x)), (1, 1));
+            assert_eq!(g.colors_of(x), [true, false, false, false, false]);
+        }
+        let up = m as i32;
+        let pt = [p, b, v, theirs].map(|x| (g.power(x), g.toughness(x)));
+        assert_eq!(pt, [(4 + up, 4 + up), (2 + up, 2 + up), (2 + up, 3 + up), (2, 2)]);
+    }
+}
+
+#[test]
+fn black_panther_ignores_token_heroes_and_opponents_heroes() {
+    let mut g = game2();
+    put(&mut g, 0, "Black Panther, Vanguard");
+    let theirs = put(&mut g, 1, "Agent Venom");
+    let r = hand(&mut g, 0, "Rite of Replication");
+    cast_with(&mut g, r, pick(t(theirs)));
+    assert_eq!(tokens(&g, 0, "Agent Venom").len(), 1);
+    assert!(tokens(&g, 0, "Soldier").is_empty(), "a token Hero");
+    let mut g = game2();
+    put(&mut g, 0, "Black Panther, Vanguard");
+    turn_of(&mut g, 4, 1);
+    let v = hand(&mut g, 1, "Agent Venom");
+    cast_with(&mut g, v, first);
+    assert_eq!(g.obj(v).zone, Zone::Battlefield);
+    assert!(
+        (0..2).all(|p| tokens(&g, p, "Soldier").is_empty()),
+        "an opponent's Hero"
+    );
+}
+
+/// "Target" twice without "another": one land creature may be both targets (CR 115.3).
+#[test]
+fn genesis_effect_takes_one_land_creature_for_both_targets() {
+    let mut g = game2();
+    let arbor = put(&mut g, 0, "Dryad Arbor");
+    let c = hand(&mut g, 0, "Genesis Effect");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(arbor)));
+    assert!(object_targets(&g).contains(&arbor), "offered for the land too");
+    act(&mut g, Action::Target(Target::Object(arbor)));
+    settle(&mut g);
+    assert_eq!(g.obj(arbor).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "New Planet").len(), 1);
 }

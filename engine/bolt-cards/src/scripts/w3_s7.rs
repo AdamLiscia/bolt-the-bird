@@ -413,6 +413,13 @@ pub fn script(name: &str) -> Option<Script> {
                 attached(d, false, 1, 0, Keywords::HASTE);
             },
         ),
+"L'Rell, Fierce Visionary" => s(&["At the beginning of combat on your turn, create a 2/1 red Klingon Warrior creature token with haste. Sacrifice it at the beginning of the next end step.", "{2}, Sacrifice another creature or artifact: Surveil 1."], |d, t| {
+let fx = vec![token(t.grown("klingon_warrior_2_1_red_haste"), 1), Effect::SacrificeCreatedAtEnd];
+on(d, When::BeginCombatYourTurn, vec![], fx);
+let n = activated(d, "{2}", false, vec![], vec![Effect::Surveil { n: 1 }]);
+d.activated[n].sacrifice_artifact_or_creature = true;
+d.activated[n].sacrifice_another = true;
+}),
         _ => None,
     }
 }
@@ -456,4 +463,5 @@ pub const W3_S7_SCRIPTED: &[&str] = &[
     "Red Room Recruit",
     "Hire a Crew",
     "Super Speed",
+    "L'Rell, Fierce Visionary",
 ];

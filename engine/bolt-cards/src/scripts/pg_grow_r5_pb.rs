@@ -58,7 +58,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 let birds = Effect::CreateToken {
                     who: Who::You,
-                    def: t.bird,
+                    def: t.grown("bird_1_1_blue_flying"),
                     n: 2,
                 };
                 spell(d, vec![], vec![birds, Effect::ExtraTurn, Effect::ExileSourceSpell]);

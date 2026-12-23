@@ -471,7 +471,9 @@ fn entreat_the_angels_miracle_on_the_first_draw_of_your_turn() {
     assert_eq!(decision(&g), Decision::LpNsMiracleReveal { card: entreat });
     assert_eq!(g.step, Step::Draw);
     act(&mut g, Action::Yes);
+    let life0 = g.players[0].life;
     miracle_cast(&mut g, entreat, 3);
+    assert_eq!(g.players[0].life, life0, "miracle costs no life");
     assert_eq!(tokens(&g, 0, "Angel").len(), 3, "X 4/4 Angels");
     let angel = tokens(&g, 0, "Angel")[0];
     assert_eq!(pt(&g, angel), (4, 4));

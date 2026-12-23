@@ -267,8 +267,7 @@ fn every_lane_w3_l4_card_is_supported() {
     // reflexive trigger), Lightning, Army of One (no stagger damage doubling), Winota (no put a
     // Human creature card tapped and attacking), Raiyuu (no Samurai-or-Warrior-attacks-alone
     // trigger), Security Bypass (no aura-granted unblockable-alone or granted connive), Disaster
-    // Radius (no reveal-a-creature cost with its mana value as X), Soul of Innistrad (its three
-    // card slots can pick the same card), Solemn Recruit (no revolt condition), Folk Hero (no
+    // Radius (no reveal-a-creature cost with its mana value as X), Solemn Recruit (no revolt condition), Folk Hero (no
     // Background-granted shared-creature-type trigger), Heroes' Podium (no per-other-legendary
     // anthem, no legendary pick), Cleansing Beam (no radiance), Chaos Dragon (no d20 attack
     // restriction), Novijen and Shaile (no counters on each creature that entered this turn, only
@@ -504,4 +503,52 @@ fn sceptre_of_eternal_glory_makes_three_with_three_same_named_lands() {
         act(&mut g, a);
     }
     assert_eq!(g.players[0].pool.len(), 3, "{:?}", g.players[0].pool);
+}
+
+#[test]
+fn soul_of_innistrad_returns_up_to_three_creatures_from_play_and_from_the_graveyard() {
+    let mut g = game_with(2, 0);
+    for _ in 0..10 {
+        put(&mut g, 0, "Swamp");
+    }
+    let soul = put(&mut g, 0, "Soul of Innistrad");
+    let a = graveyard(&mut g, 0, "Grizzly Bears");
+    let b = graveyard(&mut g, 0, "Llanowar Elves");
+    let c = graveyard(&mut g, 0, "Grizzly Bears");
+    let land = graveyard(&mut g, 0, "Forest");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(soul, 1)),
+        "the second ability works only from the graveyard"
+    );
+    act(&mut g, Action::Activate(soul, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(Target::Object(land))),
+        "creature cards only"
+    );
+    act(&mut g, Action::Target(Target::Object(a)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(Target::Object(a))),
+        "no card picked twice"
+    );
+    act(&mut g, Action::Target(Target::Object(b)));
+    assert!(
+        g.legal_actions().contains(&Action::No),
+        "up to three: stop at two"
+    );
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone, g.obj(c).zone),
+        (Zone::Hand, Zone::Hand, Zone::Graveyard)
+    );
+    assert_eq!(g.obj(soul).zone, Zone::Battlefield);
+
+    // From the graveyard, exiling itself as the cost; zero targets is legal.
+    let dead = graveyard(&mut g, 0, "Soul of Innistrad");
+    act(&mut g, Action::Activate(dead, 1));
+    act(&mut g, Action::Target(Target::Object(c)));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(dead).zone, Zone::Exile, "exiled as the cost");
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Hand);
 }

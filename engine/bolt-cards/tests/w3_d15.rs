@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -224,7 +235,7 @@ fn every_lane_w3_d15_card_is_supported() {
     // Magus of the Mind: no free play of X exiled cards, X counted from spells cast.
     // Coercive Recruiter: `SlotBecomesSubtypes` lasts for good, not until end of turn.
     // Grime Gorger: no "exile up to one card of each card type" from a graveyard.
-    // Lord of the Nazgûl: no Ring-bearer protection; token "Wraith, black, Wraith, 3/3, menace".
+    // Lord of the Nazgûl: [needs:other] no Ring-bearer protection.
     // Falkenrath Gorger: no granted madness.
     // High Sentinels of Arashin: no scale by other creatures you control with a +1/+1 counter.
     // Gunner Conscript: no "was enchanted"/"was equipped" dies condition.
@@ -258,7 +269,6 @@ fn every_lane_w3_d15_card_is_supported() {
     // Rowan Kenrith: no damage to each tapped creature of a target player, no next-turn attack rule.
     // Leinore, Autumn Sovereign: no coven condition on an effect.
     // She-Hulk, Wallbreaker: no trigger for any Hero becoming blocked, with counters per blocker.
-    // Mobilization: the shared 1/1 Soldier is colorless; token "Soldier, white, Soldier, 1/1, none".
     // Bill Potts: no "targets only this" cast or activation trigger.
     // Ezzaroot Channeler: no creature spell discount by life gained this turn.
     // The Fugitive Doctor: flashback is granted for the card's own mana cost only.
@@ -585,7 +595,7 @@ fn atraxi_warden_exiles_a_tapped_creature_and_suspends_with_haste() {
     assert_eq!((g.obj(w).zone, g.obj(w).time_counters), (Zone::Exile, 5));
     for t in 0..5 {
         assert_eq!(g.obj(w).zone, Zone::Exile);
-        g.start_turn(5 + 2 * t, 0);
+        begin_turn(&mut g, 5 + 2 * t, 0);
         let mut guard = 0;
         while g.step != Step::Main1 || !g.items.is_empty() || g.pending != Pending::Priority(0) {
             guard += 1;
@@ -606,6 +616,52 @@ fn atraxi_warden_exiles_a_tapped_creature_and_suspends_with_haste() {
     }
     assert_eq!(g.obj(w).zone, Zone::Battlefield, "cast as the last counter goes");
     assert!(g.keywords(w).has(Keywords::HASTE));
+}
+
+#[test]
+fn voldaren_pariah_transforms_for_three_others_and_has_madness() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Voldaren Pariah");
+    let two: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    assert!(!g.legal_actions().contains(&Action::Activate(v, 0)), "two others");
+    let third = put(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (0..4).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    act(&mut g, Action::Activate(v, 0));
+    settle(&mut g);
+    for x in [two[0], two[1], third] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.def_of(v).name, "Abolisher of Bloodlines");
+    assert_eq!(pt(&g, v), (6, 5));
+    let left = theirs
+        .iter()
+        .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+        .count();
+    assert_eq!(left, 1, "the opponent sacrifices three");
+
+    // Madness: discarded to Stromkirk Condemned, cast for {B}{B}{B}.
+    let mut g = game2();
+    let s = put(&mut g, 0, "Stromkirk Condemned");
+    let v = hand(&mut g, 0, "Voldaren Pariah");
+    act(&mut g, Action::ActivateWith(s, 0, v));
+    assert_eq!(g.obj(v).zone, Zone::Exile);
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    let before = lands(&g);
+    while !g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == v))
+    {
+        act(&mut g, Action::PassPriority);
+    }
+    let cast = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == v));
+    act(&mut g, cast.expect("the madness cast"));
+    settle(&mut g);
+    assert_eq!(g.obj(v).zone, Zone::Battlefield);
+    assert_eq!(lands(&g) - before, 3);
 }
 
 #[test]

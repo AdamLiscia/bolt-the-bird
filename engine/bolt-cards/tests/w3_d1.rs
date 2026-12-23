@@ -263,9 +263,8 @@ fn every_lane_w3_d1_card_is_supported() {
     // Already supported at 941c7868: Skyhunter Skirmisher (keywords only).
     supported("Skyhunter Skirmisher");
     // Parked, what each one needs:
-    // Lossarnach Captain: a "Human Soldier" token, white, 1/1 (t.human_soldier is colourless).
     // Midnight Angel Armor: a "Soldier" token, white, 1/1 (t.soldier is colourless).
-    // Ulasht, the Hate Seed: a "Saproling" token, green, 1/1 (t.saproling is colourless).
+    // Ulasht, the Hate Seed: [needs:counters] enters with a +1/+1 counter for each other red creature and each other green creature you control (green Saproling grown).
     // Pillar of Origins: chosen-type mana that pays only creature spells of that type (the engine's also
     // pays that type's abilities, and generic costs of other creature spells).
     // Malevolent Whispers: needs madness fix (a madness cast also costs 2 life)
@@ -292,12 +291,12 @@ fn every_lane_w3_d1_card_is_supported() {
     // Tahngarth, First Mate: an opponent gaining control of it for that attack, attacking a player you choose.
     // Mutational Advantage: prevent damage this turn to permanents you control with counters.
     // Ian the Reckless: an "if it's modified" condition on an attack trigger.
-    // Chishiro, the Shattered Blade: a "Spirit" token, red, 2/2, menace.
+    // Chishiro, the Shattered Blade: [needs:counters] no +1/+1 counter on each modified creature you control (red Spirit with menace grown).
     // Chaos Mutation: each chosen creature's controller reveals until a creature card and puts it onto the battlefield.
     // Empyrial Storm: copies per time you cast your commander from the command zone.
     // Genesis Storm: copies per time you cast your commander from the command zone.
     // Iraxxa, Empress of Mars: an "Alien Warrior" token, red, 2/2.
-    // Mortarion, Daemon Primarch: an "Astartes Warrior" token, black, 2/2, menace.
+    // Mortarion, Daemon Primarch: [needs:cost] no "you may pay {X}" for X tokens with X capped by the life you lost this turn (black Astartes Warrior grown).
     // Thought Reflection: a draw doubler that replaces every draw (the engine's leaves out the first draw of the draw step).
     // Lattice Library: a trigger on casting your first spell with {X} in its cost each turn, and study counters.
     // Cairn Wanderer: keywords from creature cards in all graveyards.
@@ -306,7 +305,7 @@ fn every_lane_w3_d1_card_is_supported() {
     // Mob Rule: gain control of all creatures by power until end of turn, untapped and with haste.
     // Hindervines: prevent combat damage only by creatures without +1/+1 counters.
     // Kros, Defense Contractor: a trigger when you put counters on creatures of your opponents, with goad and trample.
-    // Thrill-Kill Disciple: squad, and a "Junk" token (colourless artifact, "{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.").
+    // Thrill-Kill Disciple: [needs:keyword-trigger] squad, here with a discard in its cost (Junk grown).
     // Agility Bobblehead: "can't be blocked this turn except by creatures with haste", and up to X targets by Bobbleheads.
     // Blood Curdle: a menace counter on a creature you choose without targeting.
     // Ulamog's Dreadsire: ward that sacrifices a permanent with mana value 1 or greater.
@@ -321,7 +320,7 @@ fn every_lane_w3_d1_card_is_supported() {
     // Dread Tiller: a trigger when a creature with a -1/-1 counter dies, putting a land from your hand or graveyard onto the battlefield tapped.
     // Donal, Herald of Wings: a nonlegendary creature spell with flying copied as a 1/1 Spirit token, once each turn.
     // Start the TARDIS: jump-start.
-    // C.A.M.P.: fortify, and a "Junk" token (as Thrill-Kill Disciple's).
+    // C.A.M.P.: [needs:other] fortify, and a "fortified land is tapped for mana" trigger that knows the mana's color (Junk grown).
     // Puppet Master, String Puller: a trigger on goaded creatures dealing combat damage to your opponents.
     // Panoptic Projektor: the next face-down creature spell discount, and turned-face-up triggers doubled.
     // Cream of the Crop: look at the top X cards, X the entering creature's power, and order the rest.

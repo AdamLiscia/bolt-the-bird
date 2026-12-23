@@ -174,9 +174,12 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -265,7 +268,7 @@ fn every_lane_w3_d14_card_is_supported() {
     // Tasigur, the Golden Fang: needs opponent picks the returned card — a nonland card from your graveyard to your hand
     // Serpent's Soul-Jar: needs cast from among cards exiled with the source — one creature spell this turn; also exiling a dying Elf with the source
     // Cass, Hand of Vengeance: needs attachments remembered as a creature dies — the Auras and Equipment that were attached to it
-    // Vault 11: Voter's Dilemma: needs secret vote for creatures — also token "Human Soldier, white, creature, 1/1, no abilities"
+    // Vault 11: Voter's Dilemma: [needs:other] secret vote for creatures
     // Sentry Bot: needs count of creatures attacking you — for the cost reduction and for the energy
     // True Identity: needs "a permanent you control is turned face up" trigger — only the source's own exists
     // Nerd Rage: needs hand-size condition — "ten or more cards in hand", and no maximum hand size through an Aura
@@ -275,7 +278,7 @@ fn every_lane_w3_d14_card_is_supported() {
     // Filigree Racer: needs jump-start — not in the engine
     // Venerable Warsinger: needs target limit by damage dealt — the mana value X filters read the item's X, not the trigger's amount
     // Ajani Steadfast: needs damage prevention emblem — "prevent all but 1 of that damage"
-    // Flesh Carver: needs X/X token — "Horror, black, creature, X/X, no abilities"
+    // Flesh Carver: [needs:count] an X/X token with X the source's last known power (the X/X effects read X or the trigger's amount)
     // Ashcloud Phoenix: needs return face down from the graveyard — to the battlefield, as a morph
     // Summon: Esper Valigarmanda: needs cast from among cards exiled with the source — one instant or sorcery per chapter with mana of any type
     // Caldaia Guardian: needs "mana value 4 or greater dies" trigger — also token "Citizen, green and white, creature, 1/1, no abilities"
@@ -285,9 +288,7 @@ fn every_lane_w3_d14_card_is_supported() {
     // Shelob, Dread Weaver: needs cards exiled with the source as a cost and a target — also exiling an opponent's dying nontoken creature with it
     // Vitality Hunter: needs "up to X targets" in a trigger — X is the monstrous trigger's amount, as Death Kiss
     // Cutthroat Negotiator: needs parley with Treasures — the only parley effect is Selvala's
-    // One Dozen Eyes: needs tokens — "Beast, green, creature, 5/5, no abilities" and "Insect, green, creature, 1/1, no abilities"
     // Baron Strucker, HYDRA Overlord: needs a chosen creature connives — only the source connives, or a target connives X by attackers or deaths
-    // Royal Talon Fighter Jet: needs tokens per +1/+1 counter — also token "Soldier, white, creature, 1/1, no abilities"
     // Ecstatic Beauty: needs time counters on exiled suspend cards — four on each of the three that has suspend
     // Survivor's Med Kit: needs unchosen modes on an activated ability — also losing all rad counters
     // Angel of Salvation: needs divided prevention shield — among any number of targets
@@ -430,8 +431,41 @@ fn goblin_burrows_taps_for_colorless() {
     assert!(g.obj(land).tapped);
 }
 
+#[test]
+fn alchemists_greeting_deals_four_and_is_cast_for_madness() {
+    let mut g = game2();
+    let big = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Alchemist's Greeting");
+    cast_with(&mut g, c, pick(vec![t(big)]));
+    assert_eq!(g.obj(big).damage, 4);
+    assert_eq!(g.obj(big).zone, Zone::Battlefield);
+
+    // Discarded to Faithless Looting: exiled, then cast for {1}{R} at the same moment.
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Alchemist's Greeting");
+    let look = hand(&mut g, 0, "Faithless Looting");
+    act(&mut g, Action::Cast(look));
+    let mut cast = false;
+    run_madness(&mut g, |g| {
+        let l = g.legal_actions();
+        for a in [
+            Action::CastAlternative(c),
+            Action::Discard(c),
+            Action::Target(t(bears)),
+        ] {
+            if l.contains(&a) {
+                cast |= a == Action::CastAlternative(c);
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert!(cast);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
 /// `run`, also answering at the madness window.
-#[allow(dead_code)]
 fn run_madness(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
     while !(g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))) {
@@ -719,4 +753,63 @@ fn itzquinth_alone_or_unpaid_bites_nothing() {
     cast_with(&mut g, i, no_or_first);
     assert_eq!(g.obj(bears).zone, Zone::Battlefield);
     assert!(g.triggered.is_empty() && g.items.is_empty());
+}
+
+#[test]
+fn royal_talon_fighter_jet_brings_soldiers_as_it_enters_and_attacks() {
+    let mut g = game2();
+    let jet = hand(&mut g, 0, "Royal Talon Fighter Jet");
+    act(&mut g, Action::CastX(jet, 2));
+    settle(&mut g);
+    assert_eq!(g.obj(jet).counters, 2);
+    assert!(!g.types_of(jet).creature);
+    let made = tokens(&g, 0, "Soldier");
+    assert_eq!(made.len(), 2);
+    assert_eq!(pt(&g, made[0]), (1, 1));
+    assert_eq!(g.colors_of(made[0]), [true, false, false, false, false]);
+    // It may attack this turn if it's been here since before it; one more counter first.
+    g.objects[jet.0 as usize].since_turn = 0;
+    g.objects[jet.0 as usize].counters = 3;
+    let crew = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(jet, 0, crew));
+    settle(&mut g);
+    assert!(g.types_of(jet).creature && has(&g, jet, Keywords::FLYING));
+    assert_eq!(pt(&g, jet), (4, 4));
+    declare(&mut g, &[jet]);
+    // Destroyed in response: the counters it last had.
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    run(&mut g, pick(vec![t(jet)]));
+    assert_eq!(g.obj(jet).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 2 + 3);
+}
+
+#[test]
+fn royal_talon_fighter_jet_for_zero_brings_nobody() {
+    let mut g = game2();
+    let jet = hand(&mut g, 0, "Royal Talon Fighter Jet");
+    act(&mut g, Action::CastX(jet, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(jet).zone, Zone::Battlefield, "a Vehicle, not a creature");
+    assert!(tokens(&g, 0, "Soldier").is_empty());
+}
+
+#[test]
+fn one_dozen_eyes_makes_a_beast_or_insects_or_both_entwined() {
+    // (mode, Beasts, Insects, lands tapped)
+    for (mode, beasts, insects, mana) in [(0, 1, 0, 6), (1, 0, 5, 6), (2, 1, 5, 9)] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, "One Dozen Eyes");
+        act(&mut g, Action::CastModal(c, mode));
+        settle(&mut g);
+        let (b, i) = (tokens(&g, 0, "Beast"), tokens(&g, 0, "Insect"));
+        assert_eq!((b.len(), i.len()), (beasts, insects));
+        assert!(b.iter().all(|&x| pt(&g, x) == (5, 5)));
+        assert!(i.iter().all(|&x| pt(&g, x) == (1, 1)));
+        for &x in b.iter().chain(&i) {
+            assert_eq!(g.def_of(x).colors, [false, false, false, false, true]);
+        }
+        let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+        assert_eq!(tapped, mana);
+    }
 }

@@ -1,0 +1,353 @@
+//! Cards push 3, token lane T5: the tokens it grew, against their printed text. The cards that make
+//! them are other lanes'. Helpers copied from tests/w3_tok3.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// The card number of a grown token in the CMD pool, which lists every one in `GROWN_TOKENS` order.
+fn grown(key: &str) -> usize {
+    let set = set("CMD").unwrap();
+    let keys = bolt_cards::scripts::GROWN_TOKENS;
+    assert_eq!(set.grown_tokens.len(), keys.len(), "a row for each");
+    let k = keys.iter().position(|&x| x == key);
+    set.grown_tokens[k.unwrap_or_else(|| panic!("{key}"))]
+}
+
+/// A token as the card that makes it prints it.
+struct Print {
+    key: &'static str,
+    /// A card in the pool that makes it, and the words of that card's text that describe it.
+    maker: (&'static str, &'static str),
+    name: &'static str,
+    subtypes: &'static [&'static str],
+    legendary: bool,
+    /// The letters of its colors.
+    colors: &'static str,
+    pt: (i32, i32),
+    keywords: Keywords,
+}
+
+/// Taken from the cards' text.
+fn prints() -> Vec<Print> {
+    vec![
+        Print {
+            key: "angelo",
+            maker: (
+                "Rinoa Heartilly",
+                "create Angelo, a legendary 1/1 green and white Dog creature token.",
+            ),
+            name: "Angelo",
+            subtypes: &["Dog"],
+            legendary: true,
+            colors: "GW",
+            pt: (1, 1),
+            keywords: Keywords::NONE,
+        },
+        Print {
+            key: "ninja_1_1_black",
+            maker: ("Foot Mystic", "create a 1/1 black Ninja creature token."),
+            name: "Ninja",
+            subtypes: &["Ninja"],
+            legendary: false,
+            colors: "B",
+            pt: (1, 1),
+            keywords: Keywords::NONE,
+        },
+        Print {
+            key: "insect_warrior_1_1_black_flying",
+            maker: (
+                "Lord Dregg, Insect Invader",
+                "create a 1/1 black Insect Warrior creature token with flying.",
+            ),
+            name: "Insect Warrior",
+            subtypes: &["Insect", "Warrior"],
+            legendary: false,
+            colors: "B",
+            pt: (1, 1),
+            keywords: Keywords::FLYING,
+        },
+    ]
+}
+
+/// The grown tokens of this lane are exactly as printed (name, colors, types, P/T, keywords, no
+/// abilities), and each has its pool row. The quoted text is the maker's own.
+#[test]
+fn w3_tok5_grown_tokens_match_their_print() {
+    let set = set("CMD").unwrap();
+    let ext = include_str!("../../../assets/CMD_oracle_ext.json");
+    let base = include_str!("../../../assets/CMD_oracle.json");
+    let rows: Vec<serde_json::Value> = [base, ext]
+        .iter()
+        .flat_map(|j| serde_json::from_str::<Vec<serde_json::Value>>(j).unwrap())
+        .collect();
+    for p in prints() {
+        let k = p.key;
+        let (maker, words) = p.maker;
+        let card = rows.iter().find(|r| r["name"] == maker);
+        let text = card.unwrap_or_else(|| panic!("{maker}"))["oracle_text"].as_str();
+        assert!(text.unwrap().contains(words), "{maker}: {words}");
+        let d = &set.defs[grown(k)];
+        assert!(d.token, "{k}");
+        assert_eq!(
+            (d.name.as_str(), &d.subtypes[..].join(" ")),
+            (p.name, &p.subtypes.join(" ")),
+            "{k}"
+        );
+        for (i, c) in "WUBRG".chars().enumerate() {
+            assert_eq!(d.colors[i], p.colors.contains(c), "{k}: {c}");
+        }
+        assert_eq!((d.power, d.toughness), p.pt, "{k}");
+        assert_eq!(d.keywords, p.keywords, "{k}");
+        let t = d.types;
+        assert!(t.creature && t.legendary == p.legendary, "{k}");
+        assert!(!t.artifact && !t.enchantment && !t.land && !t.planeswalker, "{k}");
+        assert!(d.triggers.is_empty() && d.activated.is_empty(), "{k}");
+        assert!(d.statics.is_empty() && d.spell.is_none() && !d.cant_block, "{k}");
+    }
+}
+
+/// A grown token for `p`, there since before this turn.
+fn token(g: &mut Game, p: usize, key: &str) -> ObjId {
+    let id = g.add_card(p, grown(key), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// CR 704.5j: a second Angelo under the same player leaves that player with one. The other player's
+/// Angelo isn't counted, and neither is a second token that isn't legendary.
+#[test]
+fn a_second_angelo_triggers_the_legend_rule() {
+    let mut g = game2();
+    let mine = token(&mut g, 0, "angelo");
+    let theirs = token(&mut g, 1, "angelo");
+    let ninja = token(&mut g, 0, "ninja_1_1_black");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    for (what, name, want) in [(ninja, "Ninja", 2), (mine, "Angelo", 1)] {
+        let c = hand(&mut g, 0, "Cackling Counterpart");
+        cast_with(&mut g, c, pick(vec![obj(what)]));
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "resolved");
+        assert_eq!(tokens(&g, 0, name).len(), want, "{name}");
+        if name == "Ninja" {
+            assert_eq!(tokens(&g, 0, "Angelo"), [mine], "one each is fine");
+        }
+    }
+    assert!(!g.permanents(0).any(|x| x == mine), "the engine keeps the newest");
+    assert_eq!(tokens(&g, 1, "Angelo"), [theirs], "the other player's stays");
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+}
+
+#[test]
+fn insect_warriors_are_blocked_only_by_flyers() {
+    let mut g = game2();
+    let w = token(&mut g, 0, "insect_warrior_1_1_black_flying");
+    let n = token(&mut g, 0, "ninja_1_1_black");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let flyer = token(&mut g, 1, "insect_warrior_1_1_black_flying");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(w));
+    act(&mut g, Action::Attack(n));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let l = g.legal_actions();
+    let block = |blocker, attacker| l.contains(&Action::Block { blocker, attacker });
+    assert!(!block(bear, w) && block(flyer, w));
+    assert!(block(bear, n) && block(flyer, n));
+}

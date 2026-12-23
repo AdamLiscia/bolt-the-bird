@@ -6662,8 +6662,15 @@ fn twilight_diviner_doesnt_trigger_for_itself() {
     let mut g = table();
     let d = g.add_card(0, cid("Twilight Diviner"), Zone::Graveyard);
     let zombify = hand(&mut g, 0, "Zombify");
-    // Only its own surveil 2 asks (two cards).
-    play(&mut g, zombify, false, &[obj(d)], &[Action::No, Action::No]);
+    // Only its own surveil 2 asks (two cards), then the kept cards' order (lane K), the top staying on top.
+    let top = *g.players[0].library.last().unwrap();
+    play(
+        &mut g,
+        zombify,
+        false,
+        &[obj(d)],
+        &[Action::No, Action::No, Action::Pick(top)],
+    );
     assert_eq!(g.obj(d).zone, Zone::Battlefield);
     assert!(tokens(&g, 0, "Twilight Diviner").is_empty());
 }
@@ -6685,6 +6692,8 @@ fn twilight_diviner_returned_with_others_sees_them_all() {
             if legal.contains(&Action::Pick(lions)) || legal.contains(&Action::Pick(elves)) {
                 picks.push(legal);
                 act(&mut g, Action::Pick(lions));
+            } else if let Some(bolt_core::Decision::ScryOrder { .. }) = &g.decision {
+                act(&mut g, legal[0]); // the surveil's kept cards, in the player's order (lane K)
             } else {
                 act(&mut g, Action::No); // the surveil 2
             }

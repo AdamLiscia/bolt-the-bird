@@ -496,8 +496,10 @@ fn matoya_draws_whenever_you_surveil() {
     put(&mut g, 0, "Matoya, Archon Elder");
     let d = put(&mut g, 0, "Doom Whisperer");
     let n = g.players[0].hand.len();
+    let top = *g.players[0].library.last().unwrap();
     act(&mut g, Action::Activate(d, 0));
-    resolve_all(&mut g, &[Action::No, Action::No]);
+    // Both kept: then their order (CR 701.25a), the top card staying on top.
+    resolve_all(&mut g, &[Action::No, Action::No, Action::Pick(top)]);
     assert_eq!(g.players[0].hand.len(), n + 1);
 }
 

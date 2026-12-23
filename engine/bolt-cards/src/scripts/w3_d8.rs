@@ -291,6 +291,35 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{W}{B}", false, vec![], vec![animate]);
             },
         ),
+        "Mage's Attendant" => s(
+            &["When this creature enters, create a 1/1 blue Wizard creature token with \"{1}, Sacrifice this token: Counter target noncreature spell unless its controller pays {1}.\""],
+            |d, t| {
+                let wizard = Effect::CreateToken { who: Who::You, def: t.grown("wizard_1_1_blue_counters"), n: 1 };
+                on(d, When::Enters, vec![], vec![wizard]);
+            },
+        ),
+        "Marsh Flitter" => s(
+            &[
+                "When this creature enters, create two 1/1 black Goblin Rogue creature tokens.",
+                "Sacrifice a Goblin: This creature has base power and toughness 3/3 until end of turn.",
+            ],
+            |d, t| {
+                let rogues = Effect::CreateToken { who: Who::You, def: t.grown("goblin_rogue_1_1_black"), n: 2 };
+                on(d, When::Enters, vec![], vec![rogues]);
+                // Only its base power and toughness change: no types, colors or keywords.
+                let base = Effect::BecomeCreatureUntilEotWith {
+                    power: 3,
+                    toughness: 3,
+                    subtypes: &[],
+                    keywords: Keywords::NONE,
+                    colors: None,
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                let n = activated(d, "", false, vec![], vec![base]);
+                d.activated[n].sacrifice_subtype = Some("Goblin");
+            },
+        ),
         _ => None,
     }
 }
@@ -321,4 +350,6 @@ pub const W3_D8_SCRIPTED: &[&str] = &[
     "Shefet Dunes",
     "Nantuko Shade",
     "Shambling Vent",
+    "Mage's Attendant",
+    "Marsh Flitter",
 ];

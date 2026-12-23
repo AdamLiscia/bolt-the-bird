@@ -307,7 +307,7 @@ impl Game {
     }
 
     /// Ardenn: `p`'s Auras and Equipment that could be attached to `to` and aren't already.
-    fn lpf_attach_any_options(&self, p: PlayerId, to: Chosen) -> Vec<ObjId> {
+    pub(super) fn lpf_attach_any_options(&self, p: PlayerId, to: Chosen) -> Vec<ObjId> {
         let mine: Vec<ObjId> = self
             .permanents(p)
             .filter(|&x| self.has_subtype(x, "Aura") || self.has_subtype(x, "Equipment"))

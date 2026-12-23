@@ -379,7 +379,7 @@ fn clever_concealment_phases_out_chosen_permanents() {
     act(&mut g, Action::Cast(cc));
     act(&mut g, Action::Target(obj(a)));
     act(&mut g, Action::No); // no more targets
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Yes]); // no convoke
     assert!(!g.permanents(0).any(|x| x == a), "phased out");
     assert!(g.permanents(0).any(|x| x == b));
     g.start_turn(5, 0);

@@ -2067,7 +2067,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.mana = Some(ManaSource::of(&Color::ALL));
-                on(d, When::TappedForMana, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![Effect::CreateToken { who: Who::TargetPlayer(0), def: t.spirit_1, n: 1 }]);
+                on(d, When::TappedForMana, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![Effect::CreateToken { who: Who::TargetPlayer(0), def: t.spirit_colorless, n: 1 }]);
             },
         ),
         // ---- Vaevictis ----

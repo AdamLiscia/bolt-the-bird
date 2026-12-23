@@ -6179,7 +6179,7 @@ fn hoarding_broodlord_exiles_a_card_playable_with_convoke() {
     let found = g.add_card(0, cid("Savannah Lions"), Zone::Library);
     let in_hand = hand(&mut g, 0, "Savannah Lions");
     let broodlord = hand(&mut g, 0, "Hoarding Broodlord");
-    play(&mut g, broodlord, false, &[], &[Action::Pick(found)]);
+    play(&mut g, broodlord, false, &[], &[Action::Yes, Action::Pick(found)]); // no convoke
     assert_eq!(g.obj(broodlord).zone, Zone::Battlefield);
     assert_eq!(g.obj(found).zone, Zone::Exile);
     assert!(g.exiled_face_down(found), "exiled face down");

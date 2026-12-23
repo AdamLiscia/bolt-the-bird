@@ -503,7 +503,7 @@ fn sprout_swarm_has_convoke_and_buyback() {
     assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
     assert_eq!(g.obj(s).zone, Zone::Hand, "bought back");
     act(&mut g, Action::Cast(s));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Yes]); // mana pays, the Saproling doesn't convoke
     assert_eq!(tokens(&g, 0, "Saproling").len(), 2);
     assert_eq!(g.obj(s).zone, Zone::Graveyard, "no buyback paid");
 

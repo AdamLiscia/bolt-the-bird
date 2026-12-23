@@ -917,6 +917,9 @@ impl Game {
     /// After paying for `c`: those of `before` now tapped convoked it; their creature types are
     /// remembered as they were then (CR 702.51c, last known information).
     pub(super) fn grpc_note_convokers(&mut self, c: ObjId, before: Vec<ObjId>) {
+        if self.w3cf.on {
+            self.w3cf_note_convokers(c, &before); // Lethal Scheme (game/w3c_f.rs)
+        }
         let mut types: Vec<String> = Vec::new();
         for x in before {
             if self.obj(x).tapped {

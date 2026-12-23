@@ -604,6 +604,7 @@ fn commandeer_steals_a_noncreature_spell_for_two_blue_cards() {
     let c = hand(&mut g, 0, "Commandeer");
     let b1 = hand(&mut g, 0, "Remand");
     let b2 = hand(&mut g, 0, "Twincast");
+    let life0 = g.players[0].life;
     act(&mut g, Action::CastWith(c, b1));
     run(&mut g, |g| {
         let l = g.legal_actions();
@@ -618,6 +619,7 @@ fn commandeer_steals_a_noncreature_spell_for_two_blue_cards() {
     assert_eq!(g.obj(b2).zone, Zone::Exile);
     assert_eq!(g.obj(ring).zone, Zone::Battlefield);
     assert_eq!(g.obj(ring).controller, 0);
+    assert_eq!(g.players[0].life, life0, "the pitch costs no life");
 }
 
 #[test]

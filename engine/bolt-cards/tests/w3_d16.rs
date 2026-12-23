@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -204,11 +215,9 @@ fn every_lane_w3_d16_card_is_supported() {
     // Legate Lanius, Caesar's Ace: no "sacrifices a tenth of their creatures, rounded up".
     // Psychic Battle: no trigger on a player choosing targets, and no reveal contest to change them.
     // ED-E, Lonesome Eyebot: no "more attackers than quest counters" condition, no draw per quest counter.
-    // Kimoyo Beads: no token "a 1/1 white Soldier creature token".
     // Irma, Part-Time Mutant: a copy keeps only activated abilities of its own card, not a triggered one.
     // Capricious Efreet: no "destroy one of the targets at random".
     // Zimone, Infinite Analyst: no first-spell-with-{X} discount or trigger.
-    // Quintorius, Field Historian: no token "a 3/2 red and white Spirit creature token".
     // Protector of the Wastes: monstrosity only as MonstrosityX, no fixed "Monstrosity 3".
     // Psychomancer: no trigger for a nontoken artifact put into exile from the battlefield.
     // Ruthless Deathfang: no "whenever you sacrifice a creature" trigger (only by color, or with artifacts).
@@ -229,14 +238,14 @@ fn every_lane_w3_d16_card_is_supported() {
     // Valentin, Dean of the Vein: no exile-instead for opponents' nontoken creatures with its "when you do".
     // Kyler, Sigardian Emissary: no static scale by the counters on the source.
     // Cybermat: skulk isn't implemented; its trigger also misses attacks on planeswalkers.
-    // Vernal Sovereign: no token "a green and white Elemental creature token" sized by your creatures.
+    // Vernal Sovereign: [needs:token=green and white Elemental with "This token's power and toughness are each equal to the number of creatures you control."][needs:count] such a static only adds to a 0/0 base instead of setting it
     // From Under the Floorboards: madness costs can't have {X}.
     // Sage of the Maze: no "becomes an X/X Citizen, X twice the number of Gates you control".
     // Oath of Jace: no scry X for planeswalkers you control.
     // Lunar Mystic: cast triggers cover instant or sorcery together, not instants only.
     // Silverblade Paladin: soulbond has no "both creatures have [keyword]".
     // Florian, Voldaren Scion: no look at the top X (life opponents lost) exiling one to play this turn.
-    // Siona, Captain of the Pyleas: no Aura-becomes-attached trigger; no token "a 1/1 white Human Soldier creature token".
+    // Siona, Captain of the Pyleas: [needs:other] no Aura-becomes-attached trigger.
     // Kresh the Bloodbraided: no counters equal to the dead creature's power.
     // Knight of New Alara: no static scale by the affected creature's own colors.
     // Blaster Hulk: no discount for energy paid or lost, and no optional energy payment.
@@ -252,7 +261,7 @@ fn every_lane_w3_d16_card_is_supported() {
     // Neyali, Suns' Vanguard: no tokens-attack-a-player trigger, nor play on turns you attacked with a token.
     // Tromell, Seymour's Butler: no additional counter for other nontoken creatures, no proliferate X times.
     // Drogskol Reinforcements: no granting melee, no noncombat prevention for Spirits only.
-    // Valiant Rescuer: no "cycle another card" trigger; no token "a 1/1 white Human Soldier creature token".
+    // Valiant Rescuer: [needs:other] no "cycle another card" trigger.
     // Brass Knuckles: no "two or more Equipment attached" condition.
     // Urianger Augurelt: no face-down exile the source later lets you play for {2} less.
     // Assaultron Dominator: no "may pay {E}", nor a choice of counter kind on the attacking creature.
@@ -334,6 +343,42 @@ fn improbable_alliance_makes_a_faerie_on_the_second_draw_only() {
     act(&mut g, Action::Cast(more));
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Faerie").len(), 1, "the later draws make none");
+}
+
+#[test]
+fn murderous_compulsion_kills_a_tapped_creature_and_has_madness() {
+    let mut g = game2();
+    let up = put(&mut g, 1, "Grizzly Bears");
+    let down = put(&mut g, 1, "Grizzly Bears");
+    g.objects[down.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Murderous Compulsion");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(object_targets(&g), vec![down], "tapped creatures only");
+    settle(&mut g);
+    assert_eq!(g.obj(down).zone, Zone::Graveyard);
+    assert_eq!(g.obj(up).zone, Zone::Battlefield);
+    // Discarded to a loot, it's cast for its madness cost.
+    let mut g = game2();
+    let a = put(&mut g, 0, "Improbable Alliance");
+    let down = put(&mut g, 1, "Grizzly Bears");
+    g.objects[down.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Murderous Compulsion");
+    act(&mut g, Action::Activate(a, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for a in [
+            Action::Pick(c),
+            Action::Discard(c),
+            Action::CastAlternative(c),
+            Action::Yes,
+        ] {
+            if l.contains(&a) {
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(down).zone, Zone::Graveyard, "cast for madness");
 }
 
 #[test]
@@ -460,7 +505,7 @@ fn four_knocks_draws_each_turn_until_it_vanishes() {
     while g.obj(c).zone == Zone::Battlefield {
         turn += 2;
         assert!(turn < 20);
-        let before = hand_len(&g, 0);
+        let before = hand_len(&g, 0).min(7);
         turn_of(&mut g, turn, 0);
         // The turn's own draw, and Four Knocks's.
         if g.obj(c).zone == Zone::Battlefield {
@@ -502,7 +547,8 @@ fn coercive_impetus_goads_and_pays_its_controller() {
 fn baleful_force_draws_on_every_upkeep() {
     let mut g = game2();
     put(&mut g, 0, "Baleful Force");
-    let before = hand_len(&g, 0);
+    advance(&mut g, |g| g.step == Step::End);
+    let before = hand_len(&g, 0).min(7);
     turn_of(&mut g, 4, 1);
     assert_eq!(hand_len(&g, 0), before + 1, "an opponent's upkeep");
     assert_eq!(life(&g), vec![39, 40]);
@@ -893,4 +939,70 @@ fn vorapede_comes_back_once() {
     let kill = hand(&mut g, 0, "Murder");
     cast_with(&mut g, kill, pick(vec![Target::Object(v)]));
     assert_eq!(g.obj(v).zone, Zone::Graveyard, "it had a counter");
+}
+
+/// Seat 0's end step on `turn`: the bead modes offered, and `m` chosen and resolved.
+fn bead(g: &mut Game, turn: u32, m: u8) -> Vec<Action> {
+    begin_turn(g, turn, 0);
+    advance(g, |g| {
+        matches!(g.decision, Some(Decision::ChooseMode)) || g.active != 0
+    });
+    assert_eq!((g.active, g.step), (0, Step::End));
+    let offered = g.legal_actions();
+    act(g, Action::Mode(m));
+    settle(g);
+    offered
+}
+
+#[test]
+fn kimoyo_beads_uses_each_bead_once_until_it_returns() {
+    let mode = Action::Mode;
+    let mut g = game2();
+    let beads = put(&mut g, 0, "Kimoyo Beads");
+    let before = life(&g);
+    assert_eq!(bead(&mut g, 3, 1), [mode(0), mode(1), mode(2)]);
+    let made = tokens(&g, 0, "Soldier");
+    assert_eq!(made.len(), 2);
+    assert_eq!(pt(&g, made[0]), (1, 1));
+    assert_eq!(g.colors_of(made[0]), [true, false, false, false, false]);
+
+    begin_turn(&mut g, 5, 0);
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::ChooseMode)));
+    assert_eq!(
+        g.legal_actions(),
+        [mode(0), mode(2)],
+        "not the Communication Bead again"
+    );
+    let h = hand_len(&g, 0);
+    act(&mut g, mode(0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 1);
+
+    let zcc = g.obj(beads).zcc;
+    assert_eq!(bead(&mut g, 7, 2), [mode(2)]);
+    assert_eq!(life(&g), [before[0] + 3, before[1]]);
+    assert_eq!(g.obj(beads).zone, Zone::Battlefield);
+    assert!(g.obj(beads).zcc > zcc, "a new object");
+
+    assert_eq!(
+        bead(&mut g, 9, 1),
+        [mode(0), mode(1), mode(2)],
+        "every bead again"
+    );
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 4);
+}
+
+#[test]
+fn kimoyo_beads_waits_for_your_own_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "Kimoyo Beads");
+    begin_turn(&mut g, 4, 1);
+    advance(&mut g, |g| {
+        assert!(
+            !matches!(g.decision, Some(Decision::ChooseMode)),
+            "on turn {}",
+            g.turn
+        );
+        g.active == 0
+    });
 }

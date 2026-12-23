@@ -1,0 +1,386 @@
+# Push 3 core train (core-w3-train): live behaviour that changes on purpose, read by mp_gate_attrib2.py.
+# Formats: 'Card<TAB>cause' | '@text<TAB>regex on oracle text<TAB>cause' | '@needs<TAB>watcher;watcher<TAB>cause<TAB>card;card'.
+# A differing 1v1 game with none of these in either deck is a real fault. Names only (public repo).
+
+# Lane K c8d5bf79 (bug fixes; 2-player items)
+@text	\bSurveil\b|\bsurveil\b	K: surveil's kept cards in the player's order (ScryOrder reused)
+@text	\bMadness\b	K: madness casts charge no life
+@text	\b[Cc]hangeling\b	K: lords and 'other [subtype] you control' count changelings
+@text	[Ss]neak\b|[Ee]voke\b|[Dd]ash\b|[Bb]low up\b|[Ss]urge\b|[Pp]rowl\b|[Ss]pectacle\b|[Mm]utate\b|[Ee]mbalm\b|[Ee]ternalize\b	K: alternative costs charge no life
+Mayhem Devil	K: player-sacrifices trigger sees the sacrificed permanent
+@text	Whenever a player sacrifices	K: player-sacrifices trigger sees the sacrificed permanent
+@text	[Oo]men\b|[Aa]dventure\b|[Pp]repare\b	K: a spell half's types read on cast
+@text	enchanted creature can't attack or block	K: Aura with no static ability
+Matoya, Archon Elder	K: surveil order
+Loyal Retainers	K card
+Protection Magic	K card
+Malevolent Whispers	K card
+
+# Lane P ee7941e1 (the player makes choices the engine made): core_w3/core_changed_P.txt
+Moria Scavenger	P: Amass
+Orcish Bowmasters	P: Amass
+Dreadhorde Invasion	P: Amass
+Barad-dûr	P: Amass
+Lazotep Chancellor	P: Amass
+Treason of Isengard	P: Amass
+Corsairs of Umbar	P: Amass
+Lazotep Plating	P: Amass
+From the Catacombs	P: Escape
+Woe Strider	P: Escape
+Uro, Titan of Nature's Wrath	P: Escape
+Bloodbraid Challenger	P: Escape
+Dig Through Time	P: Delve
+Treasure Cruise	P: Delve
+Temporal Trespass	P: Delve
+Teval, Arbiter of Virtue	P: Delve
+Peregrin Took	P: Sacrifice N
+Tamiyo's Journal	P: Sacrifice N
+Pippin, Warden of Isengard	P: Sacrifice N
+Savvy Hunter	P: Sacrifice N
+Piper of the Swarm	P: Sacrifice N
+Rat King, Verminister	P: Sacrifice N
+Magda, Brazen Outlaw	P: Sacrifice N
+Samwise Gamgee	P: Sacrifice N
+Jolene, the Plunder Queen	P: Sacrifice N
+Sekki, Seasons' Guide	P: Sacrifice N
+Pyromatics	P: Copies choosing new targets
+Make Disappear	P: Copies choosing new targets
+Cut Your Losses	P: Copies choosing new targets
+Thousand-Year Storm	P: Copies choosing new targets
+Grapeshot	P: Copy timing: own copies
+Flusterstorm	P: Copy timing: own copies
+Brain Freeze	P: Copy timing: own copies
+Hunting Pack	P: Copy timing: own copies
+Elemental Eruption	P: Copy timing: own copies
+Haze of Rage	P: Copy timing: own copies
+Chatterstorm	P: Copy timing: own copies
+Sprouting Vines	P: Copy timing: own copies
+Mind's Desire	P: Copy timing: own copies
+Radstorm	P: Copy timing: own copies
+Empty the Warrens	P: Copy timing: own copies
+Stormscale Scion	P: Copy timing: own copies
+Sage of the Skies	P: Copy timing: own copies
+Malicious Affliction	P: Copy timing: own copies
+Plumb the Forbidden	P: Copy timing: own copies
+Sevinne's Reclamation	P: Copy timing: own copies
+Rally the Galadhrim	P: Copy timing: own copies
+Prismari, the Inspiration	P: Copy timing: copies of other spells or abilities
+Ral, Crackling Wit	P: Copy timing: copies of other spells or abilities
+Echoes of Eternity	P: Copy timing: copies of other spells or abilities
+Lithoform Engine	P: Copy timing: copies of other spells or abilities
+See Double	P: Copy timing: copies of other spells or abilities
+Wandering Archaic // Explore the Vastlands	P: Copy timing: copies of other spells or abilities
+Rings of Brighthearth	P: Copy timing: copies of other spells or abilities
+Illusionist's Bracers	P: Copy timing: copies of other spells or abilities
+Bonus Round	P: Copy timing: copies of other spells or abilities
+Ral, Storm Conduit	P: Copy timing: copies of other spells or abilities
+Invasion of Arcavios // Invocation of the Founders	P: Copy timing: copies of other spells or abilities
+Jin-Gitaxias, Progress Tyrant	P: Copy timing: copies of other spells or abilities
+Chain of Vapor	P: Copy timing: copies of other spells or abilities
+Expansion // Explosion	P: Copy timing: copies of other spells or abilities
+Flare of Duplication	P: Copy timing: copies of other spells or abilities
+Twincast	P: Copy timing: copies of other spells or abilities
+Psychic Rebuttal	P: Copy timing: copies of other spells or abilities
+Sigil Tracer	P: Copy timing: copies of other spells or abilities
+Narset's Reversal	P: Copy timing: copies of other spells or abilities
+Gandalf the Grey	P: Copy timing: copies of other spells or abilities
+Archmage of Echoes	P: Copy timing: copies of other spells or abilities
+Finale of Promise	P: Copy timing: copies of other spells or abilities
+Silverquill, the Disputant	P: Copy timing: copies of other spells or abilities
+Rimefire Torque	P: Copy timing: copies of other spells or abilities
+Hive Mind	P: Copy timing: copies of other spells or abilities
+Strionic Resonator	P: Copy timing: copies of other spells or abilities
+Weaver of Harmony	P: Copy timing: copies of other spells or abilities
+Dualcaster Mage	P: Copy timing: copies of other spells or abilities
+Naru Meha, Master Wizard	P: Copy timing: copies of other spells or abilities
+Reflections of Littjara	P: Copy timing: copies of other spells or abilities
+Mirrorpool	P: Copy timing: copies of other spells or abilities
+Nivix Guildmage	P: Copy timing: copies of other spells or abilities
+Flamehold Grappler	P: Copy timing: copies of other spells or abilities
+Swarm Intelligence	P: Copy timing: copies of other spells or abilities
+Galvanic Iteration	P: Copy timing: copies of other spells or abilities
+Reverberate	P: Copy timing: copies of other spells or abilities
+Taigam, Master Opportunist	P: Copy timing: copies of other spells or abilities
+Commander's Plate	P: Commander's Plate: which commander
+Deflecting Swat	P: Which-ability targeting
+Not of This World	P: Which-ability targeting
+Voidslime	P: Which-ability targeting
+Lithoform Engine	P: Which-ability targeting
+Siren Stormtamer	P: Which-ability targeting
+Spellskite	P: Which-ability targeting
+Redirect Lightning	P: Which-ability targeting
+Tishana's Tidebinder	P: Which-ability targeting
+Brokers Confluence	P: Which-ability targeting
+Verdant Command	P: Which-ability targeting
+Disallow	P: Which-ability targeting
+Stifle	P: Which-ability targeting
+Tale's End	P: Which-ability targeting
+Strionic Resonator	P: Which-ability targeting
+Weaver of Harmony	P: Which-ability targeting
+Ertai Resurrected	P: Which-ability targeting
+Willbender	P: Which-ability targeting
+Calamity of Cinders	P: Convoke
+Impervious Greatwurm	P: Convoke
+Bennie Bracks, Zoologist	P: Convoke
+Clever Concealment	P: Convoke
+Chord of Calling	P: Convoke
+Unexpected Assistance	P: Convoke
+Disruptor of Currents	P: Convoke
+Lofty Dreams	P: Convoke
+Hoarding Broodlord	P: Convoke
+City on Fire	P: Convoke
+Bloodline Bidding	P: Convoke
+Omni-Changeling	P: Convoke
+Obelisk of Urd	P: Convoke
+Everything Comes to Dust	P: Convoke
+Winnowing	P: Convoke
+Dazzling Theater // Prop Room	P: Convoke
+Wildfire Awakener	P: Convoke
+Chief Engineer	P: Convoke
+Hour of Reckoning	P: Convoke
+Harmonized Crescendo	P: Convoke
+Sprout Swarm	P: Convoke
+Nissa's Expedition	P: Convoke
+Scatter the Seeds	P: Convoke
+Devouring Light	P: Convoke
+Conclave Tribunal	P: Convoke
+March of the Multitudes	P: Convoke
+Markov Baron	P: Convoke
+Glen Elendra Guardian	P: Counter kind
+Reaping Willow	P: Counter kind
+Flitterwing Nuisance	P: Counter kind
+Reconnaissance Partition	P: Counter kind
+Tekuthal, Inquiry Dominus	P: Counter kind
+@text	\b[Aa]mass\b	P: amass Army choice
+@text	\b[Ee]scape\b|\b[Dd]elve\b	P: escape/delve exile choice
+@text	\b[Cc]onvoke\b	P: convoke payment choice
+@text	\b[Rr]eplicate\b|\b[Ss]torm\b	P: copies may choose new targets
+
+# Lane G fa47553f: these route through G only when a watcher is in the game
+@needs	Krark's Thumb;Chance Encounter;Okaun, Eye of Chaos;Zndrsplt, Eye of Wisdom;Tavern Scoundrel;Netherese Puzzle-Ward;Barbarian Class;Maddening Hex;Marvo;Territorial Hellkite;Knight Rampager;Tomb Tyrant;Witch Hunt;Typhoid Mary;Umaro;Neverwinter Hydra	G: flips/rolls with a G watcher	Ancient Brass Dragon;Ancient Copper Dragon;Ancient Gold Dragon;Ancient Silver Dragon;Arden Angel;Bucknard's Everfull Purse;Delina, Wild Mage;Invert Polarity;Mana Crypt;Mirror March;Pair o' Dice Lost;Ral, Monsoon Mage // Ral, Leyline Prodigy;Reckless Endeavor;The Gold Saucer;Underdark Rift;Wand of Wonder
+
+# Lane H 9f117c6a (Vampire Socialite parked): Thief of Blood removes every other permanent's counters
+Thief of Blood	H: Thief of Blood enters (counters)
+
+# Lane E 6c5eb6b1: with an E card in the game, a plotted card with X above 0 isn't free
+@text	\bPlot\b	E: plotted X spell (only with an E card)
+
+# core-w4-bugs c2b0f92a: first strike judged for attackers AND blockers as combat damage begins (CR 510.4)
+@text	[Ff]irst strike|[Dd]ouble strike	bugs: first/double strike in combat (incl. blockers, granted)
+
+# Retint b8d17c89: token colours (handoff/push3/core_changed_cards_retint.txt); colour changes what the nets see
+Abdel Adrian, Gorion's Ward	retint: token colour
+Abzan Monument	retint: token colour
+Adeline, Resplendent Cathar	retint: token colour
+Adorned Crocodile	retint: token colour
+Aether Channeler	retint: token colour
+Ainok Strike Leader	retint: token colour
+Ajani's Chosen	retint: token colour
+Alandra, Sky Dreamer	retint: token colour
+Alela, Artful Provocateur	retint: token colour
+Alrund's Epiphany	retint: token colour
+Anafenza, Unyielding Lineage	retint: token colour
+Arachnogenesis	retint: token colour
+Arahbo, the First Fang	retint: token colour
+Arasta of the Endless Web	retint: token colour
+Archon of Sun's Grace	retint: token colour
+Artifact Mutation	retint: token colour
+Aura Mutation	retint: token colour
+Avenger of the Fallen	retint: token colour
+Bard's Company	retint: token colour
+Bastion of Remembrance	retint: token colour
+Beast Within	retint: token colour
+Beetleback Chief	retint: token colour
+Beledros Witherbloom	retint: token colour
+Bestial Menace	retint: token colour
+Bitterbloom Bearer	retint: token colour
+Bone-Cairn Butcher	retint: token colour
+Boss's Chauffeur	retint: token colour
+Brightcap Badger // Fungus Frolic	retint: token colour
+Broodmate Dragon	retint: token colour
+Cabaretti Charm	retint: token colour
+Cadira, Caller of the Small	retint: token colour
+Call the Coppercoats	retint: token colour
+Camellia, the Seedmiser	retint: token colour
+Castle Ardenvale	retint: token colour
+Cat Collector	retint: token colour
+Chasm Skulker	retint: token colour
+Chatter of the Squirrel	retint: token colour
+Chatterfang, Squirrel General	retint: token colour
+Chatterstorm	retint: token colour
+Chitterspitter	retint: token colour
+Cori-Steel Cutter	retint: token colour
+Cosmogrand Zenith	retint: token colour
+Dalkovan Encampment	retint: token colour
+Dalkovan Packbeasts	retint: token colour
+Darien, King of Kjeldor	retint: token colour
+Death Mutation	retint: token colour
+Deep Forest Hermit	retint: token colour
+Deranged Hermit	retint: token colour
+Descendant of Storms	retint: token colour
+Dragon Trainer	retint: token colour
+Dragonback Assault	retint: token colour
+Dragonback Lancer	retint: token colour
+Drake Hatcher	retint: token colour
+Drake Haven	retint: token colour
+Dusyut Earthcarver	retint: token colour
+Elder Gargaroth	retint: token colour
+Elsha, Threefold Master	retint: token colour
+Elspeth Tirel	retint: token colour
+Elspeth, Storm Slayer	retint: token colour
+Elspeth, Sun's Champion	retint: token colour
+Essence Anchor	retint: token colour
+Eumidian Hatchery	retint: token colour
+Ezuri's Predation	retint: token colour
+Faebloom Trick	retint: token colour
+Faramir, Prince of Ithilien	retint: token colour
+Fists of Ironwood	retint: token colour
+Forbidden Orchard	retint: token colour
+Fortress Kin-Guard	retint: token colour
+Freyalise, Llanowar's Fury	retint: token colour
+Frontline Rush	retint: token colour
+Garruk, Cursed Huntsman	retint: token colour
+Garruk, Primal Hunter	retint: token colour
+Generous Gift	retint: token colour
+Ghave, Guru of Spores	retint: token colour
+Ghostly Dancers	retint: token colour
+Goblin Negotiation	retint: token colour
+Goblin Surprise	retint: token colour
+Grand Crescendo	retint: token colour
+Great Arashin City	retint: token colour
+Great Gilded Boat	retint: token colour
+Greensleeves, Maro-Sorcerer	retint: token colour
+Guarded Heir	retint: token colour
+Hare Apparent	retint: token colour
+Herd Baloth	retint: token colour
+Hero of Bladehold	retint: token colour
+Heroic Reinforcements	retint: token colour
+Hoofprints of the Stag	retint: token colour
+Horn of Gondor	retint: token colour
+Incubation // Incongruity	retint: token colour
+Inspirited Vanguard	retint: token colour
+Jacked Rabbit	retint: token colour
+Jade Mage	retint: token colour
+Jeskai Monument	retint: token colour
+Jeskai Revelation	retint: token colour
+Kaito, Cunning Infiltrator	retint: token colour
+Keeper of the Accord	retint: token colour
+Kin-Tree Nurturer	retint: token colour
+Kiora, the Rising Tide	retint: token colour
+Koma, Cosmos Serpent	retint: token colour
+Koma, World-Eater	retint: token colour
+Krenko, Mob Boss	retint: token colour
+Krumar Initiate	retint: token colour
+Liege of the Hollows	retint: token colour
+Magnus the Red	retint: token colour
+Mammoth Bellow	retint: token colour
+March of the World Ooze	retint: token colour
+Mardu Monument	retint: token colour
+Martial Coup	retint: token colour
+Master of Ceremonies	retint: token colour
+Memorial to Glory	retint: token colour
+Mischievous Mystic	retint: token colour
+Monastery Mentor	retint: token colour
+Murmuration	retint: token colour
+Mycoloth	retint: token colour
+Necrogenesis	retint: token colour
+Nested Shambler	retint: token colour
+Nightblade Brigade	retint: token colour
+Ocelot Pride	retint: token colour
+Omen of the Sun	retint: token colour
+Perch Protection	retint: token colour
+Pest Infestation	retint: token colour
+Prava of the Steel Legion	retint: token colour
+Prideful Parent	retint: token colour
+Primeval Bounty	retint: token colour
+Prince Imrahil the Fair	retint: token colour
+Prosperous Partnership	retint: token colour
+Quartzwood Crasher	retint: token colour
+Quina, Qu Gourmet	retint: token colour
+Rally the Monastery	retint: token colour
+Rampaging Baloths	retint: token colour
+Rapid Hybridization	retint: token colour
+Ravenform	retint: token colour
+Reigning Victor	retint: token colour
+Resolute Reinforcements	retint: token colour
+Revival of the Ancestors	retint: token colour
+Riling Dawnbreaker	retint: token colour
+Rite of the Dragoncaller	retint: token colour
+Rith, Liberated Primeval	retint: token colour
+Roar of Endless Song	retint: token colour
+Rootcast Apprenticeship	retint: token colour
+Salt Road Skirmish	retint: token colour
+Sandskitter Outrider	retint: token colour
+Sarkhan Unbroken	retint: token colour
+Scatter the Seeds	retint: token colour
+Scurry Oak	retint: token colour
+Scute Swarm	retint: token colour
+Searslicer Goblin	retint: token colour
+Season of the Burrow	retint: token colour
+Sedgemoor Witch	retint: token colour
+Selesnya Guildmage	retint: token colour
+Severance Priest	retint: token colour
+Shock Brigade	retint: token colour
+Siege-Gang Commander	retint: token colour
+Siege-Gang Lieutenant	retint: token colour
+Sinkhole Surveyor	retint: token colour
+Skyclave Apparition	retint: token colour
+Skyknight Vanguard	retint: token colour
+Spider Spawning	retint: token colour
+Sporemound	retint: token colour
+Springheart Nantuko	retint: token colour
+Sprout Swarm	retint: token colour
+Squirrel Nest	retint: token colour
+Squirrel Sanctuary	retint: token colour
+Stadium Headliner	retint: token colour
+Stolen by the Fae	retint: token colour
+Strix Serenade	retint: token colour
+Stroke of Midnight	retint: token colour
+Sultai Monument	retint: token colour
+Swan Song	retint: token colour
+Swarmyard Massacre	retint: token colour
+Symbiotic Wurm	retint: token colour
+Talrand, Sky Summoner	retint: token colour
+Tana, the Bloodsower	retint: token colour
+Teeming Dragonstorm	retint: token colour
+Tempt with Bunnies	retint: token colour
+Temur Monument	retint: token colour
+Tend the Pests	retint: token colour
+Tendershoot Dryad	retint: token colour
+Terastodon	retint: token colour
+Teval, the Balanced Scale	retint: token colour
+The Queen of Dale	retint: token colour
+The Sibsig Ceremony	retint: token colour
+The Unbeatable Squirrel Girl	retint: token colour
+Trading Post	retint: token colour
+Ulvenwald Mysteries	retint: token colour
+Undercellar Myconid	retint: token colour
+Underfoot Underdogs	retint: token colour
+Venerated Stormsinger	retint: token colour
+Verdant Command	retint: token colour
+Verdant Force	retint: token colour
+Vitu-Ghazi, the City-Tree	retint: token colour
+Vivien, Monsters' Advocate	retint: token colour
+Voice of Victory	retint: token colour
+War Effort	retint: token colour
+Warden of the Grove	retint: token colour
+Will of the Mardu	retint: token colour
+Windcrag Siege	retint: token colour
+Wingblade Disciple	retint: token colour
+Woe Strider	retint: token colour
+Worldspine Wurm	retint: token colour
+Worthy Knight	retint: token colour
+Xenagos, the Reveler	retint: token colour
+Yes Man, Personal Securitron	retint: token colour
+Zurgo's Vanguard	retint: token colour
+Zurgo, Thunder's Decree	retint: token colour
+Ajani, Caller of the Pride	retint: token colour
+Jolrael, Mwonvuli Recluse	retint: token colour
+Esika's Chariot	retint: token colour
+Infestation Sage	retint: token colour
+Scouring Swarm	retint: token colour
+Sharding Sphinx	retint: token colour
+Rhys the Redeemed	retint: token colour
+
+# Train fixes
+The Masters of Evil	train: its discard ability isn't cycling (lane D)

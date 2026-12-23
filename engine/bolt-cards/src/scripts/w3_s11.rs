@@ -405,6 +405,25 @@ let look = vec![Effect::LaneS13(S13Effect::MillMayReturnPermanent(3)), Effect::G
 let flier = Filter { creature_needs_flying: true, ..CREATURE };
 modes(d, vec![Ability::new(vec![], look), Ability::new(vec![flier], vec![Effect::Destroy(0)])]);
 }),
+"Gravpack Monoist" => s(&["When this creature dies, create a tapped 2/2 colorless Robot artifact creature token."], |d, t| {
+on(d, When::Dies, vec![], vec![Effect::CreateTokensTapped { def: t.grown("robot_2_2_artifact"), n: 1 }]);
+}),
+"Elder Auntie" => s(&["When this creature enters, create a 1/1 black and red Goblin creature token."], |d, t| {
+on(d, When::Enters, vec![], vec![token(t.grown("goblin_1_1_black_red"), 1)]);
+}),
+"Boggart Mischief" => s(&["When this enchantment enters, you may blight 1. If you do, create two 1/1 black and red Goblin creature tokens.", "Whenever a Goblin creature you control dies, each opponent loses 1 life and you gain 1 life."], |d, t| {
+on(d, When::Enters, vec![], vec![Effect::MayBlightThen(1), token(t.grown("goblin_1_1_black_red"), 2)]);
+let lose = Effect::LoseLife { who: Who::EachOpponent, n: 1 };
+on(d, When::ThisOrAnotherYouControlDiesWithSubtype("Goblin"), vec![], vec![lose, Effect::GainLife { who: Who::You, n: 1 }]);
+}),
+// The player names both artifacts, as Kuldotha Forgemaster's three. A lost flip's 0 damage does nothing.
+"The Gold Saucer" => s(&["{T}: Add {C}.", "{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.", "{3}, {T}, Sacrifice two artifacts: Draw a card."], |d, t| {
+d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+let flip = Effect::Subsystem(bolt_core::SubsystemEffect::FlipCoinLoseDamageYouElseContinue(0));
+activated(d, "{2}", true, vec![], vec![flip, token(t.treasure, 1)]);
+let n = activated(d, "{3}", true, vec![], vec![draw(1)]);
+d.lp_gu.named_cost = Some((n, bolt_core::LpGuCost::SacrificeArtifacts(2)));
+}),
         _ => None,
     }
 }
@@ -481,4 +500,8 @@ pub const W3_S11_SCRIPTED: &[&str] = &[
     "Singularity Rupture",
     "Doc Ock's Tentacles",
     "Scout the City",
+    "Gravpack Monoist",
+    "Elder Auntie",
+    "Boggart Mischief",
+    "The Gold Saucer",
 ];

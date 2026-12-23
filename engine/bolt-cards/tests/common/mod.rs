@@ -95,9 +95,17 @@ pub fn play(g: &mut Game, card: ObjId, kicked: bool, targets: &[Target], answers
 }
 
 pub fn resolve_all(g: &mut Game, answers: &[Action]) {
-    let mut answers = answers.iter();
+    let mut answers = answers.iter().peekable();
     while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
         let a = match g.pending {
+            // Surveil's kept cards go back in the player's order (lane K, CR 701.25a). A test that
+            // doesn't answer that question keeps them as they were: the top card stays on top.
+            Pending::Decide(_)
+                if kept_order(g).is_some()
+                    && !answers.peek().is_some_and(|a| g.legal_actions().contains(a)) =>
+            {
+                kept_order(g).unwrap()
+            }
             Pending::ChooseTarget(_) | Pending::Decide(_) => *answers
                 .next()
                 .unwrap_or_else(|| panic!("no answer for {:?}", g.legal_actions())),
@@ -106,6 +114,22 @@ pub fn resolve_all(g: &mut Game, answers: &[Action]) {
         act(g, a);
     }
     assert!(answers.next().is_none(), "unused answers");
+}
+
+/// At a surveil's order question (`Decision::ScryOrder`), the kept card highest in its library.
+fn kept_order(g: &Game) -> Option<Action> {
+    let Some(bolt_core::Decision::ScryOrder { kept, .. }) = &g.decision else {
+        return None;
+    };
+    kept.iter()
+        .copied()
+        .max_by_key(|&c| {
+            g.players
+                .iter()
+                .filter_map(|p| p.library.iter().position(|&x| x == c))
+                .max()
+        })
+        .map(Action::Pick)
 }
 
 /// Adds a card to the bottom of a library, so the draw step doesn't draw it.

@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -207,17 +218,17 @@ fn every_lane_w3_d5_card_is_supported() {
     // Firkraag, Cunning Instigator: needs had to attack — no "that creature had to attack" trigger, nor one for Dragons attacking an opponent
     // Constricting Sliver: needs granted enters trigger — no granted "exile until this creature leaves" linked to the entering Sliver
     // Galea, Kindler of Hope: needs cast from library top by subtype — no Aura and Equipment casting from the top with the granted attach trigger
-    // The Prydwen, Steel Flagship: needs token — 2/2 white Human Knight with "+2/+2 as long as an artifact entered under your control this turn"
+    // The Prydwen, Steel Flagship: [needs:token=2/2 white Human Knight with "This token gets +2/+2 as long as an artifact entered the battlefield under your control this turn."][needs:other] no static condition "an artifact entered under your control this turn", so the token isn't grown.
     // Millicent, Restless Revenant: needs nontoken Spirit triggers — no dies-or-deals-combat-damage trigger for nontoken Spirits, no affinity for Spirits
     // Robobrain War Mind: needs power equal to hand size — only power and toughness together, not power alone
     // Biomantic Mastery: needs draw per target's creatures — no draw for each creature a target player controls
     // An Unearthly Child: needs reveal until — no reveal-until for a subtype or doctor's companion
     // The Peregrine Dynamo: needs legendary ability source — no filter for abilities of legendary sources; also a source with several abilities on the stack only offers its topmost
     // Deathleaper, Terror Weapon: needs entered this turn — no static scope for creatures that entered this turn
-    // Thraben Doomsayer: needs token — 1/1 white Human; also no static condition for having 5 or less life
+    // Thraben Doomsayer: [needs:other] no static condition for having 5 or less life (white Human grown).
     // Celestial Judgment: needs one per power — no choice of one creature for each different power
     // Mayael the Anima: needs look pick by power — no pick of a creature card with power 5 or greater
-    // Ishkanah, Grafwidow: needs token — 1/2 green Spider with reach
+    // Ishkanah, Grafwidow: [needs:other][needs:count] no delirium intervening "if" on a trigger (only a static one); no life loss for a target per Spider you control (Spider token grown).
     // Roadside Reliquary: needs separate conditional draws — no two independent "if you control" draws in one ability
     // Legolas Greenleaf: needs legendary creature enters — no such trigger; the Hero's Blade idiom fizzles if that creature has left
     // Loki, the Deceiver: needs attacking copy with an added type — no tapped and attacking copy that adds Illusion
@@ -248,10 +259,9 @@ fn every_lane_w3_d5_card_is_supported() {
     // Gatta and Luzzu: needs prevention shield — no prevent-damage-and-add-that-many-counters shield
     // Prossh, Skyraider of Kher: needs mana spent — no token count from the mana spent in a cast trigger
     // Printlifter Ooze: needs token — 0/0 green Ooze with trample; also no trigger for your creatures being turned face up
-    // Vulshok Factory: needs token — X/X colorless Golem artifact creature with haste
+    // Vulshok Factory: [needs:count] no X/X token with X the source's charge counters as it was sacrificed (Golem token grown).
     // Carmen, Cruel Skymarcher: needs a sacrifice trigger that sees its own sacrifice — sacrificing Carmen itself doesn't trigger it
     // H.E.R.B.I.E., Lovable Robot: needs noncreature spell cast this turn — no such trigger condition
-    // Retreat to Emeria: needs token — 1/1 white Kor Ally
     // Love Song of Night and Day: needs read ahead — no choice of starting chapter
     // Sporocyst: needs search for X — no search for up to X basic lands with the source's X
     // The Spear of Bashenga: needs monarch conditions — no "if there is no monarch" and no equipped-creature-attacks-the-monarch trigger
@@ -261,7 +271,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // Archon of Coronation: needs damage without life loss — no static making damage not cause life loss
     // Abyssal Persecutor: needs can't win or lose — no "you can't win and your opponents can't lose"
     // Sevinne, the Chronoclasm: needs first spell from graveyard — no first-instant-or-sorcery-cast-from-your-graveyard trigger
-    // Hapatra, Vizier of Poisons: needs token — 1/1 green Snake with deathtouch
+    // Hapatra, Vizier of Poisons: [needs:keyword-trigger] no "whenever you put one or more -1/-1 counters on a creature" (the counter trigger fires for every kind) (Snake token grown).
     // Nimble Obstructionist: needs choice among a source's abilities — with several abilities of one source on the stack the engine takes the topmost, not the player's choice
     // Tanazir Quandrix: needs base power and toughness — no setting others' base power and toughness to the source's
     // Killian, Decisive Mentor: needs enchanted attackers — no trigger for creatures enchanted by your Auras attacking
@@ -666,7 +676,7 @@ fn krosan_cloudscraper_wants_two_green_each_upkeep() {
     for pay in [true, false] {
         let mut g = game2();
         let k = put(&mut g, 0, "Krosan Cloudscraper");
-        g.start_turn(4, 1);
+        begin_turn(&mut g, 4, 1);
         advance(&mut g, |g| matches!(g.decision, Some(Decision::PayUpkeep { .. })));
         assert_eq!(g.active, 0, "your upkeep, not theirs");
         act(&mut g, if pay { Action::Yes } else { Action::No });
@@ -770,6 +780,69 @@ fn bloodtithe_harvester_shrinks_by_twice_your_bloods() {
 // ---- Batch 2 ----
 
 #[test]
+fn call_to_the_netherworld_returns_a_black_creature_card() {
+    let mut g = game2();
+    let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Murder");
+    graveyard(&mut g, 1, "Hungry Ghoul");
+    let c = hand(&mut g, 0, "Call to the Netherworld");
+    cast_with(&mut g, c, |g| {
+        assert_eq!(
+            object_targets(g),
+            vec![ghoul],
+            "a black creature card in your graveyard"
+        );
+        first(g)
+    });
+    assert_eq!(g.obj(ghoul).zone, Zone::Hand);
+}
+
+#[test]
+fn call_to_the_netherworld_is_cast_for_nothing_when_discarded() {
+    for cast in [true, false] {
+        let mut g = game2();
+        let ghoul = graveyard(&mut g, 0, "Hungry Ghoul");
+        let c = hand(&mut g, 0, "Call to the Netherworld");
+        let looting = hand(&mut g, 0, "Faithless Looting");
+        act(&mut g, Action::Cast(looting));
+        // No mana left: the madness cost is {0}.
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let mut offered = false;
+        let mut guard = 0;
+        while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            guard += 1;
+            assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
+            let l = g.legal_actions();
+            let a = if l.contains(&Action::CastAlternative(c)) {
+                offered = true;
+                assert_eq!(g.obj(c).zone, Zone::Exile);
+                if cast {
+                    Action::CastAlternative(c)
+                } else {
+                    Action::PassPriority
+                }
+            } else if let Some(&a) = [Action::Discard(c), Action::Pick(c)]
+                .iter()
+                .find(|a| l.contains(a))
+            {
+                a
+            } else if matches!(g.pending, Pending::Priority(_)) {
+                Action::PassPriority
+            } else {
+                l[0]
+            };
+            act(&mut g, a);
+        }
+        assert!(offered, "discarded, it may be cast");
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!(g.obj(ghoul).zone, if cast { Zone::Hand } else { Zone::Graveyard });
+    }
+}
+
+#[test]
 fn sire_of_the_storm_may_draw_for_spirits_and_arcane() {
     let mut g = game2();
     put(&mut g, 0, "Sire of the Storm");
@@ -788,4 +861,46 @@ fn sire_of_the_storm_may_draw_for_spirits_and_arcane() {
         cast_with(&mut g, c, if answer { yes_or_first } else { no_or_first });
         assert_eq!(hand_len(&g, 0) as i32 - before as i32, change, "{name} {answer}");
     }
+}
+
+#[test]
+fn retreat_to_emeria_makes_an_ally_or_pumps_on_each_land() {
+    let mut g = game2();
+    put(&mut g, 0, "Retreat to Emeria");
+    let land = |g: &mut Game, p: usize| {
+        let f = hand(g, p, "Forest");
+        g.players[p].lands_played = 0;
+        act(g, Action::PlayLand(f));
+    };
+    let mode = |k: u8| {
+        move |g: &Game| {
+            let l = g.legal_actions();
+            assert!(
+                l.contains(&Action::Mode(0)) && l.contains(&Action::Mode(1)),
+                "{l:?}"
+            );
+            Action::Mode(k)
+        }
+    };
+    land(&mut g, 0);
+    run(&mut g, mode(0));
+    let a = tokens(&g, 0, "Kor Ally");
+    assert_eq!(a.len(), 1);
+    let a = a[0];
+    assert!(g.has_subtype(a, "Kor") && g.has_subtype(a, "Ally"));
+    assert_eq!(
+        (g.power(a), g.toughness(a), g.colors_of(a)),
+        (1, 1, [true, false, false, false, false])
+    );
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    land(&mut g, 0);
+    run(&mut g, mode(1));
+    assert_eq!(tokens(&g, 0, "Kor Ally").len(), 1, "one mode only");
+    assert_eq!((g.power(a), g.toughness(a)), (2, 2));
+    assert_eq!(g.power(theirs), 2, "creatures you control");
+    next_turn(&mut g);
+    assert_eq!((g.power(a), g.toughness(a)), (1, 1), "until end of turn");
+    // An opponent's land doesn't trigger it.
+    land(&mut g, 1);
+    assert!(g.triggered.is_empty() && g.items.is_empty());
 }

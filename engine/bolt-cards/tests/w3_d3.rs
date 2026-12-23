@@ -259,7 +259,6 @@ fn every_lane_w3_d3_card_is_supported() {
     // Ultron, Unlimited: no "whenever a creature you control connives" trigger; token "Robot Villain, 2/2 colorless artifact creature".
     // The Ruinous Powers: no exile from a random opponent's library to play with any mana, its owner losing life as it's cast.
     // Eye of Doom: no doom counters chosen by each player, nor destroying the permanents with them.
-    // White Glove Gourmand: token "Human Soldier, 1/1 white creature" (the shared one is colourless); the rest is card-only.
     // Drawn from Dreams: no "put two into your hand, the rest on the bottom in a random order" (only in any order).
     // Auntie Ool, Cursewretch: no ward—blight, and no "-1/-1 counters are put on a creature" trigger.
     // Tokka & Rahzar, Unsupervised: no "another nontoken creature you control leaves the battlefield" trigger (Rat King's includes its own leaving).

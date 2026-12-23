@@ -316,7 +316,7 @@ fn every_lane_w3_d9_card_is_supported() {
     // Pristine Angel: protection from artifacts and from each color only as long as it's untapped
     // Alela, Cunning Conqueror: the "one or more Faeries deal combat damage to a player" trigger doesn't carry the damaged player, so "that player controls" is wrong with three or more seats
     // Requiem Angel: an "another non-Spirit creature you control dies" trigger that counts tokens
-    // W'Kabi, Shield of the Nation: a "you attack with your commander" trigger; a control-an-artifact-with-mana-value-4 condition; token "4/4 green Rhino creature token with trample"
+    // W'Kabi, Shield of the Nation: [needs:other] a "you attack with your commander" trigger (GrPcYouAttackWithThisOrCommander also fires on the source); a control-an-artifact-with-mana-value-4 condition
     // Kalitas, Traitor of Ghet: exiling an opponent's dying nontoken creature and making a Zombie as the replacement
     // Killmonger, Ruthless Usurper: +1/+0 per artifact the defending player controls; the damaged player sacrificing an artifact of their choice
     // Thor, Asgard's Avenger: damage plus 1 from another source you control, any color (only Torbran's red plus 2 exists)
@@ -343,7 +343,6 @@ fn every_lane_w3_d9_card_is_supported() {
     // Space Marine Devastator: squad
     // Zephyrim: squad
     // Nantuko Cultivator: discarding any number of land cards for that many counters and cards
-    // Syr Armont, the Redeemer: token "Monster Role, a colorless Aura Role enchantment token with enchant creature and enchanted creature gets +1/+1 and has trample"
     // Felothar the Steadfast: all your creatures assigning combat damage by toughness and attacking despite defender; drawing by the sacrificed creature's toughness, then discarding by its power
     // Felix Five-Boots: doubling triggers caused by your creatures' combat damage to a player
     // Peema Trailblazer: energy equal to the combat damage dealt

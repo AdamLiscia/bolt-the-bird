@@ -1861,6 +1861,10 @@ fn teval_gives_spells_delve_and_costs_life_per_spell() {
         assert!(g.legal_actions().contains(&Action::Amount(0)));
         let d = generic.min(3);
         act(g, Action::Amount(d));
+        for _ in 0..d {
+            let c = g.legal_actions()[0]; // which cards; those with a graveyard use are offered last
+            act(g, c);
+        }
         resolve_all(g, &[]);
     });
     let d = generic.min(3) as usize;

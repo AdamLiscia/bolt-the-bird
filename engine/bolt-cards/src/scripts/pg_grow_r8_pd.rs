@@ -49,7 +49,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever an enchantment you control enters, create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token."],
             |d, t| {
                 d.gr_pd.entering_enchantment_in_extra = true;
-                let cat = Effect::CreateToken { who: Who::You, def: t.cat_2, n: 1 };
+                let cat = Effect::CreateToken { who: Who::You, def: t.grown("cat_2_2_white"), n: 1 };
                 on(d, When::EnchantmentYouControlEnters, vec![], vec![cat, gr(GrowPdEffect::MayAttachEnteredAuraToCreated)]);
             },
         ),

@@ -219,22 +219,20 @@ fn every_lane_w3_s6_card_is_supported() {
     // Species 8472: needs strange new worlds — life per differently named land; also can't be targeted by abilities of artifact sources
     // Lore, Positronic Provocateur: needs surveil order choice
     // Zero, Incorporeal Sensate: needs exile from hand, owner may play it — with a {2} tax
-    // Spatial Anomaly: needs token — tapped Planet land named New Planet, "{T}: Add one mana of any color."
     // Pattern Buffer Preservation: needs beam me up — cast from the graveyard by returning a creature
     // Dominion Supervisor: needs any-counter static scope — trample for creatures with any kind of counter (the engine's counts +1/+1)
     // Return to the Light Realms: needs mass return — all nonland permanent cards from your graveyard
     // Ajani Resolute: needs emblem — "Creatures you control get +2/+2."
     // Variable Chaser // Arc of Fortune: needs each player may discard their hand — then draw seven
-    // Hungering Puppetbeast: needs token — Heartwood (red and green artifact, "{T}: Add {R} or {G}.")
+    // Picard, Leading by Example: [needs:other] last-known power once the source has left (PumpBySourcePower)
+    // Hungering Puppetbeast: [needs:choice] trample, hexproof or haste, chosen as it resolves
     // Solarium Sentry: needs opponent-casts trigger by mana value — 2 or less
     // Gideon's Memorial: needs restricted mana — any color, planeswalker spells only
     // Tam, the Possibility: needs planeswalker type count — proliferate X times, and planeswalker spells cost {1} less
-    // Craftwork Crusher: needs token — 2/2 colorless Wizard Soldier named Cadet
-    // Recursive Recruitment: needs token — 2/2 colorless Wizard Soldier named Cadet
-    // Woodwork Prodigy // Soul Tether: needs token — Heartwood (red and green artifact, "{T}: Add {R} or {G}.")
+    // Recursive Recruitment: [needs:count][needs:branch] if cast from a graveyard, counters for every three cards in your graveyard
+    // Woodwork Prodigy // Soul Tether: [needs:branch] "if this creature isn't prepared" condition
     // Teyo, Diamondblade Mage: needs counter by card type — +1/+1 if a creature, loyalty if a planeswalker
     // Ruric Thar, Magecrusher: needs hasn't-dealt-combat-damage state — the engine tracks any damage
-    // Heartstring Puller: needs token — 2/2 colorless Wizard Soldier named Cadet
     // Compel Brutality: needs planeswalker damage source — damage equal to its loyalty
     // Whiplash Wordsmith // Vicious Verse: needs noncombat-damage-this-turn condition — static on an opponent having been dealt some
     // Bilbo, Thief in the Night: needs cast from graveyard on attack — artifact, instant or sorcery, with a not-from-hand cost cut
@@ -246,15 +244,13 @@ fn every_lane_w3_s6_card_is_supported() {
     // Master's Councillors: needs static per large graveyard — +2/+0 for each graveyard with seven or more cards
     // Bifur, Melodic Rider: needs storied — enduring story isn't tracked
     // Moment of Glory: needs cast-from-graveyard rider — a counter on each other creature you control
-    // Long Lake Nuisance: needs token — recruit's 1/1 white Human Soldier (the engine's `human_soldier` is colorless)
     // Goblin Plate Mail: needs amass Army choice (engine picks first Army)
     // Tony Stark // The Invincible Iron Man: needs attach on putting from hand — an Equipment put onto the battlefield attaches to him
     // The Coming of Galactus: needs token — Galactus, legendary 16/16 black Elder Alien, flying, trample, "Whenever Galactus attacks, destroy target land."
     // Super-Soldier Serum: needs legendary in addition from an Aura — and attaching any number of target Equipment
-    // Construct a Cosmic Cube: needs plan counters — the seventh sacrifices it, then you control an opponent's turn
+    // Construct a Cosmic Cube: [needs:other] "When you do" only if it was sacrificed (Effect::Reflexive follows Effect::SacrificeSource even when the enchantment has already left)
     // Quicksilver, Brash Blur: needs power-up — and the opening-hand start
     // Ares, God of War: needs attacking-creature-dies trigger — return that card to its owner's hand
-    // Moon Girl and Devil Dinosaur: needs base power and toughness until end of turn — the source keeping its types
     // Winter Soldier, Icy Assassin: needs finality counter — return himself with one, then may attach an Equipment
     // Dark Fortress: needs conditional mana — entered this turn, or you control a basic land
     // Invisible Woman, Sue Storm: needs put-counters trigger — on other Heroes; also token, 0/4 colorless Wall with defender
@@ -265,14 +261,12 @@ fn every_lane_w3_s6_card_is_supported() {
     // Reptil, Dinomorpher: needs replaced creature types — becomes a Dinosaur Hero (Human goes away)
     // Ant-Man, Colony Commander: needs put-counters trigger — on any creature
     // Killmonger, Scourge of Wakanda: needs graveyard creature-count static — two or more creature cards
-    // S.H.I.E.L.D. Helicarrier: needs token — 1/1 white Soldier (the engine's `soldier` is colorless)
     // Helicarrier Strike: needs teamwork — tapping creatures as an optional cost
     // Hawkeye's Bow: needs becomes-tapped trigger for the equipped creature — the engine's watches the source
     // Knight of Wundagore: needs put-counters trigger — on another creature
     // Undercover Skrull: needs graveyard creature-count static — two or more creature cards, and all creature types
     // Informed Inkwright: needs token — 1/1 white and black Inkling with flying (and repartee)
     // Ark of Hunger: needs mill then may play that card — from the graveyard this turn
-    // Moment of Reckoning: needs repeatable modes — up to four, the same mode more than once
     // Great Hall of the Biblioplex: needs land becomes a creature with a trigger — for good, only if it isn't one
     // Harsh Annotation: needs token — 1/1 white and black Inkling with flying (the engine's is 2/1)
     // Campus Composer // Aqueous Aria: needs token — 3/3 blue and red Elemental with flying
@@ -287,13 +281,12 @@ fn every_lane_w3_s6_card_is_supported() {
     // The Last Ronin: needs attacks-alone trigger — for any creature you control, this turn
     // Turncoat Kunoichi: needs sneak — a sneaked permanent entering tapped and attacking
     // Renet, Temporal Apprentice: needs mass bounce by entered this turn — each other nonland permanent
-    // Mutagen Man, Living Ooze: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
+    // Mutagen Man, Living Ooze: [needs:cost] activated abilities of artifact tokens cost {1} less
     // General Traag, Heart of Stone: needs may sacrifice another artifact — then a reflexive target
-    // Michelangelo, Mutant BFF: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
+    // Michelangelo, Mutant BFF: [needs:other] creatures with counters can't be blocked by more than one creature (the engine's is for the source only)
     // Go Ninja Go: needs greatest-power amount — damage equal to it
     // Leonardo, Big Brother: needs sneak — a sneaked permanent entering tapped and attacking
     // Michelangelo, Game Master: needs disappear — a permanent left the battlefield under your control this turn
-    // Slithering Cryptid: needs token — Mutagen (artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")
     // Moonshadow: needs permanent-cards-to-graveyard trigger — from anywhere, once per batch
     // Gloom Ripper: needs Elf count amount — battlefield plus graveyard, on both targets
     // Sapling Nursery: needs indestructible for Treefolk and Forests — permanents by subtype, until end of turn
@@ -356,26 +349,6 @@ fn crystalline_entity_destroys_nonartifact_creatures_only_if_cast() {
     cast_with(&mut g, c, first);
     assert_eq!((zone(&g, b), zone(&g, m)), (Zone::Graveyard, Zone::Battlefield));
     assert_eq!(zone(&g, c), Zone::Battlefield);
-}
-
-#[test]
-fn picard_pumps_another_creature_by_his_power_as_a_sorcery() {
-    let mut g = game2();
-    let (p, b) = (
-        put(&mut g, 0, "Picard, Leading by Example"),
-        put(&mut g, 0, "Grizzly Bears"),
-    );
-    act(&mut g, Action::Activate(p, 0));
-    assert_eq!(object_targets(&g), vec![b], "not Picard");
-    act(&mut g, Action::Target(Target::Object(b)));
-    settle(&mut g);
-    assert_eq!((g.power(b), g.toughness(b)), (4, 4));
-    g.objects[p.0 as usize].tapped = false;
-    attack(&mut g, &[b]);
-    assert!(
-        !g.legal_actions().contains(&Action::Activate(p, 0)),
-        "sorcery speed"
-    );
 }
 
 #[test]
@@ -1723,4 +1696,343 @@ fn four_players_opponents_creature_can_be_any_opponents() {
             assert!(g.players[2].hand.contains(&b[2]), "its owner's hand");
         }
     }
+}
+
+// ---- Second pass (review Z1) ----
+
+/// Passes until the current turn is over and its cleanup step has happened.
+fn end_turn(g: &mut Game) {
+    let t = g.turn;
+    advance(g, |g| g.turn > t);
+}
+
+#[test]
+fn spatial_anomaly_deals_two_and_makes_a_tapped_planet() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Spatial Anomaly");
+    let (mine, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    let angel = put(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::Activate(l, 0));
+    let offered = object_targets(&g);
+    assert_eq!(offered.len(), 3, "any creature: {offered:?}");
+    assert!(offered.contains(&mine) && offered.contains(&angel));
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    assert_eq!(zone(&g, l), Zone::Graveyard, "sacrificed as a cost");
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, theirs), zone(&g, mine)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+    let p = tokens(&g, 0, "New Planet");
+    assert_eq!(p.len(), 1);
+    assert!(g.obj(p[0]).tapped && g.def_of(p[0]).types.land && g.has_subtype(p[0], "Planet"));
+}
+
+#[test]
+fn spatial_anomaly_taps_for_colorless() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Spatial Anomaly");
+    g.manual_mana[0] = true;
+    let taps: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::TapForMana(x, _) if *x == l))
+        .collect();
+    assert_eq!(taps.len(), 1, "one kind of mana: {taps:?}");
+    act(&mut g, taps[0]);
+    let pool = &g.players[0].pool;
+    assert_eq!(pool.len(), 1);
+    assert!(pool[0].colorless && pool[0].colors == [false; 5]);
+}
+
+/// Casts Craftwork Crusher and takes pair `m` of its modes, targeting `x`.
+fn crusher(g: &mut Game, m: u8, x: Option<ObjId>) -> ObjId {
+    let c = hand(g, 0, "Craftwork Crusher");
+    let mut asked = 0;
+    cast_with(g, c, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(m)) {
+            asked += 1;
+            assert_eq!(l.len(), 3, "three pairs: {l:?}");
+            return Action::Mode(m);
+        }
+        x.map(|x| Action::Target(Target::Object(x)))
+            .filter(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(asked, 1);
+    c
+}
+
+#[test]
+fn craftwork_crusher_chooses_two_different_modes() {
+    for m in 0..3u8 {
+        let mut g = game2();
+        let angel = put(&mut g, 1, "Serra Angel");
+        let cards = hand_len(&g, 0);
+        let c = crusher(&mut g, m, Some(angel));
+        assert!(g.keywords(c).has(Keywords::TRAMPLE));
+        let hit = zone(&g, angel) == Zone::Graveyard;
+        let cadets = tokens(&g, 0, "Cadet");
+        let drew = hand_len(&g, 0) - cards;
+        assert_eq!(
+            (hit, cadets.len(), drew),
+            [(true, 1, 0), (true, 0, 1), (false, 1, 1)][m as usize],
+            "pair {m}"
+        );
+        for x in cadets {
+            assert_eq!((g.power(x), g.toughness(x)), (2, 2));
+            assert_eq!(g.def_of(x).colors, [false; 5]);
+            assert!(g.has_subtype(x, "Wizard") && g.has_subtype(x, "Soldier"));
+        }
+    }
+}
+
+#[test]
+fn craftwork_crusher_targets_any_creature_itself_included() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Craftwork Crusher");
+    let mut offered = vec![];
+    cast_with(&mut g, c, |g| {
+        let l = g.legal_actions();
+        offered.extend(object_targets(g));
+        if l.contains(&Action::Mode(1)) {
+            Action::Mode(1)
+        } else {
+            l[0]
+        }
+    });
+    assert!(offered.contains(&mine) && offered.contains(&c), "{offered:?}");
+    assert_eq!(offered.len(), 2, "creatures and planeswalkers only");
+}
+
+#[test]
+fn heartstring_puller_brings_a_cadet() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Heartstring Puller");
+    cast_with(&mut g, c, first);
+    assert!(g.keywords(c).has(Keywords::TRAMPLE));
+    let t = tokens(&g, 0, "Cadet");
+    assert_eq!(t.len(), 1);
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (2, 2));
+    assert_eq!(g.def_of(t[0]).colors, [false; 5]);
+}
+
+/// Casts Long Lake Nuisance, discarding `name`; how many Human Soldiers came.
+fn nuisance(name: &str) -> Vec<[bool; 5]> {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Long Lake Nuisance");
+    let x = hand(&mut g, 0, name);
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::Cast(c));
+    let mut guard = 0;
+    while !(g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = if matches!(g.pending, Pending::Priority(_)) {
+            Action::PassPriority
+        } else {
+            [Action::Discard(x), Action::Pick(x)]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        };
+        act(&mut g, a);
+    }
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    assert_eq!(zone(&g, x), Zone::Graveyard, "our choice was discarded");
+    assert_eq!(hand_len(&g, 0), cards - 1, "cast one, drew one, discarded one");
+    tokens(&g, 0, "Human Soldier")
+        .iter()
+        .map(|&t| g.def_of(t).colors)
+        .collect()
+}
+
+#[test]
+fn long_lake_nuisance_recruits_only_for_a_nonland_card() {
+    assert_eq!(
+        nuisance("Grizzly Bears"),
+        vec![[true, false, false, false, false]]
+    );
+    assert!(nuisance("Island").is_empty());
+}
+
+#[test]
+fn helicarrier_brings_two_white_soldiers_and_needs_six_power_to_crew() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "S.H.I.E.L.D. Helicarrier");
+    cast_with(&mut g, c, first);
+    let t = tokens(&g, 0, "Soldier");
+    assert_eq!(t.len(), 2);
+    for &x in &t {
+        assert_eq!((g.power(x), g.toughness(x)), (1, 1));
+        assert_eq!(g.def_of(x).colors, [true, false, false, false, false]);
+    }
+    assert!(g.keywords(c).has(Keywords::FLYING) && !g.types_of(c).creature);
+    let crew = |g: &Game| {
+        g.legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(x, 0) | Action::ActivateWith(x, 0, _) if *x == c))
+    };
+    assert!(crew(&g).is_none(), "two power");
+    put(&mut g, 0, "Serra Angel");
+    let a = crew(&g).expect("six power");
+    act(&mut g, a);
+    settle(&mut g);
+    assert!(g.types_of(c).creature && g.types_of(c).artifact);
+    assert_eq!((g.power(c), g.toughness(c)), (4, 5));
+    end_turn(&mut g);
+    assert!(!g.types_of(c).creature, "until end of turn");
+}
+
+#[test]
+fn slithering_cryptid_brings_a_mutagen_that_grows_a_creature() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Slithering Cryptid");
+    cast_with(&mut g, c, first);
+    let m = tokens(&g, 0, "Mutagen");
+    assert_eq!(m.len(), 1);
+    assert!(g.types_of(m[0]).artifact);
+    activate(&mut g, m[0], 0, pick(vec![Target::Object(c)]));
+    assert_eq!((g.power(c), g.toughness(c)), (3, 4));
+    assert!(tokens(&g, 0, "Mutagen").is_empty(), "sacrificed");
+}
+
+#[test]
+fn moon_girl_grows_on_the_second_card_until_end_of_turn() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Moon Girl and Devil Dinosaur");
+    g.objects[m.0 as usize].counters = 1;
+    assert_eq!((g.power(m), g.toughness(m)), (3, 3), "one card drawn at most");
+    let d = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, d, first);
+    assert_eq!((g.power(m), g.toughness(m)), (7, 7), "base 6/6 and a counter");
+    assert!(g.keywords(m).has(Keywords::TRAMPLE));
+    for s in ["Human", "Dinosaur", "Hero"] {
+        assert!(g.has_subtype(m, s), "{s}");
+    }
+    end_turn(&mut g);
+    assert_eq!((g.power(m), g.toughness(m)), (3, 3));
+    assert!(!g.keywords(m).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn moon_girl_draws_for_your_first_artifact_each_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Moon Girl and Devil Dinosaur");
+    let artifacts: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Ornithopter")).collect();
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, artifacts[0], first);
+    assert_eq!(hand_len(&g, 0), n, "cast one, drew one");
+    cast_with(&mut g, artifacts[1], first);
+    assert_eq!(hand_len(&g, 0), n - 1, "only once each turn");
+    end_turn(&mut g);
+    turn_of(&mut g, 5, 0);
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, artifacts[2], first);
+    assert_eq!(hand_len(&g, 0), n, "again next turn");
+}
+
+/// Moment of Reckoning's mode with this many destroys and returns.
+fn reckoning_mode(destroys: u8, returns: u8) -> u8 {
+    let mut m = 0;
+    for total in [4u8, 3, 2, 1, 0] {
+        for d in (0..=total).rev() {
+            if (d, total - d) == (destroys, returns) {
+                return m;
+            }
+            m += 1;
+        }
+    }
+    panic!("no such mode")
+}
+
+/// Answers targets in this order.
+fn in_order(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    let mut want = want.into_iter();
+    move |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = Action::Target(Target::Object(want.next().expect("one more target")));
+            assert!(g.legal_actions().contains(&a), "{a:?} isn't offered");
+            a
+        } else {
+            first(g)
+        }
+    }
+}
+
+#[test]
+fn moment_of_reckoning_mixes_destroys_and_returns() {
+    let mut g = game2();
+    let (a, ring) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Sol Ring"));
+    let (b, stone) = (
+        graveyard(&mut g, 0, "Grizzly Bears"),
+        graveyard(&mut g, 0, "Mind Stone"),
+    );
+    let land = graveyard(&mut g, 0, "Island");
+    let spell = graveyard(&mut g, 0, "Opt");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Moment of Reckoning");
+    let mut offered = vec![];
+    let mut answer = in_order(vec![a, ring, b, stone]);
+    modal(&mut g, c, reckoning_mode(2, 2), |g| {
+        offered.extend(object_targets(g));
+        answer(g)
+    });
+    for x in [a, ring] {
+        assert_eq!(zone(&g, x), Zone::Graveyard);
+    }
+    for x in [b, stone] {
+        assert_eq!(zone(&g, x), Zone::Battlefield);
+        assert_eq!(g.obj(x).controller, 0);
+    }
+    for x in [land, spell, theirs] {
+        assert!(
+            !offered.contains(&x),
+            "nonland permanent cards in your graveyard only"
+        );
+    }
+    assert!(offered.iter().all(|&x| !g.def_of(x).types.land));
+}
+
+#[test]
+fn moment_of_reckoning_takes_any_number_up_to_four() {
+    let mut g = game2();
+    let own = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Moment of Reckoning");
+    let offered: Vec<u8> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::CastModal(x, m) if x == c => Some(m),
+            _ => None,
+        })
+        .collect();
+    // No cards in the graveyard: destroys only (all of them may name the same permanent), or none.
+    let mut want: Vec<u8> = (0..=4).map(|d| reckoning_mode(d, 0)).collect();
+    want.sort_unstable();
+    assert_eq!(offered, want);
+    modal(&mut g, c, reckoning_mode(0, 0), first);
+    assert_eq!((zone(&g, own), zone(&g, c)), (Zone::Battlefield, Zone::Graveyard));
+}
+
+#[test]
+fn moment_of_reckoning_may_name_one_target_twice() {
+    let mut g = game2();
+    // Blastoneuron sees cards leave its controller's graveyard: destroying the same permanent again
+    // must do nothing, not move the card a second time.
+    put(&mut g, 1, "Blastoneuron");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Moment of Reckoning");
+    modal(&mut g, c, reckoning_mode(2, 0), in_order(vec![bear, bear]));
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40], "nothing left a graveyard");
+
+    let mut g = game2();
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Moment of Reckoning");
+    modal(&mut g, c, reckoning_mode(0, 2), in_order(vec![bear, bear]));
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
 }

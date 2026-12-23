@@ -1027,7 +1027,14 @@ fn rat_king_verminister_disappear_and_mass_return() {
         put(&mut g, 0, "Rat Colony");
         to_main1(&mut g, 3 + seats as u32, 0);
         let a = find_act(&g, |a| activates(a, king) && !matches!(a, Action::Activate(_, 0)));
-        play(&mut g, a, &[Target::Object(bears)]);
+        act(&mut g, a);
+        for _ in 0..2 {
+            let rat = g.legal_actions()[0]; // which other Rats it sacrifices
+            assert!(matches!(rat, Action::Pick(_)));
+            act(&mut g, rat);
+        }
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g);
         assert_eq!(
             (zone(&g, bears), zone(&g, b2)),
             (Zone::Battlefield, Zone::Battlefield),
