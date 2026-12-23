@@ -781,12 +781,9 @@ impl Game {
     }
 
     /// A mixed library-and-graveyard effect is about to ask `p` a `Decision::LookPick` that is a
-    /// library search (Leonin Arbiter).
+    /// library search. Read by Leonin Arbiter, Aven Mindcensor, Stranglehold and Opposition Agent.
     pub(super) fn lppd_searching(&mut self, p: PlayerId) {
-        // Leonin Arbiter, and lane PB's Aven Mindcensor (`lock_seen`) reads it too.
-        if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen || self.grpc.on {
-            self.lppd.search_ctx = Some(self.lppd_search_key(p));
-        }
+        self.lppd.search_ctx = Some(self.lppd_search_key(p));
     }
 
     /// Whose library decision `d`, asked of `p`, searches (CR 701.23): every library-search

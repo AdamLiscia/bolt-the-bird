@@ -449,6 +449,7 @@ pub fn token_defs() -> Vec<CardDef> {
             // 107, lane d2: Hallowed Haunting's "white Spirit Cleric creature token with 'This
             // token's power and toughness are each equal to the number of Spirits you control.'"
             let mut t = token("Spirit Cleric", "Spirit Cleric", 0, 0, Keywords::NONE);
+            t.subsystems.star = (true, true);
             t.colors = [true, false, false, false, false];
             t.statics.push(Static {
                 scope: Scope::This,

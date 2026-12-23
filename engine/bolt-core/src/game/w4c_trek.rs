@@ -234,6 +234,9 @@ pub struct W4cTrekState {
     protection: Vec<(ObjId, u32, u32, W4cTrekProtection)>,
     /// Nonbasic landwalk until end of turn: (creature, its zcc, turn).
     nonbasic_landwalk: Vec<(ObjId, u32, u32)>,
+    /// Life to lose for a permanent whose "enter as a copy" question is still to come: (the permanent,
+    /// its zcc, the player); see `w4c_trek_life_due`.
+    life_due: Vec<(ObjId, u32, PlayerId)>,
     /// The turn and step mana was last emptied into.
     mana_step: Option<(u32, Step)>,
 }
@@ -824,16 +827,29 @@ impl Game {
         if let Some(c) = found {
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                let life = self.def_of(c).cost.mana_value() as i32;
-                if life > 0 {
-                    self.lose_life(p, life);
-                }
+                let zcc = self.obj(c).zcc;
+                self.w4ctrek.life_due.push((c, zcc, p));
+                if self.def_of(c).gr_pc.w3c_c.enter.is_none() {
+                    self.w4c_trek_life_due();
+                } // else once it's known what it entered as
             }
         }
         self.rng.shuffle(&mut rest);
         let library = &mut self.players[q].library;
         library.retain(|c| !rest.contains(c));
         library.splice(0..0, rest);
+    }
+
+    /// Jhoira: "lose life equal to that permanent's mana value". Of one that may have entered as a copy,
+    /// it's the copy's: its choice is made as it enters (CR 614.12a), but asked just before a player gets
+    /// priority, and `w3cc_before_priority` calls this once nothing is left to ask.
+    pub(super) fn w4c_trek_life_due(&mut self) {
+        for (c, zcc, p) in std::mem::take(&mut self.w4ctrek.life_due) {
+            let life = self.def_of(c).cost.mana_value() as i32;
+            if life > 0 && self.obj(c).zcc == zcc {
+                self.lose_life(p, life);
+            }
+        }
     }
 
     /// Captain Kirk's search of `p`'s graveyard, and library if `library`.
@@ -851,7 +867,9 @@ impl Game {
                 r.remaining
                     .push_front(Effect::LaneLpPb(LpPbEffect::ShuffleYourLibrary));
             }
-            self.lppd_searching(p); // Leonin Arbiter, Aven Mindcensor, Stranglehold
+            self.lppd_searching(p); // Leonin Arbiter, Aven Mindcensor, Stranglehold, Opposition Agent
+        } else {
+            self.lppd.search_ctx = None; // his other ability may have searched the library this turn
         }
         if !cards.is_empty() {
             self.ask(
@@ -912,6 +930,9 @@ impl Game {
                     let d = self.def_of(a);
                     types |= d.attached_type_protection; // Unquestioned Authority
                     if !self.lost_abilities(a) {
+                        if d.gr_pc.w3c_c.equipped_protected_from_spells {
+                            types |= 1 << 3 | 1 << 6; // Sword of Wealth and Power: instants, sorceries
+                        }
                         let sub = d.lp_dk.grants_protection_from_subtype; // Katilda's Rising Dawn
                         other.extend(sub.map(W4cTrekProtection::Subtype));
                     }
