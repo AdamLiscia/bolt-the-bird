@@ -5450,6 +5450,11 @@ impl Game {
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.w3ck_lord_subtype(id, sub)
                             }
+                            Scope::W4cLast7OtherYourSubtypesAny(subs) => {
+                                mine && creature
+                                    && src != id
+                                    && subs.iter().any(|sub| self.w3ck_lord_subtype(id, sub))
+                            }
                             Scope::OtherYourSubtypePermanents(sub) => {
                                 mine && src != id && self.w3ck_lord_subtype(id, sub)
                             }

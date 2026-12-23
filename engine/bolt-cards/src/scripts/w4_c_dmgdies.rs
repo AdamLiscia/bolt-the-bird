@@ -482,6 +482,23 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, w(W4cDdWhen::InGraveyardYourSubtypeDies("Phoenix")), vec![], vec![cast]);
             },
         ),
+        // ---- lane last7 (tests/w4_c_last7.rs) ----
+        "Skeleton Crew" => s(
+            &[
+                "Each other creature you control that's a Skeleton or Pirate gets +1/+1.",
+                "Whenever one or more creature cards leave your graveyard, create a 2/2 black Skeleton Pirate creature token.",
+                "{5}{B}: Return this card from your graveyard to the battlefield tapped.",
+            ],
+            |d, t| {
+                static_on(d, Scope::W4cLast7OtherYourSubtypesAny(&["Skeleton", "Pirate"]), false, Keywords::NONE);
+                let lord = d.statics.last_mut().expect("just added");
+                (lord.power, lord.toughness) = (1, 1);
+                let pirate = Effect::CreateToken { who: Who::You, def: t.grown("skeleton_pirate_2_2_black"), n: 1 };
+                on(d, w(W4cDdWhen::CreatureCardsLeaveYourGraveyard), vec![], vec![pirate]);
+                let n = activated(d, "{5}{B}", false, vec![], vec![Effect::ReturnSelfTapped]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -514,4 +531,5 @@ pub const W4_C_DMGDIES_SCRIPTED: &[&str] = &[
     "Cyan, Vengeful Samurai",
     "Imotekh the Stormlord",
     "Syrix, Carrier of the Flame",
+    "Skeleton Crew",
 ];

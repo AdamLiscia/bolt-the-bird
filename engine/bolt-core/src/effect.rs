@@ -4979,6 +4979,9 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Push 4 core, lane last7: other creatures you control with any of these subtypes, each once
+    /// (Skeleton Crew: "that's a Skeleton or Pirate").
+    W4cLast7OtherYourSubtypesAny(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
