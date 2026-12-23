@@ -2676,3 +2676,35 @@ fn francisco_explores_once_for_each_player_hit() {
         }
     }
 }
+
+// ---------------------------------------------------------------- bestow and "for each [creature type]"
+
+#[test]
+fn a_bestowed_spirit_is_not_counted_as_a_spirit() {
+    // CR 702.103b: bestowed, "it becomes an Aura enchantment", so it's no Spirit. Hallowed Haunting's
+    // token: "This token's power and toughness are each equal to the number of Spirits you control."
+    supported("Hallowed Haunting");
+    supported("Ghostblade Eidolon");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Hallowed Haunting");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let eidolon = hand(&mut g, 0, "Ghostblade Eidolon");
+        act(&mut g, Action::CastAlternative(eidolon));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(g.obj(eidolon).attached_to.map(|x| x.0), Some(bears));
+        let token = tokens(&g, 0, "Spirit Cleric")[0];
+        assert_eq!(
+            (g.power(token), g.toughness(token)),
+            (1, 1),
+            "only the token itself"
+        );
+        in_response(&mut g, "Murder", bears);
+        assert!(alive(&g, eidolon));
+        assert_eq!(
+            (g.power(token), g.toughness(token)),
+            (2, 2),
+            "CR 702.103f: a Spirit again"
+        );
+    }
+}
