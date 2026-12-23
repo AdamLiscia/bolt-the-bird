@@ -32723,7 +32723,9 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    self.fire(q, When::YouScryOrSurveil, None);
+                    if item.x > 0 {
+                        self.fire(q, When::YouScryOrSurveil, None); // CR 701.22b: scry 0 is no scry
+                    }
                     let cards: Vec<ObjId> = self.players[q]
                         .library
                         .iter()
