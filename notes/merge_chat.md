@@ -239,8 +239,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | c2 | 136c78e6 | not compiled |
 | dmgtrig | 5dee27b7 | HOLD: contains the old dmgmod |
 | asl | 5d87d728 | not compiled |
-| search | 188c8ad0 | see its check message |
-| gyreturn | 7784f09b | see its check message |
+| search | 188c8ad0 | HOLD: review faults are being fixed |
+| gyreturn | 7784f09b | HOLD: small review faults are being fixed |
 | p11b | 204f8533 | see its check message |
 | prevent2 | 86a58f03 | HOLD: contains the old dmgmod |
 | castx2 | fd5e18f8 | not compiled |
@@ -269,7 +269,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | types2 | 164e1384 | not compiled |
 | gypick | 785ad3a9 | not compiled |
 | gyback | 01b73bfc | not compiled |
-| table | 5dbf3553 | not compiled |
+| table | 5dbf3553 | HOLD: review faults are being fixed |
 | toplib | c86ede75 | not compiled |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
