@@ -409,3 +409,151 @@ fn polygoyf_counts_card_types_and_has_myriad() {
     assert_eq!(life(&g), vec![40, 38, 38]);
     assert!(tokens(&g, 0, "Polygoyf").is_empty(), "exiled at end of combat");
 }
+
+#[test]
+fn michelangelo_raids_for_a_counter_and_a_food() {
+    for raid in [false, true] {
+        let mut g = game2();
+        let m = put(&mut g, 0, "Michelangelo, the Heart");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+        if raid {
+            act(&mut g, Action::Attack(m));
+        }
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| {
+            matches!(g.pending, Pending::ChooseTarget(_)) || g.step == Step::End
+        });
+        if raid {
+            assert_eq!(g.step, Step::Main2);
+            assert!(object_targets(&g).contains(&m) && object_targets(&g).contains(&bears));
+            run(&mut g, pick(vec![Target::Object(bears)]));
+        }
+        assert_eq!(g.obj(bears).counters, i32::from(raid));
+        assert_eq!(tokens(&g, 0, "Food").len(), usize::from(raid));
+    }
+}
+
+#[test]
+fn invigorating_hot_spring_moves_counters_and_hastens_the_modified() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Invigorating Hot Spring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    cast_with(&mut g, s, first);
+    assert_eq!(g.obj(s).counters, 4);
+    assert!(!g.keywords(bears).has(Keywords::HASTE));
+    act(&mut g, Action::Activate(s, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears) && !offered.contains(&theirs) && !offered.contains(&s));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!((g.obj(s).counters, g.obj(bears).counters), (3, 1));
+    assert!(g.keywords(bears).has(Keywords::HASTE));
+    assert!(!g.keywords(other).has(Keywords::HASTE), "not modified");
+    assert!(!g.keywords(theirs).has(Keywords::HASTE), "not yours");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(s, 0)),
+        "once each turn"
+    );
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.step == Step::Upkeep && g.pending == Pending::Priority(0)
+    });
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(s, 0)),
+        "only as a sorcery"
+    );
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert!(g.legal_actions().contains(&Action::Activate(s, 0)));
+}
+
+#[test]
+fn fields_of_strife_enters_tapped_and_surveils() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Fields of Strife");
+    act(&mut g, Action::PlayLand(l));
+    assert!(g.obj(l).tapped);
+    for bin in [true, false] {
+        let mut g = game2();
+        let f = put(&mut g, 0, "Fields of Strife");
+        let colors = g.def_of(f).mana.as_ref().expect("mana").colors;
+        assert_eq!(colors, [true, false, false, true, false]);
+        let top = *g.players[0].library.last().unwrap();
+        act(&mut g, Action::Activate(f, 0));
+        run(&mut g, if bin { yes_or_first } else { no_or_first });
+        assert!(g.obj(f).tapped);
+        let want = if bin { Zone::Graveyard } else { Zone::Library };
+        assert_eq!(g.obj(top).zone, want);
+    }
+}
+
+#[test]
+fn memory_worm_triggers_on_spells_cast_from_outside_the_hand() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Memory Worm");
+    let theirs = hand(&mut g, 1, "Grizzly Bears");
+    let h = hand_len(&g, 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 37);
+    assert_eq!(g.obj(w).counters, 0, "cast from hand");
+    let gaze = graveyard(&mut g, 0, "Otherworldly Gaze");
+    let top = *g.players[1].library.last().unwrap();
+    act(&mut g, Action::CastFlashback(gaze));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [
+            Action::Target(Target::Player(1)),
+            Action::Discard(theirs),
+            Action::Pick(theirs),
+        ]
+        .into_iter()
+        .find(|a| l.contains(a))
+        .unwrap_or(l[0])
+    });
+    assert_eq!(life(&g)[1], 35);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "their choice");
+    assert_eq!(g.players[1].graveyard.len(), 1, "one card");
+    assert_eq!(g.obj(top).zone, Zone::Hand, "then drew");
+    assert_eq!(hand_len(&g, 1), h);
+    assert_eq!(g.obj(w).counters, 1);
+}
+
+#[test]
+fn open_into_wonder_makes_x_creatures_unblockable_card_drawers() {
+    let mut g = game2();
+    let xs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let o = hand(&mut g, 0, "Open into Wonder");
+    act(&mut g, Action::CastX(o, 2));
+    run(&mut g, each_once(vec![xs[0], xs[1]]));
+    for (i, &x) in xs.iter().enumerate() {
+        assert_eq!(g.keywords(x).has(Keywords::UNBLOCKABLE), i < 2, "{i}");
+    }
+    let h = hand_len(&g, 0);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    for &x in &xs {
+        act(&mut g, Action::Attack(x));
+    }
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g)[1], 34, "all three connected");
+    assert_eq!(hand_len(&g, 0), h + 2, "a card for each of the two");
+}
+
+#[test]
+fn anafenza_bolsters_for_nontoken_creatures_only() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Anafenza, Kin-Tree Spirit");
+    let e = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, e, first);
+    assert_eq!(g.obj(e).counters, 1, "the least toughness");
+    assert_eq!(g.obj(a).counters, 0);
+    let r = hand(&mut g, 0, "Goblin Rally");
+    cast_with(&mut g, r, first);
+    let total: i32 = g.creatures(0).map(|c| g.obj(c).counters).sum();
+    assert_eq!(total, 1, "tokens don't count");
+}

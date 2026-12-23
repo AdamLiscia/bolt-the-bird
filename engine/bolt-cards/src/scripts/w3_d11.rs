@@ -21,6 +21,14 @@ fn colorless(d: &mut CardDef) {
     });
 }
 
+/// "X target ...": a slot per possible target, exactly X of them filled (as Entreat the Dead).
+fn x_targets(f: Filter, effects: Vec<Effect>) -> Ability {
+    let mut a = Ability::new(vec![f; 20], effects);
+    a.min_targets = Some(0);
+    a.targets_exactly_x = true;
+    a
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -69,6 +77,74 @@ pub fn script(name: &str) -> Option<Script> {
                 d.gr_pd.pt_card_types_in_graveyards = true;
             },
         ),
+        // "Raid (the Fridge) —" with the parentheses stripped. "Partner—Character select" is deck
+        // building only (CR 702.124), as Nardole's "Doctor's companion".
+        "Michelangelo, the Heart" => s(
+            &[
+                "Raid  — At the beginning of your second main phase, if you attacked this turn, put a +1/+1 counter on target creature and create a Food token.",
+                "Partner—Character select",
+            ],
+            |d, t| {
+                let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+                let effects = vec![Effect::Counters { slot: 0, n: 1 }, food];
+                conditional(d, When::PostcombatMainYourTurn, Condition::Attacked, vec![CREATURE], effects);
+            },
+        ),
+        "Invigorating Hot Spring" => s(
+            &[
+                "This enchantment enters with four +1/+1 counters on it.",
+                "Modified creatures you control have haste.",
+                "Remove a +1/+1 counter from this enchantment: Put a +1/+1 counter on target creature you control. Activate only as a sorcery and only once each turn.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((4, Condition::Always));
+                static_on(d, Scope::LpHModifiedYourCreatures, false, Keywords::HASTE);
+                let n = activated(d, "", false, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.activated[n].remove_plus_counters = 1;
+                d.activated[n].sorcery = true;
+                d.activated[n].once_each_turn = true;
+            },
+        ),
+        "Fields of Strife" => s(
+            &["This land enters tapped.", "{T}: Add {R} or {W}.", "{2}{R}{W}, {T}: Surveil 1."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Red, Color::White]));
+                activated(d, "{2}{R}{W}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+            },
+        ),
+        "Memory Worm" => s(
+            &["Paradox — Whenever you cast a spell from anywhere other than your hand, this creature deals 2 damage to target player. That player discards a card, then draws a card. Put a +1/+1 counter on this creature."],
+            |d, _| {
+                let that = Who::TargetPlayer(0);
+                let effects = vec![
+                    damage(2, Recipient::Target(0)),
+                    Effect::Discard { who: that, n: 1 },
+                    Effect::Draw { who: that, n: 1 },
+                    Effect::CountersSelf { n: 1 },
+                ];
+                on(d, When::LpPbYouCastNotFromHand, vec![Filter::PLAYER], effects);
+            },
+        ),
+        // Each target slot as Entreat the Dead's, the granted trigger as Herd Heirloom's.
+        "Open into Wonder" => s(
+            &["X target creatures can't be blocked this turn. Until end of turn, those creatures gain \"Whenever this creature deals combat damage to a player, draw a card.\""],
+            |d, _| {
+                on(d, When::Never, vec![], vec![draw(1)]);
+                let effects = (0..20)
+                    .flat_map(|slot| {
+                        [
+                            Effect::Grant { slot, keywords: Keywords::UNBLOCKABLE },
+                            Effect::GrantCombatDamageTrigger { slot, trigger: 0 },
+                        ]
+                    })
+                    .collect();
+                d.spell = Some(x_targets(CREATURE, effects));
+            },
+        ),
+        "Anafenza, Kin-Tree Spirit" => s(&["Whenever another nontoken creature you control enters, bolster 1."], |d, _| {
+            on(d, When::AnotherNontokenCreatureYouControlEnters, vec![], vec![Effect::LaneLpU(LpUEffect::Bolster(1))]);
+        }),
         _ => None,
     }
 }
@@ -80,4 +156,10 @@ pub const W3_D11_SCRIPTED: &[&str] = &[
     "Memorial to War",
     "Master Thief",
     "Polygoyf",
+    "Michelangelo, the Heart",
+    "Invigorating Hot Spring",
+    "Fields of Strife",
+    "Memory Worm",
+    "Open into Wonder",
+    "Anafenza, Kin-Tree Spirit",
 ];
