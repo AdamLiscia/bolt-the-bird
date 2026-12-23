@@ -285,6 +285,57 @@ fn every_lane_w4_pc3_card_is_supported() {
     // Knickknack Ouphe: [needs:count] "reveal the top X cards of your library": an enters trigger's X is always 0
     // Quickling: [needs:choice] "sacrifice it unless you return another creature you control to its owner's hand": only the land version exists
     // Tegwyll's Scouring: [needs:cost] "as though it had flash by tapping three untapped creatures you control with flying in addition to paying its other costs"
+    // Round 3, parked:
+    // Summon: Good King Mog XII: [needs:delay] "Whenever you cast a noncreature spell this turn, create a token that's a copy of a non-Saga token you control": no such trigger for the rest of the turn
+    // Summoning Materia: [needs:zonecast2] "As long as this Equipment is attached to a creature, you may cast creature spells from the top of your library": the permission has no condition; also equipped creature has "{T}: Add {G}"
+    // The Warring Triad: [needs:cond][needs:actcost2] "As long as there are fewer than eight cards in your graveyard, The Warring Triad isn't a creature"; and "{T}, Mill a card: Target player adds one mana of any color"
+    // Ultimate Magic: Holy: [needs:foretell] "Foretell {2}{W}": held until the face-down exile leak is fixed
+    // Ultimate Magic: Meteor: [needs:foretell] "Foretell {5}{R}": held until the face-down exile leak is fixed; also "for each opponent, choose an artifact or land that player controls"
+    // Yuna's Whistle: [needs:reveal] "Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand", then "When you reveal a creature card this way, put X +1/+1 counters on target creature", X its mana value
+    // Yuna, Grand Summoner: [needs:zonecast2][needs:dietrig] "When you next cast a creature spell this turn, that creature enters with two additional +1/+1 counters"; and "Whenever another permanent you control is put into a graveyard from the battlefield, if it had one or more counters on it" (lane H's trigger is for leaving, wherever it goes)
+    // Zack Fair: [needs:counters2] "Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature", after it was sacrificed as the cost
+    // Assault Formation: [needs:scope][needs:restrict2] "Each creature you control assigns combat damage equal to its toughness"; and "Target creature with defender can attack this turn as though it didn't have defender"
+    // Baldin, Century Herdmaster: [needs:scope] "During your turn, each creature assigns combat damage equal to its toughness rather than its power"
+    // Baral and Kari Zev: [needs:zonecast2] "you may cast a spell with lesser mana value that shares a card type with it from your hand without paying its mana cost. If you don't, create First Mate Ragavan"
+    // Compulsive Research: [needs:group] "that player discards two cards unless they discard a land card": only you, with a creature card, exists
+    // Crawling Sensation: [needs:cond] "Whenever one or more land cards are put into your graveyard from anywhere for the first time each turn": the trigger there isn't told whether it's the first time (a land card put there before this entered counts)
+    // Expel the Interlopers: [needs:count2] "Choose a number between 0 and 10" as it resolves (lane G destroys by power X, but nothing asks for the X)
+    // Gix, Yawgmoth Praetor: [needs:actcost2] "{4}{B}{B}{B}, Discard X cards"
+    // Infantry Shield: [needs:atktrig] "Equipped creature has menace and mobilize X, where X is its power": `When::EquippedAttacks` belongs to the Equipment's controller, not the creature's
+    // Ironwill Forger: [needs:atktrig] "target nonlegendary creature you control gains myriad until end of turn"
+    // Kotis, Sibsig Champion: [needs:cond] "Whenever one or more creatures you control enter, if one or more of them entered from a graveyard or was cast from a graveyard" (the casting half is there: `W3cEWay` with `exile: 3`, once each of your turns)
+    // Leyline Tyrant: [needs:mana] "You don't lose unspent red mana as steps and phases end" and "you may pay any amount of {R}. When you do, it deals that much damage to any target"
+    // Tree of Redemption: [needs:exchange] "Exchange your life total with this creature's toughness": `ExchangeLifeWithSourceToughness` takes only a targeted player
+    // Welcome the Dead: [needs:count2] "the number of cards that were put into your graveyard from your hand or library this turn"
+    // Wingmantle Chaplain: [needs:cond] "Whenever another creature you control with defender enters": no enters trigger by keyword (the enters half is there)
+    // Commence the Endgame: [needs:amass] "amass Zombies X, where X is the number of cards in your hand": the engine picks which Army
+    // Duplicant: [needs:copy2] "this creature has the power, toughness, and creature types of the last creature card exiled with it. It's still a Shapeshifter"
+    // Eternal Skylord: [needs:amass] "amass Zombies 2": the engine picks which Army
+    // Lost Monarch of Ifnir: [needs:atktrig][needs:cond] "Afflict 3", "Other Zombies you control have afflict 3"; and "if a player was dealt combat damage by a Zombie this turn"
+    // On Wings of Gold: [needs:scope][needs:tokens] "Creatures you control that are Zombies and/or tokens get +1/+1 and have flying"; token: 1/1 white Zombie
+    // Territorial Aetherkite: [needs:acttrig] "you may pay one or more {E}. When you do, this creature deals that much damage to each other creature": the reflexive triggers don't carry the energy paid
+    // Vizier of Many Faces: [needs:copy2] "Embalm {3}{U}{U}": a token copy of `W3cObjs::Source` copies it as it last was on the battlefield, so a Vizier that had entered as a copy would come back as that creature, not as a Vizier
+    // Wizened Mentor: [needs:acttrig][needs:tokens] "Whenever an opponent activates an ability of a permanent that isn't a mana ability": only creatures and lands are watched; token: 1/1 white Zombie
+    // Zombie Master: [needs:scope] "Other Zombie creatures have swampwalk. Other Zombies have \"{B}: Regenerate this permanent.\"", anyone's Zombies: `Scope::LpJSubtypeCreatures` includes the source, and no static grants an activated ability to them
+    // Fall from Favor: [needs:cond] "Enchanted creature doesn't untap during its controller's untap step unless that player is the monarch"
+    // Goddric, Cloaked Reveler: [needs:cond][needs:scope] "As long as two or more nonland permanents entered ... Goddric is a Dragon with base power and toughness 4/4, flying, and \"{R}: Dragons you control get +1/+0 until end of turn.\""
+    // Hit the Mother Lode: [needs:count2] "If the discovered card's mana value is less than 10, create a number of tapped Treasure tokens equal to the difference"
+    // Padeem, Consul of Innovation: [needs:cond] "if you control the artifact with the greatest mana value or tied for the greatest mana value"
+    // Razorlash Transmogrant: [needs:reduce] "This ability costs {4} less to activate if an opponent controls four or more nonbasic lands"
+    // Skyline Despot: [needs:cond] "At the beginning of your upkeep, if you're the monarch": lane B's test is only for the resolution, not as it triggers
+    // Surrak, the Hunt Caller: [needs:cond] "if creatures you control have total power 8 or greater"
+    // The Elder Dragon War: [needs:readahead] "Read ahead"
+    // Witch's Clinic: [needs:targets] "Target commander gains lifelink": no filter for a commander alone
+    // Wojek Investigator: [needs:count2] "investigate once for each opponent who has more cards in hand than you"
+    // Aminatou's Augury: [needs:zonecast2] "for each nonland card type, you may cast a spell of that type from among the exiled cards"
+    // Ancient Cellarspawn: [needs:cond] "Whenever you cast a spell, if the amount of mana spent to cast it was less than its mana value"
+    // Arvinox, the Mind Flail: [needs:cond][needs:zonecast2] "Arvinox isn't a creature unless you control three or more permanents you don't own"; and "exile the bottom card of each opponent's library face down"
+    // Barbflare Gremlin: [needs:cond] "Whenever a player taps a land for mana, if this creature is tapped, that player adds one mana of any type that land produced. Then that land deals 1 damage to that player"
+    // Convert to Slime: [needs:cond][needs:targets] "if there are four or more card types among cards in your graveyard", asked as it resolves; and three target slots whose filters overlap
+    // Cramped Vents // Access Maze: [needs:count2][needs:zonecast2] "You gain life equal to the excess damage dealt this way"; and "Once during each of your turns, you may cast a spell from your hand by paying life equal to its mana value"
+    // Curator Beastie: [needs:counters2] "Colorless creatures you control enter with two additional +1/+1 counters on them"; and "manifest dread" on its own
+    // Demolisher Spawn: [needs:cond] "Whenever this creature attacks, if there are four or more card types among cards in your graveyard": delirium is only a static's condition
+    // Demonic Covenant: [needs:atktrig][needs:cond] "Whenever one or more Demons you control attack a player"; and "If two cards that share all their card types were milled this way"
 }
 
 /// Seat 0 plays Llanowar Reborn from hand.
@@ -762,4 +813,384 @@ fn alela_makes_rogues_on_opponents_turns_and_goads_for_each_player_hit() {
     assert!(g.is_goaded(theirs[2]), "until your next turn");
     turn_of(&mut g, 11, 0);
     assert!(!g.is_goaded(theirs[2]));
+}
+
+// ---- Round 3 ----
+
+/// Passes to `step` this turn (no attacks or blocks), with everything resolved; `f` answers.
+fn to_step(g: &mut Game, step: Step, mut f: impl FnMut(&Game) -> Action) {
+    let (turn, mut guard) = (g.turn, 0);
+    while g.step != step || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(
+            guard < 500 && g.turn == turn,
+            "stuck at {:?} {:?}",
+            g.pending,
+            g.decision
+        );
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Passes until spells may be cast free, answering anything before that with `f`.
+fn to_window(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        guard += 1;
+        assert!(guard < 100, "no window: {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+fn offered(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+#[test]
+fn summoners_sending_makes_a_bigger_spirit_for_a_big_card() {
+    // (the card in seat 2's graveyard, its Spirit)
+    for (name, size) in [("Grizzly Bears", 1), ("Colossal Dreadmaw", 2)] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Summoner's Sending");
+        let card = graveyard(&mut g, 2, name);
+        let mut no = g.clone();
+        to_step(&mut no, Step::End, no_or_first);
+        assert_eq!(
+            (no.obj(card).zone, tokens(&no, 0, "Spirit").len()),
+            (Zone::Graveyard, 0)
+        );
+        to_step(&mut g, Step::End, yes_or_first);
+        assert_eq!(g.obj(card).zone, Zone::Exile);
+        let spirits = tokens(&g, 0, "Spirit");
+        assert_eq!(spirits.len(), 1);
+        assert_eq!(pt(&g, spirits[0]), (size, size), "{name}");
+        assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn summon_magus_sisters_does_one_of_its_three_things_at_random() {
+    let mut g = game_with(4, 10);
+    for _ in 0..4 {
+        let foe = put(&mut g, 2, "Grizzly Bears");
+        let (before, card) = (life(&g), hand(&mut g, 0, "Summon: Magus Sisters"));
+        // Target itself where it may be (the first two), else seat 2's creature (the fight).
+        let want = [card, foe].map(Target::Object).to_vec();
+        cast_with(&mut g, card, pick(want));
+        let o = g.obj(card);
+        let grew = o.counters == 3 && o.shield_counters == 0;
+        let shielded = o.shield_counters == 1 && o.counters == 0;
+        let fought = g.obj(foe).zone == Zone::Graveyard;
+        assert_eq!([grew, shielded, fought].iter().filter(|&&x| x).count(), 1);
+        assert_eq!(life(&g)[0] - before[0], if shielded { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn vincent_hits_the_other_opponents_too_at_seven_power() {
+    for (counters, want) in [(0, vec![40, 40, 37, 40]), (4, vec![40, 33, 33, 33])] {
+        let mut g = multi(4);
+        let v = put(&mut g, 0, "Vincent, Vengeful Atoner");
+        g.objects[v.0 as usize].counters = counters;
+        declare(&mut g, &[(v, 2)]);
+        to_main2(&mut g, first);
+        assert_eq!(life(&g), want);
+        assert_eq!(g.obj(v).counters, counters + 1);
+    }
+}
+
+#[test]
+fn diviner_of_mist_casts_a_cheap_spell_from_the_graveyard_and_exiles_it() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Diviner of Mist");
+    let will = graveyard(&mut g, 0, "Will of the Temur");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let n = lib(&g, 0);
+    declare(&mut g, &[(d, 1)]);
+    to_window(&mut g, first);
+    assert_eq!(lib(&g, 0), n - 4);
+    assert!(offered(&g, Action::PassPriority), "you may");
+    assert!(!offered(&g, Action::CastModal(will, 1)), "mana value 6");
+    assert!(!offered(&g, Action::Cast(bears)), "not an instant or sorcery");
+    act(&mut g, Action::Cast(bolt)); // just milled
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    assert_eq!((g.players[1].life, g.obj(bolt).zone), (37, Zone::Exile));
+    assert_eq!(tapped_lands(&g, 0), 0, "free");
+}
+
+#[test]
+fn tasigur_returns_the_nonland_card_seat_two_chooses() {
+    let mut g = game_n(4);
+    let t = put(&mut g, 0, "Tasigur, the Golden Fang");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let divination = graveyard(&mut g, 0, "Divination");
+    let forest = graveyard(&mut g, 0, "Forest");
+    let n = lib(&g, 0);
+    act(&mut g, Action::Activate(t, 0));
+    let mut asked = 0;
+    run(&mut g, |g| {
+        if offered(g, Action::ChoosePlayer(2)) {
+            assert_eq!(g.pending, Pending::Decide(0));
+            return Action::ChoosePlayer(2);
+        }
+        asked += 1;
+        assert_eq!(g.pending, Pending::Decide(2), "that opponent chooses");
+        assert!(!offered(g, Action::Pick(forest)), "nonland");
+        Action::Pick(divination)
+    });
+    assert_eq!((asked, lib(&g, 0)), (1, n - 2));
+    let zones = [divination, bolt, forest].map(|c| g.obj(c).zone);
+    assert_eq!(zones, [Zone::Hand, Zone::Graveyard, Zone::Graveyard]);
+}
+
+#[test]
+fn transcendent_dragon_steals_the_spell_it_counters() {
+    let mut g = game2();
+    turn_of(&mut g, 4, 1);
+    let spell = hand(&mut g, 1, "Divination");
+    let dragon = hand(&mut g, 0, "Transcendent Dragon");
+    act(&mut g, Action::Cast(spell));
+    priority_to(&mut g, 0);
+    act(&mut g, Action::Cast(dragon));
+    let hands = [0, 1].map(|p| g.players[p].hand.len());
+    to_window(&mut g, pick(vec![Target::Object(spell)]));
+    assert_eq!(
+        (g.pending, g.obj(spell).zone),
+        (Pending::FreeCast(0), Zone::Exile)
+    );
+    act(&mut g, Action::Cast(spell));
+    settle(&mut g);
+    assert_eq!([0, 1].map(|p| g.players[p].hand.len()), [hands[0] + 2, hands[1]]);
+    assert!(g.players[1].graveyard.contains(&spell), "its owner's graveyard");
+}
+
+#[test]
+fn velomachus_casts_a_spell_up_to_its_power_from_the_top_seven() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Velomachus Lorehold");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let will = library(&mut g, 0, "Will of the Temur");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let n = lib(&g, 0);
+    declare(&mut g, &[(v, 1)]);
+    to_window(&mut g, first);
+    assert!(!offered(&g, Action::CastModal(will, 1)), "mana value 6, power 5");
+    assert!(!offered(&g, Action::Cast(bears)));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    assert_eq!((g.players[1].life, g.obj(bolt).zone), (37, Zone::Graveyard));
+    assert_eq!(lib(&g, 0), n - 1);
+    let bottom = &g.players[0].library[..6];
+    assert!(
+        bottom.contains(&will) && bottom.contains(&bears),
+        "the rest go to the bottom"
+    );
+}
+
+#[test]
+fn will_of_the_sultai_mills_and_grows_and_does_both_with_a_commander() {
+    let mut g = game_n(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let forest = graveyard(&mut g, 0, "Forest");
+    let theirs = graveyard(&mut g, 2, "Forest");
+    let will = hand(&mut g, 0, "Will of the Sultai");
+    assert!(!offered(&g, Action::CastModal(will, 2)), "no commander");
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).types.land).count() as i32;
+    let n = lands(&g);
+    let want = vec![Target::Player(2), Target::Object(bears)];
+
+    let mut one = g.clone();
+    act(&mut one, Action::CastModal(will, 1));
+    run(&mut one, pick(want.clone()));
+    assert_eq!(pt(&one, bears), (2 + n, 2 + n));
+    assert!(one.keywords(bears).has(Keywords::TRAMPLE));
+    assert_eq!(one.obj(forest).zone, Zone::Graveyard);
+
+    let bello = g.commanders[0].expect("a commander");
+    act(&mut g, Action::Cast(bello));
+    settle(&mut g);
+    let deck = lib(&g, 2);
+    act(&mut g, Action::CastModal(will, 2));
+    run(&mut g, pick(want));
+    assert_eq!(lib(&g, 2), deck - 3);
+    assert_eq!(
+        (g.obj(forest).zone, g.obj(forest).tapped),
+        (Zone::Battlefield, true)
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "yours only");
+    assert_eq!(pt(&g, bears), (3 + n, 3 + n), "the land it returned counts");
+}
+
+#[test]
+fn will_of_the_temur_makes_a_dragon_of_seat_twos_ring_or_draws() {
+    let mut g = bare(game_n(4));
+    let ring = put(&mut g, 2, "Sol Ring");
+    put(&mut g, 0, "Colossal Dreadmaw");
+    let will = hand(&mut g, 0, "Will of the Temur");
+    assert!(!offered(&g, Action::CastModal(will, 2)), "no commander");
+
+    let mut one = g.clone();
+    act(&mut one, Action::CastModal(will, 0));
+    run(&mut one, pick(vec![Target::Object(ring)]));
+    let copy = tokens(&one, 0, "Sol Ring");
+    assert_eq!(copy.len(), 1);
+    let types = one.types_of(copy[0]);
+    assert!(types.artifact && types.creature && one.has_subtype(copy[0], "Dragon"));
+    assert_eq!(pt(&one, copy[0]), (4, 4));
+    assert!(one.keywords(copy[0]).has(Keywords::FLYING));
+
+    act(&mut g, Action::CastModal(will, 1));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    let hands: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
+    assert_eq!(hands, vec![0, 0, 6, 0], "Dreadmaw's mana value");
+}
+
+#[test]
+fn aetherflux_conduit_stores_the_mana_spent_and_pays_fifty() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Aetherflux Conduit");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert_eq!(g.players[0].energy, 2);
+    assert!(!offered(&g, Action::Activate(c, 0)));
+    g.players[0].energy = 50;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let (n, tapped) = (lib(&g, 0), tapped_lands(&g, 0));
+    act(&mut g, Action::Activate(c, 0));
+    to_window(&mut g, first);
+    assert_eq!((g.players[0].energy, lib(&g, 0)), (0, n - 7));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::Cast(ring));
+    settle(&mut g);
+    assert_eq!((g.players[1].life, g.obj(ring).zone), (37, Zone::Battlefield));
+    assert_eq!(
+        (g.players[0].energy, tapped_lands(&g, 0)),
+        (0, tapped),
+        "no mana spent"
+    );
+}
+
+#[test]
+fn angel_of_sanctions_holds_a_permanent_and_comes_back_embalmed() {
+    let mut g = game2();
+    let held = put(&mut g, 1, "Serra Angel");
+    let a = hand(&mut g, 0, "Angel of Sanctions");
+    cast_with(&mut g, a, yes_and_pick(vec![Target::Object(held)]));
+    assert_eq!(g.obj(held).zone, Zone::Exile);
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, pick(vec![Target::Object(a)]));
+    assert_eq!(g.obj(held).zone, Zone::Battlefield, "until it leaves");
+    act(&mut g, Action::Activate(a, 0));
+    run(&mut g, yes_and_pick(vec![Target::Object(held)]));
+    assert_eq!((g.obj(a).zone, g.obj(held).zone), (Zone::Exile, Zone::Exile));
+    let copy = tokens(&g, 0, "Angel of Sanctions");
+    assert_eq!(copy.len(), 1);
+    assert_eq!(pt(&g, copy[0]), (3, 4));
+    assert_eq!(g.colors_of(copy[0]), [true, false, false, false, false]);
+    assert!(g.has_subtype(copy[0], "Zombie") && g.has_subtype(copy[0], "Angel"));
+    assert_eq!(g.def_of(copy[0]).cost.mana_value(), 0, "no mana cost");
+}
+
+#[test]
+fn dread_summons_counts_the_creature_cards_every_player_mills() {
+    let mut g = bare(game_n(4));
+    for p in [0, 2, 3] {
+        library(&mut g, p, "Grizzly Bears");
+    }
+    library(&mut g, 3, "Colossal Dreadmaw");
+    let old = graveyard(&mut g, 1, "Grizzly Bears");
+    let decks: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+    let spell = hand(&mut g, 0, "Dread Summons");
+    act(&mut g, Action::CastX(spell, 2));
+    settle(&mut g);
+    for p in 0..4 {
+        assert_eq!(lib(&g, p), decks[p] - 2);
+    }
+    let zombies = tokens(&g, 0, "Zombie");
+    assert_eq!(zombies.len(), 4, "{old:?} was there already");
+    assert!(zombies.iter().all(|&z| g.obj(z).tapped && pt(&g, z) == (2, 2)));
+    assert!((1..4).all(|p| tokens(&g, p, "Zombie").is_empty()));
+}
+
+#[test]
+fn god_pharaohs_gift_brings_a_card_back_as_a_black_zombie() {
+    let mut g = game2();
+    put(&mut g, 0, "God-Pharaoh's Gift");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    let mut no = g.clone();
+    to_step(&mut no, Step::BeginCombat, |_| Action::No);
+    assert_eq!(
+        (no.obj(angel).zone, tokens(&no, 0, "Serra Angel").len()),
+        (Zone::Graveyard, 0)
+    );
+    to_step(&mut g, Step::BeginCombat, |_| Action::Pick(angel));
+    assert_eq!(g.obj(angel).zone, Zone::Exile);
+    let copy = tokens(&g, 0, "Serra Angel");
+    assert_eq!(copy.len(), 1);
+    let z = copy[0];
+    assert_eq!(
+        (pt(&g, z), g.colors_of(z)),
+        ((4, 4), [false, false, true, false, false])
+    );
+    assert!(g.has_subtype(z, "Zombie") && !g.has_subtype(z, "Angel"));
+    assert!(g.keywords(z).has(Keywords::FLYING.with(Keywords::HASTE)));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(z).has(Keywords::HASTE), "until end of turn");
+}
+
+#[test]
+fn cemetery_recruitment_draws_for_a_zombie_card() {
+    for (name, drawn) in [("Grizzly Bears", 0), ("Gravecrawler", 1)] {
+        let mut g = game2();
+        let card = graveyard(&mut g, 0, name);
+        let n = lib(&g, 0);
+        let spell = hand(&mut g, 0, "Cemetery Recruitment");
+        cast_with(&mut g, spell, pick(vec![Target::Object(card)]));
+        assert_eq!((g.obj(card).zone, n - lib(&g, 0)), (Zone::Hand, drawn), "{name}");
+    }
+}
+
+#[test]
+fn protector_of_the_wastes_exiles_from_two_different_players_twice() {
+    let mut g = game_n(4);
+    let [ring, ingot] = ["Sol Ring", "Darksteel Ingot"].map(|c| put(&mut g, 2, c));
+    let [other, last] = ["Sol Ring", "Darksteel Ingot"].map(|c| put(&mut g, 3, c));
+    let p = hand(&mut g, 0, "Protector of the Wastes");
+    act(&mut g, Action::Cast(p));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Target(Target::Object(ring)));
+    let second = object_targets(&g);
+    assert!(
+        !second.contains(&ingot) && second.contains(&other),
+        "a different player"
+    );
+    act(&mut g, Action::Target(Target::Object(other)));
+    settle(&mut g);
+    let zones = |g: &Game| [ring, ingot, other, last].map(|x| g.obj(x).zone);
+    let (gone, here) = (Zone::Exile, Zone::Battlefield);
+    assert_eq!(zones(&g), [gone, here, gone, here]);
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, pick(vec![Target::Object(ingot), Target::Object(last)]));
+    assert_eq!((pt(&g, p), zones(&g)), ((8, 8), [gone; 4]));
+    // Already monstrous: nothing more.
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(pt(&g, p), (8, 8));
 }
