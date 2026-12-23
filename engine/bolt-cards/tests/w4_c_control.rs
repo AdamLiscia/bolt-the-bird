@@ -1758,3 +1758,81 @@ fn a_leaving_owners_phased_out_permanents_leave() {
     turn_of(&mut g, 7, 0);
     assert_eq!(g.obj(bear).zone, Zone::Left);
 }
+
+// ---------------------------------------------------------------- several control effects at cleanup
+
+/// Passes until seat `p` has priority with nothing on the stack, in the same step.
+fn priority_to(g: &mut Game, p: usize) {
+    let step = g.step;
+    on_until(g, |g| g.items.is_empty() && g.pending == Pending::Priority(p));
+    assert_eq!(g.step, step);
+}
+
+fn borrows(g: &mut Game, p: usize, x: ObjId) {
+    priority_to(g, p);
+    cast_new(g, p, "Act of Aggression", pick(vec![obj(x)]));
+    assert_eq!(who(g, x), p);
+}
+
+#[test]
+fn a_creature_taken_back_the_same_turn_stays() {
+    // Both effects end in the cleanup step: it's its owner's (CR 514.2, 613.7).
+    let (mut g, v) = table(2, &[(1, BEAR)]);
+    borrows(&mut g, 0, v[0]);
+    borrows(&mut g, 1, v[0]);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(who(&g, v[0]), 1);
+    assert!(!g.w4cl.on);
+}
+
+#[test]
+fn three_borrowers_in_one_turn() {
+    let (mut g, v) = table(4, &[(3, BEAR)]);
+    for p in 0..3 {
+        borrows(&mut g, p, v[0]);
+    }
+    turn_of(&mut g, 4, 1);
+    assert_eq!(who(&g, v[0]), 3);
+}
+
+#[test]
+fn borrowed_under_or_over_a_lasting_effect() {
+    // Seat 0's lasting effect and seat 1's until end of turn, on seat 2's Bear, in both orders: at
+    // cleanup it's seat 0's either way, and once the lasting one ends seat 2's.
+    for lasting in ["Sower of Temptation", "Control Magic", "Confiscate"] {
+        for borrowed_first in [false, true] {
+            let (mut g, v) = table(4, &[(2, BEAR)]);
+            let bear = v[0];
+            if borrowed_first {
+                borrows(&mut g, 1, bear);
+            }
+            priority_to(&mut g, 0);
+            let c = cast_new(&mut g, 0, lasting, pick(vec![obj(bear)]));
+            assert_eq!(who(&g, bear), 0);
+            if !borrowed_first {
+                borrows(&mut g, 1, bear);
+            }
+            let case = format!("{lasting}, borrowed first: {borrowed_first}");
+            turn_of(&mut g, 4, 1);
+            assert_eq!(who(&g, bear), 0, "{case}");
+            let answer = ["Disenchant", "Swords to Plowshares"][(lasting == "Sower of Temptation") as usize];
+            cast_new(&mut g, 1, answer, pick(vec![obj(c)]));
+            assert_eq!(who(&g, bear), 2, "{case}");
+        }
+    }
+}
+
+#[test]
+fn borrowed_as_a_longer_loan_ends() {
+    // Seat 0 has seat 2's Bear until the end of their next turn (set up by hand, as Treasure Nabber
+    // does); on that turn seat 1 borrows it. Both end in the same cleanup step.
+    let (mut g, v) = table(4, &[(2, BEAR)]);
+    let entry = (v[0], g.obj(v[0]).zcc, 2, 0, g.turn);
+    g.control_until_your_next_turn.push(entry);
+    g.objects[v[0].0 as usize].controller = 0;
+    turn_of(&mut g, 7, 0);
+    assert_eq!(who(&g, v[0]), 0);
+    borrows(&mut g, 1, v[0]);
+    turn_of(&mut g, 8, 1);
+    assert_eq!(who(&g, v[0]), 2);
+}
