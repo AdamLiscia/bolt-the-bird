@@ -870,6 +870,84 @@ fn ravenous_slime_counts_what_leaves_together_by_its_last_power() {
     }
 }
 
+/// "If two players control a Ravenous Slime, a creature controlled by a third player will be exiled by
+/// the Ravenous Slime of that third player's choice, and the other Ravenous Slime won't get +1/+1
+/// counters." (ruling; CR 616.1). Killed by an effect, and by damage.
+#[test]
+fn the_dying_creatures_controller_chooses_the_slime() {
+    for n in [2, 4] {
+        for (spell, victim, power) in [("Murder", ANGEL, 4), ("Lightning Bolt", BEARS, 2)] {
+            for k in [0, 1] {
+                let mut g = multi(n);
+                let q = n - 1;
+                let other = if n == 2 { 0 } else { 1 };
+                let slimes = [0, other].map(|p| put(&mut g, p, "Ravenous Slime"));
+                let x = put(&mut g, q, victim);
+                cast_at(&mut g, 0, spell, x);
+                until_asked(&mut g);
+                assert_eq!(zone(&g, x), Zone::Exile);
+                assert_eq!(g.pending, Pending::Decide(q), "{n} seats, {spell}");
+                assert_eq!(g.legal_actions(), picks(&slimes));
+                act(&mut g, Action::Pick(slimes[k]));
+                assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+                let got = slimes.map(|s| g.obj(s).counters);
+                assert_eq!((got[k], got[1 - k]), (power, 0), "{n} seats, {spell}");
+            }
+        }
+    }
+}
+
+/// The same choice between a Slime and Gisa: "If a creature an opponent controls would die, exile it
+/// instead." Her upkeep ability only finds the ones she exiled.
+#[test]
+fn the_dying_creatures_controller_chooses_between_slime_and_gisa() {
+    supported("Gisa, Glorious Resurrector");
+    for n in [2, 4] {
+        for by_gisa in [false, true] {
+            let q = seat(n);
+            let mut g = multi(n);
+            let gisa = put(&mut g, 0, "Gisa, Glorious Resurrector");
+            let slime = put(&mut g, 0, "Ravenous Slime");
+            let x = put(&mut g, q, ANGEL);
+            cast_at(&mut g, 0, "Murder", x);
+            until_asked(&mut g);
+            assert_eq!(g.pending, Pending::Decide(q));
+            assert_eq!(g.legal_actions(), picks(&[gisa, slime]));
+            act(&mut g, Action::Pick(if by_gisa { gisa } else { slime }));
+            assert_eq!(zone(&g, x), Zone::Exile);
+            assert_eq!(g.obj(slime).counters, if by_gisa { 0 } else { 4 }, "{n} seats");
+            let hers = g.exiled_with.iter().any(|e| (e.0, e.2) == (gisa, x));
+            assert_eq!(hers, by_gisa, "{n} seats");
+        }
+    }
+}
+
+/// The player to choose leaves: the next player in turn order does (CR 800.4h); a Slime that left with
+/// its owner isn't offered.
+#[test]
+fn the_choice_of_a_slime_survives_a_concession() {
+    let table = || {
+        let mut g = multi(4);
+        let slimes = [0, 1].map(|p| put(&mut g, p, "Ravenous Slime"));
+        let x = put(&mut g, 2, ANGEL);
+        cast_at(&mut g, 0, "Murder", x);
+        until_asked(&mut g);
+        assert_eq!(g.pending, Pending::Decide(2));
+        (g, slimes)
+    };
+    let (mut g, slimes) = table();
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(3));
+    assert_eq!(g.legal_actions(), picks(&slimes));
+    act(&mut g, Action::Pick(slimes[1]));
+    assert_eq!(slimes.map(|s| g.obj(s).counters), [0, 4]);
+    let (mut g, slimes) = table();
+    g.concede(1);
+    assert_eq!(g.legal_actions(), picks(&slimes[..1]));
+    act(&mut g, Action::Pick(slimes[0]));
+    assert_eq!(g.obj(slimes[0]).counters, 4);
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
