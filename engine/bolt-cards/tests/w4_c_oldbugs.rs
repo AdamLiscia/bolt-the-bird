@@ -453,6 +453,132 @@ fn drakuseth_burns_two_other_targets() {
     assert_eq!(life(&g), vec![40, 36, 37, 37]);
 }
 
+/// The values of X that `c` can be cast with now.
+fn xs(g: &Game, c: ObjId) -> Vec<u8> {
+    let legal = g.legal_actions().into_iter();
+    legal
+        .filter_map(|a| match a {
+            Action::CastX(x, n) if x == c => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes or gives the first answer until a target is to be chosen.
+fn until_target(g: &mut Game) {
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) => first(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn firestorm_hits_each_player_once() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Firestorm");
+    for _ in 0..6 {
+        hand(&mut g, 0, "Grizzly Bears");
+    }
+    assert_eq!(xs(&g, c), vec![0, 1, 2, 3, 4], "four players and no creature");
+    act(&mut g, Action::CastX(c, 2));
+    until_target(&mut g);
+    hit(&mut g, 1);
+    assert_eq!(player_targets(&g), vec![0, 2, 3]);
+    hit(&mut g, 3);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 38, 40, 38]);
+}
+
+#[test]
+fn meteor_blast_hits_each_player_once() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Meteor Blast");
+    assert_eq!(xs(&g, c), vec![0, 1, 2, 3, 4], "four players and no creature");
+    act(&mut g, Action::CastX(c, 3));
+    hit(&mut g, 1);
+    assert_eq!(player_targets(&g), vec![0, 2, 3]);
+    hit(&mut g, 2);
+    assert_eq!(player_targets(&g), vec![0, 3]);
+    hit(&mut g, 3);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 36, 36, 36]);
+}
+
+#[test]
+fn x_targets_are_exactly_x() {
+    // CR 601.2c: X can't be more than there are legal targets, and none is chosen for X = 0.
+    let mut g = multi(4);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Dregs of Sorrow");
+    assert_eq!(xs(&g, c), vec![0, 1], "one nonblack creature");
+    act(&mut g, Action::CastX(c, 0));
+    assert!(object_targets(&g).is_empty());
+    settle(&mut g);
+    assert_eq!(zone(&g, bear), Zone::Battlefield);
+}
+
+/// Comet Storm (X = 1) with this many kicks, at these players and then `more`.
+fn storm(g: &mut Game, kicks: u8, players: &[usize], more: Option<ObjId>) -> ObjId {
+    for _ in 0..4 {
+        put(g, 0, "Mountain");
+    }
+    let storm = hand(g, 0, "Comet Storm");
+    act(g, Action::CastX(storm, 1));
+    act(g, Action::Amount(kicks));
+    for &q in players {
+        hit(g, q);
+    }
+    if let Some(x) = more {
+        act(g, Action::Target(Target::Object(x)));
+    }
+    storm
+}
+
+/// Seat 0 copies the spell `c`; the copy's first target is to be chosen.
+fn copy_of(g: &mut Game, c: ObjId) {
+    let r = hand(g, 0, "Reverberate");
+    act(g, Action::Cast(r));
+    act(g, Action::Target(Target::Object(c)));
+    until_target(g);
+}
+
+#[test]
+fn a_copy_of_comet_storm_hits_different_players_too() {
+    let mut g = multi(4);
+    let c = storm(&mut g, 1, &[1, 2], None);
+    copy_of(&mut g, c);
+    assert_eq!(player_targets(&g), vec![0, 1, 2, 3]);
+    hit(&mut g, 3);
+    assert_eq!(player_targets(&g), vec![0, 1, 2]);
+    hit(&mut g, 0);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39; 4]);
+}
+
+#[test]
+fn a_copy_of_comet_storm_can_run_out_of_targets() {
+    let mut g = multi(4);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    let c = storm(&mut g, 4, &[0, 1, 2, 3], Some(bear));
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    act(&mut g, Action::Target(Target::Object(bear)));
+    while zone(&g, bear) == Zone::Battlefield {
+        act(&mut g, Action::PassPriority);
+    }
+    copy_of(&mut g, c);
+    for q in 0..4 {
+        hit(&mut g, q);
+    }
+    assert_eq!(g.legal_actions(), vec![Action::No], "no fifth target is left");
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![38; 4]);
+}
+
 // ---- 10. Risky Move's flip is a coin flip like any other (CR 705) ----
 
 /// Answers Risky Move: `bear` is the creature, seat 2 the opponent if asked; the winning coin is
