@@ -1308,3 +1308,102 @@ fn warbriar_blessing_cast_again_in_response_fights_with_its_first_host() {
         }
     }
 }
+
+/// Celes entering together with a creature moved before her triggers for it, and once for the whole batch
+/// (CR 603.6a).
+#[test]
+fn celes_sees_what_enters_with_her_from_graveyards() {
+    for n in [2, 4] {
+        for one_after in [false, true] {
+            let mut g = multi(n);
+            let bears = graveyard(&mut g, 0, "Grizzly Bears");
+            let celes = graveyard(&mut g, 0, "Celes, Rune Knight");
+            let mut all = vec![bears, celes];
+            if one_after {
+                all.push(graveyard(&mut g, 0, "Llanowar Elves"));
+            }
+            cast(&mut g, "Rise of the Dark Realms", no_or_first);
+            for c in all {
+                assert_eq!((zone(&g, c), g.obj(c).counters), (Zone::Battlefield, 1));
+            }
+        }
+    }
+}
+
+/// Seat 0 answers its own spell `spell` with Endless Detour, putting it on top if it may.
+fn detour(g: &mut Game, spell: ObjId) {
+    assert_eq!(zone(g, spell), Zone::Stack);
+    zap(g, "Endless Detour", spell, yes_or_first);
+}
+
+/// The way of lane E's to cast `c` offered now.
+fn use_way(g: &mut Game, c: ObjId) {
+    let l = g.legal_actions();
+    let way = l
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY));
+    act(g, way.expect("a way to cast it"));
+}
+
+/// Granted flashback and jump-start exile the spell "instead of putting it anywhere else" (CR 702.34a,
+/// 702.133a); Kess only one that "would be put into your graveyard".
+#[test]
+fn endless_detour_exiles_a_spell_only_if_its_cost_says_so() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        // Flashback granted by Lier.
+        let mut g = multi(n);
+        put(&mut g, 0, "Lier, Disciple of the Drowned");
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let (lives, library) = (life(&g), g.players[0].library.clone());
+        use_way(&mut g, bolt);
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(q)));
+        detour(&mut g, bolt);
+        assert_eq!(zone(&g, bolt), Zone::Exile);
+        assert_eq!((life(&g), &g.players[0].library), (lives, &library));
+        // Jump-start.
+        let mut g = multi(n);
+        let insight = graveyard(&mut g, 0, "Chemister's Insight");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let library = g.players[0].library.clone();
+        use_way(&mut g, insight);
+        act(&mut g, Action::Cast(insight));
+        assert_eq!(zone(&g, bears), Zone::Graveyard);
+        detour(&mut g, insight);
+        assert_eq!(zone(&g, insight), Zone::Exile);
+        assert_eq!(g.players[0].library, library);
+        // Kess.
+        let mut g = multi(n);
+        put(&mut g, 0, "Kess, Dissident Mage");
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let lives = life(&g);
+        act(
+            &mut g,
+            Action::CastFromGraveyardAs(bolt, bolt_core::game::KESS_CAST),
+        );
+        act(&mut g, Action::Target(Target::Player(q)));
+        detour(&mut g, bolt);
+        assert_eq!(g.players[0].library.last(), Some(&bolt));
+        assert_eq!((zone(&g, bolt), life(&g)), (Zone::Library, lives));
+    }
+}
+
+/// The card Spirit-Sister's Call returned, once it left and came back, is a new object that isn't exiled
+/// any more (CR 400.7).
+#[test]
+fn spirit_sisters_call_exiles_only_the_object_it_returned() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Spirit-Sister's Call");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        drive(&mut g, Step::End, |g| match asked(g) {
+            Some((W4cSmall2Ask::SacrificeToReturn, 0)) => Action::Pick(elves),
+            _ => first(g),
+        });
+        zap(&mut g, "Flicker of Fate", bears, first);
+        assert_eq!(zone(&g, bears), Zone::Battlefield);
+        zap(&mut g, "Unsummon", bears, first);
+        assert_eq!(zone(&g, bears), Zone::Hand);
+    }
+}
