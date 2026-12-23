@@ -1220,9 +1220,23 @@ impl Game {
             || self.targeted_tax_possible(p)
     }
 
+    /// `Game::w3cd_spell_ability`, with what an overloaded or bestowed spell has instead (as
+    /// `Game::cast_now`).
+    fn w3cd_delve_ability(&self, c: ObjId, mode: CastMode) -> Option<&Ability> {
+        let kicked = mode.kicked && self.def_of(c).kicked_spell.is_some();
+        if mode.alt && mode.mode.is_none() && !kicked && self.def_of(c).overload_spell.is_some() {
+            return self.def_of(c).overload_spell.as_ref();
+        }
+        self.w3cd_spell_ability(c, mode)
+    }
+
     /// How many cards `p` can exile with delve for `c`, whose cost depends on its targets: asked before
     /// they're chosen (CR 702.66a), so each count is one some whole choice of targets can be paid for with.
     pub(super) fn w3cd_delve_counts(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Vec<u8> {
+        self.w3cd_delve_count_works(p, c, mode).collect()
+    }
+
+    fn w3cd_delve_count_works(&self, p: PlayerId, c: ObjId, mode: CastMode) -> impl Iterator<Item = u8> + '_ {
         let item = StackItem {
             x: mode.x,
             alt: mode.alt,
@@ -1235,8 +1249,7 @@ impl Game {
         // More than the generic mana can't be exiled; 20 is beyond what any targets add to it.
         let most = self.spell_cost(p, c, mode, &[]).generic.saturating_add(20);
         (0..=self.delve_available(p, c).min(most))
-            .filter(|&n| self.w3cd_delve_works(&item, Vec::new(), n, false))
-            .collect()
+            .filter(move |&n| self.w3cd_delve_works(&item, Vec::new(), n, false))
     }
 
     /// Whether `item` can be paid for with `n` cards exiled with delve, each of them paying for {1}, and
@@ -1265,7 +1278,7 @@ impl Game {
             return pays(&price(&targets)) && fits(&targets);
         }
         let none = Ability::new(Vec::new(), Vec::new());
-        let ability = with.w3cd_spell_ability(c, mode).unwrap_or(&none);
+        let ability = with.w3cd_delve_ability(c, mode).unwrap_or(&none);
         let less = |t: &[Chosen]| with.w3cd_spell_less(p, c, mode, t);
         let it = StackItem {
             targets,
@@ -1273,6 +1286,43 @@ impl Game {
         };
         with.w3cd_find_targets(&it, ability, &price, &less, Some(&pays), Some(&fits))
             .is_some()
+    }
+
+    /// `Game::mode_affordable_now` for a spell with delve whose cost depends on its targets: some legal
+    /// targets leave it payable, and `Decision::ChooseDelve`, asked before them, will have an answer.
+    pub(super) fn w3cd_delve_affordable(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        mode: CastMode,
+        exclude: Option<ObjId>,
+    ) -> bool {
+        // With all the delve there could be, without asking what each card pays for: never too little.
+        let most = |t: &[Chosen]| {
+            let mut cost = self.spell_cost(p, c, mode, t);
+            cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+            cost
+        };
+        let item = StackItem {
+            x: mode.x,
+            alt: mode.alt,
+            kicked: mode.kicked,
+            flashback: mode.flashback,
+            extra: mode.extra,
+            mode: mode.mode,
+            ..Game::casting(c, p)
+        };
+        let none = Ability::new(Vec::new(), Vec::new());
+        let ability = self.w3cd_delve_ability(c, mode).unwrap_or(&none);
+        let less = |t: &[Chosen]| self.w3cd_spell_less(p, c, mode, t);
+        let pays = |cost: &ManaCost| self.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));
+        let maybe = self.w3cd_find_targets(&item, ability, &most, &less, Some(&pays), None);
+        if maybe.is_some() && self.w3cd_delve_count_works(p, c, mode).next().is_some() {
+            return true;
+        }
+        // Exiled blue cards and assist are asked about too (game/lp_c.rs, game/lp_pb.rs).
+        (self.lpc_blue_discount_available(p, c) > 0 || self.lppb_assist_available(p, c, 1) > 0)
+            && self.w3cd_affordable_for_targets(p, c, mode, exclude)
     }
 
     /// `Game::mode_affordable_now` for a spell whose cost depends on its targets: whether some legal

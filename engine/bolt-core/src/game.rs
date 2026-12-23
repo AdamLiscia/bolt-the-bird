@@ -14005,6 +14005,9 @@ impl Game {
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
+        if self.delve_available(p, c) > 0 && self.w3cd_any_by_target(p, c) {
+            return self.w3cd_delve_affordable(p, c, mode, exclude); // game/w3c_d.rs
+        }
         if self.w3cd_priced_by_target(p, c) {
             return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
         }
@@ -14013,9 +14016,7 @@ impl Game {
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
         let taxed = self.targeted_tax_possible(p);
-        if (taxed && self.w3cd_older_by_target(c))
-            || (self.delve_available(p, c) > 0 && self.w3cd_any_by_target(p, c))
-        {
+        if taxed && self.w3cd_older_by_target(c) {
             return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
         }
         if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
