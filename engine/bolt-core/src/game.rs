@@ -12356,6 +12356,7 @@ impl Game {
         }
         if self.w4permit.on && !cant_cast {
             self.w4permit_adventures(p, sorcery_timing, &mut v); // Hildibrand (game/w4c_permit.rs)
+            self.w4permit_top_halves(p, &mut v); // Elsha (game/w4c_permit.rs)
         }
         // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
         if !cant_cast {

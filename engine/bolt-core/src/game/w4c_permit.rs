@@ -465,12 +465,56 @@ impl Game {
 
     /// `c` is on top of `p`'s library, and `p` may cast it from there as though it had flash.
     pub(super) fn w4permit_top_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        !self.def_of(c).types.creature && self.w4permit_on_top(p, c)
+    }
+
+    /// `c` is on top of `p`'s library, and `p` may cast noncreature spells from there.
+    fn w4permit_on_top(&self, p: PlayerId, c: ObjId) -> bool {
         self.obj(c).zone == Zone::Library
-            && !self.def_of(c).types.creature
             && self.players[p].library.last() == Some(&c)
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).mana_ext.w4c_permit.top_noncreature_flash && !self.lost_abilities(x))
+    }
+
+    /// `c` is on top of its owner's library, who may cast its back face from there: only that face is
+    /// evaluated (CR 712.8b), so the front may be a creature's.
+    pub(super) fn w4permit_top_back(&self, c: ObjId) -> bool {
+        let back = self.defs[self.obj(c).def].back.as_ref();
+        self.w4permit.on
+            && back.is_some_and(|b| !b.types.creature)
+            && self.w4permit_on_top(self.obj(c).owner, c)
+    }
+
+    /// The other half or the back face of the card on top of `p`'s library, each by its own
+    /// characteristics (CR 716.3a), as though it had flash. Every such half is a noncreature spell.
+    pub(super) fn w4permit_top_halves(&self, p: PlayerId, v: &mut Vec<Action>) {
+        let top = self.players[p].library.last().copied();
+        let Some(c) = top.filter(|&c| self.w4permit_on_top(p, c)) else {
+            return;
+        };
+        if self.g9_cant_cast_noncreature(p) {
+            return;
+        }
+        let d = self.def_of(c);
+        let mode = CastMode {
+            mode: Some(OMEN_MODE),
+            ..CastMode::default()
+        };
+        // Not a prepare card's (cast only as a copy) or an aftermath half (only from a graveyard).
+        if let Some(half) = d.omen.as_ref().filter(|_| !d.prepare.card && !d.aftermath) {
+            let action = Action::CastOmen(c);
+            if !v.contains(&action)
+                && self.trigger_can_target(&Game::casting(c, p), &half.spell)
+                && self.mode_affordable(p, c, mode)
+            {
+                v.push(action);
+            }
+        }
+        let action = Action::CastModal(c, 1);
+        if self.w4permit_top_back(c) && !v.contains(&action) && self.back_face_castable(p, c, true) {
+            v.push(action);
+        }
     }
 
     /// Whether `p` may play lands from the top of their library, a spell card's land back too. "You may

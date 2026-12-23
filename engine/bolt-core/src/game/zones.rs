@@ -445,7 +445,7 @@ impl Game {
         let free = || permitted || self.w4fc_back_free_from_hand(p, c);
         d.modal_back
             && d.modes.is_empty()
-            && (self.obj(c).zone == Zone::Hand || permitted)
+            && (self.obj(c).zone == Zone::Hand || permitted || self.w4permit_top_back(c))
             && !self.obj(c).transformed
             && !b.types.land
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
@@ -468,7 +468,9 @@ impl Game {
         d.modal_back
             && d.modes.is_empty()
             && d.back.is_some()
-            && (self.obj(c).zone == Zone::Hand || self.w4fc_ok(c, FreeFace::Back))
+            && (self.obj(c).zone == Zone::Hand
+                || self.w4fc_ok(c, FreeFace::Back)
+                || self.w4permit_top_back(c)) // Elsha (game/w4c_permit.rs)
     }
 
     /// The creatures `p` controls that the Aura `aura` could be moved onto (Breath of Fury).
