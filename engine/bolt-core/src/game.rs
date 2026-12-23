@@ -21958,7 +21958,7 @@ impl Game {
                     });
                 }
                 if self.w4c_gaps1.on {
-                    self.w4c_gaps1_targeted(id, &item); // Auntie Ool (game/w4c_gaps1.rs)
+                    self.w4c_gaps1_targeted(id, item); // Auntie Ool (game/w4c_gaps1.rs)
                 }
                 if self.def_of(id).ward_discard {
                     self.triggered.push(StackItem {
