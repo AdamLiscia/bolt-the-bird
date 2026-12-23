@@ -13,7 +13,8 @@ use bolt_core::game::w4c_prevent::W4cPreventEffect;
 use bolt_core::{
     LpPdSlot, P5Is, P5Static, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCount, W3cDPermanents,
     W4cAddcostEffect, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchWhen, W4cObjects, W4cP2Gives,
-    W4cP2Who, W4cPay, W4cPermanents, W4cRestrict2Effect, W4cRestrictEffect, W4cRestrictRule, W4cRestrictWho,
+    W4cP2Who, W4cPay, W4cPermanents, W4cRestrict2Effect, W4cRestrictEffect, W4cRestrictRule, W4cRestrictWhen,
+    W4cRestrictWho,
 };
 
 const OPPONENT: Filter = Filter {
@@ -129,7 +130,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let shift = Effect::LaneW4cRestrict(W4cRestrictEffect::Two(shift));
                 may(d, When::BeginCombatYourTurn, vec![first, second], vec![shift]);
                 let once = Effect::LaneW4cBatch(W4cBatchEffect::MayOnceEachTurn);
-                on(d, When::W4cBatch(WITH_COUNTERS), vec![], vec![once, draw(1), Effect::Proliferate]);
+                on(d, When::W4cBatch(&WITH_COUNTERS), vec![], vec![once, draw(1), Effect::Proliferate]);
             },
         ),
         // Lane dmgtrig's effect.
