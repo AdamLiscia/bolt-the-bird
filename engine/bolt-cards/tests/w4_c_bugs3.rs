@@ -2032,30 +2032,27 @@ fn convoked_mana_isnt_in_chandras_emblems_damage() {
 
 // ---------------------------------------------------------------- what only paid for a Signet (4)
 
-/// Seat 0 casts Wistfulness ({3}{G/U}{G/U}) with this mana; whether {G}{G} was spent on it: "exile
-/// target artifact or enchantment an opponent controls".
-fn green_green_with(n: usize, mana: &[&str]) -> bool {
-    supported("Wistfulness");
-    let mut g = game_n(n);
-    let ring = put(&mut g, seat(n), "Sol Ring");
-    only_mana(&mut g, 0, mana);
-    let c = hand(&mut g, 0, "Wistfulness");
-    act(&mut g, Action::Cast(c));
-    run(&mut g, want(vec![at(ring)]));
-    assert_eq!(g.obj(c).zone, Zone::Battlefield);
-    g.obj(ring).zone == Zone::Exile
-}
-
 #[test]
-fn green_mana_that_paid_for_a_signet_isnt_green_mana_spent() {
-    let signet = "Azorius Signet"; // {W}{U}
+fn blue_mana_that_paid_for_a_signet_isnt_blue_mana_spent() {
+    // Azorius Herald ({2}{W}): "When this creature enters, sacrifice it unless {U} was spent to cast
+    // it." The Signets make {W}{B}.
+    let signet = "Orzhov Signet";
+    for name in ["Azorius Herald", signet] {
+        supported(name);
+    }
     for n in [2, 4] {
-        // One of the two Forests has to pay for the first Signet.
-        let forced = ["Forest", "Forest", signet, signet, signet];
-        assert!(!green_green_with(n, &forced), "{n} seats");
-        // The Plains can: the player spends both {G} on the spell.
-        let free = ["Forest", "Forest", "Plains", signet, signet];
-        assert!(green_green_with(n, &free), "{n} seats");
+        for (mana, blue) in [
+            (["Island", signet, signet], false), // the Island has to pay for the first Signet
+            (["Island", "Forest", signet], true), // the Forest can: the player spends the {U} on the spell
+        ] {
+            let mut g = game_n(n);
+            only_mana(&mut g, 0, &mana);
+            let c = hand(&mut g, 0, "Azorius Herald");
+            act(&mut g, Action::Cast(c));
+            settle(&mut g);
+            let stays = g.obj(c).zone == Zone::Battlefield;
+            assert_eq!(stays, blue, "{n} seats: {mana:?}");
+        }
     }
 }
 
