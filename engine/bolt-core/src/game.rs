@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs12: rules fixes: game/w4c_bugs12.rs.
+mod w4c_bugs12;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3634,6 +3636,8 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Push 4, lane bugs12 (game/w4c_bugs12.rs).
+    w4b12: w4c_bugs12::W4cBugs12State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4152,6 +4156,7 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4b12: w4c_bugs12::W4cBugs12State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -17534,7 +17539,7 @@ impl Game {
     pub(super) fn declare_attacker(&mut self, c: ObjId) {
         // CR 508.1f: attacking taps the creature unless it has vigilance.
         if !self.keywords(c).has(Keywords::VIGILANCE) {
-            self.become_tapped(c);
+            self.w4b12_tap_attacker(c); // game/w4c_bugs12.rs
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;

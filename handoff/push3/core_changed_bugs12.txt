@@ -1,0 +1,7 @@
+# Core lane bugs12 (core-w4-bugs12): live behaviour that changes on purpose. Formats as in core_changed_cards.txt:
+# 'Card<TAB>cause' | '@text<TAB>regex on oracle text<TAB>cause' | '@needs<TAB>watcher;watcher<TAB>cause<TAB>card;card'.
+# How the lists were made: every script whose code uses the changed effect or card field. Not run against games.
+# 2 (printed scavenge) and 3 (ReturnToHandAtMost with "this way") change no live card.
+
+# 1: a creature tapped in the declare attackers step, but not by being declared, counts
+Verity Circle	bugs12-1: creatures tapped by something else while attackers are declared
