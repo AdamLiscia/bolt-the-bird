@@ -5,7 +5,7 @@
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 use bolt_core::{
-    LpHEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDSpellCost, W3cDSpells, W3cHCount, W3cHEffect,
+    LpHEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDSpellCost, W3cDSpells, W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds,
     W4cReduceEffect,
 };
 
@@ -158,6 +158,27 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![YOUR_CREATURE, OPP_CREATURE], effects);
             },
         ),
+        "Mutated Cultist" => s(
+            &[
+                "Devoid",
+                "When you cast this spell, remove all counters from up to one target permanent or opponent. The next spell you cast this turn costs {1} less to cast for each counter removed this way.",
+                "Deathtouch",
+            ],
+            |d, _| {
+                d.colors = [false; 5]; // devoid (CR 702.114a)
+                d.keywords = d.keywords.with(Keywords::DEATHTOUCH);
+                let target = Filter { any_permanent: true, w4c_reduce_opponent_player: true, ..Filter::ANY };
+                let remove = W3cHEffect::RemoveAll { from: W3cHFrom::Slot(0), kinds: W3cHKinds::Any };
+                let less = W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::Any,
+                    amount: W3cDAmount::Per(W3cDCount::CountersRemoved, 1),
+                    next: true,
+                    fixed: true,
+                };
+                let effects = vec![Effect::LaneW3cH(remove), Effect::LaneW3cD(less)];
+                d.triggers.push(Trigger { when: When::YouCastThis, ability: up_to(vec![target], effects) });
+            },
+        ),
         _ => None,
     }
 }
@@ -175,4 +196,5 @@ pub const W4_C_REDUCE_SCRIPTED: &[&str] = &[
     "Ephara's Dispersal",
     "Price of Fame",
     "Savage Stomp",
+    "Mutated Cultist",
 ];

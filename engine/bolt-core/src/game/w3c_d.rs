@@ -105,6 +105,8 @@ pub enum W3cDCount {
     OtherArtifactsYouControl,
     /// Each creature attacking you, not a planeswalker or battle (Sentry Bot).
     CreaturesAttackingYou,
+    /// Each counter this resolution removed (Mutated Cultist; `W3cHState::removed`).
+    CountersRemoved,
 }
 
 /// Permanents a lane D count counts.
@@ -783,6 +785,7 @@ impl Game {
                     .filter(|&&x| self.defending_player(x) == p)
                     .count()
             }),
+            W3cDCount::CountersRemoved => self.w3ch.removed.max(0) as usize,
             W3cDCount::OtherArtifactsYouControl => self
                 .permanents(p)
                 .filter(|&x| x != source && self.types_of(x).artifact)

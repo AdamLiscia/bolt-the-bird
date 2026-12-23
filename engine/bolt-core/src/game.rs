@@ -11096,6 +11096,7 @@ impl Game {
             Target::Player(p) => {
                 f.players
                     && Game::controller_ok(f.controller, controller, p)
+                    && !(f.w4c_reduce_opponent_player && p == controller)
                     && (p == controller || !self.player_has_hexproof(p))
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)

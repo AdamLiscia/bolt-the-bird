@@ -4,6 +4,7 @@
 //! Not here yet:
 //! Dragonkin Berserker: [needs:cost] boast ("activate only if this creature attacked this turn"), lane
 //! actcost2's; then its "boast abilities cost {1} less for each Dragon you control" is lane D's.
+//! Nyxborn Behemoth: [needs:cost] "Sacrifice another enchantment" in an activation cost, lane addcost's.
 //! Tezzeret, Betrayer of Flesh: [needs:cost] "the first activated ability of an artifact you activate
 //! each turn costs {2} less" counts mana abilities too, and those with a cost (Dimir Signet, Prismatic
 //! Lens: `CardDef::paid_mana`) are paid for in the mana solver, which has no cost changes. Also his -2:
@@ -731,5 +732,57 @@ fn savage_stomp_is_cheap_with_your_dinosaur() {
         settle(&mut g);
         assert_eq!((g.power(dino), g.toughness(dino), g.obj(dino).damage), (4, 5, 4));
         assert_eq!(zone(&g, theirs), Zone::Graveyard, "4 damage kills it");
+    }
+}
+
+#[test]
+fn mutated_cultist_turns_counters_into_a_discount() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let mine = put(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, q, "Serra Angel");
+        g.objects[theirs.0 as usize].counters = 3;
+        g.players[q].poison = 2;
+        g.players[0].poison = 1;
+        let cultist = hand(&mut g, 0, "Mutated Cultist");
+        let next = hand(&mut g, 0, "Damnation"); // {2}{B}{B}
+        let after = hand(&mut g, 0, "Divination"); // {2}{U}
+        act(&mut g, Action::Cast(cultist));
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        // Any permanent, any opponent, or nothing; not yourself.
+        assert!(can(&g, Action::No));
+        for p in 0..n {
+            assert_eq!(can(&g, Action::Target(Target::Player(p))), p != 0, "seat {p}");
+        }
+        assert!(can(&g, Action::Target(obj(mine))) && can(&g, Action::Target(obj(theirs))));
+        let end = |g: &Game, a: Action| {
+            let mut h = g.clone();
+            act(&mut h, a);
+            settle(&mut h);
+            untap(&mut h, 0);
+            assert_eq!(zone(&h, cultist), Zone::Battlefield);
+            h
+        };
+        let mut h = end(&g, Action::No);
+        assert_eq!(paid(&h, 0, Action::Cast(next), &[]), 4);
+        assert_eq!(h.obj(theirs).counters, 3);
+        h = end(&g, Action::Target(Target::Player(q)));
+        assert_eq!((h.players[q].poison, h.players[0].poison), (0, 1));
+        assert_eq!(paid(&h, 0, Action::Cast(after), &[]), 1);
+        h = end(&g, Action::Target(obj(theirs)));
+        assert_eq!(h.obj(theirs).counters, 0);
+        assert!(h.keywords(cultist).has(Keywords::DEATHTOUCH));
+        // Three less, but only from generic mana, and only the next spell.
+        costs(&h, 0, next, &[("Swamp", 2)]);
+        cast_with(&mut h, next, first);
+        untap(&mut h, 0);
+        assert_eq!(paid(&h, 0, Action::Cast(after), &[]), 3);
+        // Unused, it ends with the turn.
+        h = end(&g, Action::Target(obj(theirs)));
+        turn_of(&mut h, 0);
+        assert_eq!(paid(&h, 0, Action::Cast(after), &[]), 3);
     }
 }

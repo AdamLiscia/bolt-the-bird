@@ -311,6 +311,9 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4 core piece "reduce": with `players`, only opponents, while its permanents are anyone's
+    /// ("target permanent or opponent": Mutated Cultist), in `Game::target_ok`.
+    pub w4c_reduce_opponent_player: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
 }
@@ -498,6 +501,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_reduce_opponent_player: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
