@@ -41573,6 +41573,9 @@ impl Game {
         let mut hit_whom: Vec<(ObjId, i32, PlayerId)> = Vec::new(); // the player each hit (lane K)
         self.hit_players_step.clear();
         let events_before = self.events.len();
+        if self.w4c_want8.on {
+            self.w4c_want8_note_shields(); // Caduceus: all of it is dealt at once (game/w4c_want8.rs)
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to

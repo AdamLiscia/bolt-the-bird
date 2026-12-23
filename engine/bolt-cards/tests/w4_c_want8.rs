@@ -441,6 +441,52 @@ fn caduceus_shields_the_equipped_creature_at_thirty_life() {
 }
 
 #[test]
+fn caduceus_shields_by_the_life_before_the_combat_damage() {
+    for n in [2, 4] {
+        // 28 life: lifelink makes it 30 in the same step, too late for the blocker's damage.
+        let mut g = multi(n);
+        let q = far(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        gear(&mut g, 0, "Caduceus, Staff of Hermes", bear);
+        g.players[0].life = 28;
+        let wall = put(&mut g, q, "Grizzly Bears");
+        attack_blocked(&mut g, bear, q, wall);
+        finish_combat(&mut g);
+        assert_eq!(g.players[0].life, 30, "{n}");
+        assert_eq!(
+            (g.obj(bear).zone, g.obj(bear).damage),
+            (Zone::Battlefield, 2),
+            "{n}"
+        );
+        assert_eq!(pt(&g, bear), (7, 7));
+
+        // 30 life: the damage dealt to you in the same step doesn't end the shield.
+        let mut g = multi(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        gear(&mut g, 0, "Caduceus, Staff of Hermes", bear);
+        g.players[0].life = 30;
+        let [one, two] = [(); 2].map(|()| put(&mut g, q, "Grizzly Bears"));
+        turn_of(&mut g, 3 + q as u32, q);
+        attack(&mut g, &[(one, 0), (two, 0)]);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(0));
+        let a = Action::Block {
+            blocker: bear,
+            attacker: two,
+        };
+        act(&mut g, a);
+        act(&mut g, Action::FinishBlocks);
+        finish_combat(&mut g);
+        assert_eq!(g.players[0].life, 30 - 2 + 7, "{n}");
+        assert_eq!(
+            (g.obj(bear).zone, g.obj(bear).damage),
+            (Zone::Battlefield, 0),
+            "{n}"
+        );
+        assert_eq!(g.obj(two).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
 fn chainsaw_counts_each_batch_of_deaths_once() {
     for n in [2, 4] {
         let mut g = multi(n);

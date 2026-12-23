@@ -142,6 +142,8 @@ pub struct W4cWant8State {
     batches: Vec<(i32, Vec<(ObjId, u32)>)>,
     /// Equipment with a gained trigger: (it, its zone-change count, the turn, the trigger).
     gained: Vec<(ObjId, u32, u32, usize)>,
+    /// The creatures Caduceus shields in this combat damage step.
+    step_shields: Vec<ObjId>,
 }
 
 fn flying(d: &mut CardDef) {
@@ -416,8 +418,23 @@ impl Game {
         amount.saturating_add(more)
     }
 
+    /// Combat damage is about to be dealt, all at once (CR 510.2): who's shielded is decided now, not
+    /// by the life gained or lost in between.
+    pub(super) fn w4c_want8_note_shields(&mut self) {
+        let on: Vec<ObjId> = self.battlefield.clone();
+        self.w4c_want8.step_shields = on.into_iter().filter(|&x| self.w4c_want8_shield(x)).collect();
+    }
+
     /// Whether all damage to `id` is prevented (Caduceus, Staff of Hermes).
     pub(super) fn w4c_want8_shielded(&self, id: ObjId) -> bool {
+        if self.in_combat_damage {
+            self.w4c_want8.step_shields.contains(&id)
+        } else {
+            self.w4c_want8_shield(id)
+        }
+    }
+
+    fn w4c_want8_shield(&self, id: ObjId) -> bool {
         self.obj(id).zone == Zone::Battlefield
             && self.w4c_want8_attached(id).into_iter().any(|x| {
                 self.w4c_want8_ext(x).shields_equipped_at_30
