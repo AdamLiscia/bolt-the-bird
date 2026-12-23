@@ -110,6 +110,10 @@ pub use game::w4c_actcost::{
     W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
     W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
 };
+pub use game::w4c_addcost::{
+    W4cAddcostAsk, W4cAddcostEffect, W4cAddcostExt, W4cAdditional, W4cCount, W4cObjects, W4cPay,
+    W4cPermanents, W4cSpells,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

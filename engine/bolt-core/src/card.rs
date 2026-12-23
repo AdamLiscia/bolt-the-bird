@@ -579,6 +579,11 @@ pub struct Activated {
     /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
     /// (the player's choice); see game/lp_cl.rs.
     pub lpcl_ninjutsu: bool,
+    /// Cards push 4, core lane addcost: ninjutsu as `lpcl_ninjutsu`, but from the zone the ability
+    /// says otherwise (`from_command_zone`; `LpPbExt::g13_from_hand` for the hand).
+    pub w4c_ninjutsu: bool,
+    /// Cards push 4, core lane addcost: "Sacrifice another enchantment" in the cost.
+    pub w4c_sacrifice_enchantment: bool,
     /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
     /// Navigator).
     pub lppa_bottom_self: bool,
@@ -2034,6 +2039,9 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Cards push 4, core lane addcost: extra and alternative casting costs, read in
+    /// game/w4c_addcost.rs. Kept here because bolt-cards builds `CardDef` field by field.
+    pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

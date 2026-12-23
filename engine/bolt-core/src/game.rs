@@ -190,6 +190,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Cards push 4, core lane addcost: extra and alternative casting costs, behind `W4cAddcostState::on`.
+pub mod w4c_addcost;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2690,6 +2692,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Cards push 4, core lane addcost (game/w4c_addcost.rs): part of what a spell being cast
+    /// costs, by `W4cAddcostAsk`.
+    W4cAddcostPick(w4c_addcost::W4cAddcostAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3655,6 +3660,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Cards push 4, core lane addcost's state (casting costs): game/w4c_addcost.rs.
+    pub w4ac: w4c_addcost::W4cAddcostState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4170,6 +4177,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4ac: w4c_addcost::W4cAddcostState::default(),
         }
     }
 
@@ -4379,6 +4387,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_costs2_note_def(def); // game/w4c_costs2.rs
+        self.w4ac_note_def(def); // game/w4c_addcost.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10474,6 +10483,9 @@ impl Game {
                 });
             }
         }
+        if self.w4ac.on {
+            self.w4ac_trigger_x(id); // game/w4c_addcost.rs
+        }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
         }
@@ -10902,6 +10914,9 @@ impl Game {
                     });
                 }
                 let can_stop = self.w3cd_target_options(c, &mut options, can_stop); // game/w3c_d.rs
+                if self.w4ac.on {
+                    self.w4ac_target_options(c, &mut options); // strive (game/w4c_addcost.rs)
+                }
                 let mut v: Vec<Action> = options.into_iter().map(Action::Target).collect();
                 if can_stop {
                     v.push(Action::No); // "up to": stop choosing
@@ -12112,6 +12127,7 @@ impl Game {
             let timing = normal_timing || behold_flash;
             let offers = def.mana_ext.w3c_f.offering.is_some(); // offering (game/w3c_f.rs)
             let timing = timing || offers;
+            let timing = timing || (self.w4ac.on && self.w4ac_flash_more(c)); // game/w4c_addcost.rs
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
             if !timing || !castable {
                 continue;
@@ -12186,6 +12202,9 @@ impl Game {
                 }
                 if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
                     continue; // offering's "any time you could cast an instant"
+                }
+                if self.w4ac.on && self.w4ac_untimely(c, mode, normal_timing || behold_flash) {
+                    continue; // game/w4c_addcost.rs
                 }
                 if def.mana_ext.cast_only_from_single_color_pool && !self.single_color_pool_pays(p, c, mode) {
                     continue; // Wistfulness: the colors spent must be exact
@@ -12544,6 +12563,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ));
+        }
+        if self.w4ac.on {
+            self.w4ac_modes(p, c, from_graveyard, &mut v); // game/w4c_addcost.rs
         }
         v
     }
@@ -13286,6 +13308,10 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w4ac.on {
+            cost = self.w4ac_cost((p, c), mode, targets, cost, free_subtype || citadel);
+            // game/w4c_addcost.rs
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -13328,6 +13354,9 @@ impl Game {
             0
         };
         cost.generic = cost.generic.saturating_add(tax);
+        if self.w4ac.on {
+            cost.generic = cost.generic.saturating_sub(self.w4ac_life_tax(c)); // paid in life (game/w4c_addcost.rs)
+        }
         if !self.lppb.g5.inquisitor.is_empty() {
             cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
             // Lightstall Inquisitor
@@ -13931,6 +13960,11 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4ac.on {
+            if let Some(ok) = self.w4ac_affordable(p, c, mode) {
+                return ok; // game/w4c_addcost.rs
+            }
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -15726,6 +15760,10 @@ impl Game {
                     v.extend(back.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
+                if a.w4c_ninjutsu || a.w4c_sacrifice_enchantment {
+                    v.extend(self.w4ac_activations(p, id, n)); // game/w4c_addcost.rs
+                    continue;
+                }
                 if a.sacrifice_mv_x {
                     // Sidisi: each other creature you control, with X its mana value plus 1.
                     for c in self.creatures(p).filter(|&c| c != id).collect::<Vec<_>>() {
@@ -16651,6 +16689,8 @@ impl Game {
                 self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
             } else if a.w3c_h.from_chosen() {
                 // Hexavus: `w3ch_pay` takes a counter off it below (game/w3c_h.rs).
+            } else if a.w4c_ninjutsu {
+                self.w4ac_pay_ninjutsu(id, v); // game/w4c_addcost.rs
             } else if self.obj(v).zone == Zone::Battlefield {
                 self.move_to(v, Zone::Graveyard);
                 self.sacrificed(v, p);
@@ -18720,6 +18760,10 @@ impl Game {
                     self.ask(p, Decision::ChooseCreatureType { card: c, options });
                 }
             }
+            (Pending::Priority(p), a) if self.w4ac.on && self.w4ac_takes(p, a).is_some() => {
+                let mode = self.w4ac_takes(p, a).expect("just checked");
+                self.w4ac_begin(p, a, mode) // game/w4c_addcost.rs
+            }
             (Pending::Priority(p), Action::Cast(c)) if self.discard_cards_cost(c) > 0 => {
                 let need = self.discard_cards_cost(c);
                 let d = Decision::DiscardCardsForCost {
@@ -19949,6 +19993,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.w4ac.on && self.w4ac_offer(p, card, mode) {
+            return; // the objects of its cost are picked first (game/w4c_addcost.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -20375,6 +20422,9 @@ impl Game {
                 self.become_tapped(t);
             }
         }
+        if self.w4ac.on {
+            self.w4ac_pay_first(&item); // game/w4c_addcost.rs
+        }
         let arena_red = self.lppc_red_before(p); // Arena of Glory (game/lp_pc.rs)
         if let Some(x) = self.w3cf_offered_treasure(card, item.extra) {
             self.move_to(x, Zone::Graveyard); // offering (game/w3c_f.rs)
@@ -20395,6 +20445,9 @@ impl Game {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
         let mut item = item;
+        if self.w4ac.on {
+            self.w4ac_pay(&mut item); // game/w4c_addcost.rs
+        }
         if item.alt && self.def_of(card).morph.is_some() {
             self.obj_mut(card).face_down = true; // morph: a face-down 2/2 spell (CR 702.37c)
         }
@@ -24880,6 +24933,15 @@ impl Game {
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cAddcostPick(_),
+                ..
+            }
+        ) {
+            return self.w4ac_decide(p, a); // a cost of the spell being cast (game/w4c_addcost.rs)
         }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
@@ -35756,6 +35818,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cAddcost(e) => self.w4ac_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39619,6 +39682,8 @@ impl Game {
             Some(Condition::Kicked) => self.obj(source).kicked,
             Some(Condition::W3cFCelebration) => self.w3cf_celebration(controller),
             Some(Condition::W3cFRevolt) => self.w3cf_revolt(controller),
+            Some(Condition::W4cAddcostCreaturesEntered(n)) => self.w4ac_creatures_entered(controller, *n), // game/w4c_addcost.rs
+            Some(Condition::W4cAddcostWebSlung) => self.w4ac_web_slung(source), // game/w4c_addcost.rs
             Some(Condition::YouCreatedTokenThisTurn) => self.token_created_turn[controller] == self.turn,
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
