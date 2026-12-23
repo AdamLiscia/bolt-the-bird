@@ -1,0 +1,410 @@
+# Push 4 core, lane bugs: live behaviour that changes on purpose. Covers aca606f4, ea35bdda and df8a6b2d.
+# (First strike, c2b0f92a, is in core_changed_cards.txt.)
+
+# aca606f4: a modal instant or sorcery cast from a graveyard with flashback, harmonize or The Great Work has its
+# mode chosen. No live modal card has flashback or harmonize of its own, so a game needs one of the ten cards that
+# give it and one of the modal cards. Read from the scripts at df8a6b2d and a3fa55aa.
+@needs	Backdraft Hellkite;Flashback;Mission Briefing;Past in Flames;Snapcaster Mage;Songcrafter Mage;Sphinx of Forgotten Lore;Stingcaster Mage;Urabrask // The Great Work;Vohar, Vodalian Desecrator	BUGS: a modal spell cast with flashback has its mode chosen	Abrade;Abzan Charm;Airbender's Reversal;Akroma's Will;Amazing Acrobatics;Archdruid's Charm;Artistic Process;Artistic Refusal;Austere Command;Avengers Disassembled;Azula Always Lies;Bant Charm;Battle Menu;Boros Charm;Borrowed Knowledge;Brigid's Command;Brokers Charm;Brokers Confluence;Bushwhack;Cabaretti Charm;Call Damage Control;Call the Coppercoats;Cast into the Fire;Casualties of War;Cathartic Pyre;Charge the Sanctum;Choreographed Sparks;Cinder Strike;Cleansing Nova;Collective Defiance;Collective Resistance;Collision Course;Command Decision;Confusticate and Bebother;Consider the Prime Directive;Consign to Dust;Coordinated Maneuver;Crash and Burn;Crosis's Charm;Crush Contraband;Crushing Vines;Crux of Fate;Cryptic Command;Dawn Charm;Dawn to Dusk;Deadly Plot;Decisive Denial;Decoy Ploy;Defend the Rider;Dissection Practice;Drill Too Deep;Dromar's Charm;Ember Island Production;Emerald Charm;Encounter the Unknown;Epic Fight;Esper Charm;Evolution Charm;Fantastic Elasticity;Farewell;Fascination;Fatehold Charm;Fiery Confluence;Final Act;Fire Magic;Fissure Vent;Flame of Anor;Frontline Rush;Fulminous Forte;Giantfall;Gix's Command;Glorious Decay;Gnashing of Teeth;Goblin Surprise;Goblin War Party;Golgari Charm;Grixis Charm;Heritage Reclamation;Hull Breach;Impossible Choice;Incendiary Command;Insatiable Avarice;Iroh's Demonstration;It's Clobberin' Time!;Izzet Charm;Jeska's Will;Jund Charm;Kaya's Guile;Keep Out;Kill! Maim! Burn!;Klauth's Will;Kolaghan's Command;Konstrari Charm;Kozilek's Command;Lively Dirge;Maestros Charm;Make It So;Masterful Replication;Merciless Eviction;Methods of the Mighty;Moment of Reckoning;Mouser Attack!;Mystic Confluence;Naya Charm;Nexus Mentality;Obscura Confluence;One Dozen Eyes;Opera Love Song;Origin of Metalbending;Overwhelming Surge;Pawpatch Formation;Perfected Theory;Perils of the Past;Perplexing Test;Pinecone Strike;Plow Through;Prismari Charm;Prismari Command;Pyroblast;Pyrrhic Strike;Quandrix Charm;Rain of Thorns;Rakdos Charm;Rally the Monastery;Red Elemental Blast;Requisition Raid;Requiting Hex;Reroute Systems;Resistance Is Futile;Restoration Magic;Return of the Wildspeaker;Return the Favor;Return to Nature;Reverent Howl;Righteous Confluence;Rip Apart;Riverwalk Technique;Riveteers Charm;Rootcast Apprenticeship;Rude Awakening;Rules of Acquisition;Rydia's Return;Saheeli's Artistry;Sandbenders' Storm;Sarkhan's Resolve;Savage Beating;School Daze;Scour for Scrap;Scout the City;Season of Gathering;Season of the Burrow;See Double;Seeker's Folly;Seize Opportunity;Selesnya Charm;Set Phasers to . . .;Shatter the Source;Sheoldred's Edict;Shifting Grift;Shredder's Revenge;Silumgar's Command;Silverquill Charm;Simic Charm;Slagstorm;Smash to Dust;Smuggler's Surprise;Solidarity of Heroes;Soul Manipulation;Spectacular Tactics;Splatter Technique;Stingerquill Charm;Stone by Sunlight;Sultai Charm;Suplex;Sygg's Command;Szat's Will;Test of Conviction;Test of Courage;Test of Identity;Test of Loyalty;Theorix Charm;Thirsting Roots;Thorin's Last Stand;Thraben Charm;Three Steps Ahead;Thunder Magic;Tifa's Limit Break;Tooth and Nail;Trystan's Command;Twinflame;Unforgiving Aim;Unite the Coalition;Untimely Malfunction;Verdant Command;Verdant Confluence;Vigorbloom Charm;Vincent's Limit Break;Vraska's Final Mercy;Wail of War;Warg Tactics;Warping Wail;Will of the Abzan;Will of the Mardu;Witherbloom Charm;Wretched Confluence;You Find Some Prisoners
+
+# ea35bdda: an attacking or blocking creature that leaves the battlefield and is back on it as a new object before
+# that combat ends is out of combat. By card text. Not covered: a creature returned by casting it again with flash,
+# or put back by a separate card that returns creature cards from a graveyard at instant speed.
+@text	\b[Rr]eturn (it|her|him|each of them|that card|those cards|them|the exiled cards?|that permanent|those permanents|this card|this creature)\b[^.\n]*\b(to|onto) the battlefield	BUGS: a creature that leaves and returns is out of combat
+@text	\b([Uu]ndying|[Pp]ersist)\b	BUGS: a creature that leaves and returns is out of combat
+
+# df8a6b2d: the attacker leaves combat before the trigger resolves.
+Cavalcade of Calamity	BUGS: still deals its damage once the attacker is gone
+
+# b1814ad2: every player's graveyard, not only seats 0 and 1. Games with 3 or more players only.
+Open the Vaults	BUGS: all graveyards means every player's
+Rise of the Dark Realms	BUGS: all graveyards means every player's
+Sheoldred // The True Scriptures	BUGS: all graveyards means every player's
+
+# Cards exiled face down (CR 406.3): bots see less in games with such cards. Read from the scripts at a3fa55aa.
+# Morph and manifest cards show what they always did.
+Hoarding Broodlord	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Rev, Tithe Extractor	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Ixhel, Scion of Atraxa	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Decadent Dragon // Expensive Taste	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Praetor's Grasp	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Apple of Eden, Isu Relic	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Scroll Rack	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Beseech the Mirror	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Cemetery Tampering	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Evercoat Ursine	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Mosswort Bridge	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Spinerock Knoll	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Watcher for Tomorrow	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Windbrisk Heights	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+# Foretell, and lane E's cards.
+Alrund's Epiphany	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Behold the Multiverse	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Delayed Blast Fireball	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Demon Bolt	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Dream Devourer	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Iron Verdict	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Lifestream's Blessing	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Ravenform	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Return Upon the Tide	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Rise of the Dread Marn	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Sage of the Beyond	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Saw It Coming	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Spectral Deluge	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Stoic Farmer	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Tergrid's Shadow	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Warhorn Blast	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Gonti, Canny Acquisitor	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Gonti, Lord of Luxury	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Kayla's Music Box	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Klaw, Master of Sound	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Scarlet Witch, Chaotic Avenger	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Siphon Insight	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Urianger Augurelt	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+# The event log only: the card's way back to its owner's hand is no longer named.
+Necropotence	BUGS: the log no longer names the card as it goes to its owner's hand
+# Its last ability offers only face-up cards; foretold and hidden-away cards now count as face down.
+Ashiok, Nightmare Muse	BUGS: -7 no longer offers cards exiled face down
+
+# A blocked attacker stays blocked (CR 509.1h): no damage to the player, or all of it with trample. Read from the
+# scripts and card texts at a3fa55aa. Other control changes don't remove a blocker from combat yet (lane control).
+# Regenerated.
+Accursed Duneyard	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Asceticism	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Blessing of Leeches	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Blight Mamba	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dawn Charm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dragon-Scarred Bear	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Experiment One	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ezuri, Renegade Leader	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Fanatical Devotion	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Fortitude	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Goblin Chirurgeon	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Golgari Charm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Hunted Troll	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ink-Eyes, Servant of Oni	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Krosan Warchief	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Lotleth Troll	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Loxodon Hierarch	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Marrow Bats	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Mortivore	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Nightscape Familiar	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Rhys the Exiled	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Silvos, Rogue Elemental	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skeletal Changeling	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skeletal Vampire	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skithiryx, the Blight Dragon	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Swarmyard	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Troll Ascetic	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Twisted Abomination	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Welding Jar	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Wrap in Vigor	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Yavimaya Hollow	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Phased out.
+Brokers Confluence	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Change of Plans	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Clever Concealment	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Galadriel's Dismissal	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Guardian of Faith	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+March of Swirling Mist	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Perch Protection	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ripples of Potential	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Slip Out the Back	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Talon Gates of Madara	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Teferi's Protection	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Teferi, Master of Time	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Unite the Coalition	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Removed from combat by an effect. (Reconnaissance and Spires of Orazca take only attackers: no change.)
+Labyrinth of Skophos	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Under another player's control, through lppd_give_control, at a time when creatures block.
+Bazaar Trader	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Beguiler of Wills	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dominate	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Gilded Drake	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Keiga, the Tide Star	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Khârn the Betrayer	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Kitsune, Dragon's Daughter	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Perplexing Chimera	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Piper of the Swarm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Reins of Power	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Spawnbroker	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Stiltzkin, Moogle Merchant	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Sudden Substitution	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Volatile Stormdrake	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Wrong Turn	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Zedruu the Greathearted	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+
+# A creature that has left combat no longer counts as blocking or blocked (CR 506.4).
+Sting, the Glinting Dagger	BUGS: no first strike from a Goblin or Orc that has left combat
+Tinder Wall	BUGS: targets only a creature it is still blocking
+
+# "Equip commander" with one commander targets it too, as with two.
+Commander's Plate	BUGS: Equip commander targets your commander, so shroud stops it
+Unstable Molecule Suit	BUGS: Equip commander targets your commander, so shroud stops it
+
+# "Equip commander" is an equip ability: free and cheaper equips count, and it is instant speed with Forge Anew. A game
+# needs one of the two Equipment and one of the helpers.
+@needs	Commander's Plate;Unstable Molecule Suit	BUGS: Equip commander is an equip ability (cost, Forge Anew's timing)	Bruenor Battlehammer;Bureau Headmaster;Cloud, Planet's Champion;Dwarven Mauler;Fighter Class;Firion, Wild Rose Warrior;Forge Anew;Puresteel Paladin
+
+# What was sacrificed is read as it last existed on the battlefield (types, colors, the subtype asked for), not off
+# its card: animated lands, crewed Vehicles, copies, Ygra's Food. Same result for a permanent that was what it is printed as.
+Biotech Specialist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Bloodroot Apothecary	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Briarbridge Patrol	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Camellia, the Seedmiser	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Captain Lannery Storm	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Crime Novelist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Daring Sleuth // Bearer of Overwhelming Truths	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Evin, Waterdeep Opportunist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Experimental Confectioner	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Fleeting Memories	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Graf Mole	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Hearthhull, the Worldseed	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Jenny Flint	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Lightless Evangel	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Malik, Grim Manipulator	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Martha Jones	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Moonstone Eulogist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Nuka-Cola Vending Machine	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Rapacious Guest	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Ravenous Squirrel	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Savra, Queen of the Golgari	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Scouring Swarm	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Thorough Investigation	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Thraximundar	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Tireless Tracker	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Ulvenwald Mysteries	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Zodiark, Umbral God	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+
+# While its cost is paid, a card cast face down is a nameless, colorless 2/2 creature spell with no subtypes and mana
+# value 0 (CR 702.37c): mana that depends on the spell looks at that. A game needs a morph card and one of these sources.
+@needs	Akroma, Angel of Fury;Aphetto Alchemist;Broodhatch Nantuko;Exalted Angel;Grim Haruspex;Hunted Bonebrute;Icefeather Aven;Imperial Hellkite;Krosan Cloudscraper;Krosan Colossus;Master of Pearls;Nantuko Vigilante;Nervous Gardener;Rattleclaw Mystic;Riptide Survivor;Root Elemental;Sagu Mauler;Skinthinner;Willbender;Zoetic Cavern	BUGS: mana that may be spent only on some spells sees a face-down spell as face down	Ancient Ziggurat;Arena of Glory;Avengers Tower;Beastcaller Savant;Carnelian Orb of Dragonkind;Castle Garenbrig;Cavern of Souls;Chandra's Embercat;Crucible of the Spirit Dragon;Delighted Halfling;Desolation of Smaug;Eclipsed Realms;Flamebraider;Food Chain;Giada, Font of Hope;Gilanra, Caller of Wirewood;Gwenna, Eyes of Gaea;Hall of the Bandit Lord;Haven of the Spirit Dragon;Helga, Skittish Seer;Herd Heirloom;Humble Naturalist;Ixalli's Lorekeeper;Jasmine Dragon Tea Shop;Maelstrom of the Spirit Dragon;Mudflat Village;Nardole, Resourceful Cyborg;Path of Ancestry;Plaza of Heroes;Primal Beyond;Rivaz of the Claw;Scaled Nurturer;Secluded Courtyard;Shaman of Forgotten Ways;Shrine of the Forsaken Gods;Smokebraider;Somberwald Sage;The Seedcore;Throne of Eldraine;Titans' Nest;Unclaimed Territory;Villainous Hideout
+
+# A trigger about "that creature" or "that card" (not a target) goes on once it has left.
+Aclazotz, Deepest Betrayal // Temple of the Dead	BUGS: its trigger still acts once the creature or card it is about has left
+Cloudstone Curio	BUGS: its trigger still acts once the creature or card it is about has left
+Contested War Zone	BUGS: its trigger still acts once the creature or card it is about has left
+Juniper Order Ranger	BUGS: its trigger still acts once the creature or card it is about has left
+Liliana's Caress	BUGS: its trigger still acts once the creature or card it is about has left
+Machinesmith Automaton	BUGS: its trigger still acts once the creature or card it is about has left
+Megrim	BUGS: its trigger still acts once the creature or card it is about has left
+Sangromancer	BUGS: its trigger still acts once the creature or card it is about has left
+Soul of the Harvest	BUGS: its trigger still acts once the creature or card it is about has left
+The Great Henge	BUGS: its trigger still acts once the creature or card it is about has left
+The Sibsig Ceremony	BUGS: its trigger still acts once the creature or card it is about has left
+Waste Not	BUGS: its trigger still acts once the creature or card it is about has left
+
+# Modal instants and sorceries can be cast from the graveyard with these two, a mode each, as from hand.
+Kess, Dissident Mage	BUGS: offers modal spells in the graveyard
+Yawgmoth's Will	BUGS: offers modal spells in the graveyard
+
+# "Its controller" is who last controlled it, not its owner. Only for a permanent or spell another player controls.
+Acorn Catapult	BUGS: its controller is who last controlled it
+Afterlife	BUGS: its controller is who last controlled it
+An Offer You Can't Refuse	BUGS: its controller is who last controlled it
+Beast Within	BUGS: its controller is who last controlled it
+Bovine Intervention	BUGS: its controller is who last controlled it
+Contested War Zone	BUGS: its controller is who last controlled it
+Crib Swap	BUGS: its controller is who last controlled it
+Fateful Absence	BUGS: its controller is who last controlled it
+Foolish Fate	BUGS: its controller is who last controlled it
+Generous Gift	BUGS: its controller is who last controlled it
+Impossible Choice	BUGS: its controller is who last controlled it
+Lay Down Arms	BUGS: its controller is who last controlled it
+Nature's Claim	BUGS: its controller is who last controlled it
+Ob Nixilis, the Hate-Twisted	BUGS: its controller is who last controlled it
+Pongify	BUGS: its controller is who last controlled it
+Rapid Hybridization	BUGS: its controller is who last controlled it
+Ravenform	BUGS: its controller is who last controlled it
+Resculpt	BUGS: its controller is who last controlled it
+Season of the Burrow	BUGS: its controller is who last controlled it
+Stroke of Midnight	BUGS: its controller is who last controlled it
+Swan Song	BUGS: its controller is who last controlled it
+Zuko's Exile	BUGS: its controller is who last controlled it
+
+# A permanent with shroud can be tapped for "Tap an untapped ... you control:". Lists by card text; some may not be live.
+@needs	Aryel, Knight of Windgrace;Azami, Lady of Scrolls;Baylen, the Haymaker;Belisarius Cawl;Boiling Rock Rioter;Captain Janeway, Endgame;Captain Jean-Luc Picard;Captivating Vampire;Citanul Stalwart;Clock of Omens;Cloudgoat Ranger;Collation Trimatrix;Crackling Perimeter;Cryptbreaker;Devout Chaplain;Dragonbroods' Relic;Dungeon Descent;Earthcraft;Eladamri, Korvecdal;Galecaster Colossus;Gateway Shade;Gene Pollinator;Ghirapur Aether Grid;Gilt-Leaf Archdruid;Glare of Subdual;Gravespawn Sovereign;Grove of the Guardian;Harmonized Trio // Brainstorm;Hazel of the Rootbloom;Heap Gate;Heritage Druid;High Perfect Morcant;Holdout Settlement;Honor-Worn Shaku;Inalla, Archmage Ritualist;Jaspera Sentinel;Kirol, Attentive First-Year;Kithkeeper;Kumena, Tyrant of Orazca;Kyren Negotiations;Lathril, Blade of the Elves;Leyline Dowser;Loam Dryad;Moonsnare Prototype;Mothdust Changeling;Necron Overlord;Nullmage Shepherd;Otharri, Suns' Glory;Patron Wizard;Prosperous Partnership;Relic of Legends;Sage of the Maze;Sanctuary Lockdown;Saruli Caretaker;Scene of the Crime;Secluded Starforge;Selesnya Evangel;Shacklegeist;Shimmer Dragon;Sigil Tracer;Skirsdag High Priest;Spire Mechcycle;Springleaf Drum;Supportive Parents;Sure-Footed Infiltrator;Survivors' Encampment;Tenured Tethermage;The Cabbage Merchant;The Shire;Urza, Lord High Artificer;Voice of the Woods;Voyager Glidecar;Wanderbrine Trapper;Whirler Rogue;Worf, Honor-Bound Warrior	BUGS: a permanent with shroud can be tapped for its cost	Aerie Mystics;Argothian Enchantress;Aspect of Mongoose;Cairn Wanderer;Crystalline Sliver;Eladamri, Lord of Leaves;Hada Spy Patrol;Helix Pinnacle;Indomitable Archangel;Inkwell Leviathan;Lightning Greaves;Multani, Maro-Sorcerer;Pemmin's Aura;Plaxcaster Frogling;Plaxmanta;Scion of Oona;Silver Shroud Costume;Simic Sky Swallower;Solitary Confinement;Sphinx of Jwar Isle;Steely Resolve;Sterling Grove;Sylvan Safekeeper;Trace of Abundance;Wall of Denial;Whispersilk Cloak
+
+# "Return a card" without "you may": the player can no longer decline.
+Ghostly Dancers	BUGS: the return can't be declined
+Inspiration from Beyond	BUGS: the return can't be declined
+Takenuma, Abandoned Mire	BUGS: the return can't be declined
+
+# Targets are chosen before the creatures are sacrificed.
+Priest of Forgotten Gods	BUGS: targets are chosen before the sacrifices
+Whisper, Blood Liturgist	BUGS: targets are chosen before the sacrifices
+
+# "A Snake": once for each, not once for all.
+Seshiro the Anointed	BUGS: triggers for each Snake that hits
+
+# A bestowed Aura is no Spirit.
+@needs	Hallowed Haunting	BUGS: a bestowed Aura is not counted as a Spirit	Ghostblade Eidolon
+
+# With three or more players: the ninja attacks the player the returned creature attacked.
+@text	\bNinjutsu \{	BUGS: with ninjutsu it attacks the right player at three or more seats
+
+# What stops being a creature during combat leaves it.
+Imprisoned in the Moon	BUGS: a creature that stops being one leaves combat
+Song of the Dryads	BUGS: a creature that stops being one leaves combat
+Zoetic Cavern	BUGS: a creature that stops being one leaves combat
+
+# A card exiled face down is no instant or sorcery card.
+Crackling Drake	BUGS: does not count cards exiled face down
+
+# With flashback, "As an additional cost to cast this spell, ..." is paid too. Lists by card text; some may not be live.
+Electric Revelation	BUGS: with flashback its additional cost is paid too
+Eviscerator's Insight	BUGS: with flashback its additional cost is paid too
+Laughing Mad	BUGS: with flashback its additional cost is paid too
+@needs	Backdraft Hellkite;Flashback;Iroh, Grand Lotus;Lier, Disciple of the Drowned;Past in Flames;Return the Past;Snapcaster Mage;Sphinx of Forgotten Lore;Stingcaster Mage;The Fugitive Doctor;Will of the Jeskai	BUGS: with flashback the additional cost is paid too	A Little Chat;Altar of Bone;Altar's Reap;Atlantis Attacks;Audacious Swap;Beseech the Mirror;Big Score;Bitter Triumph;Bogslither's Embrace;Bone Shards;Burning Curiosity;Burnt Offering;Calamity of the Titans;Cathartic Reunion;Caustic Exhale;Celestial Reunion;Channeled Force;Cinder Strike;Close Encounter;Corrupted Conviction;Countersculpt;Crashing Wave;Crop Rotation;Cruel Alliance;Culling the Weak;Cut Your Losses;Deadly Dispute;Deadly Precision;Demand Answers;Diabolic Intent;Disaster Radius;Dispelling Exhale;Dragon's Fire;Duty Beyond Death;Earth's Mightiest Heroes;Eaten Alive;Eldritch Evolution;Electric Revelation;Eliminate the Competition;Embrace Oblivion;Eviscerator's Insight;Feed the Cycle;Fire Covenant;Firestorm;Fix What's Broken;Flawless Forgery;Foggy Swamp Visions;Go Nuts!;Goblin Grenade;Grab the Prize;HULK SMASH!;Harrow;Hatred;Helicarrier Strike;Hellish Sideswipe;Illicit Shipment;Immoral Bargain;Infernal Plunge;Laughing Mad;Life's Legacy;Louisoix's Sacrifice;Magmatic Insight;Make Disappear;March of Swirling Mist;March of Wretched Sorrow;Momentous Fall;Murdock's Crusade;Nasty End;Natural Order;Necrologia;Neoform;New Blood;Osseous Exhale;Piercing Exhale;Pirate's Pillage;Plumb the Forbidden;Pumpkin Bombardment;Pyrrhic Strike;Redirect Lightning;Repulsor Blast;Requiting Hex;Reshape;Rite of Oblivion;Ruinous Waterbending;Sacrifice;Sazacap's Brew;Scrounge for Eternity;Secret of Bloodbending;Seize the Spoils;Silence the Echo;Skeletal Scrying;Soul Immolation;Spirit Water Revival;Stir Up Trouble;Team Tactics;Tend the Pests;The Needs of the Many;Thrill of Possibility;Thunderherd Migration;Titan's Presence;Too Evil to Stay Dead;Tormenting Voice;Toxic Deluge;Trash for Treasure;Ultimate Nullification;Unexpected Windfall;Vicious Rivalry;Village Rites;We Say Thee Nay!;Widow's Bite;Wild Unraveling;Worthy Cost;Xander's Pact
+
+# Commander damage is the damage dealt: infect counts, and doubled life loss counts once.
+Blight Mamba	BUGS: commander damage is the damage dealt, not the life lost
+Blighted Agent	BUGS: commander damage is the damage dealt, not the life lost
+Blightsteel Colossus	BUGS: commander damage is the damage dealt, not the life lost
+Carrion Call	BUGS: commander damage is the damage dealt, not the life lost
+Corrupted Conscience	BUGS: commander damage is the damage dealt, not the life lost
+Flesh-Eater Imp	BUGS: commander damage is the damage dealt, not the life lost
+Grafted Exoskeleton	BUGS: commander damage is the damage dealt, not the life lost
+Ichor Rats	BUGS: commander damage is the damage dealt, not the life lost
+Ichorclaw Myr	BUGS: commander damage is the damage dealt, not the life lost
+Inkmoth Nexus	BUGS: commander damage is the damage dealt, not the life lost
+Phyresis	BUGS: commander damage is the damage dealt, not the life lost
+Phyrexian Hydra	BUGS: commander damage is the damage dealt, not the life lost
+Phyrexian Swarmlord	BUGS: commander damage is the damage dealt, not the life lost
+Plague Myr	BUGS: commander damage is the damage dealt, not the life lost
+Plague Stinger	BUGS: commander damage is the damage dealt, not the life lost
+Skithiryx, the Blight Dragon	BUGS: commander damage is the damage dealt, not the life lost
+Tainted Strike	BUGS: commander damage is the damage dealt, not the life lost
+Triumph of the Hordes	BUGS: commander damage is the damage dealt, not the life lost
+Viral Drake	BUGS: commander damage is the damage dealt, not the life lost
+Viridian Corrupter	BUGS: commander damage is the damage dealt, not the life lost
+Flare of Fortitude	BUGS: commander damage is the damage dealt, not the life lost
+Bloodletter of Aclazotz	BUGS: commander damage is the damage dealt, not the life lost
+Teferi's Protection	BUGS: commander damage is the damage dealt, not the life lost
+Perch Protection	BUGS: commander damage is the damage dealt, not the life lost
+Angel's Grace	BUGS: commander damage is the damage dealt, not the life lost
+
+# Three or more players: an attacker gone before its trigger resolves still names the player it attacked.
+Eldrazi Conscription	BUGS: the right defending player once the attacker is gone, at three or more seats
+Kozilek, Butcher of Truth	BUGS: the right defending player once the attacker is gone, at three or more seats
+Neheb, the Eternal	BUGS: the right defending player once the attacker is gone, at three or more seats
+Terisian Mindbreaker	BUGS: the right defending player once the attacker is gone, at three or more seats
+
+# Your own stolen commander deals you commander damage. From card text.
+Act of Aggression	BUGS: a player's own commander deals them commander damage
+Aminatou, the Fateshifter	BUGS: a player's own commander deals them commander damage
+Bazaar Trader	BUGS: a player's own commander deals them commander damage
+Beguiler of Wills	BUGS: a player's own commander deals them commander damage
+Blatant Thievery	BUGS: a player's own commander deals them commander damage
+Captivating Crew	BUGS: a player's own commander deals them commander damage
+Captivating Vampire	BUGS: a player's own commander deals them commander damage
+Claim the Firstborn	BUGS: a player's own commander deals them commander damage
+Commandeer	BUGS: a player's own commander deals them commander damage
+Confusion in the Ranks	BUGS: a player's own commander deals them commander damage
+Conjured Currency	BUGS: a player's own commander deals them commander damage
+Control Magic	BUGS: a player's own commander deals them commander damage
+Corrupted Conscience	BUGS: a player's own commander deals them commander damage
+Cultural Exchange	BUGS: a player's own commander deals them commander damage
+Dominate	BUGS: a player's own commander deals them commander damage
+Dominus of Fealty	BUGS: a player's own commander deals them commander damage
+Donate	BUGS: a player's own commander deals them commander damage
+Emrakul, the World Anew	BUGS: a player's own commander deals them commander damage
+Entrancing Melody	BUGS: a player's own commander deals them commander damage
+Flayer of Loyalties	BUGS: a player's own commander deals them commander damage
+Gilded Drake	BUGS: a player's own commander deals them commander damage
+Goatnap	BUGS: a player's own commander deals them commander damage
+Harmless Offering	BUGS: a player's own commander deals them commander damage
+Hideous Taskmaster	BUGS: a player's own commander deals them commander damage
+Homeward Path	BUGS: a player's own commander deals them commander damage
+Hot Pursuit	BUGS: a player's own commander deals them commander damage
+In the Darkness Bind Them	BUGS: a player's own commander deals them commander damage
+Involuntary Employment	BUGS: a player's own commander deals them commander damage
+Jet's Brainwashing	BUGS: a player's own commander deals them commander damage
+Keiga, the Tide Star	BUGS: a player's own commander deals them commander damage
+Kellogg, Dangerous Mind	BUGS: a player's own commander deals them commander damage
+Kitsune, Dragon's Daughter	BUGS: a player's own commander deals them commander damage
+Legerdemain	BUGS: a player's own commander deals them commander damage
+Malevolent Whispers	BUGS: a player's own commander deals them commander damage
+Mass Mutiny	BUGS: a player's own commander deals them commander damage
+Master Thief	BUGS: a player's own commander deals them commander damage
+Mind Flayer	BUGS: a player's own commander deals them commander damage
+Modify Memory	BUGS: a player's own commander deals them commander damage
+New Blood	BUGS: a player's own commander deals them commander damage
+Nicol Bolas, Planeswalker	BUGS: a player's own commander deals them commander damage
+Oko, Thief of Crowns	BUGS: a player's own commander deals them commander damage
+Perplexing Chimera	BUGS: a player's own commander deals them commander damage
+Piper of the Swarm	BUGS: a player's own commander deals them commander damage
+Puca's Mischief	BUGS: a player's own commander deals them commander damage
+Pyreswipe Hawk	BUGS: a player's own commander deals them commander damage
+Reins of Power	BUGS: a player's own commander deals them commander damage
+Risky Move	BUGS: a player's own commander deals them commander damage
+Roil Elemental	BUGS: a player's own commander deals them commander damage
+Role Reversal	BUGS: a player's own commander deals them commander damage
+Rules of Acquisition	BUGS: a player's own commander deals them commander damage
+Shield Broker	BUGS: a player's own commander deals them commander damage
+Shifting Grift	BUGS: a player's own commander deals them commander damage
+Sower of Temptation	BUGS: a player's own commander deals them commander damage
+Spawnbroker	BUGS: a player's own commander deals them commander damage
+Stiltzkin, Moogle Merchant	BUGS: a player's own commander deals them commander damage
+Sudden Substitution	BUGS: a player's own commander deals them commander damage
+The Nipton Lottery	BUGS: a player's own commander deals them commander damage
+Trade the Helm	BUGS: a player's own commander deals them commander damage
+Treachery	BUGS: a player's own commander deals them commander damage
+Trostani Discordant	BUGS: a player's own commander deals them commander damage
+Vedalken Plotter	BUGS: a player's own commander deals them commander damage
+Volatile Stormdrake	BUGS: a player's own commander deals them commander damage
+Wrong Turn	BUGS: a player's own commander deals them commander damage
+Yuffie, Materia Hunter	BUGS: a player's own commander deals them commander damage
+Zealous Conscripts	BUGS: a player's own commander deals them commander damage
+Zedruu the Greathearted	BUGS: a player's own commander deals them commander damage
+
+# "That much" and "that many" of raised combat damage. The second list is from card text.
+@needs	City on Fire;Fiery Emancipation;Gratuitous Violence;Twinflame Tyrant;Dictate of the Twin Gods;Fiendish Duo;Gisela, Blade of Goldnight;Torbran, Thane of Red Fell;Rankle and Torbran;Neriv, Heart of the Storm;Solphim, Mayhem Dominus	BUGS: that many is the damage really dealt	Ancient Copper Dragon;Ancient Gold Dragon;Ancient Silver Dragon;Angel of Destiny;April, Reporter of the Weird;Balefire Dragon;Barrowgoyf;Broodcaller Scourge;Buster Sword;Captain N'ghathrod;Cold-Eyed Selkie;Conclave Sledge-Captain;Diviner Spirit;Drake Hatcher;Elsha, Threefold Master;Falcon and Redwing;Glint-Eye Nephilim;Graveblade Marauder;Hunter's Insight;Hydra Omnivore;Ikra Shidiqi, the Usurper;Kediss, Emberclaw Familiar;Kotis, the Fangkeeper;Lathril, Blade of the Elves;Necropolis Regent;Ojer Kaslem, Deepest Growth // Temple of Cultivation;Old Gnawbone;Professor Hulk;Prosperous Bandit;Quartzwood Crasher;Questing Beast;RMS Titanic;Rapacious One;Ria Ivor, Bane of Bladehold;Saskia the Unyielding;Sergeant John Benton;Sokrates, Athenian Teacher;Starship Enterprise;Starwinder;Subterfuge;Super State;Tana, the Bloodsower;Tervigon;The Reaver Cleaver;U.S.S. Prometheus, Prototype;Xyris, the Writhing Storm
+
+# What it puts onto the battlefield attacking attacks what its controller chooses.
+Alesha, Who Smiles at Death	BUGS: its controller chooses what the creature attacks
+Arthur, Marigold Knight	BUGS: its controller chooses what the creature attacks
+Ilharg, the Raze-Boar	BUGS: its controller chooses what the creature attacks
+Kinscaer Sentry	BUGS: its controller chooses what the creature attacks
+
+# Static abilities count lands by the types they have now.
+@needs	Archway Angel;Armored Ascension;Baldur's Gate;Basilisk Gate;Blanchwood Armor;Cabal Coffers;Carpet of Flowers;Cat-Gator;Charix, the Raging Isle;Consuming Corruption;Defile;Duergar Hedge-Mage;Dungrove Elder;Dwarven Mine;Gatebreaker Ram;Gates Ablaze;Gather the White Lotus;Gingerbread Cabin;Glaive of the Guildpact;Guild Summit;Gwyllion Hedge-Mage;Hold the Gates;Idyllic Grange;Lashwrithe;Lay Down Arms;Liliana of the Dark Realms;Magus of the Coffers;Molten Man, Inferno Incarnate;Mutilate;Mystic Sanctuary;Nissa, Ascended Animist;Nissa, Who Shakes the World;Plaza of Harmony;Rockalanche;Scourge of Fleets;Spectral Deluge;Spire Golem;Staff of Titania;Tendrils of Corruption;Waterbending Scroll;Witch's Cottage	BUGS: counts lands by the types they have now	Yavimaya, Cradle of Growth;Urborg, Tomb of Yawgmoth;Blood Moon;Dryad of the Ilysian Grove;Prismatic Omen;Planar Nexus;Leyline of the Guildpact;Ashaya, Soul of the Wild;Thran Portal;Song of the Dryads
+
+# Which alternative cost, and the mode of a modal spell.
+Leyline of Mutation	BUGS: the player chooses between alternative costs, and the mode of a modal spell
+Tannuk, Steadfast Second	BUGS: the player chooses between alternative costs, and the mode of a modal spell
+
+# Tokens created attacking (and creature cards from other effects) attack what their controller chooses.
+Anim Pakal, Thousandth Moon	BUGS: its controller chooses what the creature created or put in attacking attacks
+Avenger of the Fallen	BUGS: its controller chooses what the creature created or put in attacking attacks
+Bone-Cairn Butcher	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dalkovan Encampment	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dalkovan Packbeasts	BUGS: its controller chooses what the creature created or put in attacking attacks
+Delina, Wild Mage	BUGS: its controller chooses what the creature created or put in attacking attacks
+Den of the Bugbear	BUGS: its controller chooses what the creature created or put in attacking attacks
+Doors of Durin	BUGS: its controller chooses what the creature created or put in attacking attacks
+Dragonback Lancer	BUGS: its controller chooses what the creature created or put in attacking attacks
+Fireflux Squad	BUGS: its controller chooses what the creature created or put in attacking attacks
+Flamerush Rider	BUGS: its controller chooses what the creature created or put in attacking attacks
+General Kreat, the Boltbringer	BUGS: its controller chooses what the creature created or put in attacking attacks
+Hero of Bladehold	BUGS: its controller chooses what the creature created or put in attacking attacks
+Living Laser	BUGS: its controller chooses what the creature created or put in attacking attacks
+Loki, the Deceiver	BUGS: its controller chooses what the creature created or put in attacking attacks
+Najeela, the Blade-Blossom	BUGS: its controller chooses what the creature created or put in attacking attacks
+Nightblade Brigade	BUGS: its controller chooses what the creature created or put in attacking attacks
+Otharri, Suns' Glory	BUGS: its controller chooses what the creature created or put in attacking attacks
+Persistent Marshstalker	BUGS: its controller chooses what the creature created or put in attacking attacks
+Phantom Steed	BUGS: its controller chooses what the creature created or put in attacking attacks
+Raph & Mikey, Troublemakers	BUGS: its controller chooses what the creature created or put in attacking attacks
+Redoubled Stormsinger	BUGS: its controller chooses what the creature created or put in attacking attacks
+Reigning Victor	BUGS: its controller chooses what the creature created or put in attacking attacks
+Shaun, Father of Synths	BUGS: its controller chooses what the creature created or put in attacking attacks
+Shock Brigade	BUGS: its controller chooses what the creature created or put in attacking attacks
+Skyknight Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
+Squee, Dubious Monarch	BUGS: its controller chooses what the creature created or put in attacking attacks
+Stadium Headliner	BUGS: its controller chooses what the creature created or put in attacking attacks
+Suki, Kyoshi Warrior	BUGS: its controller chooses what the creature created or put in attacking attacks
+Venerated Stormsinger	BUGS: its controller chooses what the creature created or put in attacking attacks
+Voice of Victory	BUGS: its controller chooses what the creature created or put in attacking attacks
+War Effort	BUGS: its controller chooses what the creature created or put in attacking attacks
+Zurgo's Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
+Zurgo, Thunder's Decree	BUGS: its controller chooses what the creature created or put in attacking attacks

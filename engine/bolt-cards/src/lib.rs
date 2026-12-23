@@ -807,6 +807,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {
             (s.build)(&mut def, tokens);
+            scripts::mark_acts_without_it(&o.name, &mut def);
             claimed = true;
             if let (Some(face), Some(half)) = (&o.omen, def.omen.as_mut()) {
                 half.name = face.name.clone();

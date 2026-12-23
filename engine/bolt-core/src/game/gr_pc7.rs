@@ -1097,7 +1097,7 @@ impl Game {
 
     /// Creature `id` was sacrificed: Zodiark's "Whenever a player sacrifices another creature".
     pub(super) fn grpc7_sacrificed(&mut self, id: ObjId) {
-        if !self.types_of(id).creature && !self.def_of(id).types.creature {
+        if !self.w4bugs_left_as(id).0.creature {
             return;
         }
         for z in self.battlefield.clone() {

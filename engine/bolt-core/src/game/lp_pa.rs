@@ -325,6 +325,9 @@ impl Game {
             let def = self.def_of(c);
             let timing =
                 sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery) && !def.modes.is_empty() && timing {
+                self.w4bugs_modal_graveyard_actions(p, c, v);
+            }
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
@@ -1150,6 +1153,7 @@ impl Game {
                     return;
                 }
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 self.shuffle_library(p);
                 let castable = item.extra.is_some() && self.def_of(c).cost.mana_value() <= mv;
                 if castable {
@@ -1448,7 +1452,7 @@ impl Game {
             }
             LpPaEffect::DamageWhatExtraAttacks(n) => {
                 if let Some(a) = item.extra {
-                    if let Some(t) = self.lppa_attacked_by(a) {
+                    if let Some(t) = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a)) {
                         self.deal_damage(src, t, n);
                     }
                 }
@@ -2102,7 +2106,7 @@ impl Game {
         self.combat.as_ref().is_some_and(|k| {
             k.blocks
                 .iter()
-                .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
+                .any(|&(b, a)| k.w4bugs_blocks_now(b, a) && ((b == c && of(a)) || (a == c && of(b))))
         })
     }
 
@@ -4087,13 +4091,14 @@ impl Game {
                         extra: Some(a),
                         ..Game::casting(x, k)
                     });
+                    self.w4bugs_note_attacking(a);
                 }
             }
         }
     }
 
     /// The player or planeswalker attacker `a` is attacking.
-    fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
+    pub(super) fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
         let c = self.combat.as_ref()?;
         if !c.attackers.contains(&a) {
             return None;

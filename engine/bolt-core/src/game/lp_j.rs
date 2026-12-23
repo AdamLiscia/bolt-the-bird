@@ -37,6 +37,7 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        self.w4bugs_attacks_what(id); // its controller chooses (CR 508.4)
                     }
                 }
             }

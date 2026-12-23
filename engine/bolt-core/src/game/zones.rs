@@ -1318,11 +1318,9 @@ impl Game {
     /// Arthur, Marigold Knight: `c` onto the battlefield tapped and attacking, back to its owner's
     /// hand at end of combat.
     pub(super) fn put_attacking_until_end_of_combat(&mut self, c: ObjId, p: PlayerId) {
-        self.put_onto_battlefield_attacking(c, p);
-        if self.obj(c).zone == Zone::Battlefield {
-            let zcc = self.obj(c).zcc;
-            self.hand_at_end_combat.push((c, zcc));
-        }
+        let zcc = self.obj(c).zcc + 1; // the permanent it becomes, once what it attacks is chosen
+        self.hand_at_end_combat.push((c, zcc));
+        self.w4bugs_enter_attacking(c, p);
     }
 
     /// At end of combat: Arthur's creatures still on the battlefield go back to their owners' hands.
@@ -1385,6 +1383,7 @@ impl Game {
         }
         let zcc = self.obj(c).zcc;
         self.face_down_exiled.push((c, zcc));
+        self.w4bugs_exiled_face_down(c, Some(p), None);
         if !self.def_of(c).types.land {
             self.obj_mut(c).playable = Some((p, u32::MAX));
         }
@@ -1851,6 +1850,7 @@ impl Game {
         if self.obj(c).zone == Zone::Exile {
             let zcc = self.obj(c).zcc;
             self.face_down_exiled.push((c, zcc));
+            self.w4bugs_exiled_face_down(c, Some(p), None);
             let o = self.obj_mut(c);
             o.playable = Some((p, u32::MAX));
             o.any_color_mana = true;

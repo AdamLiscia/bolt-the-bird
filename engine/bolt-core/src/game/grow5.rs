@@ -3,6 +3,7 @@
 //! `Decision::LpPbAsk` with `LpPbWhy::G5Pick`; every hook is gated by a per-game seen bit set in
 //! `Game::lppb_note_def`.
 
+use super::w4c_bugs::ALT_WUBRG;
 use super::*;
 use crate::card::G5Hook;
 use crate::effect::G5Effect;
@@ -939,7 +940,11 @@ impl Game {
         }
         let d = self.def_of(c);
         // "Artifact cards and red creature cards in your hand have warp {2}{R}" (CR 702.185a).
-        if warp && d.warp.is_none() && (d.types.artifact || (d.types.creature && d.colors[3])) {
+        if warp
+            && !self.w4bugs_granted_as(c, ALT_WUBRG)
+            && d.warp.is_none()
+            && (d.types.artifact || (d.types.creature && d.colors[3]))
+        {
             return ManaCost::parse("{2}{R}").map(|m| (m, true));
         }
         if wubrg {
