@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane N: the speed cards' effects (game/w3c_n.rs).
+    LaneW3cN(crate::game::w3c_n::W3cNEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5000,6 +5002,8 @@ pub enum Scale {
     GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
+    /// Push 3 core, lane N: your speed (Samut, the Driving Force; game/w3c_n.rs).
+    W3cNYourSpeed,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5478,6 +5482,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane N: you have max speed (game/w3c_n.rs).
+    W3cNMaxSpeed,
+    /// Push 3 core, lane N: the source isn't a token (Zahur, Glory's Past, dying itself).
+    W3cNSourceNontoken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

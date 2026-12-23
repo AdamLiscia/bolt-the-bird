@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane N: start your engines, speed and max speed (game/w3c_n.rs).
+pub mod w3c_n;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -1042,6 +1044,9 @@ pub enum StackKind {
     },
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
+    /// Push 3 core, lane N: the inherent trigger of a player with speed (game/w3c_n.rs). It has no
+    /// source; the item's is the permanent that started that player's engines.
+    W3cNSpeed,
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -2485,6 +2490,9 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane N (game/w3c_n.rs), Gastal Raider: `Pick` an instant or sorcery card from
+    /// `victim`'s hand; they discard it.
+    W3cNPickDiscard { victim: PlayerId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3554,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane N: players' speed (game/w3c_n.rs). Untouched without a speed card.
+    pub w3cn: w3c_n::W3cNState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4059,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cn: w3c_n::W3cNState::default(),
         }
     }
 
@@ -4249,6 +4260,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3cn_note_def(def); // game/w3c_n.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4440,6 +4452,12 @@ impl Game {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
+        }
+        if self.w3cn.max_any {
+            // A player has max speed: a card's "Max speed —" abilities (game/w3c_n.rs).
+            if let Some(d) = self.w3cn_max_def(id) {
+                return d;
+            }
         }
         let d = &self.defs[o.def];
         match &d.back {
@@ -5681,6 +5699,8 @@ impl Game {
                                     })
                                     .count(),
                             ),
+                            // Samut, the Driving Force (game/w3c_n.rs)
+                            Some(Scale::W3cNYourSpeed) => Some(self.speed(so.controller) as usize),
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -7789,6 +7809,9 @@ impl Game {
         }
         let (t, lost) = self.life_lost_turn[p];
         self.life_lost_turn[p] = (self.turn, if t == self.turn { lost + n } else { n });
+        if self.w3cn.on && n > 0 {
+            self.w3cn_life_lost(p); // the active player's speed (game/w3c_n.rs)
+        }
     }
 
     /// The life `p` has lost this turn.
@@ -8824,7 +8847,13 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        if self.w3cn.on {
+            self.w3cn_leaving(Some((id, last_controller))); // game/w3c_n.rs
+        }
         self.zone_triggers(id, from, to, last_controller);
+        if self.w3cn.on {
+            self.w3cn_leaving(None);
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -10282,6 +10311,9 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
+        if self.w3cn.max_any {
+            self.w3cn_draw_begins(p); // Vnwxt (game/w3c_n.rs)
+        }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self.opponents(p).any(|q| {
@@ -10325,6 +10357,9 @@ impl Game {
             self.draw(p);
             self.draw_replacing = false;
             return;
+        }
+        if self.w3cn.max_any && self.w3cn_draws_two(p) {
+            return; // Vnwxt, Verbose Host (game/w3c_n.rs)
         }
         match self.players[p].library.last().copied() {
             Some(card) => {
@@ -10837,6 +10872,7 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
+            StackKind::W3cNSpeed => w3c_n::speed_ability(),
         }
     }
 
@@ -12224,6 +12260,8 @@ impl Game {
                 .mana_ext
                 .cast_from_graveyard_if_control
                 .is_some_and(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
+            // Lightwheel Enhancements at max speed (game/w3c_n.rs)
+            || (self.w3cn.max_any && self.def_of(c).zones.w3c_n.cast_from_graveyard)
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
@@ -13405,6 +13443,9 @@ impl Game {
             }
             let e = &self.def_of(x).mana_ext;
             n += e.spell_discount_all as usize;
+            if self.w3cn.on && !creature {
+                n += self.w3cn_noncreature_discount(p, x); // Samut (game/w3c_n.rs)
+            }
             // Bureau Headmaster, Cid, Danitha (lane F, game/lp_f.rs)
             n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
@@ -15729,6 +15770,8 @@ impl Game {
                         })
                         // "Sacrifice another creature or artifact" (Bartolomé del Presidio)
                         .filter(|&c| !a.sacrifice_another || c != id)
+                        // "Sacrifice another creature or Vehicle" (Gas Guzzler, game/w3c_n.rs)
+                        .filter(|&c| !a.w3cn_creature_or_vehicle || self.w3cn_creature_or_vehicle(c))
                         .collect();
                     v.extend(
                         victims
@@ -17156,6 +17199,7 @@ impl Game {
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
+                && (!self.w3cn.on || self.w3cn_fights_ok(id)) // Hazoret, Godseeker (game/w3c_n.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
                 && (self.attack_tax_payable(p, false)
@@ -17425,6 +17469,7 @@ impl Game {
                 && !self.creature_died_under[self.obj(blocker).controller])
             || !self.t8_descend_ok(blocker) // The Ancient One
             || !self.lppc_fights_ok(blocker) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
+            || (self.w3cn.on && !self.w3cn_fights_ok(blocker)) // Hazoret, Godseeker (game/w3c_n.rs)
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
@@ -21982,6 +22027,9 @@ impl Game {
     /// (`Decision::Dredge`). Returns true if a decision is now pending (the caller stops; the
     /// rest happens as it's answered).
     fn draws_with_dredge(&mut self, mut draws: Vec<(PlayerId, u32)>, draw_step: bool) -> bool {
+        if self.w3cn.max_any {
+            self.w3cn_step_draws(&mut draws); // Vnwxt (game/w3c_n.rs)
+        }
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
@@ -22022,6 +22070,12 @@ impl Game {
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(p);
                 self.in_draw_step_draw = false;
+                if self.w3cn.max_any && self.w3cn_has_step_draws() {
+                    // Vnwxt's extra draws, then the rest (game/w3c_n.rs).
+                    draws.insert(0, (p, left - k - 1));
+                    self.w3cn_step_draws(&mut draws);
+                    break;
+                }
             }
         }
         false
@@ -23984,6 +24038,7 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            Decision::W3cNPickDiscard { victim } => self.w3cn_answers(*victim), // game/w3c_n.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24339,6 +24394,9 @@ impl Game {
         {
             if let Action::Pick(c) = a {
                 self.t9_return_instead_of_draw(c);
+                if self.w3cn.on {
+                    self.w3cn_take_exempt(player); // Vnwxt (game/w3c_n.rs)
+                }
             }
             self.after_draw_replacement(player, left, more, draw_step);
             return;
@@ -24373,6 +24431,9 @@ impl Game {
                     .map_or(0, |e| e.1);
                 self.move_to(c, Zone::Hand);
                 self.mill(player, n as usize); // dredge mills (CR 702.52a), game/lp_mill.rs
+                if self.w3cn.on {
+                    self.w3cn_take_exempt(player); // Vnwxt (game/w3c_n.rs)
+                }
             } else {
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(player);
@@ -27268,6 +27329,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::W3cNPickDiscard { .. }, Action::Pick(c)) => self.move_to(c, Zone::Graveyard),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -27736,6 +27798,7 @@ impl Game {
                 match kind {
                     0 => t.creature && !self.is_token(x),
                     1 => t.creature && self.is_token(x),
+                    w3c_n::CREATURE_OR_VEHICLE => self.w3cn_creature_or_vehicle(x), // Momentum Breaker
                     _ => t.planeswalker,
                 }
             })
@@ -36572,6 +36635,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cN(e) => self.w3cn_effect(item, legal, e), // game/w3c_n.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -39015,6 +39079,9 @@ impl Game {
                     .count()
                     >= *n as usize
             }
+            // Lane N (game/w3c_n.rs)
+            Some(Condition::W3cNMaxSpeed) => self.has_max_speed(controller),
+            Some(Condition::W3cNSourceNontoken) => !self.is_token(source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -41656,6 +41723,11 @@ impl Game {
         } else {
             amount
         };
+        let amount = if self.w3cn.max_any && amount > 0 {
+            self.w3cn_plus_one(source, target, amount) // Far Fortune, End Boss (game/w3c_n.rs)
+        } else {
+            amount
+        };
         // Gisela: any source's damage to her controller's opponent or their permanents is doubled.
         let owner = match target {
             Target::Player(p) => p,
@@ -42120,6 +42192,9 @@ impl Game {
                     self.city_blessing[p] = true;
                 }
             }
+            if self.w3cn.on {
+                self.w3cn_start_engines(); // start your engines! (game/w3c_n.rs)
+            }
             let mut dies = Vec::new();
             for &id in &self.battlefield {
                 if !self.types_of(id).creature {
@@ -42224,6 +42299,8 @@ impl Game {
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
                     let ok = ok && !self.protected_from_but(t, id, true);
+                    // "Enchant creature or Vehicle" (Lightwheel Enhancements, game/w3c_n.rs)
+                    let ok = ok && !(self.w3cn.on && self.w3cn_enchant_lapsed(id, t));
                     if !ok {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);
