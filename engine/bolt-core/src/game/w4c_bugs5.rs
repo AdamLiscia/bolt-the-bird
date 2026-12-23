@@ -124,8 +124,13 @@ impl Game {
     }
 
     /// Evolve (CR 702.100a): `c` is bigger than the evolving `src`: greater power and/or toughness.
-    /// `gone`: `c` left the battlefield, so as it last was there (CR 608.2h).
+    /// `gone`: `c` left the battlefield, so as it last was there (CR 608.2h). A permanent that is no
+    /// creature (a God short of devotion) has no power or toughness (CR 208.3), and nothing is bigger
+    /// than one (CR 702.100c).
     fn w4b5_bigger(&self, c: ObjId, src: ObjId, gone: bool) -> bool {
+        if !self.types_of(src).creature || !(gone || self.types_of(c).creature) {
+            return false;
+        }
         let (p, t) = if gone {
             (self.obj(c).last_power, self.obj(c).last_toughness)
         } else {

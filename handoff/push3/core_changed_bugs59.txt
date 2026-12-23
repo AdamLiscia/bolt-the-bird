@@ -1,0 +1,11 @@
+# core lane bugs59 (branch core-w4-bugs59, on lane bugs5): live cards whose behaviour changes, beyond core_changed_bugs5.txt.
+# Evolve (CR 702.100): lane bugs5 already checks the size as it triggers and counts a creature that left.
+# New here: a permanent that enters or is no creature (a God short of devotion) doesn't count, and a source that is no creature doesn't evolve.
+Dinosaur Egg	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Experiment One	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Fathom Mage	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Gyre Sage	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Hulkling, Burgeoning Bruiser	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Pollywog Prodigy	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Ray Fillet, Wave Warrior	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
+Scurry Oak	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
