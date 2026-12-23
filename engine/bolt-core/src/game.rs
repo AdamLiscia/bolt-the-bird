@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane trigcond: triggers that know what caused them (game/w4c_trigcond.rs).
+pub mod w4c_trigcond;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane trigcond: game/w4c_trigcond.rs. Untouched in games without its cards.
+    pub w4ctc: w4c_trigcond::W4cTrigcondState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4ctc: w4c_trigcond::W4cTrigcondState::default(),
         }
     }
 
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4ctc_note_def(def); // game/w4c_trigcond.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6705,6 +6711,9 @@ impl Game {
             if !self.lppa.watch.is_empty() {
                 self.lppa_became_tapped(id); // Magda, Brazen Outlaw (game/lp_pa.rs)
             }
+            if self.w4ctc.on {
+                self.w4ctc_tapped(id); // Captain America (game/w4c_trigcond.rs)
+            }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for (c, z, src, n, t) in self.granted_tapped.clone() {
                 if c == id && z == zcc && t == turn {
@@ -8738,6 +8747,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4ctc.on && to != Zone::Battlefield {
+                self.w4ctc_leaving(id); // Hawkeye (game/w4c_trigcond.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9586,6 +9598,9 @@ impl Game {
                 self.lppd_legend_died(id, last_controller); // Ratadrabik of Urborg (game/lp_pd.rs)
             }
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
+            if self.w4ctc.on {
+                self.w4ctc_creature_died(id, last_controller); // Hawkeye (game/w4c_trigcond.rs)
+            }
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
@@ -9794,6 +9809,9 @@ impl Game {
             }
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
             self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
+            if self.w4ctc.on {
+                self.w4ctc_entered(id); // Nakia (game/w4c_trigcond.rs)
+            }
             self.lpa_commander_event(id); // Tome of Legends (game/lp_a.rs)
                                           // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
@@ -19311,6 +19329,9 @@ impl Game {
                     if self.w3ch.on {
                         self.w3ch_attackers_declared(); // game/w3c_h.rs
                     }
+                    if self.w4ctc.on {
+                        self.w4ctc_attacks_declared(); // game/w4c_trigcond.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -19436,6 +19457,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                }
+                if self.w4ctc.on {
+                    self.w4ctc_blocks_declared(); // She-Hulk (game/w4c_trigcond.rs)
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -20843,6 +20867,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
+        if self.w4ctc.on {
+            self.w4ctc_cast(&item); // Lady Loki (game/w4c_trigcond.rs)
+        }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
             self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
@@ -21934,6 +21961,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4ctc.on {
+                self.w4ctc_new_event(); // game/w4c_trigcond.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -25535,6 +25565,9 @@ impl Game {
             }
             (Decision::MayTapElseOpponentToken { card, .. }, Action::Yes) => {
                 if self.obj(card).zone == Zone::Battlefield {
+                    if self.w4ctc.on && !self.obj(card).tapped {
+                        self.w4ctc_tapped(card); // game/w4c_trigcond.rs
+                    }
                     self.obj_mut(card).tapped = true;
                 }
             }
@@ -35656,6 +35689,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e), // game/w4c_trigcond.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39580,6 +39614,7 @@ impl Game {
             }
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
+            Some(Condition::W4cTrigcond(c)) => self.w4ctc_condition(*c, controller), // game/w4c_trigcond.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -40082,6 +40117,9 @@ impl Game {
         if t != turn || n == 0 || self.obj(id).zone != Zone::Battlefield {
             return false;
         }
+        if self.w4ctc.on && !self.obj(id).tapped {
+            self.w4ctc_tapped(id); // game/w4c_trigcond.rs
+        }
         let o = self.obj_mut(id);
         o.regen_shields = (turn, n - 1);
         o.tapped = true;
@@ -40237,6 +40275,9 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        if self.w4ctc.on {
+            self.w4ctc_new_event(); // game/w4c_trigcond.rs
+        }
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),
@@ -41783,6 +41824,9 @@ impl Game {
             if self.w3cc.watch {
                 self.w3cc_hit_player(a); // game/w3c_c.rs
             }
+            if self.w4ctc.on {
+                self.w4ctc_hit_player(a); // Love on the Battlefield (game/w4c_trigcond.rs)
+            }
             let controller = self.obj(a).controller;
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
@@ -42652,6 +42696,9 @@ impl Game {
         if let Target::Object(id) = target {
             if amount > 0 {
                 self.lpq_damage_dealt(source, id); // Predator Ooze (game/lp_q.rs)
+                if self.w4ctc.on {
+                    self.w4ctc_damaged(source, id); // Hawkeye (game/w4c_trigcond.rs)
+                }
             }
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).
             if amount > 0
@@ -42964,6 +43011,9 @@ impl Game {
             }
             if dies.is_empty() {
                 return;
+            }
+            if self.w4ctc.on {
+                self.w4ctc_new_event(); // these die together (game/w4c_trigcond.rs)
             }
             for id in dies {
                 self.move_to(id, Zone::Graveyard);

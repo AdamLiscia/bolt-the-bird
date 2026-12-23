@@ -252,6 +252,9 @@ impl Game {
                 match options.len() {
                     0 => {
                         if self.obj(src).zone == Zone::Battlefield {
+                            if self.w4ctc.on && !self.obj(src).tapped {
+                                self.w4ctc_tapped(src); // game/w4c_trigcond.rs
+                            }
                             self.obj_mut(src).tapped = true;
                         }
                         self.lose_life(p, n);
