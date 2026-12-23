@@ -165,9 +165,12 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Core push 3, lane I: beam me up (game/w3c_i.rs).
+pub mod w3c_i;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
+pub use w3c_i::{BEAM_CAST, BEAM_SCOTTY_CAST};
 
 pub type PlayerId = usize;
 
@@ -2485,6 +2488,18 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Core push 3, lane I: which creature you control to return to its owner's hand as part of
+    /// casting `card` with beam me up (game/w3c_i.rs): `Pick(creature)`, one of `options`. "Beam me
+    /// up: choose a creature to return to its owner's hand."
+    W3cIBeamCreature { card: ObjId, options: Vec<ObjId> },
+    /// Core push 3, lane I: `creature` is being returned for `card`'s beam me up, and `card` can be
+    /// cast in more than one way: one of `ways`, the actions that cast it so from a hand (`Cast`,
+    /// `CastModal`, `CastX`, `CastKicked`, `CastWith`, ...). "Beam me up: choose how to cast it."
+    W3cIBeamWay {
+        card: ObjId,
+        creature: ObjId,
+        ways: Vec<Action>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3561,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Core push 3, lane I: beam me up (game/w3c_i.rs).
+    pub w3ci: w3c_i::W3cIState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4066,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3ci: w3c_i::W3cIState::default(),
         }
     }
 
@@ -4249,6 +4267,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3ci_note_def(def); // game/w3c_i.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7607,6 +7626,9 @@ impl Game {
 
     /// Permanents that can't be sacrificed at all right now, whoever asks (Zurgo, Thunder's Decree's Warrior tokens).
     fn unsacrificeable(&self, id: ObjId) -> bool {
+        if self.w3ci.on && self.w3ci_reserved(id) {
+            return true; // being returned for beam me up (game/w3c_i.rs)
+        }
         if self.lppd_unsacrificeable(id) {
             return true; // Hithlain Rope (game/lp_pd.rs)
         }
@@ -8483,6 +8505,9 @@ impl Game {
             && to == Zone::Graveyard
         {
             to = Zone::Exile;
+        }
+        if self.w3ci.on && self.w3ci_exiled_instead(id, to) {
+            to = Zone::Exile; // cast with beam me up (game/w3c_i.rs)
         }
         // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
@@ -12108,6 +12133,9 @@ impl Game {
                 _ => true,
             });
         }
+        if self.w3ci.on {
+            self.w3ci_actions(p, &mut v); // beam me up (game/w3c_i.rs)
+        }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -12973,6 +13001,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w3ci.on {
+            cost = self.w3ci_base_cost(c, mode).unwrap_or(cost); // beam me up (game/w3c_i.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -14410,6 +14441,7 @@ impl Game {
             .untapped_sources(p)
             .into_iter()
             .filter(|s| Some(s.0) != exclude)
+            .filter(|s| !(self.w3ci.on && self.w3ci_no_mana(s.0))) // beam me up (game/w3c_i.rs)
             .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
             .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
             .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
@@ -18319,6 +18351,9 @@ impl Game {
                 );
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, t @ (BEAM_CAST | BEAM_SCOTTY_CAST))) => {
+                self.w3ci_begin(p, c, t == BEAM_SCOTTY_CAST); // beam me up (game/w3c_i.rs)
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
                 // Dawnhand Dissident: the player picks the counters, then it's cast.
                 let need = self.dissident_cast_counters(p, c);
@@ -20094,6 +20129,9 @@ impl Game {
                     self.sacrificed(x, p);
                 }
             }
+        }
+        if self.w3ci.on && self.w3ci_pay(card) {
+            return; // beam me up: the creature is returned (game/w3c_i.rs)
         }
         let noncreature = !self.types_of(card).creature;
         if p != self.active {
@@ -21922,6 +21960,11 @@ impl Game {
             } // Ajani, Mentor of Heroes (lane PA)
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
+            }
+            // There's Coffee in that Nebula (lane C_I).
+            Pick::W3cIPlainsOrNonlandPermanentMvAtMost(n) => {
+                d.subtypes.iter().any(|s| s == "Plains")
+                    || (d.types.is_permanent() && !d.types.land && d.cost.mana_value() <= n)
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
         }
@@ -24008,6 +24051,8 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::W3cIBeamCreature { options, .. } => options.iter().copied().map(Action::Pick).collect(),
+            Decision::W3cIBeamWay { ways, .. } => ways.clone(),
         }
     }
 
@@ -24019,6 +24064,9 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w3ci.on && self.w3ci_decide(p, &d, a) {
+            return; // beam me up (game/w3c_i.rs)
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -39726,6 +39774,9 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        if self.w3ci.on {
+            self.w3ci_no_cast(); // game/w3c_i.rs
+        }
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.

@@ -5186,6 +5186,9 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Core push 3, lane I: a Plains card or nonland permanent card with mana value N or less
+    /// (There's Coffee in that Nebula).
+    W3cIPlainsOrNonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

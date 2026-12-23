@@ -3362,6 +3362,8 @@ pub struct ZonesExt {
     /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
     /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
     pub lpn_creatures_you_control_have: Vec<Activated>,
+    /// Core push 3, lane I: beam me up (game/w3c_i.rs).
+    pub w3c_i: crate::game::w3c_i::W3cIExt,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
