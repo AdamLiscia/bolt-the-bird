@@ -476,7 +476,7 @@ impl Game {
                 continue; // it already went with something else (an Aura's creature)
             }
             let before = self.w4bugs73_own_last(x);
-            let any = !(gone.is_empty() && changed.is_empty());
+            let any = !gone.is_empty() || !changed.is_empty();
             let look_back = pre.as_ref().filter(|_| any).map(|pre| {
                 let mut g = pre.w4bugs18_copy();
                 g.triggered = self.triggered.clone();

@@ -10701,7 +10701,7 @@ impl Game {
                 self.w4bugs73_drop_own(id); // game/w4c_bugs73.rs
             }
             self.w3cc_left_triggers();
-            // CR 712.8a: a transformed permanent that leaves is front face up again; its triggers were
+            // CR 712.6a: a transformed permanent that leaves is front face up again; its triggers were
             // kept with its back face's abilities above.
             self.obj_mut(id).copy_exceptions = false;
             self.obj_mut(id).face_down = false;

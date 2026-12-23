@@ -8,7 +8,7 @@
 //!   that ability along. A lane that numbers such abilities itself has its counter in
 //!   [`Game::w4bugs73_numbers`].
 //! - A copy, a transformed card or a melded permanent is its own card again once it has left (CR 707.2,
-//!   712.8a). Its waiting triggers keep the abilities they have ([`Game::w4bugs73_keep_own`]; they were
+//!   712.6a). Its waiting triggers keep the abilities they have ([`Game::w4bugs73_keep_own`]; they were
 //!   dropped before), and it sees the others leave like any watcher
 //!   ([`Game::w4bugs73_take_as_it_was`]).
 //! - Lane p1's own destroying, `W3cCEffect::Exile`, Flickerform, "each player chooses a nonland permanent
@@ -137,7 +137,7 @@ impl Game {
         // Not twice: a lane that looks back itself (lane p1) has kept its abilities here too. A
         // trigger of the card they are now is its own.
         let mut new = self.triggered.split_off(before);
-        new.retain(|t| !(changed.contains(&t.source) && self.w4bugs73_snapshot(t).is_some()));
+        new.retain(|t| !changed.contains(&t.source) || self.w4bugs73_snapshot(t).is_none());
         self.triggered.append(&mut new);
         for i in 0..before {
             if changed.contains(&self.triggered[i].source) {
