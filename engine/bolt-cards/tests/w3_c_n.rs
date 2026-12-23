@@ -1604,6 +1604,45 @@ fn vnwxts_two_draws_each_face_dredge() {
     assert_eq!(g.obj(loam).zone, Zone::Hand);
 }
 
+/// A draw outside a resolution and the draw step (Arcane Denial's, at the next upkeep): Vnwxt doubles
+/// it, and its draws are offered dredge exactly as often as ordinary ones there.
+#[test]
+fn vnwxt_doubles_an_upkeep_draw_and_dredge_is_offered_as_for_ordinary_draws() {
+    let run_at = |speed: u8| {
+        let mut g = game2();
+        put(&mut g, 0, "Vnwxt, Verbose Host"); // in both games: no maximum hand size
+        graveyard(&mut g, 0, "Life from the Loam");
+        g.set_speed(0, speed);
+        let c = hand(&mut g, 0, "Shock");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(1)));
+        let d = hand(&mut g, 0, "Arcane Denial");
+        cast_with(&mut g, d, pick(t(c)));
+        assert_eq!(life(&g)[1], 40, "countered");
+        let n = hand_len(&g, 0);
+        let (mut offers, mut guard) = (0, 0);
+        while (g.turn, g.step) != (4, Step::Main1) {
+            guard += 1;
+            assert!(guard < 200, "stuck at {:?}", g.pending);
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ if matches!(g.decision, Some(Decision::Dredge { .. })) => {
+                    offers += 1;
+                    Action::No
+                }
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        (hand_len(&g, 0) - n, offers)
+    };
+    let (ordinary, offered) = run_at(3);
+    assert!(ordinary > 0, "Arcane Denial's own draw");
+    assert_eq!(run_at(4), (2 * ordinary, 2 * offered));
+}
+
 #[test]
 fn zahur_raises_your_nontoken_dead() {
     let mut g = game2();

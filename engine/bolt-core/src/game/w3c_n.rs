@@ -256,6 +256,10 @@ impl Game {
 
     /// Far Fortune: plus 1 for each the source's controller controls at max speed, when it deals
     /// damage to one of that player's opponents or a permanent an opponent controls.
+    ///
+    /// Cap: its place among damage changes is fixed (`deal_damage`: after Torbran and the usual
+    /// doublers, before Gisela's), where CR 616.1 lets the affected player or the affected
+    /// permanent's controller choose the order.
     pub(super) fn w3cn_plus_one(&self, source: ObjId, target: Target, amount: i32) -> i32 {
         let c = self.obj(source).controller;
         let victim = match target {
@@ -308,6 +312,14 @@ impl Game {
 
     /// `draw_now`, after the other replacements: true if Vnwxt replaced the draw (the two draws have
     /// happened, or wait for a dredge choice). Each Vnwxt applies once: two of them make four draws.
+    ///
+    /// Cap: it always applies after Notion Thief and Alhammarret's Archive (`draw_now`), where CR
+    /// 616.1 lets the drawing player choose the order.
+    ///
+    /// The extra draws go through the same gate as any other draw (`t9_defers_draw`), or the draw
+    /// step's own queue, so they face dredge wherever an ordinary draw does. Where the engine
+    /// doesn't offer dredge for an ordinary draw (outside a resolution and the draw step, such as Arcane
+    /// Denial's upkeep draws, or under `T9State::no_defer`), these aren't offered it either.
     pub(super) fn w3cn_draws_two(&mut self, p: PlayerId) -> bool {
         if self.w3cn.this_exempt {
             return false;
