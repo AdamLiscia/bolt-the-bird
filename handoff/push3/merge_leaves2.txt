@@ -4,8 +4,7 @@ Lane leaves2 (core-w4-leaves2): merge notes
   first, then `w4clv_targeted(item)` with the `item` they made. That is the review's fault 5: an ability
   that's the target isn't its source, "that creature" isn't a target, and each target counts once, for
   ward, Kira, Phantasmal Image and Unsettled Mariner in one place. git merges it that way by itself.
-  Still to write once both are in: Unsettled Mariner and a Stifle aimed at the ability of your permanent
-  (it doesn't trigger), like `ward_ignores_a_spell_that_targets_the_creatures_ability` in w4_c_bugs29.rs.
+  The test for Unsettled Mariner and a Stifle is at the end of this file.
 - bugs3: `w4clv_signets_fed` goes directly before `for i in paid {` in the payment through Signets, after
   bugs3's own lines there. It needs `used`, `all` and `paid` only.
 - legend: its line in `Game::after_concede` and this lane's (`w4clv_conceded`) are independent; both come
@@ -13,3 +12,45 @@ Lane leaves2 (core-w4-leaves2): merge notes
 - Known limit, not this lane's (review's fault 8, w3c_e.rs, `W3cECards::InstantOrSorcery`): Jaya Ballard's
   emblem doesn't offer the instant or sorcery half of an adventurer card in your graveyard (CR 716.3a).
   Lane E's older users of that value have the same gap.
+
+TEST TO ADD once leaves2 and bugs54 are together (not on either branch: on leaves2 alone it fails).
+At the end of the "unsettled_mariner" tests in engine/bolt-cards/tests/w4_c_leaves2.rs; it uses that
+file's helpers only. Never compiled or run.
+
+/// CR 113.7a, 115.10a: a spell that targets an ability doesn't target the permanent it's from.
+#[test]
+fn unsettled_mariner_ignores_a_spell_that_targets_your_permanents_ability() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, 0, "Unsettled Mariner");
+        let looter = put(&mut g, 0, "Merfolk Looter");
+        act(&mut g, Action::Activate(looter, 0)); // {T}: Draw a card, then discard a card.
+        pass_to(&mut g, q);
+        let stifle = hand(&mut g, q, "Stifle");
+        act(&mut g, Action::Cast(stifle));
+        while !matches!(g.pending, Pending::Priority(_)) {
+            let a = prefer(vec![aim(looter)])(&g);
+            act(&mut g, a);
+        }
+        assert!(g.triggered.is_empty() && g.items.len() == 2, "the Mariner doesn't trigger");
+        let cards = hand_len(&g, 0);
+        run(&mut g, |g| panic!("nothing is asked: {:?}", g.decision));
+        assert_eq!((zone(&g, stifle), hand_len(&g, 0)), (Zone::Graveyard, cards));
+        assert_eq!(grave_len(&g, 0), 0, "the looting was countered");
+        // The Looter itself is a target like any other.
+        pass_to(&mut g, q);
+        let bounce = hand(&mut g, q, "Unsummon");
+        act(&mut g, Action::Cast(bounce));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            if matches!(g.decision, Some(Decision::PayOrCountered { .. })) {
+                assert_eq!(g.pending, Pending::Decide(q));
+                asked += 1;
+                return Action::No;
+            }
+            prefer(vec![aim(looter)])(g)
+        });
+        assert_eq!((asked, zone(&g, looter)), (1, Zone::Battlefield), "{n} seats");
+    }
+}
