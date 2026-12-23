@@ -42843,8 +42843,9 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
-            // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
-            // of it waiting or on the stack, is sacrificed.
+            // CR 715.4: a Saga with lore counters at least its final chapter, and no chapter ability
+            // of it waiting or on the stack, is sacrificed by its controller.
+            let mut sagas: Vec<(ObjId, PlayerId)> = Vec::new();
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
                 if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
@@ -42856,6 +42857,7 @@ impl Game {
                     let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
                     if !pending_chapter && !resolving {
                         dies.push(id);
+                        sagas.push((id, self.obj(id).controller));
                     }
                 }
             }
@@ -43008,6 +43010,9 @@ impl Game {
             }
             for id in dies {
                 self.move_to(id, Zone::Graveyard);
+                if let Some(&(_, by)) = sagas.iter().find(|s| s.0 == id) {
+                    self.sacrificed(id, by);
+                }
             }
         }
     }
