@@ -4154,6 +4154,8 @@ pub enum Effect {
     /// Copy the spell or ability in `slot`, whoever controls it; you control the copy and may choose
     /// new targets for it (lane P, game/w3c_p.rs; Return the Favor).
     W3cPCopySpellOrAbility(u8),
+    /// Push 3 core, lane A: an effect that takes a count (game/w3c_a.rs).
+    LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5024,6 +5026,8 @@ pub enum Scale {
     GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
+    /// Push 3 core, lane A: any count source, read continuously (game/w3c_a.rs).
+    W3cA(&'static crate::game::w3c_a::W3cACount),
 }
 
 /// A condition on a static ability ("as long as ...").
