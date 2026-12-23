@@ -1428,3 +1428,61 @@ fn hunt_the_mark_counts_an_opponent_who_left() {
         }
     }
 }
+
+/// CR 614.12: what it is as it enters counts. Tom, Bert, and William come back as an artifact, not a
+/// creature: no "creature enters", no riot, not tapped; but an artifact enters.
+#[test]
+fn tom_bert_and_william_enter_as_an_artifact_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        for name in ["Soul Warden", "Rhythm of the Wild", "Reckless Fireweaver"] {
+            put(&mut g, 0, name);
+        }
+        for name in ["Soul Warden", "Authority of the Consuls"] {
+            put(&mut g, q, name);
+        }
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Battlefield);
+        assert!(g.types_of(t).artifact && !g.types_of(t).creature);
+        let mut lives = vec![39; n]; // the Fireweaver
+        lives[0] = 40;
+        assert_eq!(life(&g), lives, "{n} seats");
+        assert!(!g.obj(t).tapped);
+        assert_eq!(g.obj(t).counters, 0, "no riot");
+        assert!(!g.keywords(t).has(Keywords::HASTE));
+    }
+}
+
+/// Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile it instead."
+#[test]
+fn containment_priest_lets_an_artifact_in() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, q, "Containment Priest");
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Battlefield, "{n} seats");
+        assert!(!g.types_of(t).creature);
+    }
+}
+
+/// A creature card can't leave the graveyard under Grafdigger's Cage. What comes back later, by another
+/// card, is a creature.
+#[test]
+fn a_return_that_fails_changes_nothing_later() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let cage = put(&mut g, q, "Grafdigger's Cage");
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Graveyard);
+        cast(&mut g, "Disenchant", vec![aim(cage)]);
+        cast(&mut g, "Reanimate", vec![aim(t)]);
+        assert_eq!(zone(&g, t), Zone::Battlefield);
+        assert!(g.types_of(t).creature, "{n} seats");
+    }
+}
