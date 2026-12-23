@@ -1445,3 +1445,59 @@ fn ghalta_and_mavren_alone_or_at_home() {
     let d = tokens(&g, 0, "Dinosaur")[0];
     assert_eq!((g.power(d), g.toughness(d)), (2, 2));
 }
+
+// ---- A player who left the game ----
+
+#[test]
+fn players_who_left_still_count_as_attacked_and_dealt_damage() {
+    // Melee and Rite of Ascension: seat 2 leaves with the triggers on the stack.
+    let mut g = multi(4);
+    put(&mut g, 0, "Rite of Ascension");
+    let one = put(&mut g, 0, "Grizzly Bears");
+    let two = put(&mut g, 0, "Grizzly Bears");
+    let vivien = hand(&mut g, 0, "Vivien's Stampede");
+    cast_with(&mut g, vivien, first);
+    attack_each(&mut g, &[(one, 2), (two, 3)]);
+    g.concede(2);
+    run(&mut g, at_players(vec![3, 1]));
+    assert_eq!(g.power(two), 4, "+1/+1 for each of the two opponents attacked");
+    let warriors = tokens(&g, 0, "Klingon Warrior");
+    assert_eq!(attacking(&g, &warriors), [Some(3), Some(1)]);
+
+    // Vivien's Stampede: seat 2 is dealt lethal combat damage and leaves.
+    let mut g = multi(4);
+    let one = put(&mut g, 0, "Grizzly Bears");
+    let two = put(&mut g, 0, "Grizzly Bears");
+    g.players[2].life = 1;
+    let vivien = hand(&mut g, 0, "Vivien's Stampede");
+    cast_with(&mut g, vivien, first);
+    let cards = g.players[0].hand.len();
+    attack_each(&mut g, &[(one, 2), (two, 3)]);
+    to_step(&mut g, 3, Step::Main2);
+    assert!(g.players[2].life <= 0);
+    assert_eq!(g.players[0].hand.len(), cards + 2);
+}
+
+#[test]
+fn nuka_nuke_launchers_wait_ends_as_that_player_leaves() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put_on(&mut g, 0, "Nuka-Nuke Launcher", bears);
+    fight(&mut g, 2, &[bears], &[], first);
+    assert_eq!(g.w4c_delay_waiting(), 1);
+    g.concede(2);
+    to_step(&mut g, 4, Step::Upkeep);
+    assert_eq!(g.w4c_delay_waiting(), 0);
+}
+
+#[test]
+fn vronos_unattaches_the_equipment_he_animates() {
+    let mut g = game2();
+    let vronos = walker(&mut g, 0, "Vronos, Masked Inquisitor", 7);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let gear = put_on(&mut g, 0, "Bonesplitter", bears);
+    act(&mut g, Action::Loyalty(vronos, 2));
+    run(&mut g, pick(vec![obj(gear)]));
+    assert_eq!((g.power(gear), g.power(bears)), (9, 2));
+    assert_eq!(g.obj(gear).attached_to, None);
+}

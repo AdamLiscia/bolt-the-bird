@@ -8,7 +8,7 @@
 //! Every card here turns lane delay's hooks on (`W4cDelayExt::card`); without one nothing runs.
 
 use super::*;
-use crate::effect::{LpPbEffect, W4cAtktrigAfter};
+use crate::effect::W4cAtktrigAfter;
 
 /// Lane later2's effects ([`Effect::LaneW4cL2`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +95,8 @@ pub struct W4cL2State {
     pick: Option<Pick>,
     /// Who attacked which player (not their planeswalkers or a battle), and the turn.
     attacked: Vec<(PlayerId, PlayerId, u32)>,
+    /// The players attacked in the last combat with attackers.
+    this_combat: Vec<PlayerId>,
     /// The base power and toughness of the tokens `Game::create_token` makes next, if they're this
     /// definition's.
     pub(super) token_xx: Option<(usize, (i32, i32))>,
@@ -182,6 +184,10 @@ impl Game {
                     .with(Keywords::INDESTRUCTIBLE)
                     .with(Keywords::UNBLOCKABLE);
                 o.granted = o.granted.with(gains);
+                // CR 301.5c, 704.5p: a creature can't be attached. (With reconfigure it isn't one.)
+                if self.types_of(c).creature && !self.def_of(c).aura {
+                    self.obj_mut(c).attached_to = None;
+                }
             }
             W4cL2Effect::MayReturnElseAtEndStep { slot: n, trigger } => {
                 // A token ceases to exist, and a commander may be somewhere else by now.
@@ -215,13 +221,17 @@ impl Game {
                 }
             }
             W4cL2Effect::MeleeOfSlot(n) => {
-                if let Some(c) = slot(n) {
-                    let its = StackItem {
-                        source: c,
-                        source_zcc: Some(self.obj(c).zcc),
-                        ..item.clone()
-                    };
-                    self.lppb_effect(&its, legal, LpPbEffect::GrowMelee);
+                // The opponents attacked as attackers were declared, even one who has left since.
+                let n_attacked = self.w4cl2.this_combat.iter().filter(|&&q| q != p).count() as i32;
+                if let Some(c) = slot(n).filter(|_| n_attacked > 0) {
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc: self.obj(c).zcc,
+                        power: n_attacked,
+                        toughness: n_attacked,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
                 }
             }
             W4cL2Effect::DrawPerPlayerDealtCombatDamage => {
@@ -275,10 +285,9 @@ impl Game {
                 self.w4cat_tokens_attacking(src, p, cards.len(), def, W4cAtktrigAfter::Stays, true);
             }
             W4cL2Effect::TokenAttackingPerOpponentYouAttacked { def } => {
-                let n = self
-                    .opponents(p)
-                    .filter(|&q| self.w4cl2.attacked.contains(&(p, q, self.turn)))
-                    .count();
+                // Even one who has left the game since, as with melee.
+                let yours = |e: &&(PlayerId, PlayerId, u32)| (e.0, e.2) == (p, self.turn) && e.1 != p;
+                let n = self.w4cl2.attacked.iter().filter(yours).count();
                 self.w4cat_tokens_attacking(src, p, n, def, W4cAtktrigAfter::Stays, true);
             }
             W4cL2Effect::AttackerCreatesTokenAttackingThem { def } => {
@@ -453,6 +462,9 @@ impl Game {
             .collect();
         let (active, turn, seats) = (self.active, self.turn, self.n_players());
         self.w4cl2.attacked.retain(|e| e.2 == turn);
+        self.w4cl2.this_combat = attacked.clone();
+        self.w4cl2.this_combat.sort_unstable();
+        self.w4cl2.this_combat.dedup();
         let mut watchers = Vec::new();
         for p in self.seats() {
             for x in self.permanents(p) {
