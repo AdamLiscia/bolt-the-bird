@@ -210,7 +210,11 @@ impl Game {
                         },
                     );
                 } else {
-                    if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                    // Not one that somebody else controls by now (CR 701.21a).
+                    if self.obj(src).zone == Zone::Battlefield
+                        && self.obj(src).controller == p
+                        && self.still_same_source(item)
+                    {
                         self.move_to(src, Zone::Graveyard);
                         self.sacrificed(src, p);
                     }
@@ -1104,6 +1108,9 @@ impl Game {
     }
 
     fn lppc_sacrifice_self(&mut self, src: ObjId, p: PlayerId) {
+        if self.obj(src).controller != p {
+            return; // somebody else controls it by now (CR 701.21a)
+        }
         self.move_to(src, Zone::Graveyard);
         self.sacrificed(src, p);
     }

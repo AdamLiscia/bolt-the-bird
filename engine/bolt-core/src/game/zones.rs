@@ -1042,8 +1042,11 @@ impl Game {
                 o.controller = to;
                 o.since_turn = turn; // CR 302.6
             }
-        } else if on(self, src) && !self.cant_be_sacrificed(src) {
-            let p = self.obj(src).controller;
+        } else if on(self, src)
+            && self.obj(src).controller == item.controller
+            && !self.cant_be_sacrificed(src)
+        {
+            let p = item.controller; // not one that somebody else controls by now (CR 701.21a)
             self.move_to(src, Zone::Graveyard);
             self.sacrificed(src, p);
         }
