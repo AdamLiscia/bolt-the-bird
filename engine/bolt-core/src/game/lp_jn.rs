@@ -95,8 +95,17 @@ impl Game {
         true
     }
 
-    /// Asks about the held tokens of the first player who has some (returns true if asked).
+    /// Asks about the held tokens of the first player who has some (returns true if asked). Tokens left
+    /// with their player aren't asked about (lane bugs105).
     pub(super) fn lpjn_ask(&mut self) -> bool {
+        if self.n_players() > 2 && !self.lpjn.held.is_empty() {
+            let mut held = std::mem::take(&mut self.lpjn.held);
+            held.retain(|h| self.obj(h.0).zone != Zone::Left && !self.has_left(self.obj(h.0).controller));
+            self.lpjn.held = held;
+            if self.lpjn.held.is_empty() {
+                return self.lpjn_ask_stashed();
+            }
+        }
         let Some(&(first, _, _, (cat, dog))) = self.lpjn.held.first() else {
             return false;
         };
@@ -120,14 +129,35 @@ impl Game {
         true
     }
 
+    /// Asks the first question that waited, of a player still in the game (returns true if asked).
+    fn lpjn_ask_stashed(&mut self) -> bool {
+        while !self.lpjn.stashed.is_empty() {
+            let (q, d) = self.lpjn.stashed.remove(0);
+            if !self.has_left(q) {
+                self.ask(q, d);
+                return true;
+            }
+        }
+        false
+    }
+
     /// `give_priority`'s hook: tokens made outside a resolution are asked about before anyone gets
     /// priority (returns true if asked).
     pub(super) fn lpjn_ask_before_priority(&mut self, p: PlayerId) -> bool {
         if self.lpjn.held.is_empty() || self.decision.is_some() {
             return false;
         }
-        self.lpjn.then = Some(p);
-        self.lpjn_ask()
+        // Still set if the player asked conceded: priority goes where it was going (lane bugs105).
+        let to = self.lpjn.then.take().unwrap_or(p);
+        if self.lpjn_ask() {
+            self.lpjn.then = Some(to);
+            return true;
+        }
+        if to != p {
+            self.give_priority(to); // nothing is held now
+            return true;
+        }
+        false
     }
 
     /// The answers to `Decision::LpJnTokensInstead`: keep, Cats, Dogs.
@@ -167,13 +197,10 @@ impl Game {
             }
         }
         self.lpjn.not_created = false;
-        if !self.lpjn.held.is_empty() {
-            self.lpjn_ask();
+        if !self.lpjn.held.is_empty() && self.lpjn_ask() {
             return;
         }
-        if !self.lpjn.stashed.is_empty() {
-            let (q, d) = self.lpjn.stashed.remove(0);
-            self.ask(q, d);
+        if self.lpjn_ask_stashed() {
             return;
         }
         if let Some(q) = self.lpjn.then.take() {

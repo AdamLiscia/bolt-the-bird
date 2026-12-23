@@ -1,0 +1,3 @@
+# Push 4 core, lane bugs105 (branch core-w4-bugs105): what changes on purpose. Formats: core_changed_cards.txt.
+# Only with more than two players, when someone concedes while Jinnie Fay's question is open.
+Jinnie Fay, Jetmir's Second	bugs105: the asked player concedes: the game goes on (it stopped), priority goes where it was going, and a question that waited is still asked
