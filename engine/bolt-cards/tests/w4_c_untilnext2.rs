@@ -167,6 +167,20 @@ fn top(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Library)
 }
 
+/// On to the end step of seat 0's turn `turn`, where it has priority with the Lightning Bolt in exile:
+/// it could cast the Bolt before that step, and can't in it (CR 500.4).
+fn over_in_the_end_step(g: &mut Game, turn: u32, bolt: ObjId) {
+    let at = |step| move |g: &Game| (g.turn, g.step, g.pending) == (turn, step, Pending::Priority(0));
+    advance(g, at(Step::Main2));
+    assert!(can(g, Action::Cast(bolt)), "turn {turn}: up to its end step");
+    advance(g, at(Step::End));
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert!(
+        !can(g, Action::Cast(bolt)),
+        "turn {turn}: over as its end step begins"
+    );
+}
+
 /// On to seat 0's next priority.
 fn my_priority(g: &mut Game) {
     advance(g, |g| g.pending == Pending::Priority(0));
@@ -271,6 +285,21 @@ fn goad_of_a_player_who_left_ends_when_their_turn_would_have_begun() {
         assert!(g.is_goaded(wall), "seat {q}'s turn");
     }
     turn_of(&mut g, 7, 1);
+    assert!(!g.is_goaded(wall), "past the seat that left");
+}
+
+#[test]
+fn another_players_extra_turn_doesnt_end_the_goad_of_a_player_who_left() {
+    // CR 800.4m: seat 3's extra turn passes nobody; the order goes on from seat 1, to seat 2.
+    let (mut g, wall) = goaded(4);
+    g.concede(0);
+    turn_of(&mut g, 4, 1);
+    g.extra_turns.push(3);
+    for (turn, q) in [(5, 3), (6, 2), (7, 3)] {
+        turn_of(&mut g, turn, q);
+        assert!(g.is_goaded(wall), "turn {turn}, seat {q}'s");
+    }
+    turn_of(&mut g, 8, 1);
     assert!(!g.is_goaded(wall), "past the seat that left");
 }
 
@@ -429,9 +458,44 @@ fn until_your_next_end_step_ends_with_an_extra_turn() {
         g.extra_turns.push(0);
         turn_of(&mut g, 5, 0);
         assert!(can(&g, Action::Cast(bolt)), "{n} seats: before that end step");
+        over_in_the_end_step(&mut g, 5, bolt);
         turn_of(&mut g, 6, if n == 2 { 0 } else { 2 });
         my_priority(&mut g);
         assert!(!can(&g, Action::Cast(bolt)), "{n} seats: after it");
+    }
+}
+
+#[test]
+fn until_your_next_end_step_is_this_turns_or_the_next_one_once_that_has_begun() {
+    for n in [2, 4] {
+        // In the main phase: this turn's end step.
+        let mut g = multi(n);
+        top(&mut g, 0, "Lightning Bolt");
+        let bolt = top(&mut g, 0, "Lightning Bolt");
+        let song = hand(&mut g, 0, "Opera Love Song");
+        act(&mut g, Action::CastModal(song, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(bolt).zone, Zone::Exile);
+        over_in_the_end_step(&mut g, 3, bolt);
+        // In the end step: it lasts through this one, to the one of your next turn.
+        let mut g = multi(n);
+        advance(&mut g, |g| {
+            g.step == Step::End && g.pending == Pending::Priority(0)
+        });
+        top(&mut g, 0, "Lightning Bolt");
+        let bolt = top(&mut g, 0, "Lightning Bolt");
+        let song = hand(&mut g, 0, "Opera Love Song");
+        act(&mut g, Action::CastModal(song, 0));
+        settle(&mut g);
+        my_priority(&mut g);
+        assert_eq!((g.turn, g.step), (3, Step::End));
+        assert!(can(&g, Action::Cast(bolt)), "{n} seats: still in this end step");
+        turn_of(&mut g, 4, 1);
+        my_priority(&mut g);
+        assert!(can(&g, Action::Cast(bolt)), "{n} seats: another player's turn");
+        let next = 3 + n as u32;
+        turn_of(&mut g, next, 0);
+        over_in_the_end_step(&mut g, next, bolt);
     }
 }
 
@@ -451,6 +515,7 @@ fn ends_with_the_extra_turn(n: usize, name: &str, play: impl Fn(&mut Game)) {
         can(&g, Action::Cast(bolt)),
         "{name}, {n} seats: before that end step"
     );
+    over_in_the_end_step(&mut g, 5, bolt);
     turn_of(&mut g, 6, if n == 2 { 0 } else { 2 });
     my_priority(&mut g);
     assert!(!can(&g, Action::Cast(bolt)), "{name}, {n} seats: after it");
@@ -499,6 +564,7 @@ fn dragonhawks_cards_and_damage_come_with_the_extra_turns_end_step() {
         turn_of(&mut g, 5, 0);
         assert!(can(&g, Action::Cast(bolt)), "{n} seats: before that end step");
         assert_eq!(life(&g), vec![40; n], "{n} seats: no damage yet");
+        over_in_the_end_step(&mut g, 5, bolt);
         turn_of(&mut g, 6, if n == 2 { 0 } else { 2 });
         let lives: Vec<i32> = (0..n).map(|q| if q == 0 { 40 } else { 38 }).collect();
         assert_eq!(life(&g), lives, "{n} seats: 2 for the card still exiled");

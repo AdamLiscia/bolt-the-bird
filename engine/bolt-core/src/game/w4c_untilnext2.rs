@@ -21,6 +21,8 @@ pub struct W4cUntilnext2State {
     pub cant_attack: Waits,
     /// The same for `LpPdState::cant_block`.
     pub cant_block: Waits,
+    /// Cards a player may play until their next end step: (the card, its zcc, the player).
+    pub end_step_plays: Vec<(ObjId, u32, PlayerId)>,
 }
 
 impl Game {
@@ -108,6 +110,26 @@ impl Game {
             self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
         } else {
             self.obj_mut(c).playable = Some((p, until));
+        }
+        let entry = (c, self.obj(c).zcc, p);
+        self.w4cuntilnext2.end_step_plays.push(entry);
+    }
+
+    /// `active`'s end step begins, so what lasts until their next one expires (CR 500.4).
+    pub(super) fn w4c_untilnext2_end_step(&mut self, active: PlayerId) {
+        if self.w4cuntilnext2.end_step_plays.is_empty() {
+            return;
+        }
+        let (over, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4cuntilnext2.end_step_plays)
+            .into_iter()
+            .partition(|e| e.2 == active);
+        self.w4cuntilnext2.end_step_plays = wait;
+        for (c, zcc, p) in over {
+            let o = self.obj_mut(c);
+            // Not a permission for as long as it stays exiled, from something else.
+            if o.zcc == zcc && o.playable.is_some_and(|(q, until)| q == p && until != u32::MAX) {
+                o.playable = None;
+            }
         }
     }
 }

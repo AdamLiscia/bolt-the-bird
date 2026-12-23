@@ -40999,6 +40999,7 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
+                self.w4c_untilnext2_end_step(a); // the same (game/w4c_untilnext2.rs)
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
