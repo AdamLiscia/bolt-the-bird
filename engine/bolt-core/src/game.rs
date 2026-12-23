@@ -28,6 +28,8 @@ mod w4c_bugs;
 mod w4c_bugs21;
 // Push 4, lane untilnext: "until the end of your next turn", echo: game/w4c_untilnext.rs.
 mod w4c_untilnext;
+// Push 4, lane untilnext2: "until your next turn" kept as turn numbers: game/w4c_untilnext2.rs.
+mod w4c_untilnext2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3652,6 +3654,9 @@ pub struct Game {
     pub w4cbugs21: w4c_bugs21::W4cBugs21State,
     /// Push 4, lane untilnext: whose next turn something waits for (game/w4c_untilnext.rs).
     pub w4cuntilnext: w4c_untilnext::W4cUntilnextState,
+    /// Push 4, lane untilnext2: whose next turn a stored turn number stands for
+    /// (game/w4c_untilnext2.rs).
+    pub w4cuntilnext2: w4c_untilnext2::W4cUntilnext2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4167,6 +4172,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4cbugs21: w4c_bugs21::W4cBugs21State::default(),
             w4cuntilnext: w4c_untilnext::W4cUntilnextState::default(),
+            w4cuntilnext2: w4c_untilnext2::W4cUntilnext2State::default(),
         }
     }
 
@@ -31377,6 +31383,7 @@ impl Game {
                 // (Perch Protection gifts one first).
                 let next = self.next_turn_of(p);
                 self.life_locked_until[p] = Some(next);
+                self.w4cuntilnext2.life_locks[p] = true; // game/w4c_untilnext2.rs
             }
             Effect::CounterExtra => {
                 if let Some(s) = item.extra {
@@ -32360,6 +32367,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let (zcc, until) = (self.obj(id).zcc, self.next_turn_of(item.controller));
                     self.cant_attack_until.push((id, zcc, until));
+                    let entry = (id, zcc, until, item.controller);
+                    self.w4cuntilnext2.cant_attack.push(entry); // game/w4c_untilnext2.rs
                 }
             }
             Effect::Goad(slot) => {
@@ -40633,6 +40642,7 @@ impl Game {
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.w4c_bugs21_turn_began(active); // "until your next turn" (game/w4c_bugs21.rs)
         self.w4c_untilnext_turn_began(active); // before `turn_began` changes (game/w4c_untilnext.rs)
+        self.w4c_untilnext2_turn_began(active); // game/w4c_untilnext2.rs
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,

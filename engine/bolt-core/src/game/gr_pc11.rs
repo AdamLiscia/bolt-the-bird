@@ -250,7 +250,7 @@ impl Game {
                     let until = self.next_end_step_turn(p);
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
-                        self.obj_mut(c).playable = Some((p, until));
+                        self.w4c_untilnext2_play(c, p, until); // game/w4c_untilnext2.rs
                     }
                 }
             }

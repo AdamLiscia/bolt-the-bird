@@ -286,6 +286,7 @@ impl Game {
                     let zcc = self.obj(c).zcc;
                     self.goaded.push((c, zcc, until, p)); // CR 701.38
                     self.lppd.cant_block.push((c, zcc, until));
+                    self.w4cuntilnext2.cant_block.push((c, zcc, until, p)); // game/w4c_untilnext2.rs
                 }
             }
             LpPdEffect::DamageYouPerCounter => {

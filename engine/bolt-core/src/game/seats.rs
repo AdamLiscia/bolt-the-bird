@@ -126,6 +126,7 @@ impl Game {
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
                 self.w4c_bugs21_turn_began(q); // game/w4c_bugs21.rs
                 self.w4c_untilnext_left(q); // game/w4c_untilnext.rs
+                self.w4c_untilnext2_over(q); // game/w4c_untilnext2.rs
             }
         }
     }

@@ -1,0 +1,42 @@
+# Lane untilnext2: live behaviour that changes on purpose. Format: CORE_CHANGED.md. Merges after untilnext.
+# Every line: nothing changes unless the turn order changes after the effect (at 2 seats: only by an extra turn).
+
+# 1. Goad ends as the goading player's next turn begins
+Marisi, Breaker of the Coil	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Agitator Ant	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Havoc Eater	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Nelly Borca, Impulsive Accuser	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Ransom Note	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Spectacular Showdown	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Take the Bait	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Vengeful Ancestor	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Disrupt Decorum	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Karazikar, the Eye Tyrant	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Bothersome Quasit	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Geode Rager	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Komainu Battle Armor	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Grenzo, Havoc Raiser	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Laurine, the Diversion	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Fast Forward	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Sontaran General	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Red Death, Shipwrecker	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+Laser Screwdriver	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad ends as your next turn begins
+
+# 2. Other "until your next turn" effects
+Taunt from the Rampart	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the goad and "can't block" end as your next turn begins
+Perch Protection	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: your life total is locked and you're protected ends as your next turn begins
+Teferi's Protection	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: your life total is locked and you're protected ends as your next turn begins
+Morningtide's Light	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: damage to you is prevented ends as your next turn begins
+The One Ring	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: you're protected ends as your next turn begins
+Ral, Monsoon Mage // Ral, Leyline Prodigy	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the discount ends as your next turn begins
+Eon Frolicker	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the protection from that player ends as your next turn begins
+Sivitri, Dragon Master	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the attack tax ends as your next turn begins
+Orzhov Advokist	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the attack ban ends as your next turn begins
+The Second Doctor	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the attack ban is in that player's next turn
+@text	(venture into the dungeon|take the initiative|you have the initiative|enters the dungeon)	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: Twisted Caverns' attack ban ends as your next turn begins
+
+# 3. "Until your next end step"
+Inti, Seneschal of the Sun	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the cards stay playable to your next end step
+Haste Magic	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the cards stay playable to your next end step
+Opera Love Song	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the cards stay playable to your next end step
+Dragonhawk, Fate's Tempest	untilnext2: at any number of seats, only if an extra turn, a reversed order or a player leaving comes after the effect: the cards stay playable to your next end step, and its damage comes then
