@@ -16,8 +16,8 @@
 
 use super::*;
 use crate::effect::{
-    W3cAttack, W3cCEffect, W3cCount, W3cEnterExtra, W3cHaste, W3cIf, W3cObjs, W3cRider, W3cSpell, W3cThen,
-    W3cTimes, W3cTokens, W3cUntil, W3cWhen, W3cWho,
+    W3cAttack, W3cCEffect, W3cCast, W3cCount, W3cEach, W3cEnterExtra, W3cHaste, W3cIf, W3cKind, W3cObjs,
+    W3cOnly, W3cRider, W3cSpell, W3cThen, W3cTimes, W3cTokens, W3cUntil, W3cWhen, W3cWho,
 };
 
 /// This lane's part of an [`Object`].
@@ -38,6 +38,7 @@ enum Happened {
     Entered,
     Died,
     Discarded,
+    HitAPlayer,
 }
 
 /// The copy flags other lanes keep on an [`Object`]: they belong to the copy effect it had, so a
@@ -147,6 +148,40 @@ pub struct W3cCState {
     /// player's control: (that permanent, its zone-change count, the player, the held one, its
     /// zone-change count).
     holds: Vec<(ObjId, u32, PlayerId, ObjId, u32)>,
+    /// Forms with abilities the object gained: (the form, the one without them, which is what its
+    /// copies are).
+    gained: Vec<(u32, u32)>,
+    /// The spells cast this turn, and the zone the one being cast comes from.
+    casts: Vec<Cast>,
+    cast_from: Option<Zone>,
+    /// A resolving copy of a permanent spell about to enter: its kicker and X.
+    choices: Option<(ObjId, bool, u8)>,
+    /// The objects that are this lane's copies of permanent spells, on the stack.
+    spell_copies: Vec<ObjId>,
+}
+
+/// A spell cast this turn, as [`W3cCast`] sees it.
+#[derive(Clone, Debug)]
+struct Cast {
+    p: PlayerId,
+    card: ObjId,
+    zcc: u32,
+    from: Option<Zone>,
+    /// Its caster owns it ("from your graveyard").
+    own: bool,
+    instant_or_sorcery: bool,
+    creature: bool,
+    legendary: bool,
+    historic: bool,
+    targets_artifact_or_land: bool,
+    subtypes: Vec<String>,
+    changeling: bool,
+    has_x: bool,
+    flying: bool,
+    /// The one permanent it targets.
+    only_target: Option<ObjId>,
+    copy: bool,
+    mana_value: u32,
 }
 
 /// An object's copiable values: its definition, and the changed one if it has any exception.
@@ -168,11 +203,21 @@ impl Game {
         &self.w3cc.forms[form as usize - 1]
     }
 
+    /// `form` without what its object gained: what a copy of it is.
+    fn w3cc_ungained(&self, form: u32) -> u32 {
+        let without = self.w3cc.gained.iter().find(|g| g.0 == form);
+        without.map_or(form, |g| g.1)
+    }
+
     /// The number of the form with these values, new if there's none.
     fn w3cc_intern(&mut self, d: CardDef) -> u32 {
         self.w3cc.on = true;
-        if let Some(n) = self.w3cc.forms.iter().position(|f| **f == d) {
-            return n as u32 + 1;
+        let same = |(n, f): (usize, &Arc<CardDef>)| {
+            let form = n as u32 + 1;
+            (**f == d && self.w3cc_ungained(form) == form).then_some(form)
+        };
+        if let Some(form) = self.w3cc.forms.iter().enumerate().find_map(same) {
+            return form;
         }
         self.w3cc.forms.push(Arc::new(d));
         self.w3cc.forms.len() as u32
@@ -186,6 +231,7 @@ impl Game {
             // A card anywhere else is its card, except as the permanent it last was.
             if let (true, Some((zcc, def, form))) = (lki, o.w3cc.last) {
                 if o.zcc <= zcc + 2 {
+                    let form = self.w3cc_ungained(form);
                     return (def, (form > 0).then(|| self.w3cc_form_def(form).clone()));
                 }
             }
@@ -194,7 +240,7 @@ impl Game {
         if o.face_down {
             return (o.def, Some(self.def_of(id).clone())); // CR 708.2: a 2/2 with no name
         }
-        let mut d = match o.w3cc.form {
+        let mut d = match self.w3cc_ungained(o.w3cc.form) {
             0 => None,
             n => Some(self.w3cc_form_def(n).clone()),
         };
@@ -311,7 +357,7 @@ impl Game {
     /// `to`, just made a copy of `from`'s card by another lane's effect, has `from`'s exceptions
     /// too (CR 707.9b).
     pub(super) fn w3cc_inherit(&mut self, from: ObjId, to: ObjId) {
-        let form = self.obj(from).w3cc.form;
+        let form = self.w3cc_ungained(self.obj(from).w3cc.form);
         if form == 0 || self.obj(to).def != self.obj(from).def {
             return;
         }
@@ -352,7 +398,7 @@ impl Game {
             .chain(targets)
             .chain(item.and_then(|i| i.extra))
             .filter(|&x| x != id && self.obj(x).def == of && self.obj(x).zone == Zone::Battlefield)
-            .map(|x| self.obj(x).w3cc.form)
+            .map(|x| self.w3cc_ungained(self.obj(x).w3cc.form))
             .find(|&f| f > 0)
             .unwrap_or(0)
     }
@@ -505,18 +551,223 @@ impl Game {
             .cloned()
     }
 
-    /// `p` cast an instant or sorcery spell, having cast `earlier` this turn.
-    pub(super) fn w3cc_instant_sorcery_cast(&mut self, p: PlayerId, card: ObjId, earlier: u32) {
-        if earlier > 0 {
+    /// `card` is being cast from the zone it's in.
+    pub(super) fn w3cc_cast_from(&mut self, card: ObjId) {
+        self.w3cc.cast_from = Some(self.obj(card).zone);
+    }
+
+    /// `item` was cast: "whenever you cast ..." ([`W3cWhen::YouCast`]).
+    pub(super) fn w3cc_spell_cast(&mut self, item: &StackItem) {
+        let (card, p) = (item.source, item.controller);
+        let d = self.def_of(card);
+        let mut objects = item.targets.iter().map(|t| match t {
+            Chosen::Object(x, _) => Some(*x),
+            Chosen::Player(_) => None,
+        });
+        let only = objects.next().flatten();
+        let cast = Cast {
+            p,
+            card,
+            zcc: self.obj(card).zcc,
+            from: self.w3cc.cast_from,
+            own: self.obj(card).owner == p,
+            instant_or_sorcery: self.types_of(card).instant || self.types_of(card).sorcery,
+            creature: self.types_of(card).creature,
+            legendary: self.types_of(card).legendary,
+            historic: {
+                let t = self.types_of(card);
+                t.artifact || t.legendary || self.has_subtype(card, "Saga")
+            },
+            targets_artifact_or_land: item.targets.iter().any(|t| match t {
+                Chosen::Object(x, _) => {
+                    let t = self.types_of(*x);
+                    self.obj(*x).zone == Zone::Battlefield && (t.artifact || t.land)
+                }
+                Chosen::Player(_) => false,
+            }),
+            subtypes: d.subtypes.clone(),
+            changeling: d.changeling,
+            has_x: d.cost.x > 0,
+            flying: d.keywords.has(Keywords::FLYING),
+            copy: self.obj(card).card_copy,
+            mana_value: d.cost.mana_value() + d.cost.x as u32 * item.x as u32,
+            only_target: only.filter(|_| objects.all(|x| x == only)),
+        };
+        self.w3cc.casts.push(cast.clone());
+        let own: Vec<When> = self.def_of(card).triggers.iter().map(|t| t.when).collect();
+        for (n, w) in own.into_iter().enumerate() {
+            if matches!(w, When::W3cC(W3cWhen::YouCastThisWhile(c)) if self.w3cc_condition(c, p, card)) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(card, p)
+                });
+            }
+        }
+        for x in self.battlefield.clone() {
+            if self.lost_abilities(x) || self.phased_out_now(x) {
+                continue;
+            }
+            let q = self.obj(x).controller;
+            let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                let When::W3cC(W3cWhen::YouCast(which)) = w else {
+                    continue;
+                };
+                if (which.mana_value_is_power && self.power(x) != cast.mana_value as i32)
+                    || (which.enchanted_player && self.obj(x).enchanted_player != Some(p))
+                {
+                    continue;
+                }
+                let any = which.anyone || which.enchanted_player;
+                let fits = |c: &Cast| (any || c.p == q) && w3cc_cast_fits(c, which, x);
+                let earlier = self.w3cc.casts.iter();
+                let earlier = earlier.filter(|c| (c.card, c.zcc) != (cast.card, cast.zcc) && fits(c));
+                if fits(&cast) && !(which.first && earlier.count() > 0) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(card),
+                        about: Some(p),
+                        amount: self.obj(card).mana_spent as i32,
+                        source_zcc: Some(self.obj(x).zcc),
+                        ..Game::casting(x, q)
+                    });
+                }
+            }
+        }
+    }
+
+    /// The source of a copy of `spell` for `p`. A permanent spell's copy gets an object of its own,
+    /// which holds its exceptions and choices until it becomes a token; any other keeps the card.
+    fn w3cc_spell_copy(
+        &mut self,
+        p: PlayerId,
+        spell: &StackItem,
+        rider: Option<W3cRider>,
+        gains: Option<W3cRider>,
+    ) -> ObjId {
+        let card = spell.source;
+        if !self.types_of(card).is_permanent() || self.def_of(card).zones.cant_be_copied {
+            return card;
+        }
+        let (def, mut form) = self.w3cc_copy_of(card, false, false, rider, None);
+        if let Some(gains) = gains {
+            let mut d = match form {
+                0 => self.defs[def].clone(),
+                n => self.w3cc_form_def(n).clone(),
+            };
+            (gains.0)(&mut d);
+            let with = self.w3cc.forms.iter().position(|f| **f == d);
+            let with = with.map(|n| n as u32 + 1);
+            let known = with.filter(|&w| self.w3cc.gained.contains(&(w, form)));
+            form = known.unwrap_or_else(|| {
+                self.w3cc.forms.push(Arc::new(d));
+                let with = self.w3cc.forms.len() as u32;
+                self.w3cc.gained.push((with, form));
+                with
+            });
+        }
+        let id = self.add_card(p, def, Zone::Exile);
+        self.obj_mut(id).card_copy = true;
+        self.move_to(id, Zone::Stack);
+        let (kicked, x) = (self.obj(card).kicked, self.obj(card).x);
+        let o = self.obj_mut(id);
+        o.w3cc.form = form;
+        (o.kicked, o.x) = (kicked, x);
+        self.w3cc.on = true;
+        self.w3cc.spell_copies.push(id);
+        id
+    }
+
+    /// The copy `from` of a permanent spell resolves and becomes the token `id`, about to enter.
+    pub(super) fn w3cc_spell_copy_resolved(&mut self, from: ObjId, id: ObjId) {
+        if !self.w3cc.spell_copies.contains(&from) {
             return;
         }
-        let first = When::W3cC(W3cWhen::YouCastFirstInstantOrSorcery);
-        let before = self.triggered.len();
-        self.fire(p, first, None);
-        for i in before..self.triggered.len() {
-            let zcc = self.obj(self.triggered[i].source).zcc;
-            self.triggered[i].extra = Some(card);
-            self.triggered[i].source_zcc = Some(zcc);
+        let o = self.obj(from);
+        let (form, kicked, x) = (o.w3cc.form, o.kicked, o.x);
+        let o = self.obj_mut(id);
+        o.w3cc.form = form;
+        // CR 707.10: the choices made for the spell, once entering has reset them.
+        self.w3cc.choices = Some((id, kicked, x));
+    }
+
+    /// Copies of permanent spells that have left the stack cease to exist (CR 707.10a).
+    fn w3cc_sweep_spell_copies(&mut self) {
+        if self.w3cc.spell_copies.is_empty() {
+            return;
+        }
+        let live = |g: &Game, x: ObjId| {
+            let on = |i: &StackItem| i.source == x;
+            g.items.iter().any(on) || g.pending_copies.iter().any(on)
+        };
+        for id in std::mem::take(&mut self.w3cc.spell_copies) {
+            if live(self, id) {
+                self.w3cc.spell_copies.push(id);
+            } else {
+                self.move_to(id, Zone::Gone);
+            }
+        }
+    }
+
+    /// The one permanent or player `spell` targets.
+    fn w3cc_one_target(&self, spell: &StackItem) -> Option<Chosen> {
+        let &target = spell.targets.first()?;
+        let there = match target {
+            Chosen::Object(x, z) => self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z,
+            Chosen::Player(_) => true,
+        };
+        (there && spell.targets.iter().all(|&t| t == target)).then_some(target)
+    }
+
+    /// `Filter::w3cc_one_target`, for the spell `id`.
+    pub(super) fn w3cc_has_one_target(&self, id: ObjId) -> bool {
+        let spell = self
+            .items
+            .iter()
+            .rfind(|i| i.kind == StackKind::Spell && i.source == id);
+        spell.is_some_and(|s| self.w3cc_one_target(s).is_some())
+    }
+
+    /// [`W3cCEffect::CopyForEach`]: nothing unless the spell has one target, a permanent or player
+    /// (each of its "target" words may name the same one).
+    fn w3cc_copy_for_each(&mut self, spell: &StackItem, q: PlayerId, each: W3cEach) {
+        let on_battlefield = |x: ObjId| self.obj(x).zone == Zone::Battlefield;
+        let Some(target) = self.w3cc_one_target(spell) else {
+            return;
+        };
+        if self.def_of(spell.source).zones.cant_be_copied {
+            return;
+        }
+        let fresh = StackItem {
+            kind: StackKind::SpellCopy,
+            controller: q,
+            targets: Vec::new(),
+            ..spell.clone()
+        };
+        let filters = self.ability_of(spell).targets[..spell.targets.len()].to_vec();
+        let could = |t: Target| filters.iter().all(|f| self.slot_ok(&fresh, f, t));
+        let others: Vec<Chosen> = self
+            .candidates(&filters[0], q)
+            .into_iter()
+            .filter(|&t| could(t) && filters.iter().all(|f| self.candidates(f, q).contains(&t)))
+            .filter_map(|t| match t {
+                Target::Player(p) => (each == W3cEach::PermanentOrPlayer).then_some(Chosen::Player(p)),
+                Target::Object(x) => {
+                    let mine = self.types_of(x).creature && self.obj(x).controller == q;
+                    let fits = on_battlefield(x) && (each == W3cEach::PermanentOrPlayer || mine);
+                    fits.then(|| Chosen::Object(x, self.obj(x).zcc))
+                }
+            })
+            .filter(|&t| t != target)
+            .collect();
+        for t in others {
+            let copy = StackItem {
+                targets: vec![t; spell.targets.len()],
+                ..fresh.clone()
+            };
+            self.ward_check(&copy);
+            self.push_item(copy);
+            self.copied_or_cast_instant_sorcery(q, spell.source);
         }
     }
 
@@ -560,16 +811,22 @@ impl Game {
                 live.or(item.about).into_iter().collect()
             }
         };
+        let foes = match t.attacking {
+            W3cAttack::EachOtherOpponent => self.w3cc_other_opponents(item),
+            _ => vec![None],
+        };
         let mut made = Vec::new();
         for p in players {
             for &of in &objs {
                 // "A copy of this creature", gone since: its last copiable values (CR 608.2h).
                 let lki = t.lki || of == item.source || t.of == W3cObjs::Extra;
-                for _ in 0..n {
-                    let new = self.w3cc_token_copies(p, of, lki, t.rider, None);
-                    for id in new {
-                        self.w3cc_token_made(item, id, t);
-                        made.push(id);
+                for &foe in &foes {
+                    for _ in 0..n {
+                        let new = self.w3cc_token_copies(p, of, lki, t.rider, None);
+                        for id in new {
+                            self.w3cc_token_made(item, id, t, foe);
+                            made.push(id);
+                        }
                     }
                 }
             }
@@ -578,12 +835,28 @@ impl Game {
     }
 
     /// What the rest of `t` says about token `id`.
-    fn w3cc_token_made(&mut self, item: &StackItem, id: ObjId, t: W3cTokens) {
+    /// The opponents the attacking source isn't attacking; none if it's attacking a planeswalker.
+    fn w3cc_other_opponents(&self, item: &StackItem) -> Vec<Option<PlayerId>> {
+        let at_player = |c: &Combat| c.at_planeswalker.iter().all(|a| a.0 != item.source);
+        if !self.combat.as_ref().is_some_and(at_player) {
+            return Vec::new();
+        }
+        let hit = item.about.unwrap_or_else(|| self.defending_player(item.source));
+        self.opponents(item.controller)
+            .filter(|&q| q != hit)
+            .map(Some)
+            .collect()
+    }
+
+    fn w3cc_token_made(&mut self, item: &StackItem, id: ObjId, t: W3cTokens, foe: Option<PlayerId>) {
         if t.tapped {
             self.obj_mut(id).tapped = true;
         }
         if t.counters > 0 {
             self.enter_add_counters(id, t.counters as i32);
+        }
+        if t.then_counters > 0 {
+            self.add_counters(id, t.then_counters as i32);
         }
         match t.haste {
             W3cHaste::No => {}
@@ -596,6 +869,7 @@ impl Game {
         match t.attacking {
             W3cAttack::No => {}
             W3cAttack::Choose => self.w3cc_put_attacking(id, None),
+            W3cAttack::EachOtherOpponent => self.w3cc_put_attacking(id, foe),
             W3cAttack::ThatPlayer => {
                 let q = item.about.unwrap_or_else(|| self.defending_player(item.source));
                 self.w3cc_put_attacking(id, Some(q));
@@ -866,6 +1140,7 @@ impl Game {
 
     /// `active`'s turn begins: their "until your next turn" ends (and a departed player's).
     pub(super) fn w3cc_turn_began(&mut self, active: PlayerId) {
+        self.w3cc.casts.clear();
         if self.w3cc.on {
             self.w3cc_end(|g, l| matches!(l.ends, Ends::NextTurn(p) if p == active || g.has_left(p)));
         }
@@ -943,6 +1218,17 @@ impl Game {
                 let (turn, n) = self.noncreature_casts[p];
                 turn == self.turn && n > 0
             }
+            W3cIf::GainedLifeThisTurn => self.life_gained_this_turn[p] > 0,
+            W3cIf::ControlCreature => self.creatures(p).next().is_some(),
+            W3cIf::ControlCommander => {
+                let own = |x: ObjId| self.is_commander(x) && self.obj(x).owner == p;
+                self.permanents(p).any(own)
+            }
+            W3cIf::PowerAtLeast(n) => self.power(source) >= n,
+            W3cIf::PermanentCardsInYourGraveyard(n) => {
+                let cards = self.players[p].graveyard.iter();
+                cards.filter(|&&c| self.def_of(c).types.is_permanent()).count() >= n as usize
+            }
         }
     }
 
@@ -950,7 +1236,7 @@ impl Game {
         if !self.w3cc.watch {
             let d = &self.defs[def];
             let mine = |a: &Ability| a.effects.iter().any(|e| matches!(e, Effect::LaneW3cC(_)));
-            self.w3cc.watch = d.gr_pc.w3c_c.enter.is_some()
+            self.w3cc.watch = d.gr_pc.w3c_c != crate::card::W3cCExt::default()
                 || d.spell.as_ref().is_some_and(mine)
                 || d.modes.iter().any(mine)
                 || d.activated.iter().any(|a| mine(&a.ability))
@@ -961,6 +1247,15 @@ impl Game {
     }
 
     /// `When::W3cC` triggers for `id`'s move. `last` controlled it as it left.
+    /// `id`, a resolving copy of a permanent spell, has its kicker and X before anything about
+    /// entering reads them.
+    pub(super) fn w3cc_keep_choices(&mut self, id: ObjId) {
+        if let Some((_, kicked, x)) = self.w3cc.choices.take_if(|c| c.0 == id) {
+            let o = self.obj_mut(id);
+            (o.kicked, o.x) = (kicked, x);
+        }
+    }
+
     pub(super) fn w3cc_zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last: PlayerId) {
         if to == Zone::Battlefield && from != Zone::Battlefield {
             let c = self.obj(id).controller;
@@ -976,6 +1271,33 @@ impl Game {
     }
 
     /// The `When::W3cC` triggers that `id` (controlled or owned by `c`) sets off.
+    /// `id` dealt combat damage to a player.
+    pub(super) fn w3cc_hit_player(&mut self, id: ObjId) {
+        self.w3cc_fire(id, self.obj(id).controller, Happened::HitAPlayer);
+    }
+
+    /// Whether `x` is a target `only` allows, for an ability of `source`.
+    pub(super) fn w3cc_target_ok(&self, only: W3cOnly, source: ObjId, x: ObjId) -> bool {
+        match only {
+            W3cOnly::Any => true,
+            W3cOnly::NonAura => !self.def_of(x).aura && !self.has_subtype(x, "Aura"),
+            W3cOnly::WithACounter => self.has_counter(x),
+            W3cOnly::SameName => self.def_of(x).name == self.def_of(source).name,
+        }
+    }
+
+    /// Whether an Equipment gives `id` protection from `source`, an instant or sorcery.
+    pub(super) fn w3cc_spell_protected(&self, id: ObjId, source: ObjId) -> bool {
+        let (o, t) = (self.obj(id), self.types_of(source));
+        (t.instant || t.sorcery)
+            && o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&e| {
+                self.def_of(e).gr_pc.w3c_c.equipped_protected_from_spells
+                    && self.obj(e).attached_to == Some((id, o.zcc))
+                    && !self.lost_abilities(e)
+            })
+    }
+
     fn w3cc_fire(&mut self, id: ObjId, c: PlayerId, what: Happened) {
         let turn = self.turn;
         let mut hits: Vec<(ObjId, usize, PlayerId)> = Vec::new();
@@ -1012,11 +1334,12 @@ impl Game {
         let (hit, which) = match w {
             W3cWhen::Enters(which) => (what == Happened::Entered, which),
             W3cWhen::Dies(which) => (what == Happened::Died, which),
+            W3cWhen::HitsAPlayer(which) => (what == Happened::HitAPlayer, which),
             W3cWhen::AttachedDies(which) => {
                 let on = self.obj(x).attached_to.is_some_and(|(a, _)| a == id);
                 (what == Happened::Died && on, which)
             }
-            W3cWhen::YouCastFirstInstantOrSorcery => return false, // `w3cc_instant_sorcery_cast`
+            W3cWhen::YouCast(_) | W3cWhen::YouCastThisWhile(_) => return false, // `w3cc_spell_cast`
             W3cWhen::YouDiscard(which) => (what == Happened::Discarded && c == p, which),
         };
         let died = what == Happened::Died;
@@ -1091,6 +1414,7 @@ impl Game {
         if self.is_over() {
             return false;
         }
+        self.w3cc_sweep_spell_copies();
         let asked = !self.w3cc.entering.is_empty() && self.w3cc_ask_entering();
         if !asked {
             self.w3cc_check_tapped();
@@ -1253,23 +1577,38 @@ impl Game {
         let p = item.controller;
         match e {
             W3cCEffect::Tokens(t) => self.w3cc_tokens(item, legal, t),
-            W3cCEffect::CopySpell { of, n } => {
+            W3cCEffect::CopySpell { of, n, rider, gains } => {
                 let n = match n {
                     W3cTimes::N(n) => n as u32,
                     W3cTimes::CommanderCasts => self.commander_casts[p] as u32,
                     W3cTimes::X => self.w3cc_spell(item, legal, of).map_or(0, |s| s.x as u32),
-                    W3cTimes::TwiceFromGraveyard => 1 + u32::from(item.flashback),
+                    W3cTimes::TwiceFromGraveyard => {
+                        let mine = self.w3cc.casts.iter().rfind(|c| c.card == item.source);
+                        1 + u32::from(mine.is_some_and(|c| c.from == Some(Zone::Graveyard)))
+                    }
                 };
                 let Some(spell) = self.w3cc_spell(item, legal, of) else {
                     return;
                 };
                 for _ in 0..n {
+                    let source = self.w3cc_spell_copy(p, &spell, rider, gains);
                     self.pending_copies.push(StackItem {
                         kind: StackKind::SpellCopy,
                         controller: p,
+                        source,
+                        source_zcc: None,
                         ..spell.clone()
                     });
                     self.copied_or_cast_instant_sorcery(p, spell.source);
+                }
+            }
+            W3cCEffect::CopyForEach { of, each } => {
+                if let Some(spell) = self.w3cc_spell(item, legal, of) {
+                    let copier = match each {
+                        W3cEach::CreatureItsControllerControls => spell.controller,
+                        W3cEach::PermanentOrPlayer => p,
+                    };
+                    self.w3cc_copy_for_each(&spell, copier, each);
                 }
             }
             W3cCEffect::ExileRandomSpell => {
@@ -1289,7 +1628,8 @@ impl Game {
                     self.links.push((item.source, zcc, card));
                 }
             }
-            W3cCEffect::CastCopies(of) => {
+            W3cCEffect::CastCopies { of, caster } => {
+                let p = item.about.filter(|_| caster).unwrap_or(p);
                 for card in self.w3cc_objs(item, legal, of) {
                     let def = self.obj(card).def;
                     let copy = self.add_card(p, def, Zone::Exile);
@@ -1298,6 +1638,102 @@ impl Game {
                     o.cast_free = true;
                     self.free_casts.push(copy);
                     self.free_caster = p;
+                }
+            }
+            W3cCEffect::ExileSpell => {
+                let Some(card) = item.extra else {
+                    return;
+                };
+                let spell = |i: &StackItem| i.kind == StackKind::Spell && i.source == card;
+                let Some(n) = self.items.iter().rposition(spell) else {
+                    return;
+                };
+                self.items.remove(n);
+                self.move_to(card, Zone::Exile);
+                if self.obj(card).zone == Zone::Exile {
+                    let zcc = self.w3cc_source_zcc(item);
+                    self.links.push((item.source, zcc, card));
+                }
+            }
+            W3cCEffect::OthersMayCopy => {
+                if self.w3cc_spell(item, legal, W3cSpell::Extra).is_none() {
+                    return;
+                }
+                if self.opponent_cursor.is_none() {
+                    self.tempt_who.clear();
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.push_front(Effect::LaneW3cC(W3cCEffect::OthersCopy));
+                    }
+                }
+                if let Some(q) = self.effect_each_opponent(item.about.unwrap_or(p), Effect::LaneW3cC(e)) {
+                    self.ask(q, Decision::AcceptTemptingOffer);
+                }
+            }
+            W3cCEffect::OthersCopy => {
+                let who = std::mem::take(&mut self.tempt_who);
+                if let Some(spell) = self.w3cc_spell(item, legal, W3cSpell::Extra) {
+                    for q in who {
+                        self.pending_copies.push(StackItem {
+                            kind: StackKind::SpellCopy,
+                            controller: q,
+                            ..spell.clone()
+                        });
+                        self.copied_or_cast_instant_sorcery(q, spell.source);
+                    }
+                }
+            }
+            W3cCEffect::BlinkSource => {
+                let src = item.source;
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                    self.move_to(src, Zone::Exile);
+                    if self.obj(src).zone == Zone::Exile {
+                        self.move_to(src, Zone::Battlefield);
+                    }
+                }
+            }
+            W3cCEffect::OnlyIfSpent(n) => {
+                if item.amount < n {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            }
+            W3cCEffect::PayRepeatedly { cost, first, most } => {
+                if let Some(r) = self.resolving.as_mut() {
+                    let paid = W3cCEffect::PaidRepeatedly { cost, first, most };
+                    r.remaining.push_front(Effect::LaneW3cC(paid));
+                    r.remaining.push_front(Effect::MayPay(cost)); // "No" ends it
+                }
+            }
+            W3cCEffect::PaidRepeatedly { cost, first, most } => {
+                let last = first + most as usize - 1;
+                // One "when you do" for all the payments: it waits until this ability is done.
+                let waiting = self.triggered.iter_mut().rev().find_map(|t| match &mut t.kind {
+                    StackKind::Trigger(n) if t.source == item.source && (first..=last).contains(n) => Some(n),
+                    _ => None,
+                });
+                let now = match waiting {
+                    Some(n) => {
+                        *n += 1;
+                        *n
+                    }
+                    None => {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(first),
+                            ..Game::casting(item.source, p)
+                        });
+                        first
+                    }
+                };
+                if now < last {
+                    self.w3cc_effect(item, legal, W3cCEffect::PayRepeatedly { cost, first, most });
+                }
+            }
+            W3cCEffect::OnlyIf(c) => {
+                if !self.w3cc_condition(c, p, item.source) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
                 }
             }
             W3cCEffect::Tempt(slot) => {
@@ -1398,6 +1834,27 @@ impl Game {
             }
         }
     }
+}
+
+/// Whether `c` is a spell `which` counts, for the permanent `this`.
+fn w3cc_cast_fits(c: &Cast, which: W3cCast, this: ObjId) -> bool {
+    let kind = match which.kind {
+        W3cKind::Any => true,
+        W3cKind::InstantOrSorcery => c.instant_or_sorcery,
+        W3cKind::Creature => c.creature,
+    };
+    let subtype = |s: &str| c.changeling || c.subtypes.iter().any(|x| x == s);
+    kind && (which.subtypes.is_empty() || which.subtypes.iter().any(|s| subtype(s)))
+        && which
+            .from
+            .is_none_or(|z| c.from == Some(z) && (z != Zone::Graveyard || c.own))
+        && (!which.has_x || c.has_x)
+        && (!which.card || !c.copy)
+        && (!which.nonlegendary || !c.legendary)
+        && (!which.historic || c.historic)
+        && (!which.targets_artifact_or_land || c.targets_artifact_or_land)
+        && (!which.flying || c.flying)
+        && (!which.targets_only_this || c.only_target == Some(this))
 }
 
 /// Helpers for a [`W3cRider`]: what a copy is "except".

@@ -126,6 +126,10 @@ pub struct Filter {
     pub grpd_mana_value_at_most_energy: bool,
     /// Spells with a single target only (Imp's Mischief).
     pub single_target: bool,
+    /// Core lane C: spells whose one target is a permanent or player (Radiate).
+    pub w3cc_one_target: bool,
+    /// Core lane C: a target only like this.
+    pub w3cc: W3cOnly,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
     /// during your main phase").
     pub only_in_your_main_phase: bool,
@@ -423,6 +427,8 @@ impl Filter {
         grpd_power_at_most_source_power: false,
         grpd_mana_value_at_most_energy: false,
         single_target: false,
+        w3cc_one_target: false,
+        w3cc: W3cOnly::Any,
         only_in_your_main_phase: false,
         attacking: false,
         spell_instant_or_sorcery: false,
@@ -8830,14 +8836,49 @@ pub enum W3cCEffect {
     /// opponent (CR 508.4). Queued by `Tokens`.
     ChooseAttacked(crate::game::ObjId),
     /// Copy a spell on the stack `n` times; you may choose new targets for each copy (CR 707.10). A
-    /// copy of a permanent spell becomes a token (CR 707.10f).
-    CopySpell { of: W3cSpell, n: W3cTimes },
+    /// copy of a permanent spell becomes a token (CR 707.10f), and it alone takes these: `rider` is
+    /// what it's "except" and `gains` what it gains, which a copy of it won't have.
+    CopySpell {
+        of: W3cSpell,
+        n: W3cTimes,
+        rider: Option<W3cRider>,
+        gains: Option<W3cRider>,
+    },
+    /// "Copy that spell for each other ... that the spell could target. Each copy targets a different
+    /// one of those." Its controller controls the copies.
+    CopyForEach { of: W3cSpell, each: W3cEach },
     /// Exile an instant or sorcery card at random from your graveyard, "exiled with" the source
     /// (`W3cObjs::Linked`).
     ExileRandomSpell,
-    /// Copy each of these cards. You may cast any number of the copies without paying their mana
-    /// costs.
-    CastCopies(W3cObjs),
+    /// Copy each of these cards. You (or with `caster` the player who cast the trigger's spell) may
+    /// cast any number of the copies without paying their mana costs.
+    CastCopies { of: W3cObjs, caster: bool },
+    /// Exile the trigger's spell, "exiled with" the source (`W3cObjs::Linked`).
+    ExileSpell,
+    /// "Each other player may copy that spell and may choose new targets for the copy they control":
+    /// each player but the caster of the trigger's spell, in turn order.
+    OthersMayCopy,
+    /// `OthersMayCopy` once all have answered.
+    OthersCopy,
+    /// The rest happens only if this is so as it resolves.
+    OnlyIf(W3cIf),
+    /// Exile the source, then return it to the battlefield under its owner's control.
+    BlinkSource,
+    /// The rest happens only if this much mana was spent to cast the trigger's spell.
+    OnlyIfSpent(i32),
+    /// "You may pay this any number of times. When you pay this cost one or more times, ...": the
+    /// source's trigger `first` if it's paid once, the one after that if twice, up to `most` times.
+    PayRepeatedly {
+        cost: crate::mana::ManaCost,
+        first: usize,
+        most: u8,
+    },
+    /// The rest of `PayRepeatedly`, once more paid.
+    PaidRepeatedly {
+        cost: crate::mana::ManaCost,
+        first: usize,
+        most: u8,
+    },
     /// Tempting offer, after your own copy: each opponent may create a token that's a copy of the
     /// permanent in this slot; you create another for each who does (Tempt with Reflections).
     Tempt(u8),
@@ -8924,6 +8965,20 @@ pub enum W3cAttack {
     Choose,
     /// Tapped and attacking the player the trigger is about, else the source's defending player.
     ThatPlayer,
+    /// One for each opponent but the player the source is attacking, attacking that opponent; none
+    /// if it's attacking a planeswalker.
+    EachOtherOpponent,
+}
+
+/// A target restriction ([`Filter::w3cc`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum W3cOnly {
+    #[default]
+    Any,
+    NonAura,
+    WithACounter,
+    /// "With the same name as this creature."
+    SameName,
 }
 
 /// What happens to a token later.
@@ -8953,6 +9008,8 @@ pub struct W3cTokens {
     pub then: W3cThen,
     /// +1/+1 counters each enters with.
     pub counters: u8,
+    /// "Put this many +1/+1 counters on it", once it's there.
+    pub then_counters: u8,
 }
 
 impl W3cTokens {
@@ -8969,6 +9026,7 @@ impl W3cTokens {
             haste: W3cHaste::No,
             then: W3cThen::Stays,
             counters: 0,
+            then_counters: 0,
         }
     }
 
@@ -9008,10 +9066,14 @@ pub enum W3cWho {
 pub enum W3cWhen {
     Enters(W3cWhich),
     Dies(W3cWhich),
+    /// "Whenever a nontoken creature you control deals combat damage to a player".
+    HitsAPlayer(W3cWhich),
     /// "When enchanted creature dies".
     AttachedDies(W3cWhich),
-    /// "Whenever you cast your first instant or sorcery spell each turn": the spell is `extra`.
-    YouCastFirstInstantOrSorcery,
+    /// "When you cast this spell while ...": checked as it's cast, not again as it resolves.
+    YouCastThisWhile(W3cIf),
+    /// "Whenever you cast [such a spell]": the spell is `extra`.
+    YouCast(W3cCast),
     /// "Whenever you discard a creature card" (`yours` is ignored).
     YouDiscard(W3cWhich),
 }
@@ -9059,6 +9121,12 @@ pub enum W3cIf {
     NoPlaneswalker,
     /// "If you've cast a noncreature spell this turn."
     CastNoncreatureThisTurn,
+    /// Its power is this or greater.
+    PowerAtLeast(i32),
+    PermanentCardsInYourGraveyard(u8),
+    GainedLifeThisTurn,
+    ControlCommander,
+    ControlCreature,
 }
 
 /// The spell [`W3cCEffect::CopySpell`] copies.
@@ -9081,4 +9149,71 @@ pub enum W3cTimes {
     X,
     /// Once, or twice if this spell was cast from a graveyard.
     TwiceFromGraveyard,
+}
+
+/// What [`W3cCEffect::CopyForEach`] copies the spell for: each one other than its target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cEach {
+    /// Creatures the spell's controller controls.
+    CreatureItsControllerControls,
+    PermanentOrPlayer,
+}
+
+/// The kinds of spell in a [`W3cCast`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cKind {
+    Any,
+    InstantOrSorcery,
+    Creature,
+}
+
+/// The spells "whenever you cast ..." counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cCast {
+    pub kind: W3cKind,
+    /// With one of these subtypes; empty: any.
+    pub subtypes: &'static [&'static str],
+    /// Cast from there (your graveyard).
+    pub from: Option<crate::game::Zone>,
+    /// With {X} in its mana cost.
+    pub has_x: bool,
+    pub flying: bool,
+    /// Its only target is this permanent.
+    pub targets_only_this: bool,
+    /// The first one that fits this turn.
+    pub first: bool,
+    /// Whoever casts it.
+    pub anyone: bool,
+    /// Cast by the player this is attached to.
+    pub enchanted_player: bool,
+    /// A card, not a copy of one.
+    pub card: bool,
+    pub nonlegendary: bool,
+    /// An artifact, legendary or Saga spell (CR 700.6).
+    pub historic: bool,
+    /// It targets an artifact or land.
+    pub targets_artifact_or_land: bool,
+    /// Its mana value (X included) is this creature's power.
+    pub mana_value_is_power: bool,
+}
+
+impl W3cCast {
+    pub const fn of(kind: W3cKind) -> W3cCast {
+        W3cCast {
+            kind,
+            subtypes: &[],
+            from: None,
+            has_x: false,
+            flying: false,
+            targets_only_this: false,
+            first: false,
+            anyone: false,
+            enchanted_player: false,
+            card: false,
+            nonlegendary: false,
+            historic: false,
+            targets_artifact_or_land: false,
+            mana_value_is_power: false,
+        }
+    }
 }

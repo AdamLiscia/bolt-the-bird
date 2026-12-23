@@ -1504,6 +1504,8 @@ pub struct CardDef {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W3cCExt {
     pub enter: Option<W3cEnter>,
+    /// Equipment: equipped creature has protection from instants and from sorceries.
+    pub equipped_protected_from_spells: bool,
 }
 
 /// "You may have this enter as a copy of [a permanent], except ..." (CR 707.5, 614.12): asked as

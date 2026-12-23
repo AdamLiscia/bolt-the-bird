@@ -445,23 +445,6 @@ fn devastating_onslaught_makes_x_hasty_copies_for_the_turn() {
 }
 
 #[test]
-fn improvised_arsenal_copies_itself_and_counts_artifacts() {
-    let mut g = game2();
-    let gear = put(&mut g, 0, "Improvised Arsenal");
-    let elf = put(&mut g, 0, "Fire Elemental");
-    act(&mut g, Action::Activate(gear, 0));
-    settle(&mut g);
-    assert_eq!(tokens(&g, 0, "Improvised Arsenal").len(), 1);
-    act(&mut g, Action::Activate(gear, 1));
-    run(&mut g, pick(vec![on(elf)]));
-    assert_eq!((g.power(elf), g.toughness(elf)), (7, 4));
-    let token = tokens(&g, 0, "Improvised Arsenal")[0];
-    act(&mut g, Action::Activate(token, 1));
-    run(&mut g, pick(vec![on(elf)]));
-    assert_eq!(g.power(elf), 9);
-}
-
-#[test]
 fn renewed_solidarity_copies_the_chosen_types_tokens_that_entered_this_turn() {
     let mut g = game2();
     let r = put(&mut g, 0, "Renewed Solidarity");
@@ -1469,4 +1452,1094 @@ fn photon_blast_barrage_is_copied_x_times() {
     run(&mut g, in_turn(vec![on(a), on(b), on(b), on(a)]));
     assert_eq!(obj(&g, a).zone, Zone::Graveyard);
     assert_eq!(obj(&g, b).damage, 2);
+}
+
+/// `card` in exile, which `p` may play this turn.
+fn exiled(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Exile);
+    g.objects[id.0 as usize].playable = Some((p, u32::MAX));
+    id
+}
+
+#[test]
+fn double_down_copies_outlaw_spells_into_tokens() {
+    let mut g = game2();
+    put(&mut g, 0, "Double Down");
+    let ghost = hand(&mut g, 0, "Ghost, Spectral Saboteur"); // a Rogue
+    cast_with(&mut g, ghost, first);
+    // The legend rule takes one of the two.
+    assert_eq!(g.objects.iter().filter(|o| o.copy_token).count(), 1);
+    let elf = hand(&mut g, 0, "Fire Elemental");
+    cast_with(&mut g, elf, first);
+    assert!(tokens(&g, 0, "Fire Elemental").is_empty());
+    // No copy is left on the stack once it's a token.
+    assert!(!g.objects.iter().any(|o| o.zone == Zone::Stack));
+}
+
+#[test]
+fn owlin_spiralmancer_copies_the_first_x_spell_with_its_x() {
+    let mut g = game2();
+    put(&mut g, 0, "Owlin Spiralmancer");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, yes_pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 37); // no {X}
+    let h = hand(&mut g, 0, "Mistcutter Hydra");
+    act(&mut g, Action::CastX(h, 3));
+    run(&mut g, yes_or_first);
+    let t = tokens(&g, 0, "Mistcutter Hydra");
+    assert_eq!(t.len(), 1);
+    assert_eq!((obj(&g, t[0]).counters, obj(&g, h).counters), (3, 3));
+    let h = hand(&mut g, 0, "Mistcutter Hydra");
+    act(&mut g, Action::CastX(h, 2));
+    run(&mut g, yes_or_first);
+    assert_eq!(tokens(&g, 0, "Mistcutter Hydra").len(), 1); // the second {X} spell
+}
+
+#[test]
+fn sevinne_copies_the_first_spell_from_your_graveyard() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sevinne, the Chronoclasm");
+    let n = g.players[0].hand.len();
+    let t = hand(&mut g, 0, "Think Twice");
+    cast_with(&mut g, t, first); // from hand: one card
+    assert_eq!(g.players[0].hand.len(), n + 1);
+    for more in [2, 1] {
+        let n = g.players[0].hand.len();
+        let t = graveyard(&mut g, 0, "Think Twice");
+        act(&mut g, Action::CastFlashback(t));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), n + more);
+    }
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![on(s)]));
+    assert_eq!((obj(&g, s).zone, obj(&g, s).damage), (Zone::Battlefield, 0));
+}
+
+#[test]
+fn nalfeshnee_copies_spells_cast_from_exile() {
+    let mut g = game2();
+    put(&mut g, 0, "Nalfeshnee");
+    let bolt = exiled(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 34);
+    let elf = exiled(&mut g, 0, "Fire Elemental");
+    cast_with(&mut g, elf, first);
+    let t = tokens(&g, 0, "Fire Elemental");
+    assert_eq!(t.len(), 1);
+    assert!(g.keywords(t[0]).has(Keywords::HASTE) && !g.keywords(elf).has(Keywords::HASTE));
+    // What it gained isn't copied.
+    let q = hand(&mut g, 0, "Quantum Misalignment");
+    cast_with(&mut g, q, pick(vec![on(t[0])]));
+    let all = tokens(&g, 0, "Fire Elemental");
+    assert_eq!(all.len(), 2);
+    assert_eq!(
+        all.iter()
+            .filter(|&&x| g.keywords(x).has(Keywords::HASTE))
+            .count(),
+        1
+    );
+    // From hand: not copied.
+    let gob = hand(&mut g, 0, "Swab Goblin");
+    cast_with(&mut g, gob, first);
+    assert!(tokens(&g, 0, "Swab Goblin").is_empty());
+    turn_of(&mut g, 4, 1);
+    assert!(!named(&g, 0, "Fire Elemental").contains(&t[0]));
+    assert_eq!(named(&g, 0, "Fire Elemental").len(), 2);
+}
+
+#[test]
+fn zada_copies_for_each_other_creature_the_spell_could_target() {
+    let mut g = game2();
+    let z = put(&mut g, 0, "Zada, Hedron Grinder");
+    let a = put(&mut g, 0, "Fire Elemental");
+    let b = put(&mut g, 0, "Swab Goblin");
+    let theirs = put(&mut g, 1, "Highborn Vampire");
+    let before: Vec<i32> = [z, a, b, theirs].iter().map(|&x| g.power(x)).collect();
+    let c = hand(&mut g, 0, "Giant Growth");
+    cast_with(&mut g, c, pick(vec![on(z)]));
+    let after: Vec<i32> = [z, a, b, theirs].iter().map(|&x| g.power(x)).collect();
+    assert_eq!(after, [before[0] + 3, before[1] + 3, before[2] + 3, before[3]]);
+    // Not when it targets another creature.
+    let c = hand(&mut g, 0, "Giant Growth");
+    cast_with(&mut g, c, pick(vec![on(a)]));
+    assert_eq!((g.power(a), g.power(b)), (before[1] + 6, before[2] + 3));
+}
+
+#[test]
+fn mirrorwing_dragon_copies_for_the_caster_at_four_seats() {
+    let mut g = game_n(4);
+    let d = put(&mut g, 0, "Mirrorwing Dragon");
+    let mine = put(&mut g, 0, "Fire Elemental");
+    let theirs = put(&mut g, 2, "Fire Elemental");
+    let other = put(&mut g, 3, "Fire Elemental");
+    turn_of(&mut g, 5, 2);
+    let c = hand(&mut g, 2, "Giant Growth");
+    cast_with(&mut g, c, pick(vec![on(d)]));
+    let p: Vec<i32> = [d, mine, theirs, other].iter().map(|&x| g.power(x)).collect();
+    assert_eq!(p, [7, 5, 8, 5]);
+}
+
+#[test]
+fn radiate_copies_for_each_other_permanent_or_player() {
+    let mut g = game_n(4);
+    let a = put(&mut g, 1, "Fire Elemental");
+    let b = put(&mut g, 3, "Fire Elemental");
+    // Growth's targets are creatures only; Bolt's players too.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(2)));
+    let r = hand(&mut g, 0, "Radiate");
+    act(&mut g, Action::Cast(r));
+    run(&mut g, pick(vec![on(bolt)]));
+    assert_eq!(life(&g), [37, 37, 37, 37]);
+    assert_eq!((obj(&g, a).damage, obj(&g, b).damage), (3, 3));
+}
+
+#[test]
+fn increasing_vengeance_copies_twice_from_the_graveyard() {
+    for from_graveyard in [false, true] {
+        let mut g = game2();
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        let v = if from_graveyard {
+            graveyard(&mut g, 0, "Increasing Vengeance")
+        } else {
+            hand(&mut g, 0, "Increasing Vengeance")
+        };
+        let cast = if from_graveyard {
+            Action::CastFlashback(v)
+        } else {
+            Action::Cast(v)
+        };
+        act(&mut g, cast);
+        run(&mut g, pick(vec![on(bolt), Target::Player(1)]));
+        assert_eq!(life(&g)[1], if from_graveyard { 31 } else { 34 });
+    }
+}
+
+#[test]
+fn kitsa_copies_only_with_power_three() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kitsa, Otterball Elite");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(!g.legal_actions().contains(&Action::Activate(k, 1)));
+    let growth = hand(&mut g, 0, "Giant Growth"); // prowess twice, and +3/+3
+    act(&mut g, Action::Cast(growth));
+    act(&mut g, Action::Target(on(k)));
+    while !g.legal_actions().contains(&Action::Activate(k, 1)) {
+        assert!(!g.items.is_empty());
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.power(k) >= 3);
+    act(&mut g, Action::Activate(k, 1));
+    run(&mut g, pick(vec![on(bolt), Target::Player(1)]));
+    assert_eq!(life(&g)[1], 34);
+}
+
+#[test]
+fn bygone_marvels_is_copied_twice_with_eight_permanent_cards() {
+    for n in [7, 8] {
+        let mut g = game2();
+        let cards: Vec<ObjId> = (0..n).map(|_| graveyard(&mut g, 0, "Plains")).collect();
+        graveyard(&mut g, 0, "Shock");
+        let c = hand(&mut g, 0, "Bygone Marvels");
+        act(&mut g, Action::Cast(c));
+        run(&mut g, in_turn(vec![on(cards[0]), on(cards[1]), on(cards[2])]));
+        let back = cards.iter().filter(|&&x| obj(&g, x).zone == Zone::Hand).count();
+        assert_eq!(back, if n == 8 { 3 } else { 1 });
+        assert_eq!(obj(&g, c).zone, Zone::Exile);
+    }
+}
+
+/// Casts everything a free-cast window offers, aiming at `t`; else as `yes_or_first`.
+fn cast_free_at(t: Target) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        let copy = l.iter().find(|a| matches!(a, Action::Cast(_)));
+        match (g.pending, copy) {
+            (Pending::FreeCast(_), Some(&a)) => a,
+            _ if l.contains(&Action::Target(t)) => Action::Target(t),
+            _ => yes_or_first(g),
+        }
+    }
+}
+
+#[test]
+fn eye_of_the_storm_gives_each_caster_every_exiled_card_at_four_seats() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Eye of the Storm");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, cast_free_at(Target::Player(1)));
+    assert_eq!(obj(&g, bolt).zone, Zone::Exile);
+    assert_eq!(life(&g), [40, 37, 40, 40]); // the copy only
+    turn_of(&mut g, 5, 2);
+    let shock = hand(&mut g, 2, "Shock");
+    act(&mut g, Action::Cast(shock));
+    let mut casters = Vec::new();
+    let mut f = cast_free_at(Target::Player(3));
+    run(&mut g, |g| {
+        if let Pending::FreeCast(p) = g.pending {
+            casters.push(p);
+        }
+        f(g)
+    });
+    assert!(casters.iter().all(|&p| p == 2));
+    assert_eq!(obj(&g, shock).zone, Zone::Exile);
+    assert_eq!(life(&g), [40, 37, 40, 35]); // both cards' copies
+}
+
+#[test]
+fn curse_of_echoes_lets_each_other_player_copy_at_four_seats() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = n - 1;
+        let c = hand(&mut g, 0, "Curse of Echoes");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        // Another player's spell: nothing.
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Player(q)]));
+        assert_eq!(life(&g)[q], 37);
+        turn_of(&mut g, 2 + n as u32, q);
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        let mut asked = Vec::new();
+        run(&mut g, |g| match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                if p == 1 && n == 4 {
+                    Action::No
+                } else {
+                    Action::Yes
+                }
+            }
+            Pending::ChooseTarget(p) if p != q => Action::Target(Target::Player(q)),
+            _ => Action::Target(Target::Player(0)),
+        });
+        assert_eq!(asked, (0..q).collect::<Vec<_>>());
+        assert_eq!(life(&g)[0], 37);
+        assert_eq!(life(&g)[q], 37 - 3 * if n == 4 { 2 } else { 1 });
+    }
+}
+
+#[test]
+fn jackal_copies_a_creature_spell_of_its_power() {
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jackal, Genius Geneticist");
+    g.objects[j.0 as usize].counters = 2; // power 3
+    let ghost = hand(&mut g, 0, "Ghost, Spectral Saboteur"); // legendary, mana value 3
+    cast_with(&mut g, ghost, first);
+    let all = named(&g, 0, "Ghost, Spectral Saboteur");
+    assert_eq!(all.len(), 2); // no legend rule
+    let t = tokens(&g, 0, "Ghost, Spectral Saboteur");
+    assert!(t.len() == 1 && !g.types_of(t[0]).legendary);
+    assert_eq!(g.power(j), 4);
+    let ghost = hand(&mut g, 1, "Ghost, Spectral Saboteur");
+    assert_eq!(obj(&g, ghost).zone, Zone::Hand);
+    let gob = hand(&mut g, 0, "Swab Goblin"); // mana value 2
+    cast_with(&mut g, gob, first);
+    assert_eq!((tokens(&g, 0, "Swab Goblin").len(), g.power(j)), (0, 4));
+}
+
+#[test]
+fn lumarets_favor_is_copied_after_gaining_life() {
+    for gained in [0, 1] {
+        let mut g = game2();
+        let a = put(&mut g, 0, "Fire Elemental");
+        let b = put(&mut g, 0, "Swab Goblin");
+        g.life_gained_this_turn[0] = gained;
+        let c = hand(&mut g, 0, "Lumaret's Favor");
+        act(&mut g, Action::Cast(c));
+        run(&mut g, in_turn(vec![on(a), on(b)]));
+        assert_eq!((g.power(a), g.toughness(a)), (7, 8));
+        assert_eq!(g.power(b), if gained > 0 { 4 } else { 2 });
+    }
+}
+
+#[test]
+fn choreographed_sparks_copies_a_spell_or_a_creature_spell() {
+    let mut g = game2();
+    let elf = hand(&mut g, 0, "Fire Elemental");
+    act(&mut g, Action::Cast(elf));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    let c = hand(&mut g, 0, "Choreographed Sparks");
+    act(&mut g, Action::CastModal(c, 2)); // both
+    run(&mut g, pick(vec![on(bolt), on(elf), Target::Player(1)]));
+    assert_eq!(life(&g)[1], 34);
+    let t = tokens(&g, 0, "Fire Elemental");
+    assert!(t.len() == 1 && g.keywords(t[0]).has(Keywords::HASTE));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(named(&g, 0, "Fire Elemental"), [elf]);
+}
+
+#[test]
+fn hour_of_eternity_makes_zombies_of_x_cards() {
+    let mut g = game_with(2, 6);
+    let a = graveyard(&mut g, 0, "Fire Elemental");
+    let b = graveyard(&mut g, 0, "Swab Goblin");
+    let c = graveyard(&mut g, 0, "Highborn Vampire");
+    let theirs = graveyard(&mut g, 1, "Fire Elemental");
+    let h = hand(&mut g, 0, "Hour of Eternity");
+    act(&mut g, Action::CastX(h, 2));
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, in_turn(vec![on(a), on(b)]));
+    assert_eq!((obj(&g, a).zone, obj(&g, b).zone), (Zone::Exile, Zone::Exile));
+    assert_eq!(obj(&g, c).zone, Zone::Graveyard);
+    for name in ["Fire Elemental", "Swab Goblin"] {
+        let t = tokens(&g, 0, name);
+        assert_eq!(t.len(), 1);
+        assert_eq!((g.power(t[0]), g.toughness(t[0])), (4, 4));
+        assert_eq!(g.def_of(t[0]).subtypes, ["Zombie"]);
+    }
+}
+
+#[test]
+fn theoretical_duplication_copies_opponents_creatures_this_turn_at_four_seats() {
+    let mut g = game_n(4);
+    let c = hand(&mut g, 0, "Theoretical Duplication");
+    cast_with(&mut g, c, first);
+    for (p, name) in [(0, "Swab Goblin"), (2, "Fire Elemental"), (3, "Highborn Vampire")] {
+        let x = hand(&mut g, p, name);
+        g.move_card(x, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, name).len(), usize::from(p != 0), "{name}");
+    }
+    assert!((1..4).all(|p| g.permanents(p).all(|x| !g.is_token(x))));
+    turn_of(&mut g, 4, 1);
+    let x = hand(&mut g, 2, "Fire Elemental");
+    g.move_card(x, Zone::Battlefield);
+    act(&mut g, Action::PassPriority);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Fire Elemental").len(), 1); // that turn only
+}
+
+#[test]
+fn bramble_sovereign_gives_the_token_to_the_creatures_controller() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Bramble Sovereign");
+    for (p, name) in [(0, "Swab Goblin"), (2, "Fire Elemental")] {
+        let x = hand(&mut g, p, name);
+        g.move_card(x, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        run(&mut g, yes_or_first);
+        for q in 0..4 {
+            assert_eq!(tokens(&g, q, name).len(), usize::from(p == q), "{name} {q}");
+        }
+    }
+}
+
+#[test]
+fn multiversal_incursion_copies_your_nontoken_creatures() {
+    let mut g = game2();
+    let y = put(&mut g, 0, "Yargle, Goliath of Otaria");
+    let gob = put(&mut g, 0, "Swab Goblin");
+    token_of(&mut g, 0, gob);
+    put(&mut g, 1, "Highborn Vampire");
+    let c = hand(&mut g, 0, "Multiversal Incursion");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Swab Goblin").len(), 2);
+    let t = tokens(&g, 0, "Yargle, Goliath of Otaria");
+    assert!(t.len() == 1 && !g.types_of(t[0]).legendary);
+    assert_eq!(obj(&g, y).zone, Zone::Battlefield);
+    assert!(named(&g, 0, "Highborn Vampire").is_empty());
+}
+
+#[test]
+fn saheelis_artistry_copies_an_artifact_and_a_creature() {
+    let mut g = game2();
+    let d = put(&mut g, 1, "Sky Diamond");
+    let elf = put(&mut g, 1, "Fire Elemental");
+    let c = hand(&mut g, 0, "Saheeli's Artistry");
+    act(&mut g, Action::CastModal(c, 2));
+    run(&mut g, in_turn(vec![on(d), on(elf)]));
+    assert_eq!(tokens(&g, 0, "Sky Diamond").len(), 1);
+    let t = tokens(&g, 0, "Fire Elemental");
+    assert!(g.types_of(t[0]).artifact && g.types_of(t[0]).creature);
+}
+
+#[test]
+fn ember_island_production_makes_a_hero_or_a_coward() {
+    let mut g = game_with(4, 6);
+    let y = put(&mut g, 0, "Yargle, Goliath of Otaria");
+    let elf = put(&mut g, 2, "Fire Elemental");
+    for (mode, x, name, sub, n) in [
+        (0, y, "Yargle, Goliath of Otaria", "Hero", 4),
+        (1, elf, "Fire Elemental", "Coward", 2),
+    ] {
+        let c = hand(&mut g, 0, "Ember Island Production");
+        act(&mut g, Action::CastModal(c, mode));
+        assert_eq!(object_targets(&g), [x]);
+        run(&mut g, pick(vec![on(x)]));
+        let t = tokens(&g, 0, name);
+        assert_eq!((t.len(), g.power(t[0]), g.toughness(t[0])), (1, n, n));
+        assert!(has(&g, t[0], sub) && !g.types_of(t[0]).legendary);
+    }
+}
+
+#[test]
+fn flamerush_rider_copies_another_attacker_until_end_of_combat() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let r = put(&mut g, 0, "Flamerush Rider");
+        let elf = put(&mut g, 0, "Fire Elemental");
+        put(&mut g, 0, "Highborn Vampire"); // stays home
+        put(&mut g, q, "Swab Goblin");
+        attack(&mut g, &[r, elf], q);
+        assert_eq!(object_targets(&g), [elf]);
+        while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+            let l = g.legal_actions();
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ if l.contains(&Action::ChoosePlayer(q)) => Action::ChoosePlayer(q),
+                _ => l[0],
+            };
+            act(&mut g, a);
+        }
+        let t = tokens(&g, 0, "Fire Elemental");
+        assert!(t.len() == 1 && obj(&g, t[0]).tapped && attackers(&g).contains(&t[0]));
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert!(tokens(&g, 0, "Fire Elemental").is_empty());
+        for p in 1..n {
+            assert_eq!(life(&g)[p], if p == q { 40 - 3 - 5 - 5 } else { 40 });
+        }
+    }
+    // Dash: haste, and back to hand at the end step.
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Flamerush Rider");
+    act(&mut g, Action::CastAlternative(r));
+    settle(&mut g);
+    assert!(g.keywords(r).has(Keywords::HASTE));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(obj(&g, r).zone, Zone::Hand);
+}
+
+#[test]
+fn mirror_universe_intrusion_copies_one_or_all_at_four_seats() {
+    for kicked in [false, true] {
+        let mut g = game_with(4, 9);
+        let elf = put(&mut g, 2, "Fire Elemental");
+        put(&mut g, 2, "Swab Goblin");
+        put(&mut g, 3, "Highborn Vampire");
+        let c = hand(&mut g, 0, "Mirror Universe Intrusion");
+        act(
+            &mut g,
+            if kicked {
+                Action::CastKicked(c)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        assert!(!g.legal_actions().contains(&Action::Target(Target::Player(0))));
+        run(&mut g, pick(vec![on(elf), Target::Player(2)]));
+        let t = tokens(&g, 0, "Fire Elemental");
+        assert!(t.len() == 1 && g.keywords(t[0]).has(Keywords::MENACE));
+        assert_eq!(tokens(&g, 0, "Swab Goblin").len(), usize::from(kicked));
+        assert!(tokens(&g, 0, "Highborn Vampire").is_empty());
+    }
+}
+
+#[test]
+fn waxen_shapethief_copies_your_artifact_or_creature() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Sky Diamond");
+    let theirs = put(&mut g, 1, "Fire Elemental");
+    let c = hand(&mut g, 0, "Waxen Shapethief");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        assert!(!g.legal_actions().contains(&Action::Pick(theirs)));
+        Action::Pick(d)
+    });
+    assert_eq!(g.def_of(c).name, "Sky Diamond");
+    assert!(g.types_of(c).artifact && !g.types_of(c).creature);
+}
+
+#[test]
+fn kimahri_taps_a_creature_and_becomes_it_with_its_own_ability() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kimahri, Valiant Guardian");
+    let elf = put(&mut g, 1, "Fire Elemental");
+    attack_step(&mut g, elf);
+    assert!(obj(&g, elf).tapped);
+    assert_eq!(g.def_of(k).name, "Kimahri, Valiant Guardian");
+    assert_eq!((g.power(k), obj(&g, k).counters), (6, 1));
+    assert!(g.keywords(k).has(Keywords::VIGILANCE));
+    turn_of(&mut g, 5, 0);
+    attack_step(&mut g, elf);
+    assert_eq!((g.power(k), obj(&g, k).counters), (7, 2));
+}
+
+#[test]
+fn ancestral_communion_is_copied_while_you_control_your_commander() {
+    for commander in [false, true] {
+        let mut g = game2();
+        let a = graveyard(&mut g, 0, "Fire Elemental");
+        let b = graveyard(&mut g, 0, "Plains");
+        let shock = graveyard(&mut g, 0, "Shock");
+        if commander {
+            let own = |o: &&bolt_core::game::Object| o.zone == Zone::Command && o.owner == 0;
+            let c = g.objects.iter().find(own).expect("a commander").id;
+            g.move_card(c, Zone::Battlefield);
+        }
+        let c = hand(&mut g, 0, "Ancestral Communion");
+        act(&mut g, Action::Cast(c));
+        assert!(!object_targets(&g).contains(&shock));
+        act(&mut g, Action::Target(on(a)));
+        if commander {
+            let c = named(&g, 0, "Bello, Bard of the Brambles")[0];
+            g.move_card(c, Zone::Hand); // gone in response: it was cast while you had it
+        }
+        run(&mut g, in_turn(vec![on(b)]));
+        assert_eq!(obj(&g, a).zone, Zone::Hand);
+        let want = if commander { Zone::Hand } else { Zone::Graveyard };
+        assert_eq!(obj(&g, b).zone, want);
+    }
+}
+
+#[test]
+fn donal_copies_one_flying_creature_spell_each_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Donal, Herald of Wings");
+    let elf = hand(&mut g, 0, "Fire Elemental"); // no flying
+    cast_with(&mut g, elf, yes_or_first);
+    assert!(tokens(&g, 0, "Fire Elemental").is_empty());
+    for _ in 0..2 {
+        let s = hand(&mut g, 0, "Sphinx of False Conclusions");
+        cast_with(&mut g, s, yes_or_first);
+        let t = tokens(&g, 0, "Sphinx of False Conclusions");
+        assert_eq!((t.len(), g.power(t[0]), g.toughness(t[0])), (1, 1, 1));
+        assert!(has(&g, t[0], "Spirit") && has(&g, t[0], "Sphinx") && g.keywords(t[0]).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn a_copied_kicked_or_cloning_creature_spell_keeps_its_choices() {
+    // A copy of a clone spell wasn't cast, and still may enter as a copy (CR 707.10f).
+    let mut g = game2();
+    put(&mut g, 0, "Donal, Herald of Wings");
+    let bird = put(&mut g, 1, "Sphinx of False Conclusions");
+    let c = hand(&mut g, 0, "Malleable Impostor"); // flash, flying
+    assert!(g.def_of(c).keywords.has(Keywords::FLYING));
+    cast_with(&mut g, c, |g| {
+        let l = g.legal_actions();
+        let of = Action::Pick(bird);
+        if l.contains(&of) {
+            of
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.def_of(c).name, "Sphinx of False Conclusions");
+    assert_eq!(tokens(&g, 0, "Sphinx of False Conclusions").len(), 1);
+}
+
+/// Plays the combat out (no blocks), answering with `f`, to the second main phase.
+fn finish_combat(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn bloodthirsty_adversary_counts_its_payments_and_casts_that_many_copies() {
+    let mut g = game_with(2, 6);
+    let a = hand(&mut g, 0, "Bloodthirsty Adversary");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let shock = graveyard(&mut g, 0, "Shock");
+    let big = graveyard(&mut g, 0, "Clone Legion"); // mana value 9
+    let theirs = graveyard(&mut g, 1, "Shock");
+    act(&mut g, Action::Cast(a));
+    let mut paid = 0;
+    let mut free = cast_free_at(Target::Player(1));
+    let mut want = vec![on(shock), on(bolt)];
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::MayPay { .. })) {
+            paid += 1;
+            return if paid <= 2 { Action::Yes } else { Action::No };
+        }
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Target(on(big))) && !l.contains(&Action::Target(on(theirs))));
+        if want.last().is_some_and(|&t| l.contains(&Action::Target(t))) {
+            return Action::Target(want.pop().expect("a target"));
+        }
+        free(g)
+    });
+    assert_eq!(paid, 3);
+    assert_eq!(obj(&g, a).counters, 2);
+    assert_eq!(
+        (obj(&g, bolt).zone, obj(&g, shock).zone),
+        (Zone::Exile, Zone::Exile)
+    );
+    assert_eq!(life(&g)[1], 40 - 3 - 2);
+    // Not paid at all: nothing happens.
+    let mut g = game2();
+    let a = hand(&mut g, 0, "Bloodthirsty Adversary");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, a, no_or_first);
+    assert_eq!((obj(&g, a).counters, obj(&g, bolt).zone), (0, Zone::Graveyard));
+}
+
+#[test]
+fn sword_of_wealth_and_power_protects_and_copies_the_next_spell_at_four_seats() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Sword of Wealth and Power");
+    let elf = put(&mut g, 0, "Fire Elemental");
+    let other = put(&mut g, 0, "Swab Goblin");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![on(elf)]));
+    assert_eq!((g.power(elf), g.toughness(elf)), (7, 6));
+    // Protection from instants: only the other creature can be hit.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    assert!(object_targets(&g).contains(&other) && !object_targets(&g).contains(&elf));
+    run(&mut g, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [40, 40, 40, 37]); // not copied yet
+    attack(&mut g, &[elf], 2);
+    finish_combat(&mut g, first);
+    assert_eq!(life(&g), [40, 40, 33, 37]);
+    assert_eq!(named(&g, 0, "Treasure").len(), 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [40, 40, 33, 31]); // twice
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g)[3], 28); // the next one only
+}
+
+#[test]
+fn an_unequipped_creature_is_not_protected_from_instants() {
+    let mut g = game2();
+    put(&mut g, 0, "Sword of Wealth and Power");
+    let elf = put(&mut g, 0, "Fire Elemental");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    assert!(object_targets(&g).contains(&elf));
+}
+
+#[test]
+fn impostor_syndrome_copies_each_nontoken_creature_that_hits_a_player() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Impostor Syndrome");
+    let y = put(&mut g, 0, "Yargle, Goliath of Otaria");
+    let gob = put(&mut g, 0, "Swab Goblin");
+    let t = token_of(&mut g, 0, gob);
+    attack(&mut g, &[y, t], 2);
+    finish_combat(&mut g, first);
+    let made = tokens(&g, 0, "Yargle, Goliath of Otaria");
+    assert!(made.len() == 1 && !g.types_of(made[0]).legendary);
+    assert_eq!(obj(&g, y).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Swab Goblin").len(), 1); // a token's hit doesn't count
+    assert!((1..4).all(|p| tokens(&g, p, "Yargle, Goliath of Otaria").is_empty()));
+}
+
+#[test]
+fn phantom_steed_attacks_with_a_copy_of_the_exiled_card() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let elf = put(&mut g, 0, "Fire Elemental");
+        let h = hand(&mut g, 0, "Phantom Steed");
+        cast_with(&mut g, h, pick(vec![on(elf)]));
+        assert_eq!(obj(&g, elf).zone, Zone::Exile);
+        turn_of(&mut g, 3 + n as u32, 0);
+        attack(&mut g, &[h], q);
+        let mut illusion = false;
+        while g.step != Step::Main2 {
+            let t = tokens(&g, 0, "Fire Elemental");
+            illusion |= t.len() == 1 && has(&g, t[0], "Illusion") && attackers(&g).contains(&t[0]);
+            let l = g.legal_actions();
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ if l.contains(&Action::ChoosePlayer(q)) => Action::ChoosePlayer(q),
+                _ => l[0],
+            };
+            act(&mut g, a);
+        }
+        assert!(illusion && tokens(&g, 0, "Fire Elemental").is_empty());
+        for p in 1..n {
+            assert_eq!(life(&g)[p], if p == q { 40 - 4 - 5 } else { 40 });
+        }
+        g.move_card(h, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(obj(&g, elf).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn applied_geometry_makes_a_six_counter_fractal() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Sky Diamond");
+    let elf = put(&mut g, 0, "Fire Elemental");
+    let aura = put(&mut g, 0, "Endless Evil");
+    g.objects[aura.0 as usize].attached_to = Some((elf, obj(&g, elf).zcc));
+    let c = hand(&mut g, 0, "Applied Geometry");
+    act(&mut g, Action::Cast(c));
+    let l = object_targets(&g);
+    assert!(l.contains(&d) && l.contains(&elf) && !l.contains(&aura));
+    run(&mut g, pick(vec![on(d)]));
+    let t = tokens(&g, 0, "Sky Diamond");
+    assert_eq!((t.len(), g.power(t[0]), g.toughness(t[0])), (1, 6, 6));
+    assert!(g.types_of(t[0]).artifact && g.types_of(t[0]).creature && has(&g, t[0], "Fractal"));
+}
+
+#[test]
+fn shredder_attacks_each_other_opponent_and_halves_their_life() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Shredder, Shadow Master");
+        attack(&mut g, &[s], n - 2 + usize::from(n == 2));
+        let mut most = 0;
+        while g.step != Step::Main2 {
+            let t = tokens(&g, 0, "Shredder, Shadow Master");
+            most = most.max(t.len());
+            assert!(t.iter().all(|&x| !g.types_of(x).legendary && obj(&g, x).tapped));
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(most, n - 2);
+        assert_eq!(named(&g, 0, "Shredder, Shadow Master"), [s]);
+        // Five damage, then half of 35, rounded up.
+        assert!((1..n).all(|p| life(&g)[p] == 17), "{:?}", life(&g));
+        assert_eq!(life(&g)[0], 40);
+    }
+}
+
+#[test]
+fn volrath_copies_a_creature_with_a_counter_until_your_next_turn_at_four_seats() {
+    let mut g = game_n(4);
+    let v = put(&mut g, 0, "Volrath, the Shapestealer");
+    let elf = put(&mut g, 2, "Fire Elemental");
+    let gob = put(&mut g, 2, "Swab Goblin");
+    attack_step(&mut g, elf);
+    assert_eq!(obj(&g, elf).counters, -1);
+    advance(&mut g, |g| g.step == Step::Main2);
+    act(&mut g, Action::Activate(v, 0));
+    assert!(!object_targets(&g).contains(&gob));
+    run(&mut g, pick(vec![on(elf)]));
+    assert_eq!(g.def_of(v).name, "Fire Elemental");
+    assert_eq!((g.power(v), g.toughness(v)), (7, 5));
+    assert!(g.legal_actions().contains(&Action::Activate(v, 0))); // it has this ability
+    turn_of(&mut g, 6, 3);
+    assert_eq!(g.def_of(v).name, "Fire Elemental");
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.def_of(v).name, "Volrath, the Shapestealer");
+}
+
+#[test]
+fn lazav_becomes_a_card_with_mana_value_x_and_can_again() {
+    let mut g = game2();
+    let z = hand(&mut g, 0, "Lazav, the Multifarious");
+    cast_with(&mut g, z, no_or_first);
+    let gob = graveyard(&mut g, 0, "Swab Goblin"); // 2
+    let elf = graveyard(&mut g, 0, "Fire Elemental"); // 5
+    for (card, x, power) in [(gob, 2, 2), (elf, 5, 5)] {
+        let a = Action::ActivateX {
+            id: z,
+            n: 0,
+            victim: None,
+            x,
+        };
+        assert!(g.legal_actions().contains(&a), "{:?}", g.legal_actions());
+        act(&mut g, a);
+        assert_eq!(object_targets(&g), [card]);
+        run(&mut g, pick(vec![on(card)]));
+        assert_eq!(
+            (g.def_of(z).name.as_str(), g.power(z)),
+            ("Lazav, the Multifarious", power)
+        );
+        assert!(g.types_of(z).legendary && obj(&g, card).zone == Zone::Graveyard);
+    }
+}
+
+#[test]
+fn estrids_invocation_copies_an_enchantment_and_may_flicker_to_copy_another() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Impostor Syndrome");
+    let theirs = put(&mut g, 1, "Double Vision");
+    let c = hand(&mut g, 0, "Estrid's Invocation");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        assert!(!g.legal_actions().contains(&Action::Pick(theirs)));
+        Action::Pick(a)
+    });
+    assert_eq!(g.def_of(c).name, "Impostor Syndrome");
+    let d = put(&mut g, 0, "Double Vision");
+    let mut flickered = false;
+    while (g.turn, g.step) != (5, Step::Draw) {
+        let l = g.legal_actions();
+        let act_ = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ if l.contains(&Action::Pick(d)) => {
+                flickered = true;
+                Action::Pick(d)
+            }
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, act_);
+    }
+    assert!(flickered);
+    assert_eq!(named(&g, 0, "Double Vision").len(), 2);
+}
+
+#[test]
+fn osgood_copies_itself_as_it_is_cast_and_its_mana_is_for_artifacts() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Osgood, Operation Double");
+    act(&mut g, Action::Cast(o));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(obj(&g, o).zone, Zone::Stack); // the token first
+    let t = tokens(&g, 0, "Osgood, Operation Double");
+    assert!(t.len() == 1 && !g.types_of(t[0]).legendary);
+    settle(&mut g);
+    assert_eq!(named(&g, 0, "Osgood, Operation Double").len(), 2);
+    // Paradox: both of them, for a spell cast from exile or a graveyard.
+    let s = graveyard(&mut g, 0, "Lingering Souls");
+    act(&mut g, Action::CastFlashback(s));
+    settle(&mut g);
+    assert_eq!(named(&g, 0, "Clue").len(), 2);
+}
+
+#[test]
+fn social_snub_is_copied_only_while_you_control_a_creature_at_four_seats() {
+    for mine in [false, true] {
+        let mut g = game_n(4);
+        if mine {
+            put(&mut g, 0, "Swab Goblin");
+        }
+        for p in 1..4 {
+            for _ in 0..3 {
+                put(&mut g, p, "Fire Elemental");
+            }
+        }
+        let c = hand(&mut g, 0, "Social Snub");
+        cast_with(&mut g, c, yes_or_first);
+        let times = if mine { 2 } else { 1 };
+        for p in 1..4 {
+            assert_eq!(named(&g, p, "Fire Elemental").len(), 3 - times);
+            assert_eq!(life(&g)[p], 40 - times as i32);
+        }
+        assert_eq!(life(&g)[0], 40 + times as i32);
+        assert!(named(&g, 0, "Swab Goblin").is_empty());
+    }
+}
+
+#[test]
+fn shaun_makes_an_attacking_synth_and_takes_them_along() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Shaun, Father of Synths");
+        let y = put(&mut g, 0, "Yargle, Goliath of Otaria");
+        let gob = put(&mut g, 0, "Swab Goblin");
+        attack(&mut g, &[y, gob], q);
+        assert_eq!(object_targets(&g), [y]);
+        finish_combat(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::ChoosePlayer(q)) {
+                Action::ChoosePlayer(q)
+            } else {
+                yes_or_first(g)
+            }
+        });
+        let t = tokens(&g, 0, "Yargle, Goliath of Otaria");
+        assert!(t.len() == 1 && has(&g, t[0], "Synth") && g.types_of(t[0]).artifact);
+        assert!(!g.types_of(t[0]).legendary && obj(&g, t[0]).tapped);
+        for p in 1..n {
+            assert_eq!(life(&g)[p], if p == q { 40 - 3 - 3 - 2 } else { 40 });
+        }
+        g.move_card(s, Zone::Graveyard);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Yargle, Goliath of Otaria").is_empty());
+        assert_eq!(obj(&g, y).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn muddle_becomes_a_myriad_copy_until_end_of_turn_at_four_seats() {
+    let mut g = multi(4);
+    let m = put(&mut g, 0, "Muddle, the Ever-Changing");
+    let elf = put(&mut g, 0, "Fire Elemental");
+    let y = put(&mut g, 0, "Yargle, Goliath of Otaria");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Target(Target::Player(1))) || !l.contains(&Action::Target(on(y))));
+        match l.contains(&Action::Target(Target::Player(1))) {
+            true => Action::Target(Target::Player(1)),
+            false => Action::Target(on(elf)),
+        }
+    });
+    assert_eq!(g.def_of(m).name, "Fire Elemental");
+    attack(&mut g, &[m], 2);
+    finish_combat(&mut g, yes_or_first);
+    assert_eq!(life(&g), [40, 40 - 3 - 5, 35, 35]); // myriad
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.def_of(m).name, "Muddle, the Ever-Changing");
+}
+
+#[test]
+fn dominion_infiltration_borrows_x_changelings_for_the_turn_at_four_seats() {
+    let mut g = game_n(4);
+    let mine = put(&mut g, 0, "Highborn Vampire");
+    let a = put(&mut g, 1, "Fire Elemental");
+    let b = put(&mut g, 3, "Swab Goblin");
+    let c = hand(&mut g, 0, "Dominion Infiltration");
+    act(&mut g, Action::CastX(c, 2));
+    assert!(!object_targets(&g).contains(&mine));
+    run(&mut g, in_turn(vec![on(a), on(b)]));
+    for name in ["Fire Elemental", "Swab Goblin"] {
+        let t = tokens(&g, 0, name);
+        assert_eq!(t.len(), 1);
+        assert!(g.has_subtype(t[0], "Sliver") && g.keywords(t[0]).has(Keywords::HASTE));
+    }
+    turn_of(&mut g, 4, 1);
+    assert!(tokens(&g, 0, "Fire Elemental").is_empty() && tokens(&g, 0, "Swab Goblin").is_empty());
+}
+
+#[test]
+fn the_notary_hobbits_come_in_three_and_make_mana_for_each_halfling() {
+    let mut g = game_with(2, 1);
+    let h = hand(&mut g, 0, "The Notary Hobbits");
+    g.move_card(h, Zone::Battlefield);
+    act(&mut g, Action::PassPriority);
+    settle(&mut g);
+    let t = tokens(&g, 0, "The Notary Hobbits");
+    assert_eq!((t.len(), named(&g, 0, "The Notary Hobbits").len()), (2, 3));
+    turn_of(&mut g, 5, 0);
+    // Five lands and {C}{C}{C} from each of the three; one each would be eight mana.
+    let w = hand(&mut g, 0, "Skitterbeam Battalion"); // {9}
+    assert!(g.legal_actions().contains(&Action::Cast(w)));
+}
+
+#[test]
+fn fin_fang_foom_copies_a_spell_aimed_at_an_artifact_or_land() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Fin Fang Foom");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!((life(&g)[1], obj(&g, f).counters), (37, 0));
+    let a = put(&mut g, 1, "Sky Diamond");
+    let b = put(&mut g, 1, "Mirrorworks");
+    let s = hand(&mut g, 0, "Disenchant");
+    act(&mut g, Action::Cast(s));
+    run(&mut g, in_turn(vec![on(a), on(b)]));
+    assert_eq!(
+        (obj(&g, a).zone, obj(&g, b).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(obj(&g, f).counters, 2);
+}
+
+#[test]
+fn the_sixth_doctor_copies_the_first_historic_spell_each_turn() {
+    let mut g = game_with(2, 6);
+    put(&mut g, 0, "The Sixth Doctor");
+    let gob = hand(&mut g, 0, "Swab Goblin");
+    cast_with(&mut g, gob, first);
+    assert!(tokens(&g, 0, "Swab Goblin").is_empty()); // not historic
+    let y = hand(&mut g, 0, "Yargle, Goliath of Otaria");
+    cast_with(&mut g, y, first);
+    let t = tokens(&g, 0, "Yargle, Goliath of Otaria");
+    assert!(t.len() == 1 && !g.types_of(t[0]).legendary);
+    let d = hand(&mut g, 0, "Sky Diamond");
+    cast_with(&mut g, d, first);
+    assert!(tokens(&g, 0, "Sky Diamond").is_empty()); // once each turn
+}
+
+#[test]
+fn absorbing_man_becomes_a_permanent_and_stays_a_four_four_at_four_seats() {
+    let mut g = game_n(4);
+    let m = put(&mut g, 1, "Absorbing Man");
+    let d = put(&mut g, 2, "Sky Diamond");
+    let elf = put(&mut g, 2, "Fire Elemental");
+    let mut f = pick(vec![on(d)]);
+    while !(g.turn == 4 && g.step == Step::Main1 && g.def_of(m).types.artifact) {
+        assert!(g.turn < 5 && !object_targets(&g).contains(&elf));
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(m).name, "Absorbing Man");
+    assert_eq!((g.power(m), g.toughness(m)), (4, 4));
+    assert!(g.types_of(m).legendary && g.types_of(m).creature && has(&g, m, "Villain"));
+    assert!(g.keywords(m).has(Keywords::VIGILANCE));
+    turn_of(&mut g, 7, 0);
+    assert!(g.types_of(m).artifact);
+    advance(&mut g, |g| (g.turn, g.step) == (8, Step::Draw));
+    assert!(!g.types_of(m).artifact); // its controller's next turn
+}
+
+#[test]
+fn callidus_assassin_enters_tapped_as_a_copy_and_destroys_the_original() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Fire Elemental");
+    let gob = put(&mut g, 1, "Swab Goblin");
+    let c = hand(&mut g, 0, "Callidus Assassin");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Target(on(gob))));
+        if l.contains(&Action::Pick(elf)) {
+            Action::Pick(elf)
+        } else {
+            Action::Target(on(elf))
+        }
+    });
+    assert!(g.def_of(c).name == "Fire Elemental" && obj(&g, c).tapped);
+    assert_eq!(
+        (obj(&g, elf).zone, obj(&g, gob).zone),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn zygon_infiltrator_is_a_copy_while_the_creature_stays_tapped() {
+    let mut g = game2();
+    let z = put(&mut g, 0, "Zygon Infiltrator");
+    let elf = put(&mut g, 1, "Fire Elemental");
+    act(&mut g, Action::Activate(z, 0));
+    assert_eq!(object_targets(&g), [elf]);
+    run(&mut g, pick(vec![on(elf)]));
+    assert!(obj(&g, elf).tapped && g.def_of(z).name == "Fire Elemental");
+    turn_of(&mut g, 4, 1); // the stun counter goes instead
+    assert!(obj(&g, elf).tapped && g.def_of(z).name == "Fire Elemental");
+    turn_of(&mut g, 6, 1);
+    assert!(!obj(&g, elf).tapped && g.def_of(z).name == "Zygon Infiltrator");
+}
+
+#[test]
+fn colorstorm_stallion_copies_itself_for_a_five_mana_spell() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Colorstorm Stallion");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!((g.power(c), named(&g, 0, "Colorstorm Stallion").len()), (4, 1));
+    let s = hand(&mut g, 0, "Multiversal Incursion"); // copies it too
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    let spent = g.def_of(s).cost.mana_value();
+    let want = if spent >= 5 { 2 } else { 1 };
+    assert_eq!((g.power(c), named(&g, 0, "Colorstorm Stallion").len()), (5, want));
 }

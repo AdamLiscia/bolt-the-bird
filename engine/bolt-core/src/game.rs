@@ -5797,6 +5797,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
+            return true; // Sword of Wealth and Power (game/w3c_c.rs)
+        }
         if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
             return true; // Eon Frolicker (game/lp_pc_l.rs)
         }
@@ -8898,6 +8901,9 @@ impl Game {
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
         }
+        if self.w3cc.watch {
+            self.w3cc_keep_choices(id); // game/w3c_c.rs
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -11105,6 +11111,9 @@ impl Game {
                 }
             }
         }
+        if f.w3cc_one_target && !self.w3cc_has_one_target(id) {
+            return false; // Radiate (game/w3c_c.rs)
+        }
         if f.targets_your_permanent {
             let Some(n) = self.targeted_item(id) else {
                 return false;
@@ -11434,6 +11443,9 @@ impl Game {
             if !t.is_some_and(|t| self.has_subtype(x, t)) {
                 return false;
             }
+        }
+        if f.w3cc != crate::effect::W3cOnly::Any && !self.w3cc_target_ok(f.w3cc, item.source, x) {
+            return false; // game/w3c_c.rs
         }
         if f.grpd_power_at_most_source_power {
             // Body Launderer: power at most its (last-known) power.
@@ -19748,6 +19760,9 @@ impl Game {
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
                                                                                        // Diluvian Primordial (lane P): a spell cast this way is exiled instead of going to a graveyard.
         let any_graveyard = self.lpp_cast_exiles(card) || any_graveyard;
+        if self.w3cc.watch {
+            self.w3cc_cast_from(card); // game/w3c_c.rs
+        }
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -20411,6 +20426,9 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
+        if self.w3cc.watch {
+            self.w3cc_spell_cast(&item); // game/w3c_c.rs
+        }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
             self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
@@ -20548,9 +20566,6 @@ impl Game {
             }
             let earlier = self.instants_sorceries_cast[p];
             self.instants_sorceries_cast[p] += 1;
-            if self.w3cc.watch {
-                self.w3cc_instant_sorcery_cast(p, card, earlier); // game/w3c_c.rs
-            }
             let before = self.triggered.len();
             self.fire(p, When::YouCastInstantOrSorceryCounted, None);
             for t in &mut self.triggered[before..] {
@@ -21487,6 +21502,9 @@ impl Game {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            if self.w3cc.on {
+                self.w3cc_spell_copy_resolved(source, id); // game/w3c_c.rs
+            }
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
@@ -41208,6 +41226,9 @@ impl Game {
             }
         }
         for &(a, amount) in &hit_player {
+            if self.w3cc.watch {
+                self.w3cc_hit_player(a); // game/w3c_c.rs
+            }
             let controller = self.obj(a).controller;
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
