@@ -412,6 +412,21 @@ pub enum W3cAMana {
     OneColor,
 }
 
+impl W3cACount {
+    /// This as a [`Scale`]. Shared like [`W3cAEffect::effect`]'s payload: held by value it would make
+    /// every `Static`, and the stack frames of the layer code, several times larger.
+    pub fn scale(self) -> Scale {
+        static ALL: std::sync::Mutex<Vec<&'static W3cACount>> = std::sync::Mutex::new(Vec::new());
+        let mut all = ALL.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&c) = all.iter().find(|c| ***c == self) {
+            return Scale::W3cA(c);
+        }
+        let c: &'static W3cACount = Box::leak(Box::new(self));
+        all.push(c);
+        Scale::W3cA(c)
+    }
+}
+
 /// Lane A's effects ([`Effect::LaneW3cA`]). Every count is taken as the effect runs.
 // Each different one is kept once behind a reference (`W3cAEffect::effect`), so its size doesn't matter.
 #[allow(clippy::large_enum_variant)]
@@ -1156,10 +1171,10 @@ impl Game {
         }
     }
 
-    pub(super) fn w3ca_effect(&mut self, item: &StackItem, legal: &[bool], e: W3cAEffect) {
+    pub(super) fn w3ca_effect(&mut self, item: &StackItem, legal: &[bool], e: &W3cAEffect) {
         self.w3ca_fresh();
         let at = Game::w3ca_at(item, legal);
-        match e {
+        match *e {
             W3cAEffect::Keep(c) => self.w3ca.kept = self.w3ca_count(c, &at).max(0),
             W3cAEffect::Destroy(on) => {
                 let hit = self.w3ca_on(on, &at);
@@ -1442,7 +1457,7 @@ impl Game {
     }
 
     /// `Scale::W3cA`: the count for the static ability of `src` as it applies to `it`.
-    pub(super) fn w3ca_scale(&self, c: W3cACount, src: ObjId, it: ObjId) -> i32 {
+    pub(super) fn w3ca_scale(&self, c: &W3cACount, src: ObjId, it: ObjId) -> i32 {
         let at = At {
             you: self.obj(src).controller,
             source: src,
@@ -1451,7 +1466,7 @@ impl Game {
             it: Some(it),
             continuous: true,
         };
-        self.w3ca_count(c, &at).max(0)
+        self.w3ca_count(*c, &at).max(0)
     }
 
     /// Sets this lane's gates for card `def` and its back.
@@ -1478,7 +1493,7 @@ impl Game {
         if self.lost_abilities(id) {
             return Some((d.power, d.toughness));
         }
-        let n = |c: Option<W3cACount>| c.map_or(0, |c| self.w3ca_scale(c, id, id));
+        let n = |c: Option<W3cACount>| c.map_or(0, |c| self.w3ca_scale(&c, id, id));
         Some((d.power + n(p), d.toughness + n(t)))
     }
 
@@ -1596,7 +1611,7 @@ mod tests {
             about,
             ..Game::casting(src, 0)
         };
-        g.w3ca_effect(&item, &legal, e);
+        g.w3ca_effect(&item, &legal, &e);
     }
 
     fn count(g: &mut Game, src: ObjId, targets: Vec<Chosen>, about: Option<PlayerId>, c: W3cACount) -> i32 {
@@ -1605,6 +1620,19 @@ mod tests {
     }
 
     const CREATURES: W3cAWhat = W3cAWhat::CREATURE;
+
+    /// The layer code and effect resolution recurse with these in their stack frames.
+    #[test]
+    fn counts_do_not_enlarge_the_shared_types() {
+        let count = std::mem::size_of::<W3cACount>();
+        assert!(
+            std::mem::size_of::<Scale>() <= 24 && count > 24,
+            "a Scale holds a count by reference"
+        );
+        assert_eq!(std::mem::size_of_val(&CardDef::default().subsystems.w3c_a), 8);
+        let c = W3cACount::Permanents(W3cAWho::You, CREATURES);
+        assert_eq!(c.scale(), c.scale());
+    }
 
     #[test]
     fn four_players_each_who_is_the_right_players() {

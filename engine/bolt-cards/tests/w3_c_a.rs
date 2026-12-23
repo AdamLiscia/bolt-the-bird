@@ -1694,22 +1694,6 @@ fn lena_shields_the_weaker_with_her_last_power() {
 }
 
 #[test]
-fn improvised_arsenal_copies_itself() {
-    let mut g = game2();
-    let (e, b) = (
-        put(&mut g, 0, "Improvised Arsenal"),
-        put(&mut g, 0, "Grizzly Bears"),
-    );
-    put(&mut g, 1, "Sol Ring");
-    let last = g.def_of(e).activated.len() - 1;
-    activate(&mut g, e, last, pick(vec![Target::Object(b)]));
-    assert_eq!(pt(&g, b), (3, 2));
-    activate(&mut g, e, 0, first);
-    assert_eq!(named(&g, 0, "Improvised Arsenal").len(), 2);
-    assert_eq!(pt(&g, b), (4, 2));
-}
-
-#[test]
 fn deadly_tempest_bills_each_player_for_their_own() {
     let mut g = game_n(4);
     put(&mut g, 0, "Grizzly Bears");

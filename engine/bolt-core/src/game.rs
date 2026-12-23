@@ -35104,7 +35104,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
-            Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, *e), // game/w3c_a.rs
+            Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

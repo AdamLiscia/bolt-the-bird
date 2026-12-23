@@ -5003,7 +5003,7 @@ pub enum Scale {
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
     /// Push 3 core, lane A: any count source, read continuously (game/w3c_a.rs).
-    W3cA(crate::game::w3c_a::W3cACount),
+    W3cA(&'static crate::game::w3c_a::W3cACount),
 }
 
 /// A condition on a static ability ("as long as ...").
