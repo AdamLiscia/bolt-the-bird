@@ -1,0 +1,1023 @@
+//! Cards push 4, lane GRANTS3. Scripts in src/scripts/w4_c_grants3.rs. Helpers copied from w4_c_p2b.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{
+    Action, CommanderOptions, Decision, FaceDownSlot, Game, Keywords, ObjId, Pending, Step, Target, When,
+    Zone,
+};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+#[test]
+fn every_lane_w4_c_grants3_card_is_supported() {
+    for name in bolt_cards::scripts::W4_C_GRANTS3_SCRIPTED {
+        supported(name);
+    }
+}
+
+// ---- Helpers ----
+
+/// The opponent of seat 0 a test looks at: the only one, or seat 2, who isn't next to seat 0.
+fn far(n: usize) -> usize {
+    if n == 2 {
+        1
+    } else {
+        2
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn to_attackers(g: &mut Game) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Attacks with `attackers`, each at the player given, from the active player's main phase.
+fn attack(g: &mut Game, attackers: &[(ObjId, usize)]) {
+    to_attackers(g);
+    for &(c, q) in attackers {
+        let a = if g.n_players() == 2 {
+            Action::Attack(c)
+        } else {
+            Action::AttackPlayer(c, q)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// Passes through combat (no blocks) to the second main phase.
+fn finish_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::Main2 && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+fn power(g: &Game, c: ObjId) -> i32 {
+    g.power(c)
+}
+
+/// The activated abilities `c` can use now.
+fn usable(g: &Game, c: ObjId) -> Vec<usize> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Activate(x, n) if x == c => Some(n),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until seat `p` has priority.
+fn until_priority(g: &mut Game, p: usize) {
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Casts `name` from hand at `at` (each chosen in turn), and resolves everything.
+fn cast_at(g: &mut Game, p: usize, name: &str, at: &[ObjId]) {
+    let c = hand(g, p, name);
+    act(g, Action::Cast(c));
+    for &t in at {
+        act(g, Action::Target(obj(t)));
+    }
+    run(g, first);
+}
+
+/// Attacks seat `q` with `a`, blocked by `b`, and resolves what that triggers.
+fn attack_blocked(g: &mut Game, a: ObjId, q: usize, b: ObjId) {
+    attack(g, &[(a, q)]);
+    advance(g, |g| g.pending == Pending::DeclareBlockers(q));
+    act(
+        g,
+        Action::Block {
+            blocker: b,
+            attacker: a,
+        },
+    );
+    act(g, Action::FinishBlocks);
+    settle(g);
+}
+
+/// Casts the Aura `name` of seat `p` on `at`; the Aura.
+fn enchant(g: &mut Game, p: usize, name: &str, at: ObjId) -> ObjId {
+    let c = hand(g, p, name);
+    cast_with(g, c, pick(vec![obj(at)]));
+    assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(at));
+    c
+}
+
+/// The first of `want` that's legal, else the first legal action.
+fn choose(want: Vec<Action>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0])
+    }
+}
+
+/// Adds a card to the top of `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+fn pt(g: &Game, id: ObjId) -> (i32, i32) {
+    (g.power(id), g.toughness(id))
+}
+
+fn face_downs(g: &Game, p: usize) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.obj(x).face_down).collect()
+}
+
+/// Whether `id` is a face-down 2/2 creature without the other's artifact type and subtype.
+fn plain_face_down(g: &Game, id: ObjId) -> bool {
+    let (o, t) = (g.obj(id), g.types_of(id));
+    o.zone == Zone::Battlefield
+        && o.face_down
+        && t.creature
+        && !t.artifact
+        && !t.enchantment
+        && !g.has_subtype(id, "Cyberman")
+}
+
+/// Whether `id` is a face-down Cyberman artifact creature with no name, color or keywords.
+fn cyberman(g: &Game, id: ObjId) -> bool {
+    let (o, t) = (g.obj(id), g.types_of(id));
+    o.zone == Zone::Battlefield
+        && o.face_down
+        && t.creature
+        && t.artifact
+        && !t.legendary
+        && g.has_subtype(id, "Cyberman")
+        && g.def_of(id).name.is_empty()
+        && g.colors_of(id) == [false; 5]
+        && g.def_of(id).triggers.is_empty()
+}
+
+fn zone(g: &Game, id: ObjId) -> Zone {
+    g.obj(id).zone
+}
+
+/// Whether `id` can be turned face up now.
+fn can_turn_up(g: &Game, id: ObjId) -> bool {
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateX { id: x, .. } if x == id))
+}
+
+fn to_end_step(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::End && !(g.items.is_empty() && g.triggered.is_empty())
+    });
+}
+
+// ---- Abilities given to groups ----
+
+#[test]
+fn dead_before_sunrise_arms_your_outlaws_this_turn() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let siren = put(&mut g, 0, "Siren Stormtamer"); // a Pirate
+        let assassin = put(&mut g, 0, "Silumgar Assassin");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Fanatical Firebrand");
+        let target = put(&mut g, q, "Fire Elemental");
+        let shots = |g: &Game, x: ObjId| -> Vec<usize> {
+            let l = usable(g, x).into_iter();
+            l.filter(|&k| g.activated_of(x, k).tap).collect()
+        };
+        let before = (pt(&g, siren), pt(&g, theirs));
+        assert_eq!(before, ((1, 1), (1, 1)));
+        let c = hand(&mut g, 0, "Dead Before Sunrise");
+        cast_with(&mut g, c, first);
+        assert_eq!((pt(&g, siren), pt(&g, assassin)), ((2, 1), (3, 1)));
+        assert_eq!((pt(&g, bears), pt(&g, theirs)), ((2, 2), (1, 1)));
+        assert_eq!((shots(&g, siren).len(), shots(&g, bears).len()), (1, 0));
+        // One that comes later doesn't get it (CR 611.2c).
+        let late = put(&mut g, 0, "Fanatical Firebrand");
+        assert_eq!(pt(&g, late), (1, 1));
+        let k = shots(&g, siren)[0];
+        act(&mut g, Action::Activate(siren, k));
+        run(&mut g, pick(vec![obj(target)]));
+        assert_eq!((g.obj(target).damage, g.obj(siren).tapped), (2, true));
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(pt(&g, siren), (1, 1));
+        assert!(shots(&g, siren).is_empty() && shots(&g, assassin).is_empty());
+    }
+}
+
+#[test]
+fn jo_grant_gives_historic_cards_cycling() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        assert!(usable(&g, ring).is_empty());
+        let jo = put(&mut g, 0, "Jo Grant");
+        let kari = hand(&mut g, 0, "Kari Zev, Skyship Raider");
+        let saga = hand(&mut g, 0, "Death in Heaven");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let theirs = hand(&mut g, q, "Sol Ring");
+        for c in [ring, kari, saga] {
+            assert_eq!(usable(&g, c).len(), 1, "{}", g.def_of(c).name);
+        }
+        assert!(usable(&g, bears).is_empty() && g.def_of(theirs).activated.is_empty());
+        let cards = g.players[0].hand.len();
+        for (k, c) in [ring, kari].into_iter().enumerate() {
+            let a = usable(&g, c)[0];
+            act(&mut g, Action::Activate(c, a));
+            settle(&mut g);
+            assert_eq!((zone(&g, c), g.obj(jo).counters), (Zone::Graveyard, k as i32 + 1));
+            assert_eq!(g.players[0].hand.len(), cards, "discarded, and drew");
+        }
+        // Without her there's no cycling.
+        cast_at(&mut g, 0, "Lightning Bolt", &[jo]);
+        cast_at(&mut g, 0, "Shock", &[jo]);
+        assert_eq!(zone(&g, jo), Zone::Graveyard);
+        assert!(usable(&g, saga).is_empty());
+    }
+}
+
+#[test]
+fn karvanista_and_lupari_shield() {
+    let name = "Karvanista, Loyal Lupari // Lupari Shield";
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let human = put(&mut g, 0, "Thalia's Lieutenant");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Thalia's Lieutenant");
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::CastOmen(c));
+        settle(&mut g);
+        assert_eq!(zone(&g, c), Zone::Exile, "on an adventure");
+        let hard = |g: &Game, x: ObjId| g.keywords(x).has(Keywords::INDESTRUCTIBLE);
+        let late = put(&mut g, 0, "Imperial Recruiter");
+        assert!(hard(&g, human) && !hard(&g, bears) && !hard(&g, theirs) && !hard(&g, late));
+        // Still in the last opponent's turn, over yours next.
+        let last = g.turn + n as u32 - 1;
+        turn_of(&mut g, last, n - 1);
+        assert!(hard(&g, human));
+        turn_of(&mut g, last + 1, 0);
+        assert!(!hard(&g, human));
+        // From exile, and it attacks next turn cycle.
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        attack(&mut g, &[(c, q)]); // haste
+        settle(&mut g);
+        assert_eq!((g.obj(human).counters, g.obj(late).counters), (1, 1));
+        assert_eq!((g.obj(bears).counters, g.obj(theirs).counters), (0, 0));
+    }
+}
+
+#[test]
+fn summoning_materia_works_while_attached_to_a_creature() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let materia = put(&mut g, 0, "Summoning Materia");
+        let top = on_top(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(top)), "not attached");
+        let k = usable(&g, materia)[0];
+        act(&mut g, Action::Activate(materia, k));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(g.obj(materia).attached_to.map(|a| a.0), Some(bears));
+        assert_eq!(pt(&g, bears), (4, 4));
+        assert!(g.keywords(bears).has(Keywords::VIGILANCE));
+        assert!(g.mana_sources(0).iter().any(|s| s.0 == bears), "taps for green");
+        act(&mut g, Action::Cast(top));
+        settle(&mut g);
+        assert_eq!(zone(&g, top), Zone::Battlefield);
+        // Only creature spells, only yours.
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        let elves = on_top(&mut g, q, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(bolt)) && !can(&g, Action::Cast(elves)));
+        let mystic = on_top(&mut g, 0, "Elvish Mystic");
+        assert!(can(&g, Action::Cast(mystic)));
+        cast_at(&mut g, 0, "Murder", &[bears]);
+        assert!(!can(&g, Action::Cast(mystic)), "it came off");
+    }
+}
+
+// ---- Mass effects ----
+
+#[test]
+fn swift_demise_destroys_what_was_dealt_damage() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Fire Elemental");
+        let hurt = put(&mut g, q, "Fire Elemental");
+        let target = put(&mut g, 1, "Colossal Dreadmaw");
+        let whole = put(&mut g, q, "Grizzly Bears");
+        // Damage from before Swift Demise was cast counts.
+        let demise = hand(&mut g, 0, "Swift Demise");
+        cast_at(&mut g, 0, "Shock", &[mine]);
+        cast_at(&mut g, 0, "Shock", &[hurt]);
+        cast_with(&mut g, demise, pick(vec![obj(target)]));
+        assert_eq!(
+            (zone(&g, hurt), zone(&g, target)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(
+            (zone(&g, mine), zone(&g, whole)),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn leonin_bladetrap_hits_attackers_without_flying() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let trap = put(&mut g, 0, "Leonin Bladetrap");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let angel = put(&mut g, 1, "Serra Angel");
+        let home = put(&mut g, 1, "Grizzly Bears");
+        let next = g.turn + 1;
+        turn_of(&mut g, next, 1);
+        attack(&mut g, &[(bears, 0), (angel, 0)]);
+        until_priority(&mut g, 0);
+        act(&mut g, Action::Activate(trap, 0));
+        assert_eq!(zone(&g, trap), Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, bears), zone(&g, home)),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        assert_eq!((zone(&g, angel), g.obj(angel).damage), (Zone::Battlefield, 0));
+    }
+}
+
+// ---- Face down ----
+
+#[test]
+fn obscuring_aether() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        g.multi_combat = n > 2;
+        for _ in 0..2 {
+            put(&mut g, 0, "Forest");
+        }
+        let hydra = hand(&mut g, 0, "Hooded Hydra");
+        let bears = hand(&mut g, 0, "Fire Elemental");
+        assert!(!can(&g, Action::CastAlternative(hydra)));
+        let aether = put(&mut g, 0, "Obscuring Aether");
+        assert!(
+            can(&g, Action::CastAlternative(hydra)),
+            "{{2}} for a face-down spell"
+        );
+        assert!(!can(&g, Action::Cast(bears)));
+        // "Turn this enchantment face down", twice: the second does nothing.
+        for _ in 0..2 {
+            put(&mut g, 0, "Forest");
+        }
+        act(&mut g, Action::Activate(aether, 0));
+        act(&mut g, Action::Activate(aether, 0));
+        settle(&mut g);
+        assert!(plain_face_down(&g, aether) && pt(&g, aether) == (2, 2));
+        for _ in 0..5 {
+            put(&mut g, 0, "Forest");
+        }
+        assert!(!can_turn_up(&g, aether), "not manifested, and no morph");
+        for _ in 0..3 {
+            put(&mut g, 0, "Swamp");
+        }
+        cast_at(&mut g, 0, "Murder", &[aether]);
+        assert_eq!(
+            (zone(&g, aether), g.obj(aether).face_down),
+            (Zone::Graveyard, false)
+        );
+    }
+}
+
+#[test]
+fn primordial_mist() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mist = put(&mut g, 0, "Primordial Mist");
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        to_end_step(&mut g);
+        run(&mut g, yes_or_first);
+        assert!(plain_face_down(&g, bolt), "manifested");
+        assert!(!can(&g, Action::Cast(bolt)));
+        until_priority(&mut g, 0);
+        act(&mut g, Action::ActivateWith(mist, 0, bolt));
+        assert_eq!(
+            (zone(&g, bolt), g.obj(bolt).face_down),
+            (Zone::Exile, false),
+            "a cost"
+        );
+        settle(&mut g);
+        assert!(g.step == Step::End && can(&g, Action::Cast(bolt)), "this turn");
+        let mut h = g.clone();
+        act(&mut h, Action::Cast(bolt));
+        run(&mut h, pick(vec![Target::Player(1)]));
+        assert_eq!(life(&h)[1], 37);
+        // Not next turn.
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert!(!can(&g, Action::Cast(bolt)));
+        // "You may": declined, the card stays where it is.
+        let bears = on_top(&mut g, 0, "Grizzly Bears");
+        to_end_step(&mut g);
+        run(&mut g, no_or_first);
+        assert_eq!(zone(&g, bears), Zone::Library);
+    }
+}
+
+#[test]
+fn ixidron_turns_the_others_face_down() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let haruspex = put(&mut g, 0, "Grim Haruspex");
+        let angel = put(&mut g, q, "Serra Angel");
+        let ring = put(&mut g, q, "Sol Ring");
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        cast_with(&mut g, fodder, first);
+        let ix = hand(&mut g, 0, "Ixidron");
+        cast_with(&mut g, ix, first);
+        for x in [bears, haruspex, angel] {
+            assert!(plain_face_down(&g, x) && pt(&g, x) == (2, 2));
+        }
+        assert!(!g.keywords(angel).has(Keywords::FLYING));
+        assert_eq!(face_downs(&g, 0).len() + face_downs(&g, q).len(), 3, "no tokens");
+        assert!(!g.obj(ring).face_down && !g.obj(ix).face_down);
+        assert_eq!(pt(&g, ix), (3, 3));
+        // Everybody saw what they are.
+        for viewer in 0..n {
+            assert!(g.hidden_face_down(viewer).is_empty());
+        }
+        // Only a morph cost turns one up.
+        assert!(!can_turn_up(&g, bears) && can_turn_up(&g, haruspex));
+        act(&mut g, Action::Activate(haruspex, 0));
+        settle(&mut g);
+        assert!(!g.obj(haruspex).face_down);
+        assert_eq!((pt(&g, haruspex), pt(&g, ix)), ((3, 2), (2, 2)));
+        // A copy of it does the same as it enters, the first Ixidron included.
+        let image = hand(&mut g, 0, "Phantasmal Image");
+        cast_with(&mut g, image, choose(vec![Action::Pick(ix)]));
+        assert!(plain_face_down(&g, ix) && g.obj(haruspex).face_down);
+        assert_eq!(pt(&g, image), (4, 4));
+    }
+}
+
+#[test]
+fn ashcloud_phoenix_returns_face_down() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let phoenix = put(&mut g, 0, "Ashcloud Phoenix");
+        cast_at(&mut g, 0, "Murder", &[phoenix]);
+        assert!(plain_face_down(&g, phoenix) && pt(&g, phoenix) == (2, 2));
+        assert_eq!(life(&g), vec![40; n]);
+        // Face down it has no such ability.
+        let mut h = g.clone();
+        cast_at(&mut h, 0, "Shock", &[phoenix]);
+        assert_eq!(zone(&h, phoenix), Zone::Graveyard);
+        act(&mut g, Action::Activate(phoenix, 0)); // its morph cost
+        settle(&mut g);
+        assert_eq!((g.obj(phoenix).face_down, pt(&g, phoenix)), (false, (4, 1)));
+        assert_eq!(life(&g), vec![38; n]);
+    }
+}
+
+#[test]
+fn ugins_mastery() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        put(&mut g, 0, "Ugin's Mastery");
+        let elemental = on_top(&mut g, 0, "Fire Elemental");
+        cast_at(&mut g, 0, "Grizzly Bears", &[]);
+        cast_at(&mut g, 0, "Sol Ring", &[]);
+        assert!(face_downs(&g, 0).is_empty(), "not colorless; not a creature");
+        cast_at(&mut g, 0, "Ornithopter", &[]);
+        assert_eq!(face_downs(&g, 0), [elemental]);
+        let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+        let small = put(&mut g, 0, "Fire Elemental");
+        let mut h = g.clone();
+        attack(&mut h, &[(small, q)]);
+        assert!(h.items.is_empty() && h.triggered.is_empty(), "total power 5");
+        attack(&mut g, &[(dreadmaw, q)]);
+        let mut h = g.clone();
+        run(&mut h, no_or_first);
+        assert!(h.obj(elemental).face_down);
+        run(&mut g, choose(vec![Action::Pick(elemental)]));
+        assert_eq!((g.obj(elemental).face_down, pt(&g, elemental)), (false, (5, 4)));
+    }
+}
+
+#[test]
+fn unexplained_absence_cloaks_for_each_controller() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ring = put(&mut g, 0, "Sol Ring");
+        let angel = put(&mut g, q, "Serra Angel");
+        let mine = on_top(&mut g, 0, "Grizzly Bears");
+        let theirs = on_top(&mut g, q, "Lightning Bolt");
+        let c = hand(&mut g, 0, "Unexplained Absence");
+        let mut want = vec![obj(ring), obj(angel)];
+        cast_with(&mut g, c, |g: &Game| {
+            let l = g.legal_actions();
+            if let Some(i) = want.iter().position(|&t| l.contains(&Action::Target(t))) {
+                return Action::Target(want.remove(i));
+            }
+            no_or_first(g)
+        });
+        assert_eq!((zone(&g, ring), zone(&g, angel)), (Zone::Exile, Zone::Exile));
+        assert_eq!((face_downs(&g, 0), face_downs(&g, q)), (vec![mine], vec![theirs]));
+        assert!(plain_face_down(&g, mine) && pt(&g, theirs) == (2, 2));
+        // Cloaked: ward {2}, and turned up for its mana cost if it's a creature card.
+        assert!(can_turn_up(&g, mine));
+        assert_eq!(g.hidden_face_down(0), [(theirs, FaceDownSlot::Any)]);
+        assert_eq!(g.hidden_face_down(q), [(mine, FaceDownSlot::Any)]);
+    }
+}
+
+// ---- Cybermen ----
+
+#[test]
+fn cyber_controller_converts_what_opponents_mill() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ornithopter = put(&mut g, 0, "Ornithopter");
+        let bolt = on_top(&mut g, q, "Lightning Bolt");
+        let angel = on_top(&mut g, q, "Serra Angel");
+        let libraries: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+        let c = hand(&mut g, 0, "The Cyber-Controller");
+        act(&mut g, Action::CastX(c, 2));
+        // It dies with its trigger on the stack: X is still 2.
+        let mut h = g.clone();
+        while h.obj(c).zone == Zone::Stack {
+            act(&mut h, Action::PassPriority);
+        }
+        until_priority(&mut h, 0);
+        let murder = hand(&mut h, 0, "Murder");
+        act(&mut h, Action::Cast(murder));
+        run(&mut h, pick(vec![obj(c)]));
+        assert_eq!(zone(&h, c), Zone::Graveyard);
+        assert!(cyberman(&h, angel) && pt(&h, angel) == (2, 2));
+
+        settle(&mut g);
+        for p in 0..n {
+            let milled = if p == 0 { 0 } else { 2 };
+            assert_eq!(libraries[p] - g.players[p].library.len(), milled);
+        }
+        assert_eq!((zone(&g, bolt), g.obj(angel).controller), (Zone::Graveyard, 0));
+        assert!(cyberman(&g, angel) && !g.keywords(angel).has(Keywords::FLYING));
+        assert_eq!(
+            (pt(&g, angel), pt(&g, ornithopter), pt(&g, c)),
+            ((3, 3), (1, 3), (3, 3))
+        );
+        assert!(!can_turn_up(&g, angel), "not manifested");
+        assert!(g.hidden_face_down(q).is_empty(), "everybody saw it milled");
+        // It goes to its owner's graveyard, face up.
+        cast_at(&mut g, 0, "Lightning Bolt", &[angel]);
+        assert!(g.players[q].graveyard.contains(&angel) && !g.obj(angel).face_down);
+    }
+}
+
+#[test]
+fn cyber_conversion() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let angel = put(&mut g, q, "Serra Angel");
+        let haruspex = put(&mut g, 0, "Grim Haruspex");
+        cast_at(&mut g, 0, "Cyber Conversion", &[angel]);
+        assert!(cyberman(&g, angel) && pt(&g, angel) == (2, 2));
+        assert!(!g.keywords(angel).has(Keywords::FLYING));
+        assert_eq!(g.obj(angel).controller, q);
+        // One that's face down stays what it is.
+        cast_at(&mut g, 0, "Cyber Conversion", &[haruspex]);
+        let mut h = g.clone();
+        act(&mut h, Action::Activate(haruspex, 0));
+        settle(&mut h);
+        assert_eq!(
+            (h.obj(haruspex).face_down, h.types_of(haruspex).artifact),
+            (false, false)
+        );
+        // Turned face down again some other way, it's no Cyberman.
+        cast_at(&mut h, 0, "Ixidron", &[]);
+        assert!(plain_face_down(&h, haruspex) && cyberman(&h, angel));
+        // It's an artifact.
+        cast_at(&mut g, 0, "Naturalize", &[angel]);
+        assert_eq!(
+            (zone(&g, angel), g.obj(angel).face_down),
+            (Zone::Graveyard, false)
+        );
+    }
+}
+
+#[test]
+fn cyber_conversion_leaves_effects_and_abilities_on_the_stack() {
+    let mut g = multi(2);
+    // Effects made it a 3/2 Human Faerie Rogue with double strike: those go on applying.
+    let kellan = put(&mut g, 0, "Kellan, Planar Trailblazer");
+    for k in 0..2 {
+        act(&mut g, Action::Activate(kellan, k));
+        settle(&mut g);
+    }
+    assert_eq!(pt(&g, kellan), (3, 2));
+    cast_at(&mut g, 0, "Cyber Conversion", &[kellan]);
+    assert!(g.obj(kellan).face_down && g.types_of(kellan).artifact);
+    assert_eq!(pt(&g, kellan), (3, 2));
+    assert!(g.has_subtype(kellan, "Rogue") && g.keywords(kellan).has(Keywords::DOUBLE_STRIKE));
+    // A trigger already on the stack still resolves.
+    let wall = hand(&mut g, 0, "Wall of Omens");
+    act(&mut g, Action::Cast(wall));
+    while g.obj(wall).zone == Zone::Stack {
+        act(&mut g, Action::PassPriority);
+    }
+    until_priority(&mut g, 0);
+    assert!(!g.items.is_empty());
+    let c = hand(&mut g, 0, "Cyber Conversion");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![obj(wall)]));
+    assert!(cyberman(&g, wall));
+    assert_eq!(g.players[0].hand.len(), cards, "cast one, drew one");
+}
+
+#[test]
+fn a_copy_turned_face_down_isnt_the_copy() {
+    let mut g = multi(2);
+    let angel = put(&mut g, 1, "Serra Angel");
+    let sakashima = hand(&mut g, 0, "Sakashima the Impostor");
+    cast_with(&mut g, sakashima, choose(vec![Action::Pick(angel)]));
+    assert_eq!(pt(&g, sakashima), (4, 4));
+    assert!(g.types_of(sakashima).legendary);
+    cast_at(&mut g, 0, "Cyber Conversion", &[sakashima]);
+    assert!(cyberman(&g, sakashima) && pt(&g, sakashima) == (2, 2));
+}
+
+#[test]
+fn cybership_takes_two_cards_nobody_has_seen() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ship = put(&mut g, 0, "Cybership");
+        let crew = put(&mut g, 0, "Fire Elemental");
+        let bolt = on_top(&mut g, q, "Lightning Bolt");
+        let assassin = on_top(&mut g, q, "Silumgar Assassin");
+        act(&mut g, Action::ActivateWith(ship, 0, crew));
+        settle(&mut g);
+        attack(&mut g, &[(ship, q)]);
+        finish_combat(&mut g);
+        assert_eq!(life(&g)[q], 32);
+        assert_eq!(face_downs(&g, 0).len(), 2);
+        for x in [bolt, assassin] {
+            assert!(cyberman(&g, x) && g.obj(x).controller == 0);
+        }
+        assert!(can_turn_up(&g, assassin) && !can_turn_up(&g, bolt));
+        // Its controller may look; the others know nothing, not even that one has morph.
+        assert!(g.hidden_face_down(0).is_empty());
+        for viewer in 1..n {
+            let mut slots = g.hidden_face_down(viewer);
+            slots.sort_by_key(|s| s.0 .0);
+            assert_eq!(slots, [(bolt, FaceDownSlot::Any), (assassin, FaceDownSlot::Any)]);
+        }
+    }
+}
+
+#[test]
+fn death_in_heaven() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let angel = graveyard(&mut g, q, "Serra Angel");
+        let bolt = graveyard(&mut g, q, "Lightning Bolt");
+        let saga = hand(&mut g, 0, "Death in Heaven");
+        let library = g.players[q].library.len();
+        cast_with(&mut g, saga, choose(vec![Action::Target(Target::Player(q))]));
+        assert_eq!(library - g.players[q].library.len(), 2);
+        assert!(g.players[q].graveyard.is_empty());
+        assert_eq!((zone(&g, angel), zone(&g, bolt)), (Zone::Exile, Zone::Exile));
+        // A creature card exiled some other way isn't one of them.
+        let other = g.add_card(q, cid("Grizzly Bears"), Zone::Exile);
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(zone(&g, angel), Zone::Exile);
+        turn_of(&mut g, next + n as u32, 0);
+        assert!(cyberman(&g, angel) && g.obj(angel).controller == 0);
+        assert_eq!((zone(&g, bolt), zone(&g, other)), (Zone::Exile, Zone::Exile));
+        assert_eq!(
+            (face_downs(&g, 0), zone(&g, saga)),
+            (vec![angel], Zone::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn missy_converts_the_dead_and_offers_a_choice() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let missy = put(&mut g, 0, "Missy");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let ornithopter = put(&mut g, q, "Ornithopter");
+        let mine = put(&mut g, 0, "Ornithopter");
+        cast_at(&mut g, 0, "Lightning Bolt", &[bears]);
+        assert!(cyberman(&g, bears) && g.obj(bears).tapped && g.obj(bears).controller == 0);
+        cast_at(&mut g, 0, "Lightning Bolt", &[ornithopter]);
+        assert_eq!(zone(&g, ornithopter), Zone::Graveyard, "an artifact");
+        // A Cyberman is one too.
+        let mut h = g.clone();
+        cast_at(&mut h, 0, "Lightning Bolt", &[bears]);
+        assert_eq!(zone(&h, bears), Zone::Graveyard);
+        // Nor does it return itself.
+        let mut h = g.clone();
+        cast_at(&mut h, 0, "Murder", &[missy]);
+        assert_eq!(zone(&h, missy), Zone::Graveyard);
+        // Seat 1 takes 1 damage from each of two artifact creatures, the others let you draw.
+        let cards = g.players[0].hand.len();
+        to_end_step(&mut g);
+        let mut asked = 0;
+        run(&mut g, |g: &Game| {
+            assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+            asked += 1;
+            if asked == 1 {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, n - 1);
+        let mut want = vec![40; n];
+        want[1] -= 2;
+        assert_eq!((life(&g), g.players[0].hand.len()), (want, cards + n - 2));
+        assert_eq!(zone(&g, mine), Zone::Battlefield);
+    }
+}
+
+// ---- Without these cards ----
+
+/// Plays older face-down cards and writes down every offer and result; `bystander` sits in exile.
+fn older_cards(bystander: &str) -> (bool, Vec<String>) {
+    let mut g = multi(2);
+    g.add_card(1, cid(bystander), Zone::Exile);
+    let mut log = Vec::new();
+    let mut note = |g: &Game| {
+        let board: Vec<_> = g
+            .permanents(0)
+            .filter(|&x| !g.types_of(x).land)
+            .map(|x| (x, g.def_of(x).name.clone(), pt(g, x), g.obj(x).face_down))
+            .collect();
+        log.push(format!(
+            "{:?} {:?} {board:?} {:?} {:?} {:?}",
+            g.pending,
+            g.legal_actions(),
+            life(g),
+            g.hidden_face_down(1),
+            g.items
+        ));
+    };
+    for name in ["Rattleclaw Mystic", "Grim Haruspex", "Silumgar Assassin"] {
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::CastAlternative(c));
+        settle(&mut g);
+        note(&g);
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        note(&g);
+        let next = g.turn + 2;
+        turn_of(&mut g, next, 0);
+    }
+    put(&mut g, 0, "Scroll of Fate");
+    put(&mut g, 0, "Zimone, Mystery Unraveler");
+    for name in ["Hunted Bonebrute", "Savannah Lions", "Lightning Bolt"] {
+        let c = on_top(&mut g, 0, name);
+        let land = hand(&mut g, 0, "Plains");
+        act(&mut g, Action::PlayLand(land));
+        run(&mut g, choose(vec![Action::Pick(c)]));
+        note(&g);
+        let attackers: Vec<(ObjId, usize)> = g
+            .creatures(0)
+            .filter(|&x| g.obj(x).since_turn != g.turn && !g.obj(x).tapped)
+            .map(|x| (x, 1))
+            .take(1)
+            .collect();
+        attack(&mut g, &attackers);
+        note(&g);
+        let next = g.turn + 2;
+        turn_of(&mut g, next, 0);
+    }
+    (g.w4g3.on, log)
+}
+
+#[test]
+fn games_without_these_cards_are_unchanged() {
+    let (off, before) = older_cards("Sol Ring");
+    let (on, after) = older_cards("Cyber Conversion");
+    assert!(!off && on, "the hooks run only with a card of this lane");
+    assert_eq!(before.len(), after.len());
+    for (a, b) in before.iter().zip(&after) {
+        assert_eq!(a, b);
+    }
+}
