@@ -251,24 +251,55 @@ impl Game {
         paid: &[usize],
     ) -> (ManaCost, Vec<ManaSource>) {
         let made = self.w4bugs3_signets_make(p, used);
+        let snow = |id: ObjId| self.types_of(id).snow;
         let mut at = all.len() - made.iter().map(|m| m.1).sum::<usize>();
         let (mut own, mut convoked) = (Vec::new(), Vec::new());
         for &i in paid.iter().filter(|&&i| i < at) {
             if self.w4bugs3_convokes(p, spell, all[i].0, &all[i].1) {
                 convoked.push(all[i].1.colors);
             } else {
-                own.push(all[i].1);
+                own.push((all[i].1, all[i].0.is_some_and(snow)));
             }
         }
-        self.w4bugs3_convoked_now.extend(convoked.iter().copied());
-        let mut filters = Vec::new();
-        for (input, n) in made {
+        let mut filters: Vec<(ManaCost, Vec<Unit>)> = Vec::new();
+        for ((input, n), &f) in made.into_iter().zip(used) {
             let mine = (at..at + n).filter(|i| paid.contains(i));
-            filters.push((input, mine.map(|i| all[i].1).collect()));
+            filters.push((input, mine.map(|i| (all[i].1, snow(f))).collect()));
             at += n;
         }
-        w4bugs3_spent_on_spell(cost, &own, &convoked, &filters)
+        self.w4bugs3_convoked_now.extend(convoked.iter().copied());
+        self.w4bugs3_spent_through(*cost, own, convoked, filters)
             .unwrap_or_else(|| (bill, paid.iter().map(|&i| all[i].1).collect()))
+    }
+
+    /// What was spent on the spell of a payment through Signets or a Devotee (`W4Bugs3Through`), which
+    /// is remembered, and the most {C} and {S} it can have been. `None`: they can't pay.
+    fn w4bugs3_spent_through(
+        &mut self,
+        cost: ManaCost,
+        own: Vec<Unit>,
+        convoked: Vec<[bool; 5]>,
+        filters: Vec<(ManaCost, Vec<Unit>)>,
+    ) -> Option<(ManaCost, Vec<ManaSource>)> {
+        let through = W4Bugs3Through {
+            payment: self.spent_mana_now.0.len(),
+            cost,
+            own,
+            convoked,
+            filters,
+        };
+        let most = |want: &dyn Fn(&Unit) -> bool| {
+            let best = through.best(&|rest, units| w4bugs3_most(rest, units, want));
+            best.map_or(0, |b| b.0)
+        };
+        self.colorless_paid += most(&|u| Game::only_colorless(&u.0));
+        self.snow_paid += most(&|u| u.1);
+        let colors = through.best(&|rest, units| {
+            let units: Vec<ManaSource> = units.iter().map(|u| u.0).collect();
+            mana::pay(rest, &units).map(|_| mana::spent_colors(rest, &units).count_ones())
+        });
+        self.w4bugs3_through_now = Some(through);
+        colors.map(|(_, rest, units)| (rest, units.into_iter().map(|u| u.0).collect()))
     }
 
     /// The same for a payment without Signets: `units` (from `ids`) paid `fixed`, which is `cost`, or
@@ -291,29 +322,38 @@ impl Game {
         if devotee.is_none() && !convokes.contains(&true) {
             return (*fixed, units);
         }
-        let part = |want: bool| {
-            let of = units.iter().zip(&convokes).filter(move |u| *u.1 == want);
-            of.map(|u| *u.0).collect::<Vec<ManaSource>>()
-        };
-        let convoked: Vec<[bool; 5]> = part(true).iter().map(|m| m.colors).collect();
+        let (mut own, mut convoked) = (Vec::new(), Vec::new());
+        for ((&id, m), &c) in ids.iter().zip(&units).zip(&convokes) {
+            if c {
+                convoked.push(m.colors);
+            } else {
+                own.push((*m, id.is_some_and(|x| self.types_of(x).snow)));
+            }
+        }
         self.w4bugs3_convoked_now.extend(convoked.iter().copied());
-        let filters: Vec<(ManaCost, Vec<ManaSource>)> = devotee
-            .map(|c| {
-                let input = ManaCost {
-                    generic: 1,
-                    ..ManaCost::default()
-                };
-                (input, vec![ManaSource::of(&[crate::Color::ALL[c]])])
-            })
-            .into_iter()
-            .collect();
-        w4bugs3_spent_on_spell(cost, &part(false), &convoked, &filters).unwrap_or((*fixed, units))
+        let Some(c) = devotee else {
+            let own: Vec<ManaSource> = own.iter().map(|u: &Unit| u.0).collect();
+            return w4bugs3_spent_by_mana(cost, &own, &convoked).unwrap_or((*fixed, units));
+        };
+        let input = ManaCost {
+            generic: 1,
+            ..ManaCost::default()
+        };
+        let made = (ManaSource::of(&[crate::Color::ALL[c]]), false);
+        self.w4bugs3_spent_through(*cost, own, convoked, vec![(input, vec![made])])
+            .unwrap_or((*fixed, units))
     }
 
     /// Whether `id` paid by convoking, not with mana: "you may tap an untapped creature you control
     /// rather than pay that mana" (CR 702.51a), so its color isn't one of the mana spent. Improvise
     /// says the same of an artifact (CR 702.126a).
-    fn w4bugs3_convokes(&self, p: PlayerId, spell: PayFor, id: Option<ObjId>, m: &ManaSource) -> bool {
+    pub(super) fn w4bugs3_convokes(
+        &self,
+        p: PlayerId,
+        spell: PayFor,
+        id: Option<ObjId>,
+        m: &ManaSource,
+    ) -> bool {
         id.is_some_and(|x| {
             let sources = self.convoke_sources(p, None, spell);
             sources.iter().any(|s| (s.0, &s.1) == (x, m))
@@ -429,6 +469,10 @@ impl Game {
     /// each {B} paid with life (K'rrik: "you may pay 2 life rather than pay that mana").
     /// Remembers them for `w4bugs3_convoked_could_include`.
     pub(super) fn w4bugs3_mana_spent(&mut self, card: ObjId, cost: &ManaCost) -> u32 {
+        self.w4bugs3_through.retain(|e| e.0 != card);
+        if let Some(t) = self.w4bugs3_through_now.take() {
+            self.w4bugs3_through.push((card, t));
+        }
         self.w4bugs3_convoked.retain(|e| e.0 != card);
         let convoked = std::mem::take(&mut self.w4bugs3_convoked_now);
         let life = std::mem::take(&mut self.w4bugs3_life_now);
@@ -441,20 +485,49 @@ impl Game {
         cost.mana_value().saturating_sub(n)
     }
 
-    /// `spent_could_include` for a spell that was partly convoked: whether the mana spent on it could
-    /// have made the colored pips that the creatures left, plus `extra`. `None`: it wasn't.
+    /// `spent_could_include` for a spell that was partly convoked, or paid for through Signets or a
+    /// Devotee: whether the mana spent on the spell itself could have made the colored pips that the
+    /// creatures left, plus `extra`. `None`: it wasn't.
     pub(super) fn w4bugs3_convoked_could_include(&self, card: ObjId, extra: [u8; 5]) -> Option<bool> {
-        let (_, cost, convoked) = self.w4bugs3_convoked.iter().find(|e| e.0 == card)?;
+        let entry = self.w4bugs3_convoked.iter().find(|e| e.0 == card);
+        let through = self.w4bugs3_through.iter().find(|e| e.0 == card).map(|e| &e.1);
+        if entry.is_none() && through.is_none() {
+            return None;
+        }
         let (_, (pays, _)) = self.spent_mana.iter().find(|e| e.0 == card)?;
-        let units: Vec<ManaSource> = pays.iter().flat_map(|(_, u)| u.iter().copied()).collect();
-        let yes = w3c_p::convoke_ways(cost, convoked).iter().any(|(left, _)| {
-            let need = ManaCost {
+        let (_, _, pips) = self.spent_sources.iter().find(|e| e.0 == card)?;
+        let (cost, convoked) = match entry {
+            Some((_, cost, convoked)) => (*cost, convoked.as_slice()),
+            None => {
+                let cost = ManaCost {
+                    colored: *pips,
+                    ..ManaCost::default()
+                };
+                (cost, &[][..])
+            }
+        };
+        let needs: Vec<ManaCost> = w3c_p::convoke_ways(&cost, convoked)
+            .iter()
+            .map(|(left, _)| ManaCost {
                 colored: std::array::from_fn(|c| left.colored[c] + extra[c]),
                 ..ManaCost::default()
-            };
-            mana::pay(&need, &units).is_some()
+            })
+            .collect();
+        let enough = |units: &[ManaSource]| needs.iter().any(|k| mana::pay(k, units).is_some());
+        // The payments but the one through Signets.
+        let others = pays.iter().enumerate();
+        let others = others.filter(|(i, _)| through.is_none_or(|t| t.payment != *i));
+        let others: Vec<ManaSource> = others.flat_map(|(_, (_, u))| u.iter().copied()).collect();
+        let Some(t) = through else {
+            return Some(enough(&others));
+        };
+        let best = t.best(&|rest, units| {
+            let mut units: Vec<ManaSource> = units.iter().map(|u| u.0).collect();
+            mana::pay(rest, &units)?;
+            units.extend(others.iter().copied());
+            enough(&units).then_some(1)
         });
-        Some(yes)
+        Some(best.is_some())
     }
 
     // ---- Devotion: a back face without a mana cost ----
@@ -541,68 +614,125 @@ impl Game {
     }
 }
 
-/// What mana paid of `cost`, and that mana, with the most colors: `convoked` creatures (their colors)
-/// pay their part of it, and the rest is paid with `own` and with what `filters` made (what each
-/// costs, and its mana), once each filter's cost is paid with mana made before it. `None`: they
-/// can't. (Items 17a, 17b)
-fn w4bugs3_spent_on_spell(
+/// A unit of mana that paid, and whether a snow source made it.
+type Unit = (ManaSource, bool);
+
+/// A payment through Signets, filter lands or a Devotee: `convoked` creatures (their colors) pay their
+/// part of `cost`, and the rest is paid with `own` and with what `filters` made (what each costs, and
+/// its mana), once each filter's cost is paid with mana made before it. It's `Game::spent_mana_now`'s
+/// payment number `payment`. (Items 17a, 17b, B)
+#[derive(Clone, Debug)]
+pub struct W4Bugs3Through {
+    payment: usize,
+    cost: ManaCost,
+    own: Vec<Unit>,
+    convoked: Vec<[bool; 5]>,
+    filters: Vec<(ManaCost, Vec<Unit>)>,
+}
+
+/// How good a payment is: of what mana paid of the cost, and the mana that was there for it. `None`:
+/// it doesn't pay.
+type Score<'a> = dyn Fn(&ManaCost, &[Unit]) -> Option<u32> + 'a;
+
+impl W4Bugs3Through {
+    /// Of all the ways to pay, the one with the best `score`: that score, what mana paid of the cost,
+    /// and that mana. Which mana paid for which is the player's choice, so the best one for them counts.
+    fn best(&self, score: &Score) -> Option<(u32, ManaCost, Vec<Unit>)> {
+        let code = |(m, snow): &Unit| {
+            let colors = (0..5).filter(|&c| m.colors[c]).fold(0u8, |a, c| a | 1 << c);
+            colors | u8::from(m.colorless) << 5 | u8::from(*snow) << 6
+        };
+        let costs = w3c_p::convoke_ways(&self.cost, &self.convoked);
+        let mut best: Option<(u32, ManaCost, Vec<Unit>)> = None;
+        let mut seen: Vec<(u32, Vec<u8>)> = Vec::new();
+        let mut open = vec![((1u32 << self.filters.len()) - 1, self.own.clone())];
+        while let Some((left, mut units)) = open.pop() {
+            units.sort_by_key(code);
+            let key = (left, units.iter().map(code).collect());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if left == 0 {
+                for (rest, _) in &costs {
+                    if let Some(n) = score(rest, &units) {
+                        if best.as_ref().is_none_or(|b| n > b.0) {
+                            best = Some((n, *rest, units.clone()));
+                        }
+                    }
+                }
+                continue;
+            }
+            for (f, (input, outputs)) in self.filters.iter().enumerate() {
+                if left >> f & 1 == 0 {
+                    continue;
+                }
+                // Each way to take the mana that pays its cost: (what's taken, what's left).
+                let mut ways: Vec<(Vec<Unit>, Vec<Unit>)> = vec![(Vec::new(), units.clone())];
+                for _ in 0..input.mana_value() {
+                    let mut next = Vec::new();
+                    for (taken, rest) in &ways {
+                        for i in (0..rest.len()).filter(|&i| i == 0 || rest[i] != rest[i - 1]) {
+                            let (mut taken, mut rest) = (taken.clone(), rest.clone());
+                            taken.push(rest.remove(i));
+                            next.push((taken, rest));
+                        }
+                    }
+                    ways = next;
+                }
+                for (taken, mut rest) in ways {
+                    let plain: Vec<ManaSource> = taken.iter().map(|u| u.0).collect();
+                    if mana::pay(input, &plain).is_some() {
+                        rest.extend(outputs.iter().copied());
+                        open.push((left & !(1 << f), rest));
+                    }
+                }
+            }
+        }
+        best
+    }
+}
+
+/// The most of `units` that `want` when they pay `cost`. `None`: they don't.
+fn w4bugs3_most(cost: &ManaCost, units: &[Unit], want: &dyn Fn(&Unit) -> bool) -> Option<u32> {
+    let pay = |have: &[Unit]| {
+        let units: Vec<ManaSource> = have.iter().map(|u| u.0).collect();
+        mana::pay(cost, &units)
+    };
+    pay(units)?;
+    let mut have = units.to_vec();
+    let mut i = 0;
+    while i < have.len() {
+        let u = have[i];
+        if !want(&u) {
+            have.remove(i);
+            if pay(&have).is_some() {
+                continue; // it can do without this one
+            }
+            have.insert(i, u);
+        }
+        i += 1;
+    }
+    Some(pay(&have)?.into_iter().filter(|&k| want(&have[k])).count() as u32)
+}
+
+/// What the mana `own` paid of `cost` when `convoked` creatures (their colors) paid the rest, and that
+/// mana, with the most colors. `None`: they can't. (Item 17a)
+fn w4bugs3_spent_by_mana(
     cost: &ManaCost,
     own: &[ManaSource],
     convoked: &[[bool; 5]],
-    filters: &[(ManaCost, Vec<ManaSource>)],
 ) -> Option<(ManaCost, Vec<ManaSource>)> {
-    let code = |m: &ManaSource| {
-        let colors = (0..5).filter(|&c| m.colors[c]).fold(0u8, |a, c| a | 1 << c);
-        colors | u8::from(m.colorless) << 5
-    };
-    let costs = w3c_p::convoke_ways(cost, convoked);
-    let mut best: Option<(u32, ManaCost, Vec<ManaSource>)> = None;
-    let mut seen: Vec<(u32, Vec<u8>)> = Vec::new();
-    let mut open = vec![((1u32 << filters.len()) - 1, own.to_vec())];
-    while let Some((left, mut units)) = open.pop() {
-        units.sort_by_key(code);
-        let key = (left, units.iter().map(code).collect());
-        if seen.contains(&key) {
-            continue;
-        }
-        seen.push(key);
-        if left == 0 {
-            for (rest, _) in &costs {
-                if mana::pay(rest, &units).is_some() {
-                    let n = mana::spent_colors(rest, &units).count_ones();
-                    if best.as_ref().is_none_or(|b| n > b.0) {
-                        best = Some((n, *rest, units.clone()));
-                    }
-                }
-            }
-            continue;
-        }
-        for (f, (input, outputs)) in filters.iter().enumerate() {
-            if left >> f & 1 == 0 {
-                continue;
-            }
-            // Each way to take the mana that pays its cost: (what's taken, what's left).
-            let mut ways: Vec<(Vec<ManaSource>, Vec<ManaSource>)> = vec![(Vec::new(), units.clone())];
-            for _ in 0..input.mana_value() {
-                let mut next = Vec::new();
-                for (taken, rest) in &ways {
-                    for i in (0..rest.len()).filter(|&i| i == 0 || rest[i] != rest[i - 1]) {
-                        let (mut taken, mut rest) = (taken.clone(), rest.clone());
-                        taken.push(rest.remove(i));
-                        next.push((taken, rest));
-                    }
-                }
-                ways = next;
-            }
-            for (taken, mut rest) in ways {
-                if mana::pay(input, &taken).is_some() {
-                    rest.extend(outputs.iter().copied());
-                    open.push((left & !(1 << f), rest));
-                }
+    let mut best: Option<(u32, ManaCost)> = None;
+    for (rest, _) in w3c_p::convoke_ways(cost, convoked) {
+        if mana::pay(&rest, own).is_some() {
+            let n = mana::spent_colors(&rest, own).count_ones();
+            if best.is_none_or(|b| n > b.0) {
+                best = Some((n, rest));
             }
         }
     }
-    best.map(|b| (b.1, b.2))
+    best.map(|b| (b.1, own.to_vec()))
 }
 
 /// Which of `all` (numbers in it) pay `cost` and each of `filters` (what it costs, the mana it makes),

@@ -151,3 +151,10 @@ Tokka & Rahzar, Terrible Twos	bugs3 B: what was convoked or improvised isn't man
 Metallurgic Summonings	bugs3 a trigger about a spell whose card is cast again before it resolves keeps the first spell's mana value or mana spent; no other game differs
 Endrek Sahr, Master Breeder	bugs3 a trigger about a spell whose card is cast again before it resolves keeps the first spell's mana value or mana spent; no other game differs
 Chandra, Dressed to Kill	bugs3 a trigger about a spell whose card is cast again before it resolves keeps the first spell's mana value or mana spent; no other game differs
+# B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Wistfulness	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Desecrate Reality	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Blessing of Frost	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Search for Glory	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+Mythos of Snapdax	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised
+@text	was spent to cast (it|this spell)	bugs3 B, 4: {G}{G}, {C} or {S} that only paid for a Signet, a filter land or a Devotee isn't spent on the spell; nor is what a snow permanent improvised

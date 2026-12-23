@@ -2754,6 +2754,7 @@ impl FaceDownSlot {
 /// The mana that paid for one spell: each payment's remaining cost and the units that paid it, and
 /// the colors (WUBRG bits) spent from Food Chain-style pools (`Game::colors_spent`).
 type SpentMana = (Vec<(crate::mana::ManaCost, Vec<ManaSource>)>, u8);
+use w4c_bugs3::W4Bugs3Through;
 
 #[derive(Clone, Debug)]
 pub struct Game {
@@ -3471,6 +3472,10 @@ pub struct Game {
     /// The {B} of the spell being cast paid with 2 life each instead of mana (K'rrik).
     w4bugs3_life_now: u8,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
+    /// The payment through Signets (or a Devotee) of the spell being cast, then kept per spell, for
+    /// what was spent on the spell itself (game/w4c_bugs3.rs).
+    w4bugs3_through_now: Option<W4Bugs3Through>,
+    w4bugs3_through: Vec<(ObjId, W4Bugs3Through)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
     pub paradigms: Vec<(PlayerId, ObjId, u32)>,
@@ -4041,6 +4046,8 @@ impl Game {
             w4bugs3_deathtouched: Vec::new(),
             w4bugs3_life_now: 0,
             w4bugs3_convoked: Vec::new(),
+            w4bugs3_through_now: None,
+            w4bugs3_through: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
             colorless_protection_grants: Vec::new(),
@@ -14246,16 +14253,11 @@ impl Game {
                     self.grpd_palace_spent(&used, spell); // Opal Palace (game/gr_pd.rs)
                 }
                 for i in paid {
+                    // (`w4bugs3_paid_mana_spent` counted the {C} and {S} spent on the spell.)
                     self.paid_now.push(all[i].1);
-                    if Game::only_colorless(&all[i].1) {
-                        self.colorless_paid += 1;
-                    }
                     if i < pool_len {
                         self.players[p].pool.remove(i);
                     } else if let (Some(id), _) = all[i] {
-                        if self.types_of(id).snow {
-                            self.snow_paid += 1;
-                        }
                         self.note_haste_mana(id, spell);
                         self.note_treasure_mana(id, spell);
                         self.note_path_mana(id, spell);
@@ -14373,6 +14375,7 @@ impl Game {
             .iter()
             .map(|&i| i.checked_sub(pool.len()).map(|k| sources[k].0))
             .collect();
+        let through = with_life.colored != cost.colored; // a Devotee: it counts {C} and {S} too
         let spent = self.w4bugs3_direct_spent((p, spell), &with_life, cost, &ids, painless);
         self.spent_mana_now.0.push(spent);
         for land in pained {
@@ -14392,7 +14395,7 @@ impl Game {
         }
         for i in paid {
             self.paid_now.push(all[i]);
-            if Game::only_colorless(&all[i]) {
+            if !through && Game::only_colorless(&all[i]) {
                 self.colorless_paid += 1;
             }
             if i < pool.len() {
@@ -14400,7 +14403,10 @@ impl Game {
                 continue;
             }
             let id = sources[i - pool.len()].0;
-            if self.types_of(id).snow {
+            if !through
+                && self.types_of(id).snow
+                && !self.w4bugs3_convokes(p, spell, Some(id), &sources[i - pool.len()].1)
+            {
                 self.snow_paid += 1; // {S}: mana from a snow source (CR 107.4h)
             }
             // Delighted Halfling: its mana for a legendary spell is the restricted ability's
@@ -20340,6 +20346,7 @@ impl Game {
         self.colorless_paid = 0;
         self.paid_now.clear();
         self.w4bugs3_convoked_now.clear();
+        self.w4bugs3_through_now = None;
         self.w4bugs3_life_now = 0;
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
