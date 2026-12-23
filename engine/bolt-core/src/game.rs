@@ -10812,7 +10812,7 @@ impl Game {
                 {
                     options.clear();
                 }
-                if ability.same_graveyard {
+                if ability.same_graveyard && filter.graveyard.is_some() {
                     if let Some(&Chosen::Object(first, _)) = c.item.targets.first() {
                         let owner = self.obj(first).owner;
                         options.retain(|&t| matches!(t, Target::Object(x) if self.obj(x).owner == owner));
