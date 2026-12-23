@@ -80,6 +80,10 @@ fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Hand)
 }
 
+fn top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
 fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Graveyard)
 }
@@ -430,7 +434,8 @@ fn games_without_the_lane_play_the_same_with_its_hooks_on() {
             pass_to(&mut g, q);
             bolt(&mut g, q, obj(angel));
             to_step(&mut g, 3 + n as u32, Step::End);
-            format!("{:?} {:?} {:?}", life(&g), g.legal_actions(), g.events)
+            let events = g.take_events();
+            format!("{:?} {:?} {events:?}", life(&g), g.legal_actions())
         };
         assert_eq!(play(false), play(true), "{n} seats");
     }
