@@ -1201,6 +1201,12 @@ fn xolatoyac_at_four_seats() {
 
 const AFTERLIFE: &str = "Afterlife from the Loam";
 
+/// Casts it, delving `n` cards: that's asked before its targets.
+fn cast_afterlife(g: &mut Game, card: ObjId, n: u8) {
+    act(g, Action::Cast(card));
+    act(g, Action::Amount(n));
+}
+
 #[test]
 fn afterlife_from_the_loam() {
     let mut g = game2();
@@ -1210,7 +1216,7 @@ fn afterlife_from_the_loam() {
     let theirs = graveyard(&mut g, 1, "Fire Elemental");
     graveyard(&mut g, 1, "Shock");
     let card = hand(&mut g, 0, AFTERLIFE);
-    act(&mut g, Action::Cast(card));
+    cast_afterlife(&mut g, card, 0);
     let mut offered = object_targets(&g);
     offered.sort_unstable();
     assert_eq!(offered, [mine, second, theirs], "creature cards only");
@@ -1249,7 +1255,7 @@ fn afterlife_from_the_loam_may_choose_fewer_and_delves() {
         g.legal_actions().contains(&Action::Cast(card)),
         "delve pays the {{5}}"
     );
-    act(&mut g, Action::Cast(card));
+    cast_afterlife(&mut g, card, 5);
     act(&mut g, Action::Target(obj(theirs)));
     act(&mut g, Action::No);
     // Five cards to exile: the Plains, not the Elves.
@@ -1275,7 +1281,7 @@ fn afterlife_from_the_loam_at_four_seats() {
     let elves: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Llanowar Elves")).collect();
     let extra = graveyard(&mut g, 2, "Grizzly Bears");
     let card = hand(&mut g, 0, AFTERLIFE);
-    act(&mut g, Action::Cast(card));
+    cast_afterlife(&mut g, card, 0);
     // Seats 2, 3 and 0; none of seat 1's.
     act(&mut g, Action::Target(obj(extra)));
     assert!(!object_targets(&g).contains(&elves[2]), "seat 2 has its one");
