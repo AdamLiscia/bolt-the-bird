@@ -341,6 +341,7 @@ fn every_lane_w3_d1_card_is_supported() {
     // Sam Kirk, Xenoanthropologist: an "opponent casts a creature spell" trigger.
     // Valiant Endeavor: roll two d6 and choose one result for each use.
     // Strax, Sontaran Nurse: a player chosen at random, then a fight with a creature of theirs.
+    // Bilbo, Birthday Celebrant: needs replacement-effect order choice
     for name in bolt_cards::scripts::W3_D1_SCRIPTED {
         supported(name);
     }
@@ -990,32 +991,4 @@ fn rakeclaw_gargantuan_quickens_only_power_five() {
     settle(&mut g);
     assert!(g.keywords(r).has(Keywords::FIRST_STRIKE));
     assert!(!g.keywords(angel).has(Keywords::FIRST_STRIKE));
-}
-
-#[test]
-fn bilbo_at_111_life_brings_the_whole_party() {
-    let mut g = game2();
-    let b = put(&mut g, 0, "Bilbo, Birthday Celebrant");
-    let x = on_top(&mut g, 0, "Serra Angel");
-    let y = on_top(&mut g, 0, "Grizzly Bears");
-    let z = on_top(&mut g, 0, "Llanowar Elves");
-    let mender = hand(&mut g, 0, "Circuit Mender");
-    cast_with(&mut g, mender, first);
-    assert_eq!(life(&g)[0], 43, "2 life plus 1");
-    g.players[0].life = 110;
-    assert!(!can(&g, Action::Activate(b, 0)));
-    g.players[0].life = 111;
-    act(&mut g, Action::Activate(b, 0));
-    assert_eq!(g.obj(b).zone, Zone::Exile);
-    run(&mut g, |g| {
-        for c in [x, y] {
-            if can(g, Action::Pick(c)) {
-                return Action::Pick(c);
-            }
-        }
-        no_or_first(g)
-    });
-    assert_eq!(g.obj(x).zone, Zone::Battlefield);
-    assert_eq!(g.obj(y).zone, Zone::Battlefield);
-    assert_eq!(g.obj(z).zone, Zone::Library, "any number: this one was left");
 }

@@ -324,19 +324,6 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}", false, vec![big], vec![quick]);
             },
         ),
-        "Bilbo, Birthday Celebrant" => s(
-            &[
-                "If you would gain life, you gain that much life plus 1 instead.",
-                "{2}{W}{B}{G}, {T}, Exile Bilbo: Search your library for any number of creature cards, put them onto the battlefield, then shuffle. Activate only if you have 111 or more life.",
-            ],
-            |d, _| {
-                d.lp_a.life_gain_plus_one = true;
-                // Protean Hulk's search with a total mana value no library reaches.
-                let n = activated(d, "{2}{W}{B}{G}", true, vec![], vec![Effect::SearchCreaturesTotalManaValue(1_000_000)]);
-                d.activated[n].exile_self = true;
-                d.activated[n].lpa_only_if = Some(Condition::LifeAtLeast(111));
-            },
-        ),
         _ => None,
     }
 }
@@ -365,5 +352,4 @@ pub const W3_D1_SCRIPTED: &[&str] = &[
     "The Flux",
     "Dr. Madison Li",
     "Rakeclaw Gargantuan",
-    "Bilbo, Birthday Celebrant",
 ];
