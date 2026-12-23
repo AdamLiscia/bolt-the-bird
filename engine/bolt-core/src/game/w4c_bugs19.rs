@@ -11,7 +11,8 @@
 //!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Thieves' Auction (each
 //!   pick), Warp World (creatures and lands, enchantments, the rest) and Glimpse of Tomorrow (the
 //!   Auras come last). Verdant Mastery needs none: basic lands only, which don't watch;
-//! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`];
+//! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`], but
+//!   not those of modes chosen separately (CR 700.2d) or of two instructions (Geth's Summons);
 //! - outside a resolving effect, a group is put between [`Game::w4b19_new_event`] and
 //!   [`Game::w4b19_event_over`].
 
@@ -45,7 +46,7 @@ impl Game {
         if !self.w4b19.running {
             self.w4b19.from = self.entered_pending.len();
             self.w4b19.waiting = self.w4b19_waiting().map(|w| w.len());
-        } else if !w4b19_one_event(self.w4b19.last, next) {
+        } else if !self.w4b19_one_event(next) {
             self.w4b19_event_over();
         }
         self.w4b19.last = next;
@@ -84,6 +85,31 @@ impl Game {
         }
     }
 
+    /// Whether the next effect is one event with the last: "return two target cards to the battlefield"
+    /// (one effect for each target), "search for any number of Dragon cards" (one for each).
+    fn w4b19_one_event(&self, next: Option<Effect>) -> bool {
+        let (Some(last), Some(next), Some(r)) = (self.w4b19.last, next, self.resolving.as_ref()) else {
+            return false;
+        };
+        if w4b19_modal(&r.item) {
+            return false;
+        }
+        let returned = |e| match e {
+            Effect::Reanimate(slot) | Effect::ReanimateTapped(slot) => Some(slot as usize),
+            _ => None,
+        };
+        if let (Some(a), Some(b)) = (returned(last), returned(next)) {
+            // "Return [a card] from your graveyard" and "put [a card] from that player's graveyard
+            // onto the battlefield" are two instructions (Geth's Summons; CR 608.2c).
+            let targets = &self.ability_of(&r.item).targets;
+            return match (targets.get(a), targets.get(b)) {
+                (Some(a), Some(b)) => a.controller == b.controller,
+                _ => true,
+            };
+        }
+        last == next && matches!(next, Effect::Search { .. })
+    }
+
     /// "Exile two target creatures, then return those cards" is one `BlinkSlot` a target in a
     /// script (`to_owner`: one `BlinkSlotToOwner`): takes the ones that follow `slot`'s off the list
     /// and returns the slots of all of them, so that they're all exiled before any returns.
@@ -92,7 +118,7 @@ impl Game {
         if w4b19_off() {
             return slots;
         }
-        if let Some(r) = self.resolving.as_mut() {
+        if let Some(r) = self.resolving.as_mut().filter(|r| !w4b19_modal(&r.item)) {
             while let Some(&e) = r.remaining.front() {
                 match e {
                     Effect::BlinkSlot(n) if !to_owner => slots.push(n),
@@ -151,11 +177,11 @@ impl Game {
     }
 }
 
-/// Whether two effects in a row are one event: "return two target cards to the battlefield" (one for
-/// each target), "search for any number of Dragon cards" (one for each).
-fn w4b19_one_event(last: Option<Effect>, next: Option<Effect>) -> bool {
-    let returns = |e| matches!(e, Some(Effect::Reanimate(_) | Effect::ReanimateTapped(_)));
-    (returns(last) && returns(next)) || (last == next && matches!(next, Some(Effect::Search { .. })))
+/// Whether `item`'s effects are those of modes chosen separately: a mode chosen twice happens twice, in
+/// sequence (CR 700.2d; Moment of Reckoning, Verdant Confluence), and a set of modes is one `mode` here.
+/// No script has one mode that returns two cards with two effects; one that does isn't joined.
+fn w4b19_modal(item: &StackItem) -> bool {
+    item.mode.is_some_and(|m| m != OMEN_MODE)
 }
 
 #[cfg(not(test))]
