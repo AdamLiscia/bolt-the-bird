@@ -235,6 +235,10 @@ fn plus(g: &mut Game, id: ObjId, n: i32) {
     g.objects[id.0 as usize].counters += n;
 }
 
+fn zone(g: &Game, id: ObjId) -> Zone {
+    g.obj(id).zone
+}
+
 /// Passes to `step` of the active player's turn, answering everything with `f`; no attacks or blocks.
 fn drive(g: &mut Game, step: Step, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
