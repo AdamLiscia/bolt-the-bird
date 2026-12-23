@@ -530,19 +530,21 @@ impl Game {
 
     // ----- Foretold cards -----
 
-    /// The foretell cost of `c`, a foretold card or a spell cast from one, printed or Dream Devourer's: the
-    /// card's, "even if the resulting spell doesn't have foretell" (CR 702.143a, 702.143d).
-    pub(super) fn w4b45_foretell_cost(&self, c: ObjId, x: u8) -> Option<ManaCost> {
+    /// The foretell cost of `c`, a foretold card or a spell cast from one, cast with `mode`. A printed one is
+    /// the card's, whichever half or face is cast (CR 702.143a). Dream Devourer's is the mana cost less {2} of
+    /// the face being cast (Ethereal Valkyrie's ruling), and so of the half.
+    pub(super) fn w4b45_foretell_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
         let printed = self.defs[self.obj(c).def].mana_ext.foretell;
         match printed.filter(|_| self.foretold_cast(c)) {
-            Some(f) => Some(f.with_x(x)),
-            None => self.lpdk_granted_foretell_cost(c, x),
+            Some(f) => Some(f.with_x(mode.x)),
+            None => self.lpdk_granted_foretell_cost(c, mode),
         }
     }
 
-    /// Whether the foretell cost of `c` has {X}. Without it, X is 0 (CR 107.3b).
+    /// Whether the foretell cost of `c` could have {X}. Without it, X is 0 (CR 107.3b). A granted one has the
+    /// half's or face's own.
     pub(super) fn w4b45_foretell_x(&self, c: ObjId) -> bool {
-        let d = &self.defs[self.obj(c).def];
-        d.mana_ext.foretell.unwrap_or(d.cost).x > 0
+        let printed = self.defs[self.obj(c).def].mana_ext.foretell;
+        printed.is_none_or(|f| f.x > 0)
     }
 }

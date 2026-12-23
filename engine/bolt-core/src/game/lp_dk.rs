@@ -193,18 +193,20 @@ impl Game {
     }
 
     /// The foretell cost of `c`, foretold with Dream Devourer's granted foretell, while it's in exile
-    /// or a spell cast from there: its mana cost reduced by {2} (generic mana only; colored pips stay,
-    /// CR 601.2f). Kept after Dream Devourer leaves (its rulings). `None` for a card with its own
-    /// foretell, which pays that.
-    pub(super) fn lpdk_granted_foretell_cost(&self, c: ObjId, x: u8) -> Option<ManaCost> {
+    /// or a spell cast from there: the mana cost of the half or face cast with `mode`, reduced by {2}
+    /// (generic mana only; colored pips stay, CR 601.2f). Kept after Dream Devourer leaves (its rulings).
+    /// `None` for a card with its own foretell, which pays that.
+    pub(super) fn lpdk_granted_foretell_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
         if !self.lpdk.foretell_grant_seen {
             return None;
         }
-        let d = &self.defs[self.obj(c).def]; // the card, whichever face is cast
-        if d.mana_ext.foretell.is_some() || !self.foretold_cast(c) {
+        if self.defs[self.obj(c).def].mana_ext.foretell.is_some() || !self.foretold_cast(c) {
             return None;
         }
-        let mut cost = d.cost.with_x(x);
+        let d = self.def_of(c); // the face being cast
+        let half = d.omen.as_ref().filter(|_| mode.mode == Some(OMEN_MODE));
+        let cost = half.map_or(d.subsystems.left_cost.unwrap_or(d.cost), |o| o.cost);
+        let mut cost = cost.with_x(mode.x);
         cost.generic = cost.generic.saturating_sub(2);
         Some(cost)
     }
