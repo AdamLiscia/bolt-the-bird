@@ -218,6 +218,60 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{3}");
             },
         ),
+        // As Darksteel Mutation's static (its own keyword kept), with the card types left alone.
+        "Spider-Man No More" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature is a Citizen with base power and toughness 1/1. It has defender and loses all other abilities.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.enchanted_creature_type_becomes = Some("Citizen");
+                attached(d, false, 0, 0, Keywords::DEFENDER);
+                let st = d.statics.last_mut().expect("just added");
+                st.lose_abilities = true;
+                st.base_pt = Some((1, 1));
+            },
+        ),
+        "Swarm, Being of Bees" => s(&["Mayhem {B}"], |d, _| {
+            d.lp_pb.mayhem = ManaCost::parse("{B}");
+        }),
+        // As Rescue Leopard.
+        "Spider-Gwen, Free Spirit" => s(
+            &["Whenever Spider-Gwen becomes tapped, you may discard a card. If you do, draw a card."],
+            |d, _| on(d, When::BecomesTapped, vec![], vec![Effect::MayDiscardToDraw]),
+        ),
+        "Lurking Lizards" => s(
+            &["Whenever you cast a spell with mana value 4 or greater, put a +1/+1 counter on this creature."],
+            |d, _| on(d, When::LpPbYouCastMvAtLeast(4), vec![], vec![Effect::CountersSelf { n: 1 }]),
+        ),
+        "Steel Wrecking Ball" => s(
+            &["When this artifact enters, it deals 5 damage to target creature.", "{1}{R}, Discard this card: Destroy target artifact."],
+            |d, _| {
+                on(d, When::Enters, vec![CREATURE], vec![damage(5, Recipient::Target(0))]);
+                let n = activated(d, "{1}{R}", false, vec![ARTIFACT], vec![Effect::Destroy(0)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Reroute Systems" => s(
+            &[
+                "Choose one —",
+                "• Target artifact or creature gains indestructible until end of turn.",
+                "• Reroute Systems deals 2 damage to target tapped creature.",
+            ],
+            |d, _| {
+                let either = Filter { artifacts: true, ..CREATURE };
+                let tapped = Filter { tapped_only: true, ..CREATURE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![either], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]),
+                        Ability::new(vec![tapped], vec![damage(2, Recipient::Target(0))]),
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -246,4 +300,10 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Sandman, Shifting Scoundrel",
     "Flying Octobot",
     "Spider-Suit",
+    "Spider-Man No More",
+    "Swarm, Being of Bees",
+    "Spider-Gwen, Free Spirit",
+    "Lurking Lizards",
+    "Steel Wrecking Ball",
+    "Reroute Systems",
 ];

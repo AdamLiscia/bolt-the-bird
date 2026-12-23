@@ -251,6 +251,26 @@ fn play_to_turn(g: &mut Game, turn: u32) {
     });
 }
 
+/// A four-seat game, attacks chosen per opponent.
+fn four() -> Game {
+    multi(4)
+}
+
+/// The players offered as targets now.
+fn player_targets(g: &Game) -> Vec<usize> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Player(p)) => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
+fn lib(g: &Game, p: usize) -> usize {
+    g.players[p].library.len()
+}
+
 #[test]
 fn every_lane_w3_s9_card_is_supported() {
     // Already supported without a script (no rules text): Tyrox, Saurid Tyrant.
@@ -349,6 +369,11 @@ fn boggart_cursecrafter_pings_for_other_goblins_only() {
     assert_eq!(life(&g)[1], before);
     cast_at(&mut g, "Lightning Bolt", vec![Target::Object(gob)]);
     assert_eq!(life(&g)[1], before - 1);
+    let mut g = four();
+    put(&mut g, 0, "Boggart Cursecrafter");
+    let gob = put(&mut g, 0, "Skirk Prospector");
+    cast_at(&mut g, "Lightning Bolt", vec![Target::Object(gob)]);
+    assert_eq!(life(&g), vec![40, 39, 39, 39], "each opponent");
 }
 
 #[test]
@@ -699,4 +724,109 @@ fn spider_suit_makes_a_spider_hero() {
         assert!(g.has_subtype(b, t), "{t}");
     }
     assert!(!g.has_subtype(s, "Spider"));
+}
+
+#[test]
+fn spider_man_no_more_leaves_a_1_1_defender_citizen() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Serra Angel");
+    cast_at(&mut g, "Spider-Man No More", vec![Target::Object(a)]);
+    assert_eq!((g.power(a), g.toughness(a)), (1, 1));
+    let k = g.keywords(a);
+    assert!(k.has(Keywords::DEFENDER) && !k.has(Keywords::FLYING) && !k.has(Keywords::VIGILANCE));
+    assert!(g.has_subtype(a, "Citizen") && !g.has_subtype(a, "Angel"));
+}
+
+#[test]
+fn swarm_has_mayhem_the_turn_it_was_discarded() {
+    let mut g = game2();
+    let old = graveyard(&mut g, 0, "Swarm, Being of Bees");
+    let s = hand(&mut g, 0, "Swarm, Being of Bees");
+    let gwen = put(&mut g, 0, "Spider-Gwen, Free Spirit");
+    attack(&mut g, &[gwen]);
+    run(&mut g, |g: &Game| {
+        [Action::Discard(s), Action::Pick(s), Action::Yes]
+            .into_iter()
+            .find(|&a| legal(g, a))
+            .unwrap_or_else(|| first(g))
+    });
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert!(
+        !legal(&g, Action::CastAlternative(old)),
+        "not discarded this turn"
+    );
+    let a = Action::CastAlternative(s);
+    assert!(legal(&g, a), "mayhem, with flash, during combat");
+    let untapped = g.permanents(0).filter(|&x| !g.obj(x).tapped).count();
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Battlefield);
+    assert_eq!(
+        g.permanents(0).filter(|&x| !g.obj(x).tapped).count(),
+        untapped,
+        "one land tapped, Swarm in"
+    );
+}
+
+#[test]
+fn spider_gwen_rummages_when_tapped() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Spider-Gwen, Free Spirit");
+        let c = hand(&mut g, 0, "Grizzly Bears");
+        let h = hand_len(&g, 0);
+        attack(&mut g, &[s]);
+        run(&mut g, |g: &Game| {
+            assert!(legal(g, Action::No), "you may");
+            if yes {
+                Action::Discard(c)
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(hand_len(&g, 0), h);
+        assert_eq!(g.obj(c).zone == Zone::Graveyard, yes);
+    }
+}
+
+#[test]
+fn lurking_lizards_grow_for_four_drops() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Lurking Lizards");
+    cast_at(&mut g, "Avatar Enthusiasts", vec![]);
+    assert_eq!(counters(&g, l), 0, "mana value 3");
+    cast_at(&mut g, "Liminal Hold", vec![]);
+    assert_eq!(counters(&g, l), 1);
+}
+
+#[test]
+fn steel_wrecking_ball_hits_a_creature_or_is_discarded() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Serra Angel");
+    let b = cast_at(&mut g, "Steel Wrecking Ball", vec![Target::Object(a)]);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    let c = hand(&mut g, 0, "Steel Wrecking Ball");
+    act(&mut g, Action::Activate(c, 0));
+    assert_eq!(object_targets(&g), vec![b]);
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+}
+
+#[test]
+fn reroute_systems_protects_or_hits_the_tapped() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Manalith");
+    cast_mode(&mut g, "Reroute Systems", 0, vec![Target::Object(m)]);
+    cast_at(&mut g, "Disenchant", vec![Target::Object(m)]);
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+    let untapped = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Reroute Systems");
+    act(&mut g, Action::CastModal(c, 1));
+    assert_eq!(object_targets(&g), vec![b]);
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(untapped).zone, Zone::Battlefield);
 }
