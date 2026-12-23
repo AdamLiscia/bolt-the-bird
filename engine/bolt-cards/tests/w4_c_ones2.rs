@@ -1051,3 +1051,171 @@ fn realmbreakers_praetors() {
         assert_eq!(zones, [Zone::Battlefield, Zone::Battlefield, Zone::Library]);
     }
 }
+
+/// Answers targets with these in turn (then `No`, or the first answer).
+fn targets(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    let mut want = want.into_iter();
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            if let Some(x) = want.next() {
+                assert!(l.contains(&Action::Target(obj(x))));
+                return Action::Target(obj(x));
+            }
+        }
+        no_or_first(g)
+    }
+}
+
+#[test]
+fn shipbreaker_kraken() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let (mut g, v) = table(
+            n,
+            &[
+                (0, "Shipbreaker Kraken"),
+                (1, BEAR),
+                (q, DRAGON),
+                (q, BEAR),
+                (0, BEAR),
+            ],
+        );
+        act(&mut g, Action::Activate(v[0], 0));
+        run(&mut g, targets(vec![v[1], v[2], v[4]])); // up to four: three
+        assert_eq!((g.power(v[0]), g.toughness(v[0])), (10, 10));
+        let tapped = |g: &Game| [v[1], v[2], v[3], v[4]].map(|x| g.obj(x).tapped);
+        assert_eq!(tapped(&g), [true, true, false, true]);
+        // Held through everybody's untap step.
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(tapped(&g), [true, true, false, true]);
+        // Monstrous already: nothing more.
+        act(&mut g, Action::Activate(v[0], 0));
+        run(&mut g, |g| panic!("asked {:?}", g.legal_actions()));
+        assert_eq!(g.power(v[0]), 10);
+        // Without the Kraken they untap in their controllers' next untap steps.
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        cast_new(&mut g, 0, "Murder", pick(vec![obj(v[0])]));
+        assert_eq!(g.obj(v[0]).zone, Zone::Graveyard);
+        turn_of(&mut g, 3 + 3 * n as u32, 0);
+        assert_eq!(tapped(&g), [false; 4]);
+    }
+}
+
+#[test]
+fn faiths_fetters() {
+    for n in [2, 4] {
+        // A creature with an ability that isn't a mana ability, one with a mana ability, and no Fetters.
+        let (mut g, v) = table(n, &[(1, DRAGON), (1, "Llanowar Elves"), (1, BEAR)]);
+        let before = life(&g);
+        for x in [v[0], v[1]] {
+            let f = cast_new(&mut g, 0, "Faith's Fetters", |_| Action::Target(obj(x)));
+            assert_eq!(g.obj(f).attached_to.map(|a| a.0), Some(x));
+        }
+        assert_eq!(life(&g)[0], before[0] + 8);
+        turn_of(&mut g, 4, 1);
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Activate(v[0], 0)));
+        // The Elves still pay for things.
+        for x in g
+            .permanents(1)
+            .filter(|&x| g.def_of(x).types.land)
+            .collect::<Vec<_>>()
+        {
+            tap(&mut g, x);
+        }
+        let growth = hand(&mut g, 1, "Giant Growth");
+        assert!(g.legal_actions().contains(&Action::Cast(growth)));
+        let l = attacks_on(&mut g, 4, 1);
+        assert_eq!(
+            v.iter().map(|&x| can(&l, x)).collect::<Vec<_>>(),
+            [false, false, true]
+        );
+    }
+}
+
+#[test]
+fn faiths_fetters_on_other_permanents() {
+    for n in [2, 4] {
+        // It stays on a land and on an artifact, and Realmbreaker's abilities stop; off, they're back.
+        let (mut g, v) = table(n, &[(1, "Realmbreaker, the Invasion Tree")]);
+        let land = named(&g, 1, "Swamp")[0];
+        let on_land = cast_new(&mut g, 0, "Faith's Fetters", |_| Action::Target(obj(land)));
+        let on_tree = cast_new(&mut g, 0, "Faith's Fetters", |_| Action::Target(obj(v[0])));
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.obj(on_land).zone, Zone::Battlefield);
+        assert_eq!(g.obj(on_tree).zone, Zone::Battlefield);
+        assert!(!g.legal_actions().contains(&Action::Activate(v[0], 0)));
+        cast_new(&mut g, 1, "Disenchant", pick(vec![obj(on_tree)]));
+        assert!(g.legal_actions().contains(&Action::Activate(v[0], 0)));
+    }
+}
+
+#[test]
+fn faiths_fetters_on_a_blocker() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, BEAR), (1, BEAR), (1, "Elvish Warrior")]);
+        cast_new(&mut g, 0, "Faith's Fetters", |_| Action::Target(obj(v[1])));
+        blocked_by(&mut g, v[0]);
+        let l = g.legal_actions();
+        let blocks = |b| {
+            l.contains(&Action::Block {
+                blocker: b,
+                attacker: v[0],
+            })
+        };
+        assert_eq!((blocks(v[1]), blocks(v[2])), (false, true));
+    }
+}
+
+/// Seat 0 attacks seat 1 with `a`, up to seat 1's blocks.
+fn blocked_by(g: &mut Game, a: ObjId) {
+    let l = attacks_on(g, 3, 0);
+    let there = Action::AttackPlayer(a, 1);
+    act(
+        g,
+        if l.contains(&there) {
+            there
+        } else {
+            Action::Attack(a)
+        },
+    );
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.pending == Pending::DeclareBlockers(1));
+}
+
+#[test]
+fn immovable_rod() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "Immovable Rod"), (1, DRAGON)]);
+        let around = n as u32;
+        turn_of(&mut g, 4, 1);
+        act(&mut g, Action::PassPriority);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Activate(v[0], 0));
+        assert!(!g.legal_actions().contains(&Action::Target(obj(v[0])))); // another
+        act(&mut g, Action::Target(obj(v[1])));
+        while !g.items.is_empty() {
+            act(&mut g, Action::PassPriority);
+        }
+        assert!(!g.keywords(v[1]).has(Keywords::FLYING));
+        let l = attacks_on(&mut g, 4, 1);
+        assert!(!can(&l, v[1]));
+        // Kept tapped in your untap step: it goes on, and no venture.
+        offer(&mut g, 3 + around, 0);
+        act(&mut g, Action::No);
+        turn_of(&mut g, 4 + around, 1);
+        assert!(g.obj(v[0]).tapped && !g.keywords(v[1]).has(Keywords::FLYING));
+        assert!(g.venture[0].is_none());
+        // Untapped: over, and into the dungeon.
+        offer(&mut g, 3 + 2 * around, 0);
+        act(&mut g, Action::Yes);
+        run(&mut g, first);
+        assert!(!g.obj(v[0]).tapped && g.keywords(v[1]).has(Keywords::FLYING));
+        assert!(g.venture[0].is_some());
+        let l = attacks_on(&mut g, 4 + 2 * around, 1);
+        assert!(can(&l, v[1]));
+    }
+}

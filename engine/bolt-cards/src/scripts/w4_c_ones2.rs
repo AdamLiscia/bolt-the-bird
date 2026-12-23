@@ -4,7 +4,16 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpPdCheck, W4cOnes2Effect as One, W4cOnes2When};
+use bolt_core::{LpHEffect, LpPdCheck, SubsystemEffect, W4cOnes2Effect as One, W4cOnes2When};
+use bolt_core::{W4cControlDo as Do, W4cControlEffect as Ctl, W4cControlWhat as What};
+
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
@@ -183,6 +192,55 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        // ---- with lane control's pieces (game/w4c_control.rs) ----
+        "Shipbreaker Kraken" => s(
+            &[
+                "{6}{U}{U}: Monstrosity 4.",
+                "When this creature becomes monstrous, tap up to four target creatures. Those creatures don't untap during their controllers' untap steps for as long as you control this creature.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_control.effects = true;
+                activated(d, "{6}{U}{U}", false, vec![], vec![lane(One::Monstrosity(4))]);
+                let each = |i, what| Effect::LaneW4cControl(Ctl::Each(What::Slot(i), what));
+                let tap = (0..4).map(|i| each(i, Do::Tap));
+                let hold = (0..4).map(|i| each(i, Do::HeldWhileYouControlSource));
+                d.triggers.push(Trigger {
+                    when: When::LpHBecomesMonstrous,
+                    ability: up_to(vec![CREATURE; 4], tap.chain(hold).collect()),
+                });
+            },
+        ),
+        "Faith's Fetters" => s(
+            &[
+                "Enchant permanent",
+                "When this Aura enters, you gain 4 life.",
+                "Enchanted permanent can't attack or block, and its activated abilities can't be activated unless they're mana abilities.",
+            ],
+            |d, _| {
+                uses(d);
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![PERMANENT], vec![]));
+                d.mana_ext.w4c_control.enchants_permanent = true;
+                on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 4 }]);
+                d.zones.enchanted_cant_attack_or_block = true;
+                d.mana_ext.w4c_ones2.enchanted_only_mana_abilities = true;
+            },
+        ),
+        "Immovable Rod" => s(
+            &[
+                "You may choose not to untap this artifact during your untap step.",
+                "Whenever this artifact becomes untapped, venture into the dungeon.",
+                "{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_control.effects = true;
+                d.mana_ext.w4c_control.may_stay_tapped = true;
+                on(d, When::BecomesUntapped, vec![], vec![Effect::Subsystem(SubsystemEffect::Venture)]);
+                let another = Filter { other: true, ..PERMANENT };
+                let hold = Ctl::Each(What::Slot(0), Do::SuppressWhileSourceTapped);
+                activated(d, "{3}{W}", true, vec![another], vec![Effect::LaneW4cControl(hold)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -202,4 +260,7 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Archfiend of Spite",
     "Altar of the Pantheon",
     "Realmbreaker, the Invasion Tree",
+    "Shipbreaker Kraken",
+    "Faith's Fetters",
+    "Immovable Rod",
 ];

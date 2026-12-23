@@ -121,6 +121,8 @@ pub enum W4cControlDo {
     /// It loses all abilities, and it can't attack or block, for as long as the source remains on
     /// the battlefield (Opportunistic Dragon).
     SuppressWhileSource,
+    /// The same, for as long as the source remains tapped (Immovable Rod).
+    SuppressWhileSourceTapped,
     /// Attached to the creature in this slot, if it can be.
     AttachToSlot(u8),
     /// Unattached, if it's attached to a creature you control.
@@ -301,7 +303,8 @@ pub struct W4cControlState {
     /// (creature, its zcc, who has to control it, who goaded it).
     pub goaded_while: Vec<(ObjId, u32, PlayerId, PlayerId)>,
     /// (permanent, its zcc, the source, its zcc): no abilities, can't attack or block.
-    pub suppressed: Vec<(ObjId, u32, ObjId, u32)>,
+    /// The last one: only while the source is tapped.
+    pub suppressed: Vec<(ObjId, u32, ObjId, u32, bool)>,
     pub lost: Vec<W4cControlLost>,
     /// Delayed triggers: when, the turn it has to be (if any), and the entry.
     pub delayed: Vec<(W4cControlAt, Option<u32>, StackItem)>,
@@ -1128,11 +1131,12 @@ impl Game {
     /// Ends "loses all abilities and can't attack or block" with its source.
     fn w4c_control_suppressed_watch(&mut self) {
         for e in std::mem::take(&mut self.w4cl.suppressed) {
-            let (x, zcc, src, sz) = e;
+            let (x, zcc, src, sz, tapped) = e;
             if !self.w4c_control_here(x, zcc) {
                 continue;
             }
-            if self.w4c_control_here(src, sz) && !self.phased_out_now(src) {
+            let on = !tapped || self.obj(src).tapped;
+            if on && self.w4c_control_here(src, sz) && !self.phased_out_now(src) {
                 self.w4cl.suppressed.push(e);
                 continue;
             }
@@ -1889,13 +1893,15 @@ impl Game {
                 self.w4cl.goaded_while.push((x, zcc, holder, p));
             }
             W4cControlDo::PlusCounters(n) => self.add_counters(x, n),
-            W4cControlDo::SuppressWhileSource => {
+            W4cControlDo::SuppressWhileSource | W4cControlDo::SuppressWhileSourceTapped => {
+                let tapped = does == W4cControlDo::SuppressWhileSourceTapped;
                 if self.still_same_source(item)
+                    && (!tapped || self.obj(src).tapped)
                     && self.obj(src).zone == Zone::Battlefield
                     && !self.phased_out_now(src)
                 {
                     let sz = self.obj(src).zcc;
-                    self.w4cl.suppressed.push((x, zcc, src, sz));
+                    self.w4cl.suppressed.push((x, zcc, src, sz, tapped));
                     self.add_type_change(x, W4cControlState::suppression(zcc));
                 }
             }

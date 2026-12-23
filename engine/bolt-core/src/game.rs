@@ -12428,6 +12428,9 @@ impl Game {
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
         self.w3cd_ability_actions(p, &mut v); // game/w3c_d.rs
+        if self.w4co2.on {
+            v.retain(|&a| !self.w4c_ones2_fettered_action(a)); // Faith's Fetters (game/w4c_ones2.rs)
+        }
         v
     }
 

@@ -29,6 +29,9 @@ pub struct W4cOnes2Ext {
     pub nobody_casts_chosen_type: bool,
     /// Altar of the Pantheon, both lines: devotion one more, and the life with its mana.
     pub pantheon: bool,
+    /// "Enchanted permanent's activated abilities can't be activated unless they're mana abilities."
+    /// (Faith's Fetters)
+    pub enchanted_only_mana_abilities: bool,
 }
 
 /// This lane's effects ([`Effect::LaneW4cOnes2`]).
@@ -68,6 +71,8 @@ pub enum W4cOnes2Effect {
     /// "Put a land card from their graveyard onto the battlefield tapped under your control. It gains
     /// 'If this land would leave the battlefield, exile it instead of putting it anywhere else.'"
     LandFromGraveyardOf(u8),
+    /// Monstrosity N (CR 701.37), as `LpHEffect::MonstrosityX` with a fixed number.
+    Monstrosity(u8),
 }
 
 /// This lane's trigger events (`When::W4cOnes2`).
@@ -260,6 +265,30 @@ impl Game {
             | Action::CastHarmonize(c, _) => self.w4c_ones2_type_locked(c, None),
             _ => false,
         }
+    }
+
+    /// Hook of `Game::priority_actions`: whether `a` activates an ability, not a mana ability, of a
+    /// permanent Faith's Fetters is on. An ability an Aura or Equipment grants is its bearer's.
+    pub(super) fn w4c_ones2_fettered_action(&self, a: Action) -> bool {
+        let (id, n, loyalty) = match a {
+            Action::Activate(id, n) | Action::ActivateWith(id, n, _) | Action::ActivateX { id, n, .. } => {
+                (id, n, false)
+            }
+            Action::Loyalty(id, n) => (id, n, true),
+            _ => return false,
+        };
+        let bearer = match self.obj(id).attached_to {
+            Some((c, _)) if !loyalty && self.activated_of(id, n).granted_to_attached => c,
+            _ => id,
+        };
+        let o = self.obj(bearer);
+        o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&f| {
+                self.def_of(f).mana_ext.w4c_ones2.enchanted_only_mana_abilities
+                    && self.obj(f).attached_to == Some((bearer, o.zcc))
+                    && !self.lost_abilities(f)
+            })
+            && (loyalty || !self.is_mana_ability(id, n))
     }
 
     // ---- triggers ----
@@ -519,6 +548,10 @@ impl Game {
                         ..Game::casting(src, p)
                     });
                 }
+            }
+            W4cOnes2Effect::Monstrosity(n) => {
+                let it = StackItem { x: n, ..item.clone() };
+                self.lph_effect(&it, legal, crate::effect::LpHEffect::MonstrosityX);
             }
             W4cOnes2Effect::LandFromGraveyardOf(n) => {
                 if let (Some(&Chosen::Player(q)), Some(true)) =
