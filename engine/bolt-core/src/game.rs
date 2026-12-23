@@ -35107,7 +35107,10 @@ impl Game {
                                 return;
                             }
                         }
-                        1 => self.move_to(mine[0], Zone::Graveyard),
+                        1 => {
+                            self.move_to(mine[0], Zone::Graveyard);
+                            self.sacrificed(mine[0], p);
+                        }
                         _ => {
                             self.ask(p, Decision::SacrificeCreatureOrPlaneswalker);
                             return;
