@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -459,7 +470,7 @@ fn four_knocks_draws_each_turn_until_it_vanishes() {
     while g.obj(c).zone == Zone::Battlefield {
         turn += 2;
         assert!(turn < 20);
-        let before = hand_len(&g, 0);
+        let before = hand_len(&g, 0).min(7);
         turn_of(&mut g, turn, 0);
         // The turn's own draw, and Four Knocks's.
         if g.obj(c).zone == Zone::Battlefield {
@@ -501,7 +512,8 @@ fn coercive_impetus_goads_and_pays_its_controller() {
 fn baleful_force_draws_on_every_upkeep() {
     let mut g = game2();
     put(&mut g, 0, "Baleful Force");
-    let before = hand_len(&g, 0);
+    advance(&mut g, |g| g.step == Step::End);
+    let before = hand_len(&g, 0).min(7);
     turn_of(&mut g, 4, 1);
     assert_eq!(hand_len(&g, 0), before + 1, "an opponent's upkeep");
     assert_eq!(life(&g), vec![39, 40]);
@@ -896,7 +908,7 @@ fn vorapede_comes_back_once() {
 
 /// Seat 0's end step on `turn`: the bead modes offered, and `m` chosen and resolved.
 fn bead(g: &mut Game, turn: u32, m: u8) -> Vec<Action> {
-    g.start_turn(turn, 0);
+    begin_turn(g, turn, 0);
     advance(g, |g| {
         matches!(g.decision, Some(Decision::ChooseMode)) || g.active != 0
     });
@@ -913,13 +925,13 @@ fn kimoyo_beads_uses_each_bead_once_until_it_returns() {
     let mut g = game2();
     let beads = put(&mut g, 0, "Kimoyo Beads");
     let before = life(&g);
-    assert_eq!(bead(&mut g, 5, 1), [mode(0), mode(1), mode(2)]);
+    assert_eq!(bead(&mut g, 3, 1), [mode(0), mode(1), mode(2)]);
     let made = tokens(&g, 0, "Soldier");
     assert_eq!(made.len(), 2);
     assert_eq!(pt(&g, made[0]), (1, 1));
     assert_eq!(g.colors_of(made[0]), [true, false, false, false, false]);
 
-    g.start_turn(7, 0);
+    begin_turn(&mut g, 5, 0);
     advance(&mut g, |g| matches!(g.decision, Some(Decision::ChooseMode)));
     assert_eq!(
         g.legal_actions(),
@@ -932,13 +944,13 @@ fn kimoyo_beads_uses_each_bead_once_until_it_returns() {
     assert_eq!(hand_len(&g, 0), h + 1);
 
     let zcc = g.obj(beads).zcc;
-    assert_eq!(bead(&mut g, 9, 2), [mode(2)]);
+    assert_eq!(bead(&mut g, 7, 2), [mode(2)]);
     assert_eq!(life(&g), [before[0] + 3, before[1]]);
     assert_eq!(g.obj(beads).zone, Zone::Battlefield);
     assert!(g.obj(beads).zcc > zcc, "a new object");
 
     assert_eq!(
-        bead(&mut g, 11, 1),
+        bead(&mut g, 9, 1),
         [mode(0), mode(1), mode(2)],
         "every bead again"
     );
@@ -949,7 +961,7 @@ fn kimoyo_beads_uses_each_bead_once_until_it_returns() {
 fn kimoyo_beads_waits_for_your_own_end_step() {
     let mut g = game2();
     put(&mut g, 0, "Kimoyo Beads");
-    g.start_turn(4, 1);
+    begin_turn(&mut g, 4, 1);
     advance(&mut g, |g| {
         assert!(
             !matches!(g.decision, Some(Decision::ChooseMode)),

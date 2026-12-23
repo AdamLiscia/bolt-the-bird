@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -641,7 +652,7 @@ fn hua_tuo_puts_a_creature_card_on_top_before_attackers() {
     declare(&mut g, &[other]);
     assert!(!g.legal_actions().contains(&Action::Activate(h, 0)));
     let mut g = start;
-    g.start_turn(4, 1);
+    begin_turn(&mut g, 4, 1);
     advance(&mut g, |g| {
         g.step == Step::Main1 && g.pending == Pending::Priority(0)
     });

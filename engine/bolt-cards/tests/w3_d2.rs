@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -810,11 +821,19 @@ fn unshakable_tail_investigates_for_milled_creatures_and_returns() {
     assert_eq!(clue.len(), 1);
     assert!(!can_activate(&g, t), "only from the graveyard");
     // A noncreature card doesn't investigate.
-    turn_of(&mut g, 5, 1);
-    g.start_turn(6, 0);
+    let (yard, held) = (g.players[0].graveyard.len(), hand_len(&g, 0));
+    turn_of(&mut g, 4, 1);
+    let discarded = held.saturating_sub(7);
+    assert_eq!(hand_len(&g, 0), held - discarded);
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        yard + discarded,
+        "only cleanup's discard"
+    );
+    begin_turn(&mut g, 5, 0);
     run(&mut g, yes_or_first);
     let up = g.players[0].graveyard.len();
-    assert_eq!(up, 2, "a Plains surveilled away");
+    assert_eq!(up, yard + discarded + 1, "a Plains surveilled away");
     assert_eq!(tokens(&g, 0, "Clue").len(), 1);
     let mut g2 = game2();
     let t = graveyard(&mut g2, 0, "Unshakable Tail");
@@ -844,7 +863,7 @@ fn fantastic_elasticity_bounces_or_regrows_and_rebounds() {
     assert_eq!(g.obj(b).zone, Zone::Hand);
     assert_eq!(g.obj(c).zone, Zone::Exile, "rebound");
     // The next upkeep: free, with the mode chosen anew.
-    g.start_turn(5, 0);
+    begin_turn(&mut g, 5, 0);
     let mut guard = 0;
     while !matches!(g.pending, Pending::FreeCast(0)) {
         guard += 1;

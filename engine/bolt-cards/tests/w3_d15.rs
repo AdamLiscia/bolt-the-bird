@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -585,7 +596,7 @@ fn atraxi_warden_exiles_a_tapped_creature_and_suspends_with_haste() {
     assert_eq!((g.obj(w).zone, g.obj(w).time_counters), (Zone::Exile, 5));
     for t in 0..5 {
         assert_eq!(g.obj(w).zone, Zone::Exile);
-        g.start_turn(5 + 2 * t, 0);
+        begin_turn(&mut g, 5 + 2 * t, 0);
         let mut guard = 0;
         while g.step != Step::Main1 || !g.items.is_empty() || g.pending != Pending::Priority(0) {
             guard += 1;
