@@ -1,5 +1,6 @@
 //! Push 4, lane bugs15: a spell cast with flashback is exiled whatever takes it off the stack
-//! (CR 702.34a). Helpers copied from tests/w4_c_small2.rs (core-w4-small2).
+//! (CR 702.34a), and a copy of a spell that exiles itself leaves the original alone.
+//! Helpers copied from tests/w4_c_small2.rs (core-w4-small2).
 #![allow(
     dead_code,
     unused_imports,
@@ -10,7 +11,8 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{StackKind, MAX_SEATS};
+use bolt_core::rng::Rng;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -335,8 +337,13 @@ fn to_seat(g: &mut Game, q: usize) {
 /// Seat 0 casts Commit on the spell `s` ("Put target spell or nonland permanent into its owner's
 /// library second from the top.") and it resolves.
 fn commit(g: &mut Game, s: ObjId) {
+    respond(g, "Commit // Memory", s);
+}
+
+/// Seat 0 casts `name` on the spell `s`, and it resolves.
+fn respond(g: &mut Game, name: &str, s: ObjId) {
     untap_basics(g);
-    let c = hand(g, 0, "Commit // Memory");
+    let c = hand(g, 0, name);
     to_seat(g, 0);
     act(g, Action::Cast(c));
     act(g, Action::Target(obj(s)));
@@ -352,21 +359,69 @@ fn second_from_top(g: &Game, q: usize) -> Option<ObjId> {
     g.players[q].library.iter().rev().nth(1).copied()
 }
 
+/// Seat `q` casts Think Twice from their graveyard with flashback, on seat 0's turn.
+fn flashback(g: &mut Game, q: usize) -> ObjId {
+    let spell = graveyard(g, q, "Think Twice");
+    while g.pending != Pending::Priority(q) {
+        act(g, Action::PassPriority);
+    }
+    act(g, Action::CastFlashback(spell));
+    spell
+}
+
+/// Seat 0 casts Chemister's Insight with jump-start.
+fn jump_start(g: &mut Game) -> ObjId {
+    let spell = graveyard(g, 0, "Chemister's Insight");
+    hand(g, 0, "Grizzly Bears");
+    let way = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| format!("{a:?}").contains(&format!("{spell:?}")))
+        .expect("jump-start is offered");
+    act(g, way);
+    let mut guard = 0;
+    while zone(g, spell) != Zone::Stack {
+        guard += 1;
+        assert!(guard < 20, "stuck at {:?}", g.pending);
+        let l = g.legal_actions();
+        let a = if l.contains(&Action::Cast(spell)) {
+            Action::Cast(spell)
+        } else {
+            l[0]
+        };
+        act(g, a);
+    }
+    spell
+}
+
+/// Seat 0 casts Think Twice with Torrential Gearhulk: "If that spell would be put into your graveyard,
+/// exile it instead."
+fn gearhulk(g: &mut Game) -> ObjId {
+    let spell = graveyard(g, 0, "Think Twice");
+    let hulk = hand(g, 0, "Torrential Gearhulk");
+    act(g, Action::Cast(hulk));
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        guard += 1;
+        assert!(guard < 50, "no window: {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    act(g, Action::Cast(spell));
+    spell
+}
+
 /// CR 702.34a: "exile this card instead of putting it anywhere else any time it would leave the
 /// stack".
 #[test]
 fn commit_exiles_a_spell_cast_with_flashback() {
     for (n, q) in [(2, 0), (2, 1), (4, 2)] {
         let mut g = multi(n);
-        let spell = graveyard(&mut g, q, "Think Twice");
-        if q != 0 {
-            act(&mut g, Action::PassPriority);
-            while g.pending != Pending::Priority(q) {
-                act(&mut g, Action::PassPriority);
-            }
-        }
         let library = g.players[q].library.clone();
-        act(&mut g, Action::CastFlashback(spell));
+        let spell = flashback(&mut g, q);
         commit(&mut g, spell);
         assert_eq!(zone(&g, spell), Zone::Exile);
         assert_eq!(
@@ -381,26 +436,7 @@ fn commit_exiles_a_spell_cast_with_flashback() {
 #[test]
 fn commit_exiles_a_spell_cast_with_jump_start() {
     let mut g = game2();
-    let spell = graveyard(&mut g, 0, "Chemister's Insight");
-    hand(&mut g, 0, "Grizzly Bears");
-    let way = g
-        .legal_actions()
-        .into_iter()
-        .find(|a| format!("{a:?}").contains(&format!("{spell:?}")))
-        .expect("jump-start is offered");
-    act(&mut g, way);
-    let mut guard = 0;
-    while zone(&g, spell) != Zone::Stack {
-        guard += 1;
-        assert!(guard < 20, "stuck at {:?}", g.pending);
-        let l = g.legal_actions();
-        let a = if l.contains(&Action::Cast(spell)) {
-            Action::Cast(spell)
-        } else {
-            l[0]
-        };
-        act(&mut g, a);
-    }
+    let spell = jump_start(&mut g);
     commit(&mut g, spell);
     assert_eq!(zone(&g, spell), Zone::Exile);
 }
@@ -421,20 +457,184 @@ fn commit_still_puts_other_spells_second_from_the_top() {
         assert_eq!(second_from_top(&g, q), Some(spell));
     }
     let mut g = game2();
-    let spell = graveyard(&mut g, 0, "Think Twice");
-    let hulk = hand(&mut g, 0, "Torrential Gearhulk");
-    act(&mut g, Action::Cast(hulk));
-    let mut guard = 0;
-    while !matches!(g.pending, Pending::FreeCast(_)) {
-        guard += 1;
-        assert!(guard < 50, "no window: {:?}", g.pending);
-        let a = match g.pending {
-            Pending::Priority(_) => Action::PassPriority,
-            _ => first(&g),
-        };
-        act(&mut g, a);
-    }
-    act(&mut g, Action::Cast(spell));
+    let spell = gearhulk(&mut g);
     commit(&mut g, spell);
     assert_eq!(second_from_top(&g, 0), Some(spell));
+}
+
+/// `Effect::BounceSpellOrPermanent`.
+#[test]
+fn reprieve_exiles_a_spell_cast_with_flashback_or_jump_start() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let spell = flashback(&mut g, q);
+        respond(&mut g, "Reprieve", spell);
+        assert_eq!(zone(&g, spell), Zone::Exile);
+        assert!(!g.players[q].hand.contains(&spell));
+        assert_eq!(g.players[0].hand.len(), 1, "Reprieve drew a card");
+        assert!(g.items.iter().all(|i| i.source != spell), "it left the stack");
+    }
+    let mut g = game2();
+    let spell = jump_start(&mut g);
+    respond(&mut g, "Reprieve", spell);
+    assert_eq!(zone(&g, spell), Zone::Exile);
+}
+
+/// The copy resolves; the spell it copied is exiled instead of returned.
+#[test]
+fn narsets_reversal_copies_a_flashback_spell_and_exiles_it() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let spell = flashback(&mut g, q);
+        respond(&mut g, "Narset's Reversal", spell);
+        assert_eq!(zone(&g, spell), Zone::Exile);
+        settle(&mut g);
+        assert_eq!(zone(&g, spell), Zone::Exile);
+        assert_eq!(g.players[0].hand.len(), 1, "only the copy drew a card");
+        assert!(q == 0 || g.players[q].hand.is_empty());
+    }
+}
+
+/// Unchanged: other spells, "would be put into your graveyard" ones too, and permanents go to the hand.
+#[test]
+fn bounce_still_returns_other_spells_and_permanents() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        while g.pending != Pending::Priority(q) {
+            act(&mut g, Action::PassPriority);
+        }
+        let spell = hand(&mut g, q, "Think Twice");
+        act(&mut g, Action::Cast(spell));
+        respond(&mut g, "Reprieve", spell);
+        assert_eq!(g.players[q].hand, vec![spell]);
+    }
+    let mut g = game2();
+    let spell = gearhulk(&mut g);
+    respond(&mut g, "Reprieve", spell);
+    assert_eq!(zone(&g, spell), Zone::Hand);
+
+    let mut g = multi(4);
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    cast(&mut g, "Venser, Shaper Savant", pick(vec![obj(bear)]));
+    assert_eq!(zone(&g, bear), Zone::Hand);
+}
+
+/// `GrowPcEffect::TuckSpell`. No card in the pool gives a creature or planeswalker spell flashback, so
+/// the spell is marked here.
+#[test]
+fn subtlety_exiles_a_spell_cast_with_flashback_and_asks_nothing() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        for marked in [true, false] {
+            let mut g = multi(n);
+            if q != 0 {
+                turn_of(&mut g, 3 + q as u32, q);
+            }
+            let bear = hand(&mut g, q, "Grizzly Bears");
+            act(&mut g, Action::Cast(bear));
+            let item = g.items.iter_mut().find(|i| i.source == bear);
+            item.expect("on the stack").flashback = marked;
+            untap_basics(&mut g);
+            let c = hand(&mut g, 0, "Subtlety");
+            to_seat(&mut g, 0);
+            let mut asked = false;
+            cast_with(&mut g, c, |g| {
+                asked |= matches!(g.decision, Some(Decision::Tuck { .. }));
+                pick(vec![obj(bear)])(g)
+            });
+            assert_eq!(zone(&g, bear), if marked { Zone::Exile } else { Zone::Library });
+            assert_eq!(asked, !marked, "top or bottom is only a choice for the library");
+        }
+    }
+}
+
+/// Seeds the game's coin so that the next flip is lost.
+fn lose_next_flip(g: &mut Game) {
+    let lost = |s: &u64| Rng::new(*s).below(2) == 1;
+    g.w3cg_seed((0..1000).find(lost).expect("a seed"));
+}
+
+/// `W3cGEffect::ReturnTriggeringSpellToHand`.
+#[test]
+fn krark_exiles_a_spell_cast_with_flashback_or_jump_start_on_a_lost_flip() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = multi(n);
+        put(&mut g, q, "Krark, the Thumbless");
+        lose_next_flip(&mut g);
+        let spell = flashback(&mut g, q);
+        settle(&mut g);
+        assert_eq!(zone(&g, spell), Zone::Exile);
+        assert!(g.players[q].hand.is_empty(), "not returned, and it drew nothing");
+    }
+    let mut g = game2();
+    put(&mut g, 0, "Krark, the Thumbless");
+    lose_next_flip(&mut g);
+    let spell = jump_start(&mut g);
+    settle(&mut g);
+    assert_eq!(zone(&g, spell), Zone::Exile);
+    assert!(g.players[0].hand.is_empty(), "the Bears were the discard");
+
+    // Unchanged: from hand, it goes back there.
+    let mut g = game2();
+    put(&mut g, 0, "Krark, the Thumbless");
+    lose_next_flip(&mut g);
+    let spell = cast(&mut g, "Think Twice", first);
+    assert_eq!(g.players[0].hand, vec![spell]);
+}
+
+/// `Effect::ExileSourceSpell` on a copy: the copy ceases to exist (CR 704.5e), and the original stays
+/// on the stack until it resolves.
+#[test]
+fn a_copy_of_wisdom_of_ages_leaves_the_original_on_the_stack() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = multi(n);
+        if q != 0 {
+            turn_of(&mut g, 3 + q as u32, q);
+        }
+        let mine = graveyard(&mut g, 0, "Lightning Bolt");
+        let wisdom = hand(&mut g, q, "Wisdom of Ages");
+        act(&mut g, Action::Cast(wisdom));
+        respond(&mut g, "Twincast", wisdom);
+        let copies = |g: &Game| g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).count();
+        assert_eq!((copies(&g), g.items.len()), (1, 2));
+        let mut guard = 0;
+        while copies(&g) > 0 {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        // The copy, seat 0's, has resolved.
+        assert_eq!(zone(&g, mine), Zone::Hand);
+        assert_eq!(
+            zone(&g, wisdom),
+            Zone::Stack,
+            "the original is still a spell on the stack"
+        );
+        assert_eq!(g.items.len(), 1);
+        assert!(!g.exile.contains(&wisdom));
+        // Then the original.
+        let theirs = graveyard(&mut g, q, "Lightning Bolt");
+        settle(&mut g);
+        assert_eq!(zone(&g, theirs), Zone::Hand);
+        assert_eq!(zone(&g, wisdom), Zone::Exile);
+        let exiled = g.exile.iter().filter(|&&c| g.def_of(c).name == "Wisdom of Ages");
+        assert_eq!(exiled.count(), 1, "the copy isn't there");
+    }
+}
+
+/// While the original waits below its resolved copy, it can still be answered.
+#[test]
+fn the_original_can_be_returned_after_its_copy_resolved() {
+    let mut g = game2();
+    let wisdom = hand(&mut g, 0, "Wisdom of Ages");
+    act(&mut g, Action::Cast(wisdom));
+    respond(&mut g, "Twincast", wisdom);
+    let mut guard = 0;
+    while g.items.len() > 1 {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        act(&mut g, Action::PassPriority);
+    }
+    respond(&mut g, "Reprieve", wisdom);
+    assert_eq!(zone(&g, wisdom), Zone::Hand);
+    assert!(g.items.is_empty());
 }
