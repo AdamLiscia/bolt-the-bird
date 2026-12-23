@@ -37819,7 +37819,6 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),             // game/w4c_mana.rs
             Effect::LaneW4cFill6(e) => self.w4c_fill6_effect(item, e),          // game/w4c_fill6.rs
             Effect::BecomeCreatureUntilEotWith {

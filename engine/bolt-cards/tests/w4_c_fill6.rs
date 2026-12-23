@@ -923,10 +923,10 @@ fn sunken_palaces_mana_copies_a_spell_with_new_targets() {
         act(&mut g, Action::Target(Target::Player(1)));
         assert!(g.w4cmana.pool.is_empty(), "the {{1}}");
         assert_eq!(g.items.len(), 2, "the Strike and the trigger");
-        run(&mut g, pick(vec![Target::Player(far(n))]));
+        run(&mut g, pick(vec![Target::Player(0)]));
         let mut want = vec![40; n];
+        want[0] -= 3; // the copy
         want[1] -= 3;
-        want[far(n)] -= 3;
         assert_eq!(life(&g), want);
     }
 }
@@ -956,10 +956,10 @@ fn sunken_palaces_mana_copies_an_activated_ability_with_new_targets() {
         act(&mut g, Action::Target(Target::Player(1)));
         assert!(g.w4cmana.pool.is_empty());
         assert_eq!(g.items.len(), 2, "the ability and the trigger");
-        run(&mut g, pick(vec![Target::Player(far(n))]));
+        run(&mut g, pick(vec![Target::Player(0)]));
         let mut want = vec![40; n];
+        want[0] -= 1; // the copy
         want[1] -= 1;
-        want[far(n)] -= 1;
         assert_eq!(life(&g), want);
         // The next activation, for lands' mana, isn't copied.
         act(&mut g, Action::Activate(hellkite, 0));
@@ -1024,13 +1024,106 @@ fn sunken_palace_copies_no_mana_ability() {
 
 #[test]
 fn an_opponent_casting_their_own_spell_copies_nothing() {
-    let mut g = multi(4);
-    palace_mana(&mut g);
-    let bolt = hand(&mut g, 2, "Lightning Bolt");
-    while g.pending != Pending::Priority(2) {
-        act(&mut g, Action::PassPriority);
+    for n in SEATS {
+        let mut g = multi(n);
+        palace_mana(&mut g);
+        let bolt = hand(&mut g, far(n), "Lightning Bolt");
+        while g.pending != Pending::Priority(far(n)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(0)));
+        assert_eq!(g.items.len(), 1);
+        assert_eq!(g.w4cmana.pool.len(), 1, "seat 0's mana is still there");
     }
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, Action::Target(Target::Player(0)));
-    assert_eq!(g.items.len(), 1);
+}
+
+#[test]
+fn sunken_palace_copies_a_spell_countered_in_response() {
+    // CR 608.2h: "if it's no longer in that zone, ... the effect uses the object's last known information."
+    for n in SEATS {
+        for (name, token) in [("Lightning Strike", false), ("Grizzly Bears", true)] {
+            let mut g = multi(n);
+            palace_mana(&mut g);
+            let spell = hand(&mut g, 0, name);
+            act(&mut g, Action::Cast(spell));
+            if !token {
+                act(&mut g, Action::Target(Target::Player(1)));
+            }
+            assert_eq!(g.items.len(), 2, "the spell and the trigger");
+            let counter = hand(&mut g, far(n), "Counterspell");
+            while g.pending != Pending::Priority(far(n)) {
+                act(&mut g, Action::PassPriority);
+            }
+            act(&mut g, Action::Cast(counter));
+            act(&mut g, target(spell));
+            // The Counterspell resolves first: the spell is gone before the trigger looks for it.
+            while g.items.len() == 3 {
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!((at(&g, spell), g.items.len()), (Zone::Graveyard, 1));
+            run(&mut g, pick(vec![Target::Player(0)]));
+            assert_eq!(at(&g, spell), Zone::Graveyard);
+            assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), usize::from(token));
+            let mut want = vec![40; n];
+            want[0] -= if token { 0 } else { 3 }; // only the copy hits, with a new target
+            assert_eq!(life(&g), want);
+        }
+    }
+}
+
+#[test]
+fn two_sunken_palaces_mana_on_one_spell_makes_two_copies() {
+    // CR 106.6a: one trigger for each such mana spent.
+    for n in SEATS {
+        let mut g = multi(n);
+        palace_mana(&mut g);
+        // The second one is paid for with other mana, floating already.
+        let second = put(&mut g, 0, "Sunken Palace");
+        g.manual_mana[0] = true;
+        for (name, color) in [("Island", 1), ("Swamp", 2)] {
+            let mut lands = named(&g, 0, name).into_iter();
+            let land = lands.find(|&x| !tapped(&g, x)).unwrap();
+            act(&mut g, Action::TapForMana(land, color));
+        }
+        g.manual_mana[0] = false;
+        for _ in 0..7 {
+            graveyard(&mut g, 0, "Plains");
+        }
+        let first = offered(&g, second, 0);
+        assert_eq!(first.len(), 7);
+        act(&mut g, Action::ActivateWith(second, 0, first[0]));
+        pick_all(&mut g);
+        assert_eq!(g.w4cmana.pool.len(), 2, "both Palaces' mana");
+        let divination = hand(&mut g, 0, "Divination"); // {2}{U}: draw two cards
+        let cards = hand_len(&g, 0);
+        act(&mut g, Action::Cast(divination));
+        assert!(g.w4cmana.pool.is_empty());
+        assert_eq!(g.items.len(), 3, "the spell and two triggers");
+        settle(&mut g);
+        assert_eq!(hand_len(&g, 0), cards - 1 + 6);
+    }
+}
+
+#[test]
+fn plotting_or_foretelling_with_sunken_palaces_mana_copies_nothing() {
+    // CR 116.2: both are special actions, not abilities.
+    for n in SEATS {
+        // Plot {3}{U}; foretell for {2}.
+        for name in ["Loan Shark", "Demon Bolt"] {
+            let mut g = multi(n);
+            palace_mana(&mut g);
+            let card = hand(&mut g, 0, name);
+            act(&mut g, Action::Activate(card, 0));
+            assert!(g.w4cmana.pool.is_empty(), "{name}: the mana was spent");
+            assert_eq!(at(&g, card), Zone::Exile, "{name}");
+            // The engine puts an entry without effects on the stack for it; there is no trigger.
+            assert_eq!((g.items.len(), g.triggered.len()), (1, 0), "{name}");
+            settle(&mut g);
+            // Nor does it wait for the next spell.
+            let opt = hand(&mut g, 0, "Opt");
+            act(&mut g, Action::Cast(opt));
+            assert_eq!(g.items.len(), 1, "{name}");
+        }
+    }
 }
