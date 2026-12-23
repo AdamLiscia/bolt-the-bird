@@ -1907,6 +1907,50 @@ pub const GROWN_TOKENS: &[&str] = &[
     "mutagen", // Splinter: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.'
     "goblin_1_1_red_haste", // Ardoz: "a 1/1 red Goblin creature token with haste"
     "plant_1_1_green", // Grismold: "a 1/1 green Plant creature token"
+    // Cards push 3, lane T2.
+    "devil_1_1_red_dies_damage", // Spiked Corridor: the 1/1 red Devil that deals 1 damage when it dies
+    "robot_4_4_artifact_cant_block", // Cybernetica Datasmith: the 4/4 colorless Robot that can't block
+    "spider_1_2_green_reach",    // Ishkanah: "1/2 green Spider creature tokens with reach"
+    "golem_x_artifact_haste", // Vulshok Factory: "an X/X colorless Golem artifact creature token with haste"
+    "kor_ally_1_1_white",     // Retreat to Emeria: "a 1/1 white Kor Ally creature token"
+    "snake_1_1_green_deathtouch", // Hapatra: "a 1/1 green Snake creature token with deathtouch"
+    "tyranid_warrior_3_3_green_trample", // Tyranid Invasion: "3/3 green Tyranid Warrior creature tokens with trample"
+    "insect_1_1_black_green",            // Izoni: "a 1/1 black and green Insect creature token"
+    "drake_2_2_blue_flying",             // Talrand's Invocation: "2/2 blue Drake creature tokens with flying"
+    "insect_2_1_white_flying", // Overlord of the Mistmoors: "2/1 white Insect creature tokens with flying"
+    "snake_1_1_green_blue",    // Patagia Viper: "1/1 green and blue Snake creature tokens"
+    "cat_warrior_2_2_green_forestwalk", // Jedit Ojanen of Efrava: "a 2/2 green Cat Warrior creature token with forestwalk"
+    "wizard_1_1_blue_counters", // Mage's Attendant: the 1/1 blue Wizard that counters a noncreature spell unless {1} is paid
+    "goblin_rogue_1_1_black",   // Marsh Flitter: "1/1 black Goblin Rogue creature tokens"
+    // Cards push 3, lane T3.
+    "tyranid_gargoyle_1_1_blue_flying", // Tyranid Harridan: "a 1/1 blue Tyranid Gargoyle creature token with flying"
+    "sand_warrior_1_1_red_green_white", // Sand Scout: "a 1/1 red, green, and white Sand Warrior creature token"
+    "pirate_2_2_black_menace", // Fathom Fleet Captain: "a 2/2 black Pirate creature token with menace"
+    "stoneforged_blade", // Nahiri, the Lithomancer: the indestructible Equipment, +5/+5 and double strike, equip {0}
+    "eldrazi_angel_4_4_flying_vigilance", // Angelic Aberration: "4/4 colorless Eldrazi Angel creature tokens with flying and vigilance"
+    "royal_role",                         // Gylwain: the Royal Role, +1/+1 and ward {1}
+    "beast_5_5_green",                    // One Dozen Eyes: "a 5/5 green Beast creature token"
+    "robot_2_2_artifact", // Melded Moxite, Wedgelight Rammer, Biomechan Engineer: "a 2/2 colorless Robot artifact creature token"
+    "human_citizen_1_1_green_white", // Friendly Neighborhood, Spider-Girl: "1/1 green and white Human Citizen creature tokens"
+    "moogle_1_2_white_lifelink",     // Moogles' Valor: "a 1/2 white Moogle creature token with lifelink"
+    "merfolk_1_1_white_blue",        // Merrow Skyswimmer: "a 1/1 white and blue Merfolk creature token"
+    // Cards push 3, token lane T4.
+    "spirit_2_2_red_white",           // Strife Scholar, Garrison Excavator
+    "illusion_3_3_artifact",          // Hologram Stalker
+    "stone_boulder",                  // Stone-Giant of High Pass
+    "wall_0_4_defender",              // Super-Skrull
+    "moloid",                         // Mole Man
+    "redwing",                        // Falcon
+    "lotus",                          // Kwia Vigorbloom
+    "zabu",                           // Ka-Zar
+    "hero_3_2_white_vigilance",       // Borough Backup
+    "romulan_2_2_black",              // Sela
+    "worm_2_2_red_green_cant_block",  // Cleveland Booker
+    "the_void",                       // The Sentry
+    "inkling_1_1_white_black_flying", // Eternal Student
+    "elemental_3_3_blue_red_flying",  // Artistic Process
+    "mutavault",                      // Mutable Explorer
+    "goblin_1_1_black_red",           // Boggart Mischief, Elder Auntie, Sourbread Auntie
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3258,6 +3302,448 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [false, false, false, false, true],
+        )),
+        // Spiked Corridor: '1/1 red Devil creature tokens with "When this token dies, it deals 1 damage
+        // to any target."'
+        "devil_1_1_red_dies_damage" => {
+            let mut t = token(
+                "Devil",
+                "Devil",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            on(
+                &mut t,
+                When::Dies,
+                vec![Filter::ANY],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            Some(t)
+        }
+        // Cybernetica Datasmith: 'a 4/4 colorless Robot artifact creature token with "This token can't
+        // block."'
+        "robot_4_4_artifact_cant_block" => {
+            let mut t = token("Robot", "Robot", 4, 4, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            t.cant_block = true;
+            Some(t)
+        }
+        // Ishkanah: "1/2 green Spider creature tokens with reach".
+        "spider_1_2_green_reach" => Some(token(
+            "Spider",
+            "Spider",
+            1,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Vulshok Factory: "an X/X colorless Golem artifact creature token with haste" (0/0, P/T set
+        // from X as it's created).
+        "golem_x_artifact_haste" => {
+            let mut t = token("Golem", "Golem", 0, 0, Keywords::HASTE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Retreat to Emeria: "a 1/1 white Kor Ally creature token".
+        "kor_ally_1_1_white" => Some(token(
+            "Kor Ally",
+            "Kor Ally",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Hapatra: "a 1/1 green Snake creature token with deathtouch".
+        "snake_1_1_green_deathtouch" => Some(token(
+            "Snake",
+            "Snake",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, false, false, true],
+        )),
+        // Tyranid Invasion: "3/3 green Tyranid Warrior creature tokens with trample".
+        "tyranid_warrior_3_3_green_trample" => Some(token(
+            "Tyranid Warrior",
+            "Tyranid Warrior",
+            3,
+            3,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Izoni: "a 1/1 black and green Insect creature token".
+        "insect_1_1_black_green" => Some(token(
+            "Insect",
+            "Insect",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, true],
+        )),
+        // Talrand's Invocation: "2/2 blue Drake creature tokens with flying".
+        "drake_2_2_blue_flying" => Some(token(
+            "Drake",
+            "Drake",
+            2,
+            2,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Overlord of the Mistmoors: "2/1 white Insect creature tokens with flying".
+        "insect_2_1_white_flying" => Some(token(
+            "Insect",
+            "Insect",
+            2,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Patagia Viper: "1/1 green and blue Snake creature tokens".
+        "snake_1_1_green_blue" => Some(token(
+            "Snake",
+            "Snake",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, true],
+        )),
+        // Jedit Ojanen of Efrava: "a 2/2 green Cat Warrior creature token with forestwalk".
+        "cat_warrior_2_2_green_forestwalk" => Some(token(
+            "Cat Warrior",
+            "Cat Warrior",
+            2,
+            2,
+            Keywords::FORESTWALK,
+            [false, false, false, false, true],
+        )),
+        // Mage's Attendant: 'a 1/1 blue Wizard creature token with "{1}, Sacrifice this token: Counter
+        // target noncreature spell unless its controller pays {1}."'
+        "wizard_1_1_blue_counters" => {
+            let mut t = token(
+                "Wizard",
+                "Wizard",
+                1,
+                1,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
+            let noncreature = Filter {
+                spell_creature: Some(false),
+                ..SPELL
+            };
+            let n = activated(
+                &mut t,
+                "{1}",
+                false,
+                vec![noncreature],
+                vec![Effect::CounterUnlessPays(0, 1, 1)],
+            );
+            t.activated[n].sacrifice_self = true;
+            Some(t)
+        }
+        // Marsh Flitter: "1/1 black Goblin Rogue creature tokens".
+        "goblin_rogue_1_1_black" => Some(token(
+            "Goblin Rogue",
+            "Goblin Rogue",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Tyranid Harridan: "a 1/1 blue Tyranid Gargoyle creature token with flying".
+        "tyranid_gargoyle_1_1_blue_flying" => Some(token(
+            "Tyranid Gargoyle",
+            "Tyranid Gargoyle",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Sand Scout: "a 1/1 red, green, and white Sand Warrior creature token".
+        "sand_warrior_1_1_red_green_white" => Some(token(
+            "Sand Warrior",
+            "Sand Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, true, true],
+        )),
+        // Fathom Fleet Captain: "a 2/2 black Pirate creature token with menace".
+        "pirate_2_2_black_menace" => Some(token(
+            "Pirate",
+            "Pirate",
+            2,
+            2,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // Nahiri, the Lithomancer: the indestructible Equipment, +5/+5 and double strike, equip {0}.
+        "stoneforged_blade" => {
+            let mut d = artifact_token("Stoneforged Blade");
+            d.subtypes = vec!["Equipment".to_string()];
+            d.keywords = Keywords::INDESTRUCTIBLE;
+            attached(&mut d, false, 5, 5, Keywords::DOUBLE_STRIKE);
+            equip(&mut d, "{0}");
+            Some(d)
+        }
+        // Angelic Aberration: "4/4 colorless Eldrazi Angel creature tokens with flying and vigilance".
+        "eldrazi_angel_4_4_flying_vigilance" => Some(token(
+            "Eldrazi Angel",
+            "Eldrazi Angel",
+            4,
+            4,
+            Keywords::FLYING.with(Keywords::VIGILANCE),
+            [false, false, false, false, false],
+        )),
+        // Gylwain: the Royal Role, +1/+1 and ward {1}.
+        "royal_role" => {
+            let mut d = CardDef {
+                name: "Royal Role".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string(), "Role".to_string()],
+                token: true,
+                aura: true,
+                enchanted_ward: ManaCost::parse("{1}"),
+                ..CardDef::default()
+            };
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            Some(d)
+        }
+        // One Dozen Eyes: "a 5/5 green Beast creature token".
+        "beast_5_5_green" => Some(token(
+            "Beast",
+            "Beast",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Melded Moxite, Wedgelight Rammer, Biomechan Engineer: "a 2/2 colorless Robot artifact creature token".
+        "robot_2_2_artifact" => {
+            let mut t = token(
+                "Robot",
+                "Robot",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Friendly Neighborhood, Spider-Girl: "1/1 green and white Human Citizen creature tokens".
+        "human_citizen_1_1_green_white" => Some(token(
+            "Human Citizen",
+            "Human Citizen",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, true],
+        )),
+        // Moogles' Valor: "a 1/2 white Moogle creature token with lifelink".
+        "moogle_1_2_white_lifelink" => Some(token(
+            "Moogle",
+            "Moogle",
+            1,
+            2,
+            Keywords::LIFELINK,
+            [true, false, false, false, false],
+        )),
+        // Merrow Skyswimmer: "a 1/1 white and blue Merfolk creature token".
+        "merfolk_1_1_white_blue" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::NONE,
+            [true, true, false, false, false],
+        )),
+        // Strife Scholar, Garrison Excavator: "a 2/2 red and white Spirit creature token"
+        "spirit_2_2_red_white" => Some(token(
+            "Spirit",
+            "Spirit",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, true, false],
+        )),
+        // Hologram Stalker: "a 3/3 colorless Illusion artifact creature token"
+        "illusion_3_3_artifact" => {
+            let mut t = token("Illusion", "Illusion", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Stone-Giant of High Pass: "a 3/1 colorless Wall artifact creature token with defender named Stone Boulder"
+        "stone_boulder" => {
+            let mut t = token("Stone Boulder", "Wall", 3, 1, Keywords::DEFENDER, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Super-Skrull: "a 0/4 colorless Wall creature token with defender"
+        "wall_0_4_defender" => Some(token("Wall", "Wall", 0, 4, Keywords::DEFENDER, [false; 5])),
+        // Mole Man: 'a 1/1 green Minion creature token named Moloid with "Whenever this token attacks, you may mill a card."'
+        "moloid" => {
+            let mut t = token(
+                "Moloid",
+                "Minion",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            may(
+                &mut t,
+                When::Attacks,
+                vec![],
+                vec![Effect::Mill { who: Who::You, n: 1 }],
+            );
+            Some(t)
+        }
+        // Falcon: 'Redwing, a legendary 1/1 blue Bird Scout creature token with flying and "Whenever Redwing attacks, surveil 1."'
+        "redwing" => {
+            let mut t = token(
+                "Redwing",
+                "Bird Scout",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, true, false, false, false],
+            );
+            t.types.legendary = true;
+            on(&mut t, When::Attacks, vec![], vec![Effect::Surveil { n: 1 }]);
+            Some(t)
+        }
+        // Kwia Vigorbloom: 'a colorless artifact token named Lotus with "{T}, Sacrifice this token: Add three mana of any one color."'
+        "lotus" => {
+            let mut d = artifact_token("Lotus");
+            d.subtypes.clear();
+            // A mana ability (CR 605.1a), as Lion's Eye Diamond's.
+            let n = activated(&mut d, "", true, vec![], vec![Effect::AddManaOneColor(3)]);
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
+        // Ka-Zar: 'Zabu, a legendary 2/2 green Cat creature token with "Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu."'
+        "zabu" => {
+            let mut t = token(
+                "Zabu",
+                "Cat",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            on(
+                &mut t,
+                When::LandYouControlEnters,
+                vec![],
+                vec![Effect::CountersSelf { n: 1 }],
+            );
+            Some(t)
+        }
+        // Borough Backup: "3/2 white Hero creature tokens with vigilance"
+        "hero_3_2_white_vigilance" => Some(token(
+            "Hero",
+            "Hero",
+            3,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // Sela: "a tapped 2/2 black Romulan creature token" (its maker taps it)
+        "romulan_2_2_black" => Some(token(
+            "Romulan",
+            "Romulan",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Cleveland Booker: 'a 2/2 red and green Worm creature token with "This token can't block."'
+        "worm_2_2_red_green_cant_block" => {
+            let mut t = token(
+                "Worm",
+                "Worm",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, false, true, true],
+            );
+            t.cant_block = true;
+            Some(t)
+        }
+        // The Sentry: 'The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and "The Void attacks each combat if able."'
+        "the_void" => {
+            let mut t = token(
+                "The Void",
+                "Horror Villain",
+                5,
+                5,
+                Keywords::FLYING.with(Keywords::INDESTRUCTIBLE),
+                [false, false, true, false, false],
+            );
+            t.types.legendary = true;
+            t.must_attack = true;
+            Some(t)
+        }
+        // Eternal Student: "1/1 white and black Inkling creature tokens with flying"
+        "inkling_1_1_white_black_flying" => Some(token(
+            "Inkling",
+            "Inkling",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, true, false, false],
+        )),
+        // Artistic Process: "a 3/3 blue and red Elemental creature token with flying"
+        "elemental_3_3_blue_red_flying" => Some(token(
+            "Elemental",
+            "Elemental",
+            3,
+            3,
+            Keywords::FLYING,
+            [false, true, false, true, false],
+        )),
+        // Mutable Explorer: 'a Mutavault token' (a land with "{T}: Add {C}" and "{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land.")
+        "mutavault" => {
+            let mut d = CardDef {
+                name: "Mutavault".to_string(),
+                types: Types {
+                    land: true,
+                    ..Types::default()
+                },
+                mana: Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                }),
+                token: true,
+                ..CardDef::default()
+            };
+            let animate = Effect::BecomeCreatureUntilEotWith {
+                power: 2,
+                toughness: 2,
+                subtypes: &[],
+                keywords: Keywords::NONE,
+                colors: None,
+                artifact: false,
+                all_creature_types: true,
+            };
+            activated(&mut d, "{1}", false, vec![], vec![animate]);
+            Some(d)
+        }
+        // Boggart Mischief, Elder Auntie, Sourbread Auntie: "a 1/1 black and red Goblin creature token"
+        "goblin_1_1_black_red" => Some(token(
+            "Goblin",
+            "Goblin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, true, false],
         )),
         _ => None,
     }
