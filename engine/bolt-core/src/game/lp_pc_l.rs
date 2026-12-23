@@ -397,12 +397,20 @@ impl Game {
     }
 
     /// Eon Frolicker: whether `id` is a planeswalker whose controller has protection from the
-    /// player controlling `source`.
-    pub(super) fn lpl_planeswalker_protected(&self, id: ObjId, source: ObjId) -> bool {
+    /// player controlling `source`, as `item` sees it, or controlling `item`, if it's `source`'s.
+    pub(super) fn lpl_planeswalker_protected(
+        &self,
+        id: ObjId,
+        source: ObjId,
+        item: Option<&StackItem>,
+    ) -> bool {
         !self.lppc.protected_from.is_empty()
             && self.obj(id).zone == Zone::Battlefield
             && self.types_of(id).planeswalker
-            && self.lpl_player_protected(self.obj(id).controller, self.obj(source).controller)
+            && (self.lpl_player_protected(self.obj(id).controller, self.source_controller(source, item))
+                || item.is_some_and(|i| {
+                    i.source == source && self.lpl_player_protected(self.obj(id).controller, i.controller)
+                }))
     }
 
     /// Eon Frolicker, as a state-based action (CR 704.5m, 702.16d): an Aura attached to a player

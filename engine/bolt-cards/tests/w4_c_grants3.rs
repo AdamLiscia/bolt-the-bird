@@ -1390,6 +1390,39 @@ fn guardian_archon_asks_who_controlled_a_source_that_left() {
     }
 }
 
+/// CR 702.16k: "can't be targeted by spells or abilities the specified player controls".
+#[test]
+fn guardian_archon_asks_who_controls_a_dead_creatures_trigger() {
+    for n in [2, 4] {
+        let q = far(n);
+        let w = if n == 2 { 0 } else { 3 };
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        // "When this creature dies, it deals 1 damage to any target."
+        let theirs = put(&mut g, w, "Munitions Enthusiast");
+        let owned = put(&mut g, q, "Munitions Enthusiast");
+        g.objects[theirs.0 as usize].controller = q;
+        g.objects[owned.0 as usize].controller = w;
+        guard_from(&mut g, q, bears);
+        for (x, chooser) in [(theirs, q), (owned, w)] {
+            let mut h = g.clone();
+            let murder = hand(&mut h, 0, "Murder");
+            act(&mut h, Action::Cast(murder));
+            act(&mut h, Action::Target(obj(x)));
+            while h.pending != Pending::ChooseTarget(chooser) {
+                act(&mut h, Action::PassPriority);
+            }
+            for t in [obj(bears), Target::Player(0)] {
+                assert_eq!(
+                    can(&h, Action::Target(t)),
+                    chooser == w,
+                    "seat {chooser} of {n}: {t:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn guardian_archon_chooses_however_it_enters() {
     let mut g = multi(4);

@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs77;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -380,6 +381,9 @@ pub struct Object {
     /// Soul counters, and how many it had when it last left the battlefield.
     pub soul: i32,
     pub last_soul: i32,
+    /// Its `zcc` and controller when it last left the battlefield or the stack: "its controller" of
+    /// a target the same effect has already moved (CR 608.2h).
+    pub last_left: Option<(u32, PlayerId)>,
     /// Revival counters, and how many when it last left the battlefield.
     pub revival: i32,
     pub last_revival: i32,
@@ -4485,6 +4489,7 @@ impl Game {
             flashback_eot: false,
             soul: 0,
             last_soul: 0,
+            last_left: None,
             revival: 0,
             last_revival: 0,
             chosen_color: None,
@@ -6020,13 +6025,18 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        self.protected_from_in(id, source, spare, self.resolving.as_ref().map(|r| &r.item))
+    }
+
+    /// `protected_from_but`, for `item`: the spell or ability that resolves or gets its targets.
+    fn protected_from_in(&self, id: ObjId, source: ObjId, spare: bool, item: Option<&StackItem>) -> bool {
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
-        if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
+        if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source, item) {
             return true; // Eon Frolicker (game/lp_pc_l.rs)
         }
-        if self.w4g3.on && self.w4g3_protected_from(id, source) {
+        if self.w4g3.on && self.w4g3_protected_from(id, source, item) {
             return true; // Guardian Archon, Lord of the Nazgul (game/w4c_grants3.rs)
         }
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
@@ -9021,6 +9031,9 @@ impl Game {
             o.transformed = false;
         }
         o.commander_choice_pending = commander_waits;
+        if matches!(from, Zone::Battlefield | Zone::Stack) {
+            o.last_left = Some((o.zcc, o.controller));
+        }
         o.zcc += 1;
         if to != Zone::Stack {
             o.cast_free = false;
@@ -9211,9 +9224,6 @@ impl Game {
         }
         if self.w4g3.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w4g3_entered(id); // Ixidron (game/w4c_grants3.rs)
-        }
-        if self.w4g3.on && from == Zone::Battlefield && to != Zone::Battlefield {
-            self.w4g3_left(id, last_controller); // Guardian Archon (game/w4c_grants3.rs)
         }
         if self.w4cfd.on {
             self.w4cfd_zone(id, from, to, last_controller); // game/w4c_facedown.rs
@@ -11770,7 +11780,7 @@ impl Game {
         {
             return false; // Beguiler of Wills, Spawnbroker (game/lp_pa.rs)
         }
-        if self.protected_from(x, item.source) {
+        if self.protected_from_in(x, item.source, false, Some(item)) {
             return false; // CR 702.16c
         }
         if self.w4g3.on && self.w4g3_guarded(Chosen::Object(x, self.obj(x).zcc), item.controller) {
@@ -42544,9 +42554,9 @@ impl Game {
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
-                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
-                || (self.grpd.on && self.grpd_player_protected(q, self.obj(source).controller))
-                || (self.w4g3.on && self.w4g3_player_protected(q, self.w4g3_source_controller(source)))
+                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.damage_controller(source)))
+                || (self.grpd.on && self.grpd_player_protected(q, self.damage_controller(source)))
+                || (self.w4g3.on && self.w4g3_player_protected(q, self.damage_controller(source)))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
