@@ -60,3 +60,4 @@ Voidwing Hybrid	counters3: proliferating a player also adds experience and rad c
 Volt Charge	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
 Vraska, Betrayal's Sting	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
 Yawgmoth, Thran Physician	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Gisa, Glorious Resurrector	counters3: her creatures gain decayed without a decayed counter, so they no longer count as creatures with a counter

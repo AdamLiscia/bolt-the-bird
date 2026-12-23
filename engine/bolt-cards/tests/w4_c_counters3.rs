@@ -1090,3 +1090,46 @@ fn laezel_adds_one_of_each_kind_on_yourself_only() {
         assert_eq!(on_player(&g, q), [2, 0, 2, 0]);
     }
 }
+
+// ---- Gisa: "They gain decayed" ----
+
+#[test]
+fn gisas_creatures_gain_decayed_without_a_counter() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Gisa, Glorious Resurrector");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Exile, "exiled instead of dying");
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!((g.obj(bear).zone, g.obj(bear).controller), (Zone::Battlefield, 0));
+
+        // It has no counter: nothing counts one, and proliferate doesn't offer it.
+        assert!(!g.has_counter(bear), "{n} seats");
+        g.players[q].poison = 1; // so that proliferate asks at all
+        let offered = proliferate(&mut g, q, &[]);
+        assert!(!offered.contains(&Action::Pick(bear)), "{n} seats");
+        cast(&mut g, "Exotic Pets", first);
+        assert!(
+            tokens(&g, 0, "Fish").iter().all(|&x| !g.has_counter(x)),
+            "no kind to share"
+        );
+
+        // It does have decayed: when it attacks, it's sacrificed at end of combat.
+        combat(&mut g, &[(bear, q)], first);
+        assert_ne!(g.obj(bear).zone, Zone::Battlefield, "{n} seats");
+    }
+}
+
+#[test]
+fn a_decayed_counter_still_counts_as_one() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bear.0 as usize].decayed = true;
+        assert!(g.has_counter(bear));
+        combat(&mut g, &[(bear, q)], first);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard, "{n} seats");
+        assert!(!g.has_counter(bear));
+    }
+}

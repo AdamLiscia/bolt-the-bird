@@ -448,6 +448,8 @@ pub struct Object {
     pub copy_base_pt: Option<(i32, i32)>,
     /// A decayed counter (CR 702.147).
     pub decayed: bool,
+    /// It gained decayed from an effect, without a counter (Gisa, Glorious Resurrector).
+    pub gained_decayed: bool,
     /// Sacrifice it at end of combat (decayed, after it attacked).
     pub sacrifice_end_combat: bool,
     /// Generic mana its delve pays while it's being cast: that many graveyard cards are exiled.
@@ -4479,6 +4481,7 @@ impl Game {
             offspring_paid: false,
             copy_base_pt: None,
             decayed: false,
+            gained_decayed: false,
             sacrifice_end_combat: false,
             delve: 0,
             printed_def: None,
@@ -7749,9 +7752,10 @@ impl Game {
         }
     }
 
-    /// Decayed, printed or from a decayed counter (CR 702.147).
+    /// Decayed, printed, from a decayed counter or gained (CR 702.147).
     fn is_decayed(&self, id: ObjId) -> bool {
-        self.obj(id).zone == Zone::Battlefield && (self.def_of(id).decayed || self.obj(id).decayed)
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield && (self.def_of(id).decayed || o.decayed || o.gained_decayed)
     }
 
     /// Emergent Ultimatum: a monocolored card whose name differs from those already picked.
@@ -8994,6 +8998,7 @@ impl Game {
             o.defender_ignored_turn = 0;
             o.eot_subtype = None;
             o.decayed = false;
+            o.gained_decayed = false;
             o.sacrifice_end_combat = false;
             o.used_once = false;
             o.last_soul = o.soul;
@@ -39825,9 +39830,9 @@ impl Game {
                 t == self.turn && k >= *n
             }
             Some(Condition::ManaSpentToCastAtLeast(_)) => true, // checked as it triggered
-            Some(Condition::ControlNoCreatureWithDecayed) => !self
-                .creatures(controller)
-                .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
+            Some(Condition::ControlNoCreatureWithDecayed) => {
+                !self.creatures(controller).any(|c| self.is_decayed(c))
+            }
             Some(Condition::OpponentDealtCombatDamageThisTurn) => {
                 let turn = self.turn;
                 self.combat_damaged_player
