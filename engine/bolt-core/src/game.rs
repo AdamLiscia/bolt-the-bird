@@ -28927,7 +28927,11 @@ impl Game {
     fn players_for(&self, item: &StackItem, legal: &[bool], who: Who) -> Vec<PlayerId> {
         let slot_player = |n: u8| match item.targets.get(n as usize) {
             Some(&Chosen::Player(p)) if legal[n as usize] => Some(p),
-            Some(&Chosen::Object(id, _)) if legal[n as usize] => Some(self.obj(id).controller),
+            Some(&Chosen::Object(id, _)) if legal[n as usize] => {
+                // An ability's own controller, not its source's (CR 113.8; game/w4c_bugs29.rs).
+                let own = self.w4cb29_ability_controller(item, n as usize);
+                own.or(Some(self.obj(id).controller))
+            }
             _ => None,
         };
         match who {
