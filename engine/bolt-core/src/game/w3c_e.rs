@@ -2396,6 +2396,13 @@ impl Game {
         });
     }
 
+    /// Whether what `x` lets its controller do "only once each turn" was done this turn
+    /// (`W3cEThen::OnceEachTurn`).
+    pub(super) fn w3ce_done_this_turn(&self, x: ObjId) -> bool {
+        let mark = (x, self.obj(x).zcc, u32::MAX, self.turn);
+        self.w3ce.used.contains(&mark)
+    }
+
     /// These players, as lane E's effects find them.
     pub(super) fn w3ce_who(&mut self, item: &StackItem, legal: &[bool], who: W3cEWho) -> Vec<PlayerId> {
         self.w3ce_players(item, legal, who)

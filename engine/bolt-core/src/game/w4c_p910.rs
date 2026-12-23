@@ -192,7 +192,8 @@ impl Game {
                     continue;
                 }
                 for (x, n, w, _) in self.w4cp910_watchers(q) {
-                    if w == W4cP910When::OpponentsLoseLife {
+                    // CR 603.2h: not once "do this only once each turn" was done.
+                    if w == W4cP910When::OpponentsLoseLife && !self.w3ce_done_this_turn(x) {
                         self.w4cp910_push(q, x, n, About::default()); // lane permit (Emet-Selch)
                     }
                 }
