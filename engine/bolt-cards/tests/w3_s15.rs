@@ -1148,3 +1148,111 @@ fn zukos_exile_gives_the_controller_a_clue() {
         assert_eq!((tokens(&g, 0, "Clue").len(), tokens(&g, 1, "Clue").len()), (0, 1));
     }
 }
+
+#[test]
+fn rumble_arena_scries_and_filters_mana() {
+    let mut g = game_with(2, 0);
+    let l = hand(&mut g, 0, "Rumble Arena");
+    act(&mut g, Action::PlayLand(l));
+    let mut scried = false;
+    run(&mut g, |g| {
+        scried |= matches!(g.decision, Some(Decision::Scry { .. }));
+        first(g)
+    });
+    assert!(scried);
+    assert!(!g.obj(l).tapped);
+    assert!(g.keywords(l).has(Keywords::VIGILANCE));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(!can(&g, Action::Cast(bolt)), "only {{C}} on its own");
+    put(&mut g, 0, "Plains");
+    assert!(can(&g, Action::Cast(bolt)), "{{1}} filtered into red");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].life, 37);
+}
+
+#[test]
+fn lizard_turns_another_creature_into_a_plain_four_four_for_good() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let l = hand(&mut g, 0, "Lizard, Connors's Curse");
+    act(&mut g, Action::Cast(l));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![angel], "another creature");
+    assert!(can(&g, Action::No), "up to one");
+    act(&mut g, Action::Target(Target::Object(angel)));
+    settle(&mut g);
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(angel), g.toughness(angel)), (4, 4));
+    assert!(!g.keywords(angel).has(Keywords::FLYING) && !g.keywords(angel).has(Keywords::VIGILANCE));
+    assert_eq!(g.colors_of(angel), [false, false, false, false, true]);
+    assert!(g.has_subtype(angel, "Lizard") && !g.has_subtype(angel, "Angel"));
+    assert_eq!((g.power(l), g.toughness(l)), (5, 5));
+    // A creature with other numbers.
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 5, 0);
+    let l2 = hand(&mut g, 0, "Lizard, Connors's Curse");
+    cast_with(&mut g, l2, pick(vec![Target::Object(bear)]));
+    assert_eq!((g.power(bear), g.toughness(bear)), (4, 4));
+}
+
+#[test]
+fn sudden_strike_destroys_only_an_attacker_or_blocker() {
+    let mut g = game2();
+    let attacker = put(&mut g, 0, "Highborn Vampire");
+    let blocker = put(&mut g, 1, "Fire Elemental");
+    let idle = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Sudden Strike");
+    assert!(!can(&g, Action::Cast(s)), "nothing attacks yet");
+    declare(&mut g, &[attacker]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Block { blocker, attacker });
+    act(&mut g, Action::FinishBlocks);
+    act(&mut g, Action::Cast(s));
+    let t = object_targets(&g);
+    assert!(t.contains(&attacker) && t.contains(&blocker) && !t.contains(&idle));
+    run_one(&mut g, Target::Object(blocker));
+    assert_eq!(g.obj(blocker).zone, Zone::Graveyard);
+    assert_eq!(g.obj(attacker).zone, Zone::Battlefield);
+}
+
+#[test]
+fn raging_goblinoids_mayhem_only_the_turn_they_were_discarded() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Raging Goblinoids");
+    let old = graveyard(&mut g, 0, "Raging Goblinoids");
+    let k = put(&mut g, 0, "Charging Strifeknight");
+    act(&mut g, Action::ActivateWith(k, 0, r));
+    settle(&mut g);
+    assert_eq!(g.obj(r).zone, Zone::Graveyard);
+    assert!(!can(&g, Action::CastAlternative(old)), "not discarded");
+    act(&mut g, Action::CastAlternative(r));
+    settle(&mut g);
+    assert_eq!(g.obj(r).zone, Zone::Battlefield);
+    assert_eq!(g.permanents(0).filter(|&l| g.obj(l).tapped && l != k).count(), 3);
+    assert!(g.keywords(r).has(Keywords::HASTE));
+}
+
+#[test]
+fn supportive_parents_tap_two_creatures_for_any_color() {
+    let mut g = game2();
+    let p = g.add_card(0, cid("Supportive Parents"), Zone::Battlefield);
+    assert!(!any_activation(&g, p), "only one creature");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!can(&g, Action::ActivateWith(p, 0, theirs)));
+    act(&mut g, Action::ActivateWith(p, 0, p));
+    if can(&g, Action::Pick(bear)) {
+        act(&mut g, Action::Pick(bear));
+    }
+    run(&mut g, |g| {
+        assert_eq!(g.legal_actions().len(), 5, "{:?}", g.legal_actions());
+        g.legal_actions()[3]
+    });
+    assert!(g.obj(p).tapped && g.obj(bear).tapped);
+    assert_eq!(g.players[0].pool.len(), 1);
+    assert!(g.players[0].pool[0].colors[3], "red");
+}

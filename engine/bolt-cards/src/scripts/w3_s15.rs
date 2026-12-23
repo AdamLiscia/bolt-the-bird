@@ -392,6 +392,42 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![ART_ENCH], vec![Effect::Exile(0), clue]);
             },
         ),
+        // ---- batch 8 ----
+        // The paid mana as Hidden Grotto's.
+        "Rumble Arena" => s(
+            &["When this land enters, scry 1.", "{T}: Add {C}.", "{1}, {T}: Add one mana of any color."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let any = ManaSource::of(&Color::ALL);
+                d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+            },
+        ),
+        // The new form as Oko's Elk.
+        "Lizard, Connors's Curse" => s(
+            &["Lizard Formula \u{2014} When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4."],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                let green = [false, false, false, false, true];
+                let form = Effect::LaneLpPa(LpPaEffect::BecomeCreatureForm { slot: 0, subtype: "Lizard", pt: (4, 4), colors: green });
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![form]) });
+            },
+        ),
+        "Sudden Strike" => s(&["Destroy target attacking or blocking creature."], |d, _| {
+            spell(d, vec![Filter { lpo_attacking_or_blocking: true, ..CREATURE }], vec![Effect::Destroy(0)]);
+        }),
+        // Mayhem as Chameleon, Master of Disguise's.
+        "Raging Goblinoids" => s(&["Mayhem {2}{R}"], |d, _| {
+            d.lp_pb.mayhem = ManaCost::parse("{2}{R}");
+        }),
+        // As The Cabbage Merchant's; it may tap itself.
+        "Supportive Parents" => s(&["Tap two untapped creatures you control: Add one mana of any color."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::AddManaAnyColor]);
+            let a = &mut d.activated[n];
+            a.tap_named_permanent = Some(YOUR_CREATURE);
+            a.tap_named_count = 2;
+            a.tap_named_includes_source = true;
+        }),
         _ => None,
     }
 }
@@ -437,4 +473,9 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Waterbending Scroll",
     "Zuko's Conviction",
     "Zuko's Exile",
+    "Rumble Arena",
+    "Lizard, Connors's Curse",
+    "Sudden Strike",
+    "Raging Goblinoids",
+    "Supportive Parents",
 ];
