@@ -1220,6 +1220,7 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
@@ -1364,6 +1365,7 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
@@ -1903,7 +1905,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };

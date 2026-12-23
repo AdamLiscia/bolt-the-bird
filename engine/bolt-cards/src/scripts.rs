@@ -4509,6 +4509,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w4_c_mass::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4976,6 +4977,8 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w4_c_mass;
+pub use w4_c_mass::W4_C_MASS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6461,7 +6464,7 @@ fn script_core(name: &str) -> Option<Script> {
                 d.activated.push(Activated {
                     mana: ManaCost::parse("{G}{U}").expect("cost"),
                     tap: true,
-                    ability: up_to(vec![f, f], vec![Effect::DoubleCounters(0), Effect::DoubleCounters(1)]),
+                    ability: up_to(vec![f, f], vec![Effect::DoubleEachCounter(0), Effect::DoubleEachCounter(1)]),
                     ..Activated::default()
                 });
             },
@@ -8867,6 +8870,7 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w4_c_mass", W4_C_MASS_SCRIPTED),
         ]
     }
 

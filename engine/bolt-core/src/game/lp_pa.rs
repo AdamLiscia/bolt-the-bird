@@ -1737,7 +1737,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);
@@ -3574,6 +3574,7 @@ impl Game {
         if let Some(c) = creature {
             self.move_to_under(c, p);
         }
+        self.w4b19_event_over(); // "then return" the others (game/w4c_bugs19.rs)
         let host = creature.filter(|&c| self.obj(c).zone == Zone::Battlefield);
         for slot in 1..item.targets.len() as u8 {
             let Some(a) = Game::slot_object(item, legal, slot) else {
@@ -4035,6 +4036,7 @@ impl Game {
                 });
             }
         }
+        self.w4b19_returned(); // at the same time (game/w4c_bugs19.rs)
     }
 
     /// Banishing Knack, Retraction Helix: the granted "{T}: Return target nonland permanent to its

@@ -365,6 +365,7 @@ impl Game {
                 self.move_to_under(c, p);
             }
         }
+        self.w4b19_event_over(); // the Auras come after them (game/w4c_bugs19.rs)
         self.glimpse_next_aura(p, auras, rest);
     }
 
@@ -393,6 +394,7 @@ impl Game {
             return;
         }
         let p = self.obj(aura).controller;
+        let first = self.triggered.len();
         for x in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(x) {
                 continue;
@@ -409,6 +411,7 @@ impl Game {
                 }
             }
         }
+        self.w4bugs2_also_entering(first, aura); // Yarok, Elesh Norn
     }
 
     /// Gisa, Glorious Resurrector's upkeep: the creature cards exiled with `src` (this object of
@@ -1015,8 +1018,8 @@ impl Game {
 
     /// Otherworld Atlas: each player, the active player first, draws a card for each of the
     /// source's kind counters.
-    pub(super) fn each_player_draws_per_kind_counter(&mut self, src: ObjId) {
-        let n = self.obj(src).kind_counters.max(0);
+    pub(super) fn each_player_draws_per_kind_counter(&mut self, item: &StackItem) {
+        let n = self.w4bugs2_kind_counters(item).max(0);
         let first = self.active;
         for q in std::iter::once(first).chain(self.opponents(first)) {
             for _ in 0..n {

@@ -289,7 +289,7 @@ impl Game {
                 }
             }
             LpPdEffect::DamageYouPerCounter => {
-                let n = self.obj(src).kind_counters;
+                let n = self.w4bugs2_kind_counters(item);
                 if n > 0 {
                     self.deal_damage(src, Target::Player(p), n);
                 }
@@ -358,21 +358,13 @@ impl Game {
                 }
             }
             LpPdEffect::KindCounterSelfThenEachTargetDraws => {
-                let mut n = 1;
+                let mut drawing = Vec::new();
                 for (i, &c) in item.targets.iter().enumerate() {
                     if let (Chosen::Player(q), true) = (c, legal[i]) {
-                        let before = self.players[q].hand.len();
-                        self.t9.no_defer += 1; // counts the card drawn right away
-                        self.draw(q);
-                        self.t9.no_defer -= 1;
-                        n += self.players[q].hand.len().saturating_sub(before) as i32;
+                        drawing.push(q);
                     }
                 }
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
-                }
+                self.w4bugs2_draw_counting(item, &drawing); // game/w4c_bugs2.rs
             }
             LpPdEffect::DoctorMayDraw(k) => {
                 let me = item.controller;
@@ -668,6 +660,7 @@ impl Game {
                 }
                 self.move_to_under(id, p);
                 if self.obj(id).zone == Zone::Battlefield && !self.types_of(id).legendary {
+                    self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
                     self.lppd_one_one_copy(p, id);
                 }
             }
@@ -950,11 +943,12 @@ impl Game {
             .collect();
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in gandalfs {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
                 {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }
@@ -1031,11 +1025,12 @@ impl Game {
         }
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in teysas {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
                 {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }
@@ -2014,7 +2009,7 @@ impl Game {
         let me = self.obj(source).controller;
         for q in [me, p] {
             for _ in 0..n {
-                self.draw(q);
+                self.w4bugs2_draw_outside(q); // dredge may replace it (game/w4c_bugs2.rs)
             }
         }
         true
