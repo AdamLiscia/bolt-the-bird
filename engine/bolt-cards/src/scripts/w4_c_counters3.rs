@@ -3,6 +3,10 @@
 //! assets/CMD_oracle_ext.json. Tests: tests/w4_c_counters3.rs.
 
 use super::*;
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as CountDo, W3cAEffect as Count, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
+    W3cAWhat as What, W3cAWho as W,
+};
 use bolt_core::{
     LpNEffect, LpOEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHWhen,
     W4cCounters2Effect as Do2, W4cCounters3Effect as Do, W4cCounters3When as State, W4cCounters3Whom as Whom,
@@ -295,6 +299,36 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouAttack, vec![yours], vec![quest]);
             },
         ),
+        "Garruk Relentless" => s(
+            &[
+                "When Garruk has two or fewer loyalty counters on him, transform him.",
+                "0: Garruk deals 3 damage to target creature. That creature deals damage equal to its power to him.",
+                "0: Create a 2/2 green Wolf creature token.",
+                "Back: +1: Create a 1/1 black Wolf creature token with deathtouch.",
+                "Back: −1: Sacrifice a creature. If you do, search your library for a creature card, reveal it, put it into your hand, then shuffle.",
+                "Back: −3: Creatures you control gain trample and get +X/+X until end of turn, where X is the number of creature cards in your graveyard.",
+            ],
+            |d, t| {
+                on(d, When::W4cCounters3(State::LoyaltyAtMost(2)), vec![], vec![c3(Do::TransformSource)]);
+                let bite = Effect::Damage { amount: 3, kicked: None, to: Recipient::Target(0) };
+                // Its power as it is after his damage; he may be gone by then.
+                let him = CountDo::DamageBy(On::Slot(0), To::Objects(On::Source));
+                let back = Count::Run(N::It(Stat::Power), him).effect();
+                loyalty(d, 0, Ability::new(vec![CREATURE], vec![bite, back]));
+                loyalty(d, 0, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.wolf_green, n: 1 }]));
+                let b = d.back.as_mut().expect("Garruk, the Veil-Cursed");
+                let wolf = Effect::CreateToken { who: Who::You, def: t.grown("wolf_1_1_black_deathtouch"), n: 1 };
+                loyalty(b, 1, Ability::new(vec![], vec![wolf]));
+                // Without a creature to sacrifice the search is skipped.
+                let feed = Effect::LaneLpPa(LpPaEffect::SacrificeCreatureIfYouDo);
+                loyalty(b, -1, Ability::new(vec![], vec![feed, search(SearchFor::Creature, SearchTo::Hand)]));
+                let yours = On::Each(W::You, What::CREATURE);
+                let trample = Count::Grant(yours, Keywords::TRAMPLE).effect();
+                let grow = CountDo::Pump { on: yours, power: 1, toughness: 1 };
+                let grow = Count::Run(N::Cards(W::You, What::CREATURE), grow).effect();
+                loyalty(b, -3, Ability::new(vec![], vec![trample, grow]));
+            },
+        ),
         _ => None,
     }
 }
@@ -319,4 +353,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Denry Klin, Editor in Chief",
     "Winding Constrictor",
     "Moira Brown, Guide Author",
+    "Garruk Relentless",
 ];

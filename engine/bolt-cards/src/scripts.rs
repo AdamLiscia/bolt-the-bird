@@ -2022,6 +2022,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "fish_1_1_blue_unblockable", // Exotic Pets: "1/1 blue Fish creature tokens with 'This token can't be blocked.'"
     "treefolk_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
     "wasteland_survival_guide", // Moira Brown: "a colorless Book Equipment artifact token named Wasteland Survival Guide"
+    "wolf_1_1_black_deathtouch", // Garruk, the Veil-Cursed: "a 1/1 black Wolf creature token with deathtouch"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3906,6 +3907,14 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             equip(&mut d, "{1}");
             Some(d)
         }
+        "wolf_1_1_black_deathtouch" => Some(token(
+            "Wolf",
+            "Wolf",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
         _ => None,
     }
 }

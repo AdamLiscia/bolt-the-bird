@@ -1775,3 +1775,105 @@ fn moira_brown_writes_a_guide_that_counts_quests() {
         assert_eq!((g.power(bear), g.toughness(bear)), (4, 4), "{n} seats");
     }
 }
+
+// ---- Garruk Relentless ----
+
+/// Garruk with `loyalty` counters for seat 0.
+fn garruk(g: &mut Game, loyalty: i32) -> ObjId {
+    let id = put(g, 0, "Garruk Relentless");
+    g.objects[id.0 as usize].loyalty = loyalty;
+    id
+}
+
+#[test]
+fn garruk_bites_and_transforms_at_two_loyalty() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let him = cast(&mut g, "Garruk Relentless", first);
+        assert_eq!(
+            (g.obj(him).loyalty, g.obj(him).transformed),
+            (3, false),
+            "{n} seats"
+        );
+        // The Wolf: 2/2 and green.
+        act(&mut g, Action::Loyalty(him, 1));
+        settle(&mut g);
+        let wolf = tokens(&g, 0, "Wolf");
+        assert_eq!(wolf.len(), 1);
+        assert_eq!((g.power(wolf[0]), g.toughness(wolf[0])), (2, 2));
+        assert_eq!(g.colors_of(wolf[0]), [false, false, false, false, true]);
+        assert!(!g.obj(him).transformed);
+
+        // 3 damage to a 6/6, 6 back: he had 9, so he stays as he is.
+        let mut g = multi(n);
+        let him = garruk(&mut g, 9);
+        let dino = put(&mut g, q, "Colossal Dreadmaw");
+        act(&mut g, Action::Loyalty(him, 0));
+        run(&mut g, pick(vec![obj(dino)]));
+        assert_eq!((g.obj(dino).damage, g.obj(him).loyalty), (3, 3), "{n} seats");
+        assert!(!g.obj(him).transformed, "{n} seats");
+
+        // A 1/1 bites him from 3 to 2: the state trigger turns him, once.
+        let mut g = multi(n);
+        let him = garruk(&mut g, 3);
+        let elf = put(&mut g, q, "Llanowar Elves");
+        act(&mut g, Action::Loyalty(him, 0));
+        run(&mut g, pick(vec![obj(elf)]));
+        assert_eq!(g.obj(elf).zone, Zone::Graveyard, "{n} seats");
+        assert!(g.obj(him).transformed, "{n} seats");
+        assert_eq!(g.obj(him).loyalty, 2);
+        assert_eq!(g.def_of(him).name, "Garruk, the Veil-Cursed");
+        // One loyalty ability a turn, whichever face (CR 606.3).
+        assert!(!can(&g, Action::Loyalty(him, 0)), "{n} seats");
+    }
+}
+
+#[test]
+fn garruk_the_veil_cursed_makes_wolves_feeds_and_overruns() {
+    for (n, _) in TABLES {
+        let cursed = |loyalty: i32| {
+            let mut g = multi(n);
+            let him = garruk(&mut g, loyalty);
+            g.objects[him.0 as usize].transformed = true;
+            (g, him)
+        };
+        let (mut g, him) = cursed(5);
+        act(&mut g, Action::Loyalty(him, 0));
+        settle(&mut g);
+        let wolf = tokens(&g, 0, "Wolf")[0];
+        assert_eq!((g.power(wolf), g.obj(him).loyalty), (1, 6), "{n} seats");
+        assert!(g.keywords(wolf).has(Keywords::DEATHTOUCH));
+        assert_eq!(g.colors_of(wolf), [false, false, true, false, false]);
+
+        // The sacrifice, then the search; with no creature there's no search.
+        let (mut g, him) = cursed(5);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let dino = on_top(&mut g, 0, "Colossal Dreadmaw");
+        act(&mut g, Action::Loyalty(him, 1));
+        run(&mut g, answers(vec![Action::Pick(bear), Action::Pick(dino)]));
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(g.obj(dino).zone, Zone::Hand, "{n} seats");
+        let (mut g, him) = cursed(5);
+        let dino = on_top(&mut g, 0, "Colossal Dreadmaw");
+        act(&mut g, Action::Loyalty(him, 1));
+        settle(&mut g);
+        assert_eq!(
+            (g.obj(dino).zone, g.obj(him).loyalty),
+            (Zone::Library, 4),
+            "{n} seats"
+        );
+
+        // +X/+X for your two creature cards; seat 1's doesn't count.
+        let (mut g, him) = cursed(5);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        graveyard(&mut g, 0, "Llanowar Elves");
+        graveyard(&mut g, 0, "Colossal Dreadmaw");
+        graveyard(&mut g, 0, "Shock");
+        graveyard(&mut g, 1, "Llanowar Elves");
+        act(&mut g, Action::Loyalty(him, 2));
+        settle(&mut g);
+        assert_eq!((g.power(bear), g.toughness(bear)), (4, 4), "{n} seats");
+        assert!(g.keywords(bear).has(Keywords::TRAMPLE));
+        assert_eq!(g.obj(him).loyalty, 2);
+    }
+}

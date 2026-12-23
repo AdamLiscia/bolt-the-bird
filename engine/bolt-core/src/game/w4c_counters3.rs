@@ -77,6 +77,8 @@ pub enum W4cCounters3When {
     /// "Whenever a nontoken creature you control enters, if this has counters on it", itself
     /// included. `StackItem::extra` is that creature, the amount its zone-change count.
     NontokenCreatureEntersWhileCountered,
+    /// "When this has N or fewer loyalty counters on it": a state trigger (CR 603.8).
+    LoyaltyAtMost(i32),
 }
 
 /// This lane's effects (`Effect::LaneW4cCounters3`).
@@ -117,6 +119,8 @@ pub enum W4cCounters3Effect {
     MillThenReturnPermanent { mill: u8, mv: u32 },
     /// "Put the same number of each kind of counter [as are on the source] on that creature."
     PutSameOnEntered,
+    /// "Transform this", if it's still the same permanent (CR 701.27).
+    TransformSource,
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -377,12 +381,15 @@ impl Game {
     /// This lane's state triggers (CR 603.8): each triggers while its state is true, unless it's
     /// already waiting or on the stack.
     pub(super) fn w4c_counters3_state_triggers(&mut self) {
-        let when = When::W4cCounters3(W4cCounters3When::HasNoOwnCounters);
         for x in self.battlefield.clone() {
-            if self.obj(x).kind_counters > 0 {
-                continue;
-            }
-            let Some(n) = self.def_of(x).triggers.iter().position(|t| t.when == when) else {
+            let o = self.obj(x);
+            let now = |when: When| match when {
+                When::W4cCounters3(W4cCounters3When::HasNoOwnCounters) => o.kind_counters <= 0,
+                When::W4cCounters3(W4cCounters3When::LoyaltyAtMost(k)) => o.loyalty <= k,
+                _ => false,
+            };
+            let found = self.def_of(x).triggers.iter().enumerate();
+            let Some((n, when)) = found.map(|(n, t)| (n, t.when)).find(|t| now(t.1)) else {
                 continue;
             };
             let waiting = self
@@ -656,6 +663,11 @@ impl Game {
                             self.w3ch_put(p, x, k, n);
                         }
                     }
+                }
+            }
+            W4cCounters3Effect::TransformSource => {
+                if self.w4c_counters3_source_here(item) {
+                    self.run_effect(item, legal, Effect::TransformSelf);
                 }
             }
         }
