@@ -1048,6 +1048,30 @@ fn me_keeps_its_counters_but_not_in_hand() {
     assert_eq!(counter_words(&g, me), Keywords::NONE);
 }
 
+/// CR 122.2: they go to no hand, from the graveyard either, and don't come back from there.
+#[test]
+fn me_loses_its_counters_from_the_graveyard_to_hand() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let me = put(&mut g, 0, "Me, the Immortal");
+        drive(&mut g, Step::BeginCombat, answers(vec![Action::Mode(1)]));
+        drive(&mut g, Step::Main2, first);
+        plus(&mut g, me, 2);
+        g.objects[me.0 as usize].stun = 1;
+        zap(&mut g, "Murder", me, first);
+        assert_eq!((g.obj(me).zone, g.obj(me).stun), (Zone::Graveyard, 1));
+        assert!(counter_words(&g, me).has(Keywords::FIRST_STRIKE));
+        zap(&mut g, "Regrowth", me, first);
+        assert_eq!(g.obj(me).zone, Zone::Hand);
+        assert_eq!((g.obj(me).counters, g.obj(me).stun), (0, 0));
+        assert_eq!(counter_words(&g, me), Keywords::NONE);
+        untap_basics(&mut g);
+        cast_with(&mut g, me, first);
+        assert_eq!((g.obj(me).zone, g.obj(me).counters), (Zone::Battlefield, 0));
+        assert!(!g.keywords(me).has(Keywords::FIRST_STRIKE));
+    }
+}
+
 #[test]
 fn fleecemane_lion_is_monstrous_once() {
     let mut g = game2();

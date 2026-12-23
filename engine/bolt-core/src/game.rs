@@ -9015,6 +9015,9 @@ impl Game {
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
         }
+        if self.w4cc2.on {
+            self.w4c_counters2_drop_old(id); // Me, the Immortal, now in a hand or library
+        }
         if let Some(on) = w4c_counters2_kept {
             self.w4c_counters2_moved(id, on);
         }

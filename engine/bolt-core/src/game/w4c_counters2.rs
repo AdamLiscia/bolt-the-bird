@@ -198,6 +198,8 @@ pub struct W4cCounters2State {
     kind_names: Vec<(ObjId, u32, String)>,
     /// Creatures with Aven Mimeomancer's effect.
     feathered: Vec<(ObjId, u32)>,
+    /// Objects off the battlefield that kept their counters (Me, the Immortal).
+    kept: Vec<ObjId>,
     /// `GrantHitTrigger`s: (creature, its zone-change count, source, trigger number, turn).
     granted: Vec<(ObjId, u32, ObjId, usize, u32)>,
 }
@@ -760,8 +762,39 @@ impl Game {
         stays.then(|| self.w4c_counters2_read(id))
     }
 
+    /// `id` moved from a zone off the battlefield it had kept counters in: it's a new object without
+    /// them (CR 122.2). `Game::move_to` itself clears most kinds only as a permanent leaves.
+    pub(super) fn w4c_counters2_drop_old(&mut self, id: ObjId) {
+        let Some(i) = self.w4cc2.kept.iter().position(|&x| x == id) else {
+            return;
+        };
+        self.w4cc2.kept.swap_remove(i);
+        let o = self.obj_mut(id);
+        o.counters = 0;
+        o.stun = 0;
+        o.incubation = 0;
+        o.soul = 0;
+        o.revival = 0;
+        o.fellowship = 0;
+        o.bait = 0;
+        o.quest = 0;
+        o.kind_counters = 0;
+        o.slime = 0;
+        o.time_counters = 0;
+        o.shield_counters = 0;
+        o.loyalty = 0;
+        o.lore = 0;
+        o.finality = false;
+        o.decayed = false;
+        o.corpse_counter = false;
+        o.keyword_counters = Keywords::NONE;
+    }
+
     /// `id` moved, keeping `on`. They stay: none is put.
     pub(super) fn w4c_counters2_moved(&mut self, id: ObjId, on: W4cCounters2On) {
+        if self.obj(id).zone != Zone::Battlefield {
+            self.w4cc2.kept.push(id);
+        }
         self.w4c_counters2_write(id, &on);
         let zcc = self.obj(id).zcc;
         self.w4cc2.seen.retain(|s| s.0 != id);
