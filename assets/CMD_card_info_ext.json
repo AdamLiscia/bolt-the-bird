@@ -68524,5 +68524,13 @@
   "types": [
    "Enchantment"
   ]
+ },
+ {
+  "name": "Fireball",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
  }
 ]
