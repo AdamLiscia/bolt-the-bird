@@ -545,6 +545,86 @@ fn two_sagas_travel_twice() {
     }
 }
 
+/// Picks `want` once it's offered, else says yes or takes the first answer.
+fn picking(want: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        if g.legal_actions().contains(&Action::Pick(want)) {
+            Action::Pick(want)
+        } else {
+            yes_or_first(g)
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_the_saga_travels_after_it_has_left() {
+    // The card in the graveyard is Copy Enchantment again, and has no such trigger.
+    supported("Copy Enchantment");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let saga = put(&mut g, 1, FIREPLACE);
+        let copy = hand(&mut g, 0, "Copy Enchantment");
+        cast_with(&mut g, copy, picking(saga));
+        assert_eq!(g.def_of(copy).name, FIREPLACE);
+        let noble = tokens(&g, 0, "Human Noble")[0];
+        g.move_card(saga, Zone::Exile);
+        g.objects[copy.0 as usize].lore = 2;
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(g.obj(copy).zone, Zone::Graveyard, "sacrificed after III");
+        assert_eq!(g.def_of(copy).name, "Copy Enchantment");
+        assert_eq!(time(&g, noble), 2);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        attack(&mut g, &[bear], n - 1, first);
+        assert_eq!(damage(&mut g), 1, "{n} seats");
+        assert_eq!(g.items[0].controller, 0);
+        travel(&mut g, noble, ADD);
+        assert_eq!(time(&g, noble), 3, "{n} seats");
+    }
+}
+
+#[test]
+fn a_creature_you_gained_after_chapter_three_travels() {
+    supported("Zealous Conscripts");
+    for n in [2, 4] {
+        let (mut g, wurm) = chapter_three(n);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let conscripts = hand(&mut g, 0, "Zealous Conscripts");
+        cast_with(&mut g, conscripts, pick(vec![Target::Object(bear)]));
+        assert_eq!(g.obj(bear).controller, 0);
+        attack(&mut g, &[bear], 1, first);
+        assert_eq!(damage(&mut g), 1, "{n} seats");
+        travel(&mut g, wurm, ADD);
+        assert_eq!(time(&g, wurm), 6);
+    }
+}
+
+#[test]
+fn another_players_hits_dont_travel() {
+    // Chapter III on the last seat's turn, by proliferating: "this turn" is that player's, whose
+    // creatures aren't seat 0's.
+    supported("Karn's Bastion");
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        turn_of(&mut g, 3 + q as u32, q);
+        let saga = put(&mut g, 0, FIREPLACE);
+        g.objects[saga.0 as usize].lore = 2;
+        let bastion = put(&mut g, 0, "Karn's Bastion");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        act(&mut g, Action::PassPriority);
+        assert_eq!(g.pending, Pending::Priority(0));
+        act(&mut g, Action::Activate(bastion, 0));
+        run(&mut g, picking(saga));
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard, "III resolved, {n} seats");
+        assert_eq!(g.turn, 3 + q as u32);
+        assert!(!g.delayed_this_turn.is_empty());
+        let before = life(&g)[0];
+        attack(&mut g, &[bear], 0, first);
+        assert_eq!(damage(&mut g), 0, "{n} seats");
+        assert_eq!(life(&g)[0], before - 2);
+    }
+}
+
 #[test]
 fn only_combat_damage_to_a_player_counts() {
     for n in [2, 4] {
