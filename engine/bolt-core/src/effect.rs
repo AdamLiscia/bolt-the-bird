@@ -7450,6 +7450,9 @@ pub enum LpFEffect {
     /// Attach the Aura or Equipment in slot `what` to the creature in slot `to`, if it legally can
     /// (an Equipment: a creature; an Aura: what it could enchant) (Codsworth, Halvar).
     AttachSlotTo { what: u8, to: u8 },
+    /// Attach the source, an Aura or Equipment, to the creature in this slot, if it legally can (CR
+    /// 303.4j) (Prison Term).
+    AttachSourceToSlot(u8),
     /// Buster Sword (after its draw): "then you may cast a spell from your hand with mana value less
     /// than or equal to that damage [the item's amount] without paying its mana cost."
     CastFromHandFreeMvAtMostAmount,

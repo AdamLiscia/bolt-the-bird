@@ -200,6 +200,8 @@ pub mod w3c_c;
 pub mod w4c_c2;
 // Push 4 core, lane ready4: abilities from a colorless source (game/w4c_ready4.rs).
 pub mod w4c_ready4;
+// Push 4 core, lane fill2: an emblem's "Whenever a creature attacks you" (game/w4c_fill2.rs).
+pub mod w4c_fill2;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -17974,6 +17976,7 @@ impl Game {
         if self.w4rs.on {
             self.w4rs2_creature_attacks(c); // MacCready (game/w4c_restrict2.rs)
         }
+        self.w4fl_creature_attacks(c); // Garruk's emblem (game/w4c_fill2.rs)
         self.mppd_creature_attacks(c); // Port Razer, more than two players (game/mp_pd.rs)
                                        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
                                        // by the attacker's controller.
@@ -37785,7 +37788,7 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
-            Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e), // game/w4c_p3.rs
+            Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e),          // game/w4c_p3.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

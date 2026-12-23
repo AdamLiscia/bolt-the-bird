@@ -124,6 +124,7 @@ pub use game::w4c_fromexile::{
 };
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
+pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_restrict::w4c_fight2::W4cFight2Effect;
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
@@ -132,7 +133,6 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
-pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
