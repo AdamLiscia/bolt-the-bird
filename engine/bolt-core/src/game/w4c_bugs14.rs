@@ -5,6 +5,8 @@
 //! - Only `Game::mill` mills: "whenever ... milled" doesn't see a surveil (CR 701.25a).
 //! - A Saga's chapters don't trigger from it entering, so Yarok and the like don't double them.
 //! - A card cast without paying its mana cost has X = 0 and no alternative cost.
+//! - Tree of Perdition exchanges nothing if that would give life to a player who can't gain it, or
+//!   once it's a new object.
 
 use super::*;
 
@@ -70,6 +72,17 @@ impl Game {
             // `cast_modes_base` offers only the mayhem cost for a card discarded this turn.
             v.push((Action::Cast(c), CastMode::default()));
         }
+    }
+
+    // ---- Tree of Perdition ----
+
+    /// Whether an effect says that `p` can't gain life, as `Game::gain_life` checks it (Havoc
+    /// Festival, Archfiend of Despair).
+    pub(super) fn w4c_bugs14_cant_gain_life(&self, p: PlayerId) -> bool {
+        self.lppb_players_cant_gain_life()
+            || self
+                .opponents_permanents(p)
+                .any(|x| self.def_of(x).opponents_cant_gain_life && !self.lost_abilities(x))
     }
 
     // ---- Explore ----

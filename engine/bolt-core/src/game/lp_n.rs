@@ -273,6 +273,11 @@ impl Game {
                 }
                 let toughness = self.toughness(src);
                 let life = self.players[q].life;
+                // It's another object now (CR 400.7), or the exchange would give life to a player who
+                // can't gain any (CR 119.7; game/w4c_bugs14.rs).
+                if !self.still_same_source(item) || (toughness > life && self.w4c_bugs14_cant_gain_life(q)) {
+                    return;
+                }
                 if toughness > life {
                     self.gain_life(q, toughness - life);
                 } else if toughness < life {

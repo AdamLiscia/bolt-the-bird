@@ -17,3 +17,6 @@ Raul, Trouble Shooter	bugs14: a surveilled card wasn't milled this turn
 @text	\b(Cascade|Discover|Suspend|Rebound)\b	bugs14: no X above 0 and no alternative cost for a card cast free
 Omniscience	bugs14: overload costs its full cost, multikicker and "pay X life" spells cost no mana of their own, prototype is free
 Dracogenesis	bugs14: multikicker, "pay X life" and prototype spells are free but for the additional costs
+
+# 4. Its exchange doesn't happen if the player can't gain the life, or once it's another object
+Tree of Perdition	bugs14: no exchange that gives life to a player who can't gain it, nor by a blinked Tree
