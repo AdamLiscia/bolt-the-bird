@@ -90,19 +90,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)]);
             },
         ),
-        // Partner with as Brallin, Skyshark Rider's (you're the target player, a cap listed in the
-        // report); the trigger as Verity Circle's.
-        "Rhoda, Geist Avenger" => s(
-            &[
-                "Partner with Timin, Youthful Geist",
-                "Whenever a creature an opponent controls becomes tapped, if it isn't being declared as an attacker, put a +1/+1 counter on Rhoda.",
-            ],
-            |d, _| {
-                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Timin, Youthful Geist"]), SearchTo::Hand)]);
-                d.lp_pa.opponent_creature_tapped_trigger = Some(d.triggers.len());
-                on(d, When::Never, vec![], vec![Effect::CountersSelf { n: 1 }]);
-            },
-        ),
         "Four Knocks" => s(&["Vanishing 4", "At the beginning of your first main phase, draw a card."], |d, _| {
             d.vanishing = 4;
             on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::VanishingTick]);
@@ -287,7 +274,6 @@ pub const W3_D16_SCRIPTED: &[&str] = &[
     "Royal Warden",
     "Tidings",
     "Volcanic Fallout",
-    "Rhoda, Geist Avenger",
     "Four Knocks",
     "Coercive Impetus",
     "Baleful Force",

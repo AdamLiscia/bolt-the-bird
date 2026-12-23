@@ -273,6 +273,7 @@ fn every_lane_w3_d16_card_is_supported() {
     // Oyobi, Who Split the Heavens: no Spirit-or-Arcane cast trigger; no token "a 3/3 white Spirit creature token with flying".
     // Ethereal Forager: the cards exiled by delve aren't remembered.
     // Augusta, Order Returned: no exile from each graveyard by its player with counters for the nonland cards.
+    // Rhoda, Geist Avenger: needs partner with — the target player who may search is always you (merger ruling).
     for name in bolt_cards::scripts::W3_D16_SCRIPTED {
         supported(name);
     }
@@ -486,46 +487,6 @@ fn volcanic_fallout_hits_everyone_and_cant_be_countered() {
 }
 
 #[test]
-fn rhoda_grows_when_an_opposing_creature_is_tapped_but_not_for_attacking() {
-    let mut g = game2();
-    let r = put(&mut g, 0, "Rhoda, Geist Avenger");
-    let base = pt(&g, r);
-    let b = put(&mut g, 1, "Grizzly Bears");
-    let own = put(&mut g, 0, "Grizzly Bears");
-    let tap = put(&mut g, 0, "Arashin Sunshield");
-    act(&mut g, Action::Activate(tap, 0));
-    run(&mut g, pick(vec![Target::Object(own)]));
-    assert!(g.obj(own).tapped);
-    assert_eq!(pt(&g, r), base, "your own creature");
-    g.objects[tap.0 as usize].tapped = false;
-    act(&mut g, Action::Activate(tap, 0));
-    run(&mut g, pick(vec![Target::Object(b)]));
-    assert_eq!(pt(&g, r), (base.0 + 1, base.1 + 1));
-    turn_of(&mut g, 4, 1);
-    g.objects[b.0 as usize].tapped = false;
-    attack(&mut g, &[b]);
-    settle(&mut g);
-    assert!(g.obj(b).tapped);
-    assert_eq!(pt(&g, r), (base.0 + 1, base.1 + 1), "declared as an attacker");
-}
-
-#[test]
-fn rhoda_finds_timin() {
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Rhoda, Geist Avenger");
-    let t = g.add_card(0, cid("Timin, Youthful Geist"), Zone::Library);
-    g.add_card(0, cid("Grizzly Bears"), Zone::Library);
-    cast_with(&mut g, c, |g: &Game| {
-        let l = g.legal_actions();
-        [Action::Yes, Action::Pick(t)]
-            .into_iter()
-            .find(|a| l.contains(a))
-            .unwrap_or(l[0])
-    });
-    assert_eq!(g.obj(t).zone, Zone::Hand);
-}
-
-#[test]
 fn four_knocks_draws_each_turn_until_it_vanishes() {
     let mut g = game2();
     let c = hand(&mut g, 0, "Four Knocks");
@@ -705,6 +666,11 @@ fn titan_of_eternal_fire_arms_humans() {
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(life(&g), vec![40, 39]);
     assert!(g.obj(human).tapped);
+    // The Human deals the damage: one with lifelink gains the life.
+    let linked = put(&mut g, 0, "Charity Extractor");
+    act(&mut g, Action::Activate(linked, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![41, 38]);
 }
 
 #[test]
@@ -733,6 +699,22 @@ fn lashwrithe_counts_swamps_and_can_be_moved_for_life() {
     put(&mut g, 0, "Swamp");
     put(&mut g, 1, "Swamp");
     assert_eq!(pt(&g, germ[0]), (6, 6), "yours only");
+    // With black mana to spare, how many pips to pay with life is the player's choice.
+    let cat = put(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Activate(c, 0));
+    let mut asked = false;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::LpEcPipsAsLife { .. })) {
+            asked = true;
+            assert!([0, 1, 2].iter().all(|&k| l.contains(&Action::Amount(k))));
+            return Action::Amount(1);
+        }
+        pick(vec![Target::Object(cat)])(g)
+    });
+    assert!(asked);
+    assert_eq!(pt(&g, cat), (2 + 6, 1 + 6));
+    assert_eq!(life(&g), vec![38, 40]);
     let b = put(&mut g, 0, "Grizzly Bears");
     // No black mana: the equip cost is paid with 4 life.
     let swamps = named(&g, 0, "Swamp");
@@ -742,7 +724,7 @@ fn lashwrithe_counts_swamps_and_can_be_moved_for_life() {
     act(&mut g, Action::Activate(c, 0));
     run(&mut g, pick(vec![Target::Object(b)]));
     assert_eq!(pt(&g, b), (8, 8));
-    assert_eq!(life(&g), vec![36, 40]);
+    assert_eq!(life(&g), vec![34, 40]);
     assert_ne!(g.obj(germ[0]).zone, Zone::Battlefield, "a 0/0 again");
 }
 
