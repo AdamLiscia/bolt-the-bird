@@ -13,8 +13,7 @@ use bolt_core::{W3cHEffect, W3cHFrom, W3cHKinds, W3cHWhen};
 // Genesis of the Daleks: lane p3 (the villainous choice, faced by a target opponent). With it, "the total power of
 // Daleks that died this turn" is a record of this lane's kind: note each Dalek's power as it dies (game.rs, where
 // `last_power` is set) and add those of this turn up
-// Conformer Shuriken: lane atktrig (an attack trigger the equipped creature has). With it, "the difference" is
-// max(0, power of slot 0 - power of the attacker) as +1/+1 counters on the attacker
+// Conformer Shuriken is live in w4_c_count5.rs
 
 /// Count on resolution, then do it (lane A).
 fn run(n: N, what: Do) -> Effect {

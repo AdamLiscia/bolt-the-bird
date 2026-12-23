@@ -190,6 +190,8 @@ pub mod w3c_d;
 pub mod w4c_count2;
 // Push 4 core, lane count4: counts for the precon cards (game/w4c_count4.rs).
 pub mod w4c_count4;
+// Push 4 core, lane count5: the last precon cards' pieces (game/w4c_count5.rs).
+pub mod w4c_count5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3650,6 +3652,8 @@ pub struct Game {
     pub w4c_count2: w4c_count2::W4cCount2State,
     /// Push 4 core, lane count4 (game/w4c_count4.rs).
     pub w4c_count4: w4c_count4::W4cCount4State,
+    /// Push 4 core, lane count5 (game/w4c_count5.rs).
+    pub w4c_count5: w4c_count5::W4cCount5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4165,6 +4169,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4c_count2: w4c_count2::W4cCount2State::default(),
             w4c_count4: w4c_count4::W4cCount4State::default(),
+            w4c_count5: w4c_count5::W4cCount5State::default(),
         }
     }
 
@@ -4374,6 +4379,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_count2_note_def(def); // game/w4c_count2.rs
         self.w4c_count4_note_def(def); // game/w4c_count4.rs
+        self.w4c_count5_note_def(def); // game/w4c_count5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7619,6 +7625,11 @@ impl Game {
 
     /// The amount a divided ability divides: fixed, or the lands its controller controls.
     fn divide_total(&self, item: &StackItem) -> u8 {
+        if self.w4c_count5.hits {
+            if let Some(n) = self.w4c_count5_divide(item) {
+                return n; // Impact Resonance (game/w4c_count5.rs)
+            }
+        }
         if self.grpc.on
             && self.def_of(item.source).gr_pc.divide_x_doubled_at_six
             && item.kind == StackKind::Spell
@@ -9978,6 +9989,9 @@ impl Game {
             if self.w4c_count4.entering.is_some() {
                 self.w4c_count4_enters_with(id); // The First Tyrannic War (game/w4c_count4.rs)
             }
+            if self.w4c_count5.mana_spent && from == Zone::Stack {
+                self.w4c_count5_enters_with(id); // Gyrus (game/w4c_count5.rs)
+            }
             if self.w3cg.on {
                 self.w3cg_entered(id); // Neverwinter Hydra (game/w3c_g.rs)
             }
@@ -10816,6 +10830,13 @@ impl Game {
                 {
                     options.clear();
                 }
+                if self.w4c_count5.hits
+                    && self
+                        .w4c_count5_divide(&c.item)
+                        .is_some_and(|n| c.item.targets.len() >= n as usize)
+                {
+                    options.clear(); // Impact Resonance (game/w4c_count5.rs)
+                }
                 if ability.same_graveyard {
                     if let Some(&Chosen::Object(first, _)) = c.item.targets.first() {
                         let owner = self.obj(first).owner;
@@ -11613,6 +11634,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if self.w4c_count5.life_lost && !self.w4c_count5_slot_ok(item, x) {
+            return false; // Betor (game/w4c_count5.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -17699,8 +17723,12 @@ impl Game {
             .copied()
             .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
             .collect();
+        let gear_from = self.triggered.len();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+        }
+        if self.w4c_count5.grants {
+            self.w4c_count5_host_attacks(gear_from, c); // Conformer Shuriken (game/w4c_count5.rs)
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -35715,6 +35743,7 @@ impl Game {
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
             Effect::LaneW4cCount4(e) => self.w4c_count4_effect(item, legal, e), // game/w4c_count4.rs
+            Effect::LaneW4cCount5(e) => self.w4c_count5_effect(item, legal, e), // game/w4c_count5.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
@@ -42732,6 +42761,9 @@ impl Game {
         }
         if self.w4c_count4.damage {
             self.w4c_count4_dealt(source, target, amount); // game/w4c_count4.rs
+        }
+        if self.w4c_count5.hits {
+            self.w4c_count5_dealt(amount); // Impact Resonance (game/w4c_count5.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         self.events.push(Event::Damage {

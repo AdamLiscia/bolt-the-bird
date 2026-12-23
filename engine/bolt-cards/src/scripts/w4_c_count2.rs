@@ -11,13 +11,11 @@ use bolt_core::game::w4c_count2::{
 use bolt_core::LpBEffect;
 
 // Waiting for another lane:
-// Betor, Ancestor's Voice: lane targets (`skippable`: skip the first "up to one" target, take the second)
 // Knickknack Ouphe: lane p4 (put any number of Auras from among the revealed cards)
-// The next four: lane sunburst (game/w4c_sunburst.rs), whose record is read with `Game::w4c_sunburst_spent_on(card,
+// The next three: lane sunburst (game/w4c_sunburst.rs), whose record is read with `Game::w4c_sunburst_spent_on(card,
 // entered)` or `w4c_sunburst_spent_by(&StackItem)`: colors, artifact, desert and total. Flags in `d.zones.w4c_sunburst`.
 // Kurbis, Harvest Celebrant: `counts_mana_spent: true`, then `total` as it enters. The shield is
 // `Effect::PreventNextDamageToTargetThisTurn { slot: 0, n: i32::MAX }` with `remove_plus_counters = 1`
-// Gyrus, Waker of Corpses: `counts_mana_spent: true`, then `total` as it enters; the attack trigger with lane C's tokens
 // Radiant Flames: `converge: true` (the caster chooses the colors) and, as its whole effect,
 // `Effect::LaneW4cSunburst(W4cSunburstEffect::DamageEachCreaturePerColor)`. Its test must show that the player is asked
 // when fewer colors are possible
@@ -27,12 +25,7 @@ use bolt_core::LpBEffect;
 //   d.enters_with_x_counters = true;
 //   on(d, When::Enters, vec![], vec![run(N::HalfUp(&N::X), Do::Tokens { who: W::You, def: t.food })]);
 //   on(d, When::Attacks, vec![], vec![<lane p1's "you may sacrifice a Food. If you do">, draw(1)]);
-// Parked:
-// Impact Resonance: [needs:ruling] is a source's damage to one recipient added up over the turn, or is X its largest
-// single hit? The official note doesn't say: "Impact Resonance looks at the entire turn to see the greatest amount of
-// damage dealt from a single source to a single permanent or player." (Gatherer note.) A judge forum moderator says the
-// largest hit: "6 is the greatest single amount of damage dealt in any one instance by any one source to any one
-// permanent or player." (Forum answer, 2015, not marked official: apps.magicjudges.org/forum/topic/17344.)
+// Live in w4_c_count5.rs: Betor, Gyrus and Impact Resonance.
 
 /// Count on resolution, then do it (lane A).
 fn run(n: N, what: Do) -> Effect {

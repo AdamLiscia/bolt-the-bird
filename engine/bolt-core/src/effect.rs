@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
     /// Push 4 core, lane count4: effects of the precon cards' counts (game/w4c_count4.rs).
     LaneW4cCount4(&'static crate::game::w4c_count4::W4cCount4Effect),
+    /// Push 4 core, lane count5's effects (game/w4c_count5.rs).
+    LaneW4cCount5(crate::game::w4c_count5::W4cCount5Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
