@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane enters: enters triggers with a test (game/w4c_enters.rs).
+pub mod w4c_enters;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane enters' state (enters triggers with a test): game/w4c_enters.rs.
+    pub w4e: w4c_enters::W4cEntersState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4e: w4c_enters::W4cEntersState::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4e_note_def(def); // game/w4c_enters.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7920,6 +7926,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4e.on {
+            self.w4e_entered_together(cards); // game/w4c_enters.rs
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -8890,6 +8899,9 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w4e.on {
+            self.w4e_entering(id, from, to); // game/w4c_enters.rs
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -8948,6 +8960,9 @@ impl Game {
                     self.triggered.push(t.clone());
                 }
             }
+        }
+        if self.w4e.on {
+            self.w4e_hold(before); // game/w4c_enters.rs
         }
     }
 
@@ -9816,6 +9831,9 @@ impl Game {
             if extra > 0 {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
                 self.enter_add_counters(id, extra);
+            }
+            if self.w4e.on {
+                self.w4e_enters_with_counters(id); // Éomer (game/w4c_enters.rs)
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
@@ -20193,6 +20211,9 @@ impl Game {
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
+        if self.w4e.on {
+            self.w4e_spell_cast(p, card); // River Kelpie (game/w4c_enters.rs)
+        }
         if self.spells_cast[p] == 1 {
             self.fire_opponents_of(p, When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
@@ -21443,6 +21464,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4e.on {
+                self.w4e_freeze(); // what the last effect put there (game/w4c_enters.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -24187,6 +24211,9 @@ impl Game {
                 // 707.5, 614.1c): it entered as that card.
                 if self.def_of(card).zones.enters_with_greatest_other_power_counters {
                     self.enter_with_greatest_other_power(card);
+                }
+                if self.w4e.on {
+                    self.w4e_enters_with_counters(card); // a copy of Éomer (game/w4c_enters.rs)
                 }
                 if eot {
                     // Cursed Mirror: until end of turn, with haste.
@@ -35090,6 +35117,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cEnters(e) => self.w4e_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39651,6 +39679,9 @@ impl Game {
         if self.lppc.chaos_game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
+        if self.w4e.on {
+            self.w4e_settle(); // game/w4c_enters.rs
+        }
         self.flush_graveyard_leaves();
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
@@ -42102,6 +42133,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4e.on {
+                self.w4e_settle(); // before anything dies (game/w4c_enters.rs)
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

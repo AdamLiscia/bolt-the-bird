@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane enters' effects: game/w4c_enters.rs.
+    LaneW4cEnters(crate::game::w4c_enters::W4cEntersEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6498,12 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, lane enters: a permanent that passes this test enters (game/w4c_enters.rs). It's
+    /// slot 0 if that's `triggering`, `extra` too; "that player" is its controller.
+    W4cEnters(&'static crate::game::w4c_enters::W4cEntersTest),
+    /// Lane enters: "Whenever a player casts a spell from a graveyard" (River Kelpie), or with `yours`
+    /// "whenever you cast a spell from your graveyard"; the spell is `extra`, "that player" its caster.
+    W4cEntersGraveyardSpell { yours: bool },
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
