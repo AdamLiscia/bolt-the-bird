@@ -120,7 +120,8 @@ pub struct W4cP5State {
     pub hits: bool,
     /// Some object has been a card whose group static gives indestructible.
     pub shields: bool,
-    /// The effect last destroying permanents (turn, resolutions this turn, effects left after it),
+    /// The effect last destroying permanents (turn, resolutions this turn, effects left after it and
+    /// any `Effect::Destroy` that follow it in a row),
     /// and what group statics made indestructible as it started (object, zone-change count).
     pub spared: ((u32, u32, usize), Vec<(ObjId, u32)>),
 }
@@ -315,7 +316,10 @@ impl Game {
         let Some(r) = self.resolving.as_ref() else {
             return false;
         };
-        let now = (self.turn, self.resolutions_this_turn, r.remaining.len());
+        // "Destroy six target creatures" is a row of `Effect::Destroy`, one moment too (Hex, Decimate):
+        // what's counted is what comes after the row.
+        let after = r.remaining.iter().skip_while(|e| matches!(e, Effect::Destroy(_)));
+        let now = (self.turn, self.resolutions_this_turn, after.count());
         if self.w4c_p5.spared.0 != now {
             let ids = self
                 .battlefield
