@@ -1086,6 +1086,35 @@ fn the_slime_is_chosen_in_the_cleanup_step() {
     }
 }
 
+/// CR 616.1: "If two or more players have to make these choices at the same time, choices are made in
+/// APNAP order", whatever order the creatures are in.
+#[test]
+fn the_slimes_are_chosen_in_apnap_order() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let mine = [0, 0].map(|p| put(&mut g, p, "Ravenous Slime"));
+        let theirs = [q, q].map(|p| put(&mut g, p, "Ravenous Slime"));
+        let second = put(&mut g, q, BEARS);
+        let first = put(&mut g, 0, BEARS);
+        die_together(&mut g, &[second, first]);
+        assert_eq!([first, second].map(|x| zone(&g, x)), [Zone::Exile; 2]);
+        assert_eq!(
+            g.pending,
+            Pending::Decide(0),
+            "{n} seats: the active player first"
+        );
+        assert_eq!(g.legal_actions(), picks(&theirs), "{n} seats");
+        act(&mut g, Action::Pick(theirs[0]));
+        assert_eq!(g.pending, Pending::Decide(q), "{n} seats");
+        assert_eq!(g.legal_actions(), picks(&mine), "{n} seats");
+        act(&mut g, Action::Pick(mine[1]));
+        assert_eq!(g.pending, Pending::Priority(0), "{n} seats");
+        let got = [theirs[0], theirs[1], mine[0], mine[1]].map(|s| g.obj(s).counters);
+        assert_eq!(got, [2, 0, 0, 2], "{n} seats");
+    }
+}
+
 /// "This creature can't be blocked by creatures with power 2 or less."
 #[test]
 fn small_creatures_cannot_block_ravenous_slime() {
