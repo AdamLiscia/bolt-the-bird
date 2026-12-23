@@ -347,7 +347,10 @@ impl Game {
                 self.w4cm_tokens(item, legal, def, n as usize);
             }
             W4cCmdr4Effect::TokensPerPlayerWhoLostLife { def } => {
-                let n = self.seats().filter(|&q| self.life_lost_now(q) > 0).count();
+                let n = self
+                    .w4cm_seats_ever()
+                    .filter(|&q| self.life_lost_now(q) > 0)
+                    .count();
                 self.w4cm_tokens(item, legal, def, n);
             }
             W4cCmdr4Effect::ReturnAuraOrEquipment => {
@@ -395,6 +398,12 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Every player the game began with, those who have left included (CR 800.4i). After the merge with
+    /// lane bugs102: use `Game::seats_ever` (game/seats.rs) and drop this one.
+    fn w4cm_seats_ever(&self) -> std::ops::Range<PlayerId> {
+        0..self.n_players()
     }
 
     fn w4cm_tokens(&mut self, item: &StackItem, legal: &[bool], def: usize, n: usize) {
