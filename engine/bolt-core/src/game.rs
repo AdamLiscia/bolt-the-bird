@@ -194,6 +194,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane ctype: choose then act, votes, more triggers (game/w4c_ctype.rs).
 pub mod w4c_ctype;
+// Push 4 core, lane dmgchange: more of what changes or follows damage (game/w4c_dmgchange.rs).
+pub mod w4c_dmgchange;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2718,6 +2720,8 @@ pub enum LpPbWhy {
     G13Pick,
     /// Push 4 core, prevent (game/w4c_prevent.rs): `Mode(n)`, a color in WUBRG order.
     W4cPreventColor(w4c_prevent::W4cPreventAsk),
+    /// Push 4 core, lane dmgchange (game/w4c_dmgchange.rs): the question named by `W4cDmgchangeAsk`.
+    W4cDmgchangePick(w4c_dmgchange::W4cDmgchangeAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3693,6 +3697,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane ctype (game/w4c_ctype.rs).
     pub w4cct: w4c_ctype::W4cCtypeState,
+    /// Push 4 core, lane dmgchange (game/w4c_dmgchange.rs).
+    pub w4dc: w4c_dmgchange::W4cDmgchangeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4210,6 +4216,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cct: w4c_ctype::W4cCtypeState::default(),
+            w4dc: w4c_dmgchange::W4cDmgchangeState::default(),
         }
     }
 
@@ -6603,7 +6610,8 @@ impl Game {
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
         let (p, t) = self.base_pt_set(id);
-        // Tree of Perdition's exchange (game/lp_n.rs).
+        let p = self.w4dc_power(id).unwrap_or(p); // Serene Master (game/w4c_dmgchange.rs)
+                                                  // Tree of Perdition's exchange (game/lp_n.rs).
         let t = self.lpn_set_toughness(id).unwrap_or(t);
         // Maha: "Creatures your opponents control have base toughness 1."
         let o = self.obj(id);
@@ -6701,11 +6709,10 @@ impl Game {
 
     pub fn power(&self, id: ObjId) -> i32 {
         // Summed wide and clamped: runaway counter doubling can pass i32 (it wrapped before).
+        let lost = self.ability_loss(id).filter(|_| !self.loses_abilities_only(id));
+        let lost = lost.filter(|_| self.w4dc_power(id).is_none()); // Serene Master (game/w4c_dmgchange.rs)
         let total = self.attack_count_bonus(id) as i64
-            + self
-                .ability_loss(id)
-                .filter(|_| !self.loses_abilities_only(id))
-                .map_or(self.base_pt(id).0, |pt| pt.0) as i64
+            + lost.map_or(self.base_pt(id).0, |pt| pt.0) as i64
             + self.opponents_graveyard_bonus(id) as i64
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
@@ -17699,16 +17706,20 @@ impl Game {
                     .triggers
                     .iter()
                     .enumerate()
-                    .filter(|(_, tr)| tr.when == When::OtherCreatureAttacksGranted)
+                    .filter(|(_, tr)| {
+                        tr.when == When::OtherCreatureAttacksGranted || self.w4dc_grants(tr.when, x, c)
+                    })
                     .map(move |(n, _)| (x, n))
                     .collect::<Vec<_>>()
             })
             .collect();
         let attacker_controller = self.obj(c).controller;
         for (x, n) in granters {
+            let melee = self.w4dc_grants(self.def_of(x).triggers[n].when, x, c); // game/w4c_dmgchange.rs
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 extra: Some(c),
+                amount: if melee { self.obj(c).zcc as i32 } else { 0 },
                 ..Game::casting(x, attacker_controller)
             });
         }
@@ -22412,6 +22423,7 @@ impl Game {
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
         self.w4cct.triggers_cleared(); // game/w4c_ctype.rs
         self.combat = None;
+        self.w4dc.powers.clear(); // Serene Master (game/w4c_dmgchange.rs)
         self.enter(Step::Cleanup);
     }
 
@@ -37330,6 +37342,7 @@ impl Game {
             Effect::LaneW4cPrevent2(e) => self.w4c_prevent2_effect(item, legal, e), // game/w4c_prevent2.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::LaneW4cCtype(e) => self.w4cct_effect(item, legal, e),
+            Effect::LaneW4cDmgchange(e) => self.w4dc_effect(item, legal, e), // game/w4c_dmgchange.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41127,6 +41140,7 @@ impl Game {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }
                 self.combat = None;
+                self.w4dc.powers.clear(); // Serene Master (game/w4c_dmgchange.rs)
                 self.give_priority(a);
             }
             Step::Cleanup => {
@@ -41860,7 +41874,9 @@ impl Game {
         }
         for source in hit_creatures {
             if self.obj(source).zone == Zone::Battlefield {
+                self.w4dc_from();
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
+                self.w4dc_step(Some(source), false, events_before); // game/w4c_dmgchange.rs
             }
         }
         // Olivia's Attendants: "Whenever this creature deals damage", once for the step.
@@ -41876,11 +41892,17 @@ impl Game {
             }
         }
         for (source, amount) in dealt {
+            self.w4dc_from();
             self.fire_deals_damage_amount(source, amount);
+            self.w4dc_step(Some(source), true, events_before);
         }
+        self.w4dc_from();
         self.equipped_hit_creatures(events_before);
+        self.w4dc_step(None, false, events_before);
+        self.w4dc_from();
         // The Aetherspark (game/lp_cl.rs).
         self.lpcl_combat_damage(events_before);
+        self.w4dc_step(None, true, events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
         if !self.lppa.combat_damage_draws.is_empty() {
@@ -41910,12 +41932,15 @@ impl Game {
             }
             let zcc = self.obj(source).zcc;
             let before = self.triggered.len();
+            self.w4dc_from();
             self.fire(active, When::YourCreatureDealsCombatDamageOnYourTurn, None);
             for t in &mut self.triggered[before..] {
                 t.targets = vec![Chosen::Object(source, zcc)];
                 t.amount = amount;
             }
+            self.w4dc_step(Some(source), true, events_before);
         }
+        let w4dc_hits = self.triggered.len();
         // CR 510.3a: "deals combat damage to a player" triggers.
         for &(a, _) in &hit_player {
             if self.has_counter(a) {
@@ -42181,6 +42206,7 @@ impl Game {
                 }
             }
         }
+        self.w4dc_hits(w4dc_hits); // Felix (game/w4c_dmgchange.rs)
         if self.w4c_dmgmod.on {
             self.w4c_dmgmod_note_hits(events_before); // Lightning's "that player" (game/w4c_dmgmod.rs)
         }
@@ -42639,6 +42665,7 @@ impl Game {
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
         }
+        self.w4dc_from(); // Felix, Wayta (game/w4c_dmgchange.rs)
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a
             // permanent or player" (slot 0, if `triggering`, is that permanent or player).
@@ -42689,7 +42716,8 @@ impl Game {
                 });
             }
         }
-        // Toxic N (CR 702.164c): combat damage to a player also gives that player N poison counters.
+        self.w4dc_damaged(source, target, amount); // game/w4c_dmgchange.rs
+                                                   // Toxic N (CR 702.164c): combat damage to a player also gives that player N poison counters.
         if let Target::Player(p) = target {
             let toxic = self.toxic_of(source); // printed and granted (lane T)
             if toxic > 0 && amount > 0 && self.in_combat_damage {
@@ -42704,12 +42732,14 @@ impl Game {
         }
         let k = self.keywords(source);
         let infect = self.has_infect(source);
+        self.w4dc_from();
         match target {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;
                 let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
                 self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
+                self.w4dc_from();
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
                 let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
@@ -42720,6 +42750,7 @@ impl Game {
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
                 }
+                self.w4dc_from();
             }
             Target::Player(p) => {
                 let turn = self.turn;
@@ -42737,6 +42768,7 @@ impl Game {
                     self.g5_grace_loss(p, amount)
                 };
                 self.lose_life(p, loss);
+                self.w4dc_from(); // the loss of life is another event
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
@@ -42948,6 +42980,7 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        self.w4dc_damaged(source, target, amount); // game/w4c_dmgchange.rs
         self.events.push(Event::Damage {
             source,
             target,

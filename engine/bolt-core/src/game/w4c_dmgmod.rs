@@ -50,6 +50,8 @@ pub enum DmgSource {
     W4cPrevent2CreatureWhileThisUntapped,
     /// Piece prevent2: a source you control with one of these subtypes (Valley Flamecaller).
     W4cPrevent2YoursOfSubtypes(&'static [&'static str]),
+    /// Lane dmgchange: a source you control, while this Room's right door is unlocked (Torture Pit).
+    W4cDmgchangeYoursRightDoor,
 }
 
 /// What the damage would be dealt to.
@@ -77,6 +79,12 @@ pub enum DmgRecipient {
     /// Piece prevent2: the permanent itself, as long as an artifact creature you control is attacking
     /// (Sanwell, Avenger Ace).
     W4cPrevent2ThisWhileYourArtifactCreatureAttacks,
+    /// Lane dmgchange: an opponent, not their permanents (Torture Pit).
+    W4cDmgchangeOpponent,
+    /// Lane dmgchange: the player chosen as this entered or a permanent they control (Sawhorn Nemesis).
+    W4cDmgchangeChosenPlayerOrTheirs,
+    /// Lane dmgchange: any permanent you control with this subtype (Drogskol Reinforcements).
+    W4cDmgchangeYours(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +133,8 @@ pub struct W4cDmgmodExt {
     /// An Aura's "Enchanted creature's controller may have it assign its combat damage as though it
     /// weren't blocked." (Indomitable Might; `Decision::AssignAsThoughUnblocked`)
     pub attached_may_assign_as_unblocked: bool,
+    /// The same for the creature itself (Tornado Elemental).
+    pub this_may_assign_as_unblocked: bool,
 }
 
 /// This piece's resolving effects ([`Effect::LaneW4cDmgmod`]).
@@ -261,7 +271,7 @@ impl Game {
     /// The mana value of `id` where it is now (CR 202.3): X counts on the stack only, a split card or
     /// Room is the half being cast there, a Room's unlocked doors on the battlefield, and both halves
     /// elsewhere. (A transforming card's back face and a melded permanent have it in their `cost`.)
-    fn w4c_dmgmod_mana_value(&self, id: ObjId) -> u32 {
+    pub(super) fn w4c_dmgmod_mana_value(&self, id: ObjId) -> u32 {
         let (d, o) = (self.def_of(id), self.obj(id));
         let spell = |i: &&StackItem| {
             i.source == id
@@ -338,6 +348,7 @@ impl Game {
             DmgSource::CreatureOtherThanAttached => s.creature && attached != Some(s.id),
             DmgSource::W4cPreventOfChosenPlayer => self.w4c_prevent_other_chosen(x, s.controller).is_some(),
             DmgSource::W4cPrevent2Opponents => s.controller != c,
+            DmgSource::W4cDmgchangeYoursRightDoor => s.controller == c && self.door_applies(x, 1),
             DmgSource::W4cPrevent2CreatureWhileThisUntapped => s.creature && !self.obj(x).tapped,
             DmgSource::W4cPrevent2YoursOfSubtypes(subs) => {
                 s.controller == c && self.w4c_prevent2_source_is(s.id, subs)
@@ -369,6 +380,11 @@ impl Game {
                 self.w4c_prevent_other_chosen(x, s.controller) == Some(player)
             }
             DmgRecipient::W4cPrevent2You => target == Target::Player(c),
+            DmgRecipient::W4cDmgchangeOpponent => permanent.is_none() && player != c,
+            DmgRecipient::W4cDmgchangeChosenPlayerOrTheirs => self.w4dc_chosen_player(x) == Some(player),
+            DmgRecipient::W4cDmgchangeYours(sub) => {
+                player == c && permanent.is_some_and(|id| self.has_subtype(id, sub))
+            }
             DmgRecipient::W4cPrevent2ThisWhileYourArtifactCreatureAttacks => {
                 permanent == Some(x) && self.w4c_prevent2_artifact_creature_attacks(c)
             }
@@ -594,10 +610,12 @@ impl Game {
         let Some(combat) = &self.combat else {
             return asked;
         };
-        let on: Vec<(ObjId, u32)> = self
+        let mut on: Vec<(ObjId, u32)> = self
             .w4c_dmgmod_with(|e| e.attached_may_assign_as_unblocked)
             .filter_map(|x| self.obj(x).attached_to)
             .collect();
+        let own = self.w4c_dmgmod_with(|e| e.this_may_assign_as_unblocked);
+        on.extend(own.map(|x| (x, self.obj(x).zcc)));
         for &a in &combat.attackers {
             if on.contains(&(a, self.obj(a).zcc))
                 && !asked.contains(&a)

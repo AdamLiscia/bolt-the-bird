@@ -48,6 +48,8 @@ pub enum W3cDCond {
     YouControlYourCommander,
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// Push 4, lane dmgchange: it targets two creatures you control (Wayta, Trainer Prodigy).
+    TargetsTwoYourCreatures,
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -307,8 +309,10 @@ impl W3cDAmount {
     fn by_target(self) -> bool {
         matches!(
             self,
-            W3cDAmount::If(W3cDCond::TargetsDamagedCreature, _)
-                | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
+            W3cDAmount::If(
+                W3cDCond::TargetsDamagedCreature | W3cDCond::TargetsTwoYourCreatures,
+                _
+            ) | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
         )
     }
 }
@@ -449,6 +453,19 @@ impl Game {
                     }
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+            W3cDCond::TargetsTwoYourCreatures => {
+                let yours = |t: &&Chosen| match **t {
+                    Chosen::Object(x, z) => {
+                        let o = self.obj(x);
+                        o.zone == Zone::Battlefield
+                            && o.zcc == z
+                            && o.controller == p
+                            && self.types_of(x).creature
+                    }
+                    _ => false,
+                };
+                targets.iter().filter(yours).count() >= 2
+            }
         }
     }
 

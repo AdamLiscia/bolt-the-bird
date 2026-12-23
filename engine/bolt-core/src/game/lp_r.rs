@@ -310,6 +310,7 @@ impl Game {
         }
         o.damage_by.1[by] += amount;
         o.deathtouched |= deathtouch;
+        self.w4dc_from();
         let before = self.triggered.len();
         self.fire_source(id, When::DealtDamage);
         for t in &mut self.triggered[before..] {

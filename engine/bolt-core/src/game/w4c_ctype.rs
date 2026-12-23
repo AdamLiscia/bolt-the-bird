@@ -51,6 +51,13 @@ pub enum W4cCtypeDoubler {
     LegendaryCreature,
     /// "... of a [subtype] creature you control ...", itself included (Splinter, Radical Rat).
     SubtypeCreature(&'static str),
+    /// Lane dmgchange: "If a creature you control attacking causes ..." (Wulfgar of Icewind Dale).
+    YourCreatureAttacking,
+    /// Lane dmgchange (game/w4c_dmgchange.rs): "If a creature you control dealing combat damage to a
+    /// player causes ..." (Felix Five-Boots).
+    YourCreatureHitsPlayer,
+    /// Lane dmgchange: "If a creature you control being dealt damage causes ..." (Wayta).
+    YourCreatureDealtDamage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,6 +208,8 @@ pub struct W4cCtypeState {
     spares_owner: Vec<(ObjId, u32)>,
     /// The parts of `Game::triggered` that creatures attacking caused.
     attack_ranges: Vec<(usize, usize)>,
+    /// Lane dmgchange: waiting triggers by number, and how many more times each triggers.
+    pub(super) again: Vec<(usize, usize)>,
     /// Permanents that left since waiting triggers were last looked at: each with its controller
     /// and how many doublers it had then (leaving looks back in time, CR 603.10a).
     left: Vec<(ObjId, PlayerId, usize)>,
@@ -213,6 +222,7 @@ impl W4cCtypeState {
     /// `Game::triggered` was emptied: what indexes it is too.
     pub(super) fn triggers_cleared(&mut self) {
         self.attack_ranges.clear();
+        self.again.clear();
         self.left.clear();
     }
 }
@@ -990,7 +1000,7 @@ impl Game {
                 Some(W4cCtypeDoubler::SubtypeCreature(s)) => {
                     self.types_of(x).creature && self.has_subtype(x, s) && !self.lost_abilities(d)
                 }
-                Some(W4cCtypeDoubler::CreatureAttacking) | None => false,
+                _ => false, // by what caused it
             })
             .count()
     }
@@ -1003,14 +1013,23 @@ impl Game {
             .iter()
             .copied()
             .filter(|&d| {
-                let e = &self.def_of(d).lp_pb.w4c_ctype;
-                e.doubles == Some(W4cCtypeDoubler::CreatureAttacking) && !self.lost_abilities(d)
+                let attacking = match self.def_of(d).lp_pb.w4c_ctype.doubles {
+                    Some(W4cCtypeDoubler::CreatureAttacking) => true,
+                    // Only the active player's creatures attack.
+                    Some(W4cCtypeDoubler::YourCreatureAttacking) => self.obj(d).controller == self.active,
+                    _ => false,
+                };
+                attacking && !self.lost_abilities(d)
             })
             .map(|d| self.obj(d).controller)
             .collect();
         for i in from..to.min(self.triggered.len()) {
             let item = self.triggered[i].clone();
             let c = item.controller;
+            let again = self.w4cct.again.iter().filter(|e| e.0 == i);
+            for _ in 0..again.map(|e| e.1).sum::<usize>() {
+                self.triggered.push(item.clone()); // game/w4c_dmgchange.rs
+            }
             let Some(x) = self.w4cct_ability_of(&item) else {
                 continue;
             };
@@ -1037,7 +1056,7 @@ impl Game {
     /// The object whose own triggered ability `t` is: its source, or the creature an effect gave
     /// "whenever this creature attacks" to. `None` for a delayed or reflexive trigger (CR 603.2d),
     /// an emblem's, a dungeon's, the Ring's, the monarch's or the initiative's.
-    fn w4cct_ability_of(&self, t: &StackItem) -> Option<ObjId> {
+    pub(super) fn w4cct_ability_of(&self, t: &StackItem) -> Option<ObjId> {
         let n = match t.kind {
             StackKind::Trigger(n) => n,
             StackKind::Ward { .. }
@@ -1058,6 +1077,7 @@ impl Game {
         let when = d.triggers.get(n).map(|tr| tr.when);
         if let Some(c) = t.extra {
             let granted = when == Some(When::OtherCreatureAttacksGranted)
+                || matches!(when, Some(When::W4cYourOtherSubtypeAttacksGranted(_)))
                 || self
                     .granted_attack
                     .iter()

@@ -4169,6 +4169,8 @@ pub enum Effect {
     /// Push 4 core, lane ctype: a creature type chosen on resolution, votes
     /// (game/w4c_ctype.rs).
     LaneW4cCtype(crate::game::w4c_ctype::W4cCtypeEffect),
+    /// Push 4 core, lane dmgchange (game/w4c_dmgchange.rs).
+    LaneW4cDmgchange(crate::game::w4c_dmgchange::W4cDmgchangeEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6117,6 +6119,10 @@ pub enum When {
     /// on the source for each other attacking creature, anyone's, controlled by the attacker's
     /// controller, with the attacker in `extra`.
     OtherCreatureAttacksGranted,
+    /// "Other [subtype]s you control have ..." an ability that triggers as they attack (Drogskol
+    /// Reinforcements' melee): as `OtherCreatureAttacksGranted`, with the attacker's zone-change count as
+    /// the amount.
+    W4cYourOtherSubtypeAttacksGranted(&'static str),
     /// "When the Nth [kind] counter is put on this" (Claim the Kingdom: the fourth plan counter), on
     /// `Object::kind_counters` reaching N as counters are put on it.
     KindCountersReachOnThis(i32),
