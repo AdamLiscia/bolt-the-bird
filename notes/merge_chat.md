@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:31. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:35. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -323,7 +323,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest2 | f9f20207 | not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
 | oldbugs | 8df73777 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 9e0ecfbb | not compiled; replaces 8b1aba65 (leak); mutate: same question |
+| cmdhand | 9e0ecfbb | COMPILES, clippy and fmt clean; replaces 8b1aba65 (leak); mutate: same question |
 | staysblocked | a79c5d31 | not compiled; see its merge note for control |
 | rest3 | 53bf9afb | not compiled; reviewed and fixed |
 | skipslots | 6400f736 | not compiled; contains ruxa 4d2ad3f4; merge late, see be) |
@@ -338,4 +338,4 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | mdfcback | 32015054 | not compiled; reviewed; changes one check in pg_grow_r3_pd.rs |
 | untaplands | f2816f4b | not compiled; reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
 | entercopy2 | e38bcc14 | not compiled; reviewed; contains entercopy |
-| landtypes1 | 331bcb16 | HOLD: the small version for tonight; a speed fix is coming |
+| landtypes1 | 6dc737fe | COMPILES, clippy and fmt clean; the small version for tonight, with the speed fix |
