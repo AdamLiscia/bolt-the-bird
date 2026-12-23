@@ -1454,7 +1454,7 @@ impl Game {
         let (_, _, tapped, exiled) = self.w3ce.rides.remove(i);
         let o = self.obj_mut(id);
         o.tapped |= tapped;
-        o.corpse_counter |= exiled;
+        o.exiled_if_it_leaves |= exiled;
     }
 
     /// Drops the casts this lane's permissions and ways don't allow.

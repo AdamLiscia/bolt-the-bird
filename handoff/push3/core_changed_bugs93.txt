@@ -1,0 +1,11 @@
+# Push 4 core, lane bugs93 (core-w4-bugs93, on core-w4-kwcounters2t c642c9ef): live cards whose behaviour changes on purpose.
+Vorel of the Hull Clade	bugs93: every kind of counter is doubled (lore, shield, slime, incubation, soul, bait, revival, fellowship, named ones), not only +1/+1, -1/-1, stun, own-kind, quest, time and keyword counters; "whenever a counter is put on a creature" sees them
+Deepglow Skate	bugs93: every kind of counter is doubled (as Vorel's), lore counters too, and each chapter they reach triggers
+Chief Miles O'Brien	bugs93: every kind of counter is doubled (as Vorel's)
+Arcade Cabinet	bugs93: every kind of counter is doubled (as Vorel's)
+@needs	Vorinclex, Monstrous Raider	bugs93: fate, -0/-1 and corpse counters are doubled or halved	Oblivion Stone;Shield Sphere;Wall of Roots;From the Catacombs
+@needs	Doubling Season	bugs93: the -0/-1 counter of a triggered ability is doubled	Shield Sphere
+From the Catacombs	bugs93: the creature is exiled if it would leave also when it has no corpse counter (halved away or removed); the counter is now seen by "whenever you put one or more counters"
+The Eighth Doctor	bugs93: a permanent played from the graveyard no longer counts as having a corpse counter; it's still exiled if it would leave
+# Known limits: divinity, enlightened, fate and -0/-1 counters have no number in `counter_kinds_on`, so nothing doubles, moves, removes or
+# proliferates them. Gemstone Caverns' luck counter is put before the first turn, when no doubler can be out: unchanged.

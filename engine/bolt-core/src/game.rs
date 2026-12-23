@@ -573,8 +573,11 @@ pub struct Object {
     /// cards it exiles): its colored and hybrid pips are paid as generic (`Game::spell_cost`); {C}
     /// still needs colorless mana. Kept while it's in exile or on the stack.
     pub any_color_mana: bool,
-    /// A corpse counter (From the Catacombs): if it would leave the battlefield, it's exiled instead.
+    /// A corpse counter (From the Catacombs). It does nothing itself: `exiled_if_it_leaves`.
     pub corpse_counter: bool,
+    /// "If that creature would leave the battlefield, exile it instead" (From the Catacombs, and lane C's ways
+    /// to play a card, game/w3c_e.rs), with or without a counter on it. Until it leaves.
+    pub exiled_if_it_leaves: bool,
     /// Whether it was an artifact when it last left the battlefield, statics included (last known
     /// information, CR 603.10a: Ygra's "other creatures are Food artifacts" for Marionette Master).
     pub left_as_artifact: bool,
@@ -4558,6 +4561,7 @@ impl Game {
             exile_without_legendary_vampire: None,
             any_color_mana: false,
             corpse_counter: false,
+            exiled_if_it_leaves: false,
             left_as_artifact: false,
             slime: 0,
             last_slime: 0,
@@ -8791,7 +8795,7 @@ impl Game {
             to = Zone::Exile;
         }
         // From the Catacombs: "If that creature would leave the battlefield, exile it instead."
-        if from == Zone::Battlefield && to != Zone::Battlefield && self.obj(id).corpse_counter {
+        if from == Zone::Battlefield && to != Zone::Battlefield && self.obj(id).exiled_if_it_leaves {
             to = Zone::Exile;
         }
         let mut shuffle = false;
@@ -9028,6 +9032,7 @@ impl Game {
             o.slime = 0;
             o.put_by_kodama = false;
             o.corpse_counter = false;
+            o.exiled_if_it_leaves = false;
             o.stun = 0;
             o.skip_untap = false;
             o.time_counters = 0;
@@ -32151,38 +32156,12 @@ impl Game {
                 }
             }
             Effect::DoubleEachCounter(n) => {
+                // As many again of every kind `w3ch_counters` knows, each asking the doublers and halvers, all as
+                // one event. (Divinity, enlightened, fate and -0/-1 counters aren't among those kinds.)
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if self.obj(id).zone == Zone::Battlefield {
-                        let before = self.triggered.len();
-                        let c = self.obj(id).counters;
-                        let mut also = 0; // -1/-1 and loyalty counters
-                        if c > 0 {
-                            self.add_counters(id, c);
-                        } else {
-                            let n = self.w4c_doublers_minus_puts(item.controller, id, -c);
-                            self.obj_mut(id).counters -= n; // -1/-1 counters
-                            also += n;
-                        }
-                        if self.types_of(id).planeswalker {
-                            let l = self.obj(id).loyalty;
-                            let more = self.w4c_doublers_effect_puts(item.controller, id, l);
-                            self.obj_mut(id).loyalty = l + more;
-                            also += more;
-                        }
-                        let o = self.obj(id);
-                        let had = [o.stun, o.kind_counters, o.quest, o.time_counters as i32];
-                        let more = had.map(|n| self.w4c_doublers_effect_puts(item.controller, id, n.max(0)));
-                        let added = also + more.iter().sum::<i32>();
-                        let o = self.obj_mut(id);
-                        o.stun += more[0];
-                        o.kind_counters += more[1];
-                        o.quest += more[2];
-                        o.time_counters = o.time_counters.saturating_add(more[3].clamp(0, 255) as u8);
-                        let marks = self.obj(id).marks(); // keyword counters and such
-                        let added = added + self.w4c_kwcounters_mark(item.controller, id, &marks);
-                        self.counters_placed(item.controller, added);
-                        self.w4c_kwcounters2_one_event(before); // game/w4c_kwcounters2.rs
-                    }
+                    let kinds = self.w3ch_counters(id);
+                    self.w4c_kwcounters2_put_kinds(item.controller, id, &kinds);
+                    // game/w4c_kwcounters2.rs
                 }
             }
             Effect::BecomeSubtypeUntilEot {
@@ -33011,7 +32990,10 @@ impl Game {
                     n += self.players[q].hand.len().saturating_sub(before) as i32;
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
+                    // Two events: one counter, then one for each card drawn.
+                    let by = item.controller;
+                    let n = self.w4c_doublers_effect_puts(by, src, 1)
+                        + self.w4c_doublers_effect_puts(by, src, n - 1);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
                 }
@@ -33194,7 +33176,8 @@ impl Game {
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to_under(id, item.controller);
                         if self.obj(id).zone == Zone::Battlefield {
-                            self.obj_mut(id).corpse_counter = true;
+                            self.obj_mut(id).exiled_if_it_leaves = true;
+                            self.w3ch_put(item.controller, id, 22, 1); // a corpse counter (game/w3c_h.rs)
                         }
                     }
                 }

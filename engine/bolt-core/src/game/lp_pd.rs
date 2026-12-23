@@ -632,15 +632,23 @@ impl Game {
                 self.lppd_kataki_next();
             }
             LpPdEffect::MinusToughnessCounterSelf => {
-                if self.obj(src).zone == Zone::Battlefield {
+                let n = if self.obj(src).zone != Zone::Battlefield || self.cant_have_counters(src) {
+                    0
+                } else if matches!(item.kind, StackKind::Trigger(_)) {
+                    self.w4c_doublers_effect_puts(p, src, 1) // Shield Sphere
+                } else {
+                    self.w4c_doublers_cost_puts(p, src, 1) // Wall of Roots: it's a cost
+                };
+                if n > 0 {
                     let zcc = self.obj(src).zcc;
                     let c = &mut self.lppd.toughness_counters;
                     c.retain(|e| e.0 != src || e.1 == zcc);
                     match c.iter_mut().find(|e| e.0 == src) {
-                        Some(e) => e.2 += 1,
-                        None => c.push((src, zcc, 1)),
+                        Some(e) => e.2 += n,
+                        None => c.push((src, zcc, n)),
                     }
-                    self.counters_placed(p, 1);
+                    self.counters_placed(p, n);
+                    self.counter_put_on(src);
                 }
             }
             LpPdEffect::RatadrabikCopy => {

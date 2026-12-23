@@ -292,12 +292,17 @@ impl Game {
             }
             LpPcEffect::FateCounterSlot(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    if self.obj(x).zone == Zone::Battlefield {
+                    let on = self.obj(x).zone == Zone::Battlefield && !self.cant_have_counters(x);
+                    let n = if on {
+                        self.w4c_doublers_effect_puts(p, x, 1)
+                    } else {
+                        0
+                    };
+                    if n > 0 {
                         let zcc = self.obj(x).zcc;
                         self.lppc.fate.push((x, zcc));
+                        self.counters_placed(p, n);
                         self.counter_put_on(x);
-                        let controller = self.obj(x).controller;
-                        self.counters_placed(controller, 1);
                     }
                 }
             }
