@@ -141,8 +141,9 @@ pub struct W4cSmall2State {
     pub cant_block: Vec<(u32, bool)>,
     /// What each Aura was attached to when last looked: (Aura, its count, host, its count).
     pub attached: Vec<(ObjId, u32, ObjId, u32)>,
-    /// What each attached permanent was attached to as it last left the battlefield.
-    pub left_attached: Vec<(ObjId, ObjId, u32)>,
+    /// What each attached permanent was attached to as it left the battlefield, kept while anything is on
+    /// the stack: (permanent, its zone-change count there, host, its count).
+    pub left_attached: Vec<(ObjId, u32, ObjId, u32)>,
     /// Permanents that give others bloodthirst and entered since the last effect, resolution or check
     /// of state-based actions began: what enters now enters together with them (CR 614.12).
     pub entering_now: Vec<(ObjId, u32)>,
@@ -362,9 +363,13 @@ impl Game {
 
     /// Permanent `id` is about to leave the battlefield.
     pub(super) fn w4s2_leaving(&mut self, id: ObjId) {
-        self.w4s2.left_attached.retain(|e| e.0 != id);
-        if let Some((host, zcc)) = self.obj(id).attached_to {
-            self.w4s2.left_attached.push((id, host, zcc));
+        if self.items.is_empty() && self.triggered.is_empty() && self.resolving.is_none() {
+            self.w4s2.left_attached.clear(); // no ability is left to ask
+        }
+        let o = self.obj(id);
+        if let Some((host, zcc)) = o.attached_to {
+            let left = (id, o.zcc, host, zcc);
+            self.w4s2.left_attached.push(left);
         }
     }
 
@@ -666,11 +671,16 @@ impl Game {
                 }
             }
             W4cSmall2Effect::EnchantedFights(slot) => {
-                let host = if self.obj(src).zone == Zone::Battlefield {
-                    self.obj(src).attached_to
+                // The Aura this ability is about, not a new object the card has become (CR 400.7). It may
+                // have left before the ability was even put on the stack, which then has the next count.
+                let o = self.obj(src);
+                let now = item.source_zcc.unwrap_or(o.zcc);
+                let host = if o.zone == Zone::Battlefield && o.zcc == now {
+                    o.attached_to
                 } else {
-                    let left = self.w4s2.left_attached.iter().find(|e| e.0 == src);
-                    left.map(|e| (e.1, e.2))
+                    let mut left = self.w4s2.left_attached.iter();
+                    left.find(|e| e.0 == src && (e.1 == now || e.1 + 1 == now))
+                        .map(|e| (e.2, e.3))
                 };
                 let (Some((host, zcc)), Some(them)) = (host, Game::slot_object(item, legal, slot)) else {
                     return;
