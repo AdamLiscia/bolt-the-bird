@@ -204,15 +204,15 @@ fn every_lane_w4_pc5_card_is_supported() {
     // Parked, one line per card:
     // Nethroi, Apex of Death: [needs:other] mutate (engine lane mutate has it)
     // The Flesh Is Weak: [needs:other] "Creatures you control with +1/+1 counters on them are artifacts in addition to their other types": no static gives a card type to a group; and no static for "Nonartifact creatures get -1/-1" (every player's)
-    // The Horus Heresy: [needs:multiplayer][needs:count][needs:choice] I: no control "for as long as this Saga remains on the battlefield" of up to one target for each opponent; II: draw for each creature you control but don't own (lane A has not_owned); III: "each player chooses a creature", any creature, then destroy all chosen together (lane p3's picks are from permanents you or they do, or don't, control)
+    // The Horus Heresy: [needs:multiplayer][needs:choice] I: no control "for as long as this Saga remains on the battlefield" of up to one target for each opponent; III: "each player chooses a creature", any creature, then all chosen are destroyed together. II works with lane A (not_owned)
     // The Red Terror: [needs:keyword-trigger] "Whenever a red source you control deals damage to one or more permanents and/or players": no trigger on any damage by a source of a color
     // Triumph of Saint Katherine: [needs:other] "exile it and the top six cards of your library in a face-down pile. If you do, shuffle that pile and put it back on top of your library": no such effect (miracle exists)
-    // Zoanthrope: [needs:count] "When this creature enters, it deals X damage to any target": an enters trigger's X is always 0 (engine_gaps.md item 4); ravenous exists
+    // Zoanthrope: [needs:count] "When this creature enters, it deals X damage to any target": an enters trigger's X is always 0 (engine_gaps.md item 4), and no lane reads the source's X; ravenous exists
     // Radiant Flames: [needs:count] converge: no damage to each creature by the number of colors of mana spent
     // Rienne, Angel of Rebirth: [needs:other][needs:keyword-trigger] no static for "Other multicolored creatures you control" (lane p5's tests have single colors only), and no "another multicolored creature you control dies" trigger
     // Shanid, Sleepers' Scourge: [needs:other][needs:keyword-trigger] "Other legendary creatures you control have menace" (lane p5 has it); no trigger for "Whenever you play a legendary land"
-    // Zaxara, the Exemplary: [needs:keyword-trigger][needs:count] "Whenever you cast a spell with {X} in its mana cost" (lane C has the trigger), but nothing puts that spell's X as +1/+1 counters on the token just created
-    // Archpriest of Iona: [needs:count][needs:branch] power equal to the creatures in your party (lane A has it); no condition "if you have a full party" for the beginning of combat trigger
+    // Zaxara, the Exemplary: [needs:keyword-trigger][needs:count] lane C has the trigger (W3cWhen::YouCast with has_x), but nothing reads that spell's X or puts +1/+1 counters on the token just created
+    // Archpriest of Iona: [needs:branch] no Condition "if you have a full party" for the beginning of combat trigger; the power works with lane A (cda, W3cACount::Party)
     // Bygone Bishop: [needs:keyword-trigger] no trigger for "Whenever you cast a creature spell with mana value 3 or less"
     // Dauthi Horror: [needs:other] "can't be blocked by white creatures": not_blocked_by takes a subtype, and lane restrict's blockers have no color (shadow exists)
     // Greater Gargadon: [needs:cost][needs:counters] "Sacrifice an artifact, creature, or land: Remove a time counter from this card. Activate only if this card is suspended": no ability activated from exile
@@ -225,14 +225,14 @@ fn every_lane_w4_pc5_card_is_supported() {
     // Wandering Fumarole: [needs:other] "Switch this creature's power and toughness until end of turn": no such effect
     // Aven Mimeomancer: [needs:counters] "base power and toughness 3/1 and has flying for as long as it has a feather counter on it": nothing lasts as long as a counter does
     // False Floor: [needs:other] "Creatures enter tapped" for every player (only opponents' creatures has a static), and "Exile all untapped creatures"
-    // Family's Favor: [needs:counters][needs:keyword-trigger] "remove a shield counter from it. If you do, draw a card": no effect removes a shield counter with an "if you do" (lane K puts them, lane p2 gives triggers until end of turn)
+    // Family's Favor: [needs:keyword-trigger] "remove a shield counter from it. If you do, draw a card": the granted combat damage trigger (GrantCombatDamageTrigger) has the enchantment as its source and doesn't say which creature dealt the damage; lanes K and H put and remove shield counters
     // Inkfathom Witch: [needs:other] "Each unblocked creature has base power and toughness 4/1 until end of turn": no unblocked group, no base power and toughness for a group
     // Kros, Defense Contractor: [needs:keyword-trigger][needs:counters] no trigger for "Whenever you put one or more counters on a creature you don't control"; goad exists
-    // Mitotic Slime: [needs:token=2/2 green Ooze with "When this token dies, create two 1/1 green Ooze creature tokens."][needs:token=1/1 green Ooze] lane M has a plain 2/2 green Ooze only
+    // Mitotic Slime: [needs:token=2/2 green Ooze with "When this token dies, create two 1/1 green Ooze creature tokens."][needs:token=1/1 green Ooze] ooze_2_2_green has no abilities
     // Phabine, Boss's Confidant: [needs:other][needs:multiplayer][needs:token=1/1 green and white Citizen] parley at the beginning of combat, a token for each land and +1/+1 for each nonland card (only Selvala's parley exists)
-    // Riveteers Confluence: [needs:choice] no "You may put a land card from your hand or graveyard onto the battlefield tapped" (hand only exists)
+    // Riveteers Confluence: [needs:choice] "You may put a land card from your hand or graveyard onto the battlefield tapped": lane G's Choose has graveyard pools only
     // Sinister Concierge: [needs:counters] "exile it and put three time counters on it. If you do, exile up to one target creature and put three time counters on it", both with suspend: lane H suspends the source only
-    // Smuggler's Buggy: [needs:zone-cast] "you may cast the exiled card without paying its mana cost. If you do, return this Vehicle to its owner's hand": no hideaway cast that says whether you did
+    // Smuggler's Buggy: [needs:zone-cast] "you may cast the exiled card without paying its mana cost. If you do, return this Vehicle to its owner's hand": lane E's CastNow has no "if you do" but a counter (W3cEThen)
     // The Beamtown Bullies: [needs:multiplayer][needs:other] "Target opponent whose turn it is puts target nonlegendary creature card from your graveyard onto the battlefield under their control": no such target, no reanimation under another player's control with haste, goad and exile at the next end step
     // Turf War: [needs:counters][needs:multiplayer][needs:choice] contested counters on a target land of each player, and "that creature's controller gains control of one of those lands of their choice and untaps it"
     // Xander's Pact: [needs:zone-cast] cast from among the cards exiled from each opponent's library, "pay life equal to that spell's mana value rather than pay its mana cost" (casualty exists)
@@ -242,33 +242,27 @@ fn every_lane_w4_pc5_card_is_supported() {
     // Swift Reconfiguration: [needs:other] "Enchanted permanent is a Vehicle artifact with crew 5 and it loses all other card types": no Aura changes card types that way or gives crew
     // Tanuki Transplanter: [needs:count] "Whenever this creature or equipped creature attacks, add an amount of {G} equal to its power", kept until end of turn as steps and phases end
     // Custodi Squire: [needs:other][needs:multiplayer] will of the council: a vote among cards in your graveyard
-    // Geist of Saint Traft: [needs:other] no token "tapped and attacking" what you choose with "Exile that token at end of combat"
+    // Geist of Saint Traft: [needs:other] no token "tapped and attacking" what you choose with "Exile that token at end of combat": lane C does both for token copies only
     // Midnight Arsonist: [needs:count][needs:other] "up to X target artifacts without mana abilities", X the Vampires you control: no such filter (lane targets has counted targets)
-    // Curse of Clinging Webs: [needs:keyword-trigger][needs:token=spider_1_2_green_reach] no trigger for "Whenever a nontoken creature enchanted player controls dies" (lane M has the token)
+    // Curse of Clinging Webs: [needs:keyword-trigger] no trigger for "Whenever a nontoken creature enchanted player controls dies" (lane C's W3cWhich has yours or an opponent's); the token exists now (spider_1_2_green_reach)
     // Curse of Unbinding: [needs:other] "that player reveals cards from the top of their library until they reveal a creature card. Put that card onto the battlefield under your control", the rest into their graveyard: lane p4 looks at your own library only
-    // Dawnhart Wardens: [needs:branch] coven: no condition "if you control three or more creatures with different powers" for a trigger
+    // Dawnhart Wardens: [needs:branch] coven: no Condition "if you control three or more creatures with different powers" for a trigger (lane A counts them: Distinct(Power))
     // Ghouls' Night Out: [needs:choice][needs:multiplayer] a creature card from each graveyard, returned as "black Zombies in addition to their other colors and types" with decayed: lane p3 has the choices, not the changes
     // Kessig Cagebreakers: [needs:multiplayer][needs:choice] with three or more players you choose what each attacking Wolf attacks; and no count of creature cards in your graveyard for tapped and attacking tokens
     // Kurbis, Harvest Celebrant: [needs:counters][needs:other] enters with +1/+1 counters "equal to the amount of mana spent to cast it", and "Prevent all damage that would be dealt this turn to another target creature with a +1/+1 counter on it"
-    // Prowling Geistcatcher: [needs:other] "Whenever you sacrifice another creature, exile it", then "return each card exiled with it to the battlefield under your control"
+    // Prowling Geistcatcher: [needs:keyword-trigger] no trigger for "Whenever you sacrifice another creature"; lanes C and G can exile it with the source and return the cards
     // Stitcher Geralf: [needs:multiplayer][needs:choice][needs:token=X/X blue Zombie] "Exile up to two creature cards put into graveyards this way", X their total power
     // Fiend of the Shadows: [needs:zone-cast][needs:choice] "that player exiles a card from their hand. You may play that card for as long as it remains exiled"
     // Nihiloor: [needs:multiplayer][needs:choice] "for each opponent, tap up to one untapped creature you control. When you do, gain control of target creature that player controls" of at most that power; and no trigger for attacking with a creature an opponent owns
     // Waiting for an engine lane (still claimed):
-    // Their Number Is Legion: [needs:zone-cast][needs:count] ready once merged: lanes E and A (cast this card from your graveyard; X tapped tokens)
-    // Thunderwolf Cavalry: [needs:counters] ready once merged: lane H (or A): +1/+1 counter on each other creature you control
-    // Tomb Fortress: [needs:choice] ready once merged: lane p3 (return a creature card from your graveyard, not targeted and not optional)
     // Triarch Praetorian: [needs:keyword-trigger] ready once merged: lane enters ("enters from a graveyard"; its test must be kept to this creature alone)
-    // Artificer Class: [needs:cost][needs:copy][needs:other] ready once merged: lanes D, p4 and C (first artifact spell each turn; reveal until an artifact card; token copy of target artifact)
+    // Artificer Class: [needs:cost][needs:copy][needs:other] ready once merged: lane p4 (reveal until an artifact card); lanes D and C cover the discount and the token copy
     // Clan Crafter: [needs:other] ready once merged: lane p2 (an activated ability for commander creatures you own)
     // Harper Recruiter: [needs:choice] ready once merged: lane p4 (one card for each of four subtypes)
     // Sly Instigator: [needs:other] ready once merged: lane p4 (can't be blocked until your next turn, one creature)
     // Warmonger Hellkite: [needs:other] ready once merged: lane restrict (all creatures attack each combat if able)
-    // Power Conduit: [needs:cost] ready once merged: lane H (remove a counter from a permanent you control)
-    // Waste Management: [needs:count] ready once merged: lane A (a token for each creature card exiled this way)
-    // Arterial Alchemy: [needs:other][needs:count] ready once merged: lanes p2 and A (Blood tokens are Equipment with an ability and equip; a token for each opponent)
+    // Arterial Alchemy: [needs:other][needs:count] ready once merged: lane p2 (Blood tokens are Equipment with an ability and equip)
     // Angel of Glory's Rise: [needs:other] ready once merged: lane mass (exile all Zombies; return all Human creature cards)
-    // Heron's Grace Champion: [needs:other] ready once merged: lane p2 or p5 (other Humans you control get +1/+1 and lifelink)
     // Consuming Vapors: [needs:choice] ready once merged: lane p3 (target player sacrifices a creature, you gain its toughness)
     for name in bolt_cards::scripts::W4_PC5_SCRIPTED {
         supported(name);
@@ -334,4 +328,208 @@ fn eater_of_hope_destroys_for_two_others_the_player_picks() {
     for x in [e, keep, safe] {
         assert_eq!(g.obj(x).zone, Zone::Battlefield);
     }
+}
+
+/// Seat 0's `c` attacks seat `q` alone; no blocks, then on to the second main phase.
+fn hit(g: &mut Game, c: ObjId, q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    let a = if g.multi_combat {
+        Action::AttackPlayer(c, q)
+    } else {
+        Action::Attack(c)
+    };
+    act(g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    advance(g, |g| g.step == Step::Main2 && g.items.is_empty());
+}
+
+#[test]
+fn thunderwolf_cavalry_grows_each_other_creature_of_yours() {
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Thunderwolf Cavalry");
+    let mine = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Memnite")];
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    hit(&mut g, t, 2);
+    assert_eq!(life(&g), [40, 40, 36, 40]);
+    for x in mine {
+        assert_eq!(g.obj(x).counters, 1);
+    }
+    for x in [t, ring, theirs] {
+        assert_eq!(g.obj(x).counters, 0, "each other creature you control");
+    }
+}
+
+#[test]
+fn power_conduit_moves_any_counter_to_one_of_two_kinds() {
+    for mode in [0, 1] {
+        let mut g = game2();
+        let p = put(&mut g, 0, "Power Conduit");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let foe = put(&mut g, 1, "Grizzly Bears");
+        g.objects[foe.0 as usize].stun = 1;
+        assert!(!can(&g, Action::ActivateWith(p, mode, bear)), "no counter to remove");
+        g.objects[bear.0 as usize].stun = 1;
+        assert!(!can(&g, Action::ActivateWith(p, mode, foe)), "a permanent you control");
+        let (target, other) = if mode == 0 {
+            (put(&mut g, 1, "Sol Ring"), bear)
+        } else {
+            (foe, p)
+        };
+        act(&mut g, Action::ActivateWith(p, mode, bear));
+        assert_eq!(g.obj(bear).stun, 0, "removed as a cost");
+        let mut offered = vec![];
+        run(&mut g, |g| {
+            offered.extend(object_targets(g));
+            pick(vec![Target::Object(target)])(g)
+        });
+        assert!(offered.contains(&target));
+        assert!(!offered.contains(&other), "an artifact, or a creature");
+        assert!(g.obj(p).tapped);
+        let got = (g.obj(target).kind_counters, g.obj(target).counters);
+        assert_eq!(got, if mode == 0 { (1, 0) } else { (0, 1) });
+    }
+}
+
+#[test]
+fn waste_management_exiles_two_cards_of_one_graveyard() {
+    let mut g = game_n(4);
+    let bear = graveyard(&mut g, 2, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 2, "Lightning Bolt");
+    let stays = graveyard(&mut g, 2, "Serra Angel");
+    let elsewhere = graveyard(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Waste Management");
+    act(&mut g, Action::Cast(c));
+    assert!(object_targets(&g).contains(&elsewhere));
+    act(&mut g, Action::Target(Target::Object(bear)));
+    let second = object_targets(&g);
+    assert!(second.contains(&bolt) && second.contains(&stays));
+    assert!(!second.contains(&elsewhere), "a single graveyard");
+    assert!(!second.contains(&bear), "not the same card twice");
+    act(&mut g, Action::Target(Target::Object(bolt)));
+    settle(&mut g);
+    assert_eq!((g.obj(bear).zone, g.obj(bolt).zone), (Zone::Exile, Zone::Exile));
+    assert_eq!((g.obj(stays).zone, g.obj(elsewhere).zone), (Zone::Graveyard, Zone::Graveyard));
+    let rogues = tokens(&g, 0, "Rogue");
+    assert_eq!(rogues.len(), 1, "the creature card only");
+    assert_eq!((g.power(rogues[0]), g.toughness(rogues[0])), (2, 2));
+    assert_eq!(g.colors_of(rogues[0]), [false, false, true, false, false]);
+}
+
+#[test]
+fn waste_management_kicked_exiles_a_whole_graveyard() {
+    let mut g = game_n(4);
+    let gone: Vec<ObjId> = ["Grizzly Bears", "Serra Angel", "Memnite", "Lightning Bolt"]
+        .iter()
+        .map(|c| graveyard(&mut g, 2, c))
+        .collect();
+    let stays = graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Waste Management");
+    act(&mut g, Action::CastKicked(c));
+    run(&mut g, |g| {
+        assert!(object_targets(g).is_empty(), "a player instead");
+        pick(vec![Target::Player(2)])(g)
+    });
+    for x in gone {
+        assert_eq!(g.obj(x).zone, Zone::Exile);
+    }
+    assert_eq!(g.obj(stays).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Rogue").len(), 3, "one for each creature card");
+}
+
+#[test]
+fn their_number_is_legion_from_hand_or_graveyard() {
+    for from_graveyard in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Sol Ring");
+        put(&mut g, 1, "Sol Ring");
+        let c = if from_graveyard {
+            graveyard(&mut g, 0, "Their Number Is Legion")
+        } else {
+            hand(&mut g, 0, "Their Number Is Legion")
+        };
+        act(&mut g, Action::CastX(c, 3));
+        settle(&mut g);
+        let made = tokens(&g, 0, "Necron Warrior");
+        assert_eq!(made.len(), 3);
+        for &x in &made {
+            assert!(g.obj(x).tapped);
+            assert!(g.types_of(x).artifact && g.types_of(x).creature);
+            assert_eq!((g.power(x), g.toughness(x)), (2, 2));
+        }
+        assert_eq!(life(&g), [44, 40], "the three Warriors and your Sol Ring");
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        for _ in 0..5 {
+            put(&mut g, 0, "Swamp");
+        }
+        assert!(!can(&g, Action::CastX(c, 0)), "from your graveyard, not from exile");
+    }
+}
+
+#[test]
+fn herons_grace_champion_helps_other_humans_until_end_of_turn() {
+    let mut g = game2();
+    let human = put(&mut g, 0, "Priest of Forgotten Gods");
+    let shifter = put(&mut g, 0, "Universal Automaton");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Priest of Forgotten Gods");
+    let c = hand(&mut g, 0, "Heron's Grace Champion");
+    cast_with(&mut g, c, first);
+    assert_eq!((g.power(human), g.toughness(human)), (2, 3));
+    assert_eq!((g.power(shifter), g.toughness(shifter)), (2, 2), "every creature type");
+    for x in [human, shifter] {
+        assert!(g.keywords(x).has(Keywords::LIFELINK));
+    }
+    for (x, pt) in [(c, (3, 3)), (bear, (2, 2)), (theirs, (1, 2))] {
+        assert_eq!((g.power(x), g.toughness(x)), pt);
+    }
+    assert!(!g.keywords(bear).has(Keywords::LIFELINK));
+    assert!(!g.keywords(theirs).has(Keywords::LIFELINK));
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(human), g.toughness(human)), (1, 2));
+    assert!(!g.keywords(human).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn tomb_fortress_mills_then_returns_a_creature_card_you_choose() {
+    let mut g = game2();
+    let tomb = put(&mut g, 0, "Tomb Fortress");
+    let old = graveyard(&mut g, 0, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let theirs = graveyard(&mut g, 1, "Serra Angel");
+    let milled = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    let library = g.players[0].library.len();
+    act(&mut g, Action::Activate(tomb, 0));
+    assert_eq!(g.obj(tomb).zone, Zone::Exile, "exiled as a cost");
+    let mut asked = 0;
+    run(&mut g, |g| {
+        asked += 1;
+        let l = g.legal_actions();
+        assert_eq!(l.len(), 2, "not optional: {l:?}");
+        assert!(l.contains(&Action::Pick(old)) && l.contains(&Action::Pick(milled)));
+        assert!(!l.contains(&Action::Pick(bolt)) && !l.contains(&Action::Pick(theirs)));
+        Action::Pick(milled)
+    });
+    assert_eq!(asked, 1);
+    assert_eq!(g.players[0].library.len(), library - 4);
+    assert_eq!(g.obj(milled).zone, Zone::Battlefield);
+    assert_eq!(g.obj(old).zone, Zone::Graveyard);
+}
+
+#[test]
+fn tomb_fortress_enters_tapped_and_works_at_sorcery_speed() {
+    let mut g = game2();
+    let played = hand(&mut g, 0, "Tomb Fortress");
+    act(&mut g, Action::PlayLand(played));
+    assert!(g.obj(played).tapped);
+    let tomb = put(&mut g, 0, "Tomb Fortress");
+    assert!(can(&g, Action::Activate(tomb, 0)));
+    while g.step == Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!can(&g, Action::Activate(tomb, 0)), "only as a sorcery");
 }
