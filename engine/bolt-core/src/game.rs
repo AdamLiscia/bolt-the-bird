@@ -6801,7 +6801,7 @@ impl Game {
                     && self.can_pay_for(
                         p,
                         &self.s13_ability_cost(p, c, a, a.mana, false),
-                        None,
+                        a.tap_attached.then_some(c), // it can't tap twice (CR 118.3)
                         PayFor::Ability(c),
                     )
                     // CR 601.2c, 602.2b: its targets are chosen as it's activated.
@@ -15652,7 +15652,7 @@ impl Game {
                             },
                             true,
                         ), None),
-                        uses_self.then_some(id),
+                        self.w4b67_taps_attached(id, a).or(uses_self.then_some(id)),
                         PayFor::Ability(id),
                     )
                     || (!a.sacrifice_mv_x
@@ -16398,7 +16398,9 @@ impl Game {
     ) -> (ManaCost, Option<ObjId>, ObjId, i32) {
         let uses_self = a.tap || a.sacrifice_self;
         // A sacrificed token (a Treasure) can't also pay the mana.
-        let exclude = if uses_self {
+        let exclude = if let Some(c) = self.w4b67_taps_attached(id, a) {
+            Some(c) // tapped for the cost, so not for the mana (game/w4c_bugs67.rs)
+        } else if uses_self {
             Some(id)
         } else {
             victim.filter(|_| {

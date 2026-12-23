@@ -6,3 +6,6 @@
 # Fault 5: a granted ability is offered only with a legal target (CR 601.2c, 602.2b).
 Footfall Crater	bugs67: the enchanted land's ability needs a creature to target
 Trusty Boomerang	bugs67: the equipped creature's ability needs a legal target and other mana than its own
+
+# Fault 2: a permanent whose {T} is part of the cost doesn't also pay the mana (CR 118.3).
+Thornbite Staff	bugs67: the equipped creature's own mana can't pay the {2} of its "{2}, {T}"
