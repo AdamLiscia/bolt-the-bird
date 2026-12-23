@@ -1178,3 +1178,21 @@ fn endless_detour_exiles_an_aftermath_half() {
         assert_eq!(zone(&g, elves), Zone::Graveyard);
     }
 }
+
+/// CR 800.4a: what a player who leaves the game owns leaves with them, also a permanent that would be
+/// exiled if it left the battlefield.
+#[test]
+fn spirit_sisters_call_exiles_nothing_as_its_owner_leaves_the_game() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Spirit-Sister's Call");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    drive(&mut g, Step::End, |g| match asked(g) {
+        Some((W4cSmall2Ask::SacrificeToReturn, 0)) => Action::Pick(elves),
+        _ => first(g),
+    });
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+    g.concede(0);
+    assert_eq!((zone(&g, bears), zone(&g, elves)), (Zone::Left, Zone::Left));
+    assert!(g.players[0].exile.is_empty());
+}
