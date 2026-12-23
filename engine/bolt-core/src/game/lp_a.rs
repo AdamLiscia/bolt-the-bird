@@ -331,6 +331,7 @@ impl Game {
             let on_battlefield = self.obj(holder).zone == Zone::Battlefield;
             if !self.def_of(holder).lp_a.soulbond_dies_return
                 || (on_battlefield && self.lost_abilities(holder))
+                || self.w4b75_left_lost(holder)
             {
                 continue;
             }

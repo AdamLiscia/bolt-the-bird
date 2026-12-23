@@ -1,0 +1,300 @@
+# Push 4 core, lane bugs75 (core-w4-bugs75). Names only.
+# A permanent that has lost its abilities as it leaves the battlefield has no leaves-the-battlefield
+# trigger (CR 603.10, 603.10a). Only games with something that takes abilities away can differ. The list
+# is made from the scripts and the card texts; a card that isn't a permanent on it is there for its token.
+Academy Rector	bugs75: no trigger as it leaves once it has lost its abilities
+Aclazotz, Deepest Betrayal // Temple of the Dead	bugs75: no trigger as it leaves once it has lost its abilities
+Admonition Angel	bugs75: no trigger as it leaves once it has lost its abilities
+Adorned Crocodile	bugs75: no trigger as it leaves once it has lost its abilities
+Aerith Gainsborough	bugs75: no trigger as it leaves once it has lost its abilities
+Agent of the Iron Throne	bugs75: no trigger as it leaves once it has lost its abilities
+Agents of HYDRA	bugs75: no trigger as it leaves once it has lost its abilities
+Al Bhed Salvagers	bugs75: no trigger as it leaves once it has lost its abilities
+Ancient Stone Idol	bugs75: no trigger as it leaves once it has lost its abilities
+Angel of Serenity	bugs75: no trigger as it leaves once it has lost its abilities
+Anticausal Vestige	bugs75: no trigger as it leaves once it has lost its abilities
+Apex Witchstalker	bugs75: no trigger as it leaves once it has lost its abilities
+Arcbound Ravager	bugs75: no trigger as it leaves once it has lost its abilities
+Archghoul of Thraben	bugs75: no trigger as it leaves once it has lost its abilities
+Ashen Rider	bugs75: no trigger as it leaves once it has lost its abilities
+Atla Palani, Nest Tender	bugs75: no trigger as it leaves once it has lost its abilities
+Atsushi, the Blazing Sky	bugs75: no trigger as it leaves once it has lost its abilities
+Avacyn, Angel of Horror	bugs75: no trigger as it leaves once it has lost its abilities
+Bastion of Remembrance	bugs75: no trigger as it leaves once it has lost its abilities
+Beamsaw Prospector	bugs75: no trigger as it leaves once it has lost its abilities
+Beledros Witherbloom	bugs75: no trigger as it leaves once it has lost its abilities
+Big Mother Mouser	bugs75: no trigger as it leaves once it has lost its abilities
+Bile-Vial Boggart	bugs75: no trigger as it leaves once it has lost its abilities
+Bishop of Wings	bugs75: no trigger as it leaves once it has lost its abilities
+Blightbelly Rat	bugs75: no trigger as it leaves once it has lost its abilities
+Bloated Processor	bugs75: no trigger as it leaves once it has lost its abilities
+Blood Artist	bugs75: no trigger as it leaves once it has lost its abilities
+Bloodtracker	bugs75: no trigger as it leaves once it has lost its abilities
+Body Launderer	bugs75: no trigger as it leaves once it has lost its abilities
+Boggart Mischief	bugs75: no trigger as it leaves once it has lost its abilities
+Bone Devourer	bugs75: no trigger as it leaves once it has lost its abilities
+Boss's Chauffeur	bugs75: no trigger as it leaves once it has lost its abilities
+Breathkeeper Seraph	bugs75: no trigger as it leaves once it has lost its abilities
+Butcher of Malakir	bugs75: no trigger as it leaves once it has lost its abilities
+Buzz Bots	bugs75: no trigger as it leaves once it has lost its abilities
+Callous Inspector	bugs75: no trigger as it leaves once it has lost its abilities
+Cathodion	bugs75: no trigger as it leaves once it has lost its abilities
+Cauldron of Essence	bugs75: no trigger as it leaves once it has lost its abilities
+Cavalier of Flame	bugs75: no trigger as it leaves once it has lost its abilities
+Cavalier of Night	bugs75: no trigger as it leaves once it has lost its abilities
+Cavalier of Thorns	bugs75: no trigger as it leaves once it has lost its abilities
+Champion of the Clachan	bugs75: no trigger as it leaves once it has lost its abilities
+Champions of the Perfect	bugs75: no trigger as it leaves once it has lost its abilities
+Champions of the Shoal	bugs75: no trigger as it leaves once it has lost its abilities
+Chancellor Gorkon	bugs75: no trigger as it leaves once it has lost its abilities
+Chaos Defiler	bugs75: no trigger as it leaves once it has lost its abilities
+Chasm Skulker	bugs75: no trigger as it leaves once it has lost its abilities
+Chittering Dispatcher	bugs75: no trigger as it leaves once it has lost its abilities
+Chromatic Star	bugs75: no trigger as it leaves once it has lost its abilities
+Circuit Mender	bugs75: no trigger as it leaves once it has lost its abilities
+City Pigeon	bugs75: no trigger as it leaves once it has lost its abilities
+Colossus of the Blood Age	bugs75: no trigger as it leaves once it has lost its abilities
+Common Crook	bugs75: no trigger as it leaves once it has lost its abilities
+Cordial Vampire	bugs75: no trigger as it leaves once it has lost its abilities
+Corpse Augur	bugs75: no trigger as it leaves once it has lost its abilities
+Crow of Dark Tidings	bugs75: no trigger as it leaves once it has lost its abilities
+Crowded Crypt	bugs75: no trigger as it leaves once it has lost its abilities
+Cruel Celebrant	bugs75: no trigger as it leaves once it has lost its abilities
+Cryogen Relic	bugs75: no trigger as it leaves once it has lost its abilities
+Curious Farm Animals	bugs75: no trigger as it leaves once it has lost its abilities
+Dictate of Erebos	bugs75: no trigger as it leaves once it has lost its abilities
+Dinosaur Egg	bugs75: no trigger as it leaves once it has lost its abilities
+Driver of the Dead	bugs75: no trigger as it leaves once it has lost its abilities
+Dross Harvester	bugs75: no trigger as it leaves once it has lost its abilities
+Dunes of the Dead	bugs75: no trigger as it leaves once it has lost its abilities
+Dusk Urchins	bugs75: no trigger as it leaves once it has lost its abilities
+Dwarven Castle Guard	bugs75: no trigger as it leaves once it has lost its abilities
+Dynamite Diver	bugs75: no trigger as it leaves once it has lost its abilities
+Earth Village Ruffians	bugs75: no trigger as it leaves once it has lost its abilities
+Edge Rover	bugs75: no trigger as it leaves once it has lost its abilities
+Elder Owyn Lyons	bugs75: no trigger as it leaves once it has lost its abilities
+Elderfang Ritualist	bugs75: no trigger as it leaves once it has lost its abilities
+Elenda's Hierophant	bugs75: no trigger as it leaves once it has lost its abilities
+Elenda, the Dusk Rose	bugs75: no trigger as it leaves once it has lost its abilities
+Emrakul, the World Anew	bugs75: no trigger as it leaves once it has lost its abilities
+Endless Cockroaches	bugs75: no trigger as it leaves once it has lost its abilities
+Enduring Courage	bugs75: no trigger as it leaves once it has lost its abilities
+Enduring Innocence	bugs75: no trigger as it leaves once it has lost its abilities
+Enduring Tenacity	bugs75: no trigger as it leaves once it has lost its abilities
+Enduring Vitality	bugs75: no trigger as it leaves once it has lost its abilities
+Epochrasite	bugs75: no trigger as it leaves once it has lost its abilities
+Eumidian Hatchery	bugs75: no trigger as it leaves once it has lost its abilities
+Evernight Shade	bugs75: no trigger as it leaves once it has lost its abilities
+Eyeblight Cullers	bugs75: no trigger as it leaves once it has lost its abilities
+Faerie Bladecrafter	bugs75: no trigger as it leaves once it has lost its abilities
+Fake Your Own Death	bugs75: no trigger as it leaves once it has lost its abilities
+Falkenrath Noble	bugs75: no trigger as it leaves once it has lost its abilities
+False Prophet	bugs75: no trigger as it leaves once it has lost its abilities
+Featherbrained Filcher	bugs75: no trigger as it leaves once it has lost its abilities
+Feign Death	bugs75: no trigger as it leaves once it has lost its abilities
+Feral Ghoul	bugs75: no trigger as it leaves once it has lost its abilities
+Fiend Hunter	bugs75: the exiled card stays exiled if it leaves after it has lost its abilities
+Fiendish Panda	bugs75: no trigger as it leaves once it has lost its abilities
+Fire Nation Warship	bugs75: no trigger as it leaves once it has lost its abilities
+Flagstones of Trokair	bugs75: no trigger as it leaves once it has lost its abilities
+Flaming Tyrannosaurus	bugs75: no trigger as it leaves once it has lost its abilities
+Friendly Teddy	bugs75: no trigger as it leaves once it has lost its abilities
+Front Porch Sentries	bugs75: no trigger as it leaves once it has lost its abilities
+Gardenize	bugs75: no trigger as it leaves once it has lost its abilities
+Garruk, Cursed Huntsman	bugs75: no trigger as it leaves once it has lost its abilities
+Geralf's Mindcrusher	bugs75: no trigger as it leaves once it has lost its abilities
+Gixian Puppeteer	bugs75: no trigger as it leaves once it has lost its abilities
+Gleaming Barrier	bugs75: no trigger as it leaves once it has lost its abilities
+Glen Elendra Archmage	bugs75: no trigger as it leaves once it has lost its abilities
+God-Eternal Bontu	bugs75: no trigger as it leaves once it has lost its abilities
+God-Eternal Oketra	bugs75: no trigger as it leaves once it has lost its abilities
+Goldvein Hydra	bugs75: no trigger as it leaves once it has lost its abilities
+Gollum, Patient Plotter	bugs75: no trigger as it leaves once it has lost its abilities
+Grave Pact	bugs75: no trigger as it leaves once it has lost its abilities
+Gravpack Monoist	bugs75: no trigger as it leaves once it has lost its abilities
+Greedy Freebooter	bugs75: no trigger as it leaves once it has lost its abilities
+Greenwarden of Murasa	bugs75: no trigger as it leaves once it has lost its abilities
+Grothama, All-Devouring	bugs75: no trigger as it leaves once it has lost its abilities
+Haakon, Stromgald Scourge	bugs75: no trigger as it leaves once it has lost its abilities
+Hallowed Spiritkeeper	bugs75: no trigger as it leaves once it has lost its abilities
+Hangarback Walker	bugs75: no trigger as it leaves once it has lost its abilities
+Haywire Mite	bugs75: no trigger as it leaves once it has lost its abilities
+Heartfire Hero	bugs75: no trigger as it leaves once it has lost its abilities
+Herald of Leshrac	bugs75: no trigger as it leaves once it has lost its abilities
+Host of the Hereafter	bugs75: no trigger as it leaves once it has lost its abilities
+Hunted Bonebrute	bugs75: no trigger as it leaves once it has lost its abilities
+Hushbringer	bugs75: doesn't stop the triggers of its own death once it has lost its abilities
+Ichor Wellspring	bugs75: no trigger as it leaves once it has lost its abilities
+Ilharg, the Raze-Boar	bugs75: no trigger as it leaves once it has lost its abilities
+Illusions of Grandeur	bugs75: no trigger as it leaves once it has lost its abilities
+Impulsive Pilferer	bugs75: no trigger as it leaves once it has lost its abilities
+Infernal Vessel	bugs75: no trigger as it leaves once it has lost its abilities
+Infestation Sage	bugs75: no trigger as it leaves once it has lost its abilities
+Jaxis, the Troublemaker	bugs75: no trigger as it leaves once it has lost its abilities
+Jet, Freedom Fighter	bugs75: no trigger as it leaves once it has lost its abilities
+Journey to Nowhere	bugs75: no trigger as it leaves once it has lost its abilities
+Junji, the Midnight Sky	bugs75: no trigger as it leaves once it has lost its abilities
+Junk Diver	bugs75: no trigger as it leaves once it has lost its abilities
+Juri, Master of the Revue	bugs75: no trigger as it leaves once it has lost its abilities
+Kalastria Highborn	bugs75: no trigger as it leaves once it has lost its abilities
+Keiga, the Tide Star	bugs75: no trigger as it leaves once it has lost its abilities
+Kitchen Finks	bugs75: no trigger as it leaves once it has lost its abilities
+Knight Rampager	bugs75: no trigger as it leaves once it has lost its abilities
+Knowledge Seeker	bugs75: no trigger as it leaves once it has lost its abilities
+Kokusho, the Evening Star	bugs75: no trigger as it leaves once it has lost its abilities
+Lake-town Lookout	bugs75: no trigger as it leaves once it has lost its abilities
+Lembas	bugs75: no trigger as it leaves once it has lost its abilities
+Leonin Relic-Warder	bugs75: the exiled card stays exiled if it leaves after it has lost its abilities
+Lesser Masticore	bugs75: no trigger as it leaves once it has lost its abilities
+Liege of the Hollows	bugs75: no trigger as it leaves once it has lost its abilities
+Lifeblood Hydra	bugs75: no trigger as it leaves once it has lost its abilities
+Liliana, Dreadhorde General	bugs75: no trigger as it leaves once it has lost its abilities
+Lolth, Spider Queen	bugs75: no trigger as it leaves once it has lost its abilities
+Lys Alana Informant	bugs75: no trigger as it leaves once it has lost its abilities
+Maalfeld Twins	bugs75: no trigger as it leaves once it has lost its abilities
+Magic Pot	bugs75: no trigger as it leaves once it has lost its abilities
+Malakir Rebirth // Malakir Mire	bugs75: no trigger as it leaves once it has lost its abilities
+Marketback Walker	bugs75: no trigger as it leaves once it has lost its abilities
+Martyr of Dusk	bugs75: no trigger as it leaves once it has lost its abilities
+Midnight Reaper	bugs75: no trigger as it leaves once it has lost its abilities
+Mindslicer	bugs75: no trigger as it leaves once it has lost its abilities
+Minn, Wily Illusionist	bugs75: no trigger as it leaves once it has lost its abilities
+Mogg War Marshal	bugs75: no trigger as it leaves once it has lost its abilities
+Moldervine Reclamation	bugs75: no trigger as it leaves once it has lost its abilities
+Moldgraf Monstrosity	bugs75: no trigger as it leaves once it has lost its abilities
+Molten Man, Inferno Incarnate	bugs75: no trigger as it leaves once it has lost its abilities
+Momo, Playful Pet	bugs75: no trigger as it leaves once it has lost its abilities
+Moorland Rescuer	bugs75: no trigger as it leaves once it has lost its abilities
+Morcant's Loyalist	bugs75: no trigger as it leaves once it has lost its abilities
+Mouser Foundry	bugs75: no trigger as it leaves once it has lost its abilities
+Munitions Enthusiast	bugs75: no trigger as it leaves once it has lost its abilities
+Mycosynth Wellspring	bugs75: no trigger as it leaves once it has lost its abilities
+Myr Retriever	bugs75: no trigger as it leaves once it has lost its abilities
+Myr Sire	bugs75: no trigger as it leaves once it has lost its abilities
+Nardole, Resourceful Cyborg	bugs75: no trigger as it leaves once it has lost its abilities
+Necromancy	bugs75: no trigger as it leaves once it has lost its abilities
+Nested Shambler	bugs75: no trigger as it leaves once it has lost its abilities
+Nesting Dragon	bugs75: no trigger as it leaves once it has lost its abilities
+Night Incarnate	bugs75: no trigger as it leaves once it has lost its abilities
+Nightmare Shepherd	bugs75: no trigger as it leaves once it has lost its abilities
+Nihil Spellbomb	bugs75: no trigger as it leaves once it has lost its abilities
+Nine Lives	bugs75: no trigger as it leaves once it has lost its abilities
+Nine-Lives Familiar	bugs75: no trigger as it leaves once it has lost its abilities
+Noggle Robber	bugs75: no trigger as it leaves once it has lost its abilities
+Not Dead After All	bugs75: no trigger as it leaves once it has lost its abilities
+Nutrient Block	bugs75: no trigger as it leaves once it has lost its abilities
+Oblivion Ring	bugs75: no trigger as it leaves once it has lost its abilities
+Ojer Axonil, Deepest Might // Temple of Power	bugs75: no trigger as it leaves once it has lost its abilities
+Ojer Kaslem, Deepest Growth // Temple of Cultivation	bugs75: no trigger as it leaves once it has lost its abilities
+Ojer Taq, Deepest Foundation // Temple of Civilization	bugs75: no trigger as it leaves once it has lost its abilities
+Omnath, Locus of Rage	bugs75: no trigger as it leaves once it has lost its abilities
+Otherworldly Escort	bugs75: no trigger as it leaves once it has lost its abilities
+Pain 101	bugs75: no trigger as it leaves once it has lost its abilities
+Panic Spellbomb	bugs75: no trigger as it leaves once it has lost its abilities
+Paramecia Coloniex	bugs75: no trigger as it leaves once it has lost its abilities
+Park Heights Maverick	bugs75: no trigger as it leaves once it has lost its abilities
+Pashalik Mons	bugs75: no trigger as it leaves once it has lost its abilities
+Pawn of Ulamog	bugs75: no trigger as it leaves once it has lost its abilities
+Pelakka Wurm	bugs75: no trigger as it leaves once it has lost its abilities
+Penumbra Spider	bugs75: no trigger as it leaves once it has lost its abilities
+Perigee Beckoner	bugs75: no trigger as it leaves once it has lost its abilities
+Pest Infestation	bugs75: no trigger as it leaves once it has lost its abilities
+Pestbrood Sloth	bugs75: no trigger as it leaves once it has lost its abilities
+Phyrexian Triniform	bugs75: no trigger as it leaves once it has lost its abilities
+Pink Horror	bugs75: no trigger as it leaves once it has lost its abilities
+Plague Spitter	bugs75: no trigger as it leaves once it has lost its abilities
+Polukranos Reborn // Polukranos, Engine of Ruin	bugs75: no trigger as it leaves once it has lost its abilities
+Pretending Poxbearers	bugs75: no trigger as it leaves once it has lost its abilities
+Promise of Bunrei	bugs75: no trigger as it leaves once it has lost its abilities
+Protean Hulk	bugs75: no trigger as it leaves once it has lost its abilities
+Puppeteer Clique	bugs75: no trigger as it leaves once it has lost its abilities
+Putrid Goblin	bugs75: no trigger as it leaves once it has lost its abilities
+Rapacious Guest	bugs75: no trigger as it leaves once it has lost its abilities
+Rat King, Pale Piper	bugs75: no trigger as it leaves once it has lost its abilities
+Relentless Dead	bugs75: no trigger as it leaves once it has lost its abilities
+Reputable Merchant	bugs75: no trigger as it leaves once it has lost its abilities
+Reveillark	bugs75: no trigger as it leaves once it has lost its abilities
+Reyhan, Last of the Abzan	bugs75: no trigger as it leaves once it has lost its abilities
+Rivaz of the Claw	bugs75: no trigger as it leaves once it has lost its abilities
+Roalesk, Apex Hybrid	bugs75: no trigger as it leaves once it has lost its abilities
+Roc Egg	bugs75: no trigger as it leaves once it has lost its abilities
+Rundvelt Hordemaster	bugs75: no trigger as it leaves once it has lost its abilities
+Ryusei, the Falling Star	bugs75: no trigger as it leaves once it has lost its abilities
+Sandbender Scavengers	bugs75: no trigger as it leaves once it has lost its abilities
+Scavenger's Talent	bugs75: no trigger as it leaves once it has lost its abilities
+Scuttling Doom Engine	bugs75: no trigger as it leaves once it has lost its abilities
+Sedgemoor Witch	bugs75: no trigger as it leaves once it has lost its abilities
+Serra Paragon	bugs75: no trigger as it leaves once it has lost its abilities
+Servo Schematic	bugs75: no trigger as it leaves once it has lost its abilities
+Severance Priest	bugs75: no trigger as it leaves once it has lost its abilities
+Sewer-veillance Cam	bugs75: no trigger as it leaves once it has lost its abilities
+Shambling Ghast	bugs75: no trigger as it leaves once it has lost its abilities
+Shaun, Father of Synths	bugs75: no trigger as it leaves once it has lost its abilities
+Simulacrum Shaper	bugs75: no trigger as it leaves once it has lost its abilities
+Sister Repentia	bugs75: no trigger as it leaves once it has lost its abilities
+Sizzling Changeling	bugs75: no trigger as it leaves once it has lost its abilities
+Skyclave Apparition	bugs75: no trigger as it leaves once it has lost its abilities
+Skyfisher Spider	bugs75: no trigger as it leaves once it has lost its abilities
+Slithermuse	bugs75: no trigger as it leaves once it has lost its abilities
+Slogurk, the Overslime	bugs75: no trigger as it leaves once it has lost its abilities
+Slurrk, All-Ingesting	bugs75: no trigger as it leaves once it has lost its abilities
+Solemn Simulacrum	bugs75: no trigger as it leaves once it has lost its abilities
+Sphinx of False Conclusions	bugs75: no trigger as it leaves once it has lost its abilities
+Spider-Girl, Legacy Hero	bugs75: no trigger as it leaves once it has lost its abilities
+Spine of Ish Sah	bugs75: no trigger as it leaves once it has lost its abilities
+Spitebellows	bugs75: no trigger as it leaves once it has lost its abilities
+Sprouting Thrinax	bugs75: no trigger as it leaves once it has lost its abilities
+Starfleet Security	bugs75: no trigger as it leaves once it has lost its abilities
+Stitcher's Supplier	bugs75: no trigger as it leaves once it has lost its abilities
+Stratagem Emulator	bugs75: no trigger as it leaves once it has lost its abilities
+Summit Sentinel	bugs75: no trigger as it leaves once it has lost its abilities
+Super Mutant Scavenger	bugs75: no trigger as it leaves once it has lost its abilities
+Susurian Voidborn	bugs75: no trigger as it leaves once it has lost its abilities
+Symbiotic Wurm	bugs75: no trigger as it leaves once it has lost its abilities
+Tasha Yar, Out of Time	bugs75: no trigger as it leaves once it has lost its abilities
+Tenacious Drone	bugs75: no trigger as it leaves once it has lost its abilities
+Tend the Pests	bugs75: no trigger as it leaves once it has lost its abilities
+Termagant Swarm	bugs75: no trigger as it leaves once it has lost its abilities
+Teysa Karlov	bugs75: doesn't double the triggers of its own death once it has lost its abilities
+Thawbringer	bugs75: no trigger as it leaves once it has lost its abilities
+The Balrog of Moria	bugs75: no trigger as it leaves once it has lost its abilities
+The Duras Sisters	bugs75: no trigger as it leaves once it has lost its abilities
+The Locust God	bugs75: no trigger as it leaves once it has lost its abilities
+The Meathook Massacre	bugs75: no trigger as it leaves once it has lost its abilities
+The Scarab God	bugs75: no trigger as it leaves once it has lost its abilities
+The Swarmlord	bugs75: no trigger as it leaves once it has lost its abilities
+Thragtusk	bugs75: no trigger as it leaves once it has lost its abilities
+Titania, Nature's Force	bugs75: no trigger as it leaves once it has lost its abilities
+Tithe Taker	bugs75: no trigger as it leaves once it has lost its abilities
+Tribble Cluster	bugs75: no trigger as it leaves once it has lost its abilities
+Triplicate Titan	bugs75: no trigger as it leaves once it has lost its abilities
+Tuktuk the Explorer	bugs75: no trigger as it leaves once it has lost its abilities
+U.S.S. Enterprise-C, Time-Tossed	bugs75: no trigger as it leaves once it has lost its abilities
+Ukkima, Stalking Shadow	bugs75: no trigger as it leaves once it has lost its abilities
+Undead Augur	bugs75: no trigger as it leaves once it has lost its abilities
+Undercellar Myconid	bugs75: no trigger as it leaves once it has lost its abilities
+Undercity Dire Rat	bugs75: no trigger as it leaves once it has lost its abilities
+Undying Malice	bugs75: no trigger as it leaves once it has lost its abilities
+Unstoppable Slasher	bugs75: no trigger as it leaves once it has lost its abilities
+Vaultborn Tyrant	bugs75: no trigger as it leaves once it has lost its abilities
+Vela the Night-Clad	bugs75: no trigger as it leaves once it has lost its abilities
+Venerated Stormsinger	bugs75: no trigger as it leaves once it has lost its abilities
+Vengeful Bloodwitch	bugs75: no trigger as it leaves once it has lost its abilities
+Veteran Explorer	bugs75: no trigger as it leaves once it has lost its abilities
+Vincent's Limit Break	bugs75: no trigger as it leaves once it has lost its abilities
+Vindictive Lich	bugs75: no trigger as it leaves once it has lost its abilities
+Viridian Emissary	bugs75: no trigger as it leaves once it has lost its abilities
+Vorapede	bugs75: no trigger as it leaves once it has lost its abilities
+Walker of the Grove	bugs75: no trigger as it leaves once it has lost its abilities
+Wary Thespian	bugs75: no trigger as it leaves once it has lost its abilities
+Watcher for Tomorrow	bugs75: no trigger as it leaves once it has lost its abilities
+Way of the Necromancer	bugs75: no trigger as it leaves once it has lost its abilities
+Woodfall Primus	bugs75: no trigger as it leaves once it has lost its abilities
+Worldspine Wurm	bugs75: no trigger as it leaves once it has lost its abilities
+Wurmcoil Engine	bugs75: no trigger as it leaves once it has lost its abilities
+Xathrid Necromancer	bugs75: no trigger as it leaves once it has lost its abilities
+Yavimaya Elder	bugs75: no trigger as it leaves once it has lost its abilities
+Yes Man, Personal Securitron	bugs75: no trigger as it leaves once it has lost its abilities
+Zoo Escapees	bugs75: no trigger as it leaves once it has lost its abilities
+Zulaport Cutthroat	bugs75: no trigger as it leaves once it has lost its abilities
+# token devil_1_1_red_dies_damage: the same

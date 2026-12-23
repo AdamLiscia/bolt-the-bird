@@ -64,6 +64,9 @@ pub struct LpPdState {
     pub enter_then: Option<PlayerId>,
     /// "The next spell you cast this turn has improvise" (Archway of Innovation): player, turn.
     pub improvise_next: Vec<(PlayerId, u32)>,
+    /// A creature that returns the card it exiled by a trigger of its own as it leaves, and its
+    /// zone-change count (Fiend Hunter; game/w4c_bugs75.rs).
+    pub returns_by_trigger: Vec<(ObjId, u32)>,
     /// More `SEEN2_*` bits (the final sweep's statics), like `seen`.
     pub seen2: u32,
     /// Leonin Arbiter: players who paid {2} to ignore it, and the turn they did.
@@ -453,6 +456,7 @@ impl Game {
                 let here = self.obj(src).zone == Zone::Battlefield
                     && item.source_zcc.is_none_or(|z| self.obj(src).zcc == z);
                 if here {
+                    self.lppd.returns_by_trigger.push((src, self.obj(src).zcc)); // game/w4c_bugs75.rs
                     self.run_effect(item, legal, Effect::ExileUntilSourceLeaves(slot));
                 } else if let Some(x) = Game::slot_object(item, legal, slot) {
                     self.move_to(x, Zone::Exile);
@@ -1026,7 +1030,7 @@ impl Game {
             .filter(|&x| self.def_of(x).lp_pd.teysa && !self.lost_abilities(x))
             .map(|x| self.obj(x).controller)
             .collect();
-        if self.def_of(id).lp_pd.teysa {
+        if self.def_of(id).lp_pd.teysa && !self.w4b75_left_lost(id) {
             teysas.push(self.obj(id).controller); // Teysa herself dying (look back, CR 603.10a)
         }
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();

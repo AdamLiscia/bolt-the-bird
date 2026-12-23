@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs75: leaves-the-battlefield abilities a permanent had lost: game/w4c_bugs75.rs.
+mod w4c_bugs75;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -557,6 +559,9 @@ pub struct Object {
     /// Whether it was an artifact when it last left the battlefield, statics included (last known
     /// information, CR 603.10a: Ygra's "other creatures are Food artifacts" for Marionette Master).
     pub left_as_artifact: bool,
+    /// Whether it had lost its abilities when it last left the battlefield (CR 603.10a), if its last
+    /// move was from there: `Game::w4b75_left_lost` (game/w4c_bugs75.rs).
+    pub left_without_abilities: bool,
     /// Slime counters on it (Toxrill, the Corrosive): reset as it leaves the battlefield.
     pub slime: i32,
     /// The slime counters it had as it last left the battlefield (last known information, CR
@@ -4508,6 +4513,7 @@ impl Game {
             any_color_mana: false,
             corpse_counter: false,
             left_as_artifact: false,
+            left_without_abilities: false,
             slime: 0,
             last_slime: 0,
             damage_by: (0, [0; MAX_SEATS]),
@@ -8716,6 +8722,8 @@ impl Game {
                 to = Zone::Exile;
             }
         }
+        // Whether it leaves without its abilities (game/w4c_bugs75.rs).
+        self.w4b75_moving(id, from);
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -9148,7 +9156,7 @@ impl Game {
             let Some(kind) = self.def_of(s).suppresses_triggers else {
                 continue;
             };
-            if s != id && self.lost_abilities(s) {
+            if s != id && self.lost_abilities(s) || s == id && self.w4b75_left_lost(id) {
                 continue;
             }
             let owner_side = self.obj(s).controller;
@@ -9247,7 +9255,9 @@ impl Game {
             self.fire(owner, When::CreatureCardLeavesYourGraveyard, Some(id)); // not if it's the one
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
-            self.fire_source(id, When::LeavesBattlefield);
+            if !self.w4b75_left_lost(id) {
+                self.fire_source(id, When::LeavesBattlefield);
+            }
             // Ugin, the Ineffable: "When that token leaves the battlefield, put the exiled card into
             // your hand." (a delayed trigger, so it works with Ugin gone too)
             let was = self.obj(id).zcc - 1;
@@ -10345,6 +10355,7 @@ impl Game {
             }
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
+            self.w4b75_no_return(id, left_zcc); // Fiend Hunter's lost trigger (game/w4c_bugs75.rs)
             self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
             let back: Vec<ObjId> = self
                 .links
@@ -10400,7 +10411,9 @@ impl Game {
         };
         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
         // Dress Down (game/lp_c.rs): a creature entering or leaving has no abilities to trigger.
-        let dressed = (enters || from == Zone::Battlefield) && self.lpc_dressed_down(id);
+        // Nor has a permanent that left after it lost them (CR 603.10a; game/w4c_bugs75.rs).
+        let dressed = (enters || from == Zone::Battlefield) && self.lpc_dressed_down(id)
+            || (from == Zone::Battlefield && self.w4b75_left_lost(id));
         for (n, when) in whens.into_iter().enumerate() {
             if dressed {
                 break;
@@ -10474,7 +10487,7 @@ impl Game {
                 self.obj_mut(id).transformed = false;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
-                if dies {
+                if dies && !self.w4b75_left_lost(id) {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }
             }

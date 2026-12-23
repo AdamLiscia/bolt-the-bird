@@ -206,6 +206,7 @@ impl Game {
                 .triggers
                 .iter()
                 .enumerate()
+                .filter(|_| !self.w4b75_left_lost(id))
                 .filter(|(_, t)| t.when == When::LpQYourCreatureWithPlusCountersDiesOrCommand)
                 .map(|(n, _)| n)
                 .collect();
