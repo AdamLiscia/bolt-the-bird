@@ -293,11 +293,15 @@ struct Slot {
     live: bool,
 }
 
+/// An object's definition (`Object::def`), its form (`W3cObj::form`), and whether it's transformed and
+/// face down.
+type BaseKey = (usize, u32, bool, bool);
+
 /// An object's changed card definition.
 #[derive(Clone, Debug)]
 struct Changed {
     /// Which definition it changes, to tell when the object has become something else.
-    base: (usize, bool, bool),
+    base: BaseKey,
     zcc: u32,
     /// It has lost its own abilities; what it was given since stays.
     stripped: bool,
@@ -508,9 +512,9 @@ impl Game {
         (c.base == self.w4cp2_base_key(id)).then_some(&*c.def)
     }
 
-    fn w4cp2_base_key(&self, id: ObjId) -> (usize, bool, bool) {
+    fn w4cp2_base_key(&self, id: ObjId) -> BaseKey {
         let o = self.obj(id);
-        (o.def, o.transformed, o.face_down)
+        (o.def, o.w3cc.form, o.transformed, o.face_down)
     }
 
     /// Its definition without this lane's changes.
@@ -518,6 +522,9 @@ impl Game {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
+        }
+        if o.w3cc.form > 0 {
+            return self.w3cc_def(id); // a copy with exceptions (game/w3c_c.rs)
         }
         let d = &self.defs[o.def];
         match &d.back {
@@ -1084,7 +1091,10 @@ impl Game {
             .unwrap_or_default();
         let changed_t = fill(&mut triggers, want.triggers, same_place);
         // The added abilities begin after those of either face, so turning over moves none of them.
-        let printed = &self.defs[base.0];
+        let printed = match base.1 {
+            0 => &self.defs[base.0],
+            form => self.w3cc_form_def(form),
+        };
         let faces = || std::iter::once(printed).chain(printed.back.as_deref());
         let mut first_t = faces().map(|f| f.triggers.len()).max().unwrap_or(0);
         let mut first_a = faces().map(|f| f.activated.len()).max().unwrap_or(0);
