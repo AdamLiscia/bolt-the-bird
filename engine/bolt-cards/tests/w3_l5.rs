@@ -239,8 +239,8 @@ fn cast_x(g: &mut Game, card: ObjId, x: u8, f: impl FnMut(&Game) -> Action) {
 
 #[test]
 fn every_lane_w3_l5_card_is_supported() {
-    // Caps: Meteor Blast (12 target slots, Firestorm's cap).
-    // Bladewing, Deathless Tyrant: [needs:other] combat damage to a planeswalker isn't seen (players only); parked at the batch-2 merge, back with lane K's planeswalker combat-damage fix.
+    // Caps: Meteor Blast (12 target slots, Firestorm's cap); Bladewing (combat damage to a
+    // planeswalker isn't seen, players only, as Grateful Apparition).
     // Parked (each needs a bolt-core piece): Titania (no Forests-only play from graveyard),
     // Angrath's Marauders (no "source you control" doubler), Kaza (no next-spell discount by
     // Wizards), Rooftop Storm (no free Zombie spells), Pearl-Ear (no affinity for Auras, no
@@ -420,6 +420,19 @@ fn tyrant_guard_is_ravenous_and_shields_countered_creatures() {
     let k = g.keywords(b);
     assert!(k.has(Keywords::HEXPROOF) && k.has(Keywords::INDESTRUCTIBLE));
     assert!(!g.keywords(plain).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn bladewing_makes_a_zombie_knight_per_graveyard_creature() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Bladewing, Deathless Tyrant");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, w, 1);
+    let z = tokens(&g, 0, "Zombie Knight");
+    assert_eq!(z.len(), 2);
+    assert!(g.keywords(z[0]).has(Keywords::MENACE));
+    assert_eq!(g.power(z[0]), 2);
 }
 
 #[test]

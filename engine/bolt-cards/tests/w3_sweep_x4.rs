@@ -285,6 +285,19 @@ fn the_balrog_of_moria_exiles_up_to_one_creature_of_each_opponent() {
 }
 
 #[test]
+fn bladewing_hitting_seat_2_counts_only_your_graveyard() {
+    let mut g = multi4();
+    let w = put(&mut g, 0, "Bladewing, Deathless Tyrant");
+    for p in [0, 0, 1, 2, 2, 2, 3] {
+        graveyard(&mut g, p, "Grizzly Bears");
+    }
+    let power = g.power(w);
+    hit_2(&mut g, w);
+    assert_eq!(life(&g), [40, 40, 40 - power, 40]);
+    assert_eq!(token_counts(&g, "Zombie Knight"), [2, 0, 0, 0]);
+}
+
+#[test]
 fn wayfaring_temple_hitting_seat_2_populates_for_you() {
     let mut g = multi4();
     let t = put(&mut g, 0, "Wayfaring Temple");
