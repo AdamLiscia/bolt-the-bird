@@ -715,15 +715,7 @@ impl Game {
             W3cAStat::Toughness => o.last_toughness,
             W3cAStat::PlusCounters => o.last_counters.0.max(0),
             W3cAStat::MinusCounters => (-o.last_counters.0).max(0),
-            W3cAStat::AnyCounters => {
-                o.last_counters.0.abs()
-                    + o.last_counters.1.max(0)
-                    + w4c_kwcounters::total(&o.last_keyword_marks())
-                    + o.last_soul.max(0)
-                    + o.last_revival.max(0)
-                    + o.last_slime.max(0)
-                    + o.kind_counters.max(0)
-            }
+            W3cAStat::AnyCounters => o.last_kinds.iter().map(|k| k.1).sum(),
             // `move_to` leaves these alone, so they're as they last were.
             W3cAStat::KindCounters
             | W3cAStat::LoyaltyCounters

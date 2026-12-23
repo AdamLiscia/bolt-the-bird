@@ -96,14 +96,6 @@ impl Object {
         self.corpse_counter = false;
         self.more_marks.clear();
     }
-
-    /// How many keyword counters it had as it last left the battlefield (`Object::last_counters`).
-    pub(super) fn last_keyword_marks(&self) -> Vec<(u8, i32)> {
-        w4c_counters3::keyword_kinds(self.last_counters.2)
-            .into_iter()
-            .map(|k| (k, 1 + past_first(&self.last_more_marks, k)))
-            .collect()
-    }
 }
 
 impl Game {

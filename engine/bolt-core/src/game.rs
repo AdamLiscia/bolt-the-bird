@@ -401,9 +401,8 @@ pub struct Object {
     /// Keyword counters on it (CR 122.1b), kept apart from other granted keywords.
     pub keyword_counters: Keywords,
     /// How many keyword, finality, decayed and corpse counters there are past the first of each kind
-    /// (game/w4c_kwcounters.rs), and what it was as this last left the battlefield.
+    /// (game/w4c_kwcounters.rs).
     pub more_marks: Vec<(u8, i32)>,
-    pub last_more_marks: Vec<(u8, i32)>,
     /// Every counter it had as it last left the battlefield, with their names (game/w4c_kwcounters2.rs).
     pub last_kinds: Vec<(w4c_fill9::W4cFill9Kind, i32)>,
     /// Lore counters on a Saga (CR 714).
@@ -4482,7 +4481,6 @@ impl Game {
             filter_used_turn: 0,
             keyword_counters: Keywords::NONE,
             more_marks: Vec::new(),
-            last_more_marks: Vec::new(),
             last_kinds: Vec::new(),
             lore: 0,
             copy_token: false,
@@ -9018,7 +9016,7 @@ impl Game {
         }
         if from == Zone::Battlefield {
             o.last_counters = (o.counters, o.stun, o.keyword_counters);
-            o.last_more_marks = std::mem::take(&mut o.more_marks);
+            o.more_marks.clear();
             o.last_slime = o.slime;
             o.slime = 0;
             o.put_by_kodama = false;

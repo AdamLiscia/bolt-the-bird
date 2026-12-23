@@ -261,8 +261,7 @@ impl Game {
     /// Leader's Talent: drop the `When::CreatureYouControlLeavesBattlefield` triggers (from `before`
     /// on) of sources with `leaves_if_had_counter` when `id` left with no counters on it.
     pub(super) fn lppa_drop_counterless_leaves(&mut self, before: usize, id: ObjId) {
-        let (plus, stun, kw) = self.obj(id).last_counters;
-        if plus != 0 || stun != 0 || kw != Keywords::NONE {
+        if !self.obj(id).last_kinds.is_empty() {
             return;
         }
         let mut i = before;

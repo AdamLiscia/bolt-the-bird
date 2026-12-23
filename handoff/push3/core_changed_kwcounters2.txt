@@ -17,7 +17,7 @@ Quilled Greatwurm	kwcounters2: keyword, finality, decayed and corpse counters on
 Dawnhand Dissident	kwcounters2: keyword, finality, decayed and corpse counters on your creatures count and can be the ones removed
 Kyler, Sigardian Emissary	kwcounters2: named kinds (feather, bribery and so on) count too
 Parting Thoughts	kwcounters2: named kinds (feather, bribery and so on) count too
-Savanti Romero, Time's Exile	kwcounters2: named kinds (feather, bribery and so on) count too
+Savanti Romero, Time's Exile	kwcounters2: named kinds (feather, bribery and so on) count too, and every kind it last had if it has left
 Rishkar, Peema Renegade	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
 Red XIII, Proud Warrior	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
 Kodama of the West Tree	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
@@ -40,3 +40,5 @@ Araña, Heart of the Spider	kwcounters2: a creature whose only counters are ques
 SP//dr, Piloted by Peni	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
 Host of the Hereafter	kwcounters2: triggers for and hands over every kind of counter (also -1/-1), each with its name
 The Swarmlord	kwcounters2: triggers for a creature that died with any kind of counter
+Leader's Talent	kwcounters2: gains life for a creature that left with any kind of counter
+Unstoppable Slasher	kwcounters2: any kind of counter it died with keeps it from returning
