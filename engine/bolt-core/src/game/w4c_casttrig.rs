@@ -16,7 +16,7 @@
 //!   and [`W4cCasttrigEffect::ExileSourceOrStop`] don't find it again.
 
 use super::*;
-use crate::effect::W3cHKinds;
+use crate::effect::{LpDEffect, W3cHKinds};
 use crate::mana::PAIRS;
 
 /// Where the card with the ability is as it triggers.
@@ -65,6 +65,12 @@ pub enum W4cCasttrigEvent {
     /// "When enchanted player loses the game": `amount` is the source's own-kind counters then. Only
     /// a permanent's; with two players the game is over instead.
     EnchantedPlayerLoses,
+    /// "Whenever you cast an instant or sorcery spell that targets only [this] or activate an ability
+    /// that targets only [this]", once each turn: what [`W4cCasttrigEffect::CopyCause`] copies.
+    YouAimAtOnlyThis,
+    /// "At the beginning of combat on your turn, if [this many] or more creatures died this turn".
+    /// Once so it stays so: nothing to check again as it resolves.
+    YourCombatAfterDeaths(u8),
 }
 
 /// Who casts, seen from the ability's "you".
@@ -85,6 +91,7 @@ pub enum W4cCasttrigKind {
     Artifact,
     Instant,
     InstantOrSorcery,
+    Enchantment,
 }
 
 /// What the spell targets, seen from the ability's "you".
@@ -96,6 +103,8 @@ pub enum W4cCasttrigTargets {
     YourCreature,
     /// "that targets an opponent or a creature an opponent controls"
     OpponentOrTheirCreature,
+    /// "that targets a modified permanent you control" (CR 700.9)
+    YourModified,
 }
 
 /// The number the ability learns as it triggers.
@@ -107,6 +116,8 @@ pub enum W4cCasttrigAmount {
     X,
     /// How many colors it is.
     Colors,
+    /// How much mana was spent to cast it.
+    ManaSpent,
 }
 
 /// Which spells, cast by whom. Every part must fit; [`W4cCasttrigSpell::by`] starts from "a spell".
@@ -129,6 +140,16 @@ pub struct W4cCasttrigSpell {
     pub has_x: bool,
     pub targets: W4cCasttrigTargets,
     pub amount: W4cCasttrigAmount,
+    /// Has cascade, printed or given to it as it's cast.
+    pub cascade: bool,
+    /// "if at least [this much] mana was spent to cast it"
+    pub min_mana_spent: u8,
+    /// "if the amount of mana spent to cast it was less than its mana value"
+    pub underpaid: bool,
+    /// Was cast from its caster's hand.
+    pub from_hand: bool,
+    /// The first spell its caster cast this turn that every other part fits.
+    pub first: bool,
 }
 
 impl W4cCasttrigSpell {
@@ -146,6 +167,11 @@ impl W4cCasttrigSpell {
             has_x: false,
             targets: W4cCasttrigTargets::Any,
             amount: W4cCasttrigAmount::Targets,
+            cascade: false,
+            min_mana_spent: 0,
+            underpaid: false,
+            from_hand: false,
+            first: false,
         }
     }
 
@@ -175,6 +201,28 @@ pub enum W4cCasttrigEffect {
     ExileSourceOrStop,
     /// `amount` +1/+1 counters on each token the last effect created.
     CountersOnCreated,
+    /// "If [the trigger's number] is `n` or more, `then`. Otherwise, `otherwise`."
+    IfAtLeast {
+        n: i32,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// This much damage to "that player", whoever it is: `Recipient::OpponentThatPlayer` is always the
+    /// opponent with two players.
+    DamageThatPlayer(i32),
+    /// Copy the spell or ability [`W4cCasttrigEvent::YouAimAtOnlyThis`] triggered for, even if it has
+    /// left the stack; you may choose new targets for the copy (CR 707.10c).
+    CopyCause,
+    /// `then` if a card with this name is in your graveyard, else `otherwise`.
+    IfNamedInGraveyard {
+        name: &'static str,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// The card with this name in your graveyard goes to your hand.
+    NamedFromGraveyard(&'static str),
+    /// "Untap each creature you control with a counter on it."
+    UntapYoursWithCounters,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -189,13 +237,19 @@ pub struct W4cCasttrigState {
     pub arrived: Vec<(ObjId, u32, u32)>,
     /// The creature now going from the battlefield to a graveyard, and those of `subtypes` it had.
     pub dying: Option<(ObjId, Vec<&'static str>)>,
+    /// The spells cast in turn `casts_turn`, in order.
+    pub(super) casts: Vec<Cast>,
+    pub casts_turn: u32,
+    /// What each "aim at only this" source is to copy, as it was.
+    pub causes: Vec<(ObjId, StackItem)>,
 }
 
 /// An ability that watches: whose it is, the card, the trigger's index, the trigger.
 type Watcher = (PlayerId, ObjId, usize, W4cCasttrigWhen);
 
 /// A spell as it was cast.
-struct Cast {
+#[derive(Clone, Debug)]
+pub(super) struct Cast {
     card: ObjId,
     by: PlayerId,
     types: Types,
@@ -207,6 +261,9 @@ struct Cast {
     colors: [bool; 5],
     commander: bool,
     targets: Vec<Chosen>,
+    cascade: bool,
+    mana_spent: u32,
+    from_hand: bool,
 }
 
 /// The colors of a mana cost (CR 105.2).
@@ -298,27 +355,57 @@ impl Game {
 
     /// `item` was cast (CR 601.2i).
     pub(super) fn w4ccasttrig_spell_cast(&mut self, item: &StackItem) {
-        let watchers = self.w4ccasttrig_watchers();
-        if !watchers
-            .iter()
-            .any(|w| matches!(w.3.event, W4cCasttrigEvent::Casts(_)))
-        {
-            return;
-        }
         let cast = self.w4ccasttrig_cast(item);
-        for w in watchers {
+        if self.w4ccasttrig.casts_turn != self.turn {
+            self.w4ccasttrig.casts_turn = self.turn;
+            self.w4ccasttrig.casts.clear();
+        }
+        let earlier = self.w4ccasttrig.casts.clone();
+        self.w4ccasttrig.casts.push(cast.clone());
+        if cast.types.instant || cast.types.sorcery {
+            self.w4ccasttrig_aimed(item);
+        }
+        for w in self.w4ccasttrig_watchers() {
             let W4cCasttrigEvent::Casts(s) = w.3.event else {
                 continue;
             };
-            if self.w4ccasttrig_fits(&cast, s, w.0, w.1) {
+            let same = |c: &Cast| c.by == cast.by && self.w4ccasttrig_fits(c, s, w.0, w.1);
+            if self.w4ccasttrig_fits(&cast, s, w.0, w.1) && !(s.first && earlier.iter().any(same)) {
                 let amount = match s.amount {
                     W4cCasttrigAmount::Targets => cast.targets.len() as i32,
                     W4cCasttrigAmount::X => i32::from(cast.x),
                     W4cCasttrigAmount::Colors => cast.colors.iter().filter(|&&c| c).count() as i32,
+                    W4cCasttrigAmount::ManaSpent => cast.mana_spent as i32,
                 };
                 self.w4ccasttrig_push(w, Some(cast.card), Some(cast.by), amount);
             }
         }
+    }
+
+    /// Whether `card`, being cast by `p`, has cascade (CR 702.85): printed, or given by something,
+    /// which is a cascade ability waiting that is about this spell. Two of those only turn out to have
+    /// given it as they resolve ("the first spell ..."): asked here as they ask then.
+    fn w4ccasttrig_cascade(&self, p: PlayerId, card: ObjId) -> bool {
+        let cascade = |a: &Ability| a.effects.contains(&Effect::Cascade);
+        let own = |w: When| matches!(w, When::CastThisSpell | When::YouCastThis);
+        let triggers = &self.def_of(card).triggers;
+        let given = |i: &StackItem| {
+            matches!(i.kind, StackKind::Trigger(_)) && i.extra == Some(card) && {
+                let a = self.ability_of(i);
+                cascade(a)
+                    && a.effects.iter().all(|e| match e {
+                        Effect::StopUnlessFirstTreasureSpellThisTurn => {
+                            self.treasure_mana_spent(card)
+                                && !self.treasure_spell_turn.contains(&(i.source, self.turn))
+                        }
+                        Effect::LaneLpD(LpDEffect::StopUnlessFirstSpellCastFromExileThisTurn) => {
+                            self.lp_d.first_exile_cast[p] == (self.turn, Some(card))
+                        }
+                        _ => true,
+                    })
+            }
+        };
+        triggers.iter().any(|t| own(t.when) && cascade(&t.ability)) || self.triggered.iter().any(given)
     }
 
     fn w4ccasttrig_cast(&self, item: &StackItem) -> Cast {
@@ -352,6 +439,9 @@ impl Game {
             colors,
             commander: self.is_commander(card) && self.obj(card).owner == by,
             targets: item.targets.clone(),
+            cascade: self.w4ccasttrig_cascade(by, card),
+            mana_spent: self.obj(card).mana_spent,
+            from_hand: self.obj(card).from_hand,
         }
     }
 
@@ -371,6 +461,7 @@ impl Game {
             W4cCasttrigKind::Artifact => t.artifact,
             W4cCasttrigKind::Instant => t.instant,
             W4cCasttrigKind::InstantOrSorcery => t.instant || t.sorcery,
+            W4cCasttrigKind::Enchantment => t.enchantment,
         };
         let creature = |x: ObjId| self.obj(x).zone == Zone::Battlefield && self.types_of(x).creature;
         let targets = match s.targets {
@@ -384,6 +475,10 @@ impl Game {
                 Chosen::Object(x, _) => creature(x) && self.obj(x).controller != you,
                 Chosen::Player(q) => q != you,
             }),
+            W4cCasttrigTargets::YourModified => c.targets.iter().any(|t| match *t {
+                Chosen::Object(x, _) => self.obj(x).controller == you && self.lph_is_modified(x),
+                Chosen::Player(_) => false,
+            }),
         };
         let chosen = self.obj(source).chosen_color;
         who && kind
@@ -396,6 +491,28 @@ impl Game {
             && (!s.chosen_color || chosen.is_some_and(|k| c.colors[k as usize]))
             && (!s.commander || c.commander)
             && (!s.has_x || c.has_x)
+            && (!s.cascade || c.cascade)
+            && c.mana_spent >= u32::from(s.min_mana_spent)
+            && (!s.underpaid || c.mana_spent < c.mana_value)
+            && (!s.from_hand || c.from_hand)
+    }
+
+    /// `item`, an instant or sorcery spell just cast or an ability just activated: triggers the
+    /// permanents of its controller that are all it targets. Copies are neither cast nor activated.
+    pub(super) fn w4ccasttrig_aimed(&mut self, item: &StackItem) {
+        for w in self.w4ccasttrig_watchers() {
+            let this = Chosen::Object(w.1, self.obj(w.1).zcc);
+            if w.3.event == W4cCasttrigEvent::YouAimAtOnlyThis
+                && w.0 == item.controller
+                && !item.targets.is_empty()
+                && item.targets.iter().all(|&t| t == this)
+                && self.first_trigger_this_turn(w.1, w.2)
+            {
+                self.w4ccasttrig.causes.retain(|e| e.0 != w.1);
+                self.w4ccasttrig.causes.push((w.1, item.clone()));
+                self.w4ccasttrig_push(w, Some(item.source), None, 0);
+            }
+        }
     }
 
     // ---- Zone changes ----
@@ -460,6 +577,19 @@ impl Game {
         }
     }
 
+    /// The beginning of combat on `p`'s turn.
+    pub(super) fn w4ccasttrig_combat(&mut self, p: PlayerId) {
+        let (turn, died) = self.creatures_died;
+        let died = if turn == self.turn { died } else { 0 };
+        for w in self.w4ccasttrig_watchers() {
+            let enough =
+                matches!(w.3.event, W4cCasttrigEvent::YourCombatAfterDeaths(n) if died >= u32::from(n));
+            if enough && w.0 == p {
+                self.w4ccasttrig_push(w, None, None, 0);
+            }
+        }
+    }
+
     /// The beginning of `p`'s end step.
     pub(super) fn w4ccasttrig_end_step(&mut self, p: PlayerId) {
         for w in self.w4ccasttrig_watchers() {
@@ -498,6 +628,20 @@ impl Game {
 
     // ---- Effects ----
 
+    /// Runs `effects` next, before the rest of the resolving ability.
+    fn w4ccasttrig_next(&mut self, effects: &'static [Effect]) {
+        if let Some(r) = self.resolving.as_mut() {
+            for &e in effects.iter().rev() {
+                r.remaining.push_front(e);
+            }
+        }
+    }
+
+    fn w4ccasttrig_named(&self, p: PlayerId, name: &str) -> Option<ObjId> {
+        let mut cards = self.players[p].graveyard.iter().copied();
+        cards.find(|&c| self.def_of(c).name == name)
+    }
+
     pub(super) fn w4ccasttrig_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCasttrigEffect) {
         let there = self.obj(item.source).zone == Zone::Graveyard && self.still_same_source(item);
         match e {
@@ -521,6 +665,55 @@ impl Game {
                     for t in self.last_created.clone() {
                         self.add_counters(t, item.amount);
                     }
+                }
+            }
+            W4cCasttrigEffect::IfAtLeast { n, then, otherwise } => {
+                self.w4ccasttrig_next(if item.amount >= n { then } else { otherwise });
+            }
+            W4cCasttrigEffect::DamageThatPlayer(amount) => {
+                let hit = Effect::Damage {
+                    amount,
+                    kicked: None,
+                    to: Recipient::Seat(self.that_player(item) as u8),
+                };
+                self.run_effect(item, legal, hit);
+            }
+            W4cCasttrigEffect::CopyCause => {
+                let causes = &self.w4ccasttrig.causes;
+                let Some(cause) = causes.iter().find(|e| e.0 == item.source).map(|e| e.1.clone()) else {
+                    return;
+                };
+                let (p, card, spell) = (item.controller, cause.source, cause.kind == StackKind::Spell);
+                self.pending_copies.push(StackItem {
+                    kind: if spell { StackKind::SpellCopy } else { cause.kind },
+                    controller: p,
+                    source_zcc: if spell { None } else { cause.source_zcc },
+                    ..cause
+                });
+                if spell {
+                    self.copied_or_cast_instant_sorcery(p, card);
+                }
+            }
+            W4cCasttrigEffect::IfNamedInGraveyard {
+                name,
+                then,
+                otherwise,
+            } => {
+                let there = self.w4ccasttrig_named(item.controller, name).is_some();
+                self.w4ccasttrig_next(if there { then } else { otherwise });
+            }
+            W4cCasttrigEffect::NamedFromGraveyard(name) => {
+                if let Some(c) = self.w4ccasttrig_named(item.controller, name) {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            W4cCasttrigEffect::UntapYoursWithCounters => {
+                let mine: Vec<ObjId> = self
+                    .permanents(item.controller)
+                    .filter(|&x| self.types_of(x).creature && self.w3ch_count_on(x, W3cHKinds::Any) > 0)
+                    .collect();
+                for x in mine {
+                    self.untap_by_effect(x);
                 }
             }
         }

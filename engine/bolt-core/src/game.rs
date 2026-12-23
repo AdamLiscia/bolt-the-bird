@@ -21415,6 +21415,9 @@ impl Game {
             }
             self.ward_check(&c.item);
             self.crime_check(&c.item);
+            if self.w4ccasttrig.on && (c.pay.is_some() || c.loyalty.is_some()) {
+                self.w4ccasttrig_aimed(&c.item); // Bill Potts (game/w4c_casttrig.rs)
+            }
             self.push_item(c.item);
             if self.w3cp_next_copy(c.then) {
                 return; // the next copy's targets (game/w3c_p.rs)
@@ -41018,6 +41021,9 @@ impl Game {
                             });
                         }
                     }
+                }
+                if self.w4ccasttrig.on {
+                    self.w4ccasttrig_combat(a); // Darklight Phoenix (game/w4c_casttrig.rs)
                 }
                 self.give_priority(a);
             }

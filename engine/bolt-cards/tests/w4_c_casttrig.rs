@@ -350,6 +350,8 @@ fn other_cards_play_the_same_with_the_lanes_hooks_on() {
         "Fire // Ice",
         "Twincast",
         "Pelakka Wurm",
+        "Mother of Runes",
+        "Bonesplitter",
         "Forest",
         "Swamp",
     ];
@@ -1041,4 +1043,589 @@ fn crystal_hits_each_opponent_for_the_colors_cast() {
     act(&mut g, Action::CastOmen(ice));
     answer(&mut g, true, vec![]);
     assert_eq!(life(&g), vec![40, 37, 37, 37]);
+}
+
+/// CR 115.3: one object may be chosen for each instance of the word "target", and is a target each
+/// time. An Aura spell has the one target its enchant ability gives it (ruling of 2025-04-04).
+#[test]
+fn voracious_bibliophile_counts_each_target_word_and_an_auras_target() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Voracious Bibliophile");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let n = hand_len(&g, 0);
+    // "Target creature you control deals damage ... to target creature or planeswalker."
+    let only_mine = vec![Target::Object(mine)];
+    play(&mut g, 0, "Piercing Exhale", true, only_mine);
+    assert_eq!(hand_len(&g, 0), n + 2, "chosen for both");
+    assert_eq!(zone(&g, mine), Zone::Graveyard, "it hit itself");
+    play(&mut g, 0, "Control Magic", true, vec![Target::Object(theirs)]);
+    assert_eq!(hand_len(&g, 0), n + 3);
+    assert_eq!(g.obj(theirs).controller, 0);
+}
+
+// ----- What the spell cost -----
+
+fn play_fresh(g: &mut Game, name: &str) {
+    untap(g);
+    play(g, 0, name, true, vec![]);
+}
+
+#[test]
+fn thunderdrum_soloist_hits_each_opponent_for_one_or_three() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Thunderdrum Soloist");
+    play_fresh(&mut g, "Pelakka Wurm"); // no instant or sorcery, and 7 life
+    assert_eq!(life(&g), vec![47, 40, 40, 40]);
+    play_fresh(&mut g, "Divination");
+    assert_eq!(life(&g), vec![47, 39, 39, 39]);
+    play_fresh(&mut g, "Tidings");
+    assert_eq!(life(&g), vec![47, 36, 36, 36]);
+}
+
+/// The mana spent counts, not the mana value.
+#[test]
+fn tackle_artist_grows_by_the_mana_spent() {
+    let mut g = multi(4);
+    let a = put(&mut g, 0, "Tackle Artist");
+    play_fresh(&mut g, "Divination");
+    assert_eq!(counters(&g, a), 1);
+    play_fresh(&mut g, "Tidings");
+    assert_eq!(counters(&g, a), 3);
+    put(&mut g, 0, "Helm of Awakening"); // spells cost {1} less
+    play_fresh(&mut g, "Tidings");
+    assert_eq!(counters(&g, a), 4, "four mana");
+    turn_of(&mut g, 5, 2);
+    play(&mut g, 2, "Tidings", true, vec![]);
+    assert_eq!(counters(&g, a), 4, "not yours");
+}
+
+#[test]
+fn spectacular_skywhale_pumps_or_grows() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Spectacular Skywhale");
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(w), g.toughness(w), counters(&g, w)), (4, 4, 0));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!((g.power(w), g.toughness(w), counters(&g, w)), (7, 7, 3));
+}
+
+#[test]
+fn expressive_firedancer_also_gains_double_strike() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Expressive Firedancer");
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(f), g.toughness(f)), (3, 3));
+    assert!(!g.keywords(f).has(Keywords::DOUBLE_STRIKE));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!((g.power(f), g.toughness(f)), (4, 4));
+    assert!(g.keywords(f).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn deluge_virtuoso_stuns_and_pumps() {
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 3, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Deluge Virtuoso");
+    act(&mut g, Action::Cast(v));
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&mine));
+        }
+        first(g)
+    });
+    assert!(g.obj(theirs).tapped);
+    assert_eq!(g.obj(theirs).stun, 1);
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(v), g.toughness(v)), (3, 3));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!((g.power(v), g.toughness(v)), (5, 5));
+}
+
+#[test]
+fn exhibition_tidecaller_mills_the_player_chosen() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Exhibition Tidecaller");
+    let f = |g: &mut Game, name: &str| {
+        untap(g);
+        play(g, 0, name, true, vec![Target::Player(3)]);
+        (1..4).map(|p| g.players[p].graveyard.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(f(&mut g, "Divination"), vec![0, 0, 3]);
+    assert_eq!(f(&mut g, "Tidings"), vec![0, 0, 13]);
+}
+
+#[test]
+fn muse_seeker_discards_unless_five_was_spent() {
+    let mut g = game2();
+    put(&mut g, 0, "Muse Seeker");
+    let n = hand_len(&g, 0);
+    play_fresh(&mut g, "Divination");
+    assert_eq!(hand_len(&g, 0), n + 2, "drew three, discarded one");
+    assert_eq!(g.players[0].graveyard.len(), 2);
+    play_fresh(&mut g, "Tidings");
+    assert_eq!(hand_len(&g, 0), n + 7, "drew five");
+    assert_eq!(g.players[0].graveyard.len(), 3);
+}
+
+#[test]
+fn shantotto_gets_the_mana_spent_and_draws_from_four() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Shantotto, Tactician Magician");
+    let n = hand_len(&g, 0);
+    play_fresh(&mut g, "Pelakka Wurm");
+    assert_eq!((g.power(s), hand_len(&g, 0)), (0, n));
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(s), hand_len(&g, 0)), (3, n + 2));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!((g.power(s), hand_len(&g, 0)), (8, n + 7));
+    assert_eq!(g.toughness(s), 4);
+}
+
+#[test]
+fn aberrant_manawurm_gets_the_mana_spent() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Aberrant Manawurm");
+    play_fresh(&mut g, "Glorious Anthem"); // no instant or sorcery; itself +1/+1
+    assert_eq!((g.power(w), g.toughness(w)), (3, 6));
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(w), g.toughness(w)), (6, 6));
+}
+
+#[test]
+fn ultros_asks_for_four_and_for_eight() {
+    let mut g = multi(4);
+    let u = put(&mut g, 0, "Ultros, Obnoxious Octopus");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let stun = |g: &Game| g.obj(theirs).stun;
+    play_fresh(&mut g, "Divination");
+    play_fresh(&mut g, "Pelakka Wurm");
+    assert_eq!((stun(&g), counters(&g, u)), (0, 0));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!((stun(&g), counters(&g, u)), (1, 0));
+    assert!(g.obj(theirs).tapped);
+    untap(&mut g);
+    play_x(&mut g, 0, "Exsanguinate", 6, vec![]); // {6}{B}{B}
+    assert_eq!((stun(&g), counters(&g, u)), (2, 8));
+}
+
+#[test]
+fn tokka_and_rahzar_hit_whoever_paid_less() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Tokka & Rahzar, Terrible Twos");
+    play_fresh(&mut g, "Divination");
+    assert_eq!(life(&g), vec![40; 4]);
+    put(&mut g, 0, "Helm of Awakening");
+    play_fresh(&mut g, "Divination");
+    assert_eq!(life(&g), vec![37, 40, 40, 40], "their own controller too");
+    turn_of(&mut g, 5, 2);
+    play(&mut g, 2, "Divination", true, vec![]);
+    assert_eq!(life(&g), vec![37, 40, 37, 40]);
+    // Two players: still the player who cast it.
+    let mut g = game2();
+    put(&mut g, 0, "Tokka & Rahzar, Terrible Twos");
+    put(&mut g, 0, "Helm of Awakening");
+    play_fresh(&mut g, "Divination");
+    assert_eq!(life(&g), vec![37, 40]);
+}
+
+#[test]
+fn tokka_and_rahzar_cant_be_countered() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Tokka & Rahzar, Terrible Twos");
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(1));
+    play(&mut g, 1, "Counterspell", true, vec![Target::Object(t)]);
+    assert_eq!(zone(&g, t), Zone::Battlefield);
+}
+
+// ----- Other casts -----
+
+#[test]
+fn tuvasa_draws_for_your_first_enchantment_each_turn() {
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Tuvasa the Sunlit");
+    let n = hand_len(&g, 0);
+    play_fresh(&mut g, "Divination");
+    assert_eq!((g.power(t), hand_len(&g, 0)), (1, n + 2));
+    play_fresh(&mut g, "Glorious Anthem");
+    assert_eq!((g.power(t), hand_len(&g, 0)), (3, n + 3), "itself, the Anthem");
+    play_fresh(&mut g, "Glorious Anthem");
+    assert_eq!((g.power(t), hand_len(&g, 0)), (5, n + 3));
+    turn_of(&mut g, 7, 0);
+    let n = hand_len(&g, 0);
+    play_fresh(&mut g, "Glorious Anthem");
+    assert_eq!(hand_len(&g, 0), n + 1, "a new turn");
+}
+
+#[test]
+fn tuvasa_counts_an_enchantment_cast_before_it() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Tuvasa the Sunlit");
+    play_fresh(&mut g, "Glorious Anthem");
+    untap(&mut g);
+    cast_with(&mut g, t, first);
+    let n = hand_len(&g, 0);
+    play_fresh(&mut g, "Glorious Anthem");
+    assert_eq!(hand_len(&g, 0), n, "the second this turn");
+}
+
+#[test]
+fn matterbending_mage_bounces_and_cant_be_blocked_after_an_x_spell() {
+    let mut g = multi(4);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Matterbending Mage");
+    cast_with(&mut g, m, pick(vec![Target::Object(theirs)]));
+    assert_eq!((zone(&g, theirs), zone(&g, m)), (Zone::Hand, Zone::Battlefield));
+    let free = |g: &Game| g.keywords(m).has(Keywords::UNBLOCKABLE);
+    play_fresh(&mut g, "Divination");
+    assert!(!free(&g));
+    untap(&mut g);
+    play_x(&mut g, 0, "Exsanguinate", 1, vec![]);
+    assert!(free(&g));
+    turn_of(&mut g, 4, 1);
+    assert!(!free(&g), "this turn only");
+}
+
+/// Casts `name` from `p`'s hand at `t` alone, and stops there.
+fn aim(g: &mut Game, p: usize, name: &str, t: Target) -> ObjId {
+    let c = hand(g, p, name);
+    act(g, Action::Cast(c));
+    act(g, Action::Target(t));
+    c
+}
+
+#[test]
+fn unwelcome_sprite_surveils_for_spells_on_opponents_turns() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Unwelcome Sprite");
+    aim(&mut g, 0, "Lightning Bolt", Target::Player(2));
+    assert_eq!(waiting(&g, s), 0, "your own turn");
+    settle(&mut g);
+    turn_of(&mut g, 5, 2);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    aim(&mut g, 0, "Lightning Bolt", Target::Player(2));
+    assert_eq!(waiting(&g, s), 1);
+    let cards = |g: &Game| g.players[0].library.len() + g.players[0].graveyard.len();
+    let (n, mut asked) = (cards(&g), 0);
+    run(&mut g, |g| {
+        asked += 1;
+        first(g)
+    });
+    assert!(asked > 0);
+    assert_eq!(cards(&g), n + 1, "and the Bolt");
+}
+
+#[test]
+fn pearl_ear_draws_for_auras_on_your_modified_permanents() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Pearl-Ear, Imperial Advisor");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    let n = hand_len(&g, 0);
+    play(&mut g, 0, "Rancor", true, vec![Target::Object(theirs)]);
+    assert_eq!(hand_len(&g, 0), n, "modified, but not yours");
+    play(&mut g, 0, "Rancor", true, vec![Target::Object(mine)]);
+    assert_eq!(hand_len(&g, 0), n, "not modified yet");
+    play(&mut g, 0, "Ethereal Armor", true, vec![Target::Object(mine)]);
+    assert_eq!(hand_len(&g, 0), n + 1, "enchanted by your Aura");
+    // No Aura spell.
+    play(&mut g, 0, "Giant Growth", true, vec![Target::Object(mine)]);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    // Three Auras: the Anthem's {1} is gone, its {W}{W} isn't.
+    untap(&mut g);
+    play(&mut g, 0, "Glorious Anthem", true, vec![]);
+    assert_eq!(tapped_lands(&g, 0), 2);
+}
+
+/// An Aura an opponent controls doesn't modify your permanent (CR 700.9); a counter does.
+#[test]
+fn pearl_ear_ignores_an_opponents_aura() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Pearl-Ear, Imperial Advisor");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Rancor");
+    g.objects[theirs.0 as usize].attached_to = Some((mine, g.obj(mine).zcc));
+    let n = hand_len(&g, 0);
+    play(&mut g, 0, "Ethereal Armor", true, vec![Target::Object(mine)]);
+    assert_eq!(hand_len(&g, 0), n);
+    let other = put(&mut g, 0, "Grizzly Bears");
+    g.objects[other.0 as usize].counters = 1;
+    play(&mut g, 0, "Ethereal Armor", true, vec![Target::Object(other)]);
+    assert_eq!(hand_len(&g, 0), n + 1);
+}
+
+#[test]
+fn dirgur_focusmage_prepares_for_big_spells_from_your_hand() {
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "Dirgur Focusmage");
+    play_fresh(&mut g, "Divination");
+    play_fresh(&mut g, "Pelakka Wurm");
+    assert!(!g.is_prepared(d));
+    play_fresh(&mut g, "Tidings");
+    assert_eq!(tapped_lands(&g, 0), 4, "{{1}} less");
+    assert!(g.is_prepared(d), "its mana value is still 5");
+    // Braingeyser, X = 2, for seat 2.
+    untap(&mut g);
+    let n = hand_len(&g, 2);
+    act(&mut g, Action::CastOmen(d));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let want = [Action::Amount(2), Action::Target(Target::Player(2))];
+        want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    assert_eq!(hand_len(&g, 2), n + 2);
+    assert!(!g.is_prepared(d));
+}
+
+#[test]
+fn dirgur_focusmage_ignores_big_spells_from_the_graveyard() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Dirgur Focusmage");
+    let c = graveyard(&mut g, 0, "Increasing Devotion");
+    act(&mut g, Action::CastFlashback(c));
+    settle(&mut g);
+    assert_eq!(zone(&g, c), Zone::Exile);
+    assert!(!g.is_prepared(d));
+}
+
+/// Bill Potts and a Bear of seat 0's, with Nylea ("{3}{G}: Target creature gets +2/+2").
+fn bill() -> (Game, ObjId, ObjId, ObjId) {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Bill Potts"); // 2/4
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let nylea = put(&mut g, 0, "Nylea, God of the Hunt");
+    (g, b, bears, nylea)
+}
+
+#[test]
+fn bill_potts_copies_a_spell_once_each_turn() {
+    let (mut g, b, bears, _) = bill();
+    aim(&mut g, 0, "Giant Growth", Target::Object(bears));
+    assert_eq!(waiting(&g, b), 0, "another creature");
+    settle(&mut g);
+    assert_eq!((g.power(b), g.power(bears)), (2, 5));
+    aim(&mut g, 0, "Giant Growth", Target::Object(b));
+    assert_eq!(waiting(&g, b), 1);
+    run(&mut g, pick(vec![Target::Object(bears)])); // a new target for the copy
+    assert_eq!((g.power(b), g.power(bears)), (5, 8));
+    aim(&mut g, 0, "Giant Growth", Target::Object(b));
+    assert_eq!(waiting(&g, b), 0, "once each turn");
+    settle(&mut g);
+    assert_eq!((g.power(b), g.power(bears)), (8, 8));
+}
+
+#[test]
+fn bill_potts_copies_an_activated_ability() {
+    let (mut g, b, bears, nylea) = bill();
+    act(&mut g, Action::Activate(nylea, 0));
+    act(&mut g, Action::Target(Target::Object(b)));
+    assert_eq!(waiting(&g, b), 1);
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!((g.power(b), g.power(bears)), (4, 4));
+    assert_eq!(tapped_lands(&g, 0), 4, "the copy costs nothing");
+    // The same ability, so spells and abilities share the one time each turn.
+    aim(&mut g, 0, "Giant Growth", Target::Object(b));
+    assert_eq!(waiting(&g, b), 0);
+}
+
+#[test]
+fn bill_potts_is_the_only_target_and_you_cast_it() {
+    let (mut g, b, bears, _) = bill();
+    // Two targets.
+    let e = hand(&mut g, 0, "Electrolyze");
+    act(&mut g, Action::Cast(e));
+    let mut both = pick(vec![Target::Object(b), Target::Object(bears)]);
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = both(&g);
+        act(&mut g, a);
+    }
+    assert_eq!(
+        g.items.iter().find(|i| i.source == e).map(|i| i.targets.len()),
+        Some(2)
+    );
+    assert_eq!(waiting(&g, b), 0);
+    settle(&mut g);
+    // Another player's spell; then stolen, it's theirs.
+    turn_of(&mut g, 5, 2);
+    aim(&mut g, 2, "Giant Growth", Target::Object(b));
+    assert_eq!(waiting(&g, b), 0);
+    settle(&mut g);
+    g.objects[b.0 as usize].controller = 2;
+    aim(&mut g, 2, "Giant Growth", Target::Object(b));
+    let of: Vec<usize> = g
+        .items
+        .iter()
+        .chain(&g.triggered)
+        .filter(|i| i.source == b)
+        .map(|i| i.controller)
+        .collect();
+    assert_eq!(of, vec![2]);
+}
+
+fn find_tardis(library_too: bool, grave: bool, yes: bool) -> (Zone, Zone, Vec<usize>) {
+    let mut g = game2();
+    let shelf = library(&mut g, 0, "TARDIS");
+    let old = graveyard(&mut g, 0, if grave { "TARDIS" } else { "Divination" });
+    let d = hand(&mut g, 0, "The First Doctor");
+    act(&mut g, Action::Cast(d));
+    let mut asked = Vec::new();
+    run(&mut g, |g| match (&g.decision, g.pending) {
+        (Some(Decision::May), Pending::Decide(p)) => {
+            asked.push(p);
+            if yes {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        }
+        (Some(Decision::Search { .. }), _) => {
+            assert!(library_too, "no search");
+            Action::Pick(shelf)
+        }
+        _ => first(g),
+    });
+    (zone(&g, shelf), zone(&g, old), asked)
+}
+
+#[test]
+fn the_first_doctor_finds_the_tardis_in_library_or_graveyard() {
+    let (l, gy, h) = (Zone::Library, Zone::Graveyard, Zone::Hand);
+    assert_eq!(
+        find_tardis(true, false, true),
+        (h, gy, NOBODY),
+        "only the library has one"
+    );
+    assert_eq!(
+        find_tardis(false, true, true),
+        (l, h, vec![0]),
+        "from the graveyard"
+    );
+    assert_eq!(
+        find_tardis(true, true, false),
+        (h, gy, vec![0]),
+        "from the library instead"
+    );
+}
+
+#[test]
+fn the_first_doctor_grows_an_artifact_or_creature_for_cascade() {
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "The First Doctor");
+    let a = put(&mut g, 2, "Bonesplitter"); // any player's
+    let want = || vec![Target::Object(a)];
+    play(&mut g, 0, "Grizzly Bears", true, want());
+    assert_eq!(counters(&g, a), 0);
+    untap(&mut g);
+    play(&mut g, 0, "Bloodbraid Elf", true, want());
+    assert_eq!(counters(&g, a), 1);
+    // Cascade given to the spell: Imoti's, for mana value 6 or greater.
+    put(&mut g, 0, "Imoti, Celebrant of Bounty");
+    untap(&mut g);
+    play(&mut g, 0, "Grizzly Bears", true, want());
+    assert_eq!(counters(&g, a), 1);
+    play(&mut g, 0, "Pelakka Wurm", true, want());
+    assert_eq!(counters(&g, a), 2);
+    // An opponent's.
+    turn_of(&mut g, 5, 2);
+    let c = hand(&mut g, 2, "Bloodbraid Elf");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(waiting(&g, d), 0);
+}
+
+/// "The first spell you cast each turn that mana from a Treasure was spent to cast has cascade."
+#[test]
+fn the_first_doctor_sees_rain_of_riches_give_cascade_once() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Rain of Riches");
+    let d = put(&mut g, 0, "The First Doctor");
+    let treasure = g.defs.iter().position(|d| d.token && d.name == "Treasure");
+    for _ in 0..2 {
+        g.add_card(0, treasure.expect("Treasure"), Zone::Battlefield);
+    }
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let c = hand(&mut g, 0, "Llanowar Elves");
+        act(&mut g, Action::Cast(c));
+        run(&mut g, pick(vec![Target::Object(d)]));
+        seen.push(counters(&g, d));
+    }
+    assert_eq!(seen, vec![1, 1]);
+}
+
+#[test]
+fn the_thirteenth_doctor_grows_for_spells_from_elsewhere() {
+    let mut g = multi(4);
+    put(&mut g, 0, "The Thirteenth Doctor");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let want = || vec![Target::Object(bears)];
+    let t = hand(&mut g, 0, "Think Twice");
+    cast_with(&mut g, t, pick(want()));
+    assert_eq!(counters(&g, bears), 0, "from hand");
+    act(&mut g, Action::CastFlashback(t));
+    run(&mut g, pick(want()));
+    assert_eq!(counters(&g, bears), 1);
+}
+
+#[test]
+fn the_thirteenth_doctor_untaps_your_creatures_with_counters() {
+    let mut g = multi(4);
+    put(&mut g, 0, "The Thirteenth Doctor");
+    let grown = put(&mut g, 0, "Grizzly Bears");
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    let stunned = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    for c in [grown, plain, stunned, theirs] {
+        g.objects[c.0 as usize].tapped = true;
+    }
+    g.objects[grown.0 as usize].counters = 1;
+    g.objects[theirs.0 as usize].counters = 1;
+    g.objects[stunned.0 as usize].stun = 1;
+    let turn = g.turn;
+    rest_of_turn(&mut g, |g| !g.obj(grown).tapped);
+    assert_eq!((g.turn, g.step), (turn, Step::End));
+    let tapped = |c: ObjId| g.obj(c).tapped;
+    assert!(tapped(plain) && tapped(theirs));
+    assert!(tapped(stunned), "a stun counter goes instead (CR 122.1d)");
+    assert_eq!(g.obj(stunned).stun, 0);
+}
+
+#[test]
+fn darklight_phoenix_returns_after_two_deaths() {
+    let mut g = multi(4);
+    let p = graveyard(&mut g, 0, "Darklight Phoenix");
+    let a = put(&mut g, 2, "Grizzly Bears");
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let mut one = g.clone();
+    murder(&mut one, a);
+    rest_of_turn(&mut one, |_| false);
+    assert_eq!(zone(&one, p), Zone::Graveyard, "one death");
+    murder(&mut g, a);
+    murder(&mut g, b);
+    assert_eq!(zone(&g, p), Zone::Graveyard, "not yet");
+    let turn = g.turn;
+    rest_of_turn(&mut g, |g| zone(g, p) == Zone::Battlefield);
+    assert_eq!((g.turn, zone(&g, p)), (turn, Zone::Battlefield));
+    assert_eq!(g.obj(p).controller, 0);
+}
+
+/// Another player's combat isn't yours.
+#[test]
+fn darklight_phoenix_stays_on_an_opponents_turn() {
+    let mut g = multi(4);
+    let p = graveyard(&mut g, 0, "Darklight Phoenix");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 3, "Grizzly Bears");
+    turn_of(&mut g, 5, 2);
+    for c in [a, b] {
+        aim(&mut g, 2, "Murder", Target::Object(c));
+        settle(&mut g);
+    }
+    rest_of_turn(&mut g, |_| false);
+    assert_eq!(zone(&g, p), Zone::Graveyard);
 }

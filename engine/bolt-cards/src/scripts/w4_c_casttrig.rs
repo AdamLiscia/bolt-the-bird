@@ -6,13 +6,14 @@
 use super::*;
 use bolt_core::game::w3c_a::W3cACount;
 use bolt_core::{
-    GrowPdEffect, W3cDAmount, W3cDCount, W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen,
-    W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds,
+    GrowPdEffect, LpPaEffect, W3cBAct, W3cBEffect, W3cBWho, W3cDAmount, W3cDCount, W3cDPermanents,
+    W3cDSpellCost, W3cDSpells, W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen, W3cHCount,
+    W3cHEffect, W3cHFrom, W3cHKinds,
 };
 use bolt_core::{
-    W4cCasttrigAmount as Amount, W4cCasttrigEffect as Op, W4cCasttrigEvent as Event, W4cCasttrigKind as Kind,
-    W4cCasttrigSpell as Spell, W4cCasttrigTargets as Targets, W4cCasttrigTo as To, W4cCasttrigWhen as Watch,
-    W4cCasttrigWho as By,
+    W4cCasttrigAmount as Amount, W4cCasttrigEffect as Op, W4cCasttrigEvent as Event,
+    W4cCasttrigFrom as Place, W4cCasttrigKind as Kind, W4cCasttrigSpell as Spell,
+    W4cCasttrigTargets as Targets, W4cCasttrigTo as To, W4cCasttrigWhen as Watch, W4cCasttrigWho as By,
 };
 
 const GROW: Effect = Effect::CountersSelf { n: 1 };
@@ -42,6 +43,21 @@ fn pay(cost: &str) -> Effect {
 fn chooses_color(d: &mut CardDef) {
     d.choose_color = true;
     d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
+}
+
+/// "Opus — Whenever you cast an instant or sorcery spell, `small`. If five or more mana was spent to
+/// cast that spell, `big` instead."
+fn opus(d: &mut CardDef, targets: Vec<Filter>, big: &'static [Effect], small: &'static [Effect]) {
+    let cast = Watch::casts(Spell {
+        amount: Amount::ManaSpent,
+        ..you(Kind::InstantOrSorcery)
+    });
+    let pick = Op::IfAtLeast {
+        n: 5,
+        then: big,
+        otherwise: small,
+    };
+    on(d, cast, targets, vec![op(pick)]);
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -327,6 +343,213 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana = Some(ManaSource::of(&[Color::Red, Color::Green, Color::White, Color::Blue]));
             },
         ),
+        // ---- "Opus": what the spell cost ----
+        "Thunderdrum Soloist" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, this creature deals 1 damage to each opponent. If five or more mana was spent to cast that spell, this creature deals 3 damage to each opponent instead."],
+            |d, _| {
+                const ONE: Effect = Effect::Damage { amount: 1, kicked: None, to: Recipient::EachOpponent };
+                const THREE: Effect = Effect::Damage { amount: 3, kicked: None, to: Recipient::EachOpponent };
+                opus(d, vec![], &[THREE], &[ONE]);
+            },
+        ),
+        "Tackle Artist" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature. If five or more mana was spent to cast that spell, put two +1/+1 counters on this creature instead."],
+            |d, _| opus(d, vec![], &[Effect::CountersSelf { n: 2 }], &[GROW]),
+        ),
+        "Spectacular Skywhale" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, this creature gets +3/+0 until end of turn. If five or more mana was spent to cast that spell, put three +1/+1 counters on this creature instead."],
+            |d, _| {
+                let small = &[Effect::PumpSelf { power: 3, toughness: 0 }];
+                opus(d, vec![], &[Effect::CountersSelf { n: 3 }], small);
+            },
+        ),
+        "Expressive Firedancer" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature also gains double strike until end of turn."],
+            |d, _| {
+                const PUMP: Effect = Effect::PumpSelf { power: 1, toughness: 1 };
+                const STRIKE: Effect = Effect::GrantSelf { keywords: Keywords::DOUBLE_STRIKE };
+                opus(d, vec![], &[PUMP, STRIKE], &[PUMP]);
+            },
+        ),
+        "Deluge Virtuoso" => s(
+            &[
+                "When this creature enters, tap target creature an opponent controls and put a stun counter on it.",
+                "Opus — Whenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn. If five or more mana was spent to cast that spell, this creature gets +2/+2 until end of turn instead.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::TapAndStun(0)]);
+                let big = &[Effect::PumpSelf { power: 2, toughness: 2 }];
+                opus(d, vec![], big, &[Effect::PumpSelf { power: 1, toughness: 1 }]);
+            },
+        ),
+        "Exhibition Tidecaller" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, target player mills three cards. If five or more mana was spent to cast that spell, that player mills ten cards instead."],
+            |d, _| {
+                let big = &[Effect::Mill { who: Who::TargetPlayer(0), n: 10 }];
+                opus(d, vec![Filter::PLAYER], big, &[Effect::Mill { who: Who::TargetPlayer(0), n: 3 }]);
+            },
+        ),
+        "Muse Seeker" => s(
+            &["Opus — Whenever you cast an instant or sorcery spell, draw a card. Then discard a card unless five or more mana was spent to cast that spell."],
+            |d, _| {
+                const DRAW: Effect = Effect::Draw { who: Who::You, n: 1 };
+                opus(d, vec![], &[DRAW], &[DRAW, Effect::Discard { who: Who::You, n: 1 }]);
+            },
+        ),
+        "Shantotto, Tactician Magician" => s(
+            &["Whenever you cast a noncreature spell, Shantotto gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 4 or more, draw a card."],
+            |d, _| {
+                const PUMP: Effect = Effect::PumpSelf { power: 1, toughness: 0 };
+                let cast = Watch::casts(Spell { amount: Amount::ManaSpent, ..you(Kind::Noncreature) });
+                let more = op(Op::IfAtLeast { n: 4, then: &[Effect::Draw { who: Who::You, n: 1 }], otherwise: &[] });
+                on(d, cast, vec![], vec![that_many(&PUMP), more]);
+            },
+        ),
+        "Aberrant Manawurm" => s(
+            &["Whenever you cast an instant or sorcery spell, this creature gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell."],
+            |d, _| {
+                const PUMP: Effect = Effect::PumpSelf { power: 1, toughness: 0 };
+                let cast = Watch::casts(Spell { amount: Amount::ManaSpent, ..you(Kind::InstantOrSorcery) });
+                on(d, cast, vec![], vec![that_many(&PUMP)]);
+            },
+        ),
+        "Ultros, Obnoxious Octopus" => s(
+            &[
+                "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, tap target creature an opponent controls and put a stun counter on it.",
+                "Whenever you cast a noncreature spell, if at least eight mana was spent to cast it, put eight +1/+1 counters on Ultros.",
+            ],
+            |d, _| {
+                let paid = |n| Watch::casts(Spell { min_mana_spent: n, ..you(Kind::Noncreature) });
+                on(d, paid(4), vec![OPP_CREATURE], vec![Effect::TapAndStun(0)]);
+                on(d, paid(8), vec![], vec![Effect::CountersSelf { n: 8 }]);
+            },
+        ),
+        "Tokka & Rahzar, Terrible Twos" => s(
+            &[
+                "This spell can't be countered.",
+                "Whenever a player casts a spell, if the amount of mana spent to cast it was less than its mana value, Tokka & Rahzar deal 3 damage to that player.",
+            ],
+            |d, _| {
+                d.uncounterable = true;
+                let cast = Watch::casts(Spell { underpaid: true, ..Spell::by(By::Anyone) });
+                on(d, cast, vec![], vec![op(Op::DamageThatPlayer(3))]);
+            },
+        ),
+        // ---- Other casts ----
+        "Tuvasa the Sunlit" => s(
+            &[
+                "Tuvasa gets +1/+1 for each enchantment you control.",
+                "Whenever you cast your first enchantment spell each turn, draw a card.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness, st.scale) = (1, 1, Some(Scale::PerEnchantmentYouControl));
+                let cast = Watch::casts(Spell { first: true, ..you(Kind::Enchantment) });
+                on(d, cast, vec![], vec![draw(1)]);
+            },
+        ),
+        "Matterbending Mage" => s(
+            &[
+                "When this creature enters, return up to one other target creature to its owner's hand.",
+                "Whenever you cast a spell with {X} in its mana cost, this creature can't be blocked this turn.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Bounce(0)]) });
+                let cast = Watch::casts(Spell { has_x: true, ..you(Kind::Any) });
+                on(d, cast, vec![], vec![Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        "Unwelcome Sprite" => s(
+            &["Whenever you cast a spell during an opponent's turn, surveil 2."],
+            |d, _| on(d, When::YouCastOnOpponentsTurn, vec![], vec![Effect::Surveil { n: 2 }]),
+        ),
+        "Pearl-Ear, Imperial Advisor" => s(
+            &[
+                "Enchantment spells you cast have affinity for Auras.",
+                "Whenever you cast an Aura spell that targets a modified permanent you control, draw a card.",
+            ],
+            |d, _| {
+                let auras = W3cDAmount::Per(W3cDCount::YouControl(W3cDPermanents::Subtype("Aura")), 1);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::Enchantment, auras));
+                let cast = Watch::casts(Spell { subtype: "Aura", targets: Targets::YourModified, ..you(Kind::Any) });
+                on(d, cast, vec![], vec![draw(1)]);
+            },
+        ),
+        "Dirgur Focusmage" => s(
+            &[
+                "Instant and sorcery spells you cast cost {1} less to cast.",
+                "Whenever you cast an instant or sorcery spell with mana value 5 or greater from your hand, this creature becomes prepared.",
+            ],
+            |d, _| {
+                d.spell_discount = 1;
+                d.prepare.card = true;
+                d.omen = Some(bolt_core::Omen {
+                    name: "Braingeyser".into(),
+                    cost: ManaCost::parse("{X}{U}{U}").expect("cost"),
+                    instant: false,
+                    spell: Ability::new(vec![Filter::PLAYER], vec![Effect::DrawXTarget(0)]),
+                });
+                let cast = Watch::casts(Spell { min_mana_value: 5, from_hand: true, ..you(Kind::InstantOrSorcery) });
+                on(d, cast, vec![], vec![Effect::LaneLpPa(LpPaEffect::BecomePrepared)]);
+            },
+        ),
+        "Bill Potts" => s(
+            &[
+                "Whenever you cast an instant or sorcery spell that targets only Bill Potts or activate an ability that targets only Bill Potts, copy that spell or ability. You may choose new targets for the copy. This ability triggers only once each turn.",
+                "Doctor's companion", // a deck-building rule (CR 702.124m)
+            ],
+            |d, _| {
+                let aimed = When::W4cCasttrig(Watch { from: Place::Battlefield, event: Event::YouAimAtOnlyThis });
+                on(d, aimed, vec![], vec![op(Op::CopyCause)]);
+            },
+        ),
+        "The First Doctor" => s(
+            &[
+                "When The First Doctor enters, search your library and/or graveyard for a card named TARDIS, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+                "Whenever you cast a spell with cascade, put a +1/+1 counter on target artifact or creature.",
+            ],
+            |d, _| {
+                const TARDIS: &str = "TARDIS";
+                const LIBRARY: &[Effect] = &[Effect::Search {
+                    what: SearchFor::Named(&[TARDIS]),
+                    to: SearchTo::Hand,
+                    n: 1,
+                    kicked_n: None,
+                }];
+                // One in the graveyard: take it, or else search the library.
+                const ASK: &[Effect] = &[Effect::LaneW3cB(W3cBEffect::May {
+                    who: W3cBWho::You,
+                    act: W3cBAct::Choose,
+                    then: &[op(Op::NamedFromGraveyard(TARDIS))],
+                    otherwise: LIBRARY,
+                })];
+                let find = op(Op::IfNamedInGraveyard { name: TARDIS, then: ASK, otherwise: LIBRARY });
+                on(d, When::Enters, vec![], vec![find]);
+                let cast = Watch::casts(Spell { cascade: true, ..you(Kind::Any) });
+                let target = Filter { creatures: true, ..ARTIFACT };
+                on(d, cast, vec![target], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        "The Thirteenth Doctor" => s(
+            &[
+                "Paradox — Whenever you cast a spell from anywhere other than your hand, put a +1/+1 counter on target creature.",
+                "Team TARDIS — At the beginning of your end step, untap each creature you control with a counter on it.",
+            ],
+            |d, _| {
+                on(d, When::LpPbYouCastNotFromHand, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                let end = When::EndStep { your_turn_only: true };
+                on(d, end, vec![], vec![op(Op::UntapYoursWithCounters)]);
+            },
+        ),
+        "Darklight Phoenix" => s(
+            &["At the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield."],
+            |d, _| {
+                let combat = Watch::in_graveyard(Event::YourCombatAfterDeaths(2));
+                on(d, combat, vec![], vec![op(Op::ReturnSource(To::Battlefield))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -361,4 +584,24 @@ pub const W4_C_CASTTRIG_SCRIPTED: &[&str] = &[
     "Danitha, Spear of Agony",
     "Mana Cannons",
     "Crystal, Inhuman Princess",
+    "Bill Potts",
+    "The First Doctor",
+    "The Thirteenth Doctor",
+    "Pearl-Ear, Imperial Advisor",
+    "Dirgur Focusmage",
+    "Thunderdrum Soloist",
+    "Tackle Artist",
+    "Spectacular Skywhale",
+    "Expressive Firedancer",
+    "Deluge Virtuoso",
+    "Exhibition Tidecaller",
+    "Muse Seeker",
+    "Shantotto, Tactician Magician",
+    "Aberrant Manawurm",
+    "Ultros, Obnoxious Octopus",
+    "Tokka & Rahzar, Terrible Twos",
+    "Tuvasa the Sunlit",
+    "Matterbending Mage",
+    "Unwelcome Sprite",
+    "Darklight Phoenix",
 ];
