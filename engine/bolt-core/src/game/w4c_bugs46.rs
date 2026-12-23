@@ -49,10 +49,12 @@ impl Game {
         })
     }
 
-    /// `x_castable` for the spell being cast with a permission; `None` if `c` isn't one that chooses X.
+    /// `x_castable` for the spell being cast with a permission; `None` if `c` isn't one that chooses X,
+    /// or is cast as its other half (lane bugs45's window), whose cost isn't the card's.
     pub(super) fn w4b46_x_castable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
         let tag = self.w4b35_tag(c)?;
-        self.w4b46_chooses_x(c).then(|| self.w4b46_x_ok(p, c, tag, mode))
+        let asks = mode.mode.is_none() && self.w4b46_chooses_x(c);
+        asks.then(|| self.w4b46_x_ok(p, c, tag, mode))
     }
 
     /// Whether `c` has the targets it needs to be cast with a permission. An {X} spell's depend on X:
@@ -86,7 +88,7 @@ impl Game {
 
     /// X was chosen for `c`, cast as `mode`: next its kicks or its additional costs, then the cast.
     pub(super) fn w4b46_x_chosen(&mut self, p: PlayerId, c: ObjId, mode: CastMode) {
-        if !(self.w4b35_committed(c) && self.w4b46_chooses_x(c)) {
+        if !(self.w4b35_committed(c) && mode.mode.is_none() && self.w4b46_chooses_x(c)) {
             return self.w4b35_cast_asking_casualty(p, c, mode);
         }
         if self.def_of(c).mana_ext.multikicker.is_some() {
