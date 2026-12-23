@@ -329,7 +329,10 @@ impl Game {
     /// The Turbulent lands: `id` entering under `p` enters tapped unless `p`'s opponents control
     /// N or more lands together.
     pub(super) fn grpc_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
-        let n = self.def_of(id).gr_pc.enters_tapped_unless_opponents_lands;
+        let n = self
+            .landtypes_enter_text(id)
+            .gr_pc
+            .enters_tapped_unless_opponents_lands;
         n > 0 && {
             let lands: usize = self
                 .opponents(p)

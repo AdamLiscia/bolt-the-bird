@@ -1382,7 +1382,7 @@ impl Game {
 
     /// The counters `id` enters with (CR 614.1c), from its own text; the +1/+1 ones are returned.
     pub(super) fn w3ch_enters(&mut self, id: ObjId, from: Zone) -> i32 {
-        let x = self.def_of(id).lp_pb.w3c_h.clone();
+        let x = self.landtypes_enter_text(id).lp_pb.w3c_h.clone();
         let p = self.obj(id).controller;
         if let Some((k, n)) = x.enters_with {
             if let Some(k) = k.code() {

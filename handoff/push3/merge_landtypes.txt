@@ -30,3 +30,11 @@ In `land_could_produce` the new `landtypes_imprisoned` return goes before rest2'
 Timestamps are the order on the battlefield (`battlefield` lists permanents as they entered).
 Known limits: an Aura moved to another permanent (CR 613.7e) and a permanent that phased in keep or get the order of
 that list; a noncreature that only a static ability animates (Bello) isn't a Mountain with both Ashaya and Blood Moon.
+
+Lands entering under a Blood Moon or Toxicrene (CR 614.12): `move_to` takes its `def` from `landtypes_entering_def(id)`, and the
+"enters tapped", "enters with" and "as this enters, choose" helpers read `landtypes_enter_text(id)` instead of `def_of(id)`.
+With bugs16b and bugs60: they change the lines just below (`let taps = def.enters_tapped ...`); keep theirs, with this `def`.
+With rest2: `w4c_scope_enters_tapped(id)` should read its flag through `landtypes_enter_text(id)` if it's the land's own text.
+`landtypes_moon_seen` is set for every card with `nonbasic_lands_are_mountains` (`note_def_gates`). If a lane makes a card do the
+same through another flag (rest2's Harbinger of the Seas, `w4ty`), that flag must set it as well or be asked before it.
+Known limit: a Blood Moon that enters together with lands counts for those put down after it.

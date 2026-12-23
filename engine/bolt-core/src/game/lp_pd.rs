@@ -1466,7 +1466,7 @@ impl Game {
         if self.lppd.seen & SEEN_CONFUSION != 0 {
             self.lppd_confusion_triggers(id);
         }
-        if self.def_of(id).lp_pd.as_enters_any_way {
+        if self.landtypes_enter_text(id).lp_pd.as_enters_any_way {
             let zcc = self.obj(id).zcc;
             self.lppd.enter_choices.push((id, zcc));
         }
@@ -1544,7 +1544,7 @@ impl Game {
 
     /// "This land enters tapped unless you control a planeswalker." for `id` entering under `p`.
     pub(super) fn lppd_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
-        let e = &self.def_of(id).lp_pd;
+        let e = &self.landtypes_enter_text(id).lp_pd;
         if let Some(sub) = e.enters_tapped_unless_reveal_or_control {
             // Temple of the Dragon Queen: revealed from hand, or one controlled.
             let revealed = self.players[p]

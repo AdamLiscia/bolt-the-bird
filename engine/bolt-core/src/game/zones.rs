@@ -1507,7 +1507,7 @@ impl Game {
 
     /// "This artifact enters with N [kind] counters on it." (`ZonesExt::enters_with_kind_counters`)
     pub(super) fn enter_with_kind_counters(&mut self, id: ObjId) {
-        let n = self.def_of(id).zones.enters_with_kind_counters as i32;
+        let n = self.landtypes_enter_text(id).zones.enters_with_kind_counters as i32;
         if n > 0 {
             self.obj_mut(id).kind_counters += n;
             let controller = self.obj(id).controller;

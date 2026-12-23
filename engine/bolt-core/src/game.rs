@@ -3626,6 +3626,8 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4 core, lane landtypes: a card like Blood Moon is in the game (game/w4c_landtypes.rs).
+    pub landtypes_moon_seen: bool,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -4149,6 +4151,7 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            landtypes_moon_seen: false,
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -4354,6 +4357,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
+        self.landtypes_note_def(def); // game/w4c_landtypes.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
@@ -5337,9 +5341,8 @@ impl Game {
     /// Dryad of the Ilysian Grove: a land on the battlefield whose controller has it.
     fn every_basic_type(&self, id: ObjId) -> bool {
         let o = self.obj(id);
-        o.zone == Zone::Battlefield
-            && self.types_of(id).land
-            && self.landtypes_every_basic(id) // game/w4c_landtypes.rs
+        // game/w4c_landtypes.rs
+        o.zone == Zone::Battlefield && self.types_of(id).land && self.landtypes_every_basic(id)
     }
 
     /// Static abilities on the battlefield that apply to `id` right now (CR 604.2, 611.3).
@@ -9803,7 +9806,7 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
-            let def = self.def_of(id).clone();
+            let def = self.landtypes_entering_def(id); // its text is gone under a Blood Moon (CR 614.12)
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
                 && self
@@ -18288,7 +18291,7 @@ impl Game {
         if self.grpc.on && self.grpc_enters_tapped(id, p) {
             return true; // the Turbulent lands (game/gr_pc6.rs)
         }
-        let e = &self.def_of(id).mana_ext;
+        let e = &self.landtypes_enter_text(id).mana_ext;
         let other_lands = self
             .permanents(p)
             .filter(|&x| x != id && self.types_of(x).land)
@@ -18610,7 +18613,8 @@ impl Game {
             (Pending::Priority(p), Action::PassPriority) => self.pass(p),
             (Pending::Priority(p), Action::TapForMana(id, c)) => self.tap_for_mana(p, id, c),
             (Pending::Priority(p), Action::PlayLand(c))
-                if self.def_of(c).zones.enters_sacrificing_two_untapped_lands =>
+                if self.def_of(c).zones.enters_sacrificing_two_untapped_lands
+                    && !self.landtypes_would_lose_text(c) =>
             {
                 // Scorched Ruins (game/zones.rs): the replacement is chosen before it would enter.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
@@ -18623,7 +18627,9 @@ impl Game {
                 }
                 self.play_scorched_ruins(p, c, from_window);
             }
-            (Pending::Priority(p), Action::PlayLand(c)) if self.def_of(c).lp_r.enters_sacrificing_a_swamp => {
+            (Pending::Priority(p), Action::PlayLand(c))
+                if self.def_of(c).lp_r.enters_sacrificing_a_swamp && !self.landtypes_would_lose_text(c) =>
+            {
                 // Lake of the Dead (game/lp_r.rs): as Scorched Ruins.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
                 if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
@@ -18674,10 +18680,12 @@ impl Game {
                     self.close_free_casts(); // the rest stay hidden away
                 }
                 // "As this land enters, choose a creature type" (Secluded Courtyard).
-                let listed = self.def_of(c).creature_type_choices;
-                let options = if self.def_of(c).choose_creature_type && !listed.is_empty() {
+                let text = self.landtypes_enter_text(c); // nothing to choose under a Blood Moon
+                let (asks_color, asks_basic) = (text.choose_color, text.mana_ext.choose_basic_land_type);
+                let listed = text.creature_type_choices;
+                let options = if text.choose_creature_type && !listed.is_empty() {
                     listed.iter().map(|s| s.to_string()).collect() // Eclipsed Realms (lane PA)
-                } else if self.def_of(c).choose_creature_type {
+                } else if text.choose_creature_type {
                     self.creature_types_known_to(p)
                 } else {
                     Vec::new()
@@ -18687,10 +18695,10 @@ impl Game {
                     && self.def_of(c).back.as_ref().is_some_and(|b| b.types.land);
                 if land_back {
                     self.ask(p, Decision::ChooseLandFace { card: c });
-                } else if self.def_of(c).choose_color {
+                } else if asks_color {
                     // "As it enters, choose a color" (the Thriving lands).
                     self.ask(p, Decision::ChooseColor { card: c });
-                } else if self.def_of(c).mana_ext.choose_basic_land_type {
+                } else if asks_basic {
                     self.ask(p, Decision::ChooseBasicLandType { card: c }); // Thran Portal
                 } else if options.is_empty() {
                     if !from_window {

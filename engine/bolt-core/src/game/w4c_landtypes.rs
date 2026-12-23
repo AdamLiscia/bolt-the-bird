@@ -57,7 +57,7 @@ impl Game {
     /// about `id`, which ask this.
     pub(super) fn landtypes_mooned(&self, id: ObjId) -> bool {
         let t = self.def_of(id).types;
-        if t.basic {
+        if !self.landtypes_moon_seen || t.basic {
             return false;
         }
         let made = |g: &Game| g.attached_static(id).is_some_and(|s| s.becomes_land);
@@ -69,6 +69,57 @@ impl Game {
         };
         // A newer Song of the Dryads on what was a land already.
         !(t.land && self.landtypes_aura_sets(id) && self.landtypes_aura_at(id) > Some(moon))
+    }
+
+    /// Card `def` is in the game (`Game::note_def_gates`): without a Blood Moon among them, no land is
+    /// asked about one again.
+    pub(super) fn landtypes_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.landtypes_moon_seen |=
+            d.nonbasic_lands_are_mountains || d.back.as_ref().is_some_and(|b| b.nonbasic_lands_are_mountains);
+    }
+
+    /// `id`, about to enter as a land or entering now, has no text of its own then: a Blood Moon or a
+    /// Toxicrene is out already (CR 614.12, 305.7).
+    pub(super) fn landtypes_would_lose_text(&self, id: ObjId) -> bool {
+        self.landtypes_mooned(id)
+            || (self.lppd.seen2 & lp_pd::SEEN2_TOXICRENE != 0
+                && self.def_of(id).types.land
+                && self
+                    .battlefield
+                    .iter()
+                    .any(|&x| x != id && self.def_of(x).lp_pd.toxicrene && self.ability_loss(x).is_none()))
+    }
+
+    /// The definition to read "this land enters tapped", "with a counter" and "as this land enters,
+    /// choose" from: an empty one if `id` enters without its text.
+    pub(super) fn landtypes_enter_text(&self, id: ObjId) -> &CardDef {
+        static NONE: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
+        if self.landtypes_would_lose_text(id) {
+            NONE.get_or_init(CardDef::default)
+        } else {
+            self.def_of(id)
+        }
+    }
+
+    /// `id`'s definition as it enters (`Game::move_to`): under a Blood Moon only what isn't text. A
+    /// basic land type it had to choose stays unchosen, so nothing asks for it later either.
+    pub(super) fn landtypes_entering_def(&mut self, id: ObjId) -> CardDef {
+        let d = self.def_of(id).clone();
+        if !self.landtypes_would_lose_text(id) {
+            return d;
+        }
+        if d.mana_ext.choose_basic_land_type {
+            self.obj_mut(id).chosen_type = Some(String::new());
+        }
+        CardDef {
+            name: d.name,
+            types: d.types,
+            subtypes: d.subtypes,
+            loyalty: d.loyalty,
+            defense: d.defense,
+            ..CardDef::default()
+        }
     }
 
     /// Where on the battlefield the newest Blood Moon that applies to `id` is.

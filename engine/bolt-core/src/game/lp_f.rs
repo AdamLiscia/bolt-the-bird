@@ -516,7 +516,7 @@ impl Game {
 
     /// Starting Town: it enters tapped unless it's `p`'s first, second, or third turn.
     pub(super) fn lpf_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
-        self.def_of(id).lp_f.enters_tapped_after_third_turn
+        self.landtypes_enter_text(id).lp_f.enters_tapped_after_third_turn
             && !(self.active == p && self.lpf.turns_begun[p] <= 3)
     }
 
