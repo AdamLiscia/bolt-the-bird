@@ -40547,6 +40547,9 @@ impl Game {
                 if !matches!(item.kind, StackKind::Trigger(_)) {
                     continue;
                 }
+                if self.w4cacttrig.on && self.w4cacttrig_reflexive(&item) {
+                    continue; // "when you do" (game/w4c_acttrig.rs)
+                }
                 let s = item.source;
                 let creature = self.def_of(s).types.creature || self.types_of(s).creature;
                 let n = thrones
@@ -40587,6 +40590,9 @@ impl Game {
             let item = self.triggered[i].clone();
             if !matches!(item.kind, StackKind::Trigger(_)) {
                 continue;
+            }
+            if self.w4cacttrig.on && self.w4cacttrig_reflexive(&item) {
+                continue; // "when you do" (game/w4c_acttrig.rs)
             }
             let s = item.source;
             let on_field = self.obj(s).zone == Zone::Battlefield;

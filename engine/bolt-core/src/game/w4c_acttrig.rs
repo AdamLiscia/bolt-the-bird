@@ -41,6 +41,17 @@
 //!   offered. It doesn't count as a search, so River Song misses one the player would have paid for.
 //! - A creature that left before it would explore doesn't (`Effect::Explore` needs it there), so
 //!   Merfolk Cave-Diver and Nicanzil don't trigger, though by their rulings it still explores.
+//! - The token of a copy that left (Watchful Radstag, Copy Catchers) keeps the exceptions lane C's copy
+//!   effects made, but not those other lanes keep as flags (Phyrexian Metamorph's "it's an artifact").
+//!   Only the last departure is remembered: a copy that left, came back and left again before its
+//!   trigger resolves gives a token of its own card or of what it was the second time.
+//!
+//! # Merge after or together with lane bugs60 (63a97f09)
+//! A source that left and came back is a new object (CR 400.7), which gets nothing from an ability the
+//! old one had. For the shared `CountersSelf`, `PumpSelf`, `GrantSelf` and `BounceSelf` that check is in
+//! core-w4-bugs60, not here: River Song, Thoughtbound Phantasm, Mirko, Dimir Spybug, Nicanzil, Merfolk
+//! Cave-Diver, Clockwork Droid and Disinformation Campaign need it. No card of this lane returns itself
+//! and then acts, so none has to call `w4bugs16_source_moved`.
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
@@ -53,6 +64,7 @@
 //! that never happened, before it reports a shuffle here.
 
 use super::*;
+use crate::effect::{W3cObjs, W3cTokens};
 
 /// Lane acttrig's triggers ([`When::W4cActtrig`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,16 +155,14 @@ pub struct W4cActtrigState {
     /// This turn's evolve triggers: the creature with evolve, the one that entered and its
     /// zone-change count, the turn.
     entered: Vec<(ObjId, ObjId, u32, u32)>,
-    /// The definition each creature had as it evolved, or its "whenever you surveil" ability
-    /// triggered, and the turn.
-    evolved: Vec<(ObjId, usize, u32)>,
     /// The turn each player last discarded a nonland card.
     discarded: [u32; MAX_SEATS],
-    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard.
+    /// A nonland card was explored, and the resolving ability's next effect is the `Effect::Mill` that
+    /// puts it into the graveyard (Path of Discovery): that one isn't a mill. Only a mill in the same
+    /// resolution can be it.
     ///
-    /// Once lane bugs14 (4c1be118) is in, `Effect::Explore` moves the card itself, and this would hide
-    /// a real mill later in the same resolution. Then:
-    /// - Delete this field, `explored = true` in `w4cacttrig_explores`, the `mem::take` with its
+    /// Once lane bugs14 (4c1be118) is in, `Effect::Explore` moves the card itself. Then:
+    /// - Delete this field, the `explored = ...` in `w4cacttrig_explores`, the `mem::take` with its
     ///   `return` in `w4cacttrig_milled`, and `w4cacttrig_resolving` with its call in `Game::resolve`,
     ///   which only clears this.
     /// - `Effect::Explore` in game.rs conflicts: take bugs14's side, and call `w4cacttrig_explores(p)`
@@ -171,6 +181,11 @@ const fn when(w: W4cActtrigWhen) -> When {
 impl Game {
     /// Turns the lane's hooks on once a card using it is in the game, on any face.
     pub(super) fn w4cacttrig_note_def(&mut self, def: usize) {
+        let copies = Effect::LaneW4cActtrig(W4cActtrigEffect::CopySource);
+        let mut triggers = self.defs[def].triggers.iter();
+        if !self.w3cc.watch && triggers.any(|t| t.ability.effects.contains(&copies)) {
+            self.w3cc.watch = true; // what was a copy is remembered as it leaves (game/w3c_c.rs)
+        }
         if self.w4cacttrig.on {
             return;
         }
@@ -187,11 +202,7 @@ impl Game {
     pub(super) fn w4cacttrig_surveiled(&mut self, p: PlayerId) {
         let first = self.w4cacttrig.surveiled[p] != self.turn;
         self.w4cacttrig.surveiled[p] = self.turn;
-        let before = self.triggered.len();
         self.fire(p, when(W4cActtrigWhen::YouSurveil), None);
-        for i in before..self.triggered.len() {
-            self.w4cacttrig_note_copiable(self.triggered[i].source); // Copy Catchers
-        }
         if first {
             self.fire(p, when(W4cActtrigWhen::YouSurveilFirstTimeEachTurn), None);
         }
@@ -282,15 +293,7 @@ impl Game {
 
     /// Evolve put one or more +1/+1 counters on `id` (CR 702.100b).
     pub(super) fn w4cacttrig_evolved(&mut self, id: ObjId) {
-        self.w4cacttrig_note_copiable(id);
         self.fire_source(id, when(W4cActtrigWhen::Evolves));
-    }
-
-    /// `id`'s copiable values now, for [`W4cActtrigEffect::CopySource`] once it has left.
-    fn w4cacttrig_note_copiable(&mut self, id: ObjId) {
-        let (def, turn) = (self.obj(id).def, self.turn);
-        self.w4cacttrig.evolved.retain(|e| e.2 == turn);
-        self.w4cacttrig.evolved.push((id, def, turn));
     }
 
     // ---- explore, mill, discard ----
@@ -304,7 +307,8 @@ impl Game {
             Some(true) => self.fire(p, when(W4cActtrigWhen::YourCreatureExploresLand), None),
             Some(false) => {
                 self.fire(p, when(W4cActtrigWhen::YourCreatureExploresNonland), None);
-                self.w4cacttrig.explored = true;
+                let next = self.resolving.as_ref().and_then(|r| r.remaining.front());
+                self.w4cacttrig.explored = matches!(next, Some(Effect::Mill { .. }));
             }
             None => {}
         }
@@ -312,7 +316,7 @@ impl Game {
 
     /// A player milled `cards`: those that stayed in the library (Blightsteel Colossus) weren't.
     pub(super) fn w4cacttrig_milled(&mut self, cards: &[ObjId]) {
-        if std::mem::take(&mut self.w4cacttrig.explored) {
+        if std::mem::take(&mut self.w4cacttrig.explored) && self.resolving.is_some() {
             return; // the explored card, put into the graveyard: not a mill
         }
         for &c in cards {
@@ -376,9 +380,17 @@ impl Game {
         }
     }
 
+    /// Whether `p` may still exert the attacker `id`: a player who conceded since took what they own
+    /// with them (CR 701.43c, 800.4a).
+    fn w4cacttrig_exertable(&self, p: PlayerId, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Battlefield && self.obj(id).controller == p
+    }
+
     pub(super) fn w4cacttrig_legal(&self, k: &W4cActtrigAsk) -> Vec<Action> {
         let W4cActtrigAsk::Exert { left } = k;
-        let mut v: Vec<Action> = left.iter().copied().map(Action::Pick).collect();
+        let p = self.active; // whom `w4cacttrig_ask_exert` asked
+        let here = left.iter().copied().filter(|&x| self.w4cacttrig_exertable(p, x));
+        let mut v: Vec<Action> = here.map(Action::Pick).collect();
         v.push(Action::No);
         v
     }
@@ -386,6 +398,7 @@ impl Game {
     /// The answer to `Decision::LaneW4cActtrig`. Nothing is resolving: priority comes after the last.
     pub(super) fn w4cacttrig_decide(&mut self, p: PlayerId, k: W4cActtrigAsk, a: Action) {
         let W4cActtrigAsk::Exert { mut left } = k;
+        left.retain(|&x| self.w4cacttrig_exertable(p, x));
         if let Action::Pick(c) = a {
             self.w4cacttrig_exert(p, c);
             self.fire_source(c, when(W4cActtrigWhen::Exerted));
@@ -426,6 +439,38 @@ impl Game {
 
     // ---- effects ----
 
+    /// `item` is a "when you do" of this lane's (Territorial Aetherkite): a reflexive trigger, not an
+    /// ability its source has, so nothing makes it trigger more often (CR 603.2d).
+    pub(super) fn w4cacttrig_reflexive(&self, item: &StackItem) -> bool {
+        let burn = Effect::LaneW4cActtrig(W4cActtrigEffect::AmountDamageToEachOtherCreature);
+        self.ability_of(item).effects.contains(&burn)
+    }
+
+    /// "A token that's a copy of [the source]", which left and is back as another object: the source as
+    /// it last was before that.
+    fn w4cacttrig_copy_former(&mut self, item: &StackItem) {
+        let p = item.controller;
+        let o = self.obj(item.source);
+        let was = o.w3cc.last.filter(|l| Some(l.0) == item.source_zcc);
+        let (def, form) = was.map_or((o.printed_def.unwrap_or(o.def), 0), |l| (l.1, l.2));
+        let creature = match form {
+            0 => self.defs[def].types.creature,
+            n => self.w3cc.forms[n as usize - 1].types.creature,
+        };
+        self.last_created.clear();
+        for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, creature) {
+            let id = self.add_card(p, def, Zone::Hand);
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.w3cc.form = form;
+            self.move_to(id, Zone::Battlefield);
+            if self.obj(id).zone == Zone::Battlefield {
+                self.resync_static_source(id);
+                self.last_created.push(id);
+            }
+        }
+    }
+
     pub(super) fn w4cacttrig_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cActtrigEffect) {
         let (p, src) = (item.controller, item.source);
         let here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
@@ -457,32 +502,11 @@ impl Game {
                 }
             }
             W4cActtrigEffect::CopySource => {
-                if here {
-                    let copy = Effect::CopyToken {
-                        slot: None,
-                        haste_and_sacrifice: false,
-                        extra_subtype: None,
-                    };
-                    self.run_effect(item, legal, copy);
-                    return;
-                }
-                // It left: what it was a copy of, if anything, as it evolved.
-                let def = self
-                    .w4cacttrig
-                    .evolved
-                    .iter()
-                    .rev()
-                    .find(|e| e.0 == src)
-                    .map_or(self.obj(src).def, |e| e.1);
-                self.last_created.clear();
-                let creature = self.defs[def].types.creature;
-                for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, creature) {
-                    let id = self.add_card(p, def, Zone::Hand);
-                    self.obj_mut(id).copy_token = !self.defs[def].token;
-                    self.move_to(id, Zone::Battlefield);
-                    if self.obj(id).zone == Zone::Battlefield {
-                        self.last_created.push(id);
-                    }
+                if here || self.obj(src).zone != Zone::Battlefield {
+                    // As it is, or as it last was (game/w3c_c.rs).
+                    self.run_effect(item, legal, W3cTokens::of(W3cObjs::Source).effect());
+                } else {
+                    self.w4cacttrig_copy_former(item);
                 }
             }
             W4cActtrigEffect::PowerDamageToThatPlayer => {
@@ -526,9 +550,18 @@ impl Game {
             W4cActtrigEffect::ReflexiveEnergyPaid(n) => {
                 let paid = self.w3ch.removed;
                 if paid > 0 {
+                    if !here {
+                        // A copy that left is its own card again, without this ability.
+                        let burn = Effect::LaneW4cActtrig(W4cActtrigEffect::AmountDamageToEachOtherCreature);
+                        let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                        let when_you_do = Ability::new(vec![], vec![burn]);
+                        self.trigger_snapshots
+                            .push((src, zcc, usize::from(n), when_you_do));
+                    }
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(usize::from(n)),
                         amount: paid,
+                        source_zcc: item.source_zcc,
                         ..Game::casting(src, p)
                     });
                 }
@@ -632,6 +665,26 @@ mod tests {
             cast(&mut g);
             assert_eq!(stats(&g, mine), (1 + up, 1 + up), "scry {n}, {library} cards");
             assert_eq!(stats(&g, theirs), (1, 1), "seat 0 scried");
+        }
+    }
+
+    /// Only a card that copies its source has copies remembered as they leave (game/w3c_c.rs).
+    #[test]
+    fn only_a_card_that_copies_its_source_turns_that_on() {
+        for (e, watch) in [
+            (W4cActtrigEffect::CopySource, true),
+            (W4cActtrigEffect::PumpSelfPerAmount, false),
+        ] {
+            let mut g = game(Effect::Scry { n: 1 });
+            assert!(!g.w3cc.watch);
+            let mut d = CardDef::creature("Copier", "{1}", 1, 1, Keywords::NONE);
+            d.triggers.push(Trigger {
+                when: when(W4cActtrigWhen::YouSurveil),
+                ability: Ability::new(vec![], vec![Effect::LaneW4cActtrig(e)]),
+            });
+            Arc::make_mut(&mut g.defs).push(d);
+            g.add_card(0, g.defs.len() - 1, Zone::Hand);
+            assert_eq!(g.w3cc.watch, watch);
         }
     }
 
