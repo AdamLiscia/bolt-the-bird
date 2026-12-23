@@ -227,6 +227,9 @@ impl Game {
         let Some(q) = self.pending.player() else {
             return;
         };
+        if self.w4lv.on && self.w4clv_conceded(q) {
+            return; // game/w4c_leaves2.rs
+        }
         if !self.has_left(q) {
             return;
         }

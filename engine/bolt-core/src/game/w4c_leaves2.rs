@@ -893,6 +893,29 @@ impl Game {
         }
     }
 
+    /// A player conceded while `q` was asked something (`Game::after_concede`). If that was one of this
+    /// lane's questions that can't stay as it is, the game goes on from here. Returns whether it did.
+    pub(super) fn w4clv_conceded(&mut self, q: PlayerId) -> bool {
+        if !self.has_left(q) {
+            return false;
+        }
+        let Some(k) = self.w4lv.pick.take() else {
+            return false;
+        };
+        // The others still choose, and then all of it is sacrificed (CR 101.4).
+        self.decision = None;
+        self.w4clv_sacrifices(k);
+        if self.decision.is_none() {
+            if self.resolving.is_some() {
+                self.continue_resolving();
+            }
+            if self.pending.player().is_some_and(|x| self.has_left(x)) {
+                self.give_priority(q);
+            }
+        }
+        true
+    }
+
     pub(super) fn w4clv_legal(&self, player: PlayerId, ask: W4cLvAsk) -> Vec<Action> {
         match ask {
             W4cLvAsk::SacrificeNonland => {
