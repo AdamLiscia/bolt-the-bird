@@ -12612,8 +12612,10 @@ impl Game {
             return self.w3cf_squad_modes(p, c); // squad (game/w3c_f.rs)
         }
         if let (Some(k), 0, false) = (def.mana_ext.multikicker, def.cost.x, from_graveyard) {
-            // Multikicker: one mode per number of kicks the mana available could pay for.
-            let mana = self.untapped_sources(p).len() + self.players[p].pool.len();
+            // Multikicker: one mode per number of kicks the mana available (convoke's creatures and
+            // improvise's artifacts included) could pay for.
+            let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
+            let mana = self.untapped_sources(p).len() + self.players[p].pool.len() + convoke;
             let per = (k.mana_value() as usize).max(1);
             let max = (mana / per).min(30) as u8;
             return (0..=max)

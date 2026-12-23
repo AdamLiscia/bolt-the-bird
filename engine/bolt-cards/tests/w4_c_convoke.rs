@@ -917,3 +917,53 @@ fn improvise_pays_for_a_modal_spells_x() {
         assert_eq!(amounts(&g), [0, 1, 2, 3, 4], "{n} seats");
     }
 }
+
+/// CR 702.33c: "You may pay an additional [cost] any number of times as you cast this spell."
+#[test]
+fn convoke_pays_for_multikicker() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let bears = several(&mut g, "Grizzly Bears", 4);
+        let chalice = hand(&mut g, 0, "Everflowing Chalice"); // {0}, multikicker {2}
+        assert!(can(&g, Action::CastX(chalice, 0)) && !can(&g, Action::CastX(chalice, 1)));
+        let mut h = g.clone();
+        wand(&mut g);
+        assert!(
+            can(&g, Action::CastX(chalice, 2)) && !can(&g, Action::CastX(chalice, 3)),
+            "{n} seats"
+        );
+        convoke(&mut g, Action::CastX(chalice, 2), &[]);
+        assert_eq!(tapped(&g, &bears), [true; 4]);
+        settle(&mut g);
+        assert_eq!(g.obj(chalice).kind_counters, 2);
+        // "Artifact spells you cast have convoke." The Engineer can tap for them too.
+        let engineer = put(&mut h, 0, "Chief Engineer");
+        assert!(can(&h, Action::CastX(chalice, 2)) && !can(&h, Action::CastX(chalice, 3)));
+        convoke(&mut h, Action::CastX(chalice, 1), &[engineer, bears[2]]);
+        assert_eq!(tapped(&h, &bears), [false, false, true, false]);
+        assert!(h.obj(engineer).tapped);
+        settle(&mut h);
+        assert_eq!(h.obj(chalice).kind_counters, 1);
+    }
+}
+
+#[test]
+fn improvise_pays_for_replicate() {
+    for n in [2, 4] {
+        let q = n / 2;
+        let mut g = game_with(n, 0);
+        several(&mut g, "Mountain", 3);
+        let mut artifacts = several(&mut g, "Ornithopter", 2);
+        let card = hand(&mut g, 0, "Pyromatics"); // {1}{R}, replicate {1}{R}
+        assert!(!can(&g, Action::CastX(card, 1)));
+        artifacts.push(put(&mut g, 0, "Inspiring Statuary"));
+        assert!(can(&g, Action::CastX(card, 2)) && !can(&g, Action::CastX(card, 3)));
+        let c = change(&mut g, |g| {
+            act(g, Action::CastX(card, 2));
+            run(g, pick(vec![Target::Player(q)]));
+        });
+        assert_eq!(tapped(&g, &artifacts), [true; 3]);
+        let want: Vec<i32> = (0..n).map(|p| if p == q { -3 } else { 0 }).collect();
+        assert_eq!(c, want, "{n} seats");
+    }
+}
