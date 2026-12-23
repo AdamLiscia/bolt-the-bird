@@ -526,6 +526,143 @@ fn korvold_sees_what_is_sacrificed_with_it() {
     assert_eq!(g.players[0].hand.len(), before + 3, "itself and both Bears");
 }
 
+/// Seat 0 pays Zopandrel's "Sacrifice two other creatures", picking `a` first, and everything
+/// resolves with `f`.
+fn zopandrel(g: &mut Game, a: ObjId, b: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    supported("Zopandrel, Hunger Dominus");
+    let z = put(g, 0, "Zopandrel, Hunger Dominus");
+    act(g, Action::ActivateWith(z, 0, a));
+    run(g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(b)) {
+            Action::Pick(b)
+        } else {
+            f(g)
+        }
+    });
+    assert!(!alive(g, a) && !alive(g, b));
+}
+
+/// Both orders of two permanents.
+fn both_orders(a: ObjId, b: ObjId) -> [(ObjId, ObjId); 2] {
+    [(a, b), (b, a)]
+}
+
+#[test]
+fn korvold_sees_what_is_sacrificed_with_it_as_a_cost() {
+    // One cost takes both at once (CR 603.10a), whichever is picked first.
+    for order in 0..2 {
+        let mut g = game2();
+        let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let before = g.players[0].hand.len();
+        let (a, b) = both_orders(korvold, bears)[order];
+        zopandrel(&mut g, a, b, first);
+        assert_eq!(
+            g.players[0].hand.len(),
+            before + 2,
+            "order {order}: itself and the Bears"
+        );
+    }
+}
+
+#[test]
+fn a_korvold_that_stays_sees_both_sacrificed_as_a_cost() {
+    let mut g = game2();
+    put(&mut g, 0, "Korvold, Fae-Cursed King");
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+    let before = g.players[0].hand.len();
+    zopandrel(&mut g, a, b, first);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+}
+
+#[test]
+fn skittering_precursor_sees_the_bears_sacrificed_with_it_in_either_order() {
+    // As a cost, picked first or second.
+    for order in 0..2 {
+        let mut g = game2();
+        let precursor = put(&mut g, 0, "Skittering Precursor");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let (a, b) = both_orders(precursor, bears)[order];
+        zopandrel(&mut g, a, b, first);
+        assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 2, "order {order}");
+    }
+    // Living Death: older or newer than the Bears on the battlefield.
+    for bears_first in [false, true] {
+        let mut g = game2();
+        if bears_first {
+            put(&mut g, 0, "Grizzly Bears");
+        }
+        put(&mut g, 0, "Skittering Precursor");
+        if !bears_first {
+            put(&mut g, 0, "Grizzly Bears");
+        }
+        let death = hand(&mut g, 0, "Living Death");
+        cast_with(&mut g, death, first);
+        assert_eq!(
+            tokens(&g, 0, "Eldrazi Spawn").len(),
+            2,
+            "the Bears first: {bears_first}"
+        );
+    }
+}
+
+#[test]
+fn korvold_sees_what_is_picked_with_it_for_an_effect() {
+    // Liliana's -4: "Each player sacrifices two creatures of their choice." They are picked one by one
+    // and go at once.
+    let name = "Liliana, Dreadhorde General";
+    supported(name);
+    for order in 0..2 {
+        let mut g = game2();
+        let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears"); // stays: there is something to choose
+        let lili = put(&mut g, 0, name);
+        let (a, b) = both_orders(korvold, bears)[order];
+        let before = g.players[0].hand.len();
+        act(&mut g, Action::Activate(lili, 1));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            [Action::Pick(a), Action::Pick(b)]
+                .into_iter()
+                .find(|x| l.contains(x))
+                .unwrap_or(l[0])
+        });
+        assert!(!alive(&g, korvold) && !alive(&g, bears));
+        // Two for Korvold, two for Liliana ("whenever a creature you control dies, draw a card").
+        assert_eq!(g.players[0].hand.len(), before + 4, "order {order}");
+    }
+}
+
+#[test]
+fn korvold_sees_what_is_sacrificed_with_it_for_plumb_the_forbidden() {
+    // "As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do,
+    // copy this spell for each creature sacrificed this way. You draw a card and you lose 1 life."
+    let name = "Plumb the Forbidden";
+    supported(name);
+    for order in 0..2 {
+        let mut g = game2();
+        let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let (a, b) = both_orders(korvold, bears)[order];
+        let before = g.players[0].hand.len();
+        let plumb = hand(&mut g, 0, name);
+        act(&mut g, Action::CastWith(plumb, a));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(b)) {
+                Action::Pick(b)
+            } else {
+                l[0]
+            }
+        });
+        assert!(!alive(&g, korvold) && !alive(&g, bears));
+        // Korvold's two and the spell's three (itself and two copies).
+        assert_eq!(g.players[0].hand.len(), before + 5, "order {order}");
+    }
+}
+
 #[test]
 fn savra_sees_herself_sacrificed() {
     // Black and green: "Whenever you sacrifice a black creature, you may pay 2 life. If you do, each
