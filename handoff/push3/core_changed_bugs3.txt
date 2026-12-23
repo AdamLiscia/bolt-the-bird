@@ -86,3 +86,10 @@ Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs3 23: the X of a source that 
 @text	\{(\d|[WUBRG]/[WUBRG])\}, \{T\}: Add	bugs3 A: a Signet's or filter land's cost isn't paid with its own mana (first difference at a payment that used it)
 # B: what was convoked or improvised isn't mana spent
 @text	\b[Cc]onvoke\b|\b[Ii]mprovise\b	bugs3 B: what was convoked or improvised isn't mana spent
+# Time Lord is one creature type (CR 205.3m)
+The Second Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
+The Eighth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
+The Fifth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
+Susan Foreman	bugs3 Time Lord is one creature type (CR 205.3m)
+The Twelfth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
+The Sixth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)

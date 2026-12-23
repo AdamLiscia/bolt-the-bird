@@ -19,7 +19,7 @@ pub fn token_defs() -> Vec<CardDef> {
     let token = |name: &str, sub: &str, p, t, k| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
-        d.subtypes = sub.split(' ').map(String::from).collect();
+        d.subtypes = crate::w4bugs3_subtypes(sub);
         d
     };
     let mut defs = vec![
@@ -2025,7 +2025,7 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
     let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
-        d.subtypes = sub.split(' ').map(String::from).collect();
+        d.subtypes = crate::w4bugs3_subtypes(sub);
         d.colors = colors;
         d
     };
