@@ -495,7 +495,7 @@ impl Game {
     }
 
     /// Whether `item`'s source can transform by it: still there, and it hasn't transformed since the
-    /// ability was put on the stack, not even there and back (CR 701.27f).
+    /// ability was put on the stack, not even there and back (CR 701.27g).
     pub(in crate::game) fn w4ca2_can_transform(&self, item: &StackItem) -> bool {
         let o = self.obj(item.source);
         o.zone == Zone::Battlefield

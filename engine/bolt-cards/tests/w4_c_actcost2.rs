@@ -330,10 +330,6 @@ fn every_lane_w4_c_actcost2_card_is_supported() {
     // a Blood part (n: 1 and 13) and `sacrifice_self`.
     // Moxite Refinery: [needs:counters] lane counters2 (core-w4-counters2): "Remove X counters from an
     // artifact or creature you control", X chosen on activation and the kinds chosen by the player.
-    // Gix, Yawgmoth Praetor: [needs:zone-cast] lane zonecast2: "You may play lands and cast spells from
-    // among cards exiled this way" as the ability resolves (`W3cEEffect::CastNow` has no lands), and "its
-    // controller may pay 1 life. If they do" for another player. The cost is `w4c_actcost2_x` of
-    // `(Verb::Discard, What::ANY)`.
     for &name in bolt_cards::scripts::W4_C_ACTCOST2_SCRIPTED {
         supported(name);
     }
@@ -1235,4 +1231,97 @@ fn razorfield_ripper_only_grows_its_own_bearer() {
     attack(&mut g, 2, &[angel]);
     settle(&mut g);
     assert_eq!((g.players[0].energy, pt(&g, angel)), (0, (4, 4)));
+}
+
+// ---- an ability transforms its source once (`Effect::TransformSelf`) ----
+//
+// CR 701.27g in the rules of November 6, 2026 (the number depends on the edition): "If an activated or
+// triggered ability of a permanent that isn't a delayed triggered ability of that permanent tries to
+// transform it, the permanent does so only if it hasn't transformed or converted since the ability was put
+// onto the stack."
+
+#[test]
+fn a_second_activation_in_response_does_not_turn_it_back() {
+    const KEEPER: &str = "Bloodline Keeper // Lord of Lineage";
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let vampires: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, KEEPER)).collect();
+        let keeper = vampires[0];
+        act(&mut g, Action::Activate(keeper, 1));
+        act(&mut g, Action::Activate(keeper, 1));
+        assert_eq!(g.items.len(), 2);
+        settle(&mut g);
+        assert!(ob(&g, keeper).transformed, "once, not over and back");
+        // Another permanent's ability is its own matter.
+        act(&mut g, Action::Activate(vampires[1], 1));
+        settle(&mut g);
+        assert!(ob(&g, vampires[1]).transformed && ob(&g, keeper).transformed);
+    }
+}
+
+#[test]
+fn a_second_trigger_does_not_turn_it_back() {
+    let mut g = game2();
+    let sleuth = put(&mut g, 0, "Daring Sleuth // Bearer of Overwhelming Truths");
+    for _ in 0..2 {
+        put(&mut g, 0, "Tireless Tracker");
+    }
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    let clues = tokens(&g, 0, "Clue");
+    assert_eq!(clues.len(), 2);
+    for &c in &clues {
+        let crack = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Activate(i, _) if *i == c));
+        act(&mut g, crack.expect("a Clue"));
+    }
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Clue").is_empty());
+    assert!(ob(&g, sleuth).transformed, "two Clues, one turn");
+}
+
+/// The hook where a permanent has transformed (`Game::lppa_transformed`): Norn's Inquisitor counts as it
+/// did before, with one of this lane's cards in the game or without.
+#[test]
+fn norns_inquisitor_still_counts_each_transformation_once() {
+    for lane in [false, true] {
+        let mut g = game2();
+        if lane {
+            put(&mut g, 0, "Ludevic, Necrogenius");
+        }
+        let inquisitor = hand(&mut g, 0, "Norn's Inquisitor");
+        cast_with(&mut g, inquisitor, first);
+        let token = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.has_subtype(x, "Incubator"))
+            .expect("an Incubator");
+        assert_eq!(ob(&g, token).counters, 2);
+        act(&mut g, Action::Activate(token, 0));
+        settle(&mut g);
+        assert!(g.types_of(token).creature);
+        assert_eq!(ob(&g, token).counters, 3);
+    }
+}
+
+/// The creature that comes back is a new object (CR 400.7): the old one's ability doesn't transform it.
+#[test]
+fn an_ability_does_not_transform_the_card_that_came_back() {
+    const KEEPER: &str = "Bloodline Keeper // Lord of Lineage";
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let vampires: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, KEEPER)).collect();
+        let keeper = vampires[0];
+        act(&mut g, Action::Activate(keeper, 1));
+        g.move_card(keeper, Zone::Exile);
+        g.move_card(keeper, Zone::Battlefield);
+        settle(&mut g);
+        assert_eq!(ob(&g, keeper).zone, Zone::Battlefield);
+        assert!(!ob(&g, keeper).transformed);
+        act(&mut g, Action::Activate(keeper, 1));
+        settle(&mut g);
+        assert!(ob(&g, keeper).transformed, "its own ability does");
+    }
 }
