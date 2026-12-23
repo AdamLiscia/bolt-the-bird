@@ -4,10 +4,13 @@
 //! - "One or more" batches: creatures dying (Chainsaw), and creatures you control or creature cards
 //!   in your graveyard going to exile (Kaya, Spirits' Justice). What moves together is one event; a
 //!   batch closes as state-based actions are next checked, so each check's own deaths are a batch
-//!   apart. Two instructions of one resolution that each move something count as one batch.
+//!   apart. A limit: two instructions of one resolution that each move something are two events (CR
+//!   603.2c) but count as one batch here. Closing it between two `Effect`s would be wrong as well: a
+//!   script may spell one instruction as several (Rise of the Witch-king's "each player sacrifices").
 //! - Damage: doubled for the equipped creature (Mjölnir) or for sources of the chosen type
-//!   (Collective Inferno), plus Hawkeye's power (after the doublers, where the engine puts every
-//!   "plus"), all prevented on the equipped creature (Caduceus).
+//!   (Collective Inferno), plus Hawkeye's power (after all doublers, Gisela's too: never worse for
+//!   whoever is damaged, whose choice the order is, CR 616.1), all prevented on the
+//!   equipped creature (Caduceus).
 //! - Choices are `Decision::LpPbAsk` with [`LpPbWhy::W4cWant8Pick`]. Where each player chooses, they
 //!   all choose first, in turn order, and then everything happens at once (CR 101.4).
 

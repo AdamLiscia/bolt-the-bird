@@ -855,10 +855,26 @@ fn hawkeyes_power_is_added_after_giselas_doubling() {
         let before = g.players[q].life;
         shoot(&mut g, 0, "Shock", Target::Player(q));
         assert_eq!(g.players[q].life, before - (2 * 2 + 2), "{n}");
-        // 2, doubled, plus his 2: a 6/6 dies of it just as well, so look at a bigger one.
+        // A 10/10, so that it survives.
         g.objects[theirs.0 as usize].counters = 4;
         shoot(&mut g, 0, "Shock", obj(theirs));
         assert_eq!(g.obj(theirs).damage, 6, "{n}");
+    }
+}
+
+#[test]
+fn two_hawkeyes_both_add_their_power() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        put(&mut g, 0, "Mirror Box"); // no legend rule for seat 0
+        let hawks = [(); 2].map(|()| put(&mut g, 0, "Hawkeye, Young Avenger"));
+        let before = g.players[q].life;
+        shoot(&mut g, 0, "Shock", Target::Player(q));
+        assert!(hawks.iter().all(|&h| g.obj(h).zone == Zone::Battlefield));
+        let more: i32 = hawks.iter().map(|&h| power(&g, h)).sum();
+        assert!(more >= 4);
+        assert_eq!(g.players[q].life, before - 2 - more, "{n}");
     }
 }
 
@@ -983,6 +999,42 @@ fn kaya_sees_graveyard_cards_and_you_may_decline() {
 }
 
 #[test]
+fn kaya_sees_what_is_exiled_along_with_her() {
+    for n in [2, 4] {
+        for hers_first in [true, false] {
+            let mut g = multi(n);
+            let rich = hand(&mut g, 0, "Strike It Rich");
+            cast_with(&mut g, rich, first);
+            let treasure = tokens(&g, 0, "Treasure")[0];
+            let mut bears = Vec::new();
+            if !hers_first {
+                bears.push(put(&mut g, 0, "Grizzly Bears"));
+            }
+            let kaya = walker(&mut g, 0, "Kaya, Spirits' Justice", 3);
+            bears.push(put(&mut g, 0, "Grizzly Bears"));
+            let ugin = walker(&mut g, 0, "Ugin, the Spirit Dragon", 8);
+            act(&mut g, Action::Loyalty(ugin, 1));
+            // X is 4: Kaya and the Bears, not the colorless Treasure.
+            let mut asks = 0;
+            run(&mut g, |g| {
+                if let Some(Decision::LpPbAsk { .. }) = g.decision {
+                    asks += 1;
+                    let mut want: Vec<Action> = bears.iter().map(|&b| Action::Pick(b)).collect();
+                    want.push(Action::No);
+                    assert_eq!(g.legal_actions(), want);
+                }
+                let pick = Action::Pick(bears[0]);
+                choose(vec![Action::Amount(4), Action::Target(obj(treasure)), pick])(g)
+            });
+            assert_eq!(g.obj(kaya).zone, Zone::Exile, "{n}");
+            assert_eq!(asks, 1, "{n}: one event, one trigger");
+            assert_eq!(g.def_of(treasure).name, "Grizzly Bears", "{n}");
+            assert!(has(&g, treasure, Keywords::FLYING));
+        }
+    }
+}
+
+#[test]
 fn kaya_surveils_then_exiles_a_card_from_any_graveyard() {
     for n in [2, 4] {
         let (mut g, w, spirit) = kaya(n);
@@ -1082,8 +1134,11 @@ fn mjolnir_goes_only_to_the_worthy_and_doubles_their_damage() {
         let q = far(n);
         let kari = put(&mut g, 0, "Kari Zev, Skyship Raider"); // legendary and red
         let loran = put(&mut g, 0, "Loran of the Third Path"); // legendary and white
-        let gob = put(&mut g, 0, "Guttersnipe"); // not legendary
+        put(&mut g, 0, "Guttersnipe"); // not legendary
+        put(&mut g, 0, "Fynn, the Fangbearer"); // legendary, but green
+        put(&mut g, 0, "Killmonger, Ruthless Usurper"); // legendary and red, but a Villain
         let theirs = put(&mut g, q, "Colossal Dreadmaw");
+        let other = put(&mut g, q, "Colossal Dreadmaw");
         let hammer = hand(&mut g, 0, "Mjölnir, Hammer of Thor");
         cast_with(&mut g, hammer, pick(vec![obj(theirs)]));
         assert_eq!(g.obj(theirs).damage, 4);
@@ -1092,12 +1147,16 @@ fn mjolnir_goes_only_to_the_worthy_and_doubles_their_damage() {
         act(&mut g, Action::Target(obj(loran)));
         settle(&mut g);
         assert_eq!(holder(&g, hammer), Some(loran));
+        // Noncombat damage too: Loran's 2, doubled. Guttersnipe's own 2 isn't.
+        let before = g.players[q].life;
+        cast_at(&mut g, 0, "Ram Through", &[loran, other]);
+        assert_eq!(g.obj(other).damage, 4);
+        assert_eq!(g.players[q].life, before - 2);
         let before = g.players[q].life;
         attack(&mut g, &[(loran, q)]);
         finish_combat(&mut g);
         // Loran's 2, doubled.
         assert_eq!(g.players[q].life, before - 4);
-        assert_eq!(g.obj(gob).zone, Zone::Battlefield);
     }
 }
 
