@@ -46,6 +46,10 @@ pub struct W4cLastknownState {
     /// How many remembered objects it takes to look for ones to drop again: twice as many as were
     /// left the last time, and at least `2 * KEEP`.
     pub prune_at: usize,
+    /// Which object the `extra` of an entry was as the entry went on the stack, in that order: (the
+    /// entry's source, its zone-change count, `extra`, its zone-change count). Emptied once the stack
+    /// is empty.
+    pub extras: Vec<(ObjId, Option<u32>, ObjId, u32)>,
 }
 
 /// The last so many permanents that left are always remembered; older ones only while something that
@@ -96,6 +100,11 @@ fn named(item: &StackItem) -> impl Iterator<Item = (ObjId, Option<u32>)> + '_ {
     std::iter::once((item.source, item.source_zcc))
         .chain(item.extra.map(|x| (x, None)))
         .chain(targets)
+}
+
+/// Whether two entries have the same source, as the same object, and the same `extra`.
+fn same_extra(a: &StackItem, b: &StackItem) -> bool {
+    (a.source, a.source_zcc, a.extra) == (b.source, b.source_zcc, b.extra)
 }
 
 /// Whether that may be the object `e` remembers: on the battlefield, as it left, or one move later.
@@ -237,6 +246,53 @@ impl Game {
         }
     }
 
+    /// `item` goes on the stack: remembers which object its `extra` is, if that's a permanent or was one
+    /// (Spiteful Sliver's "it deals that much damage").
+    pub(super) fn w4lk_note_extra(&mut self, item: &StackItem) {
+        if self.items.is_empty() && self.resolving.is_none() {
+            self.w4c_lastknown.extras.clear();
+        }
+        let Some(x) = item.extra else { return };
+        let o = self.obj(x);
+        if o.zone != Zone::Battlefield && !self.w4c_dmgmod.last.iter().any(|e| e.id == x) {
+            return;
+        }
+        let zcc = o.zcc;
+        // Entries like it that have resolved are forgotten.
+        let resolving = self
+            .resolving
+            .iter()
+            .filter(|r| same_extra(&r.item, item))
+            .count();
+        let mut left = self.w4lk_same_extra(item) + resolving;
+        self.w4c_lastknown.extras.retain(|e| {
+            let like = (e.0, e.1, e.2) == (item.source, item.source_zcc, x);
+            let keep = !like || left > 0;
+            left -= usize::from(like && keep);
+            keep
+        });
+        self.w4c_lastknown
+            .extras
+            .push((item.source, item.source_zcc, x, zcc));
+    }
+
+    /// How many entries on the stack have the source and the `extra` of `item`.
+    fn w4lk_same_extra(&self, item: &StackItem) -> usize {
+        self.items.iter().filter(|i| same_extra(i, item)).count()
+    }
+
+    /// The zone-change count of the resolving `item`'s `extra` as it went on the stack: of the entries
+    /// like it, the one above those still on the stack.
+    fn w4lk_extra_zcc(&self, item: &StackItem) -> Option<u32> {
+        let x = item.extra?;
+        self.w4c_lastknown
+            .extras
+            .iter()
+            .filter(|e| (e.0, e.1, e.2) == (item.source, item.source_zcc, x))
+            .nth(self.w4lk_same_extra(item))
+            .map(|e| e.3)
+    }
+
     // ---- looking up ----
 
     fn w4lk_own(&self, item: &StackItem) -> Own {
@@ -348,6 +404,19 @@ impl Game {
                     .get(i)
                     .is_some_and(|f| f.graveyard.is_some() && !f.triggering);
                 return (!card).then_some(*e);
+            }
+        }
+        if item.extra == Some(source) {
+            if let Some(z) = self.w4lk_extra_zcc(item) {
+                // On the battlefield as the entry went on the stack and gone since, or gone before.
+                if let Some(e) = of(z + 1) {
+                    return Some(*e);
+                }
+                if there && o.zcc == z {
+                    return None;
+                }
+                let moved_on = matches!(o.zone, Zone::Gone | Zone::Command) && o.zcc == z;
+                return of(z).or_else(|| just_left().filter(|_| moved_on)).copied();
             }
         }
         just_left().copied()
@@ -1032,6 +1101,36 @@ mod tests {
         hit(&mut g, t, 1, 2);
         let now = g.obj(t).zcc;
         assert_eq!(targets(&g), Some(vec![Chosen::Object(t, now)]));
+    }
+
+    /// The creature an entry deals damage from as its `extra` is the object it was as the entry went on
+    /// the stack, also with two such entries for two lives of the same card.
+    #[test]
+    fn the_extra_of_an_entry_is_the_object_it_was() {
+        let mut g = board();
+        let (other, bear) = (put(&mut g, 0, TRIGGERS), put(&mut g, 0, BEAR));
+        until_eot(&mut g, bear, Keywords::LIFELINK);
+        let entry = StackItem {
+            kind: StackKind::Trigger(0),
+            extra: Some(bear),
+            ..Game::casting(other, 0)
+        };
+        g.push_item(entry.clone());
+        for to in [Zone::Exile, Zone::Battlefield] {
+            g.move_to(bear, to);
+        }
+        g.push_item(entry.clone());
+        g.push_item(entry.clone());
+        for want in [[0, -2], [0, -2], [2, -2]] {
+            let item = g.items.pop().unwrap();
+            assert_eq!(resolving(&mut g, item, bear), want);
+        }
+        // Those have resolved: they aren't mistaken for the next one.
+        g.push_item(entry);
+        assert_eq!(g.w4c_lastknown.extras.len(), 1);
+        g.move_to(bear, Zone::Graveyard);
+        let item = g.items.pop().unwrap();
+        assert_eq!(resolving(&mut g, item, bear), [0, -2]);
     }
 
     /// An emblem's damage isn't by the card that made it.

@@ -11862,6 +11862,7 @@ impl Game {
                 self.trigger_snapshots.push((src, zcc, n, a));
             }
         }
+        self.w4lk_note_extra(&item); // game/w4c_lastknown.rs
         self.items.push(item);
         if self.lppc.chaos_game {
             self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
@@ -21164,6 +21165,7 @@ impl Game {
                     });
                 }
             }
+            let before = self.triggered.len();
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
                 let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
@@ -21188,6 +21190,7 @@ impl Game {
                     }
                 }
             }
+            self.lpb_attached_triggered(before); // Black Mage's Rod (game/lp_b.rs)
         }
         if instant_or_sorcery && (!self.lppa.watch.is_empty() || !self.lppa.storm_emblems.is_empty()) {
             self.lppa_instant_sorcery_cast(p, card, veyran_from); // Prismari, Ral, Veyran (game/lp_pa.rs)

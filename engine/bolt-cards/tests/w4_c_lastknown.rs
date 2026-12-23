@@ -271,31 +271,35 @@ fn mogg_fanatic_keeps_lifelink_from_an_equipment() {
 
 #[test]
 fn mogg_fanatic_keeps_deathtouch_and_infect() {
-    let mut g = game2();
-    let big = put(&mut g, 1, "Elder Gargaroth");
-    let m = put(&mut g, 0, "Mogg Fanatic");
-    equip(&mut g, "Basilisk Collar", m);
-    act(&mut g, Action::Activate(m, 0));
-    run(&mut g, pick(vec![obj(big)]));
-    assert_eq!(g.obj(big).zone, Zone::Graveyard, "deathtouch");
-    assert_eq!(life(&g), [41, 40]);
-    let m = put(&mut g, 0, "Mogg Fanatic");
-    equip(&mut g, "Grafted Exoskeleton", m);
-    sacrifice(&mut g, m, 1);
-    assert_eq!(life(&g), [41, 40], "infect: no life lost");
-    assert_eq!(g.players[1].poison, 1);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let big = put(&mut g, n - 1, "Elder Gargaroth");
+        let m = put(&mut g, 0, "Mogg Fanatic");
+        equip(&mut g, "Basilisk Collar", m);
+        act(&mut g, Action::Activate(m, 0));
+        run(&mut g, pick(vec![obj(big)]));
+        assert_eq!(g.obj(big).zone, Zone::Graveyard, "deathtouch");
+        assert_eq!(ends(&g), (41, 40));
+        let m = put(&mut g, 0, "Mogg Fanatic");
+        equip(&mut g, "Grafted Exoskeleton", m);
+        sacrifice(&mut g, m, n - 1);
+        assert_eq!(ends(&g), (41, 40), "infect: no life lost");
+        assert_eq!(g.players[n - 1].poison, 1);
+    }
 }
 
 #[test]
 fn heartfire_immolator_and_juri_keep_lifelink() {
-    let mut g = game2();
-    let big = put(&mut g, 1, "Elder Gargaroth");
-    let i = put(&mut g, 0, "Heartfire Immolator");
-    equip(&mut g, "Loxodon Warhammer", i);
-    act(&mut g, Action::Activate(i, 0));
-    run(&mut g, pick(vec![obj(big)]));
-    assert_eq!(g.obj(big).damage, 5, "2/2 with +3/+0");
-    assert_eq!(life(&g), [45, 40]);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let big = put(&mut g, n - 1, "Elder Gargaroth");
+        let i = put(&mut g, 0, "Heartfire Immolator");
+        equip(&mut g, "Loxodon Warhammer", i);
+        act(&mut g, Action::Activate(i, 0));
+        run(&mut g, pick(vec![obj(big)]));
+        assert_eq!(g.obj(big).damage, 5, "2/2 with +3/+0");
+        assert_eq!(ends(&g), (45, 40));
+    }
     for n in [2, 4] {
         let mut g = multi(n);
         let j = put(&mut g, 0, "Juri, Master of the Revue");
@@ -468,6 +472,7 @@ fn same_state(g: &Game, old: &Game, what: &str) {
         c.defs = Default::default();
         c.w4c_dmgmod.last.clear();
         c.w4c_lastknown.prune_at = 0;
+        c.w4c_lastknown.extras.clear();
         format!("{c:#?}")
     };
     let (new, old) = (bare(g), bare(old));
@@ -543,47 +548,119 @@ fn without_a_source_that_differs_the_game_is_byte_identical() {
     }
 }
 
-// ---- waiting on another lane ----
+// ---- which object dealt it ----
 
-/// A blue card that was a copy of a red planeswalker, gone before its ability resolves: a red source.
-/// Here such an ability does nothing yet; lane bugs43 keeps it.
-#[test]
-#[ignore = "a dead copy's loyalty ability is kept on core-w4-bugs43"]
-fn a_dead_planeswalker_copy_deals_red_damage() {
-    let mut g = multi(4);
-    let theirs = put(&mut g, 0, "Sarkhan, Dragonsoul");
-    let c = hand(&mut g, 0, "Spark Double");
-    cast_with(&mut g, c, want(vec![Action::Pick(theirs)]));
-    assert_eq!(g.def_of(c).name, "Sarkhan, Dragonsoul");
-    let from_red = put(&mut g, 1, "Auriok Champion");
-    let from_blue = put(&mut g, 1, "Elder Gargaroth");
-    let (zcc, turn) = (g.obj(from_blue).zcc, g.turn);
-    g.protection_grants
-        .push((from_blue, zcc, [false, true, false, false, false], turn));
-    act(&mut g, Action::Loyalty(c, 0));
-    zap(&mut g, "Hero's Downfall", c, first);
-    assert_eq!(g.def_of(c).name, "Spark Double");
-    assert_eq!(life(&g), [40, 39, 39, 39]);
-    assert_eq!(g.obj(from_red).zone, Zone::Battlefield, "protection from red");
-    assert_eq!(g.obj(from_blue).damage, 1, "not a blue source");
+/// Passes until an ability of `source` is alone on the stack and seat 0 can respond.
+fn until_waiting(g: &mut Game, source: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.pending != Pending::Priority(0) || g.items.len() != 1 || g.items[0].source != source {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
 }
 
-/// The test that came with the fault. Stalking Vengeance is on core-w4-set1: take `ignore` away once
-/// both are merged.
+/// A Sliver with lifelink from an Equipment is dealt damage and leaves and comes back before the
+/// ability resolves: the Sliver that was dealt damage deals it.
 #[test]
-#[ignore = "Stalking Vengeance is scripted on core-w4-set1"]
-fn stalking_vengeance_keeps_given_lifelink_and_the_last_controller() {
-    let mut g = multi(4);
-    put(&mut g, 0, "Stalking Vengeance");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let hammer = put(&mut g, 0, "Loxodon Warhammer");
-    let zcc = g.obj(bears).zcc;
-    g.objects[hammer.0 as usize].attached_to = Some((bears, zcc));
-    assert!(g.keywords(bears).has(Keywords::LIFELINK) && g.power(bears) == 5);
-    zap(&mut g, "Murder", bears, pick(vec![Target::Player(3)]));
-    assert_eq!(life(&g), [45, 40, 40, 35]);
-    let stolen = put(&mut g, 2, "Bishop's Soldier");
-    g.objects[stolen.0 as usize].controller = 0;
-    zap(&mut g, "Murder", stolen, pick(vec![Target::Player(3)]));
-    assert_eq!(life(&g), [47, 40, 40, 33], "you gain it, not its owner");
+fn a_blinked_sliver_deals_it_as_the_one_that_was_dealt_damage() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let spiteful = put(&mut g, 0, "Spiteful Sliver");
+        let sliver = put(&mut g, 0, "Sentinel Sliver");
+        equip(&mut g, "Basilisk Collar", sliver);
+        let m = put(&mut g, 0, "Mogg Fanatic");
+        let to = |x: ObjId| pick(vec![obj(x), Target::Player(n - 1)]);
+        act(&mut g, Action::Activate(m, 0));
+        until_waiting(&mut g, spiteful, to(sliver));
+        zap(&mut g, "Cloudshift", sliver, to(sliver));
+        assert_eq!(g.obj(sliver).zone, Zone::Battlefield);
+        assert_eq!(ends(&g), (41, 39), "{n} seats");
+    }
+}
+
+/// Black Mage's Rod: the creature it was on as the spell was cast deals the damage, though it has
+/// left or the Rod has moved.
+#[test]
+fn black_mages_rod_asks_its_creature_as_it_triggers() {
+    for n in [2, 4] {
+        for dies in [true, false] {
+            let mut g = multi(n);
+            let m = put(&mut g, 0, "Mogg Fanatic");
+            let rod = equip(&mut g, "Black Mage's Rod", m);
+            equip(&mut g, "Basilisk Collar", m);
+            let opt = hand(&mut g, 0, "Opt");
+            act(&mut g, Action::Cast(opt));
+            assert_eq!(g.items.len(), 2, "Opt and the trigger");
+            let mut want = vec![39; n];
+            want[0] = 40 + n as i32 - 1;
+            if dies {
+                act(&mut g, Action::Activate(m, 0));
+                want[0] += 1;
+                want[n - 1] -= 1;
+            } else {
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                let zcc = g.obj(bears).zcc;
+                g.objects[rod.0 as usize].attached_to = Some((bears, zcc));
+            }
+            run(&mut g, pick(at(n - 1)));
+            assert_eq!(life(&g), want, "{n} seats, it died: {dies}");
+        }
+        // On no creature: no creature has the ability.
+        let mut g = multi(n);
+        put(&mut g, 0, "Black Mage's Rod");
+        let opt = hand(&mut g, 0, "Opt");
+        act(&mut g, Action::Cast(opt));
+        assert_eq!(g.items.len(), 1);
+        settle(&mut g);
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+/// Comeuppance "deals that much damage to that creature": to nothing once it's gone, and not to its
+/// controller. A noncreature source's controller is dealt it.
+#[test]
+fn comeuppance_and_a_creature_that_is_gone() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Mogg Fanatic");
+        let c = hand(&mut g, q, "Comeuppance");
+        while g.pending != Pending::Priority(q) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!((g.step, g.pending), (Step::Main1, Pending::Priority(0)));
+        sacrifice(&mut g, m, q);
+        assert_eq!(life(&g), vec![40; n], "prevented, and dealt to no one");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(at(q)));
+        assert_eq!(ends(&g), (37, 40), "{n} seats");
+    }
+}
+
+/// Dragonhawk's end-step damage is dealt by the Dragonhawk that exiled the cards.
+#[test]
+fn dragonhawk_burns_as_the_one_that_exiled_the_cards() {
+    for n in [2, 4] {
+        for (spell, burns) in [("Murder", 1), ("Cloudshift", 2)] {
+            let mut g = multi(n);
+            let d = hand(&mut g, 0, "Dragonhawk, Fate's Tempest");
+            cast_with(&mut g, d, first);
+            assert_eq!(g.delayed_end_step_exiled.len(), 1);
+            equip(&mut g, "Loxodon Warhammer", d);
+            // Cloudshift: the new one exiles a card too, and has no lifelink.
+            zap(&mut g, spell, d, first);
+            assert_eq!(g.delayed_end_step_exiled.len(), burns);
+            advance(&mut g, |g| g.turn == 4);
+            let mut want = vec![40 - 2 * burns as i32; n];
+            want[0] = 40 + 2 * (n as i32 - 1);
+            assert_eq!(life(&g), want, "{spell}, {n} seats");
+        }
+    }
 }
