@@ -5,9 +5,10 @@
 use super::*;
 use bolt_core::effect::W3cKEffect;
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as Obj, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as Obj, W3cATo as To, W3cAWho as W,
 };
 use bolt_core::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
+use bolt_core::{W3cECards, W3cEEffect, W3cEGrant, W3cEMana, W3cEPlay, W3cEUntil, W3cEWay};
 use bolt_core::{
     W4cCond as If, W4cCond2 as Is, W4cCond2Count as Count, W4cCond2Effect as Op, W4cCondCount, W4cCondEffect,
     W4cCondWho,
@@ -291,6 +292,89 @@ pub fn script(name: &str) -> Option<Script> {
                 d.adventure = true;
             },
         ),
+        "Wonderscape Sage" => s(
+            &["{T}, Return a land you control to its owner's hand: Draw a card. Then discard a card unless that land had a nonbasic land type."],
+            |d, _| {
+                hooks(d);
+                let keep = If::Not(&If::Cond2(Is::ThatLandHadANonbasicType));
+                let n = activated(d, "", true, vec![], vec![draw(1), only_if(keep, vec![discard(1)])]);
+                d.activated[n].return_land = true;
+                d.activated[n].victim_in_extra = true;
+            },
+        ),
+        "Arvinox, the Mind Flail" => s(
+            &[
+                "Arvinox isn't a creature unless you control three or more permanents you don't own.",
+                "At the beginning of your end step, exile the bottom card of each opponent's library face down. For as long as those cards remain exiled, you may look at them, you may cast permanent spells from among them, and you may spend mana as though it were mana of any color to cast those spells.",
+            ],
+            |d, _| {
+                const THREE: If = If::AtLeast(W4cCondWho::You, W4cCondCount::Cond2(Count::PermanentsNotOwned), 3);
+                hooks(d).creature_only_while = Some(&THREE);
+                let play = W3cEPlay {
+                    cards: W3cECards::Permanent,
+                    ..W3cEPlay::cast(W3cEUntil::WhileExiled).mana(W3cEMana::AnyColor).face_down()
+                };
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![op(Op::ExileBottomOfOpponents { play })]);
+            },
+        ),
+        "Chandra, Fire of Kaladesh" => s(
+            &[
+                "Whenever you cast a red spell, untap Chandra.",
+                "{T}: Chandra deals 1 damage to target player or planeswalker. If Chandra has dealt 3 or more damage this turn, exile her, then return her to the battlefield transformed under her owner's control.",
+                "Back: +1: Chandra deals 2 damage to target player or planeswalker.",
+                "Back: \u{2212}2: Chandra deals 2 damage to target creature.",
+                "Back: \u{2212}7: Chandra deals 6 damage to each opponent. Each player dealt damage this way gets an emblem with \"At the beginning of your upkeep, this emblem deals 3 damage to you.\"",
+            ],
+            |d, _| {
+                hooks(d);
+                // Trigger 0 on both faces: the emblem's ability (it reads the card's current face).
+                let burn = vec![run(N::Fixed(3), Do::Damage(To::Players(W::You)))];
+                on(d, When::Never, vec![], burn.clone());
+                let untap = only_if(If::SourceStillHere, vec![Effect::UntapSelf]);
+                on(d, When::YouCastColor(Color::Red as usize), vec![], vec![untap]);
+                let player_or_walker = Filter { creatures: false, ..Filter::ANY };
+                let three = If::All(&[If::SourceStillHere, If::Cond2(Is::SourceDealtDamageAtLeast(3))]);
+                let flip = only_if(three, vec![Effect::ExileSelfReturn { transformed: true }]);
+                activated(d, "", true, vec![player_or_walker], vec![damage(1, Recipient::Target(0)), flip]);
+                let b = d.back.as_mut().expect("Chandra, Roaring Flame");
+                hooks(b);
+                on(b, When::Never, vec![], burn);
+                loyalty(b, 1, Ability::new(vec![player_or_walker], vec![damage(2, Recipient::Target(0))]));
+                loyalty(b, -2, Ability::new(vec![CREATURE], vec![damage(2, Recipient::Target(0))]));
+                let all = op(Op::DamageOpponentsUpkeepEmblem { n: 6, trigger: 0 });
+                loyalty(b, -7, Ability::new(vec![], vec![all]));
+            },
+        ),
+        "Jace, Vryn's Prodigy" => s(
+            &[
+                "{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, then return him to the battlefield transformed under his owner's control.",
+                "Back: +1: Up to one target creature gets -2/-0 until your next turn.",
+                "Back: \u{2212}3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.",
+                "Back: \u{2212}9: You get an emblem with \"Whenever you cast a spell, target opponent mills five cards.\"",
+            ],
+            |d, _| {
+                hooks(d);
+                // Trigger 0 on both faces: the emblem's ability (it reads the card's current face).
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let mill = vec![Effect::Mill { who: Who::TargetPlayer(0), n: 5 }];
+                on(d, When::Never, vec![opponent], mill.clone());
+                const FIVE: If = If::AtLeast(W4cCondWho::You, W4cCondCount::GraveyardCards, 5);
+                let flip = vec![Effect::ExileSelfReturn { transformed: true }];
+                let flip = only_if(If::All(&[If::SourceStillHere, FIVE]), flip);
+                activated(d, "", true, vec![], vec![draw(1), discard(1), flip]);
+                let b = d.back.as_mut().expect("Jace, Telepath Unbound");
+                hooks(b);
+                on(b, When::Never, vec![opponent], mill);
+                let weak = op(Op::PumpUntilYourNextTurn { slot: 0, power: -2, toughness: 0 });
+                loyalty(b, 1, up_to(vec![CREATURE], vec![weak]));
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                let grant = W3cEGrant::Way(W3cEWay { exile_after: true, ..W3cEWay::NONE });
+                let cast = Effect::LaneW3cE(W3cEEffect::GrantSlot { slot: 0, grant });
+                loyalty(b, -3, Ability::new(vec![card], vec![cast]));
+                let emblem = EmblemKind::Triggered { when: When::YouCast, trigger: 0 };
+                loyalty(b, -9, Ability::new(vec![], vec![Effect::Emblem(emblem)]));
+            },
+        ),
         _ => None,
     }
 }
@@ -311,4 +395,8 @@ pub const W4_C_COND2_SCRIPTED: &[&str] = &[
     "Rose, Cutthroat Raider",
     "Happily Ever After",
     "Twice Upon a Time // Unlikely Meeting",
+    "Wonderscape Sage",
+    "Arvinox, the Mind Flail",
+    "Chandra, Fire of Kaladesh",
+    "Jace, Vryn's Prodigy",
 ];

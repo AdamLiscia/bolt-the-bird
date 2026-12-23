@@ -6685,6 +6685,7 @@ impl Game {
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
+            + self.w4c_cond2_until_turn(id).0 as i64 // Jace (game/w4c_cond2.rs)
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
@@ -6716,6 +6717,7 @@ impl Game {
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
+            + self.w4c_cond2_until_turn(id).1 as i64 // Jace (game/w4c_cond2.rs)
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
@@ -40740,6 +40742,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.w4c_cond2_turn_of(active); // Jace (game/w4c_cond2.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
@@ -42460,6 +42463,9 @@ impl Game {
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
+        }
+        if self.w4ccond.on && amount > 0 {
+            self.w4c_cond2_dealt(source, target, amount); // Chandra (game/w4c_cond2.rs)
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a

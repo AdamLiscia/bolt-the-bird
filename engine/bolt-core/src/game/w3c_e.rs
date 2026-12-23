@@ -745,7 +745,7 @@ impl Game {
     // ----- Permissions for exiled cards -----
 
     /// `p` may play the exiled cards as `play` says, from now.
-    fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
+    pub(super) fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
         self.w3ce.on = true;
         self.w3ce.batches += 1;
         let batch = self.w3ce.batches;

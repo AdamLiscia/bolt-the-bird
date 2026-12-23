@@ -921,6 +921,265 @@ fn twice_upon_a_time_needs_two_doctors_and_its_adventure_finds_one() {
     }
 }
 
+// ---- Wonderscape Sage ----
+
+#[test]
+fn wonderscape_sage_keeps_both_cards_for_a_nonbasic_land_type() {
+    for n in [2, 4] {
+        // A Gate; a nonbasic land without a land type; a basic land type.
+        for (name, net) in [("Simic Guildgate", 2), ("Command Tower", 1), ("Island", 1)] {
+            let mut g = multi(n);
+            let sage = put(&mut g, 0, "Wonderscape Sage");
+            let land = put(&mut g, 0, name);
+            let theirs = put(&mut g, n - 1, name);
+            let cards = g.players[0].hand.len();
+            assert!(!can(&g, Action::ActivateWith(sage, 0, theirs)));
+            act(&mut g, Action::ActivateWith(sage, 0, land));
+            assert_eq!(zone(&g, land), Zone::Hand, "a cost");
+            settle(&mut g);
+            assert_eq!(g.players[0].hand.len(), cards + net, "{name}");
+            assert_eq!(g.players[0].graveyard.len(), 2 - net, "{name}");
+        }
+    }
+}
+
+// ---- Arvinox, the Mind Flail ----
+
+#[test]
+fn arvinox_is_a_creature_with_three_permanents_of_others() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Arvinox, the Mind Flail");
+        for k in 0..4 {
+            assert_eq!(g.types_of(x).creature, k >= 3, "{k}");
+            assert!(g.types_of(x).enchantment);
+            let c = put(&mut g, 0, "Sol Ring");
+            g.objects[c.0 as usize].owner = n - 1;
+        }
+    }
+}
+
+#[test]
+fn arvinox_takes_the_bottom_card_of_each_opponents_library() {
+    for n in [2, 4] {
+        for name in ["Grizzly Bears", "Shock", "Forest"] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Arvinox, the Mind Flail");
+            let mut bottoms = Vec::new();
+            for q in 0..n {
+                let c = library(&mut g, q, name);
+                assert_eq!(g.players[q].library.pop(), Some(c));
+                g.players[q].library.insert(0, c);
+                bottoms.push(c);
+            }
+            let back = 3 + n as u32;
+            turn_of(&mut g, back, 0);
+            assert_eq!(zone(&g, bottoms[0]), Zone::Library, "not yours");
+            // Only blue and black mana, for the green card.
+            for x in g.permanents(0).collect::<Vec<_>>() {
+                if !["Island", "Swamp"].contains(&g.def_of(x).name.as_str()) {
+                    g.objects[x.0 as usize].tapped = true;
+                }
+            }
+            for &c in &bottoms[1..] {
+                assert_eq!(zone(&g, c), Zone::Exile);
+                assert_eq!(can(&g, Action::Cast(c)), name == "Grizzly Bears", "{name}");
+                assert!(!can(&g, Action::PlayLand(c)));
+            }
+            if name == "Grizzly Bears" {
+                cast_with(&mut g, bottoms[1], first);
+                assert_eq!(g.obj(bottoms[1]).controller, 0);
+                assert_eq!(zone(&g, bottoms[1]), Zone::Battlefield);
+            }
+        }
+    }
+}
+
+// ---- Chandra, Fire of Kaladesh ----
+
+/// Seat 0's Chandra pings seat `q`.
+fn ping(g: &mut Game, chandra: ObjId, q: usize) {
+    act(g, Action::Activate(chandra, 0));
+    act(g, at_player(q));
+    settle(g);
+}
+
+#[test]
+fn chandra_flips_after_three_damage_in_a_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Chandra, Fire of Kaladesh");
+        for k in 1..=3 {
+            assert!(!g.obj(x).transformed);
+            ping(&mut g, x, n - 1);
+            assert_eq!(life(&g)[n - 1], 40 - k);
+            if k < 3 {
+                assert!(g.obj(x).tapped && !can(&g, Action::Activate(x, 0)));
+                let green = hand(&mut g, 0, "Llanowar Elves");
+                cast_with(&mut g, green, first);
+                assert!(g.obj(x).tapped, "not red");
+                let red = hand(&mut g, 0, "Mogg Fanatic");
+                cast_with(&mut g, red, first);
+                assert!(!g.obj(x).tapped);
+            }
+        }
+        assert!(g.obj(x).transformed && g.types_of(x).planeswalker);
+        assert_eq!(g.obj(x).loyalty, 4);
+        act(&mut g, Action::Loyalty(x, 0));
+        assert_eq!(object_targets(&g), [x], "a planeswalker, or a player");
+        act(&mut g, at_player(1));
+        settle(&mut g);
+        assert_eq!(g.obj(x).loyalty, 5);
+    }
+}
+
+#[test]
+fn chandras_damage_counts_combat_but_not_another_turn() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Chandra, Fire of Kaladesh");
+    ping(&mut g, x, 1);
+    turn_of(&mut g, 5, 0);
+    attack(&mut g, &[x], 1);
+    second_main(&mut g, first);
+    assert_eq!(life(&g)[1], 37);
+    let red = hand(&mut g, 0, "Mogg Fanatic");
+    cast_with(&mut g, red, first);
+    assert!(!g.obj(x).transformed);
+    ping(&mut g, x, 1);
+    assert!(g.obj(x).transformed, "2 in combat and 1 now");
+
+    // 1 this turn and 1 on another: no.
+    let mut g = game2();
+    let x = put(&mut g, 0, "Chandra, Fire of Kaladesh");
+    for turn in [3, 5, 7, 9] {
+        turn_of(&mut g, turn, 0);
+        ping(&mut g, x, 1);
+    }
+    assert!(!g.obj(x).transformed);
+}
+
+#[test]
+fn chandras_emblem_burns_each_opponent_in_their_upkeep() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Chandra, Fire of Kaladesh");
+        for _ in 0..3 {
+            g.objects[x.0 as usize].tapped = false;
+            ping(&mut g, x, 1);
+        }
+        g.objects[x.0 as usize].loyalty = 8;
+        act(&mut g, Action::Loyalty(x, 2));
+        settle(&mut g);
+        assert_eq!((g.obj(x).loyalty, g.emblems.len()), (1, n - 1));
+        let mut want = vec![34; n];
+        (want[0], want[1]) = (40, 31);
+        assert_eq!(life(&g), want);
+        for q in 1..n {
+            turn_of(&mut g, 3 + q as u32, q);
+            want[q] -= 3;
+            assert_eq!(life(&g), want, "seat {q}");
+        }
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(life(&g), want, "none for you");
+    }
+}
+
+// ---- Jace, Vryn's Prodigy ----
+
+/// Jace, flipped with `cards` and three more in seat 0's graveyard.
+fn telepath(g: &mut Game, cards: &[&str]) -> (ObjId, Vec<ObjId>) {
+    let x = put(g, 0, "Jace, Vryn's Prodigy");
+    let cards: Vec<ObjId> = cards.iter().map(|c| graveyard(g, 0, c)).collect();
+    while g.players[0].graveyard.len() < 4 {
+        graveyard(g, 0, "Forest");
+    }
+    act(g, Action::Activate(x, 0));
+    settle(g);
+    assert!(g.obj(x).transformed && g.obj(x).loyalty == 5);
+    (x, cards)
+}
+
+#[test]
+fn jace_flips_with_five_cards_in_the_graveyard() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Jace, Vryn's Prodigy");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Forest");
+    }
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].graveyard.len(), 4);
+    assert!(!g.obj(x).transformed);
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(x, 0));
+    settle(&mut g);
+    assert!(g.obj(x).transformed, "the discarded card counts");
+}
+
+#[test]
+fn jace_weakens_until_your_next_turn_however_far_it_is() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let (x, _) = telepath(&mut g, &[]);
+        act(&mut g, Action::Loyalty(x, 0));
+        run(&mut g, want(vec![at_object(bears)]));
+        assert_eq!((g.obj(x).loyalty, pt(&g, bears)), (6, (0, 2)));
+        for q in 1..n {
+            turn_of(&mut g, 3 + q as u32, q);
+            assert_eq!(pt(&g, bears), (0, 2), "seat {q}'s turn");
+        }
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(pt(&g, bears), (2, 2));
+    }
+}
+
+#[test]
+fn jace_lets_you_cast_a_spell_from_your_graveyard_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (x, cards) = telepath(&mut g, &["Shock", "Grizzly Bears", "Divination"]);
+        let (shock, bears, draw) = (cards[0], cards[1], cards[2]);
+        assert!(!can(&g, Action::Cast(shock)));
+        act(&mut g, Action::Loyalty(x, 1));
+        assert!(!object_targets(&g).contains(&bears));
+        act(&mut g, at_object(shock));
+        settle(&mut g);
+        assert_eq!(g.obj(x).loyalty, 2);
+        assert!(!can(&g, Action::Cast(draw)));
+        act(&mut g, Action::Cast(shock));
+        run(&mut g, want(vec![at_player(n - 1)]));
+        assert_eq!((life(&g)[n - 1], zone(&g, shock)), (38, Zone::Exile));
+
+        // This turn only.
+        let mut g = multi(n);
+        let (x, cards) = telepath(&mut g, &["Shock"]);
+        act(&mut g, Action::Loyalty(x, 1));
+        run(&mut g, want(vec![at_object(cards[0])]));
+        assert!(can(&g, Action::Cast(cards[0])));
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert!(!can(&g, Action::Cast(cards[0])));
+    }
+}
+
+#[test]
+fn jaces_emblem_mills_a_target_opponent() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (x, _) = telepath(&mut g, &[]);
+        g.objects[x.0 as usize].loyalty = 9;
+        act(&mut g, Action::Loyalty(x, 2));
+        settle(&mut g);
+        assert_ne!(zone(&g, x), Zone::Battlefield, "no loyalty left");
+        let elf = hand(&mut g, 0, "Llanowar Elves");
+        cast_with(&mut g, elf, want(vec![at_player(n - 1)]));
+        for q in 1..n {
+            let milled = if q == n - 1 { 5 } else { 0 };
+            assert_eq!(g.players[q].graveyard.len(), milled, "seat {q}");
+        }
+    }
+}
+
 // ---- Older cards at the hooks: the same with a card of this lane in the game ----
 
 /// What was offered and what happened, step by step.
