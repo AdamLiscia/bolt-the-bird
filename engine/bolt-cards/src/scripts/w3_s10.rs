@@ -415,6 +415,34 @@ pub fn script(name: &str) -> Option<Script> {
             station(d, 3);
             d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::HASTE);
         }),
+        "Edge Rover" => s(&["When this creature dies, each player creates a Lander token."], |d, t| {
+            let make = |who| Effect::CreateToken { who, def: t.lander, n: 1 };
+            on(d, When::Dies, vec![], vec![make(Who::You), make(Who::EachOpponent)]);
+        }),
+        // Marchesa, the Black Rose's death trigger, drawing at once.
+        "Meltstrider Eulogist" => s(
+            &["Whenever a creature you control with a +1/+1 counter on it dies, draw a card."],
+            |d, _| {
+                d.lp_pa.counter_creature_dies_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![draw(1)]);
+            },
+        ),
+        "Bygone Colossus" => s(&["Warp {3}"], |d, _| d.warp = ManaCost::parse("{3}")),
+        "Weftblade Enhancer" => s(
+            &["When this creature enters, put a +1/+1 counter on each of up to two target creatures.", "Warp {2}{W}"],
+            |d, _| {
+                let grow = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![CREATURE; 2], grow) });
+                d.warp = ManaCost::parse("{2}{W}");
+            },
+        ),
+        "Illvoi Operative" => s(
+            &["Whenever you cast your second spell each turn, put a +1/+1 counter on this creature."],
+            |d, _| on(d, When::YouCastSecondSpell, vec![], vec![Effect::CountersSelf { n: 1 }]),
+        ),
+        "Bombard" => s(&["Bombard deals 4 damage to target creature."], |d, _| {
+            spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
+        }),
         _ => None,
     }
 }
@@ -462,4 +490,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Codecracker Hound",
     "Susurian Dirgecraft",
     "Galvanizing Sawship",
+    "Edge Rover",
+    "Meltstrider Eulogist",
+    "Bygone Colossus",
+    "Weftblade Enhancer",
+    "Illvoi Operative",
+    "Bombard",
 ];

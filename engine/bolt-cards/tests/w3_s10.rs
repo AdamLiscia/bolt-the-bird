@@ -174,9 +174,12 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -337,6 +340,13 @@ fn every_lane_w3_s10_card_is_supported() {
     // Rescue Skiff: [needs:other] creature-or-enchantment card graveyard filter — Filter has none
     // Faller's Faithful: [needs:branch] draw unless the destroyed creature was dealt damage this turn — no effect checks it
     // Ruinous Rampage: [needs:other] exiling all artifacts by mana value — DestroyAllMatching destroys, and has no mana value for artifacts
+    // Haliya, Ascendant Cadet: [needs:counters] "one or more creatures with +1/+1 counters deal combat damage to a player" trigger — the existing one triggers once per creature
+    // Flight-Deck Coordinator: [needs:count] count of tapped creatures condition — no Condition for two or more tapped creatures
+    // Starbreach Whale: [needs:choice] surveil order choice
+    // Gravkill: [needs:other] creature-or-Spacecraft filter — Filter has only creature or Vehicle
+    // Orbital Plunge: [needs:branch] excess damage rider on fixed damage — only DamageXExcessTokens checks it
+    // Wurmwall Sweeper: [needs:choice] surveil order choice
+    // Yuna, Hope of Spira: [needs:counters] finality counters and a scope of enchantment creatures — no reanimation adds a finality counter
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1067,7 +1077,6 @@ fn ultimate_green_goblin_discards_itself_and_comes_back_for_mayhem() {
     put(&mut g, 0, "Ultimate Green Goblin");
     g.players[0].hand.clear();
     let other = hand(&mut g, 0, "Ultimate Green Goblin");
-    g.start_turn(5, 0);
     advance(&mut g, |g| {
         g.obj(other).zone == Zone::Graveyard && g.items.is_empty() && g.triggered.is_empty()
     });
@@ -1202,4 +1211,92 @@ fn galvanizing_sawship_attacks_the_turn_its_stationed() {
     assert!(g.types_of(s).creature);
     attack_with(&mut g, &[s]);
     assert_eq!(life(&g)[1], 34, "haste");
+}
+#[test]
+fn edge_rover_gives_each_player_a_lander() {
+    let mut g = game_n(4);
+    let r = put(&mut g, 0, "Edge Rover");
+    let k = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, k, only(vec![obj(r)]));
+    for p in 0..4 {
+        assert_eq!(tokens(&g, p, "Lander").len(), 1, "seat {p}");
+    }
+}
+
+#[test]
+fn meltstrider_eulogist_draws_for_your_dead_with_plus_counters() {
+    let mut g = game_with(2, 9);
+    let m = put(&mut g, 0, "Meltstrider Eulogist");
+    let grown = put(&mut g, 0, "Grizzly Bears");
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    let shrunk = put(&mut g, 0, "Colossal Dreadmaw");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    for (x, n) in [(m, 1), (grown, 1), (shrunk, -1), (theirs, 1)] {
+        g.objects[x.0 as usize].counters = n;
+    }
+    for (x, drew) in [(theirs, 0), (plain, 0), (shrunk, 0), (grown, 1), (m, 1)] {
+        let l = lib(&g, 0);
+        let k = hand(&mut g, 0, "Swords to Plowshares");
+        if x == theirs {
+            cast_with(&mut g, k, only(vec![obj(x)]));
+            assert_eq!(lib(&g, 0), l, "exiled, and not yours");
+            continue;
+        }
+        let k = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, k, only(vec![obj(x)]));
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        assert_eq!(l - lib(&g, 0), drew, "{x:?}");
+    }
+}
+
+#[test]
+fn bygone_colossus_warps_in_for_three() {
+    let mut g = game_with(2, 1);
+    let c = hand(&mut g, 0, "Bygone Colossus");
+    assert!(!g.legal_actions().contains(&Action::Cast(c)), "nine mana");
+    warps(&mut g, c, first);
+    assert_eq!(pt(&g, c), (9, 9));
+    while g.obj(c).zone == Zone::Battlefield {
+        step(&mut g);
+    }
+    assert_eq!((g.step, g.obj(c).zone), (Step::End, Zone::Exile));
+}
+
+#[test]
+fn weftblade_enhancer_grows_up_to_two() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Weftblade Enhancer");
+    warps(&mut g, c, only(vec![obj(a), obj(b)]));
+    assert_eq!((pt(&g, a), pt(&g, b), pt(&g, c)), ((3, 3), (2, 2), (3, 4)));
+    warp_exiles(&mut g, c);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, only(vec![obj(a)]));
+    assert_eq!((pt(&g, a), pt(&g, b)), ((4, 4), (2, 2)), "just one");
+}
+
+#[test]
+fn illvoi_operative_grows_on_the_second_spell_only() {
+    let mut g = game2();
+    let i = put(&mut g, 0, "Illvoi Operative");
+    for n in [0, 1, 1] {
+        let o = hand(&mut g, 0, "Opt");
+        cast_with(&mut g, o, first);
+        assert_eq!(g.obj(i).counters, n);
+    }
+}
+
+#[test]
+fn bombard_deals_four_to_a_creature() {
+    let mut g = game2();
+    let x = put(&mut g, 1, "Serra Angel");
+    let y = put(&mut g, 1, "Colossal Dreadmaw");
+    for t in [x, y] {
+        let b = hand(&mut g, 0, "Bombard");
+        act(&mut g, Action::Cast(b));
+        assert!(!g.legal_actions().contains(&Action::Target(Target::Player(1))));
+        run(&mut g, only(vec![obj(t)]));
+    }
+    assert_eq!((g.obj(x).zone, g.obj(y).damage), (Zone::Graveyard, 4));
 }
