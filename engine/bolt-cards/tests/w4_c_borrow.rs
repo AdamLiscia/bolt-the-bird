@@ -1280,6 +1280,31 @@ fn nicol_bolas_beats_opponents_without_a_legend() {
 // ---- The hooks ----
 
 #[test]
+fn what_can_never_be_found_again_is_forgotten() {
+    for n in [2, 4] {
+        // Uses of limited abilities in earlier turns.
+        let mut g = poor(n, &[]);
+        let m = mairsil_with(&mut g, &["Llanowar Elves"]);
+        for _ in 0..3 {
+            let k = usable(&g, m);
+            act(&mut g, Action::Activate(m, k[0]));
+            assert_eq!(g.w4cb_remembered(), [1, 1, 0]);
+            let next = g.turn + n as u32;
+            turn_of(&mut g, next, 0);
+        }
+        // Cards that came back, and permanents that left.
+        let mut g = game_with(n, 9);
+        for _ in 0..3 {
+            put(&mut g, 0, "Mind Stone");
+            let idris = hand(&mut g, 0, "Idris, Soul of the TARDIS");
+            cast_with(&mut g, idris, first);
+            assert_eq!(g.w4cb_remembered(), [0, 0, 1]);
+            murder(&mut g, idris);
+        }
+    }
+}
+
+#[test]
 fn a_game_without_these_cards_leaves_the_lane_off() {
     for n in [2, 4] {
         let mut g = multi(n);

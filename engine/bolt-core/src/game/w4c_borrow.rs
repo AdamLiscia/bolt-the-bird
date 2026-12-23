@@ -401,6 +401,8 @@ struct Used {
     by: (ObjId, u32),
     n: usize,
     shared: Option<W4cShared>,
+    /// "Activate only once": it counts in later turns too.
+    once: bool,
     turn: u32,
 }
 
@@ -1619,10 +1621,14 @@ impl Game {
     /// The costs of ability `n` of `id` are being paid.
     pub(super) fn w4cb_paid(&mut self, id: ObjId, n: usize, a: &Activated) {
         if a.w4c_borrow.limited() {
+            let mut used = std::mem::take(&mut self.w4cb.used);
+            used.retain(|u| self.obj(u.by.0).zcc == u.by.1 && (u.once || u.turn == self.turn));
+            self.w4cb.used = used;
             self.w4cb.used.push(Used {
                 by: (id, self.obj(id).zcc),
                 n,
                 shared: a.w4c_borrow.shared,
+                once: a.w4c_borrow.once,
                 turn: self.turn,
             });
         }
@@ -1914,6 +1920,23 @@ impl Game {
         }
     }
 
+    /// Forgets the counters and links of cards that have left exile, and the links of permanents that
+    /// have left the battlefield (CR 400.7): nothing finds them again.
+    fn w4cb_prune(&mut self) {
+        let mut counters = std::mem::take(&mut self.w4cb.counters);
+        counters.retain(|e| self.w4cb_exiled(e.0, e.1));
+        self.w4cb.counters = counters;
+        let mut linked = std::mem::take(&mut self.w4cb.linked);
+        linked.retain(|e| self.obj(e.0).zcc == e.1 && self.w4cb_exiled(e.2, e.3));
+        self.w4cb.linked = linked;
+    }
+
+    /// How many limited abilities used, counters and links are remembered (tests).
+    pub fn w4cb_remembered(&self) -> [usize; 3] {
+        let b = &self.w4cb;
+        [b.used.len(), b.counters.len(), b.linked.len()]
+    }
+
     /// Exiles `c` with `src`, with a `counter` on it. Whether it went there.
     fn w4cb_exile(&mut self, src: (ObjId, u32), c: ObjId, counter: Option<&'static str>) -> bool {
         self.move_to(c, Zone::Exile);
@@ -1923,6 +1946,7 @@ impl Game {
         let zcc = self.obj(c).zcc;
         self.exiled_with.push((src.0, src.1, c, zcc));
         if let Some(counter) = counter {
+            self.w4cb_prune();
             self.w4cb.counters.push((c, zcc, counter));
         }
         true
@@ -2012,12 +2036,14 @@ impl Game {
                 self.w4cb_exile(k.src, c, k.counter);
             }
             W4cBorrowAsk::ExiledCreature => {
+                self.w4cb_prune();
                 let zcc = self.obj(c).zcc;
                 self.w4cb.linked.retain(|e| (e.0, e.1) != k.src); // only "the last chosen card"
                 self.w4cb.linked.push((k.src.0, k.src.1, c, zcc));
             }
             W4cBorrowAsk::YourArtifact => {
                 if self.w4cb_exile(k.src, c, None) {
+                    self.w4cb_prune();
                     let zcc = self.obj(c).zcc;
                     self.links.push((k.src.0, k.src.1, c));
                     self.w4cb.linked.push((k.src.0, k.src.1, c, zcc));
