@@ -8551,6 +8551,9 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        if to == Zone::Battlefield {
+            self.w4b17_copy_instead(id); // Academy Manufactor (game/w4c_bugs17.rs)
+        }
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
         }
@@ -39827,6 +39830,7 @@ impl Game {
         } else {
             def
         };
+        let def = self.w4b17_token_instead(p, def); // Academy Manufactor (game/w4c_bugs17.rs)
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {

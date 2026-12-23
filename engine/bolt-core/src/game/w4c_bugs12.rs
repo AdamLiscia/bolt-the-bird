@@ -13,8 +13,9 @@ pub(super) struct CopiesMade {
     pub(super) once: Vec<usize>,
     pub(super) once_if_made: Vec<usize>,
     pub(super) once_if_artifact: Vec<usize>,
-    /// Academy Manufactor: the Clue, Food and Treasure tokens.
+    /// Academy Manufactor: the Clue, Food and Treasure tokens, and how many of it there are.
     pub(super) kinds: Option<[usize; 3]>,
+    pub(super) manufactors: u32,
     /// The tokens, their definitions, and whether they're creatures and artifacts.
     pub(super) made: Vec<(ObjId, usize, bool, bool)>,
 }
@@ -95,6 +96,7 @@ impl Game {
             once_if_made: of(|d| d.treasures_plus_one),
             once_if_artifact: of(|d| d.artifact_tokens_plus_one),
             kinds: sources.iter().find_map(kinds),
+            manufactors: sources.iter().filter_map(kinds).count() as u32,
             made: Vec::new(),
         }
     }
@@ -135,7 +137,7 @@ impl Game {
     pub(super) fn w4b12_copies_extras(&mut self) {
         for c in std::mem::take(&mut self.w4b12.copies) {
             if !self.has_left(c.p) {
-                self.w4b17_extras(&c, false);
+                self.w4b17_extras(&c);
             }
         }
         self.w4b17_mirror();

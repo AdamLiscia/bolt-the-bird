@@ -59,6 +59,8 @@ pub struct W4cBugs17State {
     links_turn: u32,
     /// While one effect creates its tokens: the extras for "one or more tokens" already made for it.
     event: Option<Vec<(PlayerId, Once)>>,
+    /// Plain tokens created instead of copies, while the effect goes on.
+    plain: Vec<ObjId>,
 }
 
 impl Game {
@@ -190,17 +192,74 @@ impl Game {
             self.w4b17_mark(x);
             batch.made.push((x, def, types.creature, types.artifact));
         }
-        self.w4b17_extras(&batch, true);
+        self.w4b17_extras(&batch);
+    }
+
+    /// Academy Manufactor: the plain Clue, Food or Treasure `p` creates instead of a token that has one
+    /// of those types besides others (a copy of Goldhound); `d` is what it would be. (The other two of
+    /// "one of each" are among its extras.)
+    fn w4b17_plain_kind(&self, p: PlayerId, d: &CardDef) -> Option<usize> {
+        let kind = ["Clue", "Food", "Treasure"]
+            .iter()
+            .position(|k| d.subtypes.iter().any(|s| s == k))?;
+        let applies = |x: &ObjId| !self.lost_abilities(*x);
+        let mut sources = self.permanents(p).filter(applies);
+        let kinds = sources.find_map(|x| self.def_of(x).clue_food_treasure)?;
+        Some(kinds[kind])
+    }
+
+    /// `create_token`'s hook: what `p` creates instead of `def`.
+    pub(super) fn w4b17_token_instead(&self, p: PlayerId, def: usize) -> usize {
+        if self.token_replacing {
+            return def;
+        }
+        self.w4b17_plain_kind(p, &self.defs[def]).unwrap_or(def)
+    }
+
+    /// `move_to`'s hook: the token copy `id` is about to be created. If it would be a Clue, Food or
+    /// Treasure, Academy Manufactor's plain one is created instead of the copy.
+    pub(super) fn w4b17_copy_instead(&mut self, id: ObjId) {
+        let o = self.obj(id);
+        if o.zone != Zone::Hand || !self.is_token(id) || self.token_replacing || self.lpjn.not_created {
+            return;
+        }
+        let Some(def) = self.w4b17_plain_kind(o.controller, self.def_of(id)) else {
+            return;
+        };
+        if o.def == def && o.w3cc.form == 0 {
+            return;
+        }
+        let o = self.obj_mut(id);
+        o.def = def;
+        o.w3cc.form = 0;
+        o.transformed = false;
+        self.w4b17.plain.push(id);
+        self.w4b17_as_plain(id);
+    }
+
+    /// No exception of the copy that `id` would have been ("except it's 1/1", "it's also a Zombie")
+    /// goes for the plain token created instead.
+    fn w4b17_as_plain(&mut self, id: ObjId) {
+        let o = self.obj_mut(id);
+        o.copy_base_pt = None;
+        o.extra_subtypes.clear();
+        o.subtype_override = None;
+        o.eternalized = false;
+        o.also_artifact = false;
+        o.copy_enchantment_only = false;
+        o.type_changes.clear();
     }
 
     /// Creates the extra tokens that come with `c.made`.
-    pub(super) fn w4b17_extras(&mut self, c: &CopiesMade, ordinary: bool) {
+    pub(super) fn w4b17_extras(&mut self, c: &CopiesMade) {
         let p = c.p;
-        // Academy Manufactor: "instead create one of each".
-        if let Some(kinds) = c.kinds.filter(|_| ordinary) {
+        // Academy Manufactor: "instead create one of each"; each further one applies to all three
+        // ("If you control two Academy Manufactors ... three times that many", 2021-06-18).
+        if let Some(kinds) = c.kinds {
+            let each = 3i32.pow(c.manufactors.clamp(1, 8) - 1);
             for &(x, def, ..) in c.made.iter().filter(|m| kinds.contains(&m.1)) {
-                for t in kinds.into_iter().filter(|&t| t != def) {
-                    self.w4b17_extra_tokens(p, x, t, 1);
+                for t in kinds {
+                    self.w4b17_extra_tokens(p, x, t, each - i32::from(t == def));
                 }
             }
         }
@@ -252,6 +311,16 @@ impl Game {
     /// The effects that created the marked tokens are done: what they did to each token goes for the
     /// tokens that came with it, too.
     pub(super) fn w4b17_mirror(&mut self) {
+        for x in std::mem::take(&mut self.w4b17.plain) {
+            self.w4b17_as_plain(x);
+            // Put onto the battlefield attacking, but it isn't a creature (CR 508.4).
+            let creature = self.types_of(x).creature;
+            if let Some(c) = self.combat.as_mut().filter(|_| !creature) {
+                c.attackers.retain(|&a| a != x);
+                c.attacked.retain(|a| a.0 != x);
+                c.at_planeswalker.retain(|a| a.0 != x);
+            }
+        }
         for m in std::mem::take(&mut self.w4b17.marks) {
             let (token, was) = (m.token, m.was);
             let o = self.obj(token);
