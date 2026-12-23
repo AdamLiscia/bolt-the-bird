@@ -145,6 +145,76 @@ pub fn script(name: &str) -> Option<Script> {
         "Anafenza, Kin-Tree Spirit" => s(&["Whenever another nontoken creature you control enters, bolster 1."], |d, _| {
             on(d, When::AnotherNontokenCreatureYouControlEnters, vec![], vec![Effect::LaneLpU(LpUEffect::Bolster(1))]);
         }),
+        "Supreme Phantom" => s(&["Other Spirits you control get +1/+1."], |d, _| lord(d, "Spirit")),
+        "Moira, Urborg Haunt" => s(
+            &["Whenever Moira deals combat damage to a player, return to the battlefield target creature card in your graveyard that was put there from the battlefield this turn."],
+            |d, _| {
+                let died = Filter { from_battlefield_this_turn: true, ..graveyard_cards(true, Controller::You) };
+                on(d, When::DealsCombatDamageToPlayer, vec![died], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        // As Faerie Conclave.
+        "Celestial Colonnade" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {W} or {U}.",
+                "{3}{W}{U}: Until end of turn, this land becomes a 4/4 white and blue Elemental creature with flying and vigilance. It's still a land.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 4,
+                    toughness: 4,
+                    subtypes: &["Elemental"],
+                    keywords: Keywords::FLYING.with(Keywords::VIGILANCE),
+                    colors: Some([true, true, false, false, false]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{3}{W}{U}", false, vec![], vec![animate]);
+            },
+        ),
+        // Ravenous as Jacked Rabbit's.
+        "Mawloc" => s(
+            &[
+                "Ravenous",
+                "Terror from the Deep — When this creature enters, it fights up to one target creature an opponent controls. If that creature would die this turn, exile it instead.",
+            ],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                conditional(d, When::Enters, Condition::XAtLeast(5), vec![], vec![draw(1)]);
+                // Deaths wait for the whole ability, so the replacement can be set up first.
+                let effects = vec![Effect::ExileIfDiesThisTurn(0), Effect::Fight(0)];
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_CREATURE], effects) });
+            },
+        ),
+        // As Flayer of Loyalties, one creature per opponent.
+        "Hideous Taskmaster" => s(
+            &[
+                "Devoid",
+                "When you cast this spell, for each opponent, gain control of up to one target creature that player controls until end of turn. Untap those creatures. They gain trample, haste, and annihilator 1 until end of turn.",
+                "Trample, haste, annihilator 1",
+            ],
+            |d, _| {
+                d.colors = [false; 5];
+                d.keywords = d.keywords.with(Keywords::TRAMPLE).with(Keywords::HASTE);
+                d.mp_pc.role = MpPcRole::ThatPlayer; // annihilator's defending player
+                let k = Keywords::TRAMPLE.with(Keywords::HASTE);
+                let mut effects = per_slot(OPP_CREATURE, Effect::GainControlUntilEot);
+                effects.extend(per_slot(OPP_CREATURE, Effect::UntapTarget));
+                effects.extend(per_slot(OPP_CREATURE, |slot| Effect::Grant { slot, keywords: k }));
+                // Trigger 1, below: annihilator 1 for each stolen creature this turn.
+                effects.extend(per_slot(OPP_CREATURE, |slot| Effect::GrantAttackTrigger { slot, trigger: 1 }));
+                let ability = up_to(per_player(OPP_CREATURE, LpPdSlot::EachUpTo), effects);
+                d.triggers.push(Trigger { when: When::CastThisSpell, ability });
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 1 }]);
+            },
+        ),
+        // As Marrow-Gnawer's "All Rats have fear".
+        "Crystalline Sliver" => s(&["All Slivers have shroud."], |d, _| {
+            static_on(d, Scope::LpJSubtypeCreatures("Sliver"), false, Keywords::SHROUD);
+        }),
         _ => None,
     }
 }
@@ -162,4 +232,10 @@ pub const W3_D11_SCRIPTED: &[&str] = &[
     "Memory Worm",
     "Open into Wonder",
     "Anafenza, Kin-Tree Spirit",
+    "Supreme Phantom",
+    "Moira, Urborg Haunt",
+    "Celestial Colonnade",
+    "Mawloc",
+    "Hideous Taskmaster",
+    "Crystalline Sliver",
 ];

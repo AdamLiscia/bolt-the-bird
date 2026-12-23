@@ -217,6 +217,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 }
 
 // Parked: what's missing in the engine, or the ungrown token.
+// Fiery Temper: needs madness fix (a madness cast also costs 2 life)
 // Conclave Mentor: life equal to its power as it died, without drawing too
 // Cruel Ultimatum: a mandatory untargeted return (ReturnPickFromGraveyardToHand lets you decline)
 // Plague Boiler: "if you do" on the source's sacrifice; add-or-remove counter chosen on resolution
@@ -556,4 +557,142 @@ fn anafenza_bolsters_for_nontoken_creatures_only() {
     cast_with(&mut g, r, first);
     let total: i32 = g.creatures(0).map(|c| g.obj(c).counters).sum();
     assert_eq!(total, 1, "tokens don't count");
+}
+
+#[test]
+fn supreme_phantom_leads_your_other_spirits() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Supreme Phantom");
+    let mine = put(&mut g, 0, "Spectral Sailor");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Spectral Sailor");
+    let pt = |x| (g.power(x), g.toughness(x));
+    assert_eq!(pt(mine), (2, 2));
+    assert_eq!(pt(p), (1, 3));
+    assert_eq!(pt(bears), (2, 2));
+    assert_eq!(pt(theirs), (1, 1));
+    assert!(g.keywords(p).has(Keywords::FLYING));
+}
+
+#[test]
+fn moira_returns_a_creature_that_died_this_turn() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Moira, Urborg Haunt");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let old = graveyard(&mut g, 0, "Serra Angel");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(m));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        matches!(g.pending, Pending::ChooseTarget(_)) || g.step == Step::Main2
+    });
+    assert_eq!(
+        object_targets(&g),
+        vec![bears],
+        "not the Angel, never on the battlefield"
+    );
+    run(&mut g, first);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(old).zone, Zone::Graveyard);
+}
+
+#[test]
+fn celestial_colonnade_becomes_a_flier_until_end_of_turn() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Celestial Colonnade");
+    act(&mut g, Action::PlayLand(l));
+    assert!(g.obj(l).tapped);
+    let c = put(&mut g, 0, "Celestial Colonnade");
+    assert!(!g.types_of(c).creature);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert!(g.types_of(c).creature && g.types_of(c).land);
+    assert_eq!((g.power(c), g.toughness(c)), (4, 4));
+    assert!(g.keywords(c).has(Keywords::FLYING.with(Keywords::VIGILANCE)));
+    assert_eq!(g.colors_of(c), [true, true, false, false, false]);
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert!(!g.types_of(c).creature);
+}
+
+#[test]
+fn mawloc_fights_exiles_and_draws_at_five() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Mawloc");
+    let h = hand_len(&g, 0);
+    let mut offered = vec![];
+    act(&mut g, Action::CastX(m, 5));
+    run(&mut g, |g| {
+        offered.extend(object_targets(g));
+        first(g)
+    });
+    assert!(offered.contains(&angel) && !offered.contains(&mine));
+    assert_eq!(g.obj(m).counters, 5);
+    assert_eq!(g.obj(m).damage, 4);
+    assert_eq!(g.obj(angel).zone, Zone::Exile, "exiled instead of dying");
+    assert_eq!(hand_len(&g, 0), h - 1 + 1);
+
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let m = hand(&mut g, 0, "Mawloc");
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::CastX(m, 4));
+    run(&mut g, no_or_first);
+    assert_eq!(hand_len(&g, 0), h - 1, "X is 4: no card");
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield, "up to one: none");
+    assert_eq!((g.obj(m).counters, g.obj(m).damage), (4, 0));
+}
+
+#[test]
+fn hideous_taskmaster_borrows_a_creature_from_each_opponent() {
+    let mut g = multi(3);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let a2 = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 2, "Grizzly Bears");
+    g.objects[a.0 as usize].tapped = true;
+    let t = hand(&mut g, 0, "Hideous Taskmaster");
+    cast_with(&mut g, t, each_once(vec![a, b]));
+    assert_eq!(g.colors_of(t), [false; 5], "devoid");
+    assert!(g.keywords(t).has(Keywords::TRAMPLE.with(Keywords::HASTE)));
+    for x in [a, b] {
+        assert_eq!(g.obj(x).controller, 0);
+        assert!(!g.obj(x).tapped);
+        assert!(g.keywords(x).has(Keywords::TRAMPLE.with(Keywords::HASTE)));
+    }
+    assert_eq!(g.obj(a2).controller, 1, "one per opponent");
+    let before = [g.permanents(1).count(), g.permanents(2).count()];
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::AttackPlayer(t, 1));
+    act(&mut g, Action::AttackPlayer(a, 1));
+    act(&mut g, Action::AttackPlayer(b, 2));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    let after = [g.permanents(1).count(), g.permanents(2).count()];
+    assert_eq!(
+        [before[0] - after[0], before[1] - after[1]],
+        [2, 1],
+        "annihilator 1 for each attacker, its defending player's"
+    );
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert_eq!((g.obj(a).controller, g.obj(b).controller), (1, 2));
+    assert!(!g.keywords(a).has(Keywords::HASTE));
+}
+
+#[test]
+fn crystalline_sliver_shrouds_every_sliver() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Crystalline Sliver");
+    let theirs = put(&mut g, 1, "Gemhide Sliver");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.keywords(c).has(Keywords::SHROUD) && g.keywords(theirs).has(Keywords::SHROUD));
+    assert!(!g.keywords(bears).has(Keywords::SHROUD));
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears));
+    assert!(!offered.contains(&c) && !offered.contains(&theirs));
 }
