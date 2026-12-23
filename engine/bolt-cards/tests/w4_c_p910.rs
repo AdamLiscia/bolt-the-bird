@@ -1459,7 +1459,8 @@ fn nev_the_practical_dean() {
 
 #[test]
 fn brass_infiniscope() {
-    let mut g = game2();
+    // Eight Plains: the first {X} spell's generic mana is paid with four of them.
+    let mut g = game_with(2, 8);
     g.manual_mana[0] = true; // TapForMana is offered
     let b = put(&mut g, 0, "Brass Infiniscope");
     act(&mut g, Action::TapForMana(b, 5));
