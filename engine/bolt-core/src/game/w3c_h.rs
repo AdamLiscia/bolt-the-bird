@@ -476,6 +476,9 @@ impl Game {
         if put > 0 {
             self.counters_placed(p, put);
             self.counter_put_on(id);
+            if k == 11 {
+                self.w4c_suspend_put(id, put, p); // game/w4c_suspend.rs
+            }
         }
     }
 
@@ -530,11 +533,15 @@ impl Game {
                 self.fire_source(id, When::W3cH(W3cHWhen::YouRemoveLastOwnCounter));
             }
         }
+        if k == 11 {
+            self.w4c_suspend_removed(id, n, true); // game/w4c_suspend.rs
+        }
         // Vanishing: "When the last is removed, sacrifice it." (CR 702.63a), done at once as the
         // engine's own upkeep tick does it.
         if k == 11
             && n == have
             && self.def_of(id).vanishing > 0
+            && !self.w4c_suspend_stacked(id)
             && self.obj(id).zone == Zone::Battlefield
             && !self.cant_be_sacrificed(id)
         {

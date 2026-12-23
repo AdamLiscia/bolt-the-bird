@@ -311,11 +311,16 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane casting: an attacking creature, the end of combat step included (Desert;
+    /// `Game::w4casting_is_attacking`).
+    pub w4casting_attacking: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
     /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
     /// slot (Gaea's Blessing), in `Game::slot_ok`.
     pub w4c_p910_first_targets_graveyard: bool,
+    /// Push 4, lane suspend: a suspended card in exile too (Clockspinning; game/w4c_suspend.rs).
+    pub w4c_suspended_too: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -503,8 +508,10 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4casting_attacking: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_p910_first_targets_graveyard: false,
+        w4c_suspended_too: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4165,6 +4172,10 @@ pub enum Effect {
     },
     /// Cards push 4, core lane p910's effects: game/w4c_p910.rs.
     LaneW4cP910(W4cP910Effect),
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    LaneW4cCasting(crate::game::w4c_casting::W4cCastingEffect),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    LaneW4cSuspend(crate::game::w4c_suspend::W4cSuspendEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5223,6 +5234,10 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Whenever an artifact is put into your graveyard from the battlefield, ...": trigger number
+    /// `trigger` of the card that made it (written with `When::Never`), about that card (Daretti,
+    /// Scrap Savant; `Game::w4casting_artifact_died`).
+    W4cCastingYourArtifactDied { trigger: usize },
 }
 
 /// Which looked-at card may be picked.
@@ -5265,6 +5280,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Lane suspend: a nonland permanent card with mana value at most this (Wilfred Mott).
+    W4cSuspendNonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5557,6 +5574,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    W4cCasting(crate::game::w4c_casting::W4cCastingIf),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    W4cSuspend(crate::game::w4c_suspend::W4cSuspendIf),
     /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
     /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
     /// `OpponentControlsMoreLands` (game/w3c_k.rs).

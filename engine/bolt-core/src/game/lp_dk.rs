@@ -96,6 +96,7 @@ impl Game {
     pub(super) fn lpdk_disturb_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
         let flash_all = self.flash_all(p);
         for &c in &self.players[p].graveyard {
+            let flash_all = flash_all || (self.w4casting.on && self.w4casting_back_flash(p, c)); // game/w4c_casting.rs
             if self.defs[self.obj(c).def].lp_dk.disturb.is_some()
                 && self.lpdk_disturb_castable(p, c, sorcery_timing || flash_all)
             {
