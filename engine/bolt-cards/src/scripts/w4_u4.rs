@@ -3,7 +3,6 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
 
 const NONLAND: Filter = Filter {
     controller: Controller::Any,
@@ -73,18 +72,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.evoke = true;
                 d.mana_ext.evoke_by_pitch = true;
                 on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
-            },
-        ),
-        // One trigger per discard; the card (slot 0) picks which of the three it is, as Waste Not.
-        "Bone Miser" => s(
-            &[
-                "Whenever you discard a creature card, create a 2/2 black Zombie creature token.",
-                "Whenever you discard a land card, add {B}{B}.",
-                "Whenever you discard a noncreature, nonland card, draw a card.",
-            ],
-            |d, t| {
-                let that = Filter { triggering: true, ..graveyard_cards(false, Controller::You) };
-                on(d, When::YouDiscard, vec![that], vec![Effect::LaneLpPb(LpPbEffect::WasteNot { zombie: t.zombie })]);
             },
         ),
         "Mindless Automaton" => s(
@@ -187,7 +174,6 @@ pub const W4_U4_SCRIPTED: &[&str] = &[
     "Sublime Epiphany",
     "Fertilid",
     "Fury",
-    "Bone Miser",
     "Mindless Automaton",
     "Persistent Constrictor",
     "Merry, Warden of Isengard",

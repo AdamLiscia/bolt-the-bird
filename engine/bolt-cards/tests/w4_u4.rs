@@ -202,6 +202,7 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w4_u4_card_is_supported() {
     // Parked, one line per card:
+    // Bone Miser: [needs:keyword-trigger] three separate discard triggers by the card's type: WasteNot gives a land creature card only the Zombie, and three filtered YouDiscard triggers would all go on the stack for every discard.
     // Anger: [needs:other] "as long as this card is in your graveyard and you control a Mountain" haste: statics work only from the battlefield.
     // Colossus Hammer: [needs:other] "loses flying" on the equipped creature: a static can only add keywords.
     // Marvin, Murderous Mimic: [needs:other] has all activated abilities of your other creatures: no such static.
@@ -487,41 +488,6 @@ fn automaton(g: &mut Game) -> ObjId {
     let a = hand(g, 0, "Mindless Automaton");
     cast_with(g, a, first);
     a
-}
-
-#[test]
-fn bone_miser_answers_each_kind_of_discard() {
-    let mut g = game2();
-    put(&mut g, 0, "Bone Miser");
-    let a = automaton(&mut g);
-    let state = |g: &Game| {
-        let p = &g.players[0];
-        (tokens(g, 0, "Zombie").len(), p.pool.len(), p.hand.len())
-    };
-    let creature = hand(&mut g, 0, "Grizzly Bears");
-    let land = hand(&mut g, 0, "Forest");
-    let other = hand(&mut g, 0, "Divination");
-    let n = g.players[0].hand.len();
-    act(&mut g, Action::ActivateWith(a, 0, creature));
-    settle(&mut g);
-    assert_eq!(state(&g), (1, 0, n - 1));
-    let z = tokens(&g, 0, "Zombie")[0];
-    assert_eq!((g.power(z), g.toughness(z)), (2, 2));
-    assert_eq!(g.colors_of(z), [false, false, true, false, false]);
-    act(&mut g, Action::ActivateWith(a, 0, other));
-    settle(&mut g);
-    assert_eq!(state(&g), (1, 0, n - 1), "discarded one, drew one");
-    act(&mut g, Action::ActivateWith(a, 0, land));
-    settle(&mut g);
-    assert_eq!(state(&g), (1, 2, n - 2), "only two black mana");
-    // Another player's discard isn't yours.
-    let mut g = game2();
-    put(&mut g, 1, "Bone Miser");
-    let a = automaton(&mut g);
-    let creature = hand(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::ActivateWith(a, 0, creature));
-    settle(&mut g);
-    assert!(tokens(&g, 0, "Zombie").is_empty() && tokens(&g, 1, "Zombie").is_empty());
 }
 
 #[test]
