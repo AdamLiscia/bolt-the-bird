@@ -49,6 +49,7 @@ fn one_or_more(when: When) -> bool {
             | When::CountersOnAnotherNonHydraYouControl // Wildwood Scourge
             | When::LpPbCountersOnSubtype // The Great Goblin
             | When::PlusCountersPutOnThis // Herd Baloth, Scurry Oak ...
+            | When::W3cH(crate::W3cHWhen::YouPutPlusCountersOnYourCreature) // Terrasymbiosis
     )
 }
 

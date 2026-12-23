@@ -1369,7 +1369,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Graveyard {
                         self.move_to_under(c, p);
                         if self.obj(c).zone == Zone::Battlefield {
-                            self.add_counters(c, item.x as i32);
+                            self.enter_add_counters(c, item.x as i32); // "with": as it enters
                         }
                     }
                 }

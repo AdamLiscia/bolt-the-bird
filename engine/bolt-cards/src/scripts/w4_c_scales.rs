@@ -1,11 +1,35 @@
 //! Cards push 4, core lane scales: cards unlocked by this lane's piece (game/w4c_scales.rs: the counters a permanent
-//! enters with are one event). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_scales.rs.
+//! enters with are one event). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_scales2.rs.
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cACount, W3cAWhat};
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+pub fn script(name: &str) -> Option<Script> {
+    Some(match name {
+        "Vampire Socialite" => s(
+            &[
+                "When this creature enters, if an opponent lost life this turn, put a +1/+1 counter on each other Vampire you control.",
+                "As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.",
+            ],
+            |d, _| {
+                let grow = Effect::CountersOnOtherYourSubtype("Vampire");
+                conditional(
+                    d,
+                    When::Enters,
+                    Condition::OpponentLostLifeThisTurn,
+                    vec![],
+                    vec![grow],
+                );
+                const VAMPIRES: W3cAWhat = W3cAWhat {
+                    creature: true,
+                    ..W3cAWhat::sub(&["Vampire"])
+                };
+                d.subsystems.w3c_a.others_enter_counters = Some((VAMPIRES, W3cACount::AnOpponentLostLife));
+            },
+        ),
+        _ => return None,
+    })
 }
 
-pub const W4_C_SCALES_SCRIPTED: &[&str] = &[];
+pub const W4_C_SCALES_SCRIPTED: &[&str] = &["Vampire Socialite"];

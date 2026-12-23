@@ -262,6 +262,8 @@ pub enum W3cACount {
     RadCounters(W3cAWho),
     /// How many opponents you have (still in the game).
     OpponentCount,
+    /// 1 if an opponent lost life this turn, else 0 ("as long as an opponent lost life this turn").
+    AnOpponentLostLife,
     /// How many opponents control one or more of these.
     OpponentsControlling(W3cAWhat),
     /// How many opponents control more of these than you do.
@@ -944,6 +946,9 @@ impl Game {
                 .map(|q| self.t8.rad[q].0)
                 .sum(),
             W3cACount::OpponentCount => self.opponents(at.you).count() as i32,
+            W3cACount::AnOpponentLostLife => {
+                i32::from(self.opponents(at.you).any(|q| self.life_lost_this_turn[q]))
+            }
             W3cACount::OpponentsControlling(what) => self
                 .opponents(at.you)
                 .filter(|&q| self.permanents(q).any(|x| self.w3ca_is(x, &what, at)))
