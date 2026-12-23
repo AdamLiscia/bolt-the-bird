@@ -240,7 +240,7 @@ impl Game {
                 }
                 if power >= 6 {
                     // Eshki's power after its counter (or as it last existed, CR 608.2h).
-                    let amount = self.power(src);
+                    let amount = self.w4bugs13_source_power(item);
                     let to = Recipient::EachOpponent;
                     self.run_effect(
                         item,

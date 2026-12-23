@@ -350,7 +350,7 @@ impl Game {
                 self.g5_round_advance();
             }
             G5Effect::AddSourcePowerRestricted(color, use_) => {
-                let n = self.power(src).max(0) as u32;
+                let n = self.w4bugs13_source_power(item).max(0) as u32;
                 let mut mask = [false; 5];
                 mask[color as usize] = true;
                 self.add_restricted_mana(p, use_, mask, n); // game/restricted_mana.rs

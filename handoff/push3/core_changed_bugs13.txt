@@ -9,3 +9,6 @@ Rust Elemental	bugs13 1: what it has tapped becomes tapped
 Ashroot Animist	bugs13 2: X is its last known power once it has left
 # 3: an artifact land counts. The notes for artifacts entered, celebration, revolt and spells cast from elsewhere are now written in every game: no live card differs by that, only tokens to come.
 Sentinel Sarah Lyons	bugs13 3: an artifact land is an artifact that entered
+# 4: the source's last known power once it has left (Helga's mana ability uses the same helper, but she can't leave before it resolves)
+Ouroboroid	bugs13 4: X is its last known power once it has left
+Eshki, Temur's Roar	bugs13 4: deals damage equal to its last known power once it has left

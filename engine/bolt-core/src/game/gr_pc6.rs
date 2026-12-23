@@ -186,7 +186,7 @@ impl Game {
             }
             GrowPcEffect::CountersOnYourCreaturesSourcePower => {
                 // X is the source's power as the ability resolves (as it last existed, CR 608.2h).
-                let x = self.power(src);
+                let x = self.w4bugs13_source_power(item);
                 if x > 0 {
                     for c in self.creatures(p).collect::<Vec<_>>() {
                         self.add_counters(c, x);
