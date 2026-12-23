@@ -22,6 +22,7 @@
 //! the cost payable are offered. Choices are `Decision::LpPbAsk` with `LpPbWhy::W4cAddcostPick`.
 //! Every hook sits behind [`W4cAddcostState::on`], set only by a card with a piece of this lane.
 
+use super::w4c_castcost::{W4cCastcostExt, W4cCastcostState};
 use super::*;
 use crate::card::CardDef;
 
@@ -36,7 +37,17 @@ pub enum W4cPermanents {
     CreatureOrPlaneswalker,
     Land,
     Nonland,
+    /// A creature with flying.
+    Flier,
+    LegendaryCreature,
     /// A permanent with this subtype.
+    Subtype(&'static str),
+}
+
+/// A card revealed from hand as a cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCards {
+    Creature,
     Subtype(&'static str),
 }
 
@@ -56,6 +67,12 @@ pub enum W4cPay {
     },
     /// Exile a card from your graveyard.
     ExileFromGraveyard,
+    /// Exile a permanent you control.
+    ExilePermanent(W4cPermanents),
+    /// Reveal a card from your hand; it stays there.
+    Reveal(W4cCards),
+    /// Remove a +1/+1 counter from a creature you control (the same one may be picked again).
+    RemoveCounter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +115,8 @@ pub enum W4cAdditional {
     Or(W4cObjects, ManaCost),
     /// "Kicker—[objects]".
     Kicker(W4cObjects),
+    /// "You may [objects]", for something the card itself says.
+    May(W4cObjects),
 }
 
 /// Spells a `life_instead` permanent is about.
@@ -135,6 +154,8 @@ pub struct W4cAddcostExt {
     /// "Rather than pay {2} for each previous time you've cast this spell from the command zone
     /// this game, pay 2 life that many times."
     pub tax_in_life: bool,
+    /// Lane castcost's pieces (game/w4c_castcost.rs).
+    pub castcost: W4cCastcostExt,
 }
 
 /// This lane's effects ([`Effect::LaneW4cAddcost`]).
@@ -162,15 +183,38 @@ pub enum W4cAddcostEffect {
     SourceGetsPowerX,
     /// "Create a [token] that's tapped and attacking": its controller chooses which player or
     /// planeswalker it's attacking (CR 508.4).
-    CreateTokenAttacking { def: usize },
+    CreateTokenAttacking {
+        def: usize,
+    },
     /// Never scripted: that choice for the token just created.
     ChooseAttacked(ObjId),
     /// `from` deals damage equal to its power to `to`, twice that if the spell was kicked.
-    BiteTwiceIfKicked { from: u8, to: u8 },
+    BiteTwiceIfKicked {
+        from: u8,
+        to: u8,
+    },
+    /// "Rather than pay the mana cost of the next spell you cast this turn, you may pay life equal to
+    /// that spell's mana value." (This and the rest: game/w4c_castcost.rs.)
+    NextSpellForLife,
+    /// "You may pay {X}. If you do, search your library for a [subtype] card with mana value X or
+    /// less, put that card onto the battlefield, then shuffle."
+    MayPayXSearch(&'static str),
+    /// Replicate's copies of the source spell (`W4cCastcostExt::replicate`).
+    ReplicateCopies,
+    /// X damage to each creature without flying you don't control.
+    DamageXToOthersCreaturesWithoutFlying,
+    ExileAllCreaturesAndGraveyards,
+    /// "Put [this spell] on the bottom of its owner's library."
+    SpellToBottomOfLibrary,
+    /// One token, or as many as the toughness of the creature sacrificed for the source's emerge
+    /// cost, if that was paid.
+    CreateTokenOrToughnessIfEmerged {
+        def: usize,
+    },
 }
 
-/// What `LpPbWhy::W4cAddcostPick` asks. For each but the last, `Pick` names the next object for the
-/// cost of the spell `source`, and there is no way to stop.
+/// What `LpPbWhy::W4cAddcostPick` asks. Those answered with `Pick` name the next object for the cost
+/// of the spell (or ability) `source`, and there is no way to stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cAddcostAsk {
     /// `Pick` the next permanent to sacrifice.
@@ -186,6 +230,21 @@ pub enum W4cAddcostAsk {
     /// Which web-slinging cost to pay: `Mode(0)` the card's own, `Mode(1)` the {G}{W}{U} another
     /// permanent gives it.
     WebSlingingCost,
+    /// `Pick` the next permanent to exile.
+    ExilePermanent,
+    /// `Pick` the card to reveal from hand.
+    Reveal,
+    /// `Pick` the creature to remove the next +1/+1 counter from.
+    RemoveCounter,
+    /// `Yes`: pay life equal to the spell's mana value rather than its mana cost. `No`: pay mana.
+    LifeInstead,
+    /// Which kickers to pay: `Mode(0)` none, `Mode(1)` the first, `Mode(2)` the second, `Mode(3)`
+    /// both.
+    Kickers,
+    /// `Amount` of extra mana to pay for that many +1/+1 counters.
+    MoreMana,
+    /// On `source`'s trigger: `Amount(x)` pays {X}, `No` doesn't pay.
+    PayX,
 }
 
 /// A choice in progress.
@@ -205,6 +264,12 @@ struct Paid {
     card: ObjId,
     zcc: u32,
     web: bool,
+    /// The toughness of the creature sacrificed for its emerge cost, as it last existed.
+    emerged: Option<i32>,
+    /// The kickers paid (1 the first, 2 the second).
+    kicks: u8,
+    /// A Dragon card was revealed, or its caster controlled a Dragon.
+    dragon: bool,
 }
 
 /// A ninjutsu cost paid.
@@ -228,6 +293,7 @@ pub struct W4cAddcostState {
     picked: Option<(ObjId, Vec<ObjId>)>,
     /// The power of the creature sacrificed for it, as it last existed (CR 608.2h).
     power: i32,
+    toughness: i32,
     /// The spell being cast with `flash_more` paid.
     flash: Option<ObjId>,
     /// The spell being cast by web-slinging for the cost another permanent gives.
@@ -240,6 +306,7 @@ pub struct W4cAddcostState {
     life_window_at: Option<(u32, Step)>,
     paid: Vec<Paid>,
     ninjas: Vec<Ninja>,
+    pub(super) castcost: W4cCastcostState,
 }
 
 /// `CastMode::mode` for a cast with `flash_more` paid, only while it's being offered.
@@ -253,6 +320,10 @@ fn w4ac_uses(d: &CardDef) -> bool {
     let effect = |e: &Effect| matches!(e, Effect::LaneW4cAddcost(_));
     *w4ac_ext(d) != W4cAddcostExt::default()
         || d.activated.iter().any(|a| a.w4c_ninjutsu)
+        || d.activated
+            .iter()
+            .any(|a| a.w4c_exile_x_graveyard || a.ability.effects.iter().any(effect))
+        || d.zones.w3c_e.ways.iter().any(|w| w.w4c_sacrifice > 0)
         || d.triggers.iter().any(|t| t.ability.effects.iter().any(effect))
 }
 
@@ -290,7 +361,7 @@ impl Game {
 
     /// The mana value of the spell `c` cast whole with X 0 (CR 202.3e, 107.3b): of its left half
     /// for a split card, the only half this lane casts.
-    fn w4ac_spell_mv(&self, c: ObjId) -> i32 {
+    pub(super) fn w4ac_spell_mv(&self, c: ObjId) -> i32 {
         let d = self.def_of(c);
         d.subsystems.left_cost.unwrap_or(d.cost).mana_value() as i32
     }
@@ -326,7 +397,7 @@ impl Game {
         {
             n += self.w4ac_spell_mv(c);
         }
-        n
+        n + self.w4cc_life(c, mode)
     }
 
     /// Whether `mode` casts `c` by web-slinging with the card's own ability.
@@ -335,6 +406,11 @@ impl Game {
             && mode.extra.is_some()
             && !mode.flashback
             && !mode.alt
+    }
+
+    /// Whether `mode` casts `c` for one of this lane's own alternative costs.
+    pub(super) fn w4ac_other_cost(&self, c: ObjId, mode: CastMode) -> bool {
+        self.w4ac_webs(c, mode) || self.w4ac_life_window(c) || self.w4ac_life_source(c, mode).is_some()
     }
 
     /// The objects the cast of `c` in `mode` has to pay with, and how many.
@@ -350,6 +426,10 @@ impl Game {
         if mode.mode == Some(OMEN_MODE) {
             return e.half.and_then(count);
         }
+        let flash = mode.mode == Some(FLASH_MODE) || self.w4ac.flash == Some(c);
+        if let Some(o) = self.w4cc_due(c, mode, flash) {
+            return count(o);
+        }
         if self.w4ac_webs(c, mode) {
             return Some((W4cPay::ReturnTappedCreature, 1));
         }
@@ -363,7 +443,11 @@ impl Game {
         match e.additional {
             // CR 118.8, 702.34a: an additional cost is paid with a flashback cost too.
             W4cAdditional::Must(o) => count(o),
-            W4cAdditional::Or(o, _) | W4cAdditional::Kicker(o) if mode.extra.is_some() => count(o),
+            W4cAdditional::Or(o, _) | W4cAdditional::Kicker(o) | W4cAdditional::May(o)
+                if mode.extra.is_some() =>
+            {
+                count(o)
+            }
             _ => None,
         }
     }
@@ -379,6 +463,11 @@ impl Game {
         cost: ManaCost,
         free: bool,
     ) -> ManaCost {
+        let cost = if self.w4cc_for_life(c) {
+            ManaCost::default()
+        } else {
+            cost
+        };
         let e = w4ac_ext(self.def_of(c));
         if mode.mode == Some(OMEN_MODE) {
             return cost;
@@ -418,7 +507,7 @@ impl Game {
                 cost = add_costs(&cost, &f);
             }
         }
-        cost
+        self.w4cc_cost(c, mode, cost)
     }
 
     // ------------------------------------------------------------------ objects to pay with
@@ -433,12 +522,22 @@ impl Game {
             W4cPermanents::CreatureOrPlaneswalker => t.creature || t.planeswalker,
             W4cPermanents::Land => t.land,
             W4cPermanents::Nonland => !t.land,
+            W4cPermanents::Flier => t.creature && self.keywords(x).has(Keywords::FLYING),
+            W4cPermanents::LegendaryCreature => t.creature && t.legendary,
             W4cPermanents::Subtype(s) => self.has_subtype(x, s),
         }
     }
 
+    fn w4ac_card_is(&self, x: ObjId, k: W4cCards) -> bool {
+        let d = self.def_of(x);
+        match k {
+            W4cCards::Creature => d.types.creature,
+            W4cCards::Subtype(sub) => d.changeling || d.subtypes.iter().any(|s| s == sub),
+        }
+    }
+
     /// Every object `p` could pay with for `card`, one at a time.
-    fn w4ac_objects(&self, p: PlayerId, card: ObjId, pay: W4cPay) -> Vec<ObjId> {
+    pub(super) fn w4ac_objects(&self, p: PlayerId, card: ObjId, pay: W4cPay) -> Vec<ObjId> {
         let on_board = |f: &dyn Fn(ObjId) -> bool| -> Vec<ObjId> {
             self.permanents(p).filter(|&x| x != card && f(x)).collect()
         };
@@ -453,6 +552,14 @@ impl Game {
                 .copied()
                 .filter(|&x| x != card && (!land || self.def_of(x).types.land))
                 .collect(),
+            W4cPay::ExilePermanent(k) => on_board(&|x| self.w4ac_is(x, k)),
+            W4cPay::Reveal(k) => self.players[p]
+                .hand
+                .iter()
+                .copied()
+                .filter(|&x| x != card && self.w4ac_card_is(x, k))
+                .collect(),
+            W4cPay::RemoveCounter => self.w4cc_counter_creatures(p, &[]),
             W4cPay::ExileFromGraveyard => self.players[p]
                 .graveyard
                 .iter()
@@ -497,6 +604,13 @@ impl Game {
         (pay, need): (W4cPay, u8),
         chosen: &[ObjId],
     ) -> bool {
+        if pay == W4cPay::RemoveCounter {
+            // Mana comes first (CR 601.2g), so which creatures lose counters doesn't change it.
+            let taken = |x: &ObjId| chosen.iter().filter(|c| *c == x).count() as i32;
+            return chosen.iter().all(|x| self.obj(*x).counters >= taken(x))
+                && chosen.len() + self.w4cc_counters_left(p, chosen, usize::MAX).len() >= need as usize
+                && self.mode_affordable_now(p, c, mode);
+        }
         let all = self.w4ac_objects(p, c, pay);
         if chosen.iter().any(|x| !all.contains(x)) || all.len() < need as usize {
             return false;
@@ -569,6 +683,9 @@ impl Game {
         due: (W4cPay, u8),
         chosen: &[ObjId],
     ) -> Vec<ObjId> {
+        if due.0 == W4cPay::RemoveCounter {
+            return self.w4cc_counter_creatures(p, chosen);
+        }
         self.w4ac_objects(p, c, due.0)
             .into_iter()
             .filter(|x| !chosen.contains(x))
@@ -582,6 +699,9 @@ impl Game {
 
     /// `mode_affordable` for a cast this lane adds objects or life to; `None` for any other.
     pub(super) fn w4ac_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
+        if let Some(ok) = self.w4cc_affordable(p, c, mode) {
+            return Some(ok);
+        }
         let due = self.w4ac_due(c, mode);
         let life = self.w4ac_life(c, mode);
         if due.is_none() && life == 0 {
@@ -647,7 +767,9 @@ impl Game {
                 }
             }
             W4cAdditional::Must(_) if own_x => {}
-            W4cAdditional::Must(o) | W4cAdditional::Or(o, _) => named(&mut v, o.pay, false),
+            W4cAdditional::Must(o) | W4cAdditional::Or(o, _) | W4cAdditional::May(o) => {
+                named(&mut v, o.pay, false)
+            }
             W4cAdditional::Kicker(o) => named(&mut v, o.pay, true),
             W4cAdditional::None => {}
         }
@@ -680,7 +802,8 @@ impl Game {
                 }
             }
         }
-        if e.flash_more.is_some() && matches!(self.pending, Pending::Priority(_)) {
+        self.w4cc_added_modes(p, c, &mut v);
+        if self.w4ac_flash_more(c) && matches!(self.pending, Pending::Priority(_)) {
             let mode = CastMode {
                 mode: Some(FLASH_MODE),
                 ..CastMode::default()
@@ -717,6 +840,7 @@ impl Game {
         from_graveyard: bool,
         v: &mut Vec<(Action, CastMode)>,
     ) {
+        self.w4cc_drop_modes(p, c, v);
         // Not in a miracle or madness window, or by flashback: those casts pick as they're made.
         if from_graveyard
             || v.is_empty()
@@ -744,11 +868,12 @@ impl Game {
     /// In the offer of casts: whether to leave out `mode`, `timely` saying whether `c` could be cast
     /// now without `flash_more`.
     pub(super) fn w4ac_untimely(&self, c: ObjId, mode: CastMode, timely: bool) -> bool {
-        w4ac_ext(self.def_of(c)).flash_more.is_some() && (mode.mode == Some(FLASH_MODE)) == timely
+        self.w4ac_flash_more(c) && (mode.mode == Some(FLASH_MODE)) == timely
     }
 
     pub(super) fn w4ac_flash_more(&self, c: ObjId) -> bool {
-        w4ac_ext(self.def_of(c)).flash_more.is_some()
+        let e = w4ac_ext(self.def_of(c));
+        e.flash_more.is_some() || e.castcost.flash_objects.is_some()
     }
 
     /// Strive: only targets that leave the spell payable (CR 601.2f).
@@ -804,6 +929,7 @@ impl Game {
         };
         self.w4ac.picked = None;
         self.w4ac.web_granted = None;
+        self.w4cc_forget();
         if mode.mode == Some(FLASH_MODE) {
             self.w4ac.flash = Some(c);
             return self.cast(p, c, CastMode::default());
@@ -832,7 +958,7 @@ impl Game {
         self.cast(p, c, mode)
     }
 
-    fn w4ac_ask(&mut self, p: PlayerId, source: ObjId, ask: W4cAddcostAsk) {
+    pub(super) fn w4ac_ask(&mut self, p: PlayerId, source: ObjId, ask: W4cAddcostAsk) {
         self.ask(
             p,
             Decision::LpPbAsk {
@@ -846,13 +972,20 @@ impl Game {
     /// As `card` begins to be cast (CR 601.2b): asks for the objects of its cost that aren't named
     /// yet. True if it asked; the cast goes on once they are.
     pub(super) fn w4ac_offer(&mut self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
+        if self.w4cc_offer(p, card, mode) {
+            return true; // game/w4c_castcost.rs
+        }
         let picked = self.w4ac.picked.take().filter(|e| e.0 == card);
         let Some(due) = self.w4ac_due(card, mode) else {
             return false;
         };
         let mut chosen = picked.map_or_else(|| mode.extra.into_iter().collect(), |e| e.1);
         if chosen.len() < due.1 as usize {
-            let options = self.w4ac_options(p, card, mode, due, &chosen);
+            let options = if due.0 == W4cPay::RemoveCounter {
+                self.w4cc_counters_left(p, &chosen, due.1 as usize - chosen.len())
+            } else {
+                self.w4ac_options(p, card, mode, due, &chosen)
+            };
             if options.len() + chosen.len() > due.1 as usize {
                 self.w4ac.picking = Some(Picking {
                     card,
@@ -868,6 +1001,9 @@ impl Game {
                     W4cPay::Return(_) | W4cPay::ReturnTappedCreature => W4cAddcostAsk::ReturnToHand,
                     W4cPay::Discard { .. } => W4cAddcostAsk::Discard,
                     W4cPay::ExileFromGraveyard => W4cAddcostAsk::ExileFromGraveyard,
+                    W4cPay::ExilePermanent(_) => W4cAddcostAsk::ExilePermanent,
+                    W4cPay::Reveal(_) => W4cAddcostAsk::Reveal,
+                    W4cPay::RemoveCounter => W4cAddcostAsk::RemoveCounter,
                 };
                 self.w4ac_ask(p, card, ask);
                 return true;
@@ -879,6 +1015,9 @@ impl Game {
     }
 
     pub(super) fn w4ac_legal(&self, p: PlayerId) -> Vec<Action> {
+        if let Some(v) = self.w4cc_legal(p) {
+            return v;
+        }
         let Some(k) = &self.w4ac.picking else {
             return Vec::new();
         };
@@ -892,6 +1031,9 @@ impl Game {
     }
 
     pub(super) fn w4ac_decide(&mut self, p: PlayerId, a: Action) {
+        if self.w4cc_decide(p, a) {
+            return;
+        }
         let Some(mut k) = self.w4ac.picking.take() else {
             return self.give_priority(p);
         };
@@ -918,6 +1060,7 @@ impl Game {
             picked.into_iter().partition(|&x| self.w4ac_paid_first(pay, x));
         self.w4ac.picked = Some((card, later));
         self.w4ac.power = 0;
+        self.w4ac.toughness = 0;
         self.w4ac_pay_with(p, pay, &first);
     }
 
@@ -930,7 +1073,16 @@ impl Game {
         let life = self.w4ac_life(card, mode);
         let web = self.w4ac_webs(card, mode);
         self.w4ac.paid.retain(|x| x.card != card);
-        self.w4ac.paid.push(Paid { card, zcc, web });
+        self.w4ac.paid.push(Paid {
+            card,
+            zcc,
+            web,
+            emerged: None,
+            kicks: 0,
+            dragon: false,
+        });
+        let emerges = self.w4cc_emerges(card, mode);
+        let mut revealed = false;
         if let Some(x) = self.w4ac_life_source(card, mode) {
             let (z, turn) = (self.obj(x).zcc, self.turn);
             self.w4ac.life_used.retain(|u| u.2 == turn);
@@ -955,9 +1107,19 @@ impl Game {
                 // Kept on the stack entry, so a copy of the spell has it too (CR 707.10).
                 item.amount = picked.iter().filter(|&&x| !self.def_of(x).types.land).count() as i32;
             }
+            if let (W4cPay::Reveal(_), Some(&x)) = (pay, picked.first()) {
+                item.amount = self.def_of(x).cost.mana_value() as i32; // {X} is 0 (CR 202.3e)
+                revealed = true;
+            }
             self.w4ac_pay_with(p, pay, &picked);
             if let W4cPay::Sacrifice(_) = pay {
                 item.amount = self.w4ac.power;
+            }
+            if emerges {
+                let toughness = self.w4ac.toughness;
+                if let Some(e) = self.w4ac.paid.last_mut() {
+                    e.emerged = Some(toughness);
+                }
             }
             item.extra = None;
         }
@@ -969,6 +1131,10 @@ impl Game {
         if kicked {
             item.kicked = true;
             self.obj_mut(card).kicked = true;
+        }
+        let (kicks, dragon) = self.w4cc_paid(p, item, revealed);
+        if let Some(e) = self.w4ac.paid.last_mut() {
+            (e.kicks, e.dragon) = (kicks, dragon);
         }
         self.w4ac.picked = None;
         self.w4ac.flash = None;
@@ -983,6 +1149,7 @@ impl Game {
                 W4cPay::Sacrifice(_) if zone == Zone::Battlefield => {
                     if self.types_of(x).creature {
                         self.w4ac.power = self.power(x);
+                        self.w4ac.toughness = self.toughness(x);
                     }
                     self.move_to(x, Zone::Graveyard);
                     self.sacrificed(x, p);
@@ -993,6 +1160,8 @@ impl Game {
                 }
                 W4cPay::Discard { .. } if zone == Zone::Hand => self.move_to(x, Zone::Graveyard),
                 W4cPay::ExileFromGraveyard if zone == Zone::Graveyard => self.move_to(x, Zone::Exile),
+                W4cPay::ExilePermanent(_) if zone == Zone::Battlefield => self.move_to(x, Zone::Exile),
+                W4cPay::RemoveCounter if zone == Zone::Battlefield => self.obj_mut(x).counters -= 1,
                 _ => {}
             }
         }
@@ -1017,12 +1186,33 @@ impl Game {
     /// Whether the permanent `id` was cast by web-slinging: on the battlefield, or (for its trigger
     /// on the stack) just gone from there.
     pub(super) fn w4ac_web_slung(&self, id: ObjId) -> bool {
+        self.w4ac_paid_for(id).is_some_and(|e| e.web)
+    }
+
+    /// What was paid for the spell the permanent `id` was: on the battlefield, or just gone.
+    fn w4ac_paid_for(&self, id: ObjId) -> Option<&Paid> {
         let o = self.obj(id);
         let since = if o.zone == Zone::Battlefield { 1 } else { 2 };
         self.w4ac
             .paid
             .iter()
-            .any(|e| e.card == id && e.web && e.zcc + since == o.zcc)
+            .find(|e| e.card == id && e.zcc + since == o.zcc)
+    }
+
+    /// Whether the permanent `id` was kicked with its first (0) or second (1) kicker.
+    pub(super) fn w4ac_kicked_with(&self, id: ObjId, kicker: u8) -> bool {
+        self.w4ac_paid_for(id)
+            .is_some_and(|e| e.kicks & (1 << kicker) != 0)
+    }
+
+    /// Whether `id`'s caster revealed a Dragon card or controlled a Dragon as they cast it.
+    pub(super) fn w4ac_dragon(&self, id: ObjId) -> bool {
+        self.w4ac_paid_for(id).is_some_and(|e| e.dragon)
+    }
+
+    /// The toughness of the creature sacrificed for `id`'s emerge cost, if that was paid.
+    pub(super) fn w4ac_emerged(&self, id: ObjId) -> Option<i32> {
+        self.w4ac_paid_for(id).and_then(|e| e.emerged)
     }
 
     // ------------------------------------------------------------------ ninjutsu
@@ -1227,6 +1417,7 @@ impl Game {
                     self.deal_damage(a, Target::Object(b), n);
                 }
             }
+            e => self.w4cc_effect(item, e),
         }
     }
 }

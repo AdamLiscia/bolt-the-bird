@@ -584,6 +584,9 @@ pub struct Activated {
     pub w4c_ninjutsu: bool,
     /// Cards push 4, core lane addcost: "Sacrifice another enchantment" in the cost.
     pub w4c_sacrifice_enchantment: bool,
+    /// Cards push 4, core lane castcost: "Exile X cards from your graveyard" in the cost, X its
+    /// mana's (game/w4c_castcost.rs).
+    pub w4c_exile_x_graveyard: bool,
     /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
     /// Navigator).
     pub lppa_bottom_self: bool,

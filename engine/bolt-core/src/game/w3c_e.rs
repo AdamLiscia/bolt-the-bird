@@ -225,6 +225,8 @@ pub struct W3cEWay {
     /// The permanent gains "If this permanent would leave the battlefield, exile it instead of
     /// putting it anywhere else."
     pub exile_if_leaves: bool,
+    /// Cards push 4, core lane castcost: sacrifice this many creatures (game/w4c_castcost.rs).
+    pub w4c_sacrifice: u8,
 }
 
 impl W3cEWay {
@@ -276,6 +278,7 @@ impl W3cEWay {
         escape: false,
         enters_tapped: false,
         exile_if_leaves: false,
+        w4c_sacrifice: 0,
     };
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
@@ -1267,6 +1270,11 @@ impl Game {
             .chain(&self.w3ce.casting)
             .find(|u| u.card == c && u.zcc == zcc)
             .map(|u| &u.from.way)
+    }
+
+    /// The creatures `c`'s way has its caster sacrifice (game/w4c_castcost.rs).
+    pub(super) fn w3ce_way_sacrifice(&self, c: ObjId) -> u8 {
+        self.w3ce_way_of(c).map_or(0, |w| w.w4c_sacrifice)
     }
 
     /// What `c`'s way has its caster pay rather than its mana cost.

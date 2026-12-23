@@ -407,6 +407,7 @@ impl Game {
         // No snapshot (`cast_guard` off, imagined games): nothing has been paid yet.
         self.obj_mut(card).delve = 0;
         self.w3cp.exiles.clear();
+        self.w4cc_forget(); // game/w4c_castcost.rs
         if self.free_casts.is_empty() {
             self.give_priority(p);
         } else {

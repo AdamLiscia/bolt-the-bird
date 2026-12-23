@@ -188,6 +188,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Cards push 4, core lane addcost: extra and alternative casting costs, behind `W4cAddcostState::on`.
 pub mod w4c_addcost;
+// Cards push 4, core lane castcost: more casting costs, behind the same gate.
+pub mod w4c_castcost;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -13646,6 +13648,9 @@ impl Game {
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
         let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
+        if self.w4ac.on {
+            w3cd.w4c_less(self.w4cc_less(c, mode), &mut cost); // game/w4c_castcost.rs
+        }
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -15826,6 +15831,9 @@ impl Game {
                             if a.life_x && self.players[p].life < x as i32 {
                                 continue; // "Pay X life"
                             }
+                            if a.w4c_exile_x_graveyard && self.players[p].graveyard.len() < x as usize {
+                                continue; // game/w4c_castcost.rs
+                            }
                             if a.ability.targets_exactly_x {
                                 // "X target creatures": X can't exceed the legal targets.
                                 let f = a.ability.targets[0];
@@ -16710,6 +16718,9 @@ impl Game {
         }
         if a.life_x && x > 0 {
             self.pay_life(p, x as i32);
+        }
+        if a.w4c_exile_x_graveyard {
+            self.w4cc_pay_exile(id); // game/w4c_castcost.rs
         }
         if a.tap {
             self.become_tapped(id);
@@ -17998,6 +18009,9 @@ impl Game {
             }
             n += 1;
         }
+        if self.w4ac.on {
+            n = n.min(self.w4cc_kick_cap(p, c)); // game/w4c_castcost.rs
+        }
         n
     }
 
@@ -18989,6 +19003,11 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if self.activated_of(id, n).w4c_exile_x_graveyard =>
+            {
+                self.w4cc_exile_next(p, id, n, x, Vec::new()); // which cards (game/w4c_castcost.rs)
+            }
             (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.activated_of(id, n).grow_sacrifice_x_artifacts =>
             {
@@ -22851,6 +22870,9 @@ impl Game {
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
                     SearchFor::GrPdArtifactMvExactly(mv) => d.types.artifact && d.cost.mana_value() == mv,
+                    SearchFor::W4cSubtypeMvAtMost(sub, mv) => {
+                        d.cost.mana_value() <= mv && (d.changeling || d.subtypes.iter().any(|s| s == sub))
+                    }
                     SearchFor::GrPdBasicPlainsOrCreatureMvAtMostOne => {
                         // Starfield Shepherd
                         (d.types.basic && d.subtypes.iter().any(|s| s == "Plains"))
@@ -39583,6 +39605,9 @@ impl Game {
             Some(Condition::W3cFRevolt) => self.w3cf_revolt(controller),
             Some(Condition::W4cAddcostCreaturesEntered(n)) => self.w4ac_creatures_entered(controller, *n), // game/w4c_addcost.rs
             Some(Condition::W4cAddcostWebSlung) => self.w4ac_web_slung(source), // game/w4c_addcost.rs
+            Some(Condition::W4cCastcostKickedWith(k)) => self.w4ac_kicked_with(source, *k),
+            Some(Condition::W4cCastcostDragon) => self.w4ac_dragon(source),
+            Some(Condition::W4cCastcostReplicated) => self.w4cc_if_replicated(source),
             Some(Condition::YouCreatedTokenThisTurn) => self.token_created_turn[controller] == self.turn,
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
@@ -40098,6 +40123,9 @@ impl Game {
     /// ability is resolving, its controller's `OpponentDestroysYourNoncreature` triggers.
     fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool)) {
         let (c, creature) = before;
+        if self.w4ac.on {
+            self.w4cc_destroyed(id, c, creature); // game/w4c_castcost.rs
+        }
         let by_opponent = self.resolving.as_ref().is_some_and(|r| r.item.controller != c);
         if creature || !by_opponent || self.obj(id).zone != Zone::Graveyard {
             return;

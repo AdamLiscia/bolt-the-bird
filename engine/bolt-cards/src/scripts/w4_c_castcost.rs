@@ -1,0 +1,249 @@
+//! Cards push 4, core lane castcost: more extra and other costs of casting a spell. The rules are
+//! bolt-core game/w4c_castcost.rs (and game/w4c_addcost.rs). Card text: assets/CMD_oracle_ext.json.
+//! Tests: tests/w4_c_castcost.rs.
+
+use super::*;
+use bolt_core::{
+    W3cEFrom, W3cEWay, W4cAddcostEffect, W4cAdditional, W4cCards, W4cCastcostExt, W4cObjects, W4cPay,
+    W4cPermanents,
+};
+
+fn lane(e: W4cAddcostEffect) -> Effect {
+    Effect::LaneW4cAddcost(e)
+}
+
+fn cost(c: &str) -> ManaCost {
+    ManaCost::parse(c).expect("cost")
+}
+
+fn pieces(d: &mut CardDef) -> &mut W4cCastcostExt {
+    &mut d.mana_ext.w4c_addcost.castcost
+}
+
+fn create(def: usize, n: u8) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n,
+    }
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // ---- objects ----
+        "Elder Deep-Fiend" => s(
+            &["Emerge {5}{U}{U}", "When you cast this spell, tap up to four target permanents."],
+            |d, _| {
+                pieces(d).emerge = Some(cost("{5}{U}{U}"));
+                let permanent =
+                    Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                let ability = up_to(vec![permanent; 4], (0..4).map(Effect::Tap).collect());
+                d.triggers.push(Trigger { when: When::YouCastThis, ability });
+            },
+        ),
+        "Scourge of Nel Toth" => s(
+            &["You may cast this creature from your graveyard by paying {B}{B} and sacrificing two creatures rather than paying its mana cost."],
+            |d, _| {
+                let mana = Some(cost("{B}{B}"));
+                let from = W3cEFrom::ThisCard;
+                d.zones.w3c_e.ways = vec![W3cEWay { from, mana, alternative: true, w4c_sacrifice: 2, ..W3cEWay::NONE }];
+            },
+        ),
+        "Hierophant Bio-Titan" => s(
+            &[
+                "Frenzied Metabolism \u{2014} As an additional cost to cast this spell, you may remove any number of +1/+1 counters from among creatures you control. This spell costs {2} less to cast for each counter removed this way.",
+                "Reach, vigilance, ward {2}",
+                "Titanic \u{2014} This creature can't be blocked by creatures with power 2 or less.",
+            ],
+            |d, _| {
+                pieces(d).counters_less = 2;
+                d.keywords = d.keywords.with(Keywords::REACH).with(Keywords::VIGILANCE);
+                d.ward = ManaCost::parse("{2}");
+                d.not_blocked_by_power_at_most = Some(2);
+            },
+        ),
+        "Tegwyll's Scouring" => s(
+            &[
+                "You may cast this spell as though it had flash by tapping three untapped creatures you control with flying in addition to paying its other costs.",
+                "Destroy all creatures. Create three 1/1 black Faerie Rogue creature tokens with flying.",
+            ],
+            |d, t| {
+                pieces(d).flash_objects = Some(W4cObjects::new(W4cPay::Tap(W4cPermanents::Flier), 3));
+                spell(d, vec![], vec![Effect::DestroyAllCreatures, create(t.faerie_rogue, 3)]);
+            },
+        ),
+        "Exterminate!" => s(
+            &["Replicate\u{2014}Tap an untapped Dalek you control.", "Destroy target creature. Its controller loses 3 life."],
+            |d, _| {
+                pieces(d).replicate = Some(W4cPay::Tap(W4cPermanents::Subtype("Dalek")));
+                let copies = vec![lane(W4cAddcostEffect::ReplicateCopies)];
+                conditional(d, When::YouCastThis, Condition::W4cCastcostReplicated, vec![], copies);
+                let loses = Effect::LoseLife { who: Who::ControllerOf(0), n: 3 };
+                spell(d, vec![CREATURE], vec![Effect::Destroy(0), loses]);
+            },
+        ),
+        "Lunar Hatchling" => s(
+            &[
+                "Basic landcycling {2}",
+                "Escape\u{2014}{4}{G}{U}, Exile a land you control, Exile five other cards from your graveyard.",
+            ],
+            |d, _| {
+                let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+                d.mana_ext.escape = Some((cost("{4}{G}{U}"), 5, 0));
+                pieces(d).escape_objects = Some(W4cObjects::new(W4cPay::ExilePermanent(W4cPermanents::Land), 1));
+            },
+        ),
+        "Ultimate Nullification" => s(
+            &[
+                "As an additional cost to cast this spell, sacrifice a legendary creature.",
+                "Exile all creatures and graveyards. Put Ultimate Nullification on the bottom of its owner's library.",
+            ],
+            |d, _| {
+                let legend = W4cObjects::new(W4cPay::Sacrifice(W4cPermanents::LegendaryCreature), 1);
+                d.mana_ext.w4c_addcost.additional = W4cAdditional::Must(legend);
+                let exile = lane(W4cAddcostEffect::ExileAllCreaturesAndGraveyards);
+                spell(d, vec![], vec![exile, lane(W4cAddcostEffect::SpellToBottomOfLibrary)]);
+            },
+        ),
+        // ---- a card revealed ----
+        // The stack entry's amount is the revealed card's mana value.
+        "Disaster Radius" => s(
+            &[
+                "As an additional cost to cast this spell, reveal a creature card from your hand.",
+                "Disaster Radius deals X damage to each creature your opponents control, where X is the revealed card's mana value.",
+            ],
+            |d, _| {
+                let reveal = W4cObjects::new(W4cPay::Reveal(W4cCards::Creature), 1);
+                d.mana_ext.w4c_addcost.additional = W4cAdditional::Must(reveal);
+                spell(d, vec![], vec![Effect::DamageAmountToEachOpponentCreature]);
+            },
+        ),
+        "Orator of Ojutai" => s(
+            &[
+                "As an additional cost to cast this spell, you may reveal a Dragon card from your hand.",
+                "When this creature enters, if you revealed a Dragon card or controlled a Dragon as you cast this spell, draw a card.",
+            ],
+            |d, _| {
+                let reveal = W4cObjects::new(W4cPay::Reveal(W4cCards::Subtype("Dragon")), 1);
+                d.mana_ext.w4c_addcost.additional = W4cAdditional::May(reveal);
+                conditional(d, When::Enters, Condition::W4cCastcostDragon, vec![], vec![draw(1)]);
+            },
+        ),
+        // ---- mana ----
+        "Taj-Nar Swordsmith" => s(
+            &["When this creature enters, you may pay {X}. If you do, search your library for an Equipment card with mana value X or less, put that card onto the battlefield, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![lane(W4cAddcostEffect::MayPayXSearch("Equipment"))]),
+        ),
+        "Stormscape Battlemage" => s(
+            &[
+                "Kicker {W} and/or {2}{B}",
+                "When this creature enters, if it was kicked with its {W} kicker, you gain 3 life.",
+                "When this creature enters, if it was kicked with its {2}{B} kicker, destroy target nonblack creature. That creature can't be regenerated.",
+            ],
+            |d, _| {
+                pieces(d).kickers = Some([cost("{W}"), cost("{2}{B}")]);
+                let gain = Effect::GainLife { who: Who::You, n: 3 };
+                conditional(d, When::Enters, Condition::W4cCastcostKickedWith(0), vec![], vec![gain]);
+                let nonblack = Filter { not_color: Some(2), ..CREATURE };
+                let destroy = vec![Effect::DestroyNoRegen(0)];
+                conditional(d, When::Enters, Condition::W4cCastcostKickedWith(1), vec![nonblack], destroy);
+            },
+        ),
+        "Street Spasm" => s(
+            &["Street Spasm deals X damage to target creature without flying you don't control.", "Overload {X}{X}{R}{R}"],
+            |d, _| {
+                let grounded = Filter { creature_without_flying: true, ..CREATURE }.controlled_by(Controller::Opponent);
+                spell(d, vec![grounded], vec![Effect::DamageX { to: Recipient::Target(0) }]);
+                d.alt_cost = Some((cost("{X}{X}{R}{R}"), 0));
+                pieces(d).overload_x = true;
+                let each = lane(W4cAddcostEffect::DamageXToOthersCreaturesWithoutFlying);
+                d.overload_spell = Some(Ability::new(vec![], vec![each]));
+            },
+        ),
+        "Cobra Trap" => s(
+            &[
+                "If a noncreature permanent under your control was destroyed this turn by a spell or ability an opponent controlled, you may pay {G} rather than pay this spell's mana cost.",
+                "Create four 1/1 green Snake creature tokens.",
+            ],
+            |d, t| {
+                d.alt_cost = Some((cost("{G}"), 0));
+                pieces(d).alt_if_destroyed = true;
+                spell(d, vec![], vec![create(t.snake_green, 4)]);
+            },
+        ),
+        "Chorus of the Conclave" => s(
+            &["As an additional cost to cast creature spells, you may pay any amount of mana. If you do, that creature enters with that many additional +1/+1 counters on it."],
+            |d, _| pieces(d).more_mana = true,
+        ),
+        "Strength of the Tajuru" => s(
+            &[
+                "Multikicker {1}",
+                "Choose target creature, then choose another target creature for each time this spell was kicked. Put X +1/+1 counters on each of them.",
+            ],
+            |d, _| {
+                // As many targets as the engine's most kicks (30) ask for.
+                d.mana_ext.multikicker = Some(cost("{1}"));
+                pieces(d).kicks_need_targets = true;
+                let mut a = Ability::new(vec![CREATURE; 31], (0..31).map(Effect::CountersX).collect());
+                a.min_targets = Some(1);
+                a.targets_one_plus_kicks = true;
+                d.spell = Some(a);
+            },
+        ),
+        // ---- life ----
+        "Marshland Bloodcaster" => s(
+            &["{1}{B}, {T}: Rather than pay the mana cost of the next spell you cast this turn, you may pay life equal to that spell's mana value."],
+            |d, _| {
+                activated(d, "{1}{B}", true, vec![], vec![lane(W4cAddcostEffect::NextSpellForLife)]);
+            },
+        ),
+        // ---- an ability's cost ----
+        "Necropolis Fiend" => s(
+            &["Delve", "{X}, {T}, Exile X cards from your graveyard: Target creature gets -X/-X until end of turn."],
+            |d, _| {
+                d.mana_ext.delve = true;
+                let n = activated(d, "{X}", true, vec![CREATURE], vec![Effect::PumpMinusXMinusX(0)]);
+                d.activated[n].w4c_exile_x_graveyard = true;
+            },
+        ),
+        // ---- waited for a token ----
+        "Silk, Web Weaver" => s(
+            &[
+                "Web-slinging {1}{G}{W}",
+                "Whenever you cast a creature spell, create a 1/1 green and white Human Citizen creature token.",
+                "{3}{G}{W}: Creatures you control get +2/+2 and gain vigilance until end of turn.",
+            ],
+            |d, t| {
+                d.mana_ext.w4c_addcost.web_slinging = Some(cost("{1}{G}{W}"));
+                on(d, When::YouCastCreature, vec![], vec![create(t.grown("human_citizen_1_1_green_white"), 1)]);
+                let pump = Effect::PumpAll { who: Who::You, power: 2, toughness: 2 };
+                let vigilance = Effect::GrantAll { who: Who::You, keywords: Keywords::VIGILANCE };
+                activated(d, "{3}{G}{W}", false, vec![], vec![pump, vigilance]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W4_C_CASTCOST_SCRIPTED: &[&str] = &[
+    "Elder Deep-Fiend",
+    "Scourge of Nel Toth",
+    "Hierophant Bio-Titan",
+    "Tegwyll's Scouring",
+    "Exterminate!",
+    "Lunar Hatchling",
+    "Ultimate Nullification",
+    "Disaster Radius",
+    "Orator of Ojutai",
+    "Taj-Nar Swordsmith",
+    "Stormscape Battlemage",
+    "Street Spasm",
+    "Cobra Trap",
+    "Chorus of the Conclave",
+    "Strength of the Tajuru",
+    "Marshland Bloodcaster",
+    "Necropolis Fiend",
+    "Silk, Web Weaver",
+];
