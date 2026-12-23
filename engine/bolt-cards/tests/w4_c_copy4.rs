@@ -647,6 +647,16 @@ fn haunting_imitation_copies_every_players_creature_card() {
         assert_eq!(tokens(&g, q, name(&g, x)).len(), 0);
     }
     assert_eq!(zone(&g, c), Zone::Graveyard);
+    // A copy of one of them is a 1/1 flying Spirit too (CR 707.2).
+    let t = tokens(&g, 0, "Grizzly Bears")[0];
+    let c = hand(&mut g, 0, "Cackling Counterpart");
+    cast_with(&mut g, c, pick(vec![on(t)]));
+    let copies = tokens(&g, 0, "Grizzly Bears");
+    assert_eq!(copies.len(), 2);
+    for x in copies {
+        assert_eq!(size(&g, x), (1, 1));
+        assert!(flies(&g, x) && has(&g, x, "Spirit") && has(&g, x, "Bear"));
+    }
 }
 
 #[test]
@@ -704,6 +714,40 @@ fn shadow_kin_becomes_a_milled_creature_and_keeps_its_ability() {
         (name(&g, kin), zone(&g, bear)),
         ("Phyrexian Rager", Zone::Graveyard)
     );
+}
+
+#[test]
+fn shadow_kin_finds_milled_cards_that_were_exiled_instead() {
+    // CR 701.17c, 406.7. Rest in Peace: every card. Seat 0's Leyline of the Void: its opponents'.
+    for (other, own) in [
+        ("Rest in Peace", Zone::Exile),
+        ("Leyline of the Void", Zone::Graveyard),
+    ] {
+        let mut g = game_n(4);
+        let kin = put(&mut g, 0, "Shadow Kin");
+        put(&mut g, 0, other);
+        turn_of(&mut g, 6, 3);
+        let mine = library(&mut g, 0, "Fire Elemental");
+        let theirs = library(&mut g, 2, "Grizzly Bears");
+        library(&mut g, 3, "Sol Ring");
+        onward(&mut g, asks);
+        known(&g);
+        assert_eq!((zone(&g, mine), zone(&g, theirs)), (own, Zone::Exile));
+        let mut offered = picks(&g);
+        offered.sort();
+        assert_eq!(offered, [mine, theirs]);
+        act(&mut g, Action::Pick(theirs));
+        assert_eq!((name(&g, kin), zone(&g, theirs)), ("Grizzly Bears", Zone::Exile));
+        // The copy has the ability, and so has what it becomes with it.
+        for (turn, copy) in [(11, "Fire Elemental"), (15, "Phyrexian Rager")] {
+            turn_of(&mut g, turn - 1, 3);
+            let c = library(&mut g, 2, copy);
+            onward(&mut g, asks);
+            assert_eq!((g.turn, picks(&g)), (turn, vec![c]));
+            act(&mut g, Action::Pick(c));
+            assert_eq!(name(&g, kin), copy);
+        }
+    }
 }
 
 #[test]
@@ -1029,6 +1073,20 @@ fn vizier_of_many_faces_embalmed_is_a_vizier_whatever_it_was() {
     assert_eq!(g.colors_of(t), [true, false, false, false, false]);
     assert_eq!(g.def_of(t).cost, ManaCost::default());
     assert_eq!(size(&g, t), size(&g, fire));
+    // A copy of that token is white, a Zombie and without a mana cost as well (CR 707.2): another
+    // token, and a creature that enters as a copy.
+    let c = hand(&mut g, 0, "Cackling Counterpart");
+    cast_with(&mut g, c, pick(vec![on(t)]));
+    let d = hand(&mut g, 0, "Spark Double");
+    clone_of(&mut g, d, t);
+    let all = named(&g, 0, "Fire Elemental");
+    assert_eq!(all.len(), 3);
+    assert!(all.contains(&t) && all.contains(&d));
+    for x in all {
+        assert!(has(&g, x, "Zombie") && has(&g, x, "Elemental"));
+        assert_eq!(g.colors_of(x), [true, false, false, false, false]);
+        assert_eq!(g.def_of(x).cost, ManaCost::default());
+    }
 }
 
 // ---------------------------------------------------------------------- existing cards unchanged
