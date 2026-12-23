@@ -13,7 +13,7 @@ fn lane(e: LpPaEffect) -> Effect {
 /// you control. Activate only as a sorcery." and "[Cost]: Unattach this permanent. Activate only
 /// if this permanent is attached to a creature and only as a sorcery." While attached it isn't a
 /// creature (CR 702.151b, `LpPaExt::reconfigure`).
-fn reconfigure(d: &mut CardDef, cost: &str) {
+pub(super) fn reconfigure(d: &mut CardDef, cost: &str) {
     d.lp_pa.reconfigure = true;
     let another = Filter {
         other: true,

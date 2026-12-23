@@ -195,6 +195,8 @@ pub mod w3c_d;
 pub mod w4c_p1;
 // Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
 pub mod w4c_batch;
+// Push 4 core, lane want6: the last pieces of fourteen cards (game/w4c_want6.rs).
+pub mod w4c_want6;
 use crate::effect::Dungeon;
 use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -2709,6 +2711,9 @@ pub enum LpPbWhy {
     W4cP1Pick(w4c_p1::W4cP1Ask),
     /// Push 4 core, lane batch's questions, one value each (game/w4c_batch.rs).
     W4cBatchPick(w4c_batch::W4cBatchAsk),
+    /// Push 4 core, lane want6 (game/w4c_want6.rs): "that player may search their library for that many
+    /// basic land cards", this many: `Yes` searches, then shuffles; `No` does neither.
+    W4cWant6MaySearch(u8),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3685,6 +3690,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core lane batch's state (combat-damage triggers for a group): game/w4c_batch.rs.
     pub w4cbatch: w4c_batch::W4cBatchState,
+    /// Push 4 core, lane want6 (game/w4c_want6.rs).
+    pub w4cwant6: w4c_want6::W4cWant6State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4204,6 +4211,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
+            w4cwant6: w4c_want6::W4cWant6State::default(),
         }
     }
 
@@ -4390,6 +4398,8 @@ impl Game {
                 .modes_chosen_ever
                 .iter()
                 .any(|&(s, z, k)| s == source && z == zcc && k == m)
+            && (!self.w4cwant6.on || self.w4cwant6_mode_of_this_card(source, m))
+        // game/w4c_want6.rs
     }
 
     /// An object is now card `def` (created, or a copy, meld or "becomes"): sets the lanes'
@@ -4413,6 +4423,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
+        self.w4cwant6_note_def(def); // game/w4c_want6.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10026,6 +10037,9 @@ impl Game {
             }
             if def.zones.enters_with_greatest_other_power_counters {
                 self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
+            }
+            if self.w4cwant6.on {
+                self.w4cwant6_entering(id); // game/w4c_want6.rs
             }
             // Gluttonous Hellkite: counters for the creatures its cast trigger had sacrificed.
             let zcc = self.obj(id).zcc;
@@ -25601,6 +25615,9 @@ impl Game {
             if self.def_of(item.source).modes_once_ever {
                 let zcc = self.obj(item.source).zcc;
                 self.modes_chosen_ever.push((item.source, zcc, m));
+                if self.w4cwant6.on {
+                    self.w4cwant6_mode_chosen(item.source, m); // game/w4c_want6.rs
+                }
             }
             self.triggered.insert(0, item);
             self.triggered_scanned += 1; // already looked at by Roaming Throne
@@ -35808,6 +35825,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cBatch(e) => self.w4cbatch_effect(item, e),
+            Effect::LaneW4cWant6(e) => self.w4cwant6_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41296,6 +41314,9 @@ impl Game {
                 }
                 if self.w4p1.on {
                     self.w4cp1_end_step(); // game/w4c_p1.rs
+                }
+                if self.w4cwant6.on {
+                    self.w4cwant6_end_step(); // game/w4c_want6.rs
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);

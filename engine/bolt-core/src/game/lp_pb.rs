@@ -1225,6 +1225,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_answer(source, player, ask, a), // game/w4c_batch.rs
+                LpPbWhy::W4cWant6MaySearch(n) => self.w4cwant6_may_search(player, n, a == Action::Yes),
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1371,6 +1372,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_legal(*player, *ask),
+                LpPbWhy::W4cWant6MaySearch(_) => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

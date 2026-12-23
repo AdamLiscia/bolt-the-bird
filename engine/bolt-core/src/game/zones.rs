@@ -1434,7 +1434,8 @@ impl Game {
     /// card of their library now: at its Class level, and once `p` has cast a spell this turn.
     pub(super) fn top_cards_after_a_spell(&self, p: PlayerId, x: ObjId) -> bool {
         let level = self.def_of(x).zones.top_cards_if_cast_spell_at_level;
-        level > 0 && self.class_level(x) >= level && self.spells_cast[p] > 0
+        (level > 0 && self.class_level(x) >= level && self.spells_cast[p] > 0)
+            || (self.w4cwant6.on && self.w4cwant6_top_cards(x)) // game/w4c_want6.rs
     }
 
     /// Evercoat Ursine's second hideaway: keep the first card, then hide away again.

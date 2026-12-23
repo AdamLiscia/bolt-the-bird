@@ -33,6 +33,8 @@ pub enum W4cP1Event {
     Dies,
     /// It leaves the battlefield.
     Leaves,
+    /// It leaves the battlefield for anywhere but a graveyard ("without dying").
+    LeavesWithoutDying,
     /// Its controller sacrifices it (CR 701.21). Only with [`W4cP1Who::This`].
     Sacrificed,
 }
@@ -113,6 +115,8 @@ pub struct W4cP1When {
     pub your_turn: bool,
     /// "This ability triggers only once each turn."
     pub once_each_turn: bool,
+    /// "Whenever one or more ...": once for each event (game/w4c_want6.rs). Not with an `amount`.
+    pub one_or_more: bool,
 }
 
 impl W4cP1When {
@@ -130,6 +134,7 @@ impl W4cP1When {
             amount: W4cP1Amount::None,
             your_turn: false,
             once_each_turn: false,
+            one_or_more: false,
         }
     }
 
@@ -140,6 +145,13 @@ impl W4cP1When {
     pub const fn your_turn(self) -> W4cP1When {
         W4cP1When {
             your_turn: true,
+            ..self
+        }
+    }
+
+    pub const fn one_or_more(self) -> W4cP1When {
+        W4cP1When {
+            one_or_more: true,
             ..self
         }
     }
@@ -405,6 +417,7 @@ impl Game {
         self.w4p1.open = false;
         self.w4p1.seen.clear();
         self.w4p1.effect = None;
+        self.w4cwant6_event_over(); // game/w4c_want6.rs
     }
 
     /// State-based actions are about to be checked (once more).
@@ -438,6 +451,7 @@ impl Game {
                 word_a == word_b || self.w4cp1_per_player(word_a, word_b)
             }
         });
+        let same = same || self.w4cwant6_same_event(self.w4p1.effect, e); // game/w4c_want6.rs
         if !same && !self.w4cp1_same_sacrifice(item, e) {
             self.w4cp1_close();
         }
@@ -663,6 +677,7 @@ impl Game {
                 let happened = match when.event {
                     W4cP1Event::Dies => dies,
                     W4cP1Event::Leaves => true,
+                    W4cP1Event::LeavesWithoutDying => !dies,
                     W4cP1Event::Sacrificed => false,
                 };
                 if happened && self.w4cp1_hits(&when, &w, &v) {
@@ -779,6 +794,12 @@ impl Game {
                 Some(x) => item.x = x.min(u8::MAX as u32) as u8,
                 None => return,
             },
+        }
+        if when.one_or_more {
+            if self.w4cwant6_triggered_already(w.id, w.controller, &ability) {
+                return; // it triggered for another permanent in this event (CR 603.2c)
+            }
+            item.amount = self.w4cwant6_event();
         }
         if when.once_each_turn {
             // With the zcc it had on the battlefield, which `first_trigger_this_turn` can't know once

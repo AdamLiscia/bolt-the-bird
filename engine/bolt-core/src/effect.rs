@@ -4205,6 +4205,8 @@ pub enum Effect {
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
     /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
     LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
+    /// Push 4 core, lane want6 (game/w4c_want6.rs).
+    LaneW4cWant6(crate::game::w4c_want6::W4cWant6Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

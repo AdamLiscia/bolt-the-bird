@@ -407,7 +407,12 @@ impl Game {
     /// The permanents of `set` a destroy effect really destroys: not the indestructible ones, nor
     /// the ones a shield counter, regeneration or umbra armor saves. With `stripped` they just lost
     /// all abilities, so anything that made one indestructible before is gone.
-    fn w4cmass_not_saved(&mut self, set: Vec<ObjId>, regenerates: bool, stripped: bool) -> Vec<ObjId> {
+    pub(super) fn w4cmass_not_saved(
+        &mut self,
+        set: Vec<ObjId>,
+        regenerates: bool,
+        stripped: bool,
+    ) -> Vec<ObjId> {
         let hit: Vec<ObjId> = set
             .into_iter()
             .filter(|&x| stripped || !self.keywords(x).has(Keywords::INDESTRUCTIBLE))

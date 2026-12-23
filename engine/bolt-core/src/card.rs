@@ -3294,6 +3294,9 @@ pub struct ZonesExt {
     /// (Fortune Teller's Talent, level 2): while this permanent is at this Class level or higher (1:
     /// always). 0: none.
     pub top_cards_if_cast_spell_at_level: u8,
+    /// "As long as this is attached to a creature, you may play lands and cast spells from the top of
+    /// your library." (The Reality Chip; game/w4c_want6.rs)
+    pub w4c_want6_top_while_attached: bool,
     /// "This artifact enters with N [kind] counters on it." (Wishclaw Talisman: three wish counters,
     /// `Object::kind_counters`).
     pub enters_with_kind_counters: u8,
