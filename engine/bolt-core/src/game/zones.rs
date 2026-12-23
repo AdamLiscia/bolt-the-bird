@@ -3,6 +3,7 @@
 //! `run_effect` (`Effect::{AttachAurasToSource, SearchAuraForSourceIfCast,
 //! SearchAuraForLoneAttacker}`), `decision_actions` and `decide` (`Decision::AttachAura`).
 
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 
 /// Dragonhawk's delayed end-step damage: (source, trigger number, controller, the turn whose end step
@@ -341,15 +342,7 @@ impl Game {
             .filter(|&x| self.obj(x).owner == p)
             .collect();
         let n = mine.len();
-        for x in mine {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue; // gone already (an Animate Dead's creature)
-            }
-            self.move_to(x, Zone::Library);
-            if self.obj(x).zone == Zone::Library && (self.is_token(x) || self.obj(x).card_copy) {
-                self.move_to(x, Zone::Gone); // a token shuffled in ceases to exist (CR 111.7)
-            }
-        }
+        self.w4bugs18_leave_together(mine, W4Bugs18Leave::Shuffled { tokens_cease: true });
         self.shuffle_library(p);
         let lib = &self.players[p].library;
         let revealed: Vec<ObjId> = lib.iter().rev().take(n).copied().collect();
