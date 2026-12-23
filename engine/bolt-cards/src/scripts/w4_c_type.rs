@@ -210,6 +210,18 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(d, -7, Ability::new(vec![], vec![Effect::DestroyAllCreaturesExceptSubtype("Zombie")]));
             },
         ),
+        "Rise from the Grave" => s(
+            &["Put target creature card from a graveyard onto the battlefield under your control. That creature is a black Zombie in addition to its other colors and types."],
+            |d, _| {
+                let how = W4cBecome {
+                    subtypes: &["Zombie"],
+                    add_colors: [false, false, true, false, false],
+                    ..W4cBecome::default()
+                };
+                let back = Effect::LaneW4cType(W4cTypeEffect::ReturnAs { slot: 0, how });
+                spell(d, vec![graveyard_cards(true, Controller::Any)], vec![back]);
+            },
+        ),
         // ---- continuous effects ----
         "Colossus Hammer" => s(&["Equipped creature gets +10/+10 and loses flying.", "Equip {8}"], |d, _| {
             attached(d, false, 10, 10, Keywords::NONE);
@@ -320,4 +332,5 @@ pub const W4_C_TYPE_SCRIPTED: &[&str] = &[
     "Minimus Containment",
     "Encroaching Mycosynth",
     "Arcane Adaptation",
+    "Rise from the Grave",
 ];

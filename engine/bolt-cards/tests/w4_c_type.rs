@@ -794,6 +794,83 @@ fn liliana_destroys_the_rest() {
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
 }
 
+// ---------------------------------------------------------------- Rise from the Grave
+
+#[test]
+fn rise_from_the_grave() {
+    let mut g = game2();
+    let champion = put(&mut g, 0, "Champion of the Perished");
+    let mine = graveyard(&mut g, 0, "Llanowar Elves");
+    let theirs = graveyard(&mut g, 1, "Wall of Omens");
+    graveyard(&mut g, 1, "Shock");
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    let mut offered = object_targets(&g);
+    offered.sort_unstable();
+    assert_eq!(offered, [mine, theirs], "creature cards in either graveyard");
+    let cards = g.players[0].hand.len();
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert_eq!(
+        (g.obj(theirs).zone, g.obj(theirs).controller),
+        (Zone::Battlefield, 0)
+    );
+    // It entered as a Zombie (CR 611.2e), and its own ability is seat 0's.
+    assert_eq!(g.obj(champion).counters, 1);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    assert!(g.has_subtype(theirs, "Zombie") && g.has_subtype(theirs, "Wall"));
+    assert_eq!(g.colors_of(theirs), [true, false, true, false, false]);
+    assert_eq!(pt(&g, theirs), (0, 4));
+    assert!(g.keywords(theirs).has(Keywords::DEFENDER));
+    // For good, until it leaves for its owner's graveyard, where it's neither.
+    turn_of(&mut g, 5, 0);
+    assert!(g.has_subtype(theirs, "Zombie"));
+    zap(&mut g, 0, "Murder", obj(theirs));
+    assert!(g.players[1].graveyard.contains(&theirs));
+    assert!(!g.has_subtype(theirs, "Zombie"));
+    assert_eq!(g.colors_of(theirs), WHITE);
+}
+
+#[test]
+fn rise_from_the_grave_does_nothing_without_its_target() {
+    // CR 608.2b: the card has left the graveyard in response.
+    let mut g = game2();
+    let elf = graveyard(&mut g, 1, "Llanowar Elves");
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    act(&mut g, Action::Target(obj(elf)));
+    assert_eq!(g.items.len(), 1);
+    let crypt = put(&mut g, 0, "Tormod's Crypt");
+    act(&mut g, Action::Activate(crypt, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.obj(elf).zone, Zone::Exile);
+    assert_eq!(g.obj(rise).zone, Zone::Graveyard);
+    assert!(!g.has_subtype(elf, "Zombie"));
+}
+
+#[test]
+fn rise_from_the_grave_at_four_seats() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Llanowar Elves")).collect();
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    let mut offered = object_targets(&g);
+    offered.sort_unstable();
+    assert_eq!(offered, elves, "any player's graveyard");
+    run(&mut g, pick(vec![obj(elves[2])]));
+    let elf = elves[2];
+    assert_eq!((g.obj(elf).zone, g.obj(elf).controller), (Zone::Battlefield, 0));
+    assert!(g.has_subtype(elf, "Zombie") && g.has_subtype(elf, "Elf"));
+    assert_eq!(g.colors_of(elf), [false, false, true, false, true]);
+    for p in [1, 3] {
+        assert_eq!(g.obj(elves[p]).zone, Zone::Graveyard);
+    }
+    turn_of(&mut g, 7, 0);
+    assert!(g.has_subtype(elf, "Zombie"));
+    assert_eq!(g.obj(elf).controller, 0);
+    zap(&mut g, 0, "Murder", obj(elf));
+    assert!(g.players[2].graveyard.contains(&elf), "its owner's");
+}
+
 // ---------------------------------------------------------------- Colossus Hammer
 
 /// Casts an Aura that gives flying on `target`.
