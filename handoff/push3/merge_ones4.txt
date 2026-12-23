@@ -1,11 +1,52 @@
 Merge note, core-w4-ones4
 
+0. ones4 REPLACES core-w4-ones2 (712ae27e) and core-w4-ones3 (91da0503). It contains both, and the faults found in the review of ones2
+   (~/bolt-w3-tools/reviews/ones2.md) are fixed only here. Don't land ones2 or ones3; in a conflict with either, keep ones4's version.
+
 1. Explosion of Riches is fixed only here (f9c7c970), though its card is lane ones2's. core-w4-ones2 (712ae27e)
    and core-w4-ones3 (91da0503) still have the fault: if the player asked concedes, the players after them are
-   never offered a card. Don't land ones2 or ones3 without ones4, which contains both.
+   never offered a card. See 0.
    The fix: `W4cOnes2Effect::NextMayDraw`, `w4c_ones2_queue_may_draw` and `w4c_ones2_next_may_draw` in
    engine/bolt-core/src/game/w4c_ones2.rs. Test: `explosion_of_riches_when_a_player_leaves`
    (engine/bolt-cards/tests/w4_c_ones2.rs). In a conflict, keep this version.
 
-2. ones4 goes in after control (79a2f2a5), restrict2 (ff76a816) and type2 (8db8e04d), all contained in it.
+2. ones4 goes in after control (c0f4e533), restrict2 (ff76a816) and type2 (8db8e04d), all contained in it.
    A plain keep-both merge of effect.rs puts `LaneW4cType` into enum `W3cKEffect`; it belongs in `Effect`.
+
+3. With lane bugs52 (1b557f4f; `trigger_of` is in game/w4c_bugs43.rs there): Timothar, Baron of Bats, fault 8 of that review, STILL OPEN here.
+   His Bat's ability is trigger 1 of the permanent that made it (`W4cOnes2Returner::source`, `trigger`). If that was a copy of Timothar that has
+   left since, it's its own card again and has no trigger 1: the Bat stays and the card never returns. bugs52 keeps the triggers that an
+   ability of a copy names, so nothing of the kind is built here. When both are in, add to the first arm of `trigger_of`:
+       | Effect::LaneW4cOnes2(crate::game::w4c_ones2::W4cOnes2Effect::ExileDeadCardCreateReturner { trigger: n, .. })
+   Then `Game::push_item` puts the kept number into the ability, and the Bat's entry gets it. Add this test to tests/w4_c_ones2.rs with it
+   (it fails without that arm); not compiled or run yet:
+
+#[test]
+fn timothars_bat_after_a_copy_of_him_is_gone() {
+    for n in [2, 4] {
+        // Phyrexian Metamorph as another player's Timothar; that player's own one doesn't trigger for seat 0.
+        let (mut g, v) = table(n, &[(1, "Timothar, Baron of Bats"), (0, "Highborn Vampire")]);
+        let copy = cast_new(&mut g, 0, "Phyrexian Metamorph", |g| pick_card(g, v[0]));
+        assert_eq!(g.def_of(copy).name, "Timothar, Baron of Bats");
+        for x in [v[1], copy] {
+            cast_new(&mut g, 0, "Murder", |g| match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(x)),
+                _ => yes_or_first(g),
+            });
+        }
+        assert_eq!((g.obj(copy).zone, g.obj(v[1]).zone), (Zone::Graveyard, Zone::Exile));
+        let bat = tokens(&g, 0, "Bat")[0];
+        attacks_on(&mut g, 3 + n as u32, 0);
+        fight(&mut g, &[hits(n, bat)]);
+        assert!(tokens(&g, 0, "Bat").is_empty());
+        assert_eq!((g.obj(v[1]).zone, who(&g, v[1])), (Zone::Battlefield, 0));
+    }
+}
+
+4. With lane bugs64 (2dd604db): it still moves what a leaving player owns with `move_to(x, Zone::Left)`, so the condition on `Zone::Left` in
+   `Game::move_to` (Realmbreaker's land, CR 800.4a) stays. What that player controlled but didn't own is bugs64's.
+
+5. Known and left: `Effect::Search` puts the cards it finds onto the battlefield one by one (Realmbreaker's Praetors with Elesh Norn, Mother of
+   Machines; CR 603.6a). Older than this lane and used by many cards.
+   Inquisitor Eisenhorn: where one draw is replaced by two (Alhammarret's Archive), the second card is drawn before the first is revealed.
+   `cast_now` sets a card front face up again when Archon of Valor's Reach refuses it there; no way to reach that is known, so it has no test.

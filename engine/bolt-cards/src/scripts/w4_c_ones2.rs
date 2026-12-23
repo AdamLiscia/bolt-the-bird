@@ -203,7 +203,9 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.w4c_ones2.pantheon = true;
             },
         ),
-        // The search puts each card it finds onto the battlefield in turn, then shuffles once.
+        // The search (`Effect::Search`, older than this lane) puts each card it finds onto the battlefield
+        // in turn, then shuffles once. By CR 603.6a they enter together: with Elesh Norn, Mother of
+        // Machines found after another Praetor, that one's enters ability should trigger twice too.
         "Realmbreaker, the Invasion Tree" => s(
             &[
                 "{2}, {T}: Target opponent mills three cards. Put a land card from their graveyard onto the battlefield tapped under your control. It gains \"If this land would leave the battlefield, exile it instead of putting it anywhere else.\"",

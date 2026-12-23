@@ -1407,6 +1407,30 @@ fn timothar() {
     }
 }
 
+#[test]
+fn timothars_bat_after_he_is_gone() {
+    // The token has the ability itself, whatever became of its maker.
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, "Timothar, Baron of Bats"), (0, "Highborn Vampire")]);
+        for x in [v[1], v[0]] {
+            cast_new(&mut g, 0, "Murder", |g| match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(x)),
+                _ => yes_or_first(g),
+            });
+        }
+        assert_eq!(
+            (g.obj(v[0]).zone, g.obj(v[1]).zone),
+            (Zone::Graveyard, Zone::Exile)
+        );
+        let bat = tokens(&g, 0, "Bat")[0];
+        attacks_on(&mut g, 3 + n as u32, 0);
+        fight(&mut g, &[hits(n, bat)]);
+        assert!(tokens(&g, 0, "Bat").is_empty());
+        assert_eq!((g.obj(v[1]).zone, who(&g, v[1])), (Zone::Battlefield, 0));
+        assert!(g.obj(v[1]).tapped);
+    }
+}
+
 /// `x` attacks seat 1.
 fn hits(n: usize, x: ObjId) -> Action {
     if n > 2 {
@@ -1510,6 +1534,9 @@ fn inquisitor_eisenhorn() {
             if made == 1 {
                 assert_eq!((g.power(now[0]), g.toughness(now[0])), (4, 4));
                 assert!(g.keywords(now[0]).has(Keywords::FLYING));
+                assert!(g.types_of(now[0]).legendary && g.has_subtype(now[0], "Demon"));
+                assert_eq!(g.colors_of(now[0]), [false, false, true, false, false]);
+                // black
             }
             turn_of(&mut g, turn, 0);
             // The second card of the turn isn't asked about.

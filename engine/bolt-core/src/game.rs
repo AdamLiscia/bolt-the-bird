@@ -22487,7 +22487,7 @@ impl Game {
                 return;
             }
             if self.w4co2.on && self.w4c_ones2_asks_reveal() {
-                return; // Inquisitor Eisenhorn (game/w4c_ones2.rs)
+                continue; // Inquisitor Eisenhorn (game/w4c_ones2.rs)
             }
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
