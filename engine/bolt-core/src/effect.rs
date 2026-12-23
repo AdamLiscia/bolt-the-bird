@@ -4195,6 +4195,8 @@ pub enum Effect {
     LaneW4cCounters3(crate::game::w4c_counters3::W4cCounters3Effect),
     /// Push 4 core lane targets' effects: game/w4c_targets.rs.
     LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
+    /// Cards push 4, core lane fill9 (game/w4c_fill9.rs).
+    LaneW4cFill9(crate::game::w4c_fill9::W4cFill9Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

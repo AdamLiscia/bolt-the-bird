@@ -158,6 +158,8 @@ pub mod w4c_counters3;
 pub mod w4c_doublers;
 // Push 4 core, lane kwcounters: how many keyword, finality and decayed counters are on an object.
 pub mod w4c_kwcounters;
+// Push 4 core, lane fill9: a counter of a kind chosen among those you have.
+pub mod w4c_fill9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2703,6 +2705,8 @@ pub enum LpPbWhy {
     /// Core lane counters3 (game/w4c_counters3.rs), the question named by `W4cCounters3Ask`;
     /// `W4cCounters3State::pick`.
     W4cCounters3(w4c_counters3::W4cCounters3Ask),
+    /// Core lane fill9 (game/w4c_fill9.rs), the question named by `W4cFill9Ask`; `W4cFill9State::pick`.
+    W4cFill9(w4c_fill9::W4cFill9Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3600,6 +3604,8 @@ pub struct Game {
     pub w4cc2: w4c_counters2::W4cCounters2State,
     /// Core lane counters3 (game/w4c_counters3.rs).
     pub w4cc3: w4c_counters3::W4cCounters3State,
+    /// Core lane fill9 (game/w4c_fill9.rs).
+    pub w4cf9: w4c_fill9::W4cFill9State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4153,6 +4159,7 @@ impl Game {
             w3ch: w3c_h::W3cHState::default(),
             w4cc2: w4c_counters2::W4cCounters2State::default(),
             w4cc3: w4c_counters3::W4cCounters3State::default(),
+            w4cf9: w4c_fill9::W4cFill9State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4384,6 +4391,7 @@ impl Game {
         self.w3ch_note(def); // game/w3c_h.rs
         self.w4c_counters2_note(def); // game/w4c_counters2.rs
         self.w4c_counters3_note(def); // game/w4c_counters3.rs
+        self.w4c_fill9_note(def); // game/w4c_fill9.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -10225,6 +10233,11 @@ impl Game {
             };
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
+            } else {
+                bonus
+            };
+            let bonus = if self.w4cf9.on {
+                bonus + self.w4c_fill9_enters(id, controller) // game/w4c_fill9.rs
             } else {
                 bonus
             };
@@ -22471,6 +22484,9 @@ impl Game {
     fn counters_placed(&mut self, fallback: PlayerId, n: i32) {
         if n <= 0 {
             return;
+        }
+        if self.w4cf9.on {
+            self.w4c_counters2_note_names(); // which kind each permanent got (game/w4c_fill9.rs)
         }
         let n = if self.w4cc2.on {
             n + self.w4c_counters2_placed(fallback, n) // Optimization Annex (game/w4c_counters2.rs)
@@ -35850,6 +35866,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cCounters2(e) => self.w4c_counters2_effect(item, legal, e),
             Effect::LaneW4cCounters3(e) => self.w4c_counters3_effect(item, legal, e),
+            Effect::LaneW4cFill9(e) => self.w4c_fill9_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {

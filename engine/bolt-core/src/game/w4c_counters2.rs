@@ -688,6 +688,26 @@ impl Game {
         }
     }
 
+    /// Names what `kind_counters` counts wherever counters were just put and no name is known yet
+    /// (lane fill9 tells kinds apart by name).
+    pub(super) fn w4c_counters2_note_names(&mut self) {
+        let named = std::mem::take(&mut self.w4cc2.kind_names);
+        let still = |e: &(ObjId, u32, String)| self.obj(e.0).zcc == e.1 && self.obj(e.0).kind_counters > 0;
+        self.w4cc2.kind_names = named.into_iter().filter(still).collect();
+        for x in self.battlefield.clone() {
+            if self.obj(x).kind_counters > 0 {
+                self.w4c_counters2_kind_name(x);
+            }
+        }
+    }
+
+    /// The first counters `kind_counters` will count on `x` are called `name`.
+    pub(super) fn w4c_counters2_give_name(&mut self, x: ObjId, name: &str) {
+        let zcc = self.obj(x).zcc;
+        self.w4cc2.kind_names.retain(|e| e.0 != x);
+        self.w4cc2.kind_names.push((x, zcc, name.to_string()));
+    }
+
     /// Each creature in `hits` dealt that much combat damage to a player.
     pub(super) fn w4c_counters2_hits(&mut self, hits: &[(ObjId, i32)]) {
         self.w4c_counters2_forget();
