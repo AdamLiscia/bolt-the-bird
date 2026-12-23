@@ -99,6 +99,17 @@ fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
     g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
 }
 
+/// How many lands each seat controls.
+fn lands(g: &Game) -> Vec<usize> {
+    (0..g.n_players())
+        .map(|p| g.permanents(p).filter(|&x| g.types_of(x).land).count())
+        .collect()
+}
+
+fn hand_size(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
 /// Resolves everything on the stack, answering targets and decisions with `f`.
 fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
@@ -906,7 +917,13 @@ fn gomazoa_shuffles_itself_and_what_it_blocks_away() {
         assert!(guard < 50, "{:?}", g.pending);
         act(&mut g, Action::PassPriority);
     }
-    act(&mut g, Action::Block(gomazoa, attacker));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: gomazoa,
+            attacker,
+        },
+    );
     if matches!(g.pending, Pending::DeclareBlockers(0)) {
         act(&mut g, Action::FinishBlocks);
     }
