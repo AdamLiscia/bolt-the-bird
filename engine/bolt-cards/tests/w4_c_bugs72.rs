@@ -664,3 +664,31 @@ fn a_spell_nobody_helped_with_forgets_the_helper() {
         assert_eq!(g.obj(mine).counters, 1, "{n} seats: all six were its caster's");
     }
 }
+
+// ---------------------------------------------------------------- expend 6
+
+#[test]
+fn pyreswipe_hawk_steals_an_artifact_at_the_sixth_mana() {
+    // "Whenever you expend 6, gain control of up to one target artifact for as long as you control
+    // this creature."
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        put_tapped(&mut g, 0, "Pyreswipe Hawk");
+        let stone = put_tapped(&mut g, q, "Mind Stone");
+        only_mana(&mut g, 0, &["Island"; 5]);
+        let book = hand(&mut g, 0, "Mind Stone");
+        let next = hand(&mut g, 0, "Mind Stone");
+        let last = hand(&mut g, 0, "Mind Stone");
+        for c in [book, next] {
+            act(&mut g, Action::Cast(c));
+            run(&mut g, want(vec![at(stone)]));
+        }
+        assert_eq!(spent(&g), 4);
+        assert_eq!(g.obj(stone).controller, q, "{n} seats: only four mana");
+        only_mana(&mut g, 0, &["Island"; 2]);
+        act(&mut g, Action::Cast(last));
+        run(&mut g, want(vec![at(stone)]));
+        assert_eq!(g.obj(stone).controller, 0, "{n} seats: the fifth and sixth");
+    }
+}
