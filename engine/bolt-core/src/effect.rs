@@ -5606,6 +5606,9 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Lane trek: "if you're the monarch" (Ginger, Queen of Sweets).
     W4cTrekYouAreMonarch,
+    /// Lane trek3: the ability stands in a station box, so its source has it only with this many charge
+    /// counters (CR 722.2a). Asked as it triggers, not again as it resolves.
+    W4cTrekStationAtLeast(i32),
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     W4cOneoff2If(crate::game::w4c_oneoff2::W4cOneoff2Cond),
     /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
