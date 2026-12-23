@@ -6168,6 +6168,7 @@ fn beseech_the_queen_finds_a_card_with_mana_value_at_most_your_lands() {
     let ok = g.add_card(0, cid("Sol Ring"), Zone::Library);
     let b = hand(&mut g, 0, "Beseech the Queen");
     act(&mut g, Action::Cast(b));
+    common::pay_with_colors(&mut g);
     while !matches!(g.pending, Pending::Decide(_)) {
         act(&mut g, Action::PassPriority);
     }

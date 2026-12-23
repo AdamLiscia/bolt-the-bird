@@ -579,6 +579,7 @@ fn monastery_messenger_puts_a_spell_back_on_top() {
     let creature_card = g.add_card(0, tid("Humbling Elder"), Zone::Graveyard);
     begin(&mut g);
     act(&mut g, Action::Cast(c));
+    common::pay_with_colors(&mut g);
     for _ in 0..4 {
         if matches!(g.pending, Pending::ChooseTarget(_)) {
             break;
@@ -601,6 +602,7 @@ fn rakshasas_bargain_takes_two() {
     begin(&mut g);
     let top: Vec<ObjId> = g.players[0].library.iter().rev().take(4).copied().collect();
     act(&mut g, Action::Cast(c));
+    common::pay_with_colors(&mut g);
     act(&mut g, Action::PassPriority);
     act(&mut g, Action::PassPriority);
     assert!(!g.legal_actions().contains(&Action::No), "must take");

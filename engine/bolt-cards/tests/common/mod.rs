@@ -106,6 +106,12 @@ pub fn resolve_all(g: &mut Game, answers: &[Action]) {
             {
                 kept_order(g).unwrap()
             }
+            // {2/W} (CR 107.4e): a test that doesn't answer pays the most of them with their color.
+            Pending::Decide(_)
+                if two_or_color(g) && !answers.peek().is_some_and(|a| g.legal_actions().contains(a)) =>
+            {
+                g.legal_actions()[0]
+            }
             Pending::ChooseTarget(_) | Pending::Decide(_) => *answers
                 .next()
                 .unwrap_or_else(|| panic!("no answer for {:?}", g.legal_actions())),
@@ -114,6 +120,19 @@ pub fn resolve_all(g: &mut Game, answers: &[Action]) {
         act(g, a);
     }
     assert!(answers.next().is_none(), "unused answers");
+}
+
+/// Whether a player is choosing how a spell's {2/W}-type symbols are paid.
+fn two_or_color(g: &Game) -> bool {
+    matches!(g.decision, Some(bolt_core::Decision::W4PayChoice { .. }))
+}
+
+/// Pays the {2/W}-type symbols of the spell being cast, as many as can be with their color.
+pub fn pay_with_colors(g: &mut Game) {
+    while two_or_color(g) {
+        let most = g.legal_actions()[0];
+        act(g, most);
+    }
 }
 
 /// At a surveil's order question (`Decision::ScryOrder`), the kept card highest in its library.

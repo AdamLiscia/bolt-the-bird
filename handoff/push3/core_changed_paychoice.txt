@@ -1,0 +1,16 @@
+# Push 4 core, lane paychoice (core-w4-paychoice): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# A new question (Decision::W4PayChoice, answered with Amount) as the spell is paid for, only where more than one way can be paid.
+# The {2} announced for a symbol is generic mana, so cost reductions now lower it, also where nothing is asked.
+Spectral Procession	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Beseech the Queen	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Karn, Gilded Guardian	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Defibrillating Current	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Dragonclaw Strike	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Gurmag Nightwatch	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Kin-Tree Severance	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Monastery Messenger	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Rakshasa's Bargain	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Reigning Victor	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Reputable Merchant	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Riverwheel Sweep	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)
+Temur Tawnyback	paychoice: its player chooses how many {2/C} symbols are paid with their color (CR 107.4e, 601.2b)

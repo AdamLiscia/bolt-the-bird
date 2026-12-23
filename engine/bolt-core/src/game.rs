@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 mod w4c_bugs3;
 mod w4c_bugs72;
+mod w4c_paychoice;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2382,6 +2383,14 @@ pub enum Decision {
         phyrexian: bool,
         options: Vec<u8>,
     },
+    /// As `card`'s cost is paid (CR 601.2b, game/w4c_paychoice.rs): `Amount(k)` pays `k` of its {2/C}
+    /// symbols of `color` (WUBRG) with one mana of that color each and the rest with two mana of any
+    /// type (CR 107.4e). `options`: the counts that can be paid, asked only with two or more.
+    W4PayChoice {
+        card: ObjId,
+        color: u8,
+        options: Vec<u8>,
+    },
     /// An attack tax with Phyrexian pips (Norn's Annex, lane TAX, game/lp_tax.rs; CR 107.4f,
     /// 508.1g-h): `attacker` is being declared and its tax is `generic` plus `pips` {W/P}. `Yes`
     /// pays the next {W/P} with 2 life, `No` pays it with {W}; `left` pips are still to choose
@@ -3476,6 +3485,8 @@ pub struct Game {
     w4bugs72_saved_now: u32,
     /// What other players paid for spells with assist (game/w4c_bugs72.rs).
     w4bugs72_help: Vec<w4c_bugs72::W4Bugs72Help>,
+    /// How the {2/W}-type symbols of the spell being cast are paid (game/w4c_paychoice.rs).
+    w4paychoice: Option<w4c_paychoice::W4PayChoice>,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
@@ -4048,6 +4059,7 @@ impl Game {
             w4bugs3_life_now: 0,
             w4bugs72_saved_now: 0,
             w4bugs72_help: Vec::new(),
+            w4paychoice: None,
             w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
@@ -13299,6 +13311,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w4paychoice.is_some() {
+            cost = self.w4paychoice_cost(c, cost); // {2/W} as announced (game/w4c_paychoice.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -20306,6 +20321,9 @@ impl Game {
         // The spell's types as cast: an Omen, Adventure or prepared half is that instant or
         // sorcery (game/w3c_k.rs).
         let cast_mode = item.mode;
+        if self.w4paychoice_asks(&item) {
+            return; // {2/W}: one mana of the color or two of any (game/w4c_paychoice.rs)
+        }
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
@@ -20339,6 +20357,8 @@ impl Game {
             mode: item.mode,
         };
         let cost = self.spell_cost(p, card, mode, &item.targets);
+        self.w4paychoice = None; // used up (game/w4c_paychoice.rs)
+
         // CR 601.2h: additional costs are paid with the mana. Mana first, so a creature can tap for
         // mana and then be sacrificed.
         // Harmonize: the creature tapped to lower the cost can't also tap for mana to pay it.
@@ -24548,6 +24568,7 @@ impl Game {
                 (0..options.len() as u8).map(Action::Mode).collect()
             }
             Decision::LpEcPipsAsLife { options, .. } => options.iter().map(|&k| Action::Amount(k)).collect(),
+            Decision::W4PayChoice { options, .. } => options.iter().map(|&k| Action::Amount(k)).collect(),
             Decision::LpTaxPhyrexianPip { .. } => vec![Action::Yes, Action::No],
             d @ Decision::LpClAttachEquipment { .. } => self.lpcl_answers(p, d),
             Decision::LpJnTokensInstead { .. } => self.lpjn_answers(),
@@ -24652,6 +24673,9 @@ impl Game {
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);
             return self.lpec_pips_answered(card, phyrexian, k);
+        }
+        if let (Decision::W4PayChoice { color, .. }, Action::Amount(k)) = (&d, a) {
+            return self.w4paychoice_answered(*color, k); // game/w4c_paychoice.rs
         }
         if let Decision::GrowSacrificeArtifactsForCost {
             source,
