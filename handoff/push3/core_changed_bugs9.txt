@@ -3,3 +3,7 @@
 # 1. Storm counts the spells of every seat, and of players who left (3+ players only)
 @text	\b[Ss]torm \(When you cast	bugs9: printed storm counts every seat
 @text	have storm|has storm|gain storm|"Instant and sorcery spells you cast have storm	bugs9: granted storm counts players who left
+
+# 2. Cards exiled "with" it stay exiled when it leaves (they went to the battlefield)
+Arcane Bombardment	bugs9: cards exiled with it stay exiled
+Eye of the Storm	bugs9: cards exiled with it stay exiled
