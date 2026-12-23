@@ -549,6 +549,34 @@ fn creature_tokens_are_as_printed() {
             "survivor_1_1_red",
             ("Survivor", "Survivor", (1, 1), R, NO, false, false),
         ),
+        (
+            "assassin_1_1_black_lose",
+            ("Assassin", "Assassin", (1, 1), B, NO, false, false),
+        ),
+        (
+            "elemental_shaman_3_1_red_haste",
+            (
+                "Elemental Shaman",
+                "Elemental Shaman",
+                (3, 1),
+                R,
+                Keywords::HASTE,
+                false,
+                false,
+            ),
+        ),
+        (
+            "samurai_2_2_white_double_strike",
+            (
+                "Samurai",
+                "Samurai",
+                (2, 2),
+                W,
+                Keywords::DOUBLE_STRIKE,
+                false,
+                false,
+            ),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -660,6 +688,9 @@ const KEYS: &[&str] = &[
     "horror_x_artifact_not_phyrexian",
     "primo_the_indivisible",
     "survivor_1_1_red",
+    "assassin_1_1_black_lose",
+    "elemental_shaman_3_1_red_haste",
+    "samurai_2_2_white_double_strike",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -2198,6 +2229,28 @@ fn a_hit_player_gets_the_rad_counters_though_the_radgull_dies() {
         assert_eq!(g.objects[gull.0 as usize].zone, Zone::Graveyard);
         let rad: Vec<i32> = (0..4).map(|p| g.t8.rad[p].0).collect();
         assert_eq!(rad, [0, 0, 2, 0], "seat 2, whoever the Bears attacked");
+    }
+}
+
+#[test]
+fn the_assassin_makes_the_player_it_hits_lose() {
+    let mut g = game2();
+    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+    attack_with(&mut g, &[a], 1, first);
+    advance(&mut g, |g| g.is_over());
+    assert!(g.players[1].lost && !g.players[0].lost);
+    // Four players, with and without the Assassin dying in response to its trigger.
+    for killed in [false, true] {
+        let mut g = multi(4);
+        let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+        hits_seat_2_beside_bears(&mut g, a, 3, false);
+        if killed {
+            murder(&mut g, a);
+        }
+        finish_combat(&mut g);
+        let lost: Vec<bool> = (0..4).map(|p| g.players[p].lost).collect();
+        assert_eq!(lost, [false, false, true, false], "only the player it hit");
+        assert!(!g.is_over());
     }
 }
 

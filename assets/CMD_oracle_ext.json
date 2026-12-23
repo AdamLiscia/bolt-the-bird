@@ -171076,5 +171076,14 @@
  },
  {
   "token": "survivor_1_1_red"
+ },
+ {
+  "token": "assassin_1_1_black_lose"
+ },
+ {
+  "token": "elemental_shaman_3_1_red_haste"
+ },
+ {
+  "token": "samurai_2_2_white_double_strike"
  }
 ]

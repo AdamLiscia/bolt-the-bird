@@ -2117,6 +2117,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "horror_x_artifact_not_phyrexian", // Profane Transfusion
     "primo_the_indivisible",           // Zimone, All-Questioning
     "survivor_1_1_red",                // Varchild, Betrayer of Kjeldor
+    "assassin_1_1_black_lose",         // Vraska the Unseen
+    "elemental_shaman_3_1_red_haste",  // Hostility
+    "samurai_2_2_white_double_strike", // The Eternal Wanderer
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4830,6 +4833,39 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [false, false, false, true, false],
+        )),
+        // Vraska the Unseen: '1/1 black Assassin creature tokens with "Whenever this token deals combat
+        // damage to a player, that player loses the game."'
+        "assassin_1_1_black_lose" => {
+            let mut d = token(
+                "Assassin",
+                "Assassin",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            let lose = Effect::LaneW3cH(bolt_core::W3cHEffect::ThatPlayerLoses);
+            on(&mut d, When::DealsCombatDamageToPlayer, vec![], vec![lose]);
+            Some(d)
+        }
+        // Hostility: 3/1 red Elemental Shaman creature tokens with haste.
+        "elemental_shaman_3_1_red_haste" => Some(token(
+            "Elemental Shaman",
+            "Elemental Shaman",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // The Eternal Wanderer: a 2/2 white Samurai creature token with double strike.
+        "samurai_2_2_white_double_strike" => Some(token(
+            "Samurai",
+            "Samurai",
+            2,
+            2,
+            Keywords::DOUBLE_STRIKE,
+            [true, false, false, false, false],
         )),
         _ => None,
     }
