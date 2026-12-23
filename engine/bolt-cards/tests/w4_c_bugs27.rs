@@ -559,3 +559,49 @@ fn a_spells_controller_puts_counters_on_what_is_already_there() {
         assert_eq!(g.players[0].hand.len(), cards + 1, "{n} seats: Generous Patron");
     }
 }
+
+// ---- "double the number of +1/+1 counters" and "of each kind of counter" ----
+
+/// Solidarity of Heroes, Sazh Katzroy and Bright-Palm double +1/+1 counters only: a stun counter
+/// stays one.
+#[test]
+fn doubling_plus_counters_leaves_stun_counters_alone() {
+    for n in [2, 4] {
+        for (name, want) in [
+            ("Solidarity of Heroes", 4),
+            ("Sazh Katzroy", 6), // one more first
+            ("Bright-Palm, Soul Awakener", 4),
+        ] {
+            let mut g = multi(n);
+            let v = put(&mut g, 0, V);
+            plus(&mut g, v, 2);
+            g.objects[v.0 as usize].stun = 1;
+            if name == "Solidarity of Heroes" {
+                let spell = hand(&mut g, 0, name);
+                cast_with(&mut g, spell, pick(vec![obj(v)]));
+            } else {
+                let c = put(&mut g, 0, name);
+                attack(&mut g, &[(c, far(n))], pick(vec![obj(v)]));
+            }
+            assert_eq!((counters(&g, v), o(&g, v).stun), (want, 1), "{name}, {n} seats");
+        }
+    }
+}
+
+/// Zimone: "Double the number of each kind of counter on up to two target creatures and/or
+/// artifacts you control."
+#[test]
+fn zimone_doubles_each_kind_of_counter() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let zimone = put(&mut g, 0, "Zimone, Paradox Sculptor");
+        let v = put(&mut g, 0, V);
+        plus(&mut g, v, 2);
+        g.objects[v.0 as usize].stun = 1;
+        let talisman = put(&mut g, 0, "Wishclaw Talisman");
+        g.objects[talisman.0 as usize].kind_counters = 3;
+        activate(&mut g, zimone, 0, pick(vec![obj(v), obj(talisman)]));
+        assert_eq!((counters(&g, v), o(&g, v).stun), (4, 2), "{n} seats");
+        assert_eq!(o(&g, talisman).kind_counters, 6, "{n} seats: wish counters");
+    }
+}
