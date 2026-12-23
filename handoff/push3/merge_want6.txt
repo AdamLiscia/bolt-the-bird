@@ -1,0 +1,10 @@
+Lane want6 (core-w4-want6): notes for the merge.
+
+1. Splash Portal on a Bird, Frog, Otter or Rat TOKEN draws a card: the token doesn't return (CR 111.8), but "that creature" was one as it
+   left (CR 608.2h). f3 to confirm. The other reading (no card) is one line in w4c_want6.rs, `DrawIfBlinkedIs`.
+2. f3: one new question, LpPbWhy::W4cWant6MaySearch(n) (Settle the Wreckage), asked of the attacking player: "Search your library for up
+   to n basic lands?" Yes: the existing basic land picks, then a shuffle (n = 0: only the shuffle). No: neither.
+3. bugs60 63a97f09 makes `Effect::CountersSelf` check that the source is still the same object. Silent Hallcreeper's first mode needs it; this
+   lane only guards its own copy mode.
+4. leaves2 8ed0a3d3 has an event counter of its own in W4cP1State: look at both together.
+5. Trigger number (1<<31)+2 (RETURN_TRIGGER), tested with ==.

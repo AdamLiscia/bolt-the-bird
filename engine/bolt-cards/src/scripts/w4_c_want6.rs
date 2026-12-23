@@ -34,6 +34,9 @@ const YOUR_PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// Splash Portal's creature types.
+const KINDS: &[&str] = &["Bird", "Frog", "Otter", "Rat"];
+
 fn mine(e: W4cWant6Effect) -> Effect {
     Effect::LaneW4cWant6(e)
 }
@@ -156,8 +159,11 @@ pub fn script(name: &str) -> Option<Script> {
             &["Exile target creature you control, then return it to the battlefield under its owner's control. If that creature is a Bird, Frog, Otter, or Rat, draw a card."],
             |d, _| {
                 let effects = vec![
-                    mine(W4cWant6Effect::Blink(0)),
-                    mine(W4cWant6Effect::DrawIfBlinkedIs(&["Bird", "Frog", "Otter", "Rat"])),
+                    mine(W4cWant6Effect::Blink {
+                        slot: 0,
+                        subtypes: KINDS,
+                    }),
+                    mine(W4cWant6Effect::DrawIfBlinkedIs(KINDS)),
                 ];
                 spell(d, vec![YOUR_CREATURE], effects);
             },
