@@ -1254,6 +1254,15 @@ impl Game {
             }
             W3cGEffect::ExiledWithSourceOntoBattlefield => {
                 let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                let all: Vec<(ObjId, PlayerId)> = self
+                    .w3cg_exiled_with(src, zcc)
+                    .into_iter()
+                    .filter(|&c| self.w3cg_card_ok(c, W3cGCard::Permanent))
+                    .map(|c| (c, p))
+                    .collect();
+                if self.w4c_bugs8_returns(&all, Default::default(), &[]) {
+                    return; // with Auras among them (game/w4c_bugs8.rs)
+                }
                 for c in self.w3cg_exiled_with(src, zcc) {
                     if self.w3cg_card_ok(c, W3cGCard::Permanent) {
                         self.move_to_under(c, p);
