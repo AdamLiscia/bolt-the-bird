@@ -21,6 +21,22 @@ impl Game {
         })
     }
 
+    /// The card types of the spell `id` where they aren't its card's: the half that was cast (never a card
+    /// off the stack).
+    pub(super) fn w4b58_half_types(&self, id: ObjId) -> Option<Types> {
+        if self.obj(id).zone != Zone::Stack || self.def_of(id).omen.is_none() {
+            return None;
+        }
+        let mode = self.w4b58_mode(id)?;
+        (mode.mode == Some(OMEN_MODE)).then(|| self.w4b36_types(id, mode))
+    }
+
+    /// Whether the spell `id` is an instant or sorcery half, which has none of its card's subtypes and
+    /// keywords (a Room's door is a Room too).
+    pub(super) fn w4b58_plain_half(&self, id: ObjId) -> bool {
+        self.w4b58_half_types(id).is_some_and(|t| !t.is_permanent())
+    }
+
     /// The spell just cast has its entry on the stack: `w4b48.casting` is done, and kept as how the card was
     /// last cast this turn if its mana value depends on that.
     pub(super) fn w4b58_cast_done(&mut self) {

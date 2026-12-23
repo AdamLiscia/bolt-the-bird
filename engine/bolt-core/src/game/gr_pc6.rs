@@ -364,7 +364,7 @@ impl Game {
         if !self.grpc.codie.is_empty() {
             self.grpc_codie_cast(card); // Codie's "When you next cast a spell this turn"
         }
-        let fits = self.def_of(card).types.is_permanent()
+        let fits = self.types_of(card).is_permanent()
             && (self.has_subtype(card, "Faerie") || self.has_subtype(card, "Wizard"));
         let mut i = before;
         while i < self.triggered.len() {

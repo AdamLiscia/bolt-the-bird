@@ -2373,7 +2373,7 @@ impl Game {
             };
             let ok = match want {
                 crate::card::LpPbSpend::DragonCreatureSpell => {
-                    self.def_of(card).types.creature && self.has_subtype(card, "Dragon")
+                    self.types_of(card).creature && self.has_subtype(card, "Dragon")
                 }
                 crate::card::LpPbSpend::SpellMvAtLeast(n) => mv >= n,
             };
@@ -2416,7 +2416,7 @@ impl Game {
     fn lppb_next_bird(&mut self, p: PlayerId, card: ObjId) {
         let turn = self.turn;
         self.lppb.next_bird.retain(|e| e.1 == turn);
-        if !(self.def_of(card).types.creature && self.has_subtype(card, "Bird")) {
+        if !(self.types_of(card).creature && self.has_subtype(card, "Bird")) {
             return;
         }
         if let Some(i) = self.lppb.next_bird.iter().position(|e| e.0 == p) {

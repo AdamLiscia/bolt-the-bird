@@ -4662,7 +4662,8 @@ impl Game {
     /// have become a creature (Soulstone Sanctuary) or only a land (Imprisoned in the Moon).
     pub fn types_of(&self, id: ObjId) -> Types {
         let o = self.obj(id);
-        let mut t = self.def_of(id).types;
+        // An Adventure, an Omen or a split card's right half: its own (game/w4c_bugs58.rs).
+        let mut t = self.w4b58_half_types(id).unwrap_or(self.def_of(id).types);
         if o.copy_enchantment_only {
             // Myrkul's tokens: an enchantment, and no other card types.
             t = Types {
@@ -5288,6 +5289,9 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
+        if self.w4b58_plain_half(id) {
+            return s == "Adventure" && self.def_of(id).adventure; // CR 716.3b, 721.3b
+        }
         const NOT_CREATURE_TYPES: [&str; 8] = [
             "Plains",
             "Island",
@@ -20727,8 +20731,9 @@ impl Game {
         }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
-        let flier =
-            d.types.creature && d.keywords.has(Keywords::FLYING) && !d.subtypes.iter().any(|s| s == "Lemur");
+        let flier = self.types_of(card).creature
+            && d.keywords.has(Keywords::FLYING)
+            && !d.subtypes.iter().any(|s| s == "Lemur");
         if flier {
             self.flier_cast_turn[p] = self.turn; // Momo's "first ... each of your turns"
         }
@@ -22022,7 +22027,13 @@ impl Game {
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
-        if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
+        if r.item.kind == StackKind::SpellCopy
+            && r.acts
+            && self.types_of(source).is_permanent()
+            && self
+                .w4b36_types(source, w4c_bugs48::w4b48_mode(&r.item))
+                .is_permanent()
+        {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
