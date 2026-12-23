@@ -1056,6 +1056,262 @@ fn time_reaper_puts_their_exiled_card_on_the_bottom() {
     }
 }
 
+/// Which of `cards` are the same card in every guess `viewer` makes at what's hidden.
+fn known_to(g: &Game, viewer: usize, cards: &[ObjId]) -> Vec<ObjId> {
+    let mut known = cards.to_vec();
+    for seed in 0..40 {
+        let mut guess = g.clone();
+        guess.determinize(viewer, seed);
+        known.retain(|&c| guess.def_of(c).name == g.def_of(c).name);
+    }
+    known
+}
+
+/// CR 701.20a, 402.3: revealed cards are known to every player for as long as they stay in the hand.
+#[test]
+fn the_hands_valki_revealed_stay_known() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        let angel = hand(&mut g, q, "Serra Angel");
+        let elves = hand(&mut g, q, "Llanowar Elves");
+        assert!(known_to(&g, 0, &[bolt, angel, elves]).is_empty());
+        cast(&mut g, "Valki, God of Lies", |g| {
+            prefer(g, &[Action::Pick(elves)])
+        });
+        let later = hand(&mut g, q, "Colossal Dreadmaw");
+        for viewer in (0..n).filter(|&v| v != q) {
+            assert_eq!(known_to(&g, viewer, &[bolt, angel, later]), vec![bolt, angel]);
+        }
+        assert_eq!(g.w4fe_revealed(), vec![bolt, angel]);
+    }
+}
+
+/// CR 610.3c: nothing is exiled once Valki has left, but the hands are revealed all the same.
+#[test]
+fn valki_reveals_hands_even_if_he_has_left() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let held: Vec<ObjId> = (1..n).map(|p| hand(&mut g, p, "Serra Angel")).collect();
+        let more = hand(&mut g, q, "Grizzly Bears");
+        let mine = hand(&mut g, 0, "Grizzly Bears");
+        let valki = hand(&mut g, 0, "Valki, God of Lies");
+        act(&mut g, Action::Cast(valki));
+        pass_until(&mut g, |g| {
+            zone(g, valki) == Zone::Battlefield && !g.items.is_empty()
+        });
+        kill(&mut g, valki, first);
+        assert_eq!(zone(&g, valki), Zone::Graveyard);
+        for &c in held.iter().chain([&more]) {
+            assert_eq!(zone(&g, c), Zone::Hand);
+            assert!(g.w4fe_revealed().contains(&c));
+        }
+        assert!(!g.w4fe_revealed().contains(&mine));
+    }
+}
+
+#[test]
+fn tibalts_last_ability_exiles_all_graveyards_for_three_red() {
+    for (n, _) in TABLES {
+        // With loyalty to spare, and with his last: then he's in a graveyard himself (CR 704.5i).
+        for loyalty in [9, 8] {
+            let mut g = game_n(n);
+            let tibalt = hand(&mut g, 0, "Valki, God of Lies");
+            act(&mut g, Action::CastModal(tibalt, 1));
+            settle(&mut g);
+            let dead: Vec<ObjId> = (0..n).map(|p| graveyard(&mut g, p, "Grizzly Bears")).collect();
+            g.objects[tibalt.0 as usize].loyalty = loyalty;
+            act(&mut g, Action::Loyalty(tibalt, 2));
+            settle(&mut g);
+            assert!(dead.iter().all(|&c| zone(&g, c) == Zone::Exile));
+            assert!((0..n).all(|p| g.players[p].graveyard.is_empty()));
+            let pool = &g.players[0].pool;
+            assert_eq!(pool.len(), 3);
+            assert!(pool
+                .iter()
+                .all(|m| m.colors == [false, false, false, true, false]));
+            // Only red mana: any color will do for what he exiled.
+            only_basics(&mut g, 0, "Mountain");
+            assert!(dead.iter().all(|&c| can(&g, Action::Cast(c))));
+            if loyalty == 8 {
+                assert_eq!(zone(&g, tibalt), Zone::Exile);
+                assert!(can(&g, Action::Cast(tibalt)), "his front face too");
+            } else {
+                assert_eq!((zone(&g, tibalt), o(&g, tibalt).loyalty), (Zone::Battlefield, 1));
+            }
+            let theirs = dead[n - 1];
+            act(&mut g, Action::Cast(theirs));
+            settle(&mut g);
+            assert_eq!(
+                (zone(&g, theirs), o(&g, theirs).controller),
+                (Zone::Battlefield, 0)
+            );
+        }
+    }
+}
+
+/// CR 701.47a: with several Armies, their controller chooses the one that gets the counters.
+#[test]
+fn amassing_with_several_armies_asks_which() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let outcast = put(&mut g, 0, "Changeling Outcast"); // 1/1, every creature type
+        let entity = put(&mut g, 0, "Mirror Entity");
+        plus(&mut g, entity, 5);
+        let theirs = put(&mut g, q, "Changeling Outcast");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        plus(&mut g, bears, 1);
+        put(&mut g, q, "Serra Angel");
+        let (mut armies, mut offered) = (Vec::new(), Vec::new());
+        cast(&mut g, "Grishnákh, Brash Instigator", |g| {
+            if asked(g) == Some((W4cFromexileAsk::AmassOnto, 0)) {
+                armies = g.legal_actions();
+                return Action::Pick(outcast);
+            }
+            offered = object_targets(g);
+            prefer(g, &[Action::Target(obj(bears))])
+        });
+        assert_eq!(armies, vec![Action::Pick(outcast), Action::Pick(entity)]);
+        assert!(tokens(&g, 0, "Orc Army").is_empty(), "there's an Army already");
+        assert_eq!((g.power(outcast), g.power(entity)), (3, 6));
+        // The one that got them is what the target is measured by: the 4/4 Angel is too big.
+        assert_eq!(offered, vec![theirs, bears]);
+        assert_eq!(o(&g, bears).controller, 0);
+    }
+}
+
+/// CR 303.4f: the Aura's owner chooses what it enters attached to; with nothing to enchant it stays
+/// in exile (CR 303.4g).
+#[test]
+fn vault_13_returns_an_aura_attached_by_its_owner() {
+    for (n, q) in TABLES {
+        for enchantable in [true, false] {
+            let mut g = game_n(n);
+            let bears = put(&mut g, q, "Grizzly Bears");
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            let aura = put(&mut g, q, "Ethereal Armor");
+            g.objects[aura.0 as usize].attached_to = Some((bears, o(&g, bears).zcc));
+            let angel = put(&mut g, 0, "Serra Angel");
+            assert_eq!(g.power(bears), 3);
+            cast(
+                &mut g,
+                "Vault 13: Dweller's Journey",
+                pick(vec![obj(angel), obj(aura)]),
+            );
+            assert_eq!([angel, aura].map(|c| zone(&g, c)), [Zone::Exile; 2]);
+            if !enchantable {
+                kill(&mut g, bears, first);
+                kill(&mut g, elves, first);
+            }
+            let mut hosts = Vec::new();
+            turn_with(&mut g, 3 + 2 * n as u32, 0, |g| {
+                if let Some((W4cFromexileAsk::AuraHost, p)) = asked(g) {
+                    hosts.push((p, g.legal_actions()));
+                    return Action::Pick(elves);
+                }
+                first(g)
+            });
+            assert_eq!(zone(&g, angel), Zone::Battlefield);
+            if enchantable {
+                // The Angel enters at the same time: the Aura can't enter attached to it.
+                assert_eq!(hosts, vec![(q, vec![Action::Pick(bears), Action::Pick(elves)])]);
+                assert_eq!((zone(&g, aura), o(&g, aura).controller), (Zone::Battlefield, q));
+                assert_eq!(o(&g, aura).attached_to, Some((elves, o(&g, elves).zcc)));
+                assert_eq!((g.power(bears), g.power(elves)), (2, 2));
+            } else {
+                assert!(hosts.is_empty());
+                assert_eq!(zone(&g, aura), Zone::Exile);
+            }
+        }
+    }
+}
+
+/// CR 401.4: the owner of several cards put on the bottom of a library arranges them.
+#[test]
+fn vault_13_lets_the_owner_order_the_bottom() {
+    for (n, q) in TABLES {
+        for swap in [false, true] {
+            let mut g = game_n(n);
+            let back = [0, q].map(|p| put(&mut g, p, "Serra Angel"));
+            let vault = cast(
+                &mut g,
+                "Vault 13: Dweller's Journey",
+                pick(back.iter().map(|&c| obj(c)).collect()),
+            );
+            // Two more cards exiled with it, both seat q's.
+            let rest = ["Grizzly Bears", "Llanowar Elves"].map(|c| exiled(&mut g, q, c));
+            let zcc = o(&g, vault).zcc;
+            g.links.extend(rest.map(|c| (vault, zcc, c)));
+            let mut order = rest;
+            if swap {
+                order.reverse();
+            }
+            let mut asks = Vec::new();
+            turn_with(&mut g, 3 + 2 * n as u32, 0, |g| match asked(g) {
+                Some((W4cFromexileAsk::BottomOrder, p)) => {
+                    asks.push((p, g.legal_actions()));
+                    Action::Pick(order[0])
+                }
+                _ => prefer(g, &back.map(Action::Pick)),
+            });
+            assert!(back.iter().all(|&c| zone(&g, c) == Zone::Battlefield));
+            assert_eq!(asks, vec![(q, rest.map(Action::Pick).to_vec())]);
+            // The last one picked is the bottom card.
+            assert_eq!(g.players[q].library[..2], [order[1], order[0]]);
+        }
+    }
+}
+
+/// CR 614.11b: when the draw is replaced, nothing is revealed and Jace keeps his loyalty.
+#[test]
+fn jace_reveals_nothing_if_the_draw_is_replaced() {
+    for (n, _) in TABLES {
+        // Life from the Loam: dredge it, or draw after all.
+        for dredge in [true, false] {
+            let mut g = game_n(n);
+            let jace = cast(&mut g, "Jace, Mirror Mage", first);
+            let loam = graveyard(&mut g, 0, "Life from the Loam");
+            let bears = library(&mut g, 0, "Grizzly Bears");
+            act(&mut g, Action::Loyalty(jace, 1));
+            run(&mut g, |g| {
+                if dredge {
+                    prefer(g, &[Action::Pick(loam)])
+                } else {
+                    no_or_first(g)
+                }
+            });
+            if dredge {
+                assert_eq!([loam, bears].map(|c| zone(&g, c)), [Zone::Hand, Zone::Graveyard]);
+                assert_eq!(o(&g, jace).loyalty, 4);
+                assert!(g.w4fe_revealed().is_empty());
+            } else {
+                assert_eq!([loam, bears].map(|c| zone(&g, c)), [Zone::Graveyard, Zone::Hand]);
+                assert_eq!(o(&g, jace).loyalty, 2);
+                assert_eq!(g.w4fe_revealed(), vec![bears]);
+                assert_eq!(known_to(&g, 1, &[bears]), vec![bears]);
+            }
+        }
+        // Two cards instead of one.
+        let mut g = game_n(n);
+        let jace = cast(&mut g, "Jace, Mirror Mage", first);
+        put(&mut g, 0, "Teferi's Ageless Insight");
+        let drawn = [0, 1].map(|_| library(&mut g, 0, "Serra Angel"));
+        act(&mut g, Action::Loyalty(jace, 1));
+        settle(&mut g);
+        assert_eq!(drawn.map(|c| zone(&g, c)), [Zone::Hand; 2]);
+        assert_eq!(o(&g, jace).loyalty, 4);
+        assert!(g.w4fe_revealed().is_empty());
+        // Jace is gone: the card is revealed all the same.
+        let mut g = game_n(n);
+        let jace = cast(&mut g, "Jace, Mirror Mage", first);
+        let bears = library(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Loyalty(jace, 1));
+        zap(&mut g, "Hero's Downfall", jace, first);
+        assert_eq!([jace, bears].map(|c| zone(&g, c)), [Zone::Graveyard, Zone::Hand]);
+        assert_eq!(g.w4fe_revealed(), vec![bears]);
+    }
+}
+
 /// Cards that go through this lane's hooks do the same with and without a lane card in the game.
 #[test]
 fn other_cards_are_unchanged() {

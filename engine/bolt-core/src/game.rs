@@ -8378,6 +8378,7 @@ impl Game {
         pinned.extend(self.w4bugs_known_free_casts(viewer)); // game/w4c_bugs.rs
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4fe_revealed()); // revealed in a hand (game/w4c_fromexile.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -8477,7 +8478,6 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
-                Zone::Exile if self.w4fe.on && self.w4fe_hidden(id) => FaceDownSlot::Any, // game/w4c_fromexile.rs
                 Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };

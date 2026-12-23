@@ -232,8 +232,9 @@ pub struct W4cFromexileState {
     /// Cards exiled with an object: (it, its zone-change count, the card, its count in exile). Kept once
     /// the card has moved on.
     pub exiled: Vec<(ObjId, u32, ObjId, u32)>,
-    /// Exiled cards nobody may look at: (card, its zone-change count).
-    pub hidden: Vec<(ObjId, u32)>,
+    /// Cards revealed in a hand: (card, its zone-change count). Every player knows them for as long as
+    /// they stay there (CR 701.20a, 402.3).
+    pub revealed: Vec<(ObjId, u32)>,
     /// When each card was exiled: (card, its zone-change count, `clock`).
     pub piles: Vec<(ObjId, u32, u32)>,
     /// Counts the times a player got priority: what's exiled in between is exiled together.
@@ -303,6 +304,26 @@ impl Game {
             .collect()
     }
 
+    /// These cards, in a hand, are revealed to every player.
+    fn w4fe_reveal(&mut self, cards: &[ObjId]) {
+        let still = self.w4fe_revealed();
+        self.w4fe.revealed.retain(|e| still.contains(&e.0));
+        for &c in cards.iter().filter(|&c| !still.contains(c)) {
+            let zcc = self.obj(c).zcc;
+            self.w4fe.revealed.push((c, zcc));
+        }
+    }
+
+    /// The cards still in the hand they were revealed in: a guess at what's hidden leaves them as they
+    /// are (`Game::determinize`).
+    pub fn w4fe_revealed(&self) -> Vec<ObjId> {
+        let there = |&&(c, zcc): &&(ObjId, u32)| {
+            let o = self.obj(c);
+            (o.zone, o.zcc) == (Zone::Hand, zcc)
+        };
+        self.w4fe.revealed.iter().filter(there).map(|e| e.0).collect()
+    }
+
     /// Exiles the top card of `q`'s library, if it goes there.
     fn w4fe_exile_top(&mut self, q: PlayerId) -> Option<ObjId> {
         let c = *self.players[q].library.last()?;
@@ -327,12 +348,7 @@ impl Game {
     /// Whether the exiled card is face down, a foretold one included (CR 406.3, 702.143a).
     fn w4fe_face_down(&self, c: ObjId) -> bool {
         let zcc = self.obj(c).zcc;
-        self.exiled_face_down(c) || self.foretold.contains(&(c, zcc)) || self.w4fe.hidden.contains(&(c, zcc))
-    }
-
-    /// Whether this lane exiled `c` face down for nobody to look at.
-    pub(super) fn w4fe_hidden(&self, c: ObjId) -> bool {
-        self.w4fe.hidden.contains(&(c, self.obj(c).zcc))
+        self.exiled_face_down(c) || self.foretold.contains(&(c, zcc))
     }
 
     fn w4fe_pile(&self, c: ObjId) -> (PlayerId, Option<u32>) {
@@ -1040,13 +1056,17 @@ impl Game {
                 self.draw(p);
             }
             W4cFromexileEffect::LoseLoyaltyByRevealed => {
-                // Only the card drawn as such is revealed: a replaced draw reveals nothing.
+                // Only the card drawn as such is revealed, not what a replaced draw gives (CR 614.11b).
                 let Some((q, before, top)) = self.w4fe.drawing.take() else {
                     return;
                 };
                 let hand = &self.players[q].hand;
                 let new: Vec<ObjId> = hand.iter().copied().filter(|c| !before.contains(c)).collect();
-                if new.len() == 1 && Some(new[0]) == top && self.w4fe_there(source) {
+                if new.len() != 1 || Some(new[0]) != top {
+                    return;
+                }
+                self.w4fe_reveal(&new);
+                if self.w4fe_there(source) {
                     let n = self.w4fe_mv(new[0]) as i32;
                     let o = self.obj_mut(src);
                     o.loyalty = (o.loyalty - n).max(0);
@@ -1161,8 +1181,7 @@ impl Game {
                     let Some(c) = self.w4fe_exile_top(p) else {
                         continue;
                     };
-                    let zcc = self.obj(c).zcc;
-                    self.w4fe.hidden.push((c, zcc));
+                    self.w4bugs_exiled_face_down(c, None, None);
                     self.w4fe_record(source, c);
                 }
             }
@@ -1219,9 +1238,14 @@ impl Game {
                 self.w3ce_permit(p, &cards, play);
             }
             W4cFromexileEffect::ExileFromEachHandUntilLeaves => {
+                let foes: Vec<PlayerId> = self.opponents(p).collect();
+                for &q in &foes {
+                    let hand = self.players[q].hand.clone();
+                    self.w4fe_reveal(&hand);
+                }
+                // The hands are revealed even if there's nothing to exile until (CR 610.3c).
                 if self.w4fe_there(source) {
                     let mut k = pick(W4cFromexileAsk::ExileFromHand, Vec::new());
-                    let foes: Vec<PlayerId> = self.opponents(p).collect();
                     k.seats = self.apnap().into_iter().filter(|q| foes.contains(q)).collect();
                     self.w4fe_next_hand(k);
                 }
