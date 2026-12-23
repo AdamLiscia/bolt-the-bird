@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).

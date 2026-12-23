@@ -1009,6 +1009,7 @@ impl Game {
                 .subtypes
                 .iter()
                 .any(|s| self.has_subtype(b, s) && self.has_subtype(a, s))
+            || (self.w4ct.on && self.w4ct_share_type(a, b)) // game/w4c_type.rs
     }
 }
 

@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+pub mod w4c_type;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -609,6 +611,8 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// Push 4 core, lane type (game/w4c_type.rs).
+    pub w4c: w4c_type::W4cTypeChange,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -3546,6 +3550,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane type (game/w4c_type.rs).
+    pub w4ct: w4c_type::W4cTypeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4055,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4ct: w4c_type::W4cTypeState::default(),
         }
     }
 
@@ -4731,6 +4738,9 @@ impl Game {
 
     /// Kormus Bell: "All Swamps are 1/1 black creatures that are still lands."
     fn with_kormus_bell(&self, id: ObjId, mut t: Types) -> Types {
+        if self.w4ct.on {
+            t = self.w4ct_types(id, t); // game/w4c_type.rs
+        }
         if t.land
             && !t.creature
             && self.obj(id).zone == Zone::Battlefield
@@ -4920,6 +4930,11 @@ impl Game {
 
     /// Its colors now (CR 105, layer 5).
     pub fn colors_of(&self, id: ObjId) -> [bool; 5] {
+        if self.w4ct.on {
+            if let Some(c) = self.w4ct_colors(id) {
+                return c; // game/w4c_type.rs
+            }
+        }
         if !self.lppa.lattices.is_empty() && self.lppa_lattice_on() {
             return [false; 5]; // Mycosynth Lattice (game/lp_pa.rs)
         }
@@ -4992,11 +5007,17 @@ impl Game {
     /// An Aura that only takes abilities away (Fresh Start): no base power and toughness, types or
     /// colors of its own, so the creature keeps those.
     fn loses_abilities_only(&self, id: ObjId) -> bool {
+        if self.w4ct.on && self.w4ct_base(id).is_some() {
+            return true; // a newer base power and toughness than an Aura's (game/w4c_type.rs)
+        }
         self.attached_static(id)
             .is_some_and(|s| s.base_pt.is_none() && !s.becomes_land && s.set_colors.is_none())
     }
 
     fn lost_abilities(&self, id: ObjId) -> bool {
+        if self.w4ct.on && self.w4ct_left_lost(id) {
+            return true; // game/w4c_type.rs
+        }
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
@@ -5056,6 +5077,11 @@ impl Game {
     /// Printed or gained creature types, ignoring types from static abilities (used while working
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
+        if self.w4ct.on {
+            if let Some(has) = self.w4ct_subtype(id, s, false) {
+                return has; // game/w4c_type.rs
+            }
+        }
         let o = self.obj(id);
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
@@ -5129,6 +5155,11 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
+        if self.w4ct.on {
+            if let Some(has) = self.w4ct_subtype(id, s, true) {
+                return has; // game/w4c_type.rs
+            }
+        }
         const NOT_CREATURE_TYPES: [&str; 8] = [
             "Plains",
             "Island",
@@ -5239,12 +5270,18 @@ impl Game {
     /// and 60003000). Leaving them out changes no answer: every static here is evaluated without
     /// side effects, and the ones left out never had the subtype asked for.
     fn statics_on_giving<'a>(&'a self, id: ObjId, sub: Option<&'a str>) -> impl Iterator<Item = Static> + 'a {
+        let after = if self.w4ct.on {
+            w4c_type::take_newer_than()
+        } else {
+            0
+        }; // game/w4c_type.rs
         let o = self.obj(id);
         let on_battlefield = o.zone == Zone::Battlefield;
         let creature = self.types_of(id).creature;
         self.static_sources
             .iter()
             .filter(move |_| on_battlefield)
+            .filter(move |&&src| after == 0 || self.w4ct_stamp(src) > after) // game/w4c_type.rs
             .filter(move |&&src| {
                 sub.is_none_or(|t| self.def_of(src).statics.iter().any(|s| s.subtype == Some(t)))
             })
@@ -5694,6 +5731,11 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
+        if self.w4ct.on {
+            if let Some(k) = self.w4ct_keywords(id) {
+                return k; // game/w4c_type.rs
+            }
+        }
         let k = self.keywords_inner(id);
         // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
         let k = if self.lppb.g5.kw_seen {
@@ -6395,6 +6437,11 @@ impl Game {
 
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
+        if self.w4ct.on {
+            if let Some(pt) = self.w4ct_base(id) {
+                return pt; // game/w4c_type.rs
+            }
+        }
         let (p, t) = self.base_pt_set(id);
         // Tree of Perdition's exchange (game/lp_n.rs).
         let t = self.lpn_set_toughness(id).unwrap_or(t);
@@ -6510,6 +6557,11 @@ impl Game {
             } else {
                 0
             };
+        let total = if self.w4ct.on {
+            total - self.w4ct_star(id).0 as i64
+        } else {
+            total
+        }; // game/w4c_type.rs
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -6546,6 +6598,11 @@ impl Game {
             } else {
                 self.lppd_toughness_counters(id) as i64 // Shield Sphere (game/lp_pd.rs)
             };
+        let total = if self.w4ct.on {
+            total - self.w4ct_star(id).1 as i64
+        } else {
+            total
+        }; // game/w4c_type.rs
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -8622,6 +8679,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w4ct.on && from == Zone::Battlefield {
+            self.w4ct_leaves(id); // game/w4c_type.rs
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -8825,6 +8885,9 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
+        if self.w4ct.on && from == Zone::Battlefield {
+            self.w4ct_left(id); // game/w4c_type.rs
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -10028,6 +10091,11 @@ impl Game {
                     }
                 }
                 let subs = def.subtypes.clone();
+                let subs = if self.w4ct.on {
+                    self.w4ct_entering_subtypes(id, subs)
+                } else {
+                    subs
+                }; // game/w4c_type.rs
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
@@ -10195,6 +10263,9 @@ impl Game {
         for (n, when) in whens.into_iter().enumerate() {
             if dressed {
                 break;
+            }
+            if self.w4ct.on && self.w4ct_left_lost(id) {
+                break; // it left without its abilities (game/w4c_type.rs)
             }
             let own_death = ((when == When::CreatureYouControlDies
                 || matches!(when, When::ThisOrAnotherYouControlDiesWithSubtype(_)))
@@ -29596,6 +29667,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, subtype, keywords));
+                    if self.w4ct.on {
+                        self.w4ct_formed(src); // game/w4c_type.rs
+                    }
                 }
             }
             Effect::PreventNextFromChosenSource { trigger } => {
@@ -31426,6 +31500,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, subtype, keywords));
+                    if self.w4ct.on {
+                        self.w4ct_formed(src); // game/w4c_type.rs
+                    }
                 }
             }
             Effect::ReanimateUnearthed(slot) => {
@@ -35090,6 +35167,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cType(e) => self.w4ct_effect(item, legal, e), // game/w4c_type.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36585,6 +36663,9 @@ impl Game {
                     let turn = self.turn;
                     let first = subtypes.first().copied().unwrap_or("");
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, first, keywords));
+                    if self.w4ct.on {
+                        self.w4ct_formed(src); // game/w4c_type.rs
+                    }
                     // A later base power and toughness than an earlier effect's (Mirror Entity's).
                     for c in &mut self.obj_mut(src).type_changes {
                         c.base_pt = None;
@@ -42101,6 +42182,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4ct.on {
+                self.w4ct_tick(); // timestamps (game/w4c_type.rs)
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {

@@ -400,6 +400,9 @@ impl Game {
             }
         }
         v.retain(|s| !NONCREATURE_SUBTYPES.contains(s));
+        if self.w4ct.on {
+            v = self.w4ct_creature_types(id, v); // game/w4c_type.rs
+        }
         v
     }
 
@@ -409,6 +412,14 @@ impl Game {
         let every = |x: ObjId| {
             (self.def_of(x).changeling || self.obj(x).copy_changeling)
                 || self.type_changes(x).any(|c| c.all_creature_types)
+        };
+        let every = |x: ObjId| {
+            let all = every(x);
+            if self.w4ct.on {
+                self.w4ct_every(x, all)
+            } else {
+                all
+            } // game/w4c_type.rs
         };
         let (ta, tb) = (self.lpv_creature_types(a), self.lpv_creature_types(b));
         if every(a) {
