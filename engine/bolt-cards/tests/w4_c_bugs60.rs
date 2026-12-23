@@ -629,3 +629,88 @@ fn put_land(g: &mut Game) -> ObjId {
     }
     growth
 }
+
+// ---------------------------------------------------------------- 3. the cards it exiled
+
+/// (card, what removes it, where the exiled card goes back to)
+const EXILERS: [(&str, &str, Zone); 3] = [
+    ("Oblivion Ring", "Disenchant", Zone::Battlefield),
+    ("Fiend Hunter", "Murder", Zone::Battlefield),
+    ("Angel of Serenity", "Murder", Zone::Hand),
+];
+
+/// CR 607.2a: "The second ability refers only to cards in the exile zone that were put there as a result
+/// of an instruction to exile them in the first ability." The old object's ability exiles for good:
+/// that object's second ability has triggered already.
+#[test]
+fn what_an_exiler_blinked_in_response_exiles_isnt_the_new_ones() {
+    for n in [2, 4] {
+        for (name, kill, back) in EXILERS {
+            supported(name);
+            let mut g = multi(n);
+            let bear = put(&mut g, n - 1, "Grizzly Bears");
+            let elf = put(&mut g, n - 1, "Llanowar Elves");
+            let id = enter(&mut g, name, aim(vec![bear]));
+            respond(&mut g, "Scrollshift", aim(vec![id, elf]));
+            run(&mut g, aim(vec![elf]));
+            assert_eq!(g.obj(bear).zone, Zone::Exile, "{n} seats: {name}");
+            assert_eq!(g.obj(elf).zone, Zone::Exile, "{n} seats: {name}");
+            respond(&mut g, kill, aim(vec![id]));
+            settle(&mut g);
+            assert_eq!(g.obj(elf).zone, back, "{n} seats: {name} returns what it exiled");
+            assert_eq!(
+                g.obj(bear).zone,
+                Zone::Exile,
+                "{n} seats: {name}, not the old one's"
+            );
+        }
+    }
+}
+
+/// The ability for leaving returns the old one's card, also with the new one there already.
+#[test]
+fn a_blinked_exiler_returns_the_first_card() {
+    for n in [2, 4] {
+        for (name, _, back) in EXILERS {
+            let mut g = multi(n);
+            let bear = put(&mut g, n - 1, "Grizzly Bears");
+            let elf = put(&mut g, n - 1, "Llanowar Elves");
+            let id = enter(&mut g, name, aim(vec![bear]));
+            run(&mut g, aim(vec![bear]));
+            assert_eq!(g.obj(bear).zone, Zone::Exile, "{n} seats: {name}");
+            respond(&mut g, "Scrollshift", aim(vec![id, elf]));
+            run(&mut g, aim(vec![elf]));
+            assert_eq!(g.obj(bear).zone, back, "{n} seats: {name}");
+            assert_eq!(g.obj(elf).zone, Zone::Exile, "{n} seats: {name}");
+        }
+    }
+}
+
+/// "One mana of any of the exiled cards' colors": the new land's are those it exiled itself.
+#[test]
+fn a_blinked_pit_of_offerings_has_only_its_own_colors() {
+    supported("Pit of Offerings");
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            let mut g = multi(n);
+            let bolt = graveyard(&mut g, 1, "Lightning Bolt");
+            let pit = hand(&mut g, 0, "Pit of Offerings");
+            act(&mut g, Action::PlayLand(pit));
+            let mut f = aim(vec![bolt]);
+            while on_stack(&g, pit) == 0 || g.pending != Pending::Priority(0) {
+                let a = f(&g);
+                act(&mut g, a);
+            }
+            if blinked {
+                let plains = named(&g, 0, "Plains")[0];
+                respond(&mut g, "Ghostly Flicker", aim(vec![pit, plains]));
+            }
+            run(&mut g, aim(vec![bolt]));
+            assert_eq!(g.obj(bolt).zone, Zone::Exile);
+            g.objects[pit.0 as usize].tapped = false;
+            let sources = g.mana_sources(0);
+            let red = sources.iter().any(|(x, m)| *x == pit && m.colors[3]);
+            assert_eq!(red, !blinked, "{n} seats");
+        }
+    }
+}

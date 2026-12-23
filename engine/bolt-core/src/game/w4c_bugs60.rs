@@ -8,6 +8,9 @@
 //! - "If this is the second time this ability has resolved this turn", and "the exiled card": lane
 //!   bugs39 keeps the old object's. One that has left but isn't back still has them itself
 //!   ([`Game::w4bugs60_is_back`]).
+//! - Linked exiles (CR 607.2a): what Oblivion Ring, Angel of Serenity or Pit of Offerings exiles after
+//!   it has left is linked to nothing, not to the new object; and the ability for leaving finds what
+//!   the object that left had exiled, also once that's back.
 
 use super::*;
 

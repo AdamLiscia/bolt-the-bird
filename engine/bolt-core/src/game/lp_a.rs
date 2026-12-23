@@ -48,6 +48,7 @@ impl Game {
         match e {
             LpAEffect::SerenityExile => {
                 let src_zcc = self.obj(src).zcc;
+                let there = self.w4bugs28_source_there(item); // not a new one (lane bugs60)
                 for slot in 0..item.targets.len().min(3) as u8 {
                     let Some(x) = Game::slot_object(item, legal, slot) else {
                         continue;
@@ -56,7 +57,7 @@ impl Game {
                         continue;
                     }
                     self.move_to(x, Zone::Exile);
-                    if self.obj(x).zone == Zone::Exile {
+                    if there && self.obj(x).zone == Zone::Exile {
                         let zcc = self.obj(x).zcc;
                         self.lpa.serenity.push((src, src_zcc, x, zcc));
                     }
@@ -64,7 +65,7 @@ impl Game {
             }
             LpAEffect::SerenityReturn => {
                 // The source has left: its zcc is one past the permanent's.
-                let now = self.obj(src).zcc;
+                let now = self.w4bugs60_zcc(item); // it may be back already (lane bugs60)
                 let (back, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lpa.serenity)
                     .into_iter()
                     .partition(|&(s, z, ..)| s == src && z + 1 == now);

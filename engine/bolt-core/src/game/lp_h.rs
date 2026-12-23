@@ -129,8 +129,9 @@ impl Game {
                 if let Some(x) = Game::slot_object(item, _legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {
                         let src_zcc = self.obj(src).zcc;
+                        let there = self.w4bugs28_source_there(item); // not a new one (lane bugs60)
                         self.move_to(x, Zone::Exile);
-                        if self.obj(x).zone == Zone::Exile {
+                        if there && self.obj(x).zone == Zone::Exile {
                             let card_zcc = self.obj(x).zcc;
                             self.lph.oring.push((src, src_zcc, x, card_zcc));
                         }
@@ -139,7 +140,7 @@ impl Game {
             }
             LpHEffect::ORingReturn => {
                 // The source has left: its zcc is one past the permanent's.
-                let now = self.obj(src).zcc;
+                let now = self.w4bugs60_zcc(item); // it may be back already (lane bugs60)
                 let (back, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lph.oring)
                     .into_iter()
                     .partition(|&(s, z, ..)| s == src && z + 1 == now);

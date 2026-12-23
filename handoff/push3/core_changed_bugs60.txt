@@ -66,3 +66,8 @@ Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	bugs60: a source that h
 Severance Priest	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
 Skyclave Apparition	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
 Venom Connoisseur	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Admonition Angel	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
+Angel of Serenity	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
+Journey to Nowhere	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
+Oblivion Ring	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked
+Pit of Offerings	bugs60: the cards it exiled are those of the object that exiled them, also if it is blinked

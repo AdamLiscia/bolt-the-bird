@@ -19,6 +19,7 @@ impl Game {
             }
             GrowPcEffect::PitExile => {
                 let zcc = self.obj(src).zcc;
+                let there = self.w4bugs28_source_there(item); // not a new one (lane bugs60)
                 for slot in 0..item.targets.len() as u8 {
                     let Some(c) = Game::slot_object(item, legal, slot) else {
                         continue;
@@ -27,7 +28,7 @@ impl Game {
                         continue;
                     }
                     self.move_to(c, Zone::Exile);
-                    if self.obj(c).zone == Zone::Exile {
+                    if there && self.obj(c).zone == Zone::Exile {
                         let czcc = self.obj(c).zcc;
                         self.grpc.pit.push((src, zcc, c, czcc));
                     }
