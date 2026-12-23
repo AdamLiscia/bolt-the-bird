@@ -638,6 +638,99 @@ fn crawlspace_keeps_no_place_while_another_player_can_be_attacked() {
     assert!(g.legal_actions().contains(&Action::FinishAttacks));
 }
 
+/// A game at the declaration of attackers where Chaos Dragon ("can't attack those players or
+/// planeswalkers they control this combat") is barred from seat `q`: `build` makes the board.
+fn dragon_barred(n: usize, q: PlayerId, build: impl Fn(&mut Game)) -> (Game, ObjId) {
+    let mut before = table(n);
+    build(&mut before);
+    let dragon = put(&mut before, 0, "Chaos Dragon");
+    for seed in 0..500 {
+        let mut g = before.clone();
+        g.w3cg_seed(seed);
+        declare_attackers(&mut g);
+        if !g.legal_actions().contains(&at_player(n, dragon, q)) {
+            return (g, dragon);
+        }
+    }
+    panic!("seat {q} never rolled highest");
+}
+
+/// CR 508.1d counts only requirements "that could be obeyed without disobeying any restrictions": no
+/// place is kept for a creature that can't attack there. Every other player costs {2}.
+#[test]
+fn crawlspace_keeps_no_place_for_a_creature_that_cannot_attack_there() {
+    for n in SEATS {
+        let q = n / 2; // seat 1 of two, seat 2 of four
+        let (mut g, dragon) = dragon_barred(n, q, |g| {
+            put(g, q, "Crawlspace");
+            for p in (1..n).filter(|&p| p != q) {
+                put(g, p, "Ghostly Prison");
+            }
+        });
+        let bears = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+        act(&mut g, at_player(n, bears[0], q));
+        assert!(
+            g.legal_actions().contains(&at_player(n, bears[1], q)),
+            "{n} seats: the second place"
+        );
+        act(&mut g, at_player(n, bears[1], q));
+        assert!(!g.legal_actions().contains(&at_player(n, dragon, q)), "{n} seats");
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+    }
+}
+
+/// The same with Tomik: the one free attack is on a planeswalker the Dragon can't attack.
+#[test]
+fn tomik_keeps_no_place_for_a_creature_that_cannot_attack_there() {
+    for n in SEATS {
+        let q = n / 2;
+        let (mut g, dragon) = dragon_barred(n, q, |g| {
+            put(g, q, TOMIK);
+            for p in 1..n {
+                put(g, p, "Ghostly Prison");
+            }
+        });
+        let gideon = walker(&mut g, q, GIDEON, 4);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        assert!(!can_attack(&g, dragon, gideon), "{n} seats");
+        assert!(can_attack(&g, bears, gideon), "{n} seats");
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+    }
+}
+
+/// CR 508.1d: "If a creature can't attack unless a player pays a cost, that player is not required to
+/// pay that cost": Sivitri's 2 life too, and no place is kept for it.
+#[test]
+fn a_creature_that_must_attack_need_not_pay_life_with_crawlspace() {
+    for n in SEATS {
+        let mut g = table(n);
+        put(&mut g, 1, "Crawlspace");
+        for q in 2..n {
+            put(&mut g, q, "Ghostly Prison");
+        }
+        let sivitri = walker(&mut g, 1, "Sivitri, Dragon Master", 4);
+        main_of(&mut g, 1);
+        act(&mut g, Action::Loyalty(sivitri, 0));
+        settle(&mut g, None);
+        main_of(&mut g, 0);
+        let bears = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+        let juggernaut = put(&mut g, 0, "Juggernaut");
+        declare_attackers(&mut g);
+        assert!(
+            g.legal_actions().contains(&at_player(n, juggernaut, 1)),
+            "{n} seats"
+        );
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+        act(&mut g, at_player(n, bears[0], 1));
+        assert!(
+            g.legal_actions().contains(&at_player(n, bears[1], 1)),
+            "{n} seats: no place kept"
+        );
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+    }
+}
+
 /// "{T}: Target creature with a +1/+1 counter on it gains flying until end of turn.", anyone's.
 #[test]
 fn tomik_gives_a_creature_with_a_counter_flying() {
