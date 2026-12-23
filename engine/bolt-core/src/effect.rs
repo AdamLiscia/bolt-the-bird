@@ -4226,6 +4226,8 @@ pub enum Effect {
     LaneW4cAtktrig(W4cAtktrigEffect),
     /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5222,6 +5224,8 @@ pub enum StaticCondition {
     W3cFArtifactEntered,
     /// Push 4 core lane cond's tests (game/w4c_cond.rs).
     W4cCond(&'static crate::game::w4c_cond::W4cCond),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6771,6 +6775,9 @@ pub enum When {
     W4cAtktrig(W4cAtktrigWhen),
     /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
