@@ -746,6 +746,13 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
+    // What the card calls its own kind of counters, for counting kinds (Perrie, the Pulverizer).
+    def.mana_ext.w4c_cmdr3 = own_counter_name(&rest).map(|name| {
+        Box::new(bolt_core::W4cCmdr3Ext {
+            own_counter: Some(name),
+            ..Default::default()
+        })
+    });
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
         rest.extend(
@@ -863,6 +870,89 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     let castable = types.is_permanent() || def.spell.is_some() || !def.modes.is_empty(); // lands: played
     let supported = basic_mana.is_some() || (castable && claimed && matches!(cost, Some(Some(_))));
     (def, supported)
+}
+
+/// The counters a card's text names that the engine keeps as the card's own kind
+/// (`Object::kind_counters`): "wish" for "three wish counters". `None` for charge counters, and with
+/// no such name.
+fn own_counter_name(lines: &[String]) -> Option<String> {
+    // Not names, or kinds the engine keeps apart.
+    const NOT_OWN: &[&str] = &[
+        "a",
+        "additional",
+        "all",
+        "and",
+        "another",
+        "any",
+        "bait",
+        "charge",
+        "deathtouch",
+        "decayed",
+        "defense",
+        "each",
+        "energy",
+        "experience",
+        "fellowship",
+        "finality",
+        "flying",
+        "hexproof",
+        "incubation",
+        "indestructible",
+        "kind",
+        "lifelink",
+        "lore",
+        "loyalty",
+        "menace",
+        "more",
+        "no",
+        "of",
+        "one",
+        "or",
+        "other",
+        "poison",
+        "quest",
+        "rad",
+        "reach",
+        "revival",
+        "shield",
+        "slime",
+        "soul",
+        "strike",
+        "stun",
+        "that",
+        "the",
+        "their",
+        "those",
+        "time",
+        "trample",
+        "two",
+        "vigilance",
+        "with",
+        "without",
+        "x",
+    ];
+    for l in lines {
+        if l.starts_with("Cumulative upkeep") {
+            return Some("age".to_string()); // CR 702.24a
+        }
+        if l.starts_with("Level up") {
+            return Some("level".to_string()); // CR 702.87a
+        }
+        let words: Vec<String> = l
+            .split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+            .collect();
+        for w in words.windows(2) {
+            if matches!(w[1].as_str(), "counter" | "counters")
+                && !w[0].is_empty()
+                && !w[0].contains('/')
+                && !NOT_OWN.contains(&w[0].as_str())
+            {
+                return Some(w[0].clone());
+            }
+        }
+    }
+    None
 }
 
 /// A card's color identity (CR 903.4), WUBRG: the colors of the mana symbols in its mana cost and

@@ -2020,6 +2020,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     // Push 4 core, lane cmdr3.
     "spirit_white_black_experience", // Daxos the Returned
+    "elemental_x_x_green",           // Marath, Will of the Wild
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3881,6 +3882,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             }));
             Some(t)
         }
+        // Marath, Will of the Wild: "an X/X green Elemental creature token".
+        "elemental_x_x_green" => Some(token(
+            "Elemental",
+            "Elemental",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }

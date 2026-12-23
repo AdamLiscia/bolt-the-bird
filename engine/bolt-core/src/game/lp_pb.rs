@@ -1225,6 +1225,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_answer(source, player, ask, a), // game/w4c_batch.rs
+                LpPbWhy::W4cCmdr3Pick(_) => self.w4cmdr3_decide(a), // game/w4c_cmdr3.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1370,6 +1371,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_legal(*player, *ask),
+                LpPbWhy::W4cCmdr3Pick(_) => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1606,6 +1608,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.amount = mv as i32;
             }
+        }
+        if self.w4cmdr3.on {
+            self.w4cmdr3_spell_cast(p, card, mv); // Abaddon (game/w4c_cmdr3.rs)
         }
         // Yidris: spells cast from your hand this turn gain cascade, once per resolved trigger.
         let turn = self.turn;

@@ -114,6 +114,9 @@ impl Game {
     /// Miracle (CR 702.94a): `p` just drew `card`. If it's the first card they drew this turn and
     /// it has miracle, its reveal is offered before anyone next gets priority.
     pub(super) fn lpns_drew(&mut self, p: PlayerId, card: ObjId) {
+        if self.w4cmdr3.on && self.w4cmdr3_drew(p, card) {
+            return; // Aminatou (game/w4c_cmdr3.rs)
+        }
         let granted = self.lppb.g5.miracle_seen && self.g5_miracle_granted(card); // Lorehold (game/grow5.rs)
         if self.turn == 0
             || self.draws_this_turn[p] != 1
@@ -145,6 +148,9 @@ impl Game {
     /// `Decision::LpNsMiracleReveal` answered: `Yes` reveals `card`, and its miracle trigger
     /// (CR 702.94a: "When you reveal this card this way") waits to go on the stack.
     pub(super) fn lpns_miracle_answer(&mut self, card: ObjId, a: Action) {
+        if self.w4cmdr3.on && self.w4cmdr3_miracle_answer(card, a) {
+            return; // Aminatou (game/w4c_cmdr3.rs)
+        }
         if a == Action::Yes {
             let n = self
                 .def_of(card)

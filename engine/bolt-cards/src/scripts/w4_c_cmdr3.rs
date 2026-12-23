@@ -1,9 +1,12 @@
 //! Cards push 4, core lane cmdr3: precon commanders (game/w4c_cmdr3.rs in bolt-core).
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_cmdr3.rs.
 
+use bolt_core::effect::W3cKEffect;
 use bolt_core::{
-    GrowPcEffect, GrowPdEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCount, W3cDPermanents,
-    W4cBatchGroup, W4cBatchWhen, W4cCmdr3When, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
+    GrowPcEffect, GrowPdEffect, LpPaEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCount,
+    W3cDEffect, W3cDPermanents, W3cDSpells, W3cHCount, W3cHEffect, W3cHKinds, W4cBatchGroup,
+    W4cBatchWhen, W4cCmdr3Effect, W4cCmdr3Ext, W4cCmdr3When, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who,
+    W4cP1Whose,
 };
 
 use super::*;
@@ -98,8 +101,100 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{W}{B}", false, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
             },
         ),
+        "Saheeli, the Gifted" => s(
+            &[
+                "+1: Create a 1/1 colorless Servo artifact creature token.",
+                "+1: The next spell you cast this turn has affinity for artifacts.",
+                "−7: For each artifact you control, create a token that's a copy of it. Those tokens gain haste. Exile those tokens at the beginning of the next end step.",
+                "Saheeli, the Gifted can be your commander.",
+            ],
+            |d, t| {
+                let servo = Effect::CreateToken { who: Who::You, def: t.servo, n: 1 };
+                loyalty(d, 1, Ability::new(vec![], vec![servo]));
+                let artifacts = W3cDCount::YouControl(W3cDPermanents::Artifacts);
+                let affinity = Effect::LaneW3cD(W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::Any,
+                    amount: W3cDAmount::Per(artifacts, 1),
+                    next: true,
+                    fixed: false,
+                });
+                loyalty(d, 1, Ability::new(vec![], vec![affinity]));
+                loyalty(d, -7, Ability::new(vec![], vec![lane(W4cCmdr3Effect::CopyEachArtifactUntilEndStep)]));
+                // "can be your commander": a deck-building permission (bolt-cards `can_be_commander`).
+            },
+        ),
+        "Abaddon the Despoiler" => s(
+            &["Mark of Chaos Ascendant — During your turn, spells you cast from your hand with mana value X or less have cascade, where X is the total amount of life your opponents have lost this turn."],
+            |d, _| {
+                on(d, When::Never, vec![], vec![lane(W4cCmdr3Effect::CascadeByAmount)]);
+                let n = d.triggers.len() - 1;
+                ext(d).cascade_trigger = Some(n);
+            },
+        ),
+        "Perrie, the Pulverizer" => s(
+            &[
+                "When Perrie enters, put a shield counter on target creature.",
+                "Whenever Perrie attacks, target creature you control gains trample and gets +X/+X until end of turn, where X is the number of different kinds of counters among permanents you control.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![CREATURE], vec![Effect::LaneW3cK(W3cKEffect::ShieldCounterOnSlot(0))]);
+                let trample = Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE };
+                let pump = lane(W4cCmdr3Effect::PumpByCounterKinds { slot: 0 });
+                on(d, When::Attacks, vec![YOUR_CREATURE], vec![trample, pump]);
+            },
+        ),
+        "Kathril, Aspect Warper" => s(
+            &["When Kathril enters, put a flying counter on any creature you control if a creature card in your graveyard has flying. Repeat this process for first strike, double strike, deathtouch, hexproof, indestructible, lifelink, menace, reach, trample, and vigilance. Then put a +1/+1 counter on Kathril for each counter put on a creature this way."],
+            |d, _| on(d, When::Enters, vec![], vec![lane(W4cCmdr3Effect::KeywordCountersFromGraveyard)]),
+        ),
+        "Marath, Will of the Wild" => s(
+            &[
+                "Marath enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it.",
+                "{X}, Remove X +1/+1 counters from Marath: Choose one —",
+                "• Put X +1/+1 counters on target creature. X can't be 0.",
+                "• Marath deals X damage to any target. X can't be 0.",
+                "• Create an X/X green Elemental creature token. X can't be 0.",
+            ],
+            |d, t| {
+                ext(d).enters_with_mana_spent = true;
+                d.lp_pb.w3c_h.on = true; // its costs are lane H's (game/w3c_h.rs)
+                let by_x = |e| Effect::LaneW3cH(W3cHEffect::With { count: W3cHCount::X, e });
+                let def = t.grown("elemental_x_x_green");
+                // The mode is chosen with the action: one ability each.
+                let modes = [
+                    (vec![CREATURE], by_x(&Effect::Counters { slot: 0, n: 1 })),
+                    (vec![Filter::ANY], by_x(&Effect::Damage { amount: 1, kicked: None, to: Recipient::Target(0) })),
+                    (vec![], Effect::LaneLpPa(LpPaEffect::CreateTokenXxX { def })),
+                ];
+                for (targets, e) in modes {
+                    let n = activated(d, "{X}", false, targets, vec![e]);
+                    d.activated[n].w3c_h.remove_x = Some(W3cHKinds::PLUS);
+                }
+            },
+        ),
+        "Aminatou, Veil Piercer" => s(
+            &[
+                "At the beginning of your upkeep, surveil 2.",
+                "Each enchantment card in your hand has miracle. Its miracle cost is equal to its mana cost reduced by {4}.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Surveil { n: 2 }]);
+                on(d, When::Never, vec![], vec![lane(W4cCmdr3Effect::MiracleWindow)]);
+                let n = d.triggers.len() - 1;
+                ext(d).miracle_trigger = Some(n);
+            },
+        ),
         _ => None,
     }
+}
+
+fn lane(e: W4cCmdr3Effect) -> Effect {
+    Effect::LaneW4cCmdr3(e)
+}
+
+/// The card's lane cmdr3 pieces.
+fn ext(d: &mut CardDef) -> &mut W4cCmdr3Ext {
+    d.mana_ext.w4c_cmdr3.get_or_insert_with(Default::default)
 }
 
 pub const W4_C_CMDR3_SCRIPTED: &[&str] = &[
@@ -108,4 +203,10 @@ pub const W4_C_CMDR3_SCRIPTED: &[&str] = &[
     "Sam, Loyal Attendant",
     "Millicent, Restless Revenant",
     "Daxos the Returned",
+    "Saheeli, the Gifted",
+    "Abaddon the Despoiler",
+    "Perrie, the Pulverizer",
+    "Kathril, Aspect Warper",
+    "Marath, Will of the Wild",
+    "Aminatou, Veil Piercer",
 ];
