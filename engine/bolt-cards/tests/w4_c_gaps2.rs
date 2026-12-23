@@ -614,6 +614,88 @@ fn wasitora_takes_a_creature_or_brings_a_cat_dragon() {
     }
 }
 
+/// `cat` (seat 0) attacks seat `q` unblocked, up to its trigger on the stack.
+fn hits(g: &mut Game, cat: ObjId, q: usize) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let attack = if g.multi_combat {
+        Action::AttackPlayer(cat, q)
+    } else {
+        Action::Attack(cat)
+    };
+    act(g, attack);
+    act(g, Action::FinishAttacks);
+    advance(g, |g| !g.items.is_empty());
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+/// Seat `p`, who has priority, casts `spell` at `x`: on the stack.
+fn cast_at(g: &mut Game, p: usize, spell: &str, x: ObjId) {
+    supported(spell);
+    let c = hand(g, p, spell);
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Object(x)));
+}
+
+/// "That player" is the one the damage was dealt to, also when Wasitora isn't attacking any more.
+#[test]
+fn wasitora_remembers_the_player_after_she_dies() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let cat = put(&mut g, 0, "Wasitora, Nekoru Queen");
+        let bears: Vec<[ObjId; 2]> = (1..n).map(|q| [(); 2].map(|()| put(&mut g, q, BEARS))).collect();
+        hits(&mut g, cat, q);
+        cast_at(&mut g, 0, "Murder", cat);
+        until_asked(&mut g);
+        assert_eq!(zone(&g, cat), Zone::Graveyard);
+        assert_eq!(g.pending, Pending::Decide(q), "{n} seats");
+        assert_eq!(g.legal_actions(), picks(&bears[q - 1]), "{n} seats");
+        act(&mut g, Action::Pick(bears[q - 1][0]));
+        settle(&mut g);
+        for p in 1..n {
+            let left = if p == q { 1 } else { 2 };
+            assert_eq!(named(&g, p, BEARS).len(), left, "{n} seats, seat {p}");
+        }
+        assert!(tokens(&g, 0, "Cat Dragon").is_empty(), "{n} seats");
+    }
+}
+
+/// CR 101.3: a player who has left can't sacrifice. Nobody else does it for them. (With two seats
+/// the game is over.)
+#[test]
+fn wasitora_brings_a_cat_dragon_if_the_damage_kills_the_player() {
+    let mut g = multi(4);
+    let cat = put(&mut g, 0, "Wasitora, Nekoru Queen");
+    for q in 1..4 {
+        put(&mut g, q, BEARS);
+    }
+    g.players[2].life = 5;
+    hits(&mut g, cat, 2);
+    assert!(g.has_left(2));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Cat Dragon").len(), 1);
+    assert_eq!((named(&g, 1, BEARS).len(), named(&g, 3, BEARS).len()), (1, 1));
+}
+
+/// The same for cards from before: Ragavan, "exile the top card of that player's library".
+#[test]
+fn ragavan_remembers_the_player_after_it_dies() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let monkey = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+        hits(&mut g, monkey, q);
+        let before: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+        cast_at(&mut g, 0, "Murder", monkey);
+        settle(&mut g);
+        assert_eq!(zone(&g, monkey), Zone::Graveyard);
+        for p in 0..n {
+            let want = before[p] - usize::from(p == q);
+            assert_eq!(g.players[p].library.len(), want, "{n} seats, seat {p}");
+        }
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
