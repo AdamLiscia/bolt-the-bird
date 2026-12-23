@@ -1,0 +1,1020 @@
+//! Push 4 core, lane zonecast2: the next spell you cast has cascade, and more ways to cast cards.
+//! Scripts in src/scripts/w4_c_zonecast2.rs, engine in bolt-core/src/game/w4c_zonecast2.rs and
+//! lane E's w3c_e.rs. Helpers copied from w3_c_e.rs.
+//!
+//! Not scripted yet, claimed by this lane:
+//! - later pieces of this lane: West Coast Expansion, Summon: Esper Valigarmanda, Amped Raptor, Blue
+//!   Mage's Cane, Ryan Sinclair, The Ur-Sphinx, Djinn of Wishes, Cmdr. Troi, Neriv, Cunning Rhetoric,
+//!   Fiend of the Shadows
+//! - [needs:lane=p2] Bigger on the Inside; [needs:lane=casting] Progenitor's Icon; [needs:lane=J]
+//!   Yuna's Decision
+//! - [needs:hidden face-down exile] Intet, Kheru Mind-Eater, Lobelia, Smuggler's Buggy, Ethereal
+//!   Valkyrie, Shared Fate
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    // No opening hands or draw: each test deals its own.
+    for p in 0..n {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn hand_len(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+/// A card on top of `p`'s library.
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+fn zone(g: &Game, c: ObjId) -> Zone {
+    g.obj(c).zone
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// Whether any action now casts or plays `c`.
+fn castable(g: &Game, c: ObjId) -> bool {
+    g.legal_actions().iter().any(|a| {
+        matches!(*a,
+            Action::Cast(x)
+            | Action::PlayLand(x)
+            | Action::CastKicked(x)
+            | Action::CastX(x, _)
+            | Action::CastAlternative(x)
+            | Action::CastFlashback(x)
+            | Action::CastFromGraveyard(x)
+            | Action::CastFromGraveyardAs(x, _)
+            | Action::CastWith(x, _)
+            | Action::CastModal(x, _) if x == c)
+    })
+}
+
+/// The first of lane E's ways to cast `c` offered now.
+fn way(g: &Game, c: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+}
+
+fn use_way(g: &mut Game, c: ObjId) {
+    let a = way(g, c).unwrap_or_else(|| panic!("no way to cast {c:?}: {:?}", g.legal_actions()));
+    act(g, a);
+}
+
+/// `c` attacks seat `q` alone.
+fn attack(g: &mut Game, c: ObjId, q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| match *a {
+            Action::Attack(x) => x == c,
+            Action::AttackPlayer(x, r) => x == c && r == q,
+            _ => false,
+        })
+        .unwrap_or_else(|| panic!("{:?}", g.legal_actions()));
+    act(g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+}
+
+/// Passes to a cast window, answering any target asked for on the way with `want`.
+fn to_window(g: &mut Game, want: Vec<Target>) {
+    let mut f = pick(want);
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        guard += 1;
+        assert!(guard < 100, "no window: {:?}", g.pending);
+        let a = if matches!(g.pending, Pending::Priority(_)) {
+            Action::PassPriority
+        } else {
+            f(g)
+        };
+        act(g, a);
+    }
+}
+
+fn next_turn(g: &mut Game) {
+    let turn = g.turn;
+    advance(g, |g| {
+        g.turn > turn && g.step == Step::Main1 && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+fn target_player(q: usize) -> impl FnMut(&Game) -> Action {
+    pick(vec![Target::Player(q)])
+}
+
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.obj(x).tapped && g.def_of(x).types.land)
+        .count()
+}
+
+/// Seat 0 kills `c`.
+fn murder(g: &mut Game, c: ObjId) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    let mut f = pick(vec![Target::Object(c)]);
+    run(g, |g| if can(g, Action::Yes) { Action::Yes } else { f(g) });
+}
+
+/// The question is asked of seat `p`, with something to answer, and only in ways the bots' encoder
+/// knows (known_actions.txt): `Pick`, `Yes` and `No`.
+fn asked(g: &Game, p: usize) -> Vec<Action> {
+    assert!(
+        matches!(g.decision, Some(Decision::W3cE { .. })),
+        "{:?}",
+        g.decision
+    );
+    assert_eq!(g.pending, Pending::Decide(p));
+    let legal = g.legal_actions();
+    assert!(!legal.is_empty());
+    assert!(
+        legal
+            .iter()
+            .all(|a| matches!(a, Action::Pick(_) | Action::Yes | Action::No)),
+        "{legal:?}"
+    );
+    legal
+}
+
+/// Applies `a`, then resolves everything, taking the first cast every free-cast window offers. How
+/// many windows opened.
+fn cast_counting(g: &mut Game, a: Action) -> usize {
+    act(g, a);
+    let mut windows = 0;
+    for _ in 0..300 {
+        match g.pending {
+            Pending::FreeCast(_) => {
+                windows += 1;
+                let casts = g.legal_actions();
+                let cast = casts.into_iter().find(|a| matches!(a, Action::Cast(_)));
+                act(g, cast.expect("a cast in the window"));
+            }
+            Pending::Priority(_) if g.items.is_empty() && g.triggered.is_empty() => return windows,
+            Pending::Priority(_) => {
+                act(g, Action::PassPriority);
+            }
+            _ => {
+                let a = first(g);
+                act(g, a);
+            }
+        }
+    }
+    panic!("stuck at {:?}", g.pending);
+}
+
+/// Passes to seat `p`'s second main phase, everything resolved.
+fn main2(g: &mut Game, p: usize) {
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.pending == Pending::Priority(p)
+    });
+}
+
+/// Attaches `gear` to `c`.
+fn attach(g: &mut Game, gear: ObjId, c: ObjId) {
+    let zcc = g.obj(c).zcc;
+    g.objects[gear.0 as usize].attached_to = Some((c, zcc));
+}
+
+/// Hands `c` to seat `q`, as an effect that changes control does.
+fn steal(g: &mut Game, c: ObjId, q: usize) {
+    g.objects[c.0 as usize].controller = q;
+    g.objects[c.0 as usize].since_turn = 0;
+}
+
+/// Casts `c` with the first way offered for it, which asks nothing, and resolves it.
+fn cast_way(g: &mut Game, c: ObjId) {
+    use_way(g, c);
+    act(g, Action::Cast(c));
+    settle(g);
+}
+
+#[test]
+fn every_lane_zonecast2_card_is_supported() {
+    for name in bolt_cards::scripts::W4_C_ZONECAST2_SCRIPTED {
+        supported(name);
+    }
+}
+
+/// The lane's hooks do nothing to other cards: the same games with its flag on and off.
+#[test]
+fn other_cards_play_the_same_with_the_lanes_hooks_on() {
+    let pool = [
+        "Faithless Looting",
+        "Treasure Cruise",
+        "Muldrotha, the Gravetide",
+        "Squee, Dubious Monarch",
+        "Gravecrawler",
+        "Bloodbraid Elf",
+        "Light Up the Stage",
+        "Counterspell",
+        "Lightning Bolt",
+        "Consider",
+        "Glarb, Calamity's Augur",
+        "Ragavan, Nimble Pilferer",
+        "Lidless Gaze",
+        "Grizzly Bears",
+        "Mind Stone",
+        "Forest",
+        "Island",
+        "Swamp",
+        "Mountain",
+    ];
+    let set = set("CMD").unwrap();
+    let known: Vec<usize> = pool
+        .iter()
+        .filter_map(|n| set.index_of(n))
+        .filter(|&d| set.supported[d])
+        .collect();
+    assert!(known.len() >= 15, "{} cards", known.len());
+    for (seats, seed) in [(2, 1u64), (2, 2), (4, 3), (4, 4)] {
+        let mut g = multi(seats);
+        for p in 0..seats {
+            for (i, &d) in known.iter().enumerate() {
+                let zone = [Zone::Hand, Zone::Graveyard, Zone::Library][(i + p) % 3];
+                g.add_card(p, d, zone);
+            }
+        }
+        let mut on = g.clone();
+        on.w4zc2.on = true;
+        let mut roll = seed;
+        for _ in 0..500 {
+            if g.is_over() {
+                break;
+            }
+            let (a, b) = (g.legal_actions(), on.legal_actions());
+            assert_eq!(a, b);
+            roll = roll
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let pick = a[(roll >> 33) as usize % a.len()];
+            act(&mut g, pick);
+            act(&mut on, pick);
+            let state = |g: &Game| {
+                let o: Vec<_> = g.objects.iter().map(|o| (o.zone, o.zcc, o.def)).collect();
+                (o, life(g))
+            };
+            assert_eq!(state(&g), state(&on), "after {pick:?}");
+        }
+        assert!(!g.w4zc2.on, "set only by the lane's own cards");
+    }
+}
+
+// ----- The next spell you cast -----
+
+#[test]
+fn dark_apostle_gives_the_next_noncreature_spell_cascade_once() {
+    let mut g = game2();
+    let apostle = put(&mut g, 0, "Dark Apostle");
+    let goblins: Vec<ObjId> = (0..2).map(|_| library(&mut g, 0, "Swab Goblin")).collect();
+    act(&mut g, Action::Activate(apostle, 0));
+    settle(&mut g);
+    // "The next noncreature spell": a creature spell in between changes nothing.
+    let vampire = hand(&mut g, 0, "Highborn Vampire");
+    assert_eq!(cast_counting(&mut g, Action::Cast(vampire)), 0);
+    let first_spell = hand(&mut g, 0, "Divination");
+    assert_eq!(cast_counting(&mut g, Action::Cast(first_spell)), 1);
+    assert_eq!(zone(&g, goblins[1]), Zone::Battlefield, "cast off the cascade");
+    let second = hand(&mut g, 0, "Divination");
+    assert_eq!(
+        cast_counting(&mut g, Action::Cast(second)),
+        0,
+        "only the next one"
+    );
+}
+
+#[test]
+fn two_dark_apostles_give_the_next_spell_two_cascades() {
+    let mut g = game2();
+    let apostles = [put(&mut g, 0, "Dark Apostle"), put(&mut g, 0, "Dark Apostle")];
+    for _ in 0..2 {
+        library(&mut g, 0, "Swab Goblin");
+    }
+    for a in apostles {
+        act(&mut g, Action::Activate(a, 0));
+        settle(&mut g);
+    }
+    let spell = hand(&mut g, 0, "Divination");
+    assert_eq!(cast_counting(&mut g, Action::Cast(spell)), 2);
+    assert_eq!(named(&g, 0, "Swab Goblin").len(), 2);
+}
+
+#[test]
+fn dark_apostles_cascade_doesnt_need_the_apostle_and_ends_with_the_turn() {
+    let mut g = game2();
+    let apostle = put(&mut g, 0, "Dark Apostle");
+    let goblin = library(&mut g, 0, "Swab Goblin");
+    act(&mut g, Action::Activate(apostle, 0));
+    settle(&mut g);
+    let mut later = g.clone();
+    g.move_card(apostle, Zone::Exile);
+    let spell = hand(&mut g, 0, "Divination");
+    assert_eq!(cast_counting(&mut g, Action::Cast(spell)), 1);
+    assert_eq!(zone(&g, goblin), Zone::Battlefield);
+    // "This turn".
+    next_turn(&mut later);
+    next_turn(&mut later);
+    assert_eq!(later.active, 0);
+    let spell = hand(&mut later, 0, "Divination");
+    library(&mut later, 0, "Swab Goblin");
+    assert_eq!(cast_counting(&mut later, Action::Cast(spell)), 0);
+}
+
+/// "The next spell you cast" counts a spell cast during a resolution (CR 601.2).
+#[test]
+fn a_spell_cast_off_another_cascade_is_the_next_spell() {
+    let mut g = game2();
+    let apostle = put(&mut g, 0, "Dark Apostle");
+    let walker = library(&mut g, 0, "Phyrexian Walker"); // mana value 0
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Activate(apostle, 0));
+    settle(&mut g);
+    let elf = hand(&mut g, 0, "Bloodbraid Elf");
+    // The Elf's own cascade finds the Bolt, and the Bolt has the Apostle's.
+    assert_eq!(cast_counting(&mut g, Action::Cast(elf)), 2);
+    assert_eq!(
+        (zone(&g, bolt), zone(&g, walker)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn sloppity_bilepiper_sacrifices_a_creature_even_itself() {
+    let mut g = game2();
+    let piper = put(&mut g, 0, "Sloppity Bilepiper");
+    library(&mut g, 0, "Swab Goblin");
+    act(&mut g, Action::ActivateWith(piper, 0, piper));
+    settle(&mut g);
+    assert_eq!(zone(&g, piper), Zone::Graveyard);
+    let spell = hand(&mut g, 0, "Divination");
+    assert_eq!(
+        cast_counting(&mut g, Action::Cast(spell)),
+        0,
+        "the next creature spell"
+    );
+    library(&mut g, 0, "Swab Goblin");
+    let vampire = hand(&mut g, 0, "Highborn Vampire");
+    assert_eq!(cast_counting(&mut g, Action::Cast(vampire)), 1);
+}
+
+#[test]
+fn the_tardis_needs_a_time_lord_as_it_attacks_and_as_it_resolves() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let ready = |lord: bool| {
+            let mut g = multi(n);
+            let tardis = put(&mut g, 0, "TARDIS");
+            let crew = put(&mut g, 0, "Grizzly Bears");
+            let susan = lord.then(|| put(&mut g, 0, "Susan Foreman"));
+            act(&mut g, Action::ActivateWith(tardis, 0, crew));
+            settle(&mut g);
+            attack(&mut g, tardis, q);
+            (g, susan)
+        };
+        let cascades = |g: &mut Game| {
+            main2(g, 0);
+            library(g, 0, "Swab Goblin");
+            let vampire = hand(g, 0, "Highborn Vampire");
+            cast_counting(g, Action::Cast(vampire))
+        };
+        let (mut g, _) = ready(true);
+        assert_eq!(g.items.len(), 1, "{n} seats");
+        assert_eq!(cascades(&mut g), 1, "{n} seats");
+        let (mut g, _) = ready(false);
+        assert!(g.items.is_empty(), "no Time Lord, no trigger (CR 603.4)");
+        assert_eq!(cascades(&mut g), 0);
+        let (mut g, susan) = ready(true);
+        g.move_card(susan.unwrap(), Zone::Exile);
+        assert_eq!(cascades(&mut g), 0, "checked again on resolution");
+    }
+}
+
+// ----- One with the Multiverse -----
+
+#[test]
+fn one_with_the_multiverse_casts_one_spell_free_each_of_your_turns() {
+    let mut g = game2();
+    put(&mut g, 0, "One with the Multiverse");
+    let top = library(&mut g, 0, "Quakestrider Ceratops");
+    let big = hand(&mut g, 0, "Gigantosaurus");
+    let land = hand(&mut g, 0, "Forest");
+    assert!(way(&g, top).is_some() && way(&g, big).is_some());
+    assert!(way(&g, land).is_none(), "a land isn't cast");
+    assert!(
+        can(&g, Action::Cast(top)),
+        "or for its mana cost, any number of times"
+    );
+    let mut other = g.clone();
+    cast_way(&mut g, big);
+    assert_eq!((zone(&g, big), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+    assert!(way(&g, top).is_none(), "once during each of your turns");
+    // From the library.
+    cast_way(&mut other, top);
+    assert_eq!(
+        (zone(&other, top), tapped_lands(&other, 0)),
+        (Zone::Battlefield, 0)
+    );
+    assert!(way(&other, big).is_none());
+    // Not on another player's turn, and again on your next.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+    assert!(castable(&g, bolt) && way(&g, bolt).is_none());
+    advance(&mut g, |g| {
+        (g.active, g.step) == (0, Step::Main1) && g.pending == Pending::Priority(0)
+    });
+    assert!(way(&g, top).is_some());
+}
+
+#[test]
+fn two_copies_of_one_with_the_multiverse_cast_two_spells() {
+    let mut g = game2();
+    put(&mut g, 0, "One with the Multiverse");
+    put(&mut g, 0, "One with the Multiverse");
+    let [a, b, c] =
+        ["Gigantosaurus", "Quakestrider Ceratops", "Highborn Vampire"].map(|n| hand(&mut g, 0, n));
+    cast_way(&mut g, a);
+    cast_way(&mut g, b);
+    assert!(way(&g, c).is_none());
+}
+
+/// Without paying its mana cost, {X} is 0 (CR 107.3b), and the spell keeps its own timing.
+#[test]
+fn one_with_the_multiverse_has_no_x_and_grants_no_flash() {
+    let mut g = game2();
+    put(&mut g, 0, "One with the Multiverse");
+    let ballista = hand(&mut g, 0, "Walking Ballista");
+    let vampire = hand(&mut g, 0, "Highborn Vampire");
+    use_way(&mut g, ballista);
+    let legal = g.legal_actions();
+    assert_eq!(legal, vec![Action::CastX(ballista, 0)]);
+    act(&mut g, legal[0]);
+    settle(&mut g);
+    assert_eq!(zone(&g, ballista), Zone::Graveyard, "a 0/0");
+    advance(&mut g, |g| {
+        (g.active, g.step) == (0, Step::Main1) && g.turn > 3 && g.pending == Pending::Priority(0)
+    });
+    advance(&mut g, |g| {
+        g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+    });
+    assert!(way(&g, vampire).is_none(), "a creature spell at sorcery timing");
+}
+
+/// "Once during each of your turns, you may cast a spell ...": a static ability, so it's the
+/// current controller's.
+#[test]
+fn a_stolen_one_with_the_multiverse_works_for_its_new_controller() {
+    let mut g = game2();
+    let one = put(&mut g, 0, "One with the Multiverse");
+    let mine = hand(&mut g, 0, "Gigantosaurus");
+    let theirs = hand(&mut g, 1, "Gigantosaurus");
+    steal(&mut g, one, 1);
+    assert!(way(&g, mine).is_none());
+    next_turn(&mut g);
+    assert_eq!(g.active, 1);
+    assert!(way(&g, theirs).is_some());
+}
+
+// ----- Exploration Broodship -----
+
+fn broodship(g: &mut Game, charge: i32) -> ObjId {
+    let ship = put(g, 0, "Exploration Broodship");
+    g.objects[ship.0 as usize].kind_counters = charge;
+    ship
+}
+
+#[test]
+fn exploration_broodship_asks_which_land_to_sacrifice() {
+    let mut g = game_with(2, 0);
+    broodship(&mut g, 8);
+    let lands = [put(&mut g, 0, "Forest"), put(&mut g, 0, "Mountain")];
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let other = graveyard(&mut g, 0, "Llanowar Elves");
+    assert!(way(&g, bolt).is_none(), "a permanent spell");
+    use_way(&mut g, bears);
+    let mut legal = asked(&g, 0);
+    legal.sort_by_key(|a| format!("{a:?}"));
+    let mut want = vec![Action::Pick(lands[0]), Action::Pick(lands[1]), Action::No];
+    want.sort_by_key(|a| format!("{a:?}"));
+    assert_eq!(legal, want);
+    let mut no = g.clone();
+    act(&mut no, Action::No);
+    assert_eq!(no.pending, Pending::Priority(0));
+    assert!(way(&no, bears).is_some(), "nothing used up");
+    // The land taps for mana, then it's sacrificed.
+    act(&mut g, Action::Pick(lands[0]));
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, lands[0])),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+    assert_eq!(zone(&g, lands[1]), Zone::Battlefield);
+    put(&mut g, 0, "Forest");
+    assert!(way(&g, other).is_none(), "once during each of your turns");
+}
+
+#[test]
+fn exploration_broodship_needs_its_counters_and_a_land() {
+    let mut g = game2();
+    let ship = broodship(&mut g, 7);
+    let walker = graveyard(&mut g, 0, "Phyrexian Walker");
+    assert!(way(&g, walker).is_none(), "8+");
+    g.objects[ship.0 as usize].kind_counters = 8;
+    assert!(way(&g, walker).is_some());
+    let mut g = game_with(2, 0);
+    broodship(&mut g, 8);
+    let walker = graveyard(&mut g, 0, "Phyrexian Walker");
+    assert!(way(&g, walker).is_none(), "no land to sacrifice");
+}
+
+#[test]
+fn exploration_broodship_gives_a_land_play_at_three_counters() {
+    for (charge, plays) in [(2, 1), (3, 2)] {
+        let mut g = game2();
+        broodship(&mut g, charge);
+        let lands: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Forest")).collect();
+        let mut played = 0;
+        for &l in &lands {
+            if can(&g, Action::PlayLand(l)) {
+                act(&mut g, Action::PlayLand(l));
+                played += 1;
+            }
+        }
+        assert_eq!(played, plays, "{charge} counters");
+    }
+}
+
+// ----- Coram -----
+
+/// Coram attacks in a four-player game; what each player milled.
+fn coram_mills(tops: [&str; 4]) -> (Game, ObjId, [ObjId; 4]) {
+    let mut g = multi(4);
+    let coram = put(&mut g, 0, "Coram, the Undertaker");
+    let mut q = 0;
+    let milled = tops.map(|name| {
+        q += 1;
+        library(&mut g, q - 1, name)
+    });
+    attack(&mut g, coram, 1);
+    main2(&mut g, 0);
+    for c in milled {
+        assert_eq!(zone(&g, c), Zone::Graveyard);
+    }
+    (g, coram, milled)
+}
+
+#[test]
+fn coram_plays_one_land_and_casts_one_spell_milled_this_turn_from_any_graveyard() {
+    let (mut g, coram, [bears, vampire, forest, bolt]) =
+        coram_mills(["Grizzly Bears", "Highborn Vampire", "Forest", "Lightning Bolt"]);
+    assert_eq!(g.power(coram), 4, "the Vampire's");
+    let old = graveyard(&mut g, 2, "Grizzly Bears");
+    assert!(way(&g, old).is_none(), "not put there from a library this turn");
+    for c in [bears, vampire, forest, bolt] {
+        assert!(way(&g, c).is_some(), "{}", g.def_of(c).name);
+    }
+    // A third player's land enters under the control of whoever plays it (CR 110.2a).
+    use_way(&mut g, forest);
+    settle(&mut g);
+    assert_eq!(zone(&g, forest), Zone::Battlefield);
+    assert_eq!((g.obj(forest).controller, g.obj(forest).owner), (0, 2));
+    cast_way(&mut g, vampire);
+    assert_eq!(
+        (zone(&g, vampire), g.obj(vampire).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(g.power(coram), 2, "the Bears' now");
+    assert!(
+        way(&g, bears).is_none() && way(&g, bolt).is_none(),
+        "a spell: one"
+    );
+    // Its rulings: another Coram gives another land and another spell.
+    put(&mut g, 0, "Coram, the Undertaker");
+    assert!(way(&g, bears).is_some());
+}
+
+#[test]
+fn coram_plays_only_one_land_whatever_the_land_plays_left() {
+    let (mut g, _, [a, b, ..]) = coram_mills(["Forest", "Mountain", "Grizzly Bears", "Grizzly Bears"]);
+    g.extra_lands_this_turn[0] += 2;
+    use_way(&mut g, a);
+    settle(&mut g);
+    assert!(way(&g, b).is_none(), "\"you may play a land\"");
+    let own = hand(&mut g, 0, "Forest");
+    assert!(can(&g, Action::PlayLand(own)));
+    next_turn(&mut g);
+    assert!(!castable(&g, b), "during your turns, and this turn's cards");
+}
+
+// ----- Eye of Duskmantle -----
+
+/// Seat 0 surveils its top two cards into its graveyard.
+fn surveil_two(g: &mut Game) {
+    let glarb = put(g, 0, "Glarb, Calamity's Augur");
+    act(g, Action::Activate(glarb, 0));
+    run(g, yes_or_first);
+}
+
+#[test]
+fn eye_of_duskmantle_pays_life_for_cards_surveilled_this_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Eye of Duskmantle");
+    let forest = library(&mut g, 0, "Forest");
+    let vampire = library(&mut g, 0, "Highborn Vampire");
+    let milled = graveyard(&mut g, 0, "Swab Goblin");
+    surveil_two(&mut g);
+    assert_eq!(
+        (zone(&g, forest), zone(&g, vampire)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert!(way(&g, milled).is_none(), "put there another way");
+    let mut later = g.clone();
+    let mut poor = g.clone();
+    poor.players[0].life = 3;
+    assert!(way(&poor, vampire).is_none(), "4 life to pay");
+    cast_way(&mut g, vampire);
+    assert_eq!((zone(&g, vampire), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+    assert_eq!(life(&g), [36, 40]);
+    use_way(&mut g, forest);
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, forest), life(&g)[0]),
+        (Zone::Battlefield, 36),
+        "a land costs no life"
+    );
+    next_turn(&mut later);
+    next_turn(&mut later);
+    assert_eq!(later.active, 0);
+    assert!(way(&later, vampire).is_none(), "surveilled this turn");
+}
+
+// ----- Whispersteel Dagger -----
+
+#[test]
+fn whispersteel_dagger_casts_one_creature_spell_from_the_damaged_players_graveyard() {
+    let mut g = game_with(4, 0);
+    g.multi_combat = true;
+    for _ in 0..9 {
+        put(&mut g, 0, "Island");
+    }
+    let dagger = put(&mut g, 0, "Whispersteel Dagger");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, dagger, bears);
+    let theirs = graveyard(&mut g, 2, "Gigantosaurus");
+    let second = graveyard(&mut g, 2, "Highborn Vampire");
+    let bolt = graveyard(&mut g, 2, "Lightning Bolt");
+    let elsewhere = [
+        graveyard(&mut g, 1, "Swab Goblin"),
+        graveyard(&mut g, 0, "Swab Goblin"),
+    ];
+    attack(&mut g, bears, 2);
+    main2(&mut g, 0);
+    assert_eq!(life(&g), [40, 40, 36, 40]);
+    assert!(way(&g, bolt).is_none(), "a creature spell");
+    assert!(
+        elsewhere.iter().all(|&c| way(&g, c).is_none()),
+        "that player's graveyard"
+    );
+    assert!(way(&g, second).is_some());
+    // The permission came from a resolved effect: it stays without the Dagger.
+    let mut later = g.clone();
+    steal(&mut g, dagger, 1);
+    cast_way(&mut g, theirs);
+    assert_eq!(
+        (zone(&g, theirs), g.obj(theirs).controller),
+        (Zone::Battlefield, 0),
+        "Islands pay {{G}}"
+    );
+    assert_eq!(tapped_lands(&g, 0), 5);
+    assert!(way(&g, second).is_none(), "a creature spell: one");
+    for _ in 0..4 {
+        next_turn(&mut later);
+    }
+    assert_eq!(later.active, 0);
+    assert!(way(&later, second).is_none(), "this turn");
+}
+
+// ----- Haldan and Pako -----
+
+#[test]
+fn pako_fetches_and_haldan_plays_what_his_controller_exiled() {
+    let mut g = multi(4);
+    let haldan = put(&mut g, 0, "Haldan, Avid Arcanist");
+    put(&mut g, 1, "Haldan, Avid Arcanist");
+    let pako = put(&mut g, 0, "Pako, Arcane Retriever");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let bears = library(&mut g, 1, "Grizzly Bears");
+    let forest = library(&mut g, 2, "Forest");
+    let divination = library(&mut g, 3, "Divination");
+    attack(&mut g, pako, 1);
+    main2(&mut g, 0);
+    let all = [bolt, bears, forest, divination];
+    assert!(all.iter().all(|&c| zone(&g, c) == Zone::Exile));
+    assert_eq!(g.obj(pako).counters, 3, "for each noncreature card");
+    for c in [bolt, forest, divination] {
+        assert!(way(&g, c).is_some(), "{}", g.def_of(c).name);
+    }
+    assert!(way(&g, bears).is_none(), "a creature card that isn't a land");
+    // Pako leaving changes nothing; without a Haldan there's no permission.
+    g.move_card(pako, Zone::Graveyard);
+    let mut gone = g.clone();
+    gone.move_card(haldan, Zone::Exile);
+    assert!(way(&gone, bolt).is_none());
+    use_way(&mut g, forest);
+    settle(&mut g);
+    assert_eq!((g.obj(forest).controller, g.obj(forest).owner), (0, 2));
+    let before = hand_len(&g, 0);
+    cast_way(&mut g, divination);
+    assert_eq!(hand_len(&g, 0), before + 2);
+    // "Cards you exiled": seat 1's Haldan has none.
+    next_turn(&mut g);
+    assert_eq!(g.active, 1);
+    assert!(way(&g, bolt).is_none());
+    // No duration: still seat 0's on a later turn.
+    for _ in 0..3 {
+        next_turn(&mut g);
+    }
+    assert_eq!(g.active, 0);
+    assert!(way(&g, bolt).is_some());
+}
+
+#[test]
+fn haldan_and_pako_find_each_other() {
+    for (one, other) in [
+        ("Haldan, Avid Arcanist", "Pako, Arcane Retriever"),
+        ("Pako, Arcane Retriever", "Haldan, Avid Arcanist"),
+    ] {
+        let mut g = multi(4);
+        let partner = library(&mut g, 2, other);
+        let card = hand(&mut g, 0, one);
+        act(&mut g, Action::Cast(card));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            [
+                Action::Target(Target::Player(2)),
+                Action::Pick(partner),
+                Action::Yes,
+            ]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+        });
+        assert_eq!(
+            zone(&g, partner),
+            Zone::Hand,
+            "{one}: target player's own library"
+        );
+    }
+}
+
+// ----- Xander's Pact -----
+
+#[test]
+fn xanders_pact_casts_the_opponents_top_cards_for_life() {
+    let mut g = multi(4);
+    let own = library(&mut g, 0, "Swab Goblin");
+    let vampire = library(&mut g, 1, "Highborn Vampire");
+    let forest = library(&mut g, 2, "Forest");
+    let bears = library(&mut g, 3, "Grizzly Bears");
+    let pact = hand(&mut g, 0, "Xander's Pact");
+    act(&mut g, Action::Cast(pact));
+    settle(&mut g);
+    assert_eq!(zone(&g, own), Zone::Library, "each opponent");
+    assert!(way(&g, forest).is_none(), "\"cast spells\"");
+    let mut later = g.clone();
+    let paid = tapped_lands(&g, 0);
+    cast_way(&mut g, vampire);
+    cast_way(&mut g, bears);
+    assert_eq!(life(&g), [34, 40, 40, 40]);
+    assert_eq!(tapped_lands(&g, 0), paid, "life rather than mana");
+    assert_eq!((g.obj(vampire).controller, g.obj(bears).controller), (0, 0));
+    for _ in 0..4 {
+        next_turn(&mut later);
+    }
+    assert_eq!(later.active, 0);
+    assert!(way(&later, vampire).is_none(), "this turn");
+}
+
+#[test]
+fn xanders_pact_and_its_casualty_copy_each_exile_a_card_from_each_opponent() {
+    let mut g = multi(4);
+    let cards: Vec<ObjId> = (1..4)
+        .flat_map(|q| [(q, "Swab Goblin"), (q, "Grizzly Bears")])
+        .map(|(q, name)| library(&mut g, q, name))
+        .collect();
+    let victim = put(&mut g, 0, "Grizzly Bears");
+    let pact = hand(&mut g, 0, "Xander's Pact");
+    act(&mut g, Action::CastWith(pact, victim));
+    settle(&mut g);
+    for c in cards {
+        assert_eq!(zone(&g, c), Zone::Exile);
+        assert!(way(&g, c).is_some());
+    }
+}

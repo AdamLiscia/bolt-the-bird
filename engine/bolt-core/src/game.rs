@@ -163,6 +163,8 @@ pub mod gr_pd;
 // Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
 pub mod gr_pc11;
 pub mod gr_pd12;
+// Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
+pub mod w4c_zonecast2;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane zonecast2: game/w4c_zonecast2.rs. Untouched in games without its cards.
+    pub w4zc2: w4c_zonecast2::W4cZonecast2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
         }
     }
 
@@ -4360,6 +4365,7 @@ impl Game {
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
+        self.w4zc2_note_def(def); // game/w4c_zonecast2.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
     }
@@ -13624,7 +13630,11 @@ impl Game {
             cost.generic += cost.colorless;
             cost.colorless = 0;
         }
-        if self.obj(c).any_color_mana || self.s13_spend_any_color(p) {
+        if self.obj(c).any_color_mana
+            || self.s13_spend_any_color(p)
+            || (self.w4zc2.on && self.w4zc2_any_color(c))
+        // game/w4c_zonecast2.rs
+        {
             // Elder Brain, Chromatic Orrery: "spend mana as though it were mana of any color": any mana pays its
             // colored pips ({2/G} counts as one pip); {C} still needs colorless mana.
             cost.generic += cost.colored.iter().sum::<u8>()
@@ -18620,7 +18630,10 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_played(p, c); // game/w3c_e.rs
                 }
-                if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
+                if self.lpd_land_played_under_you(p, c)
+                    || self.oa_land_played_under_you(p, c)
+                    || self.w4zc2_land_under_you(p, c)
+                {
                     // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
                     // other exiled cards `p` may play: the player who plays a land controls it
                     // (CR 110.2a, 305.1).
@@ -20818,6 +20831,9 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
+        if self.w4zc2.on {
+            self.w4zc2_spell_cast(p, card, !noncreature); // game/w4c_zonecast2.rs
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -21120,7 +21136,8 @@ impl Game {
                 .battlefield
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
-                .count() as u8;
+                .count() as u8
+            + self.w4zc2_extra_lands(p); // game/w4c_zonecast2.rs
         self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
@@ -21212,7 +21229,14 @@ impl Game {
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
         };
-        if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
+        // The top of your library, for one of lane zonecast2's ways (game/w4c_zonecast2.rs).
+        let from_top = |c: ObjId| self.w4zc2_library_window(c);
+        if self.free_casts_one
+            && self
+                .free_casts
+                .iter()
+                .any(|&c| !free_zone(self.obj(c).zone) && !from_top(c))
+        {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
         if self.free_casts_max > 0 && self.free_casts_cast() >= self.free_casts_max as usize {
@@ -21229,7 +21253,7 @@ impl Game {
                 }
                 continue;
             }
-            if !free_zone(self.obj(c).zone)
+            if (!free_zone(self.obj(c).zone) && !from_top(c))
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)
@@ -26219,6 +26243,9 @@ impl Game {
                 } else {
                     self.w3ck.surveil_kept.push(card); // game/w3c_k.rs
                 }
+                if self.w4zc2.on {
+                    self.w4zc2_surveil_answered(card, cards.is_empty()); // game/w4c_zonecast2.rs
+                }
                 if !cards.is_empty() {
                     self.ask(p, Decision::Surveil { cards });
                 } else {
@@ -29277,6 +29304,9 @@ impl Game {
                 let lib = &self.players[item.controller].library;
                 let cards: Vec<ObjId> = lib.iter().rev().take(n as usize).copied().collect();
                 if !cards.is_empty() {
+                    if self.w4zc2.on {
+                        self.w4zc2_surveil(); // game/w4c_zonecast2.rs
+                    }
                     self.ask(item.controller, Decision::Surveil { cards });
                 }
             }
@@ -35656,6 +35686,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, e), // game/w4c_zonecast2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
