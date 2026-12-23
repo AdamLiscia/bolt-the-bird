@@ -151,6 +151,126 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::OpponentAttacksWithAtLeastTwo, vec![], vec![lose, draw(1)]);
             },
         ),
+        "Avenge" => s(
+            &[
+                "This spell costs {2} less to cast if a player attacked you during their last turn.",
+                "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+            ],
+            |d, _| {
+                less_if(d, 2, W3cDCond::PlayerAttackedYouLastTurn);
+                spell(d, vec![], vec![Effect::LaneLpPa(bolt_core::LpPaEffect::DestroyAllCreaturesGainPerDestroyed)]);
+            },
+        ),
+        "Traxos, Academy Guardian" => s(
+            &["This spell costs {2} less to cast if you've cast a noncreature spell this turn.", "Prowess"],
+            |d, _| {
+                less_if(d, 2, W3cDCond::YouCastNoncreatureThisTurn);
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            },
+        ),
+        // ---- "[Spells] [you, your opponents, anyone] cast cost {N} less (more) to cast." ----
+        "Thalia, the Survivor" => s(&["Noncreature spells your opponents cast cost {1} more to cast."], |d, _| {
+            d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::opponents_more(W3cDSpells::Noncreature, W3cDAmount::Flat(1)));
+        }),
+        "Helm of Awakening" => s(&["Spells cost {1} less to cast."], |d, _| {
+            let mut c = W3cDSpellCost::less(W3cDSpells::Any, W3cDAmount::Flat(1));
+            c.whose = W3cDWhose::Anyone;
+            d.mana_ext.w3c_d.spell_costs.push(c);
+        }),
+        "Aura of Silence" => s(
+            &[
+                "Artifact and enchantment spells your opponents cast cost {2} more to cast.",
+                "Sacrifice this enchantment: Destroy target artifact or enchantment.",
+            ],
+            |d, _| {
+                let c = W3cDSpellCost::opponents_more(W3cDSpells::ArtifactOrEnchantment, W3cDAmount::Flat(2));
+                d.mana_ext.w3c_d.spell_costs.push(c);
+                let n = activated(d, "", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Ezzaroot Channeler" => s(
+            &[
+                "Creature spells you cast cost {X} less to cast, where X is the amount of life you gained this turn.",
+                "{T}: You gain 2 life.",
+            ],
+            |d, _| {
+                let n = W3cDAmount::Per(W3cDCount::LifeYouGainedThisTurn, 1);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::Creature, n));
+                activated(d, "", true, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+            },
+        ),
+        "Elderwood Scion" => s(
+            &[
+                "Spells you cast that target this creature cost {2} less to cast.",
+                "Spells your opponents cast that target this creature cost {2} more to cast.",
+            ],
+            |d, _| {
+                let two = W3cDAmount::Flat(2);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::TargetsSource, two));
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::opponents_more(W3cDSpells::TargetsSource, two));
+            },
+        ),
+        // The look as Eclipsed Elf's.
+        "Director Nick Fury" => s(
+            &[
+                "Hero spells you cast cost {1} less to cast.",
+                "Whenever you attack, look at the top four cards of your library. You may reveal a Hero card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.",
+            ],
+            |d, _| {
+                let c = W3cDSpellCost::less(W3cDSpells::Subtype("Hero"), W3cDAmount::Flat(1));
+                d.mana_ext.w3c_d.spell_costs.push(c);
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::SubtypesAny(&["Hero"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::YouAttack, vec![], vec![look]);
+            },
+        ),
+        // ---- "... you cast this turn cost {N} less to cast." ----
+        "Rowan, Scion of War" => s(
+            &["{T}: Spells you cast this turn that are black and/or red cost {X} less to cast, where X is the amount of life you lost this turn. Activate only as a sorcery."],
+            |d, _| {
+                let less = W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::EitherColor(2, 3),
+                    amount: W3cDAmount::Per(W3cDCount::LifeYouLostThisTurn, 1),
+                    next: false,
+                    fixed: true,
+                };
+                let n = activated(d, "", true, vec![], vec![Effect::LaneW3cD(less)]);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Kaza, Roil Chaser" => s(
+            &["{T}: The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of Wizards you control as this ability resolves."],
+            |d, _| {
+                let less = W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::InstantOrSorcery,
+                    amount: W3cDAmount::Per(W3cDCount::YouControl(W3cDPermanents::Subtype("Wizard")), 1),
+                    next: true,
+                    fixed: true,
+                };
+                activated(d, "", true, vec![], vec![Effect::LaneW3cD(less)]);
+            },
+        ),
+        "Võx, Child of the Collective" => s(
+            &["When Võx enters and at the beginning of your first main phase, the next artifact creature spell and the next Spacecraft spell you cast this turn have undaunted."],
+            |d, _| {
+                let next = |spells| {
+                    Effect::LaneW3cD(W3cDEffect::SpellsThisTurnLess {
+                        spells,
+                        amount: W3cDAmount::Per(W3cDCount::Opponents, 1),
+                        next: true,
+                        fixed: false,
+                    })
+                };
+                let both = vec![next(W3cDSpells::ArtifactCreature), next(W3cDSpells::Subtype("Spacecraft"))];
+                on(d, When::Enters, vec![], both.clone());
+                on(d, When::FirstMainPhaseYourTurn, vec![], both);
+            },
+        ),
         _ => None,
     }
 }
@@ -169,4 +289,15 @@ pub const W3_C_D_SCRIPTED: &[&str] = &[
     "Fast Forward",
     "Game Over",
     "Tomik, Wielder of Law",
+    "Avenge",
+    "Traxos, Academy Guardian",
+    "Thalia, the Survivor",
+    "Rowan, Scion of War",
+    "Helm of Awakening",
+    "Aura of Silence",
+    "Ezzaroot Channeler",
+    "Elderwood Scion",
+    "Director Nick Fury",
+    "Kaza, Roil Chaser",
+    "Võx, Child of the Collective",
 ];

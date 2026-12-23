@@ -739,3 +739,41 @@ fn a_reduction_covers_the_last_increases() {
     put(&mut g, 1, DEFS);
     assert_eq!(price(&mut g, PLAIN), 2);
 }
+
+#[test]
+fn a_player_who_attacked_you_during_their_last_turn() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = with_card(W3cDAmount::If(W3cDCond::PlayerAttackedYouLastTurn, 2), n);
+        let bear = put(&mut g, q, BEAR);
+        assert_eq!(price(&mut g, CARD), 8);
+        let attack = |g: &mut Game, at: usize| {
+            main_of(g, q);
+            while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+                act(g, Action::PassPriority);
+            }
+            act(
+                g,
+                if n == 2 {
+                    Action::Attack(bear)
+                } else {
+                    Action::AttackPlayer(bear, at)
+                },
+            );
+            act(g, Action::FinishAttacks);
+        };
+        if n == 4 {
+            let mut h = g.clone();
+            attack(&mut h, 3);
+            main_of(&mut h, 0);
+            assert_eq!(price(&mut h, CARD), 8, "someone else was attacked");
+        }
+        attack(&mut g, 0);
+        main_of(&mut g, 0);
+        assert_eq!(price(&mut g, CARD), 6, "{n} seats");
+        // Their next turn without an attack is their last turn then.
+        main_of(&mut g, q);
+        main_of(&mut g, 0);
+        assert_eq!(price(&mut g, CARD), 8);
+    }
+}

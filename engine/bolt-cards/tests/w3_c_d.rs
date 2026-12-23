@@ -759,3 +759,302 @@ fn tomik_counts_attackers_at_your_planeswalkers() {
     settle(&mut g);
     assert_eq!(life(&g), vec![40, 40, 37, 40]);
 }
+
+#[test]
+fn avenge_costs_two_less_after_an_attack_at_you() {
+    for n in [2, 4] {
+        for at in [0, 3] {
+            if n == 2 && at != 0 {
+                continue;
+            }
+            let q = far(n);
+            let mut g = multi(n);
+            let c = hand(&mut g, 0, "Avenge");
+            costs(&g, 0, c, &[("Plains", 5), ("Swamp", 1)]);
+            let elves = put(&mut g, q, "Llanowar Elves");
+            turn_of(&mut g, q);
+            attack(&mut g, &[(elves, at)]);
+            turn_of(&mut g, 0);
+            if at == 0 {
+                costs(&g, 0, c, &[("Plains", 4)]);
+            } else {
+                costs(&g, 0, c, &[("Plains", 5), ("Swamp", 1)]);
+            }
+            let mine = put(&mut g, 0, "Llanowar Elves");
+            let before = life(&g);
+            cast_with(&mut g, c, first);
+            assert_eq!(
+                (zone(&g, mine), zone(&g, elves)),
+                (Zone::Graveyard, Zone::Graveyard)
+            );
+            let mut want = before;
+            want[0] += 2;
+            assert_eq!(life(&g), want, "1 life for each");
+        }
+    }
+}
+
+// ---- Permanents that change what spells cost ----
+
+#[test]
+fn helm_of_awakening_is_for_everyone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mine = hand(&mut g, 0, "Divination");
+        costs(&g, 0, mine, &[("Island", 1), ("Plains", 2)]);
+        put(&mut g, 0, "Helm of Awakening");
+        costs(&g, 0, mine, &[("Island", 1), ("Plains", 1)]);
+        let bolt = hand(&mut g, 0, "Opt");
+        costs(&g, 0, bolt, &[("Island", 1)]);
+        for q in 1..n {
+            let theirs = hand(&mut g, q, "Divination");
+            turn_of(&mut g, q);
+            costs(&g, q, theirs, &[("Island", 1), ("Plains", 1)]);
+        }
+    }
+}
+
+#[test]
+fn aura_of_silence_taxes_opponents_artifacts_and_enchantments() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let aura = put(&mut g, 0, "Aura of Silence");
+        let mine = hand(&mut g, 0, "Mind Stone");
+        costs(&g, 0, mine, &[("Plains", 2)]);
+        for q in 1..n {
+            let rock = hand(&mut g, q, "Mind Stone");
+            let ench = hand(&mut g, q, "Phyrexian Arena");
+            let other = hand(&mut g, q, "Divination");
+            turn_of(&mut g, q);
+            costs(&g, q, rock, &[("Plains", 4)]);
+            costs(&g, q, ench, &[("Swamp", 2), ("Plains", 3)]);
+            costs(&g, q, other, &[("Island", 1), ("Plains", 2)]);
+        }
+        let rock = put(&mut g, far(n), "Mind Stone");
+        let bear = put(&mut g, far(n), "Llanowar Elves");
+        turn_of(&mut g, 0);
+        act(&mut g, Action::Activate(aura, 0));
+        assert!(object_targets(&g).contains(&rock) && !object_targets(&g).contains(&bear));
+        act(&mut g, Action::Target(obj(rock)));
+        assert_eq!(zone(&g, aura), Zone::Graveyard, "a cost");
+        settle(&mut g);
+        assert_eq!(zone(&g, rock), Zone::Graveyard);
+    }
+}
+
+#[test]
+fn ezzaroot_channeler_counts_life_you_gained() {
+    let mut g = game2();
+    let tree = put(&mut g, 0, "Ezzaroot Channeler");
+    assert!(g.keywords(tree).has(Keywords::REACH));
+    let angel = hand(&mut g, 0, "Serra Angel");
+    let other = hand(&mut g, 0, "Divination");
+    costs(&g, 0, angel, &[("Plains", 5)]);
+    act(&mut g, Action::Activate(tree, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![42, 40]);
+    costs(&g, 0, angel, &[("Plains", 3)]);
+    costs(&g, 0, other, &[("Island", 1), ("Plains", 2)]);
+    g.life_gained_this_turn[0] = 9;
+    costs(&g, 0, angel, &[("Plains", 2)]);
+    turn_of(&mut g, 0);
+    costs(&g, 0, angel, &[("Plains", 5)]);
+}
+
+#[test]
+fn elderwood_scion_prices_spells_that_target_it() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let scion = put(&mut g, 0, "Elderwood Scion");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        assert!(g.keywords(scion).has(Keywords::TRAMPLE.with(Keywords::LIFELINK)));
+        let mine = hand(&mut g, 0, "Murder"); // {1}{B}{B}
+        assert_eq!(paid(&g, 0, Action::Cast(mine), &[scion]), 2, "the {{1}} only");
+        assert_eq!(paid(&g, 0, Action::Cast(mine), &[elves]), 3);
+        leave(&mut g, 0, &[("Swamp", 2)]);
+        act(&mut g, Action::Cast(mine));
+        assert_eq!(
+            object_targets(&g),
+            vec![scion],
+            "two lands pay for the Scion only"
+        );
+        act(&mut g, Action::Target(obj(scion)));
+        assert_eq!(lands_untapped(&g, 0), 0);
+        let mut g = multi(n);
+        let scion = put(&mut g, 0, "Elderwood Scion");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let c = hand(&mut g, q, "Murder");
+        until_priority(&mut g, q);
+        assert_eq!(paid(&g, q, Action::Cast(c), &[scion]), 5);
+        assert_eq!(paid(&g, q, Action::Cast(c), &[elves]), 3);
+        leave(&mut g, q, &[("Swamp", 4)]);
+        act(&mut g, Action::Cast(c));
+        assert_eq!(object_targets(&g), vec![elves]);
+    }
+}
+
+#[test]
+fn director_nick_fury_helps_heroes() {
+    let hero = "Professor Hulk";
+    let mut g = game2();
+    let fury = put(&mut g, 0, "Director Nick Fury");
+    let c = hand(&mut g, 0, hero);
+    let other = hand(&mut g, 0, "Serra Angel");
+    let full = g.def_of(c).cost.mana_value() as usize;
+    assert_eq!(paid(&g, 0, Action::Cast(c), &[]), full - 1);
+    assert_eq!(paid(&g, 0, Action::Cast(other), &[]), 5);
+    // Four Plains on top and then a Hero among them.
+    let top = g.add_card(0, cid(hero), Zone::Library);
+    let cards = g.players[0].library.len();
+    attack(&mut g, &[(fury, 1)]);
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::No), "you may");
+        assert_eq!(
+            l.iter().filter(|a| matches!(a, Action::Pick(_))).count(),
+            1,
+            "only the Hero"
+        );
+        Action::Pick(top)
+    });
+    assert_eq!(zone(&g, top), Zone::Hand);
+    assert_eq!(g.players[0].library.len(), cards - 1);
+}
+
+// ---- "This turn" ----
+
+#[test]
+fn kaza_discounts_the_next_instant_or_sorcery() {
+    let mut g = game2();
+    let kaza = put(&mut g, 0, "Kaza, Roil Chaser");
+    assert!(g.keywords(kaza).has(Keywords::FLYING.with(Keywords::HASTE)));
+    put(&mut g, 0, "Snapcaster Mage");
+    put(&mut g, 1, "Snapcaster Mage");
+    let c = hand(&mut g, 0, "Divination");
+    let c2 = hand(&mut g, 0, "Divination");
+    let angel = hand(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Activate(kaza, 0));
+    settle(&mut g);
+    let late = put(&mut g, 0, "Snapcaster Mage"); // not there as it resolved
+    costs(&g, 0, c, &[("Island", 1)]);
+    costs(&g, 0, angel, &[("Plains", 5)]);
+    cast_with(&mut g, angel, first);
+    costs(&g, 0, c, &[("Island", 1)]);
+    cast_with(&mut g, c, first);
+    untap(&mut g, 0);
+    costs(&g, 0, c2, &[("Island", 1), ("Plains", 2)]);
+    // Unused, it's gone at the end of the turn; and Kaza alone is {1}.
+    let mut g = game2();
+    let kaza = put(&mut g, 0, "Kaza, Roil Chaser");
+    let c = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::Activate(kaza, 0));
+    settle(&mut g);
+    costs(&g, 0, c, &[("Island", 1), ("Plains", 1)]);
+    turn_of(&mut g, 0);
+    costs(&g, 0, c, &[("Island", 1), ("Plains", 2)]);
+    let _ = late;
+}
+
+#[test]
+fn vox_gives_the_next_artifact_creature_and_spacecraft_undaunted() {
+    for n in [2, 4] {
+        let less = n - 1;
+        let mut g = multi(n);
+        let vox = hand(&mut g, 0, "Võx, Child of the Collective");
+        cast_with(&mut g, vox, first);
+        untap(&mut g, 0);
+        let (a, b) = (
+            hand(&mut g, 0, "Walking Skyscraper"),
+            hand(&mut g, 0, "Walking Skyscraper"),
+        );
+        let ring = hand(&mut g, 0, "Mind Stone");
+        assert_eq!(paid(&g, 0, Action::Cast(a), &[]), 8 - less, "{n} seats");
+        assert_eq!(paid(&g, 0, Action::Cast(ring), &[]), 2, "not a creature");
+        cast_with(&mut g, a, first);
+        untap(&mut g, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(b), &[]), 8, "the next one only");
+        let ship = hand(&mut g, 0, "Starship Enterprise");
+        let full = g.def_of(ship).cost.mana_value() as usize;
+        assert_eq!(paid(&g, 0, Action::Cast(ship), &[]), full - less, "a Spacecraft");
+        // Again each of your turns, not theirs.
+        turn_of(&mut g, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(b), &[]), 8 - less);
+    }
+}
+
+#[test]
+fn traxos_costs_two_less_after_a_noncreature_spell() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Traxos, Academy Guardian");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elves, first);
+    untap(&mut g, 0);
+    costs(&g, 0, c, &[("Island", 1), ("Plains", 3)]);
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    untap(&mut g, 0);
+    costs(&g, 0, c, &[("Island", 1), ("Plains", 1)]);
+    cast_with(&mut g, c, first);
+    untap(&mut g, 0);
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    assert_eq!((g.power(c), g.toughness(c)), (2, 6), "prowess");
+    assert!(g.keywords(c).has(Keywords::FLYING.with(Keywords::VIGILANCE)));
+    let c = hand(&mut g, 0, "Traxos, Academy Guardian");
+    turn_of(&mut g, 0);
+    costs(&g, 0, c, &[("Island", 1), ("Plains", 3)]);
+}
+
+#[test]
+fn thalia_the_survivor_taxes_opponents_noncreature_spells() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let thalia = put(&mut g, 0, "Thalia, the Survivor");
+        assert!(g.keywords(thalia).has(Keywords::LIFELINK));
+        let mine = hand(&mut g, 0, "Divination");
+        costs(&g, 0, mine, &[("Island", 1), ("Plains", 2)]);
+        for q in 1..n {
+            let (a, b) = (hand(&mut g, q, "Divination"), hand(&mut g, q, "Serra Angel"));
+            turn_of(&mut g, q);
+            costs(&g, q, a, &[("Island", 1), ("Plains", 3)]);
+            costs(&g, q, b, &[("Plains", 5)]);
+        }
+    }
+}
+
+#[test]
+fn rowan_discounts_black_and_red_spells_by_the_life_lost() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let rowan = put(&mut g, 0, "Rowan, Scion of War");
+        assert!(g.keywords(rowan).has(Keywords::MENACE));
+        let black = hand(&mut g, 0, "Phyrexian Arena"); // {1}{B}{B}
+        let red = hand(&mut g, 0, "Shivan Dragon"); // {4}{R}{R}
+        let blue = hand(&mut g, 0, "Divination");
+        let turn = g.turn;
+        g.life_lost_turn[far(n)] = (turn, 9); // not yours
+        g.life_lost_turn[0] = (turn, 2);
+        act(&mut g, Action::Activate(rowan, 0));
+        settle(&mut g);
+        g.life_lost_turn[0] = (turn, 3); // X was fixed as it resolved
+        assert_eq!(paid(&g, 0, Action::Cast(red), &[]), 4);
+        costs(&g, 0, black, &[("Swamp", 2)]);
+        costs(&g, 0, blue, &[("Island", 1), ("Plains", 2)]);
+        cast_with(&mut g, black, first);
+        untap(&mut g, 0);
+        assert_eq!(
+            paid(&g, 0, Action::Cast(red), &[]),
+            4,
+            "every such spell this turn"
+        );
+        turn_of(&mut g, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(red), &[]), 6);
+        // Only as a sorcery.
+        let mut g = multi(n);
+        let rowan = put(&mut g, 0, "Rowan, Scion of War");
+        turn_of(&mut g, 1);
+        until_priority(&mut g, 0);
+        assert!(!can(&g, Action::Activate(rowan, 0)));
+    }
+}

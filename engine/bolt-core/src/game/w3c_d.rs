@@ -39,6 +39,10 @@ pub enum W3cDCond {
     PlayerAtHalfLife,
     /// It targets a creature that was dealt damage this turn (Bitter Downfall).
     TargetsDamagedCreature,
+    /// A player attacked you during their last turn (Avenge).
+    PlayerAttackedYouLastTurn,
+    /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
+    YouCastNoncreatureThisTurn,
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -56,6 +60,8 @@ pub enum W3cDCount {
     OpponentsYouAttackedThisTurn,
     /// Each 1 life you gained this turn (Ezzaroot Channeler).
     LifeYouGainedThisTurn,
+    /// Each 1 life you lost this turn (Rowan, Scion of War).
+    LifeYouLostThisTurn,
     /// Each 1 life your opponents have lost this turn (Rakdos, Lord of Riots).
     LifeOpponentsLostThisTurn,
     /// Each experience counter you have (Mizzix of the Izmagnus).
@@ -79,6 +85,9 @@ pub enum W3cDPermanents {
 pub enum W3cDSpells {
     Any,
     Creature,
+    Noncreature,
+    /// Spells of the first color, the second or both (0-4, WUBRG).
+    EitherColor(u8, u8),
     InstantOrSorcery,
     Enchantment,
     Artifact,
@@ -188,6 +197,7 @@ struct W3cDSpell {
     /// An adventure, Omen or split half: it doesn't have the card's subtypes.
     half: bool,
     x: bool,
+    colors: [bool; 5],
 }
 
 /// Lane D's state on [`Game`].
@@ -200,6 +210,17 @@ pub struct W3cDState {
     pub turn_changes: Vec<W3cDTurnChange>,
     /// The spells cast this turn (player, turn, spell), for "the first ... each turn".
     casts: Vec<(PlayerId, u32, W3cDSpell)>,
+}
+
+/// The colors of the mana symbols in a mana cost (CR 202.2).
+fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
+    let mut v: [bool; 5] = std::array::from_fn(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
+    for (k, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
+        if cost.hybrid[k] > 0 {
+            (v[a], v[b]) = (true, true);
+        }
+    }
+    v
 }
 
 impl W3cDSpells {
@@ -335,6 +356,18 @@ impl Game {
                 }
                 Chosen::Player(_) => false,
             }),
+            W3cDCond::YouCastNoncreatureThisTurn => {
+                self.noncreature_casts[p].0 == self.turn && self.noncreature_casts[p].1 > 0
+            }
+            W3cDCond::PlayerAttackedYouLastTurn => self.opponents(p).any(|q| {
+                let last = self.lpu.turn_began[q];
+                last > 0
+                    && if self.n_players() == 2 {
+                        self.lpu.attacked_player_turn[q] == last
+                    } else {
+                        self.lpu.attacked_whom.contains(&(q, p, last))
+                    }
+            }),
         }
     }
 
@@ -390,6 +423,10 @@ impl Game {
                 }
             }
             W3cDCount::LifeYouGainedThisTurn => self.life_gained_this_turn[p].max(0) as usize,
+            W3cDCount::LifeYouLostThisTurn => match self.life_lost_turn[p] {
+                (turn, n) if turn == self.turn => n.max(0) as usize,
+                _ => 0,
+            },
             W3cDCount::LifeOpponentsLostThisTurn => self
                 .opponents(p)
                 .filter(|&q| self.life_lost_turn[q].0 == self.turn)
@@ -432,11 +469,13 @@ impl Game {
             face_down: false,
             half: false,
             x: d.cost.x > 0,
+            colors: self.colors_of(c),
         };
         if mode.mode == Some(OMEN_MODE) {
             s.half = true;
             let o = d.omen.as_ref();
             s.x = o.is_some_and(|o| o.cost.x > 0);
+            s.colors = o.map_or([false; 5], |o| w3cd_cost_colors(&o.cost));
             s.types = if d.zones.room {
                 Types {
                     enchantment: true,
@@ -452,6 +491,7 @@ impl Game {
         } else if self.obj(c).face_down || (mode.alt && d.morph.is_some() && d.alt_cost.is_none()) {
             // CR 708.4: a 2/2 creature spell with no name, mana cost, subtypes or color.
             s.face_down = true;
+            s.colors = [false; 5];
             s.x = false;
             s.types = Types {
                 creature: true,
@@ -475,6 +515,8 @@ impl Game {
         match spells {
             W3cDSpells::Any => true,
             W3cDSpells::Creature => t.creature,
+            W3cDSpells::Noncreature => !t.creature,
+            W3cDSpells::EitherColor(a, b) => s.colors[a as usize] || s.colors[b as usize],
             W3cDSpells::InstantOrSorcery => t.instant || t.sorcery,
             W3cDSpells::Enchantment => t.enchantment,
             W3cDSpells::Artifact => t.artifact,
