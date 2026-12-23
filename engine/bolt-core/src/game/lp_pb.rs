@@ -1367,7 +1367,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
-                LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(), // game/w4c_actcost.rs
+                LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(),        // game/w4c_actcost.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cCounters2(_) => self.w4c_counters2_legal(),
