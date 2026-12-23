@@ -26,6 +26,8 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4 core, lane want2: planeswalker pieces: game/w4c_want2.rs.
 pub mod w4c_want2;
+// Push 4 core, lane bugs79: loyalty counters an effect puts: game/w4c_bugs79.rs.
+mod w4c_bugs79;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -34769,14 +34771,10 @@ impl Game {
                 }
             }
             Effect::LoyaltySelf(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = if n > 0 {
-                        n * self.doubling(self.obj(src).controller)
-                    } else {
-                        n
-                    };
+                if n > 0 {
+                    self.bugs79_put_loyalty(item.controller, src, n); // game/w4c_bugs79.rs
+                } else if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).loyalty += n;
-                    self.counters_placed(item.controller, n);
                 }
             }
             Effect::CreateTokensPerLife { def } => {
