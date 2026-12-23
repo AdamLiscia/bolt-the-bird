@@ -913,6 +913,9 @@ fn nyxborn_behemoth_counts_the_mana_value_of_noncreature_enchantments() {
     supported("Nyxborn Behemoth");
     for n in [2, 4] {
         let mut g = multi(n);
+        for _ in 0..5 {
+            put(&mut g, 0, "Plains"); // ten, for the full cost
+        }
         let behemoth = hand(&mut g, 0, "Nyxborn Behemoth"); // {10}{G}{G}
         costs(&g, 0, behemoth, &[("Forest", 2), ("Plains", 10)]);
         // Not an opponent's, an enchantment creature, another permanent or a card elsewhere.
