@@ -78,12 +78,13 @@ enum Ask {
         hosts: Vec<ObjId>,
     },
     /// Which creature a player sacrifices: `queue` are the players still to choose, `chosen` what's
-    /// sacrificed once everyone has (CR 101.4).
+    /// sacrificed once everyone has (CR 101.4), with who chose it.
     Sacrifice {
         you: PlayerId,
+        source: ObjId,
         options: Vec<ObjId>,
         queue: Vec<PlayerId>,
-        chosen: Vec<ObjId>,
+        chosen: Vec<(PlayerId, ObjId)>,
     },
 }
 
@@ -374,17 +375,18 @@ impl Game {
         you: PlayerId,
         source: ObjId,
         mut queue: Vec<PlayerId>,
-        mut chosen: Vec<ObjId>,
+        mut chosen: Vec<(PlayerId, ObjId)>,
     ) {
         while !queue.is_empty() {
             let q = queue.remove(0);
             let options = self.w4cw11_hitters(q, you);
             match options.as_slice() {
                 [] => {}
-                &[x] => chosen.push(x),
+                &[x] => chosen.push((q, x)),
                 _ => {
                     let ask = Ask::Sacrifice {
                         you,
+                        source,
                         options,
                         queue,
                         chosen,
@@ -394,13 +396,32 @@ impl Game {
                 }
             }
         }
-        for x in chosen {
-            let by = self.obj(x).controller;
-            if self.obj(x).zone == Zone::Battlefield {
+        for (by, x) in chosen {
+            // (Not what a player who has left the game since had chosen, CR 800.4a.)
+            if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == by {
                 self.move_to(x, Zone::Graveyard);
                 self.sacrificed(x, by);
             }
         }
+    }
+
+    /// The player this lane's question was for has left the game. The others go on with a round of
+    /// sacrifices; any other question goes with its player. True: the next player is asked.
+    pub(super) fn w4cw11_asked_left(&mut self) -> bool {
+        let Some(Ask::Sacrifice {
+            you,
+            source,
+            queue,
+            chosen,
+            ..
+        }) = self.w4cw11.ask.take()
+        else {
+            return false;
+        };
+        if !self.has_left(you) {
+            self.w4cw11_sacrifices(you, source, queue, chosen);
+        }
+        self.decision.is_some()
     }
 
     /// Hidden cards the question being asked has shown `viewer`, which `Game::determinize` keeps as they
@@ -430,7 +451,7 @@ impl Game {
         }
     }
 
-    pub(super) fn w4cw11_decide(&mut self, source: ObjId, a: Action) {
+    pub(super) fn w4cw11_decide(&mut self, a: Action) {
         match (self.w4cw11.ask.take(), a) {
             (Some(Ask::PlayOne { you, source, .. }), Action::Pick(c)) => {
                 self.w4cw11_play_this_turn(you, source, c);
@@ -452,13 +473,14 @@ impl Game {
             (
                 Some(Ask::Sacrifice {
                     you,
+                    source,
                     queue,
                     mut chosen,
                     ..
                 }),
                 Action::Pick(x),
             ) => {
-                chosen.push(x);
+                chosen.push((self.obj(x).controller, x));
                 self.w4cw11_sacrifices(you, source, queue, chosen);
             }
             _ => {}

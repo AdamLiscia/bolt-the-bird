@@ -1222,7 +1222,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
-                LpPbWhy::W4cWant11Pick => self.w4cw11_decide(source, a), // game/w4c_want11.rs
+                LpPbWhy::W4cWant11Pick => self.w4cw11_decide(a), // game/w4c_want11.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);

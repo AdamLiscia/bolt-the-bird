@@ -247,6 +247,9 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.w4cw11.on && self.w4cw11_asked_left() {
+                    return; // Witch-king of Angmar: the next opponent chooses (game/w4c_want11.rs)
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
