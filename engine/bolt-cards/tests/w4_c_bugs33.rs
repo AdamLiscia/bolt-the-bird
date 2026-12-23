@@ -307,3 +307,130 @@ fn a_copying_sakashima_without_abilities_doesnt_stop_the_legend_rule() {
         );
     }
 }
+
+/// Whether a player has priority in the cleanup step.
+fn in_cleanup(g: &Game) -> bool {
+    g.step == Step::Cleanup && matches!(g.pending, Pending::Priority(_))
+}
+
+fn next_turn(g: &Game) -> bool {
+    g.turn == 4 && matches!(g.pending, Pending::Priority(_))
+}
+
+/// CR 514.3a: a state-based action in the cleanup step is enough for the active player to get
+/// priority, and another cleanup step follows.
+#[test]
+fn a_creature_that_dies_in_cleanup_gives_the_players_priority() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, seat(n), "Grizzly Bears");
+        at(&mut g, "Giant Growth", bears);
+        settle(&mut g);
+        g.objects[bears.0 as usize].counters = -3; // 2/2 as soon as the +3/+3 ends
+        advance(&mut g, in_cleanup);
+        assert_eq!((g.turn, g.pending), (3, Pending::Priority(0)), "{n} seats");
+        assert_eq!(zone(&g, bears), Zone::Graveyard);
+        assert!(g.items.is_empty(), "nothing had triggered");
+        // An instant now, then the next cleanup step: down to seven cards again.
+        let opt = hand(&mut g, 0, "Opt");
+        while g.players[0].hand.len() < 10 {
+            hand(&mut g, 0, "Plains");
+        }
+        act(&mut g, Action::Cast(opt));
+        advance(&mut g, next_turn);
+        assert_eq!((zone(&g, opt), g.players[0].hand.len()), (Zone::Graveyard, 7));
+    }
+}
+
+/// An Equipment that becomes unattached, and the "legend rule", are state-based actions too.
+#[test]
+fn other_state_based_actions_in_cleanup_give_priority_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let land = put(&mut g, 0, "Mutavault");
+        act(&mut g, Action::Activate(land, 0));
+        settle(&mut g);
+        assert!(g.types_of(land).creature);
+        let axe = put(&mut g, 0, "Bonesplitter");
+        g.objects[axe.0 as usize].attached_to = Some((land, g.obj(land).zcc));
+        advance(&mut g, in_cleanup);
+        assert_eq!((g.turn, g.pending), (3, Pending::Priority(0)));
+        assert_eq!(g.obj(axe).attached_to, None);
+        for _ in 0..n {
+            assert!(in_cleanup(&g));
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(
+            (g.turn, g.step),
+            (4, Step::Upkeep),
+            "the second cleanup step has nothing"
+        );
+
+        let q = seat(n);
+        let mut g = multi(n);
+        let old = put(&mut g, q, LEGEND);
+        at(&mut g, "Claim the Firstborn", old);
+        settle(&mut g);
+        put(&mut g, q, LEGEND);
+        advance(&mut g, |g| asked(g).is_some());
+        assert_eq!(g.step, Step::Cleanup);
+        act(&mut g, Action::Pick(old));
+        assert!(in_cleanup(&g));
+        assert_eq!(g.pending, Pending::Priority(0));
+        advance(&mut g, next_turn);
+    }
+}
+
+#[test]
+fn an_ordinary_cleanup_step_gives_no_priority() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        at(&mut g, "Giant Growth", bears);
+        advance(&mut g, |g| in_cleanup(g) || next_turn(g));
+        assert_eq!(g.turn, 4);
+        assert!(on(&g, &[bears]));
+    }
+}
+
+/// Ending the turn checks state-based actions before the cleanup step (CR 725.1c): the copy of a
+/// spell it exiles ceases to exist there, which gives nobody priority.
+#[test]
+fn ending_the_turn_with_a_copy_on_the_stack_gives_no_priority_in_cleanup() {
+    for spell in ["Lightning Bolt", "Reverberate", "Time Stop"] {
+        supported(spell);
+    }
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_with(n, 10);
+        g.multi_combat = n > 2;
+        let before = life(&g)[q];
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(q)));
+        at(&mut g, "Reverberate", bolt);
+        let mut guard = 0;
+        while g.items.len() != 2
+            || g.items
+                .iter()
+                .any(|i| g.def_of(i.source).name != "Lightning Bolt")
+        {
+            guard += 1;
+            assert!(guard < 50, "{:?}", g.pending);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![Target::Player(q)])(&g),
+            };
+            act(&mut g, a);
+        }
+        while g.pending != Pending::Priority(0) {
+            let a = pick(vec![Target::Player(q)])(&g);
+            act(&mut g, a);
+        }
+        let stop = hand(&mut g, 0, "Time Stop");
+        act(&mut g, Action::Cast(stop));
+        advance(&mut g, |g| in_cleanup(g) || next_turn(g));
+        assert_eq!((g.turn, life(&g)[q]), (4, before), "{n} seats");
+        assert_eq!((zone(&g, bolt), zone(&g, stop)), (Zone::Exile, Zone::Exile));
+    }
+}
