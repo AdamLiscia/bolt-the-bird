@@ -527,6 +527,10 @@ fn the_cards_used_here_are_supported() {
         "Grapeshot",
         "Super Combo",
         "Taigam, Master Opportunist",
+        "Vibrant Outburst",
+        "Surrak, Elusive Hunter",
+        "Confusion in the Ranks",
+        "Terror of the Peaks",
     ] {
         supported(name);
     }
@@ -870,6 +874,77 @@ fn kira_and_a_spell_without_copies() {
             // The second time this turn is let through.
             cast(&mut g, "Lightning Bolt", vec![aim(angel)]);
             assert_eq!(g.obj(angel).damage, 3);
+        }
+    }
+}
+
+// ---- 4. one spell, the same target twice ----
+
+/// CR 601.2c: "The chosen objects and/or players each become a target of that spell." Vibrant Outburst's
+/// two "target"s can both be the Frogs, and that's one event.
+#[test]
+fn ward_triggers_once_for_two_target_words() {
+    for n in [2, 4] {
+        for pays in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let frogs = put(&mut g, q, FROGS);
+            let burst = hand(&mut g, 0, "Vibrant Outburst");
+            announce(&mut g, Action::Cast(burst), prefer(vec![aim(frogs)]));
+            let spell = g.items.iter().find(|i| i.source == burst).expect("on the stack");
+            assert_eq!(spell.targets, [Chosen::Object(frogs, g.obj(frogs).zcc); 2]);
+            assert_eq!(g.items.len(), 2, "the spell and one ward trigger, {n} seats");
+            let mut asked = 0;
+            run(&mut g, |g| {
+                assert_eq!(ward_asked(g), FROGS);
+                asked += 1;
+                if pays {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!(asked, 1);
+            let hit = if pays { 3 } else { 0 };
+            assert_eq!((g.obj(frogs).damage, g.obj(frogs).tapped), (hit, pays));
+        }
+    }
+}
+
+/// Two targets, each with ward: one trigger each, as before.
+#[test]
+fn ward_of_each_of_two_different_targets() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let (frogs, maha) = (put(&mut g, q, FROGS), put(&mut g, q, MAHA));
+        hand(&mut g, 0, "Plains");
+        let burst = hand(&mut g, 0, "Vibrant Outburst");
+        let mut at = [aim(frogs), aim(maha)].into_iter();
+        announce(&mut g, Action::Cast(burst), |_| at.next().expect("two targets"));
+        let mut asked = pay_wards(&mut g, &[FROGS, MAHA]);
+        asked.sort_unstable();
+        assert_eq!(asked, [MAHA, FROGS]);
+        assert_eq!((g.obj(frogs).damage, g.obj(maha).tapped), (3, true), "{n} seats");
+    }
+}
+
+/// "Whenever a creature you control [...] becomes the target of a spell or ability an opponent controls,
+/// draw a card": once for each creature.
+#[test]
+fn surrak_draws_once_for_each_creature() {
+    for n in [2, 4] {
+        for both in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, q, "Surrak, Elusive Hunter");
+            let (a, b) = (put(&mut g, q, "Serra Angel"), put(&mut g, q, "Serra Angel"));
+            let before = hand_len(&g, q);
+            let burst = hand(&mut g, 0, "Vibrant Outburst");
+            let mut at = [aim(a), aim(if both { b } else { a })].into_iter();
+            announce(&mut g, Action::Cast(burst), |_| at.next().expect("two targets"));
+            settle(&mut g);
+            assert_eq!(hand_len(&g, q) - before, 1 + both as usize, "{n} seats");
         }
     }
 }
