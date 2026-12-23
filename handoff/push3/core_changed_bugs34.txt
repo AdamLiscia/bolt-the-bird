@@ -26,3 +26,10 @@ Chandra, Dressed to Kill	bugs34: an emblem made by a copy of it (Spark Double, C
 Venser, the Sojourner	bugs34: an emblem made by a copy of it (Spark Double, Clever Impersonator) keeps its ability after the copy has left
 Spark Double	bugs34: an emblem it made as a copy of a planeswalker keeps its ability after it has left
 Clever Impersonator	bugs34: an emblem it made as a copy of a planeswalker keeps its ability after it has left
+# A waiting trigger with a number of its own happens though its source, a copy, a back face or a melded permanent, left at the same time
+Duskmantle Guildmage	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time
+Lazav, Dimir Mastermind	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time
+Security Bypass	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time
+Mask of the Schemer	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time
+Colonel Autumn	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time
+Conclave Sledge-Captain	bugs34: its trigger still happens if its source was a copy, a back face or a melded permanent and left at the same time

@@ -15,6 +15,26 @@ use super::*;
 const KEPT: usize = 3 << 30;
 const KEPT_LAST: usize = u32::MAX as usize;
 
+/// Whether trigger `n` is one no definition lists, with its ability in `Game::trigger_snapshots` (or kept
+/// here): it stays when its source, a copy, a back face or a melded permanent, leaves the battlefield and
+/// is its own card again. One from the definition's list would point at another ability then, and goes.
+///
+/// For all lanes: a new block of numbers of that kind belongs in this list. Not in it, on purpose:
+/// - 1 << 20 (mutate): it keeps the waiting triggers of a merged permanent itself, under their own numbers,
+///   and these are its delayed triggers' (their abilities aren't in `trigger_snapshots`).
+/// - 1 << 26 (p1) and 1 << 29 (dmgdies): both set the waiting triggers of a leaving copy or back face aside
+///   and put them back; kept here too, they could happen twice.
+pub(super) fn w4c_bugs34_unlisted(n: usize) -> bool {
+    const LISTS: [std::ops::RangeInclusive<usize>; 5] = [
+        1 << 24..=(1 << 26) - 1, // lp_p.rs, then w3c_f.rs
+        1 << 27..=(1 << 29) - 1, // trig3's two blocks
+        1 << 30..=(1 << 31) - 1, // copy2 to copy5
+        1 << 31..=(1 << 31) + 1, // dmgtrig2, attack2: one number each
+        KEPT..=KEPT_LAST,        // this file's
+    ];
+    LISTS.iter().any(|l| l.contains(&n))
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cBugs34State {
