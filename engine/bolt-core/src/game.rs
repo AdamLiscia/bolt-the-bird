@@ -24729,7 +24729,10 @@ impl Game {
                     });
                 }
                 if let Some(l) = self.defs[def].loyalty {
-                    self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
+                    // A copied planeswalker enters with its loyalty (game/w4c_bugs79.rs), Spark Double
+                    // with one more, as one event.
+                    let more = i32::from(self.defs[printed].zones.copy_spark_double);
+                    self.bugs79_entered_as_walker(card, l + more);
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
                 if extra > 0 {

@@ -30,4 +30,12 @@ impl Game {
         let p = self.obj(id).controller;
         self.vorinclex_scale(p, (n + self.s16_laezel_plus(p, id)) * self.doubling(p))
     }
+
+    /// `id`, a clone, entered as a copy of a planeswalker: with `n` loyalty counters before replacement
+    /// effects (CR 306.5b, 707.5).
+    pub(super) fn bugs79_entered_as_walker(&mut self, id: ObjId, n: i32) {
+        let n = self.bugs79_loyalty_entering(id, n);
+        self.obj_mut(id).loyalty = n;
+        self.counters_placed(self.obj(id).controller, n);
+    }
 }

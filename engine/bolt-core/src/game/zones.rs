@@ -1744,22 +1744,15 @@ impl Game {
     }
 
     /// Spark Double's exceptions, after it became the copy: not legendary, and an additional +1/+1
-    /// counter (a creature) or loyalty counter (a planeswalker).
+    /// counter if it's a creature. The additional loyalty counter of a planeswalker came with its
+    /// others (`Game::bugs79_entered_as_walker`).
     pub(super) fn spark_double_exceptions(&mut self, card: ObjId, printed: usize) {
         if !self.defs[printed].zones.copy_spark_double {
             return;
         }
         self.obj_mut(card).not_legendary = true;
-        let t = self.types_of(card);
-        if t.creature {
+        if self.types_of(card).creature {
             self.add_counters(card, 1);
-        }
-        if t.planeswalker {
-            // It entered with its loyalty and one more (CR 306.5b), as one event.
-            let l = self.obj(card).loyalty + 1;
-            let l = self.bugs79_loyalty_entering(card, l); // game/w4c_bugs79.rs
-            self.obj_mut(card).loyalty = l;
-            self.counters_placed(self.obj(card).controller, l);
         }
     }
 

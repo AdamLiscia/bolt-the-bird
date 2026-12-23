@@ -32,3 +32,32 @@ Nissa of Shadowed Boughs	bugs79: a trigger from before it left and came back put
 Kaito, Cunning Infiltrator	bugs79: a trigger from before it left and came back puts no counter on the new one
 Ajani Resolute	bugs79: a trigger from before it left and came back puts no counter on the new one
 The Aetherspark	bugs79: a trigger from before it left and came back puts no counter on the new one
+# e) A clone that enters as a planeswalker (or as a planeswalker that is a creature for now) gets its loyalty through Lae'zel,
+#    Vorinclex and Doubling Season, and "whenever you put counters" (All Will Be One) sees it. Without those nothing changes.
+#    The W3cEnter clones (Waxen Shapethief and the last seven) did so when cast; now also when put onto the battlefield.
+Clever Impersonator	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Phyrexian Metamorph	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Mirrormade	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Sculpting Steel	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Copy Artifact	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Waxen Shapethief	bugs79: as a copy of a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Naga Fleshcrafter	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Sakashima of a Thousand Faces	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Sakashima the Impostor	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Cursed Mirror	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Phantasmal Image	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Mockingbird	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Glasspool Mimic // Glasspool Shore	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Omni-Changeling	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Flesh Duplicate	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Imposter Mech	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Progenitor Mimic	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Chameleon, Master of Disguise	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Altered Ego	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Deceptive Frostkite	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Malleable Impostor	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Synth Infiltrator	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Auton Soldier	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Wall of Stolen Identity	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Ezri Dax, Newly Joined	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season
+Callidus Assassin	bugs79: as a copy of a planeswalker that is a creature, its loyalty with Lae'zel, Vorinclex or Doubling Season

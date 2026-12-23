@@ -1482,7 +1482,7 @@ impl Game {
             } else {
                 self.w3cc_apply(card, def, form, None);
                 if let Some(l) = self.def_of(card).loyalty {
-                    self.obj_mut(card).loyalty = l;
+                    self.bugs79_entered_as_walker(card, l); // game/w4c_bugs79.rs
                 }
             }
             self.obj_mut(card).w3cc.mine = true;
