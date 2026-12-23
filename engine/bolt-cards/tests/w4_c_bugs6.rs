@@ -2,6 +2,9 @@
 //! that show a live card going wrong; no fix is here, so those tests fail until the engine changes.
 //! Helpers copied from w4_c_bugs.rs.
 //!
+//! Tested where they are fixed: a blocker that leaves combat (`Combat::blocks`, w4_c_bugs.rs) and
+//! Olivia Voldaren's stolen attacker (lane control).
+//!
 //! Suspected, but no live card shows it at a3fa55aa (no test):
 //! - `w3c_h.remove` with `Kinds::Any`: every live cost names a kind (+1/+1, -1/-1, indestructible).
 //! - {X} in a morph cost: only Bane of the Living has one, and it has no script.
@@ -233,219 +236,14 @@ fn attacked(n: usize) -> usize {
     }
 }
 
-/// Seat 0 attacks `attacked(n)` with `attackers`; `blocks` are (blocker, attacker). Ends with seat
-/// 0's priority in the declare blockers step.
-fn to_blocked(g: &mut Game, attackers: &[ObjId], blocks: &[(ObjId, ObjId)]) {
-    let q = attacked(g.n_players());
-    while g.pending != Pending::DeclareAttackers(0) {
-        act(g, Action::PassPriority);
-    }
-    for &a in attackers {
-        if g.n_players() == 2 {
-            act(g, Action::Attack(a));
-        } else {
-            act(g, Action::AttackPlayer(a, q));
-        }
-    }
-    act(g, Action::FinishAttacks);
-    while g.step != Step::DeclareBlockers {
-        act(g, Action::PassPriority);
-    }
-    if !blocks.is_empty() {
-        assert_eq!(g.pending, Pending::DeclareBlockers(q));
-        for &(blocker, attacker) in blocks {
-            act(g, Action::Block { blocker, attacker });
-        }
-    }
-    if g.pending == Pending::DeclareBlockers(q) {
-        act(g, Action::FinishBlocks);
-    }
-    assert_eq!((g.step, g.pending), (Step::DeclareBlockers, Pending::Priority(0)));
-}
-
-/// Everyone passes until the next step, which is returned.
-fn next_step(g: &mut Game) -> Step {
-    let now = g.step;
-    while g.step == now {
-        act(g, Action::PassPriority);
-    }
-    g.step
-}
-
-/// Passes until `p` has priority in this step, then casts `name` (mode `mode`) at `target`.
-fn respond(g: &mut Game, p: usize, name: &str, mode: Option<u8>, target: ObjId) {
-    supported(name);
-    let now = g.step;
-    while g.pending != Pending::Priority(p) {
-        act(g, Action::PassPriority);
-    }
-    let c = hand(g, p, name);
-    match mode {
-        Some(m) => act(g, Action::CastModal(c, m)),
-        None => act(g, Action::Cast(c)),
-    };
-    run(g, pick(vec![obj(target)]));
-    assert_eq!(g.step, now);
-}
-
-/// Seat 0's Urborg: "Target creature loses first strike or swampwalk until end of turn."
-fn urborg(g: &mut Game, u: ObjId, target: ObjId) {
-    let n = g
-        .legal_actions()
-        .into_iter()
-        .find_map(|a| match a {
-            Action::Activate(x, n) if x == u => Some(n),
-            _ => None,
-        })
-        .expect("Urborg's ability");
-    act(g, Action::Activate(u, n));
-    run(g, pick(vec![obj(target)]));
-    assert!(!g.keywords(target).has(Keywords::FIRST_STRIKE));
-}
-
 fn alive(g: &Game, x: ObjId) -> bool {
     g.obj(x).zone == Zone::Battlefield
-}
-
-fn damage(g: &Game, x: ObjId) -> i32 {
-    g.obj(x).damage
-}
-
-/// Passes until seat `p` has priority, in this same step.
-fn priority_to(g: &mut Game, p: usize) {
-    let now = g.step;
-    while g.pending != Pending::Priority(p) {
-        act(g, Action::PassPriority);
-    }
-    assert_eq!(g.step, now);
-}
-
-/// Combat is played out to the second main phase.
-fn finish_combat(g: &mut Game) {
-    advance(g, |g| {
-        g.step == Step::Main2 && g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
-    });
-}
-
-fn activate(g: &mut Game, x: ObjId, n: usize, target: Option<ObjId>) {
-    let a = g
-        .legal_actions()
-        .into_iter()
-        .find(|a| matches!(a, Action::Activate(y, m) if *y == x && *m as usize == n))
-        .expect("the ability");
-    act(g, a);
-    run(g, pick(target.map(obj).into_iter().collect()));
 }
 
 fn untapped_lands(g: &Game, p: usize) -> usize {
     g.permanents(p)
         .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
         .count()
-}
-
-// ---------------------------------------------------------------- a blocker leaves combat
-//
-// CR 509.1h: "A creature remains blocked even if all the creatures blocking it are removed from
-// combat." CR 506.4: a permanent is removed from combat if its controller changes, if it phases
-// out, or if an effect removes it (regeneration, CR 701.15). `Combat::is_blocked` reads the list of
-// blocks, so whatever drops the pair makes the attacker unblocked.
-
-#[test]
-fn an_attacker_stays_blocked_when_its_blocker_changes_controller() {
-    // Beguiler of Wills: "{T}: Gain control of target creature with power less than or equal to the
-    // number of creatures you control."
-    supported("Beguiler of Wills");
-    for n in [2, 4] {
-        let mut g = multi(n);
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        let beguiler = put(&mut g, 0, "Beguiler of Wills");
-        let wall = put(&mut g, attacked(n), "Aegis Turtle"); // 0/5
-        to_blocked(&mut g, &[bears], &[(wall, bears)]);
-        activate(&mut g, beguiler, 0, Some(wall));
-        assert_eq!(g.obj(wall).controller, 0);
-        finish_combat(&mut g);
-        assert_eq!(damage(&g, wall), 0, "{n} seats: the Turtle left combat");
-        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
-    }
-}
-
-#[test]
-fn a_double_striker_stays_blocked_when_kharn_changes_sides() {
-    // "If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your
-    // choice gains control of it." The first hit moves him; the second has nobody to hit.
-    supported("Khârn the Betrayer");
-    supported("Raging Redcap");
-    for n in [2, 4] {
-        let mut g = multi(n);
-        let redcap = put(&mut g, 0, "Raging Redcap"); // 1/2 double strike
-        let kharn = put(&mut g, attacked(n), "Khârn the Betrayer");
-        to_blocked(&mut g, &[redcap], &[(kharn, redcap)]);
-        finish_combat(&mut g);
-        assert_ne!(g.obj(kharn).controller, attacked(n), "{n} seats: betrayed");
-        assert!(alive(&g, redcap), "{n} seats: Khârn left combat before he hit");
-        assert_eq!(life(&g), vec![40; n], "{n} seats: the Redcap is still blocked");
-    }
-}
-
-#[test]
-fn an_attacker_stays_blocked_when_its_blocker_phases_out() {
-    // March of Swirling Mist: "Up to X target creatures phase out."
-    supported("March of Swirling Mist");
-    for n in [2, 4] {
-        let mut g = multi(n);
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        let wall = put(&mut g, attacked(n), "Aegis Turtle");
-        to_blocked(&mut g, &[bears], &[(wall, bears)]);
-        let march = hand(&mut g, 0, "March of Swirling Mist");
-        act(&mut g, Action::CastX(march, 1));
-        run(&mut g, pick(vec![obj(wall)]));
-        assert!(!g.battlefield.contains(&wall), "phased out");
-        finish_combat(&mut g);
-        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
-    }
-}
-
-#[test]
-fn an_attacker_stays_blocked_when_its_blocker_regenerates() {
-    // Twisted Abomination: "{B}: Regenerate this creature."
-    supported("Twisted Abomination");
-    for n in [2, 4] {
-        let q = attacked(n);
-        let mut g = multi(n);
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        let zombie = put(&mut g, q, "Twisted Abomination"); // 5/3
-        to_blocked(&mut g, &[bears], &[(zombie, bears)]);
-        priority_to(&mut g, q);
-        activate(&mut g, zombie, 0, None);
-        priority_to(&mut g, 0);
-        let murder = hand(&mut g, 0, "Murder");
-        cast_with(&mut g, murder, pick(vec![obj(zombie)]));
-        assert!(alive(&g, zombie) && g.obj(zombie).tapped, "regenerated");
-        finish_combat(&mut g);
-        assert!(alive(&g, bears), "{n} seats: the Abomination left combat");
-        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
-    }
-}
-
-#[test]
-fn a_stolen_attacker_is_removed_from_combat() {
-    // CR 506.4: "A permanent is removed from combat ... if its controller changes". Olivia Voldaren:
-    // "{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia Voldaren."
-    // `GainControlWhileSource` sets the controller without `lppd_give_control`.
-    supported("Olivia Voldaren");
-    supported("Vampire Interloper");
-    for n in [2, 4] {
-        let q = attacked(n);
-        let mut g = multi(n);
-        let vampire = put(&mut g, 0, "Vampire Interloper"); // 2/1
-        let olivia = put(&mut g, q, "Olivia Voldaren");
-        to_blocked(&mut g, &[vampire], &[]);
-        priority_to(&mut g, q);
-        activate(&mut g, olivia, 1, Some(vampire));
-        assert_eq!(g.obj(vampire).controller, q);
-        finish_combat(&mut g);
-        assert_eq!(life(&g), vec![40; n], "{n} seats: it isn't attacking any more");
-    }
 }
 
 // ---------------------------------------------------------------- two commanders
