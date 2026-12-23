@@ -9105,6 +9105,9 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        if self.w4cw5.on && to == Zone::Battlefield {
+            self.w4cw5_note_once(before); // Kíli the Resourceful (game/w4c_want5.rs)
+        }
         let end = self.triggered.len();
         if self.grpc.on
             && from == Zone::Battlefield

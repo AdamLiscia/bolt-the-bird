@@ -184,7 +184,7 @@ impl Game {
                     When::W4cWant5(W4cWant5When::AnotherEntersOnceEachTurn(subs)) => {
                         x != id
                             && subs.iter().any(|s| self.has_subtype(id, s))
-                            && self.first_trigger_this_turn(x, n)
+                            && !self.w4cw5_triggered_already(x, n)
                     }
                     _ => false,
                 };
@@ -194,6 +194,30 @@ impl Game {
                         ..Game::casting(x, p)
                     });
                 }
+            }
+        }
+    }
+
+    /// Whether trigger `n` of `x` has triggered this turn ([`Game::w4cw5_note_once`]).
+    fn w4cw5_triggered_already(&self, x: ObjId, n: usize) -> bool {
+        let e = (x, self.obj(x).zcc, n, self.turn);
+        self.triggered_once_turn.contains(&e)
+    }
+
+    /// The "only once each turn" triggers from `before` on have triggered: called when what keeps an entering
+    /// permanent from triggering abilities (Torpor Orb) has taken its share away.
+    pub(super) fn w4cw5_note_once(&mut self, before: usize) {
+        for i in before..self.triggered.len() {
+            let (x, kind) = (self.triggered[i].source, self.triggered[i].kind);
+            let StackKind::Trigger(n) = kind else {
+                continue;
+            };
+            let when = self.def_of(x).triggers.get(n).map(|t| t.when);
+            if matches!(
+                when,
+                Some(When::W4cWant5(W4cWant5When::AnotherEntersOnceEachTurn(_)))
+            ) {
+                self.first_trigger_this_turn(x, n);
             }
         }
     }
