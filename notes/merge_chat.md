@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:02. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:03. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -231,7 +231,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 |---|---|---|
 | dmgmod | 9c7221c3 | HOLD: a review found 6 faults, fixes are being written |
 | prevent | dfff4912 | compiles |
-| castx | a5e55c21 | HOLD: a review found faults, not fixed yet |
+| castx | 4e0734d3 | HOLD: granted warp is being checked against a ruling |
 | cycle | d7dab864 | compiles |
 | defender | fbfdcac9 | compiles |
 | p5 | b32dfcbf | full run passed |
@@ -243,7 +243,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | gyreturn | 7784f09b | see its check message |
 | p11b | 204f8533 | see its check message |
 | prevent2 | 86a58f03 | not compiled |
-| castx2 | 576fadfa | HOLD: a review found faults, not fixed yet |
+| castx2 | b2cc2cdd | HOLD: contains castx |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
@@ -286,7 +286,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | parked2 | 968e047a | not compiled |
 | pc13b | a1a4ca8b | not compiled |
 | fenric | 9f510300 | not compiled |
-| names | 497f79e9 | HOLD: a review found faults, not fixed yet |
+| names | 0f1dede9 | not compiled |
 | grist | d6ede949 | not compiled |
 | ready1 | 78391413 | not compiled |
 | ready2 | 0ef9036d | not compiled |
