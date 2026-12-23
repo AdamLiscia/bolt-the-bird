@@ -8627,6 +8627,9 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        // Triggers waiting for an upkeep (Pact of Negation; Vanish into Memory, game/w4c_count2.rs).
+        pinned.extend(self.delayed_next_upkeep.iter().map(|e| e.0));
+        pinned.extend(self.w4c_count2.returns.iter().map(|r| r.source));
         if self.w4cs.on {
             self.w4cs_hide(viewer, &mut pinned, &mut rng); // secret numbers and cards (game/w4c_small.rs)
         }

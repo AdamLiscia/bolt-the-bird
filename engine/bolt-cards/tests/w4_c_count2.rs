@@ -81,6 +81,12 @@ fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Hand)
 }
 
+/// Seat `p` has cast its commander from the command zone `n` times.
+fn commander_cast(g: &mut Game, p: usize, n: u8) {
+    let c = g.commanders[p].expect("a commander");
+    g.objects[c.0 as usize].command_zone_casts = n;
+}
+
 fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Graveyard)
 }
@@ -378,8 +384,8 @@ fn tangleweave_armor_reads_only_your_commander() {
 #[test]
 fn jyoti_makes_dryads_and_pumps_in_every_combat() {
     let mut g = multi(4);
-    g.commander_casts[0] = 2;
-    g.commander_casts[1] = 5;
+    commander_cast(&mut g, 0, 2);
+    commander_cast(&mut g, 1, 5);
     let jyoti = play(&mut g, "Jyoti, Moag Ancient", first);
     let dryads = tokens(&g, 0, "Forest Dryad");
     assert_eq!(dryads.len(), 2);
@@ -723,6 +729,91 @@ fn malfegors_opponents_choose_before_anything_dies() {
     assert_eq!(asked, [vec![1; cards], vec![3; cards]].concat(), "in turn order");
 }
 
+/// Passes and answers with the first legal action until `q` is asked to sacrifice.
+fn until_sacrifice(g: &mut Game, q: usize) {
+    let asked = |g: &Game| {
+        let what = &g.decision;
+        g.pending == Pending::Decide(q)
+            && matches!(
+                what,
+                Some(Decision::SacrificeCreatures { .. } | Decision::SacrificeAnother { .. })
+            )
+    };
+    let mut guard = 0;
+    while !asked(g) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn malfegor_leaves_alone_what_a_player_who_left_had_chosen() {
+    let mut g = game_with(4, 5);
+    let cards = hn(&g, 0);
+    // The first creature seat 1 chooses is seat 2's.
+    let stolen = put(&mut g, 2, "Grizzly Bears");
+    g.objects[stolen.0 as usize].controller = 1;
+    let one = put_n(&mut g, 1, "Grizzly Bears", cards + 2);
+    let three = put_n(&mut g, 3, "Grizzly Bears", cards + 1);
+    let malfegor = hand(&mut g, 0, "Malfegor");
+    act(&mut g, Action::Cast(malfegor));
+    until_sacrifice(&mut g, 1);
+    assert!(g.legal_actions().contains(&Action::Pick(stolen)));
+    act(&mut g, Action::Pick(stolen));
+    until_sacrifice(&mut g, 3);
+    g.concede(1);
+    settle(&mut g);
+    assert!(one.iter().all(|&x| zone(&g, x) == Zone::Left), "CR 800.4a");
+    assert!(g.players[1].graveyard.is_empty());
+    let o = &g.objects[stolen.0 as usize];
+    assert_eq!(
+        (o.zone, o.controller),
+        (Zone::Battlefield, 2),
+        "back with its owner"
+    );
+    let left = three
+        .iter()
+        .filter(|&&x| zone(&g, x) == Zone::Battlefield)
+        .count();
+    assert_eq!(left, 1);
+}
+
+/// Conceding at Grab the Reins' required sacrifice doesn't make the next optional one required.
+#[test]
+fn a_concession_at_a_required_sacrifice_ends_the_requirement() {
+    let mut g = game_with(4, 10);
+    put_n(&mut g, 1, "Grizzly Bears", 2);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let reins = hand(&mut g, 1, "Grab the Reins");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(SEAT2));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(1));
+    act(&mut g, Action::CastModal(reins, 1));
+    act(&mut g, Action::Target(SEAT2));
+    until_sacrifice(&mut g, 1);
+    assert!(!g.legal_actions().contains(&Action::No), "required");
+    g.concede(1);
+    settle(&mut g);
+    let mut asked = false;
+    play(&mut g, "Cavalier of Night", |g| {
+        if matches!(g.decision, Some(Decision::SacrificeAnother { .. })) {
+            asked = true;
+            assert!(g.legal_actions().contains(&Action::No), "you may");
+            return Action::No;
+        }
+        first(g)
+    });
+    assert!(asked);
+    assert_eq!(zone(&g, mine), Zone::Battlefield);
+}
+
 // ---- Counted searches ----
 
 /// The lands seat `p` controls: all of them, and the tapped ones.
@@ -914,7 +1005,7 @@ fn vanish_into_memory_returns_it_to_its_owner_and_discards() {
 fn vanish_into_memory_on_a_token_only_draws() {
     let mut g = game2();
     let jyoti = put(&mut g, 0, "Jyoti, Moag Ancient");
-    g.commander_casts[0] = 1;
+    commander_cast(&mut g, 0, 1);
     play(&mut g, "Cloudshift", pick(vec![Target::Object(jyoti)]));
     let dryad = tokens(&g, 0, "Forest Dryad")[0];
     let n = library(&g, 0);
@@ -938,6 +1029,31 @@ fn vanish_into_memory_in_your_upkeep_waits_for_the_next_one() {
     upkeep_triggers(&mut g, 7);
     settle(&mut g);
     assert_eq!(zone(&g, bear), Zone::Battlefield);
+}
+
+/// The card whose trigger waits for the next upkeep keeps its identity in a determinized game, also
+/// once it's back in its owner's hand.
+#[test]
+fn a_waiting_upkeep_trigger_keeps_its_card_when_determinized() {
+    let mut g = game_n(4);
+    let angel = put(&mut g, 2, "Serra Angel");
+    let vanish = play(&mut g, "Vanish into Memory", pick(vec![Target::Object(angel)]));
+    // Pact of Negation (the base's list of such triggers), on seat 0's own Bolt.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(SEAT2));
+    let pact = play(&mut g, "Pact of Negation", pick(vec![Target::Object(bolt)]));
+    let cards = [vanish, pact];
+    for x in cards {
+        assert_eq!(zone(&g, x), Zone::Graveyard);
+        g.move_card(x, Zone::Hand);
+    }
+    let defs = |g: &Game| cards.map(|x| g.objects[x.0 as usize].def);
+    for seed in 0..10 {
+        let mut h = g.clone();
+        h.determinize(1, seed);
+        assert_eq!(defs(&h), defs(&g), "seed {seed}");
+    }
 }
 
 // ---- Existing cards at this lane's hooks ----
