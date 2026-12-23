@@ -166,6 +166,10 @@ impl Game {
                         t.legendary && t.is_permanent()
                     })
                     .collect();
+                let all: Vec<(ObjId, PlayerId)> = cards.iter().map(|&c| (c, p)).collect();
+                if self.w4c_bugs8_returns(&all, Default::default(), &[]) {
+                    return; // with Auras among them (game/w4c_bugs8.rs)
+                }
                 for c in cards {
                     self.move_to(c, Zone::Battlefield);
                 }
