@@ -1008,3 +1008,23 @@ fn coin_and_bounty_counters_pay_costs_that_remove_counters() {
         assert!(g.keywords(tek).has(Keywords::INDESTRUCTIBLE));
     }
 }
+
+#[test]
+fn skola_grovedancer_is_silent_about_a_creature_that_dies_under_hushbringer() {
+    // Hushbringer: "Creatures entering or dying don't cause abilities to trigger."
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let skola = put(&mut g, 0, "Skola Grovedancer");
+        let hush = put(&mut g, n - 1, "Hushbringer");
+        let arbor = put(&mut g, 0, "Dryad Arbor");
+        murder(&mut g, arbor, vec![]);
+        assert_eq!((zone(&g, arbor), life(&g)[0]), (Zone::Graveyard, 40));
+        act(&mut g, Action::Activate(skola, 0));
+        settle(&mut g);
+        assert_eq!(life(&g)[0], 41, "a milled land isn't a creature dying");
+        murder(&mut g, hush, vec![]);
+        let arbor = put(&mut g, 0, "Dryad Arbor");
+        murder(&mut g, arbor, vec![]);
+        assert_eq!(life(&g)[0], 42);
+    }
+}
