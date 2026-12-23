@@ -4,7 +4,7 @@
 
 use super::*;
 use bolt_core::game::w3c_g::{
-    Fx, W3cGCard, W3cGCond, W3cGEffect as G, W3cGModes, W3cGNum, W3cGPlus, W3cGPool, W3cGWhen,
+    Fx, W3cGAgain, W3cGCard, W3cGCond, W3cGEffect as G, W3cGModes, W3cGNum, W3cGPlus, W3cGPool, W3cGWhen,
 };
 
 fn g(e: G) -> Effect {
@@ -254,7 +254,7 @@ spell(d, vec![CREATURE], vec![g(G::Clash { defending: false, win }), Effect::Bou
 static AGAIN: [Effect; 3] = [
     Effect::LoseLife { who: Who::You, n: 2 },
     Effect::Draw { who: Who::You, n: 2 },
-    Effect::LaneW3cG(G::Clash { defending: false, win: &AGAIN }),
+    Effect::LaneW3cG(G::ClashRepeat { defending: false, again: W3cGAgain(&AGAIN) }),
 ];
 spell(d, vec![], AGAIN.to_vec());
 }),
