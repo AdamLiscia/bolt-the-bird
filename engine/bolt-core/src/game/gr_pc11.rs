@@ -141,8 +141,9 @@ impl Game {
                 }
                 let removed = self.items.remove(i);
                 self.events.push(Event::Fizzled { source: id });
-                if removed.flashback {
-                    self.leave_stack(id, true); // flashback's exile replaces the hand (CR 702.34a)
+                if removed.flashback || self.w3ce_exiled_leaving_stack(id) {
+                    // Flashback's and jump-start's exile replaces the hand (CR 702.34a, 702.133a).
+                    self.leave_stack(id, true);
                 } else {
                     self.move_to(id, Zone::Hand);
                 }
@@ -170,6 +171,10 @@ impl Game {
                 let removed = self.items.remove(i);
                 if removed.kind != StackKind::Spell {
                     return; // a copy ceases to exist
+                }
+                if removed.flashback || self.w3ce_exiled_leaving_stack(id) {
+                    self.move_to(id, Zone::Exile); // CR 702.34a, 702.133a: nothing to choose
+                    return;
                 }
                 let owner = self.obj(id).owner;
                 self.ask(owner, Decision::Tuck { card: id });

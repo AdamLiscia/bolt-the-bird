@@ -64,8 +64,11 @@ impl Game {
                     .iter()
                     .filter(|&&c| c != src && self.def_of(c).name == name)
                     .count();
-                if self.obj(src).zone == Zone::Stack && others >= 4 {
-                    self.grpc.approach = Some(src);
+                // A copy can be exiled too, and then ceases to exist (the card's ruling, 2021-04-16);
+                // `src` is the spell it copied, wherever that is.
+                let copy = item.kind == StackKind::SpellCopy;
+                if (copy || self.obj(src).zone == Zone::Stack) && others >= 4 {
+                    self.grpc.approach = Some((src, copy));
                     self.ask(p, Decision::May);
                 }
             }
@@ -409,8 +412,8 @@ impl Game {
     pub(super) fn grpc7_decide(&mut self, p: PlayerId, d: &Decision, a: Action) -> bool {
         match d {
             Decision::May if self.grpc.approach.is_some() => {
-                let spell = self.grpc.approach.take().expect("approach");
-                if a == Action::Yes && self.obj(spell).zone == Zone::Stack {
+                let (spell, copy) = self.grpc.approach.take().expect("approach");
+                if a == Action::Yes && (copy || self.obj(spell).zone == Zone::Stack) {
                     let name = self.def_of(spell).name.clone();
                     let four: Vec<ObjId> = self.players[p]
                         .graveyard
@@ -420,7 +423,9 @@ impl Game {
                         .take(4)
                         .collect();
                     if four.len() == 4 {
-                        self.move_to(spell, Zone::Exile);
+                        if !copy {
+                            self.move_to(spell, Zone::Exile);
+                        }
                         for c in four {
                             self.move_to(c, Zone::Exile);
                         }
