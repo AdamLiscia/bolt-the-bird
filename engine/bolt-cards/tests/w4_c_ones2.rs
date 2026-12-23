@@ -1106,7 +1106,6 @@ fn realmbreaker() {
         assert_eq!((g.obj(forest).zone, who(&g, forest)), (Zone::Battlefield, 0));
         assert!(g.obj(forest).tapped);
         assert_eq!(g.players[q].graveyard.len(), 4);
-        // Returned to its owner's hand, it's exiled instead.
         cast_new(&mut g, 0, "Flood of Tears", first); // not a land: that one stays
         assert_eq!(g.obj(forest).zone, Zone::Battlefield);
         let mut answer = |g: &Game| {
@@ -1118,8 +1117,43 @@ fn realmbreaker() {
         };
         turn_of(&mut g, 3 + n as u32, 0);
         cast_new(&mut g, 0, "Vindicate", &mut answer);
-        assert_eq!(g.obj(forest).zone, Zone::Exile);
+        assert_eq!(g.obj(forest).zone, Zone::Exile); // instead of its owner's graveyard
     }
+}
+
+/// Seat 0 takes a Forest from seat `q`'s graveyard with Realmbreaker.
+fn taken_forest(n: usize, q: usize) -> (Game, ObjId) {
+    let (mut g, v) = table(n, &[(0, "Realmbreaker, the Invasion Tree")]);
+    let forest = graveyard(&mut g, q, "Forest");
+    act(&mut g, Action::Activate(v[0], 0));
+    run(&mut g, |g| match g.pending {
+        Pending::ChooseTarget(_) => Action::Target(Target::Player(q)),
+        _ => pick_card(g, forest),
+    });
+    assert_eq!((g.obj(forest).zone, who(&g, forest)), (Zone::Battlefield, 0));
+    (g, forest)
+}
+
+#[test]
+fn realmbreakers_land_is_exiled_instead_of_going_anywhere_else() {
+    // To its owner's hand, or into their library.
+    for n in [2, 4] {
+        for spell in ["Wipe Away", "Chaos Warp"] {
+            let (mut g, forest) = taken_forest(n, n - 1);
+            turn_of(&mut g, 3 + n as u32, 0);
+            cast_new(&mut g, 0, spell, pick(vec![obj(forest)]));
+            assert_eq!(g.obj(forest).zone, Zone::Exile, "{spell}");
+        }
+    }
+}
+
+#[test]
+fn realmbreakers_land_leaves_the_game_with_its_owner() {
+    // CR 800.4a: "all objects owned by that player leave the game". (With two players the game is over.)
+    let (mut g, forest) = taken_forest(4, 2);
+    g.concede(2);
+    assert_eq!(g.obj(forest).zone, Zone::Left);
+    assert!(!g.is_over());
 }
 
 #[test]

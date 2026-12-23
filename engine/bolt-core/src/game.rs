@@ -8910,7 +8910,9 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield && self.obj(id).corpse_counter {
             to = Zone::Exile;
         }
-        if self.w4co2.on && from == Zone::Battlefield && to != from && self.w4c_ones2_exiled_instead(id) {
+        // (Not as its owner leaves the game: CR 800.4a.)
+        let leaves = from == Zone::Battlefield && !matches!(to, Zone::Battlefield | Zone::Left);
+        if self.w4co2.on && leaves && self.w4c_ones2_exiled_instead(id) {
             to = Zone::Exile; // Realmbreaker, the Invasion Tree (game/w4c_ones2.rs)
         }
         let mut shuffle = false;
