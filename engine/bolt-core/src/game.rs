@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane dmgdies: dying, graveyards, sacrifices, player actions (game/w4c_dmgdies.rs).
+pub mod w4c_dmgdies;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane dmgdies (game/w4c_dmgdies.rs): which question is in the `W4cDdAsk`.
+    W4cDdPick(w4c_dmgdies::W4cDdAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane dmgdies: game/w4c_dmgdies.rs. Untouched in games without its cards.
+    pub w4dd: w4c_dmgdies::W4cDdState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4dd: w4c_dmgdies::W4cDdState::default(),
         }
     }
 
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cdd_note_def(def); // game/w4c_dmgdies.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7330,6 +7338,9 @@ impl Game {
     /// "Whenever one or more cards leave your graveyard during your turn" triggers, once for the cards
     /// that left since triggers were last put on the stack.
     fn flush_graveyard_leaves(&mut self) {
+        if self.w4dd.on {
+            self.w4cdd_event_over(); // game/w4c_dmgdies.rs
+        }
         // Lane N: nonland cards / creature cards milled (game/lp_n.rs).
         self.lpn_flush_milled();
         // "Whenever a permanent you control enters tapped" (Amulet of Vigor).
@@ -8153,6 +8164,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
+        if self.w4dd.on {
+            self.w4cdd_sacrificed(id, p); // game/w4c_dmgdies.rs
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -8649,6 +8663,9 @@ impl Game {
         if to == Zone::Graveyard && self.w3ce.on && self.w3ce_exiled_instead(id, owner) {
             to = Zone::Exile; // Abandoned Sarcophagus (game/w3c_e.rs)
         }
+        if to == Zone::Graveyard && self.w4dd.on && self.w4cdd_exiled_instead(id) {
+            to = Zone::Exile; // Lorcan (game/w4c_dmgdies.rs)
+        }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
@@ -8738,6 +8755,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+        }
+        if self.w4dd.on {
+            self.w4cdd_moving(id, from, to, lpx_uncommanded); // game/w4c_dmgdies.rs
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -8857,6 +8877,9 @@ impl Game {
             if self.active == owner {
                 self.graveyard_leave_pending[owner] = true;
             }
+        }
+        if self.w4dd.on {
+            self.w4cdd_moved(id, owner, from, to); // game/w4c_dmgdies.rs
         }
         let commander_waits =
             self.commander_choice && matches!(to, Zone::Graveyard | Zone::Exile) && self.is_commander(id);
@@ -9055,6 +9078,9 @@ impl Game {
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
+        }
+        if self.w4dd.on && to == Zone::Battlefield && from != Zone::Battlefield && self.is_token(id) {
+            self.w4cdd_token_created(id); // Akim (game/w4c_dmgdies.rs)
         }
         let before = self.triggered.len();
         if self.w3cf.on {
@@ -10479,6 +10505,9 @@ impl Game {
                 }
             }
         }
+        if self.w4dd.on && from == Zone::Battlefield {
+            self.w4cdd_left(id); // game/w4c_dmgdies.rs
+        }
     }
 
     /// Draws a card. Drawing from an empty library loses at the next check (CR 704.5b). During a
@@ -10569,6 +10598,9 @@ impl Game {
                     if self.lppc.chaos_game {
                         self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
                     }
+                }
+                if self.w4dd.on && self.draws_this_turn[p] == 3 {
+                    self.w4cdd_equipped(p, true); // game/w4c_dmgdies.rs
                 }
                 if !self.lppa.watch.is_empty() {
                     self.lppa_draw_triggers_again(krang_from); // Krang (game/lp_pa.rs)
@@ -14222,6 +14254,9 @@ impl Game {
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
                         }
+                        if self.w4dd.on && !self.obj(id).tapped {
+                            self.w4cdd_activates(p, id); // game/w4c_dmgdies.rs
+                        }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
                             self.pay_life(p, life_cost); // Mana Confluence
@@ -14394,6 +14429,9 @@ impl Game {
             if first_unit {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
+                if self.w4dd.on {
+                    self.w4cdd_activates(p, id); // game/w4c_dmgdies.rs
+                }
             }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
@@ -14682,6 +14720,9 @@ impl Game {
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
+        if self.w4dd.on {
+            self.w4cdd_activates(p, id); // game/w4c_dmgdies.rs
+        }
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
                 self.become_tapped(partner);
@@ -15226,7 +15267,10 @@ impl Game {
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
-                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+        if self.w4dd.on {
+            self.w4cdd_activates(controller, id); // game/w4c_dmgdies.rs
+        }
+        // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
             self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
@@ -16443,6 +16487,9 @@ impl Game {
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
         if !self.is_mana_ability(id, n) {
             self.fire_you_activate(p, id);
+        }
+        if self.w4dd.on {
+            self.w4cdd_activates(p, id); // game/w4c_dmgdies.rs
         }
         let a = self.activated_of(id, n).clone();
         if n >= self.def_of(id).activated.len() {
@@ -18529,6 +18576,9 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        if self.w4dd.on {
+            self.w4cdd_acts(); // game/w4c_dmgdies.rs
+        }
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -19254,6 +19304,9 @@ impl Game {
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
+                    if self.w4dd.on {
+                        self.w4cdd_attacks_declared(); // Mila (game/w4c_dmgdies.rs)
+                    }
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
                     if self.lppb.g9.attack_seen {
@@ -20815,6 +20868,9 @@ impl Game {
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
+        if self.w4dd.on && noncreature {
+            self.w4cdd_equipped(p, false); // game/w4c_dmgdies.rs
+        }
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
@@ -21550,7 +21606,10 @@ impl Game {
         }
         self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
         self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
-                                             // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
+        if self.w4dd.on {
+            self.w4cdd_targets(item); // Mila (game/w4c_dmgdies.rs)
+        }
+        // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
         if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
             let mut seen = Vec::new();
             for &t in &item.targets {
@@ -21934,6 +21993,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4dd.on {
+                self.w4cdd_effect_begins(&item, e); // game/w4c_dmgdies.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -35656,6 +35718,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cDd(e) => self.w4cdd_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40995,6 +41058,9 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
+                if self.w4dd.on {
+                    self.w4cdd_end_step(); // game/w4c_dmgdies.rs
+                }
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
@@ -41189,6 +41255,9 @@ impl Game {
                     for _ in 0..n {
                         self.draw(q);
                     }
+                }
+                if self.w4dd.on {
+                    self.w4cdd_upkeep(); // game/w4c_dmgdies.rs
                 }
                 // Delayed "at the beginning of your next upkeep" triggers (Pact of Negation).
                 let turn = self.turn;
@@ -42321,6 +42390,9 @@ impl Game {
         if self.t8_damage_becomes_mill(target, amount, unpreventable) {
             return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
+        if self.w4dd.on && self.w4cdd_damage_becomes_mill(source, target, amount) {
+            return; // Undead Alchemist (game/w4c_dmgdies.rs)
+        }
         let mut amount = amount;
         if let Target::Player(p) = target {
             let turn = self.turn;
@@ -42354,6 +42426,9 @@ impl Game {
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
+        }
+        if self.w4dd.on && amount > 0 && self.in_combat_damage && matches!(target, Target::Player(_)) {
+            self.w4cdd_hit_a_player(source); // game/w4c_dmgdies.rs
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a
@@ -42741,6 +42816,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4dd.on {
+                self.w4cdd_event_over(); // game/w4c_dmgdies.rs
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {

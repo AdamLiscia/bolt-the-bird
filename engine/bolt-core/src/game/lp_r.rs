@@ -283,7 +283,8 @@ impl Game {
 
     /// Whether `source` has wither (Midnight Banshee).
     pub(super) fn lpr_wither(&self, source: ObjId) -> bool {
-        self.def_of(source).lp_r.wither && !self.lost_abilities(source)
+        (self.def_of(source).lp_r.wither && !self.lost_abilities(source))
+            || (self.w4dd.on && self.w4cdd_wither(source)) // Massacre Girl (game/w4c_dmgdies.rs)
     }
 
     /// Wither (CR 702.80): `amount` damage from `source` to the creature `id` is dealt as that many

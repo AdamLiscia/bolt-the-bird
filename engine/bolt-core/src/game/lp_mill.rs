@@ -61,6 +61,9 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
             }
         }
+        if self.w4dd.on {
+            self.w4cdd_milled(p, &top); // Infesting Radroach (game/w4c_dmgdies.rs)
+        }
         top
     }
 }
