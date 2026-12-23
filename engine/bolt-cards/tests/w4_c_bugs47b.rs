@@ -771,3 +771,86 @@ fn khorvaths_fury_goes_on_as_a_foe_leaves() {
     assert_eq!(held(&g)[0], 3);
     assert_eq!(life(&g)[..3], [40, 38, 38]);
 }
+
+// ---- "You may draw a card. If you do, discard a card.": a replaced draw isn't one (CR 614.6) ----
+
+const LOOTERS: [&str; 12] = [
+    "Smuggler's Copter",
+    "Stadium Tidalmage",
+    "Riddlesmith",
+    "Champion of Wits",
+    "Daring Saboteur",
+    "Sanctum of Calm Waters",
+    "Uncover the Moon-Letters",
+    "Murder of Crows",
+    "Mask of Memory",
+    "Jeskai Ascendancy",
+    "Baral, Chief of Compliance",
+    "The Celestus",
+];
+
+#[test]
+fn every_looter_asks_whether_a_card_was_drawn() {
+    use bolt_core::effect::W4Bugs2AfterDraws;
+    for name in LOOTERS {
+        supported(name);
+        let d = &set("CMD").unwrap().defs[cid(name)];
+        let asks = d.triggers.iter().any(|t| {
+            t.ability
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::W4Bugs2AfterDraws(W4Bugs2AfterDraws::DiscardIfDrawn(_))))
+        });
+        assert!(asks, "{name}");
+    }
+}
+
+/// Riddlesmith's trigger with a Plains in hand: one card is left after drawing and discarding.
+#[test]
+fn riddlesmith_discards_only_if_a_card_was_drawn() {
+    supported("Riddlesmith");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            put(&mut g, 0, "Riddlesmith");
+            hand(&mut g, 0, "Plains");
+            let asked = cast_empty_handed(&mut g, "Sol Ring", None, how, willing);
+            assert_eq!(asked, questions(how, 1), "{n} seats, {how:?}");
+            // Dredged: the Plains and Life from the Loam.
+            let left = if how == Some(true) { 2 } else { 1 };
+            assert_eq!(held(&g)[0], left, "{n} seats, {how:?}");
+        }
+        for (name, taken) in [("Narset, Parter of Veils", 0), ("Notion Thief", 1)] {
+            let mut g = table(n);
+            assert!(g.draws_this_turn[0] >= 1);
+            put(&mut g, n - 1, name);
+            put(&mut g, 0, "Riddlesmith");
+            let plains = hand(&mut g, 0, "Plains");
+            cast_empty_handed(&mut g, "Sol Ring", None, None, willing);
+            assert_eq!(g.obj(plains).zone, Zone::Hand, "{n} seats, {name}");
+            assert_eq!(held(&g)[n - 1], taken, "{n} seats, {name}");
+        }
+    }
+}
+
+/// Champion of Wits draws two: with one of them dredged, a card was still drawn. With power 0 as it last
+/// existed, no draw was replaced: the discard is as before.
+#[test]
+fn champion_of_wits_discards_if_one_of_its_cards_was_drawn() {
+    for n in [2, 4] {
+        for (how, asks) in [(None, 0), (Some(false), 2), (Some(true), 1)] {
+            let mut g = table(n);
+            hand(&mut g, 0, "Plains");
+            let asked = cast_empty_handed(&mut g, "Champion of Wits", None, how, willing);
+            assert_eq!((asked, held(&g)[0]), (asks, 1), "{n} seats, {how:?}");
+        }
+        supported("Elesh Norn, Grand Cenobite");
+        let mut g = table(n);
+        put(&mut g, n - 1, "Elesh Norn, Grand Cenobite");
+        for _ in 0..3 {
+            hand(&mut g, 0, "Plains");
+        }
+        cast_empty_handed(&mut g, "Champion of Wits", None, None, willing);
+        assert_eq!(held(&g)[0], 1, "{n} seats, power 0");
+    }
+}
