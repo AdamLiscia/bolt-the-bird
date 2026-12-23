@@ -369,8 +369,6 @@ fn hands(g: &Game) -> Vec<usize> {
 #[test]
 fn every_lane_w4_c_trig3_card_is_supported() {
     // Parked:
-    // Varchild, Betrayer of Kjeldor: [needs:token=survivor_1_1_red: 1/1 red creature token named Survivor, subtype Survivor, no abilities] only the token; the engine pieces are here, with tests in game/w4c_trig3.rs. Ready: `on(d, When::DealsCombatDamageToPlayer, vec![], vec![run(N::Amount, Do::Tokens { who: W::About, def: t.grown("survivor_1_1_red") })]); d.zones.w4c_trig3.opponents_cant_fight_with = Some("Survivor"); on(d, When::LeavesBattlefield, vec![], vec![trig3(Trig3::GainControlOfAll("Survivor"))]);`
-    // We Ride at Dawn: ready once merged: lane tokens (mercenary_1_1_red_pump). `d.zones.w4c_trig3.legendary_creatures_convoke = true; on(d, When::LaneW4cTrig3(When3::YourCommanderAttacks), vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("mercenary_1_1_red_pump"), n: 1 }]);`
     // Level Up: ready once merged: lane p2 (W4cP2Grant: the enchanted creature has a trigger). `d.aura = true; spell(d, vec![CREATURE], vec![]); on(d, When::Enters, vec![], vec![Effect::CountersOnAttached(1)]); let big = &W3cBCond::Holds(Condition::W3cC(W3cIf::PowerAtLeast(10))); let then_draw = Effect::LaneW3cB(W3cBEffect::If { cond: big, then: fx(vec![draw(1)]), otherwise: &[] }); d.mana_ext.w4c_p2.grant(W4cP2Who::ATTACHED, W4cP2Gives::trigger(When::Attacks, vec![], vec![Effect::DoubleCountersSelf, then_draw]));`
     for &name in bolt_cards::scripts::W4_C_TRIG3_SCRIPTED {
         supported(name);
@@ -733,4 +731,103 @@ fn curse_of_inertia_lets_the_attacker_tap_or_untap() {
         (vec![], vec![], false),
         "another player"
     );
+}
+
+#[test]
+fn varchild_gives_survivors_and_takes_them_all_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2; // seat 1, or seat 2 of four
+        let varchild = put(&mut g, 0, "Varchild, Betrayer of Kjeldor");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        fight(&mut g, q, &[varchild], &[], first);
+        assert_eq!(g.players[q].life, 37);
+        for p in 0..n {
+            assert_eq!(
+                tokens(&g, p, "Survivor").len(),
+                if p == q { 3 } else { 0 },
+                "{n} seats"
+            );
+        }
+        let survivor = tokens(&g, q, "Survivor")[0];
+        // They can attack anyone but Varchild's controller.
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(q));
+        let l = g.legal_actions();
+        if n == 2 {
+            assert!(!l.contains(&Action::Attack(survivor)));
+        } else {
+            assert!(!l.contains(&Action::AttackPlayer(survivor, 0)));
+            assert!(l.contains(&Action::AttackPlayer(survivor, 1)));
+        }
+        // The Bears can block, the Survivors can't: three more.
+        turn_of(&mut g, 3 + n as u32, 0);
+        declare(&mut g, q, &[varchild]);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        let l = g.legal_actions();
+        let block = |blocker| Action::Block {
+            blocker,
+            attacker: varchild,
+        };
+        assert!(l.contains(&block(bear)) && !l.contains(&block(survivor)));
+        advance(&mut g, |g| g.step == Step::Main2);
+        let downfall = hand(&mut g, 0, "Hero's Downfall");
+        cast_with(&mut g, downfall, pick(vec![obj(varchild)]));
+        assert!(!alive(&g, varchild));
+        assert_eq!(tokens(&g, 0, "Survivor").len(), 6, "{n} seats");
+    }
+}
+
+#[test]
+fn we_ride_at_dawn_makes_a_mercenary_when_your_commander_attacks() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "We Ride at Dawn");
+        let mine = put(&mut g, 0, "Serra Angel");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        g.commanders[0] = Some(mine);
+        g.commanders[1] = Some(theirs);
+        let made = |g: &Game| -> Vec<usize> { (0..n).map(|p| tokens(g, p, "Mercenary").len()).collect() };
+        let mut want = vec![0; n];
+        // Another creature of yours, or an opponent's commander, isn't your commander.
+        fight(&mut g, 1, &[other], &[], first);
+        assert_eq!(made(&g), want, "{n} seats");
+        turn_of(&mut g, 4, 1);
+        fight(&mut g, 0, &[theirs], &[], first);
+        assert_eq!(made(&g), want, "{n} seats");
+        turn_of(&mut g, 3 + n as u32, 0);
+        fight(&mut g, n - 1, &[mine, other], &[], first);
+        want[0] = 1;
+        assert_eq!(made(&g), want, "{n} seats");
+        // Its ability, once it can tap.
+        let mercenary = tokens(&g, 0, "Mercenary")[0];
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        act(&mut g, Action::Activate(mercenary, 0));
+        run(&mut g, pick(vec![obj(other)]));
+        assert_eq!(g.power(other), 3, "{n} seats");
+    }
+}
+
+#[test]
+fn we_ride_at_dawn_lets_creatures_pay_for_a_legendary_creature() {
+    for dawn in [false, true] {
+        let mut g = game_with(4, 0);
+        if dawn {
+            put(&mut g, 0, "We Ride at Dawn");
+        }
+        for _ in 0..7 {
+            put(&mut g, 0, "Serra Angel");
+        }
+        let kokusho = hand(&mut g, 0, "Kokusho, the Evening Star");
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(kokusho)),
+            "no black creature"
+        );
+        for _ in 0..2 {
+            put(&mut g, 0, "Typhoid Rats");
+        }
+        assert_eq!(g.legal_actions().contains(&Action::Cast(kokusho)), dawn);
+        assert!(!g.legal_actions().contains(&Action::Cast(bear)));
+    }
 }

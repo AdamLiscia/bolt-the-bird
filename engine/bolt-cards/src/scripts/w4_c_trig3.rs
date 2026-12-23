@@ -171,6 +171,30 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LaneW4cTrig3(When3::EnchantedPlayerAttacked), vec![PERMANENT], vec![theirs]);
             },
         ),
+        "Varchild, Betrayer of Kjeldor" => s(
+            &[
+                "Whenever Varchild deals combat damage to a player, that player creates that many 1/1 red Survivor creature tokens.",
+                "Survivors your opponents control can't block, and they can't attack you or planeswalkers you control.",
+                "When Varchild leaves the battlefield, gain control of all Survivors.",
+            ],
+            |d, t| {
+                let survivors = Do::Tokens { who: W::About, def: t.grown("survivor_1_1_red") };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![run(N::Amount, survivors)]);
+                d.zones.w4c_trig3.opponents_cant_fight_with = Some("Survivor");
+                on(d, When::LeavesBattlefield, vec![], vec![trig3(Trig3::GainControlOfAll("Survivor"))]);
+            },
+        ),
+        "We Ride at Dawn" => s(
+            &[
+                "Legendary creature spells you cast have convoke.",
+                "Whenever your commander attacks, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"",
+            ],
+            |d, t| {
+                d.zones.w4c_trig3.legendary_creatures_convoke = true;
+                let mercenary = Effect::CreateToken { who: Who::You, def: t.grown("mercenary_1_1_red_pump"), n: 1 };
+                on(d, When::LaneW4cTrig3(When3::YourCommanderAttacks), vec![], vec![mercenary]);
+            },
+        ),
         _ => None,
     }
 }
@@ -187,4 +211,6 @@ pub const W4_C_TRIG3_SCRIPTED: &[&str] = &[
     "Price of Knowledge",
     "Lone Revenant",
     "Curse of Inertia",
+    "Varchild, Betrayer of Kjeldor",
+    "We Ride at Dawn",
 ];
