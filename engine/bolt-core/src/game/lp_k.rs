@@ -85,6 +85,7 @@ impl Game {
         } else {
             self.the_opponent(voter)
         };
+        self.w4cct_voted(voter, SecretChoice::Word(if wild_vote { "wild" } else { "free" }));
         if wild_vote {
             wild += 1;
         } else {
@@ -102,6 +103,8 @@ impl Game {
             );
             return;
         }
+        // Erestor, Model of Unity (game/w4c_ctype.rs).
+        self.w4cct_finished();
         // Wild: reveal from the top until `wild` creature cards (or the library runs out), put
         // them onto the battlefield together, then shuffle the rest (still in the library) in.
         if wild > 0 {

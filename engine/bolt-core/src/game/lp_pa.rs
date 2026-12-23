@@ -414,6 +414,7 @@ impl Game {
                 amount: now_zcc as i32,
                 ..Game::casting(r, controller)
             });
+            self.w4cct_apart(r, n); // granted
         }
     }
 
@@ -487,6 +488,7 @@ impl Game {
             amount,
             ..Game::casting(id, p)
         });
+        self.w4cct_apart(id, 0); // reflexive
         true
     }
 
@@ -807,6 +809,7 @@ impl Game {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, p)
                 });
+                self.w4cct_apart(src, n); // reflexive
             }
             LpPaEffect::BasicOrDeliriumCreatureOrLandToHand => {
                 let what = if self.graveyard_card_types(p) >= 4 {
@@ -2055,6 +2058,7 @@ impl Game {
                 amount: now_zcc as i32,
                 ..Game::casting(src, controller)
             });
+            self.w4cct_apart(src, n); // granted
         }
     }
 
@@ -3530,6 +3534,7 @@ impl Game {
                 extra: Some(id),
                 ..Game::casting(src, p)
             });
+            self.w4cct_apart(src, n); // delayed
         }
     }
 
@@ -3699,6 +3704,7 @@ impl Game {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, n); // delayed
             }
         }
     }
@@ -4221,6 +4227,7 @@ impl Game {
                 amount: earlier.max(0),
                 ..Game::casting(x, p)
             });
+            self.w4cct_apart(x, n); // granted
         }
     }
 

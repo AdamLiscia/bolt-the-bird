@@ -1360,6 +1360,7 @@ impl Game {
                 kind: StackKind::Trigger(n),
                 ..Game::casting(s, p)
             });
+            self.w4cct_apart(s, n); // delayed
         }
     }
 

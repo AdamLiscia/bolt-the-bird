@@ -219,6 +219,7 @@ impl Game {
         self.leave_game(&[p]);
         if !self.is_over() {
             self.after_concede();
+            self.w4cct_vote_dropped(); // game/w4c_ctype.rs
         }
     }
 
@@ -285,6 +286,7 @@ impl Game {
             }
             _ => {
                 self.remove_left_players(&who);
+                self.w4cct_left(&who); // a vote whose caster left (game/w4c_ctype.rs)
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
                     self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)

@@ -470,6 +470,7 @@ impl Game {
                         kind: StackKind::Trigger(trigger),
                         ..Game::casting(card, owner)
                     });
+                    self.w4cct_apart(card, trigger); // emblem's
                 }
             }
             if let EmblemKind::OnYourColorSpellCast { color, trigger } = kind {
@@ -485,6 +486,7 @@ impl Game {
                         extra: spell,
                         ..Game::casting(card, owner)
                     });
+                    self.w4cct_apart(card, trigger); // emblem's
                 }
             }
         }

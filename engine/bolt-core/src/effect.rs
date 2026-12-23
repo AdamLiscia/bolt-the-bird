@@ -4166,6 +4166,9 @@ pub enum Effect {
     /// Push 4 core, prevent2: more prevention, redirection for a turn, protection from opponents
     /// (game/w4c_prevent2.rs).
     LaneW4cPrevent2(crate::game::w4c_prevent2::W4cPrevent2Effect),
+    /// Push 4 core, lane ctype: a creature type chosen on resolution, votes
+    /// (game/w4c_ctype.rs).
+    LaneW4cCtype(crate::game::w4c_ctype::W4cCtypeEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):

@@ -1293,6 +1293,7 @@ impl Game {
                     self.w3cg_push_one(W3cGEffect::TruthOrConsequences { asked: asked + 1 });
                     return self.ask(q, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
                 }
+                self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
                 let [truth, consequences] = self.w3cg.votes;
                 self.w3cg_set_x(truth, 3 * consequences);
                 const RESULT: Fx = &[
@@ -1973,6 +1974,9 @@ impl Game {
             }
             W3cGAsk::TruthOrConsequences => {
                 self.w3cg.votes[(a == Action::Mode(1)) as usize] += 1;
+                let consequences = a == Action::Mode(1);
+                let word = if consequences { "consequences" } else { "truth" };
+                self.w4cct_voted(p, SecretChoice::Word(word));
             }
             W3cGAsk::PayToRepeat => {
                 if a == Action::Yes && self.can_pay_for(p, &W3CG_THREE, None, PayFor::Other) {

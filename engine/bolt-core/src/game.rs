@@ -192,6 +192,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane ctype: choose then act, votes, more triggers (game/w4c_ctype.rs).
+pub mod w4c_ctype;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2561,6 +2563,39 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Lane ctype (game/w4c_ctype.rs). Cloud Key, as it enters: `Mode(0)` artifact, `Mode(1)`
+    /// creature, `Mode(2)` enchantment, `Mode(3)` instant, `Mode(4)` sorcery.
+    W4cCtypeCardType { card: ObjId },
+    /// Split Decision's vote: `Mode(0)` denial, `Mode(1)` duplication.
+    W4cCtypeVoteDenialOrDuplication { source: ObjId },
+    /// Magister of Worth's vote: `Mode(0)` grace, `Mode(1)` condemnation.
+    W4cCtypeVoteGraceOrCondemnation { source: ObjId },
+    /// Plea for Power's vote: `Mode(0)` time, `Mode(1)` knowledge.
+    W4cCtypeVoteTimeOrKnowledge { source: ObjId },
+    /// Elrond of the White Council's secret vote: `Mode(0)` fellowship, `Mode(1)` aid.
+    W4cCtypeVoteFellowshipOrAid { source: ObjId },
+    /// A vote for a permanent (Trap the Trespassers, secret; Council's Judgment): `Pick` it.
+    W4cCtypeVotePermanent { source: ObjId, from: Vec<ObjId> },
+    /// Elrond, a fellowship voter: `Pick` a creature you control; the vote's controller gains
+    /// control of it.
+    W4cCtypeGiveCreature { from: Vec<ObjId> },
+    /// Sail into the West's vote: `Mode(0)` return, `Mode(1)` embark.
+    W4cCtypeVoteReturnOrEmbark { source: ObjId },
+    /// Fateful Tempest's vote: `Mode(0)` past, `Mode(1)` present.
+    W4cCtypeVotePastOrPresent { source: ObjId },
+    /// Trial of a Time Lord's vote: `Mode(0)` innocent, `Mode(1)` guilty.
+    W4cCtypeVoteInnocentOrGuilty { source: ObjId },
+    /// Vault 11: Voter's Dilemma's secret vote: `Pick` a creature, or `No` for none.
+    W4cCtypeVoteUpToOneCreature { source: ObjId, from: Vec<ObjId> },
+    /// Model of Unity: `Yes` to scry `n`, `No` not to.
+    W4cCtypeMayScry { source: ObjId, n: u8 },
+    /// Sail into the West: `Pick` a card in your graveyard to return to your hand (`left` more at
+    /// most), or `No` to stop.
+    W4cCtypeReturnFromGraveyard { source: ObjId, left: u8 },
+    /// Sail into the West: `Yes` to discard your hand and draw seven cards, `No` not to.
+    W4cCtypeMayDiscardHandDrawSeven { source: ObjId },
+    /// Custodi Squire's vote: `Pick` a card in its controller's graveyard.
+    W4cCtypeVoteCardInGraveyard { source: ObjId, from: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3656,6 +3691,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane ctype (game/w4c_ctype.rs).
+    pub w4cct: w4c_ctype::W4cCtypeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4172,6 +4209,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cct: w4c_ctype::W4cCtypeState::default(),
         }
     }
 
@@ -4382,6 +4420,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cct_note_def(def); // game/w4c_ctype.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6740,6 +6779,7 @@ impl Game {
                         extra: Some(id),
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // granted
                 }
             }
         }
@@ -8312,6 +8352,7 @@ impl Game {
                     kind: StackKind::Trigger(k),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, k); // delayed
             }
         }
         if self.lppb.wedding_seen {
@@ -8812,6 +8853,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w4cct.on && from == Zone::Battlefield {
+            self.w4cct_leaving(id); // Annie Joins Up (game/w4c_ctype.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -9291,6 +9335,7 @@ impl Game {
                     amount: czcc as i32,
                     ..Game::casting(source, p)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             if self.types_of(id).creature {
                 let before = self.triggered.len();
@@ -9487,6 +9532,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             // A delayed "when [that creature] is put into your graveyard this turn" (Saffi), once.
@@ -9505,6 +9551,7 @@ impl Game {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, n); // delayed
                 self.fill_triggering(before, id);
             }
             // End-Blaze Epiphany: "When that creature dies this turn", once, with the power it died with.
@@ -9522,6 +9569,7 @@ impl Game {
                     amount: self.obj(id).last_power.max(0),
                     ..Game::casting(src, who)
                 });
+                self.w4cct_apart(src, n); // delayed
             }
             if self.w4c_prevent2.on {
                 self.w4c_prevent2_died(id, zcc); // Heroic Sacrifice (game/w4c_prevent2.rs)
@@ -9681,6 +9729,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             if !self.is_token(id) {
@@ -10227,6 +10276,7 @@ impl Game {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(src, who)
                         });
+                        self.w4cct_apart(src, n); // delayed
                     }
                 }
                 if !self.is_token(id) {
@@ -10427,6 +10477,7 @@ impl Game {
                     source_zcc: None,
                     about: None,
                 });
+                self.w4cct_apart(card, n); // granted
             }
         }
         let enters = to == Zone::Battlefield;
@@ -10642,6 +10693,9 @@ impl Game {
         }
         if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
             self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
+        }
+        if self.w4cct.on {
+            self.w4cct_filter(&mut v); // Elrond (game/w4c_ctype.rs)
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -13816,6 +13870,9 @@ impl Game {
                 n += e.enchantment_spell_discount as usize;
             }
             n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
+            if self.w4cct.on {
+                n += self.w4cct_discount(x, c, mode); // Cloud Key (game/w4c_ctype.rs)
+            }
             n += self.lpgu_spell_discount_from(p, x, c, creature); // Etherium Sculptor (game/lp_gu.rs)
             n += self.lppd_spell_discount_from(x, c, creature); // the Monuments (game/lp_pd.rs)
             if creature && def.colors[2] {
@@ -17581,6 +17638,7 @@ impl Game {
         if !self.keywords(c).has(Keywords::VIGILANCE) {
             self.become_tapped(c);
         }
+        let w4cct_from = self.triggered.len(); // past "becomes tapped" (Isshin)
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
         if self.grpd.on {
@@ -17757,6 +17815,7 @@ impl Game {
                 }
             }
         }
+        self.w4cct_attacking(w4cct_from); // Isshin (game/w4c_ctype.rs)
         self.attack_triggers_again(before);
     }
 
@@ -18413,6 +18472,7 @@ impl Game {
                     && (self.block_resets_this_step() < MAX_BLOCK_RESETS
                         || self.block_completable(p, combat, blocker, attacker))
             }
+            (Pending::DeclareAttackers(_), a) if self.w4cct_attack_barred(a) => false, // Elrond
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
                     && self.attack_tax_payable(p, self.attacking_planeswalker)
@@ -19378,6 +19438,7 @@ impl Game {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(source, controller)
                             });
+                            self.w4cct_apart(source, n); // delayed
                         }
                     }
                     // "When you next attack this turn": once.
@@ -19390,6 +19451,7 @@ impl Game {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(source, controller)
                         });
+                        self.w4cct_apart(source, n); // delayed
                     }
                 }
                 let count = self.combat.as_ref().map_or(0, |c| c.attackers.len()) as u8;
@@ -19416,6 +19478,7 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                self.w4cct_attacking(before); // Isshin (game/w4c_ctype.rs)
                 self.attack_triggers_again(before);
                 self.passes = 0;
                 self.give_priority(self.active);
@@ -19472,6 +19535,7 @@ impl Game {
                                     kind: StackKind::Trigger(n),
                                     ..Game::casting(src, who)
                                 });
+                                self.w4cct_apart(src, n); // delayed
                             }
                         }
                     }
@@ -19794,6 +19858,7 @@ impl Game {
         self.triggered.clear();
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
+        self.w4cct.triggers_cleared(); // game/w4c_ctype.rs
         self.turn = 0;
         self.active = self.prev_seat(self.first);
         self.begin_next_turn();
@@ -20680,6 +20745,7 @@ impl Game {
                     kind: StackKind::Trigger(trigger),
                     ..Game::casting(card, owner)
                 });
+                self.w4cct_apart(card, trigger); // emblem's
             }
         }
         self.spells_cast[p] += 1;
@@ -20768,6 +20834,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             for (source, n, q, _) in now {
@@ -20776,6 +20843,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(source, q)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
@@ -20991,6 +21059,7 @@ impl Game {
                 extra: Some(card),
                 ..Game::casting(source, controller)
             });
+            self.w4cct_apart(source, n); // delayed
         }
         if instant_or_sorcery {
             // Ral, Storm Conduit: "When you next cast an instant or sorcery spell this turn".
@@ -21005,6 +21074,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(source, controller)
                 });
+                self.w4cct_apart(source, n); // delayed
             }
             // Bonus Round: "until end of turn, whenever a player casts an instant or sorcery
             // spell, that player copies it": controlled by the caster, the spell in `extra`.
@@ -21016,6 +21086,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(src, p)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             let before = self.triggered.len();
@@ -21087,6 +21158,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             // Prowess and other cast triggers of the caster's permanents.
@@ -21657,6 +21729,7 @@ impl Game {
                         extra: Some(item.source),
                         ..Game::casting(k, p)
                     });
+                    self.w4cct_apart(k, n); // granted
                 }
             }
         }
@@ -22337,6 +22410,7 @@ impl Game {
         self.triggered.clear();
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
+        self.w4cct.triggers_cleared(); // game/w4c_ctype.rs
         self.combat = None;
         self.enter(Step::Cleanup);
     }
@@ -24573,6 +24647,21 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            d @ (Decision::W4cCtypeCardType { .. }
+            | Decision::W4cCtypeVoteDenialOrDuplication { .. }
+            | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
+            | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
+            | Decision::W4cCtypeVoteFellowshipOrAid { .. }
+            | Decision::W4cCtypeVotePermanent { .. }
+            | Decision::W4cCtypeGiveCreature { .. }
+            | Decision::W4cCtypeVoteReturnOrEmbark { .. }
+            | Decision::W4cCtypeVotePastOrPresent { .. }
+            | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
+            | Decision::W4cCtypeVoteUpToOneCreature { .. }
+            | Decision::W4cCtypeMayScry { .. }
+            | Decision::W4cCtypeReturnFromGraveyard { .. }
+            | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
+            | Decision::W4cCtypeVoteCardInGraveyard { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
         }
     }
 
@@ -25335,6 +25424,13 @@ impl Game {
                 }
                 return;
             }
+            if self.w4cct_type_chosen(*card, &options[i as usize]) {
+                // Selfless Safewright, chosen as it resolves (game/w4c_ctype.rs).
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             let t = options[i as usize].clone();
             let (card, owner) = (*card, self.obj(*card).controller);
             let n = self
@@ -25449,6 +25545,10 @@ impl Game {
             } else {
                 self.give_priority(then.unwrap_or(self.active));
             }
+            return;
+        }
+        if let (Decision::W4cCtypeCardType { card }, Action::Mode(t)) = (&d, a) {
+            self.w4cct_card_type_chosen(*card, t); // Cloud Key (game/w4c_ctype.rs)
             return;
         }
         if let (Decision::ChooseCardType { card }, Action::Mode(t)) = (&d, a) {
@@ -26023,6 +26123,7 @@ impl Game {
                         kind: StackKind::Trigger(trigger),
                         ..Game::casting(source, p)
                     });
+                    self.w4cct_apart(source, trigger); // reflexive
                 }
             }
             (Decision::DiscardReflexive { .. }, Action::No) => {}
@@ -26868,6 +26969,10 @@ impl Game {
                     } else {
                         self.prev_seat(voter)
                     };
+                    self.w4cct_voted(
+                        voter,
+                        SecretChoice::Word(if a == Action::Yes { "time" } else { "money" }),
+                    );
                     if a == Action::Yes {
                         time += 1;
                     } else {
@@ -26884,6 +26989,7 @@ impl Game {
                             },
                         );
                     } else {
+                        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
                         for _ in 0..time {
                             self.extra_turns.push(caster);
                         }
@@ -27869,6 +27975,23 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (
+                d @ (Decision::W4cCtypeVoteDenialOrDuplication { .. }
+                | Decision::W4cCtypeVoteGraceOrCondemnation { .. }
+                | Decision::W4cCtypeVoteTimeOrKnowledge { .. }
+                | Decision::W4cCtypeVoteFellowshipOrAid { .. }
+                | Decision::W4cCtypeVotePermanent { .. }
+                | Decision::W4cCtypeGiveCreature { .. }
+                | Decision::W4cCtypeVoteReturnOrEmbark { .. }
+                | Decision::W4cCtypeVotePastOrPresent { .. }
+                | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
+                | Decision::W4cCtypeVoteUpToOneCreature { .. }
+                | Decision::W4cCtypeMayScry { .. }
+                | Decision::W4cCtypeReturnFromGraveyard { .. }
+                | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
+                | Decision::W4cCtypeVoteCardInGraveyard { .. }),
+                a,
+            ) => self.w4cct_decide(p, d, a), // game/w4c_ctype.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -34875,6 +34998,7 @@ impl Game {
                     source_zcc: None,
                     about: None,
                 });
+                self.w4cct_apart(src, n); // reflexive
             }
             Effect::GrantDiesTrigger { slot, trigger } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -37205,6 +37329,7 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cPrevent2(e) => self.w4c_prevent2_effect(item, legal, e), // game/w4c_prevent2.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
+            Effect::LaneW4cCtype(e) => self.w4cct_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40306,6 +40431,9 @@ impl Game {
         );
         self.double_for_thrones();
         self.double_for_trigger_doublers(scan_from, scan_to);
+        if self.w4cct.on {
+            self.w4cct_double(scan_from, scan_to); // Isshin, Annie Joins Up (game/w4c_ctype.rs)
+        }
         self.lppa.veyran.clear();
         // CR 603.3b: APNAP order, the active player's first, then each other player's in turn order.
         let active = self.active;
@@ -40466,6 +40594,9 @@ impl Game {
                 let owner = self.obj(c).controller;
                 self.ask(owner, Decision::ChooseBasicLandType { card: c });
                 return;
+            }
+            if self.w4cct.on && self.w4cct_ask_card_type(p) {
+                return; // Cloud Key (game/w4c_ctype.rs)
             }
             // Devour: the sacrifices, before anyone can act again.
             while !self.devour_pending.is_empty() {
@@ -41277,6 +41408,7 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
@@ -41683,6 +41815,7 @@ impl Game {
                             extra: Some(source),
                             ..Game::casting(src, who)
                         });
+                        self.w4cct_apart(src, n); // delayed
                     }
                 }
             }
@@ -42005,6 +42138,7 @@ impl Game {
                     kind: StackKind::Trigger(0),
                     ..Game::casting(bello, controller)
                 });
+                self.w4cct_apart(bello, 0); // granted
             }
             let zcc = self.obj(a).zcc;
             let turn = self.turn;
@@ -42016,6 +42150,7 @@ impl Game {
                         amount,
                         ..Game::casting(src, controller)
                     });
+                    self.w4cct_apart(src, n); // granted
                 }
             }
             for (c, z, src, n, who, t) in self.chosen_combat_damage.clone() {
@@ -42025,6 +42160,7 @@ impl Game {
                         amount,
                         ..Game::casting(src, who)
                     });
+                    self.w4cct_apart(src, n); // delayed
                 }
             }
             let gear: Vec<ObjId> = self
@@ -42494,6 +42630,7 @@ impl Game {
                             extra: Some(source),
                             ..Game::casting(card, p)
                         });
+                        self.w4cct_apart(card, n); // reflexive
                     }
                     return self.lpns_damage_prevented(target, amount);
                 }
