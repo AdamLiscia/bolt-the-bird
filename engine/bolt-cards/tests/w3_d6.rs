@@ -268,6 +268,7 @@ fn yes_then(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_d6_card_is_supported() {
     // Parked:
+    // Jurati, Cordial Queen: needs a combat damage trigger that fires once per player hit — it fires once per combat damage step
     // Deluxe Dragster: needs "can't be blocked except by Vehicles" — no such static
     // Feasting Hobbit: needs devour of a subtype — only "sacrifice any number of creatures" exists, not Foods
     // Tyranid Invasion: needs a token — Tyranid Warrior, green, 3/3 creature, trample
@@ -318,8 +319,8 @@ fn every_lane_w3_d6_card_is_supported() {
     // Overlord of the Mistmoors: needs a token — Insect, white, 2/1 creature, flying
     // Ant-Man, Elusive Avenger: needs "can't be blocked by creatures with greater power" — only the opposite exists
     // Territorial Aetherkite: needs "pay one or more {E}; when you do, that much damage" — no variable energy payment
-    // Sentinel's Eyes: needs escape with the player's picks — the engine chooses the two exiled cards
-    // Yannik, Scavenging Sentinel: needs partner with — also no counters equal to the exiled creature's power
+    // Sentinel's Eyes: needs escape exile choice — the engine picks the two exiled cards
+    // Yannik, Scavenging Sentinel: needs X counters distributed among targets, X the exiled creature's power — no such count
     // Flockchaser Phantom: needs "the next spell you cast this turn has convoke" — no such grant
     // Yuna's Whistle: needs the revealed card's mana value as the counter count — not passed on
     // Niko Defies Destiny: needs a foretold-card count — also foretell-only mana and a foretell card target
@@ -349,30 +350,6 @@ fn every_lane_w3_d6_card_is_supported() {
     for name in bolt_cards::scripts::W3_D6_SCRIPTED {
         supported(name);
     }
-}
-
-#[test]
-fn jurati_copies_an_artifact_token_when_an_artifact_creature_connects() {
-    let mut g = game2();
-    let j = put(&mut g, 0, "Jurati, Cordial Queen");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let idol = put(&mut g, 0, "Stone Idol Generator");
-    g.players[0].energy = 6;
-    act(&mut g, Action::Activate(idol, 0));
-    settle(&mut g);
-    assert_eq!(tokens(&g, 0, "Construct").len(), 1);
-    // A nonartifact creature alone doesn't trigger it.
-    attack_with(&mut g, &[bears], first);
-    assert_eq!(tokens(&g, 0, "Construct").len(), 1);
-    turn_of(&mut g, 5, 0);
-    attack_with(&mut g, &[j], |g| {
-        let t = object_targets(g);
-        assert_eq!(t, tokens(g, 0, "Construct"), "only artifact tokens you control");
-        first(g)
-    });
-    let c = tokens(&g, 0, "Construct");
-    assert_eq!(c.len(), 2);
-    assert!(c.iter().all(|&x| (g.power(x), g.toughness(x)) == (6, 12)));
 }
 
 #[test]

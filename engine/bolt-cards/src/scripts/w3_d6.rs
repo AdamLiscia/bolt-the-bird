@@ -26,15 +26,6 @@ fn station(d: &mut CardDef, at: u8) {
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        // The copy as Esika's Chariot's; the trigger as Thopter Spy Network's.
-        "Jurati, Cordial Queen" => s(
-            &["Whenever one or more artifact creatures you control deal combat damage to a player, create a token that's a copy of target artifact token you control."],
-            |d, _| {
-                let token = Filter { tokens_only: true, controller: Controller::You, ..ARTIFACT };
-                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
-                on(d, When::YourArtifactCreaturesDealCombatDamageToPlayer, vec![token], vec![copy]);
-            },
-        ),
         "Stone Idol Generator" => s(
             &[
                 "Whenever a creature you control attacks, you get {E} .",
@@ -248,7 +239,6 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 pub const W3_D6_SCRIPTED: &[&str] = &[
-    "Jurati, Cordial Queen",
     "Stone Idol Generator",
     "Starlit Sanctum",
     "Sunspear Shikari",
