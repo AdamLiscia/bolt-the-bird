@@ -22366,7 +22366,10 @@ impl Game {
             }
             ty += 1;
         }
-        let doomed: Vec<ObjId> = self.permanents(p).filter(|x| !kept.contains(x)).collect();
+        let doomed: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|x| !kept.contains(x) && !self.cant_be_sacrificed(*x))
+            .collect();
         self.w4cb10_sacrifice_all(&doomed);
     }
 
