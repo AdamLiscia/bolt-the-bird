@@ -675,38 +675,14 @@ impl Game {
         self.obj_mut(id).sacrifice_at_end = true;
     }
 
-    /// The blitz Henzie gave the spell `card` is or was, if it was cast for it: also as it has just left
-    /// the stack.
-    fn w4cmdr1_given_blitz(&self, card: ObjId) -> Option<(ObjId, usize)> {
-        let zcc = self.obj(card).zcc;
-        let casts = self.w4cmdr1.blitz_cast.iter();
-        casts
-            .rev()
-            .find(|e| e.0 == card && (e.1 == zcc || e.1 + 1 == zcc))
-            .map(|e| (e.2, e.3))
-    }
-
-    /// `copy` is an object on the stack that's a copy of the spell `card` (game/w3c_c.rs). It copies how
-    /// the spell was cast (CR 707.10).
-    pub(super) fn w4cmdr1_spell_copied(&mut self, card: ObjId, copy: ObjId) {
-        if let Some((henzie, n)) = self.w4cmdr1_given_blitz(card) {
-            let zcc = self.obj(copy).zcc;
-            self.w4cmdr1.blitz_cast.push((copy, zcc, henzie, n));
-        }
-    }
-
     /// A copy of a permanent spell, `item`, has become the token `id` (CR 707.10f): it has blitz if the
-    /// spell was cast for a blitz cost, printed or given.
+    /// spell was cast for its printed blitz cost. The blitz Henzie gives a spell isn't copied (CR 707.2).
     pub(super) fn w4cmdr1_copy_entered(&mut self, item: &StackItem, id: ObjId) {
         if self.obj(id).zone != Zone::Battlefield {
             return;
         }
-        let printed = || {
-            let n = self.def_of(item.source).blitz.filter(|_| item.alt)?;
-            Some((id, n))
-        };
-        if let Some((from, n)) = self.w4cmdr1_given_blitz(item.source).or_else(printed) {
-            self.w4cmdr1_blitz(id, from, n, item.controller);
+        if let Some(n) = self.def_of(item.source).blitz.filter(|_| item.alt) {
+            self.w4cmdr1_blitz(id, id, n, item.controller);
         }
     }
 
