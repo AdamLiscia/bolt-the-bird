@@ -17,6 +17,7 @@ use bolt_core::{
     Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
 };
 use common::obj;
+use std::sync::{Arc, Mutex};
 
 thread_local! {
     /// The sources of the abilities that triggered in this test, one entry for each time.
@@ -1221,7 +1222,10 @@ fn the_questions_come_at_the_same_point_and_in_the_same_order() {
 /// one-event paths (set 2), the games are those of the build before this lane. The "one or more
 /// counters were put" triggers changed after that: sets 1 (none) and 3 (them, but never two sources
 /// for one entry) are the games from before that change. Doubling a creature's own counters changed
-/// last: only set 2 has such cards. `SCALES_SEEDS` plays more seeds.
+/// last: only set 2 has such cards. By default one short game
+/// per set and table size; `SCALES_SEEDS=6` plays six long ones, for comparing builds (about 8
+/// minutes). Each game is announced (`--nocapture`) and has a time limit, on a thread of its own so
+/// that an endless loop inside the engine fails with the seed and the last action too.
 #[test]
 fn random_games_and_their_fingerprints() {
     const AFFECTED: &[&str] = &[
@@ -1266,7 +1270,8 @@ fn random_games_and_their_fingerprints() {
         "Lightning Bolt",
         "Serra Angel",
     ];
-    let sets: [(&[&str], &[&str]); 4] = [
+    type Cards = &'static [&'static str];
+    let sets: [(Cards, Cards); 4] = [
         (
             AFFECTED,
             &[
@@ -1300,63 +1305,81 @@ fn random_games_and_their_fingerprints() {
             ],
         ),
     ];
-    let play_one = |n: usize, seed: u64, hands: &[&str], board: &[&str]| -> (u64, usize) {
-        let mut g = game_with(n, 4);
-        g.auto_pass = true;
-        for p in 0..n {
-            for name in board {
-                put(&mut g, p, name);
+    let long = std::env::var("SCALES_SEEDS").ok();
+    let seeds: u64 = long.as_ref().map_or(1, |s| s.parse().expect("a number"));
+    let actions = if long.is_some() { 250 } else { 60 };
+    let play_one =
+        move |n: usize, seed: u64, hands: Cards, board: Cards, last: &Mutex<String>| -> (u64, usize) {
+            let mut g = game_with(n, 4);
+            g.auto_pass = true;
+            for p in 0..n {
+                for name in board {
+                    put(&mut g, p, name);
+                }
+                for name in hands {
+                    hand(&mut g, p, name);
+                }
+                graveyard(&mut g, p, "Grizzly Bears");
             }
-            for name in hands {
-                hand(&mut g, p, name);
-            }
-            graveyard(&mut g, p, "Grizzly Bears");
-        }
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        let mut add = |s: &str| {
-            for b in s.bytes() {
-                hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-            }
-        };
-        let mut rng = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
-        let mut most = 0;
-        for _ in 0..250 {
-            let l = g.legal_actions();
-            if l.is_empty() {
-                break;
-            }
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            // Spells twice as often as anything else.
-            let casts: Vec<Action> = l
-                .iter()
-                .copied()
-                .filter(|a| matches!(a, Action::Cast(_) | Action::CastX(..)))
-                .collect();
-            let from = if !casts.is_empty() && rng.is_multiple_of(3) {
-                &casts
-            } else {
-                &l
+            let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+            let mut add = |s: &str| {
+                for b in s.bytes() {
+                    hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+                }
             };
-            let a = from[(rng >> 20) as usize % from.len()];
-            add(&format!("{l:?}{:?}{:?}", g.decision, g.pending));
-            let events = act(&mut g, a);
-            let counters: Vec<i32> = g.battlefield.iter().map(|&x| g.obj(x).counters).collect();
-            most = most.max(counters.iter().copied().max().unwrap_or(0) as usize);
-            add(&format!("{events:?}{counters:?}{:?}", life(&g)));
-        }
-        (hash, most)
+            let mut rng = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            let mut most = 0;
+            for step in 0..actions {
+                let l = g.legal_actions();
+                if l.is_empty() {
+                    break;
+                }
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                // Spells twice as often as anything else.
+                let casts: Vec<Action> = l
+                    .iter()
+                    .copied()
+                    .filter(|a| matches!(a, Action::Cast(_) | Action::CastX(..)))
+                    .collect();
+                let from = if !casts.is_empty() && rng.is_multiple_of(3) {
+                    &casts
+                } else {
+                    &l
+                };
+                let a = from[(rng >> 20) as usize % from.len()];
+                add(&format!("{l:?}{:?}{:?}", g.decision, g.pending));
+                *last.lock().unwrap() = format!("action {step}, turn {}: {a:?} at {:?}", g.turn, g.pending);
+                let events = act(&mut g, a);
+                let counters: Vec<i32> = g.battlefield.iter().map(|&x| g.obj(x).counters).collect();
+                most = most.max(counters.iter().copied().max().unwrap_or(0) as usize);
+                add(&format!("{events:?}{counters:?}{:?}", life(&g)));
+            }
+            (hash, most)
+        };
+    let game = |k: usize, n: usize, seed: u64| {
+        let (hands, board) = sets[k];
+        let start = std::time::Instant::now();
+        println!("set {k}, {n} seats, seed {seed} ...");
+        let last = Arc::new(Mutex::new(String::new()));
+        let (done, result) = std::sync::mpsc::channel();
+        let theirs = last.clone();
+        std::thread::spawn(move || done.send(play_one(n, seed, hands, board, &theirs)));
+        let played = result.recv_timeout(std::time::Duration::from_secs(300));
+        let at = last.lock().map(|l| l.clone()).unwrap_or_default();
+        let played = played.unwrap_or_else(|e| panic!("set {k}, {n} seats, seed {seed}: {e}, at {at}"));
+        println!("  {:.1} s", start.elapsed().as_secs_f32());
+        played
     };
-    let seeds: u64 = std::env::var("SCALES_SEEDS").map_or(1, |s| s.parse().expect("a number"));
     let mut out = String::new();
-    for (k, (hands, board)) in sets.iter().enumerate() {
+    for k in 0..sets.len() {
         let mut grown = 0;
         for n in [2, 4] {
             for seed in 1..=seeds {
-                let (hash, most) = play_one(n, seed, hands, board);
-                if seed == 1 {
-                    assert_eq!(play_one(n, seed, hands, board).0, hash, "deterministic");
+                let (hash, most) = game(k, n, seed);
+                if seed == 1 && (long.is_some() || (k, n) == (3, 2)) {
+                    assert_eq!(game(k, n, seed).0, hash, "deterministic");
                 }
                 grown += usize::from(most > 1);
                 out += &format!("set {k}, {n} seats, seed {seed}: {hash:016x} (most counters {most})\n");
