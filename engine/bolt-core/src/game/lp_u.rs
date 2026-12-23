@@ -325,7 +325,11 @@ impl Game {
             }
             if e.chosen_type_wubrg_discount
                 && self.obj(x).zone == Zone::Battlefield
-                && self.lpu_of_chosen_type(x, c)
+                && self
+                    .obj(x)
+                    .chosen_type
+                    .as_deref()
+                    .is_some_and(|t| self.w4c_bugs9_spell(p, c, t))
             {
                 wubrg = wubrg.saturating_add(1);
             }

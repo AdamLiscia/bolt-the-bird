@@ -12052,7 +12052,7 @@ impl Game {
                 || colorless_flash
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
-                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || (flash_sd && (def.types.sorcery || self.w4c_bugs9_spell(p, c, "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
@@ -13148,7 +13148,7 @@ impl Game {
             && self.permanents(p).any(|x| {
                 self.def_of(x)
                     .free_subtype_spells
-                    .is_some_and(|sub| def.subtypes.iter().any(|s| s == sub))
+                    .is_some_and(|sub| self.w4c_bugs9_spell(p, c, sub))
             });
         let citadel = self.citadel_top(p, c) || (o.zone == Zone::Stack && o.citadel_cast);
         let free = (o.cast_free
@@ -13709,7 +13709,7 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                if mode.mode != Some(OMEN_MODE) && self.w4c_bugs9_spell(p, c, sub) {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -13719,7 +13719,7 @@ impl Game {
                     .obj(x)
                     .chosen_type
                     .as_deref()
-                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+                    .is_some_and(|ty| self.w4c_bugs9_spell(p, c, ty))
             {
                 n += e.chosen_type_creature_discount as usize; // Urza's Incubator
             }
@@ -13728,12 +13728,12 @@ impl Game {
                     .obj(x)
                     .chosen_type
                     .as_deref()
-                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+                    .is_some_and(|ty| self.w4c_bugs9_spell(p, c, ty))
             {
                 n += e.chosen_type_spell_discount as usize; // Gathering Stone
             }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
-                if def.subtypes.iter().any(|s| s == "Eldrazi") {
+                if self.w4c_bugs9_spell(p, c, "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
                 }
                 if let Some((mv, less)) = e.colorless_big_spell_discount {
@@ -13747,7 +13747,7 @@ impl Game {
                                                                 // Momo: the first non-Lemur creature spell with flying during each of your turns.
                 if p == self.active
                     && self.flier_cast_turn[p] != self.turn
-                    && !def.subtypes.iter().any(|s| s == "Lemur")
+                    && !self.w4c_bugs9_spell(p, c, "Lemur")
                 {
                     n += e.first_flier_discount_your_turn as usize;
                 }
@@ -14413,7 +14413,7 @@ impl Game {
             let chosen = self.obj(source).chosen_type.clone();
             if self.def_of(source).chosen_type_mana_uncounterable
                 && self.def_of(c).types.creature
-                && chosen.is_some_and(|t| self.has_base_subtype(c, &t))
+                && chosen.is_some_and(|t| self.w4c_bugs9_spell(self.obj(source).controller, c, &t))
             {
                 self.obj_mut(c).cast_uncounterable = true;
             }
@@ -14724,7 +14724,7 @@ impl Game {
             .filter(|s| match self.def_of(s.0).mana_only_for_subtype {
                 None => true,
                 // Giada: "Spend this mana only to cast an Angel spell."
-                Some(sub) => matches!(spell, PayFor::Spell(c) if self.has_base_subtype(c, sub)),
+                Some(sub) => matches!(spell, PayFor::Spell(c) if self.w4c_bugs9_spell(p, c, sub)),
             })
             .map(|(id, m)| {
                 // Plaza of Heroes: any color for a legendary spell.
@@ -14747,7 +14747,7 @@ impl Game {
                 // Maelstrom of the Spirit Dragon: any color, only for a Dragon spell or an Omen spell.
                 if self.def_of(id).any_color_for_dragon_or_omen {
                     let allowed = match spell {
-                        PayFor::Spell(c) => self.has_base_subtype(c, "Dragon"),
+                        PayFor::Spell(c) => self.w4c_bugs9_spell(p, c, "Dragon"),
                         PayFor::OmenSpell(_) => true,
                         _ => false,
                     };
@@ -14760,7 +14760,7 @@ impl Game {
                 }
                 // Haven of the Spirit Dragon: any color, only for a Dragon creature spell.
                 if let Some(sub) = self.def_of(id).mana_ext.any_color_for_subtype_creature {
-                    if matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature && self.has_base_subtype(c, sub))
+                    if matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature && self.w4c_bugs9_spell(p, c, sub))
                     {
                         let mut any = ManaSource::of(&crate::Color::ALL);
                         any.colorless = true;
@@ -14780,7 +14780,7 @@ impl Game {
                     _ if self.def_of(id).lp_pa.chosen_type_any_spell_or_source => {
                         self.lppa_chosen_type_mana_ok(spell, t)
                     }
-                    PayFor::Spell(c) => self.def_of(c).types.creature && self.has_base_subtype(c, t),
+                    PayFor::Spell(c) => self.def_of(c).types.creature && self.w4c_bugs9_spell(p, c, t),
                     PayFor::Ability(src) => {
                         !self.def_of(id).chosen_type_mana_uncounterable
                             && self.types_of(src).creature
@@ -14853,7 +14853,7 @@ impl Game {
     ) -> Vec<(ObjId, ManaSource)> {
         let colorless = |x: ObjId| !self.colors_of(x).iter().any(|&b| b);
         let eldrazi = match spell {
-            PayFor::Spell(c) => colorless(c) && self.has_base_subtype(c, "Eldrazi"),
+            PayFor::Spell(c) => colorless(c) && self.w4c_bugs9_spell(p, c, "Eldrazi"),
             PayFor::Ability(src) => colorless(src) && self.has_subtype(src, "Eldrazi"),
             PayFor::Other | PayFor::OmenSpell(_) => false,
         };
@@ -18164,7 +18164,7 @@ impl Game {
         let shares = [self.commanders[p], self.partners[p]]
             .into_iter()
             .flatten()
-            .any(|cmdr| self.def_of(cmdr).subtypes.iter().any(|s| self.has_subtype(c, s)));
+            .any(|cmdr| self.w4c_bugs9_shares_with_commander(p, c, cmdr));
         if shares {
             self.fire_source(source, When::ManaSpentOnCommanderTypeCreature);
         }
@@ -20652,7 +20652,7 @@ impl Game {
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
         let flier =
-            d.types.creature && d.keywords.has(Keywords::FLYING) && !d.subtypes.iter().any(|s| s == "Lemur");
+            d.types.creature && d.keywords.has(Keywords::FLYING) && !self.w4c_bugs9_spell(p, card, "Lemur");
         if flier {
             self.flier_cast_turn[p] = self.turn; // Momo's "first ... each of your turns"
         }

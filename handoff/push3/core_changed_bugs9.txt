@@ -136,3 +136,41 @@ Species Specialist	bugs9: a changeling that died had every creature type
 Polukranos, Engine of Ruin	bugs9: a changeling that died had every creature type
 Otherworldly Escort	bugs9: a changeling that died had every creature type
 Infernal Vessel	bugs9: a changeling that died had every creature type
+
+# 9C. A changeling spell has every creature type for costs, free casts, flash and restricted mana
+Gargos, Vicious Watcher	bugs9: a changeling spell has every creature type
+Starnheim Aspirant	bugs9: a changeling spell has every creature type
+Undead Warchief	bugs9: a changeling spell has every creature type
+Dragonspeaker Shaman	bugs9: a changeling spell has every creature type
+Nogi, Draco-Zealot	bugs9: a changeling spell has every creature type
+Krosan Warchief	bugs9: a changeling spell has every creature type
+Herald of Slaanesh	bugs9: a changeling spell has every creature type
+Dragonlord's Servant	bugs9: a changeling spell has every creature type
+Sarkhan, Soul Aflame	bugs9: a changeling spell has every creature type
+Stinkdrinker Daredevil	bugs9: a changeling spell has every creature type
+Goblin Warchief	bugs9: a changeling spell has every creature type
+Herald of War	bugs9: a changeling spell has every creature type
+Eye of Ugin	bugs9: a changeling spell has every creature type
+Herald's Horn	bugs9: a changeling spell has every creature type
+Urza's Incubator	bugs9: a changeling spell has every creature type
+Gathering Stone	bugs9: a changeling spell has every creature type
+Morophon, the Boundless	bugs9: a changeling spell has every creature type
+Ballyrush Banneret	bugs9: a changeling spell has every creature type
+Frogtosser Banneret	bugs9: a changeling spell has every creature type
+Stonybrook Banneret	bugs9: a changeling spell has every creature type
+Baron Strucker, HYDRA Overlord	bugs9: a changeling spell has every creature type
+Chancellor Gorkon	bugs9: a changeling spell has every creature type
+Gagh Slinger	bugs9: a changeling spell has every creature type
+Tombstone, Career Criminal	bugs9: a changeling spell has every creature type
+Momo, Friendly Flier	bugs9: a changeling spell has every creature type
+Dracogenesis	bugs9: a changeling spell has every creature type
+Renari, Merchant of Marvels	bugs9: a changeling spell has every creature type
+Whirlwing Stormbrood	bugs9: a changeling spell has every creature type
+Rivaz of the Claw	bugs9: a changeling spell has every creature type
+Cavern of Souls	bugs9: a changeling spell has every creature type
+Secluded Courtyard	bugs9: a changeling spell has every creature type
+Unclaimed Territory	bugs9: a changeling spell has every creature type
+Haven of the Spirit Dragon	bugs9: a changeling spell has every creature type
+The Seedcore	bugs9: a changeling spell has every creature type
+Eldrazi Temple	bugs9: a changeling spell has every creature type
+Path of Ancestry	bugs9: a changeling spell has every creature type

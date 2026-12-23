@@ -353,7 +353,7 @@ impl Game {
             let def = self.def_of(c);
             let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
             if def.types.creature
-                && def.subtypes.iter().any(|s| s == "Dragon")
+                && self.w4c_bugs9_spell(p, c, "Dragon")
                 && timing
                 && self.mode_affordable(p, c, CastMode::default())
             {
@@ -3751,7 +3751,7 @@ impl Game {
                     .def_of(x)
                     .lp_pa
                     .flash_subtype_and_artifacts
-                    .is_some_and(|sub| d.types.artifact || d.subtypes.iter().any(|s| s == sub))
+                    .is_some_and(|sub| d.types.artifact || self.w4c_bugs9_spell(p, c, sub))
         })
     }
 

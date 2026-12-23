@@ -377,4 +377,22 @@ impl Game {
     pub(super) fn w4c_bugs9_was(&self, id: ObjId, sub: &str) -> bool {
         self.w4c_bugs9_is(id, W4cBugs9As::LastExisted, sub)
     }
+
+    /// `w4c_bugs9_is` for `c` as a spell `p` casts or could cast (not its Omen or Adventure half).
+    pub(super) fn w4c_bugs9_spell(&self, p: PlayerId, c: ObjId, sub: &str) -> bool {
+        self.w4c_bugs9_is(c, W4cBugs9As::Spell { by: p, mode: None }, sub)
+    }
+
+    /// Whether the creature spell `spell` of `p`'s shares a creature type with their commander
+    /// `cmdr`, in any zone.
+    pub(super) fn w4c_bugs9_shares_with_commander(&self, p: PlayerId, spell: ObjId, cmdr: ObjId) -> bool {
+        let own = |c: ObjId| {
+            let subs = self.def_of(c).subtypes.iter().map(String::as_str);
+            subs.filter(|s| w4c_bugs9_creature_type(s)).collect::<Vec<&str>>()
+        };
+        if self.w4c_bugs9_card(cmdr, W4C_BUGS9_ANY) {
+            return self.w4c_bugs9_spell(p, spell, W4C_BUGS9_ANY) || !own(spell).is_empty();
+        }
+        own(cmdr).into_iter().any(|s| self.w4c_bugs9_spell(p, spell, s))
+    }
 }
