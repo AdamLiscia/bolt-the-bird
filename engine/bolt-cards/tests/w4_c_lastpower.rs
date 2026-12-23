@@ -878,6 +878,37 @@ fn phyrexian_obliterator_makes_the_last_controller_sacrifice() {
     }
 }
 
+#[test]
+fn mesmeric_orb_mills_the_last_controller() {
+    let mut g = table(4);
+    put(&mut g, 0, "Mesmeric Orb");
+    let c = stolen(&mut g, 2, 1, "Fire Elemental");
+    g.objects[c.0 as usize].tapped = true;
+    // Seat 1's untap step; the trigger waits in the upkeep.
+    advance(&mut g, |g| {
+        g.turn == 4 && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert_eq!((g.active, g.items.len()), (1, 1));
+    let mut after: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    respond(&mut g, "Murder", c);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    after[1] -= 1;
+    let now: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    assert_eq!(now, after, "its last controller, not its owner");
+}
+
+#[test]
+fn contested_war_zone_goes_to_the_last_controller() {
+    let mut g = table(4);
+    let land = put(&mut g, 0, "Contested War Zone");
+    let c = stolen(&mut g, 2, 1, "Fire Elemental");
+    turn_of(&mut g, 4, 1);
+    hits(&mut g, c, 0);
+    respond(&mut g, "Murder", c);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    assert_eq!(o(&g, land).controller, 1, "its last controller, not its owner");
+}
+
 // ----- A player who has left the game (CR 800.4a), at four seats -----
 
 #[test]
