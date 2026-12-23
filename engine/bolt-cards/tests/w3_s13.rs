@@ -277,6 +277,7 @@ fn can_block(g: &Game, x: ObjId) -> bool {
 
 #[test]
 fn every_lane_w3_s13_card_is_supported() {
+    // Soulbright Seeker: [needs:choice] the engine picks which Elemental is beheld (lane P behold choice); parked at the batch-2 merge.
     // Dose of Dawnglow: [needs:branch] needs conditional mandatory blight — no "blight N if it isn't your main phase" on a spell
     // Retched Wretch: [needs:other] needs dies trigger on a -1/-1 counter — no return with loss of all abilities
     // Pitiless Fists: [needs:other] needs enchanted creature fights a target — Fight and FightBetween take the source or a target slot, not the attached creature
@@ -342,41 +343,6 @@ fn shinestriker_draws_for_each_color_you_control() {
     cast_with(&mut g, c, first);
     assert_eq!(hand_len(&g, 0), h - 1 + 2, "green, and its own blue");
     assert!(g.keywords(c).has(Keywords::FLYING));
-}
-
-#[test]
-fn soulbright_seeker_adds_red_on_the_third_resolution() {
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Soulbright Seeker");
-    hand(&mut g, 0, "Grizzly Bears");
-    assert!(
-        !g.legal_actions().contains(&Action::CastKicked(c)),
-        "no Elemental to behold"
-    );
-    let before = untapped(&g, 0);
-    cast_with(&mut g, c, first);
-    assert_eq!(before - untapped(&g, 0), 3, "the red mana and two more");
-    let c2 = hand(&mut g, 0, "Soulbright Seeker");
-    let before = untapped(&g, 0);
-    act(&mut g, Action::CastKicked(c2));
-    settle(&mut g);
-    assert_eq!(before - untapped(&g, 0), 1, "beheld the one in play");
-
-    let mut g = game2();
-    let s = put(&mut g, 0, "Soulbright Seeker");
-    let b = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    for n in 1..=4 {
-        act(&mut g, Action::Activate(s, 0));
-        assert!(!object_targets(&g).contains(&theirs));
-        act(&mut g, target(b));
-        let had = g.players[0].pool.len();
-        act(&mut g, Action::PassPriority);
-        act(&mut g, Action::PassPriority);
-        assert!(g.keywords(b).has(Keywords::TRAMPLE));
-        let want = if n == 3 { had + 4 } else { had };
-        assert_eq!(g.players[0].pool.len(), want, "resolution {n}");
-    }
 }
 
 #[test]

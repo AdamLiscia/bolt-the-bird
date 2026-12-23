@@ -263,7 +263,6 @@ fn every_lane_w3_d1_card_is_supported() {
     // Already supported at 941c7868: Skyhunter Skirmisher (keywords only).
     supported("Skyhunter Skirmisher");
     // Parked, what each one needs:
-    // Lossarnach Captain: a "Human Soldier" token, white, 1/1 (t.human_soldier is colourless).
     // Midnight Angel Armor: a "Soldier" token, white, 1/1 (t.soldier is colourless).
     // Ulasht, the Hate Seed: [needs:counters] enters with a +1/+1 counter for each other red creature and each other green creature you control (green Saproling grown).
     // Pillar of Origins: chosen-type mana that pays only creature spells of that type (the engine's also

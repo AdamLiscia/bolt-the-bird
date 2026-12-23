@@ -11,17 +11,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Shinestriker" => s(&["Vivid — When this creature enters, draw cards equal to the number of colors among permanents you control."], |d, _| {
 on(d, When::Enters, vec![], vec![Effect::LaneS13(S13Effect::DrawPerColorAmongYourPermanents)]);
 }),
-        // Behold as Lys Alana Dignitary's.
-        "Soulbright Seeker" => s(&["As an additional cost to cast this spell, behold an Elemental or pay {2}.", "{R}: Target creature you control gains trample until end of turn. If this is the third time this ability has resolved this turn, add {R}{R}{R}{R}."], |d, _| {
-d.behold = Behold::OrPay(ManaCost { generic: 2, ..ManaCost::default() });
-d.mana_ext.behold_subtype = Some("Elemental");
-let effects = vec![
-    Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE },
-    Effect::StopUnlessNthResolutionThisTurn(3),
-    Effect::AddMana { color: Color::Red, n: 4 },
-];
-activated(d, "{R}", false, vec![YOUR_CREATURE], effects);
-}),
         "Eclipsed Merrow" => s(&["When this creature enters, look at the top four cards of your library. You may reveal a Merfolk, Plains, or Island card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."], |d, _| {
 let look = Effect::LookAtTop {
     n: 4,
@@ -191,7 +180,6 @@ on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], vec![dra
 
 pub const W3_S13_SCRIPTED: &[&str] = &[
     "Shinestriker",
-    "Soulbright Seeker",
     "Eclipsed Merrow",
     "Rooftop Percher",
     "Sun-Dappled Celebrant",

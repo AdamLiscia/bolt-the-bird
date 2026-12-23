@@ -328,7 +328,6 @@ fn every_lane_w3_d2_card_is_supported() {
     // Blazing Sunsteel: no +1/+0 for each opponent, nor an equipped-creature-is-dealt-damage trigger.
     // Vision, Synthezoid Avenger: no "a player casts a spell on a turn that isn't theirs" trigger (another opponent's turn, 3+ seats).
     // Onakke Oathkeeper: no attack tax for planeswalkers only.
-    // Oath of Eorl: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
     // The Master, Multiplied: no legend-rule exemption for creature tokens only, nor "your triggers can't make you sacrifice or exile creature tokens".
     // Great Intelligence's Plan: no villainous choice of discard three or a free spell from hand.
     // Alicia Masters, Skilled Sculptor: no "if you've cast a noncreature spell this turn" condition.
