@@ -11,8 +11,8 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, Step, Target,
-    Zone,
+    Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, StackKind,
+    Step, Target, When, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -1818,6 +1818,154 @@ fn equipping_the_commander_cloud_costs_two_less() {
             // With mana for Cloud only, Cloud is the only one it can target (CR 601.2h, 602.2b).
             let (mut g, _, cloud, e) = game();
             assert_eq!(equip_commander(&mut g, e, cloud, cost - 2), cost - 2, "{name}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- what a sacrificed permanent was
+//
+// CR 608.2h, 603.10a: what a permanent that has left the battlefield was is how it last existed there,
+// not what its card says in the graveyard.
+
+/// Seat `p` sacrifices `x` to its new `outlet` (ability 0) and nothing resolves yet.
+fn sacrifice_to(g: &mut Game, p: usize, outlet: &str, x: ObjId) {
+    supported(outlet);
+    let o = put(g, p, outlet);
+    priority_to(g, p);
+    act(g, Action::ActivateWith(o, 0, x));
+    assert!(!g.battlefield.contains(&x));
+}
+
+fn counters(g: &Game, x: ObjId) -> i32 {
+    g.obj(x).counters
+}
+
+#[test]
+fn a_sacrificed_animated_land_was_a_creature() {
+    // Mutavault: "This land becomes a 2/2 creature with all creature types until end of turn. It's
+    // still a land." Malik: "Whenever an opponent sacrifices a creature, you create a Treasure
+    // token." Zodiark: "Whenever a player sacrifices another creature, put a +1/+1 counter on
+    // Zodiark." Ravenous Squirrel: "Whenever you sacrifice an artifact or creature, put a +1/+1
+    // counter on this creature."
+    let cards = [
+        "Mutavault",
+        "Malik, Grim Manipulator",
+        "Zodiark, Umbral God",
+        "Ravenous Squirrel",
+    ];
+    cards.iter().for_each(|c| supported(c));
+    for n in [2, 4] {
+        for animated in [false, true] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            put(&mut g, 0, "Malik, Grim Manipulator");
+            let zodiark = put(&mut g, 0, "Zodiark, Umbral God");
+            let squirrel = put(&mut g, q, "Ravenous Squirrel");
+            let land = put(&mut g, q, "Mutavault");
+            if animated {
+                let k = g.def_of(land).activated.len() - 1;
+                priority_to(&mut g, q);
+                activate(&mut g, land, k, None);
+                assert!(g.types_of(land).creature);
+            }
+            let outlet = if animated { "Viscera Seer" } else { "Zuran Orb" };
+            sacrifice_to(&mut g, q, outlet, land);
+            settle(&mut g);
+            let k = usize::from(animated);
+            assert_eq!(tokens(&g, 0, "Treasure").len(), k);
+            assert_eq!(counters(&g, zodiark), k as i32);
+            assert_eq!(counters(&g, squirrel), k as i32);
+        }
+    }
+}
+
+#[test]
+fn a_sacrificed_creature_card_that_was_only_a_land_was_no_creature() {
+    // Imprisoned in the Moon: "Enchanted permanent is a colorless land with "{T}: Add {C}" and loses
+    // all other card types and abilities." Scouring Swarm: "Whenever you sacrifice a land, create a
+    // tapped token that's a copy of this creature if seven or more land cards are in your graveyard.
+    // Otherwise, create a tapped 1/1 black Insect creature token with flying."
+    supported("Imprisoned in the Moon");
+    supported("Scouring Swarm");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        put(&mut g, 0, "Malik, Grim Manipulator");
+        let zodiark = put(&mut g, 0, "Zodiark, Umbral God");
+        let squirrel = put(&mut g, q, "Ravenous Squirrel");
+        put(&mut g, q, "Scouring Swarm");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        attached(&mut g, 0, "Imprisoned in the Moon", bears);
+        assert!(g.types_of(bears).land && !g.types_of(bears).creature);
+        sacrifice_to(&mut g, q, "Zuran Orb", bears);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 0);
+        assert_eq!((counters(&g, zodiark), counters(&g, squirrel)), (0, 0));
+        assert_eq!(tokens(&g, q, "Insect").len(), 1);
+    }
+}
+
+#[test]
+fn a_sacrificed_creature_had_the_color_it_was_given() {
+    // Nim Deathmantle: "Equipped creature gets +2/+2, has intimidate, and is a black Zombie." Savra:
+    // "Whenever you sacrifice a black creature, you may pay 2 life. [...] Whenever you sacrifice a
+    // green creature, you may gain 2 life."
+    supported("Nim Deathmantle");
+    supported("Savra, Queen of the Golgari");
+    for n in [2, 4] {
+        for p in [0, attacked(n)] {
+            for (black, color) in [(false, 4), (true, 2)] {
+                let mut g = multi(n);
+                let savra = put(&mut g, p, "Savra, Queen of the Golgari");
+                let bears = put(&mut g, p, "Grizzly Bears");
+                if black {
+                    attached(&mut g, p, "Nim Deathmantle", bears);
+                }
+                sacrifice_to(&mut g, p, "Viscera Seer", bears);
+                let whens = &g.def_of(savra).triggers;
+                let fired: Vec<When> = (g.items.iter())
+                    .chain(&g.triggered)
+                    .filter(|i| i.source == savra)
+                    .filter_map(|i| match i.kind {
+                        StackKind::Trigger(k) => Some(whens[k].when),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(fired, [When::YouSacrificeCreatureOfColor(color)]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_creature_sacrificed_while_it_was_food_counts_as_food() {
+    // Ygra: "Other creatures are Food artifacts in addition to their other types". Nuka-Cola Vending
+    // Machine: "Whenever you sacrifice a Food, create a tapped Treasure token." Camellia: "Whenever
+    // you sacrifice one or more Foods, create a 1/1 green Squirrel creature token." Crime Novelist:
+    // "Whenever you sacrifice an artifact, put a +1/+1 counter on this creature and add {R}."
+    let watchers = ["Nuka-Cola Vending Machine", "Camellia, the Seedmiser"];
+    watchers.iter().for_each(|c| supported(c));
+    supported("Ygra, Eater of All");
+    supported("Crime Novelist");
+    for n in [2, 4] {
+        for p in [0, attacked(n)] {
+            for ygra in [false, true] {
+                let mut g = multi(n);
+                if ygra {
+                    put(&mut g, 0, "Ygra, Eater of All");
+                }
+                watchers.iter().for_each(|c| {
+                    put(&mut g, p, c);
+                });
+                let novelist = put(&mut g, p, "Crime Novelist");
+                let bears = put(&mut g, p, "Grizzly Bears");
+                sacrifice_to(&mut g, p, "Viscera Seer", bears);
+                settle(&mut g);
+                let k = usize::from(ygra);
+                assert_eq!(tokens(&g, p, "Treasure").len(), k);
+                assert_eq!(tokens(&g, p, "Squirrel").len(), k);
+                assert_eq!(counters(&g, novelist), k as i32);
+            }
         }
     }
 }
