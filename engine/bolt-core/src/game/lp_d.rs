@@ -80,6 +80,7 @@ impl Game {
                 for _ in 0..item.x {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -95,6 +96,7 @@ impl Game {
                             let zcc = self.obj(c).zcc;
                             self.face_down_exiled.push((c, zcc));
                             self.lp_d.taste.push((c, zcc));
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, u32::MAX));
                         }
                     }
@@ -119,6 +121,7 @@ impl Game {
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                             self.free_caster = p;
                             break;
@@ -132,6 +135,7 @@ impl Game {
                 for &c in &cards {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -144,6 +148,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
                         let until = self.lpd_until_next_turn_end(p);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, until));
                         o.playable_cast_only = true;
@@ -157,6 +162,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, until));
                         o.cast_free = free;
@@ -169,6 +175,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Exile {
                         let entry = (src, self.obj(src).zcc, c, self.obj(c).zcc);
                         self.lp_d.theater.push(entry);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                     }
                 }
             }

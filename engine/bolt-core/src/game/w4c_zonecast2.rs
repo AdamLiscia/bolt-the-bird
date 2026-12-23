@@ -352,6 +352,15 @@ pub(super) fn any_color_cost(mut cost: ManaCost) -> ManaCost {
     cost
 }
 
+/// Whether a card's other half or its back, with these types, is one of these cards.
+pub(super) fn w4zc2_is(cards: W4zc2Cards, t: Types) -> bool {
+    match cards {
+        W4zc2Cards::LandMilledThisTurn | W4zc2Cards::SurveilledThisTurn => false, // about the card
+        W4zc2Cards::LandOrNoncreature => !t.creature,
+        W4zc2Cards::ArtifactInstantOrSorcery => t.artifact || t.instant || t.sorcery,
+    }
+}
+
 /// The nonland card types of a card, a bit each. Kindred isn't kept by the loader, so it isn't one.
 fn nonland_types(t: Types) -> u8 {
     let all = [

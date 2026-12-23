@@ -269,6 +269,7 @@ impl Game {
                         // type can be spent" (`Object::stash`, read by `Game::spell_cost`).
                         self.obj_mut(c).stash = true;
                         self.grpc.tinybones.push(c);
+                        self.w4fc_allow(&[c], FreeLimit::ANY); // "that card" (game/w4c_freecast.rs)
                         self.free_casts.push(c);
                         self.free_casts_one = true;
                         self.free_caster = p;
