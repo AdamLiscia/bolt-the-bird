@@ -4187,6 +4187,8 @@ pub enum Effect {
     /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
     /// game/w4c_mass.rs.
     LaneW4cMass(W4cMassEffect),
+    /// Push 4 core, lane ready5 (game/w4c_ready5.rs).
+    LaneW4cReady5(crate::game::w4c_ready5::W4cReady5Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4972,6 +4974,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Push 4 core, lane ready5: other legendary creatures you control (Arvad the Cursed).
+    W4cReady5OtherYourLegendaryCreatures,
 }
 
 /// What a scaled static ability counts.

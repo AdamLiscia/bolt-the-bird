@@ -189,6 +189,8 @@ pub mod w3c_d;
 pub mod w4c_p2;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
+// Push 4 core, lane ready5: another player's mana and next spell with cascade (game/w4c_ready5.rs).
+pub mod w4c_ready5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3651,6 +3653,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
     pub w4cmass: w4c_mass::W4cMassState,
+    /// Push 4 core, lane ready5: the next spells that have cascade (game/w4c_ready5.rs).
+    pub w4cready5: w4c_ready5::W4cReady5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4166,6 +4170,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
+            w4cready5: w4c_ready5::W4cReady5State::default(),
         }
     }
 
@@ -5516,6 +5521,9 @@ impl Game {
                             Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
                             Scope::W3cHOtherYourCreaturesWithCounters => {
                                 mine && creature && src != id && !self.w3ch_counters(id).is_empty()
+                            }
+                            Scope::W4cReady5OtherYourLegendaryCreatures => {
+                                mine && creature && src != id && self.types_of(id).legendary
                             }
                             Scope::G5CreaturesOfChosenType => {
                                 creature
@@ -20990,6 +20998,9 @@ impl Game {
                 });
             }
         }
+        if !self.w4cready5.next_cascades.is_empty() {
+            self.w4cready5_spell_cast(p, card); // Bigger on the Inside (game/w4c_ready5.rs)
+        }
         if !self.colors_of(card).iter().any(|&c| c) {
             self.fire(p, When::YouCastColorless, None);
         }
@@ -35730,6 +35741,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cMass(e) => self.w4cmass_effect(item, legal, e),
+            Effect::LaneW4cReady5(e) => self.w4cready5_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
