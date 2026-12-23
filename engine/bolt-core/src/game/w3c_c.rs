@@ -1515,22 +1515,7 @@ impl Game {
             self.events.push(Event::Resolved { card });
         } else if of.is_some() {
             // It entered as the copy: the copied card's "when this enters" triggers apply.
-            let c = self.obj(card).controller;
-            let multi = self.n_players() > 2;
-            let enters: Vec<usize> = self
-                .def_of(card)
-                .triggers
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| t.when == When::Enters || (multi && t.when == When::MpPbEnters))
-                .map(|(n, _)| n)
-                .collect();
-            for n in enters {
-                self.triggered.push(StackItem {
-                    kind: StackKind::Trigger(n),
-                    ..Game::casting(card, c)
-                });
-            }
+            self.w4c_entercopy_own_triggers(card); // game/w4c_entercopy.rs
             if self.w4c_monarch.on {
                 self.w4c_monarch_entered_as_copy(card); // Crown of Gondor (game/w4c_monarch.rs)
             }

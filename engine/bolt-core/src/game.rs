@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w4c_delay;
 // Push 4 core, lane monarch: rules that watch who the monarch is (game/w4c_monarch.rs).
 pub mod w4c_monarch;
+// Push 4 core, lane entercopy: what a permanent that enters as a copy triggers (game/w4c_entercopy.rs).
+pub mod w4c_entercopy;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -24772,21 +24774,7 @@ impl Game {
                     self.add_counters(card, extra); // The Mimeoplasm: the other card's power
                 }
                 // It entered as the copy: the copied creature's "when this enters" triggers apply.
-                let enters: Vec<usize> = self
-                    .def_of(card)
-                    .triggers
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| t.when == When::Enters)
-                    .map(|(n, _)| n)
-                    .collect();
-                let controller = self.obj(card).controller;
-                for n in enters {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        ..Game::casting(card, controller)
-                    });
-                }
+                self.w4c_entercopy_own_triggers(card); // game/w4c_entercopy.rs
                 if self.w4c_monarch.on {
                     self.w4c_monarch_entered_as_copy(card); // Crown of Gondor (game/w4c_monarch.rs)
                 }
