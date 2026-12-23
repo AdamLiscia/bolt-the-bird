@@ -1412,6 +1412,11 @@ pub enum Effect {
         from: u8,
         to: u8,
     },
+    /// `DamageEqualSlotPower`, but the source deals the damage (Terror of the Peaks).
+    W4Bugs16DamageSlotPower {
+        from: u8,
+        to: u8,
+    },
     /// The active player draws `n` cards (Rites of Flourishing: "that player draws").
     ActivePlayerDraws(u8),
     /// Put a loyalty counter on each planeswalker you control with this subtype (Garruk's Wolves).

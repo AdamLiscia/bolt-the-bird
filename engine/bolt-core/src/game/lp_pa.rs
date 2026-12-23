@@ -1117,7 +1117,7 @@ impl Game {
                         let owner = self.obj(c).owner;
                         self.move_to_under(c, owner);
                         if self.obj(c).zone == Zone::Battlefield {
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         }
                     }
                 }

@@ -271,7 +271,7 @@ impl Game {
                     self.players[p].library.push(c);
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).tapped = true;
+                        self.w4bugs16_put_tapped(c);
                         if creature && self.combat.is_some() && self.types_of(c).creature {
                             if let Some(cb) = self.combat.as_mut() {
                                 cb.attackers.push(c);

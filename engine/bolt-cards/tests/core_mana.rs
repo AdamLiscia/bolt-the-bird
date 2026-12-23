@@ -3208,6 +3208,7 @@ mod untapped_lands_and_spell_discount {
         g.add_card(0, explorer, Zone::Battlefield);
         let fen = g.add_card(0, cid("Vernal Fen"), Zone::Hand); // enters tapped without two basics
         g.apply(Action::PlayLand(fen)).unwrap();
+        g.apply(Action::Yes).unwrap(); // the player orders the two effects (CR 616.1): untapped
         assert!(!g.obj(fen).tapped, "enters untapped");
         let pyro = g.add_card(0, cid("Pyromatics"), Zone::Hand); // {1}{R}, with one Mountain: {R}
         g.add_card(0, cid("Mountain"), Zone::Battlefield);
