@@ -1535,6 +1535,9 @@ pub struct SubsystemExt {
     /// The trigger is on this card's own `triggers`; `Game::fire_subsystems` makes it trigger once
     /// for each commander creature its controller owns and controls (with none, not at all).
     pub commanders_have_trigger: Option<usize>,
+    /// Push 3 core, lane A's pieces (`*` power and toughness, counted enters-with counters), read
+    /// in game/w3c_a.rs.
+    pub w3c_a: crate::game::w3c_a::W3cAExt,
 }
 
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).

@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane A: an effect that takes a count (game/w3c_a.rs).
+    LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5000,6 +5002,8 @@ pub enum Scale {
     GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
+    /// Push 3 core, lane A: any count source, read continuously (game/w3c_a.rs).
+    W3cA(crate::game::w3c_a::W3cACount),
 }
 
 /// A condition on a static ability ("as long as ...").
