@@ -8,7 +8,7 @@ use super::*;
 /// Effects that do nothing but something to the permanent their ability came from. Not in the list,
 /// for a reason:
 /// - `CountersSelf`, `ExileSelfReturn`, `FlickerSelf`: they check it themselves.
-/// - `TransformSelf`: lane actcost2 (it also counts how often the permanent has transformed since).
+/// - `TransformSelf`: `Game::w4ca2_may_turn` (it also counts how often the permanent has transformed since).
 /// - `ReturnSelfToHand`, `ReturnSelfTapped`, `ReturnSelfFromGraveyard`, `Undying` and the like: they
 ///   find the card in the zone it went to (CR 400.7j); lane bugs5 checks those.
 /// - `Evolve`: lane bugs5, with the sizes it compares.

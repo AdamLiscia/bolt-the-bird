@@ -11777,9 +11777,7 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
-        if self.w4ca.on {
-            self.w4ca2_pushed(&mut item); // game/w4c_actcost2.rs
-        }
+        self.w4ca2_pushed(&item); // game/w4c_actcost2.rs
         if self.w3cf.on && item.kind == StackKind::SpellCopy {
             self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)
         }
@@ -30627,6 +30625,8 @@ impl Game {
                     );
                 }
             }
+            // It has transformed since this ability was put on the stack (CR 701.27g).
+            Effect::TransformSelf if !self.w4ca2_may_turn(item) => {}
             Effect::TransformSelf => {
                 let d = &self.defs[self.obj(src).def];
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {

@@ -91,6 +91,9 @@ pub struct W4cActcost2State {
     exiled: Vec<(ObjId, u32, ObjId, u32)>,
     /// (permanent, its zcc, how many times it has transformed).
     transforms: Vec<(ObjId, u32, i32)>,
+    /// (source, which ability, how often the source had transformed) for the abilities of double-faced
+    /// permanents on the stack, as each was put there.
+    pushed: Vec<(ObjId, StackKind, i32)>,
     /// (Equipment, the creature that attacked with it, that creature's zcc, turn): the latest attack.
     bearers: Vec<(ObjId, ObjId, u32, u32)>,
 }
@@ -462,21 +465,57 @@ impl Game {
         all.iter().find(|e| (e.0, e.1) == (id, zcc)).map_or(0, |e| e.2)
     }
 
-    /// `Game::push_item`: an ability that transforms its source, or a copy of one, notes how often the
-    /// source has transformed so far.
-    pub(in crate::game) fn w4ca2_pushed(&self, item: &mut StackItem) {
-        if !matches!(item.kind, StackKind::Activated(_)) {
+    /// `Game::push_item`: notes how often the source of an activated or triggered ability has transformed
+    /// so far, if it's double-faced. A copy of an ability gets its own note.
+    pub(in crate::game) fn w4ca2_pushed(&mut self, item: &StackItem) {
+        let (src, kind) = (item.source, item.kind);
+        if !matches!(
+            kind,
+            StackKind::Activated(_) | StackKind::Trigger(_) | StackKind::Loyalty(_)
+        ) || self.defs[self.obj(src).def].back.is_none()
+        {
             return;
         }
-        let transforms = self.ability_of(item).effects.iter().any(|e| {
-            matches!(
-                e,
-                Effect::LaneW4cActcost(W4cActcostEffect::TransformCopyingExiled(_))
-            )
+        // The notes of the same ability still on the stack are the first ones, in stack order.
+        let mut waiting = self.w4ca2_waiting(src, kind);
+        let turns = self.w4ca2_transforms(src);
+        let notes = &mut self.w4ca.second.pushed;
+        notes.retain(|e| {
+            let same = (e.0, e.1) == (src, kind);
+            if same && waiting > 0 {
+                waiting -= 1;
+                return true;
+            }
+            !same
         });
-        if transforms {
-            item.amount = self.w4ca2_transforms(item.source);
+        notes.push((src, kind, turns));
+    }
+
+    /// How often ability `kind` of `src` is on the stack.
+    fn w4ca2_waiting(&self, src: ObjId, kind: StackKind) -> usize {
+        self.items
+            .iter()
+            .filter(|i| (i.source, i.kind) == (src, kind))
+            .count()
+    }
+
+    /// "If an activated or triggered ability of a permanent ... tries to transform it, the permanent does
+    /// so only if it hasn't transformed or converted since the ability was put onto the stack" (CR
+    /// 701.27g). True for an ability of something else that transforms `item`'s source. If the same
+    /// ability of the same permanent is on the stack twice, with a transformation in between, and the
+    /// lower one is countered, the upper one reads the lower one's note.
+    pub(in crate::game) fn w4ca2_may_turn(&self, item: &StackItem) -> bool {
+        let (src, kind) = (item.source, item.kind);
+        if self.resolving.as_ref().is_none_or(|r| r.item.source != src) {
+            return true;
         }
+        if self.w4bugs28_source_is_new(item) {
+            return false; // it left and came back as another object (CR 400.7; game/w4c_bugs28.rs)
+        }
+        let below = self.w4ca2_waiting(src, kind);
+        let notes = &self.w4ca.second.pushed;
+        let mut mine = notes.iter().filter(|e| (e.0, e.1) == (src, kind));
+        mine.nth(below).is_none_or(|e| e.2 == self.w4ca2_transforms(src))
     }
 
     /// The creature cards exiled with `src` that are still in exile.
@@ -501,7 +540,7 @@ impl Game {
         o.zone == Zone::Battlefield
             && self.still_same_source(item)
             && !o.transformed
-            && self.w4ca2_transforms(item.source) == item.amount
+            && self.w4ca2_may_turn(item)
             && self.defs[o.def].back.is_some()
     }
 
