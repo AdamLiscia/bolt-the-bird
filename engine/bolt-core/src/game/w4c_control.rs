@@ -766,6 +766,109 @@ impl Game {
         self.w4cl.delayed.retain(|d| !who.contains(&d.2.controller));
     }
 
+    /// Hook of `Game::remove_left_players`, for every game, not only those with a card of this lane:
+    /// in the older lists of temporary control effects, those giving a player who left control end,
+    /// and the others fall back to whoever has it without them (CR 800.4a, 800.4b), its owner at
+    /// last. Phased-out permanents too. (Control taken for good by an older effect isn't in any
+    /// list: only who had it just before each of the others is known.)
+    pub(super) fn w4c_control_lists_left(&mut self, who: &[PlayerId]) {
+        let gone = |q: PlayerId| who.contains(&q);
+        let phased = self.phased_out.iter().map(|e| e.0);
+        for x in self.battlefield.iter().copied().chain(phased).collect::<Vec<_>>() {
+            let (owner, zcc, now) = (self.obj(x).owner, self.obj(x).zcc, self.obj(x).controller);
+            if gone(owner) {
+                continue; // it leaves too
+            }
+            // (list, place in it, who had it before, who it gives it to where the list says).
+            let mut left: Vec<(u8, usize, PlayerId, Option<PlayerId>)> = Vec::new();
+            for (i, e) in self.lppa.control_while_on_battlefield.iter().enumerate() {
+                if (e.0, e.1) == (x, zcc) {
+                    left.push((0, i, e.5, Some(e.4)));
+                }
+            }
+            for (i, e) in self.control_while_shielded.iter().enumerate() {
+                if (e.0, e.1) == (x, zcc) {
+                    left.push((1, i, e.3, Some(e.2)));
+                }
+            }
+            for (i, e) in self.control_while.iter().enumerate() {
+                if (e.0, e.1) == (x, zcc) {
+                    left.push((2, i, e.5, Some(e.4)));
+                }
+            }
+            for (i, e) in self.control_until_your_next_turn.iter().enumerate() {
+                if (e.0, e.1) == (x, zcc) {
+                    left.push((3, i, e.2, Some(e.3)));
+                }
+            }
+            for (i, e) in self.control_until_eot.iter().enumerate() {
+                if (e.0, e.1) == (x, zcc) {
+                    left.push((4, i, e.2, None));
+                }
+            }
+            let touched = |e: &(u8, usize, PlayerId, Option<PlayerId>)| gone(e.2) || e.3.is_some_and(gone);
+            if left.is_empty() || !(gone(now) || left.iter().any(touched)) {
+                continue;
+            }
+            // Newest first, as `w4c_control_take_in`: each gives it to who the next one had it from.
+            let mut cur = now;
+            let mut chain: Vec<(u8, usize, PlayerId)> = Vec::new();
+            while !left.is_empty() {
+                let i = left
+                    .iter()
+                    .rposition(|e| e.3 == Some(cur))
+                    .or_else(|| left.iter().rposition(|e| e.3.is_none()))
+                    .unwrap_or(left.len() - 1);
+                let (list, at, before, to) = left.remove(i);
+                chain.push((list, at, to.unwrap_or(cur)));
+                cur = before;
+            }
+            let mut under = if gone(cur) { owner } else { cur };
+            let mut over: Vec<(u8, usize)> = Vec::new();
+            for (list, at, to) in chain.into_iter().rev() {
+                if gone(to) {
+                    over.push((list, at));
+                    continue;
+                }
+                match list {
+                    0 => self.lppa.control_while_on_battlefield[at].5 = under,
+                    1 => self.control_while_shielded[at].3 = under,
+                    2 => self.control_while[at].5 = under,
+                    3 => self.control_until_your_next_turn[at].2 = under,
+                    _ => self.control_until_eot[at].2 = under,
+                }
+                under = to;
+            }
+            over.sort_unstable();
+            for (list, at) in over.into_iter().rev() {
+                match list {
+                    0 => {
+                        self.lppa.control_while_on_battlefield.remove(at);
+                    }
+                    1 => {
+                        self.control_while_shielded.remove(at);
+                    }
+                    2 => {
+                        self.control_while.remove(at);
+                    }
+                    3 => {
+                        self.control_until_your_next_turn.remove(at);
+                    }
+                    _ => {
+                        self.control_until_eot.remove(at);
+                    }
+                }
+            }
+            if gone(now) {
+                self.w4c_control_out_of_combat(x, under); // CR 506.4
+                let turn = self.turn;
+                let o = self.obj_mut(x);
+                o.controller = under;
+                o.since_turn = turn; // CR 302.6
+            }
+        }
+    }
+
     // ---- what follows from who controls what ----
 
     /// Looks at who controls what now: "when you lose control of it", "goaded for as long as they

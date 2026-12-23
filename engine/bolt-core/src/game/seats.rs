@@ -308,6 +308,8 @@ impl Game {
         if self.w4cl.on {
             self.w4c_control_players_left(who); // game/w4c_control.rs
         }
+        // Temporary control effects (game/w4c_control.rs).
+        self.w4c_control_lists_left(who);
         // Control effects end: others' permanents go back to their owners.
         for x in self.battlefield.clone() {
             let o = self.obj(x);

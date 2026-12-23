@@ -52,3 +52,35 @@ Kellogg, Dangerous Mind	control: a control change removes it from combat
 Malevolent Whispers	control: a control change removes it from combat
 The Nipton Lottery	control: a control change removes it from combat
 Witch Hunt	control: a control change removes it from combat
+
+# More than two players, when a player leaves: a temporary control effect no longer hands a permanent back to
+# a player who left (CR 800.4a, 800.4b), and one that gave it to them hands it to whoever had it before.
+Act of Aggression	control: what a player who left had goes to the right player
+Captivating Crew	control: what a player who left had goes to the right player
+Claim the Firstborn	control: what a player who left had goes to the right player
+Control Magic	control: what a player who left had goes to the right player
+Corrupted Conscience	control: what a player who left had goes to the right player
+Dominus of Fealty	control: what a player who left had goes to the right player
+Flayer of Loyalties	control: what a player who left had goes to the right player
+Goatnap	control: what a player who left had goes to the right player
+Hideous Taskmaster	control: what a player who left had goes to the right player
+In the Darkness Bind Them	control: what a player who left had goes to the right player
+Involuntary Employment	control: what a player who left had goes to the right player
+Jet's Brainwashing	control: what a player who left had goes to the right player
+Kellogg, Dangerous Mind	control: what a player who left had goes to the right player
+Malevolent Whispers	control: what a player who left had goes to the right player
+Mass Mutiny	control: what a player who left had goes to the right player
+Master Thief	control: what a player who left had goes to the right player
+Mind Flayer	control: what a player who left had goes to the right player
+Olivia Voldaren	control: what a player who left had goes to the right player
+Pyreswipe Hawk	control: what a player who left had goes to the right player
+Roil Elemental	control: what a player who left had goes to the right player
+Shield Broker	control: what a player who left had goes to the right player
+Sower of Temptation	control: what a player who left had goes to the right player
+Steal Enchantment	control: what a player who left had goes to the right player
+The Nipton Lottery	control: what a player who left had goes to the right player
+Treachery	control: what a player who left had goes to the right player
+Treasure Nabber	control: what a player who left had goes to the right player
+Word of Seizing	control: what a player who left had goes to the right player
+Yuffie, Materia Hunter	control: what a player who left had goes to the right player
+Zealous Conscripts	control: what a player who left had goes to the right player
