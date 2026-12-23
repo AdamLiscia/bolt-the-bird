@@ -280,6 +280,7 @@ impl Game {
             };
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, until));
                 exiled.push((c, self.obj(c).zcc));
             }
@@ -440,9 +441,9 @@ impl Game {
         let Some(b) = d.back.as_ref() else {
             return false;
         };
-        // Without paying: from another zone too, by a free permission, or with Omniscience.
+        // From another zone, by a permission (its cost is priced there); from hand free with Omniscience.
         let permitted = self.w4fc_ok(c, FreeFace::Back); // game/w4c_freecast.rs
-        let free = || permitted || self.w4fc_back_free_from_hand(p, c);
+        let priced = || permitted || self.w4fc_back_free_from_hand(p, c);
         d.modal_back
             && d.modes.is_empty()
             && (self.obj(c).zone == Zone::Hand || permitted)
@@ -454,15 +455,15 @@ impl Game {
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && (if free() {
-                self.w4fc_back_free(p, c)
+            && (if priced() {
+                self.w4fc_back_castable(p, c)
             } else {
                 self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
             })
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand,
-    /// or cast without paying from elsewhere, whose front has no modes.
+    /// or from elsewhere by a permission, whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
         let d = &self.defs[self.obj(c).def];
         d.modal_back
@@ -1215,6 +1216,7 @@ impl Game {
         for c in hand {
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 let o = self.obj_mut(c);
                 o.playable = Some((p, u32::MAX));
                 o.any_color_mana = true;
@@ -1398,6 +1400,7 @@ impl Game {
         let zcc = self.obj(c).zcc;
         self.face_down_exiled.push((c, zcc));
         if !self.def_of(c).types.land {
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.obj_mut(c).playable = Some((p, u32::MAX));
         }
     }
@@ -1646,6 +1649,7 @@ impl Game {
         self.move_to(c, Zone::Exile);
         if self.obj(c).zone == Zone::Exile {
             let turn = self.turn;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.obj_mut(c).playable = Some((p, turn));
         }
         let left: Vec<usize> = (0..5).filter(|&i| has[i] && colors[i]).collect();
@@ -1831,6 +1835,7 @@ impl Game {
             };
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, turn));
                 if self.def_of(c).types.land {
                     lands = true;
@@ -1866,6 +1871,7 @@ impl Game {
         if self.obj(c).zone == Zone::Exile {
             let zcc = self.obj(c).zcc;
             self.face_down_exiled.push((c, zcc));
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             let o = self.obj_mut(c);
             o.playable = Some((p, u32::MAX));
             o.any_color_mana = true;

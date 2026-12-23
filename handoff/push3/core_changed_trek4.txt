@@ -1,5 +1,5 @@
 Core lane trek4, the last three cards of the Star Trek decks. On core-w4-trek3, with core-w4-replace (bc660d83) and
-core-w4-freecast (c7ea86f6) merged; what those two change is in their own core_changed files.
+core-w4-freecast2 (f5d2249d, which contains freecast c7ea86f6) merged; what those two change is in their own core_changed files.
 
 New cards: Pavel Chekov, First Posting; Lieutenant Nyota Uhura; Ambulatory Reactor. No card of another lane changes.
 

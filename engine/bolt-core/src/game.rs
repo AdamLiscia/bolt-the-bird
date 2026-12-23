@@ -13395,12 +13395,12 @@ impl Game {
             }
         } else if mode.flashback {
             def.flashback.unwrap_or(def.cost).with_x(mode.x)
+        } else if let Some(f) = self.lppc_airbend_cost(c) {
+            f // airbent: {2} rather than its mana cost, whichever half (game/lp_pc.rs)
         } else if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
-        } else if let Some(f) = self.lppc_airbend_cost(c) {
-            f // airbent: {2} rather than its mana cost (game/lp_pc.rs)
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
@@ -19229,7 +19229,7 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
-                self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
+                self.w4fc_turn_to_back(c); // cast as its back face (CR 712.8b)
                 self.cast(p, c, CastMode::default())
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {
@@ -19265,14 +19265,7 @@ impl Game {
                 } else {
                     c
                 };
-                self.cast_maybe_x(
-                    p,
-                    c,
-                    CastMode {
-                        mode: Some(OMEN_MODE),
-                        ..CastMode::default()
-                    },
-                )
+                self.cast_maybe_x(p, c, self.w4fc_half_mode(c))
             }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
@@ -20011,8 +20004,10 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        if !has_x || self.obj(card).cast_free {
-            return self.cast(p, card, mode); // without paying its mana cost, X is 0 (CR 107.3b)
+        let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
+            // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
+            return self.cast(p, card, mode);
         }
         let max = self.cast_x_max(p);
         self.ask(p, Decision::ChooseCastX { card, mode, max });
@@ -25864,6 +25859,7 @@ impl Game {
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
                 let until = self.w4c_bugs11_your_next_turn(p);
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, until));
             }
             (Decision::NameCardInLibrary { .. }, a) => {
@@ -26062,16 +26058,19 @@ impl Game {
                             self.obj_mut(c).tapped = true;
                         }
                         LookTo::PlayFromExileThisTurn => {
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, self.turn));
                         }
                         LookTo::PlayFromExileAnyColor => {
                             let until = self.lpd_until_next_turn_end(p); // lane D
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, until));
                             self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
                             let until = self.w4c_bugs11_your_next_turn(p);
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, until));
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
@@ -26555,6 +26554,7 @@ impl Game {
                     SearchTo::ExiledForOpponent => {
                         self.move_to(c, Zone::Exile);
                         if self.obj(c).zone == Zone::Exile {
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             let o = self.obj_mut(c);
                             o.playable = agent_owner.map(|q| (q, u32::MAX));
                             o.any_color_mana = true;
@@ -29152,6 +29152,7 @@ impl Game {
         for c in cards {
             self.move_to(c, Zone::Exile);
             if self.obj(c).zone == Zone::Exile {
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.obj_mut(c).playable = Some((p, self.turn));
             }
         }
@@ -29759,6 +29760,7 @@ impl Game {
                         self.move_to(c, Zone::Exile);
                         // Until the end of your next turn (CR 611.2c).
                         let until = self.w4c_bugs11_your_next_turn(p);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -30020,6 +30022,7 @@ impl Game {
                     let c = self.players[p].graveyard[self.rng.below(n)];
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.obj_mut(c).playable = Some((p, turn));
                 }
             }
@@ -30092,6 +30095,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -31759,6 +31763,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, turn));
                         let zcc = self.obj(c).zcc;
                         self.exiled_until_end.push((c, zcc, p, def, at));
@@ -34724,6 +34729,7 @@ impl Game {
             Effect::PlayableThisTurn(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let turn = self.turn;
+                    self.w4fc_allow(&[id], FreeLimit::ANY);
                     self.obj_mut(id).playable = Some((item.controller, turn));
                 }
             }
@@ -34888,6 +34894,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to(id, Zone::Exile);
                         self.obj_mut(id).stash = true;
+                        self.w4fc_allow(&[id], FreeLimit::ANY);
                     }
                 }
             }
@@ -35626,6 +35633,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Graveyard {
                         self.move_to(c, Zone::Exile);
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((item.controller, turn));
                     }
                 }
@@ -36467,6 +36475,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, turn));
                     }
                 }
@@ -38959,6 +38968,7 @@ impl Game {
                 if let Some(&c) = self.players[q].library.last() {
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.playable_cast_only = true;
@@ -39831,6 +39841,9 @@ impl Game {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
                         if self.colors_of(c)[color as usize] && !self.def_of(c).types.land {
+                            if n == 1 {
+                                self.w4fc_allow(&[c], FreeLimit::ANY); // "if it's red, you may cast it"
+                            }
                             self.obj_mut(c).playable = Some((p, turn));
                         }
                     }
@@ -41399,6 +41412,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
                         let owner = self.obj(c).owner;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((owner, u32::MAX));
                     }
                 }
