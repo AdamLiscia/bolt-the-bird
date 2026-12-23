@@ -458,9 +458,12 @@ impl Game {
             return;
         }
         let controller = self.obj(id).controller;
-        let n = self
-            .vorinclex_scale(p, n)
-            .saturating_mul(self.doubling(controller));
+        let n = if self.w4cc2.on && k == 9 {
+            self.w4c_counters2_own_puts(p, id, n, true) // Optimization Annex (game/w4c_counters2.rs)
+        } else {
+            self.vorinclex_scale(p, n)
+                .saturating_mul(self.doubling(controller))
+        };
         if self.w4cc2.on {
             self.w4c_counters2_put_again(p, id, k, n); // game/w4c_counters2.rs
         }

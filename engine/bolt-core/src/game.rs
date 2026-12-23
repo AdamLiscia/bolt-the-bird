@@ -7193,7 +7193,15 @@ impl Game {
         // scaled in `add_counters` itself.
         let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
-            for _ in 0..if k == 0 { 1 } else { m } {
+            let m = match k {
+                0 => 1,
+                9 if self.w4cc2.on => {
+                    // Optimization Annex (game/w4c_counters2.rs)
+                    self.w4c_counters2_own_puts(p, id, 1 + self.s16_laezel_plus(p, id), false)
+                }
+                _ => m,
+            };
+            for _ in 0..m {
                 n += self.add_counter_kind(id, k);
             }
         }
@@ -10078,7 +10086,12 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
+                let x = if self.w4cc2.on {
+                    self.w4c_counters2_own_puts(self.obj(id).controller, id, x, false)
+                // Optimization Annex
+                } else {
+                    self.vorinclex_scale(self.obj(id).controller, x) // lane T: Vorinclex
+                };
                 self.obj_mut(id).kind_counters += x;
             }
             // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
@@ -10088,7 +10101,12 @@ impl Game {
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x);
+                let x = if self.w4cc2.on {
+                    self.w4c_counters2_own_puts(self.obj(id).controller, id, x, false)
+                // Optimization Annex
+                } else {
+                    self.vorinclex_scale(self.obj(id).controller, x)
+                };
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
             }

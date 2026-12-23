@@ -1229,6 +1229,44 @@ fn optimization_annex_comes_before_doubling_season() {
     assert_eq!(kinds(&g, relic), 4);
 }
 
+/// "Plus one" before the halving: (1 + 1) / 2, (3 + 1) / 2. However they're put: by an effect, as the
+/// artifact enters, by proliferating.
+#[test]
+fn optimization_annex_comes_before_an_opponents_vorinclex() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let nexus = put(&mut g, 0, "Geometric Nexus");
+        let clasp = put(&mut g, 0, "Contagion Clasp");
+        put(&mut g, 0, "Optimization Annex");
+        put(&mut g, q, "Vorinclex, Monstrous Raider");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Player(q)]));
+        assert_eq!(kinds(&g, nexus), 1);
+        let foe = put(&mut g, q, "Serra Angel");
+        zap(&mut g, "Murder", foe, first);
+        assert_eq!(kinds(&g, nexus), 3);
+        untap_basics(&mut g);
+        let horn = hand(&mut g, 0, "Astral Cornucopia");
+        act(&mut g, Action::CastX(horn, 3));
+        settle(&mut g);
+        assert_eq!(kinds(&g, horn), 2);
+        untap_basics(&mut g);
+        act(&mut g, Action::Activate(clasp, 0));
+        let mut left = vec![nexus];
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            match left.pop() {
+                Some(x) => Action::Pick(x),
+                None => *l
+                    .iter()
+                    .find(|a| matches!(a, Action::No | Action::Yes))
+                    .unwrap_or(&l[0]),
+            }
+        });
+        assert_eq!((kinds(&g, nexus), kinds(&g, horn)), (4, 2));
+    }
+}
+
 #[test]
 fn cards_name_their_own_kind_of_counter() {
     let set = set("CMD").unwrap();

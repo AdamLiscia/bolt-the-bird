@@ -196,6 +196,8 @@ pub struct W4cCounters2State {
     /// What `kind_counters` counts on an object whose own text names no kind: (object, zone-change
     /// count, name).
     kind_names: Vec<(ObjId, u32, String)>,
+    /// Permanents whose charge counters being put now have Optimization Annex's in them already.
+    annexed: Vec<ObjId>,
     /// Creatures with Aven Mimeomancer's effect.
     feathered: Vec<(ObjId, u32)>,
     /// Objects off the battlefield that kept their counters (Me, the Immortal).
@@ -607,6 +609,37 @@ impl Game {
     /// How many more charge counters Optimization Annex puts with those just put on `x`. "Plus one"
     /// comes before the doublers, then Vorinclex, as `Game::plus_counter_replacements` orders them.
     fn w4c_counters2_annex(&mut self, x: ObjId, by: PlayerId) -> i32 {
+        if let Some(i) = self.w4cc2.annexed.iter().position(|&a| a == x) {
+            self.w4cc2.annexed.swap_remove(i);
+            return 0; // `w4c_counters2_own_puts` counted them
+        }
+        let annexes = self.w4c_counters2_annexes(x);
+        self.vorinclex_scale(by, annexes * self.doubling(self.obj(x).controller))
+    }
+
+    /// How many of `x`'s own kind of counter `by` puts on it instead of `n`: Optimization Annex's "plus
+    /// one" first, then the doublers (`doubled`: they count for the `n`, too), then Vorinclex, all as
+    /// one event, so that a halving rounds down once.
+    pub(super) fn w4c_counters2_own_puts(&mut self, by: PlayerId, x: ObjId, n: i32, doubled: bool) -> i32 {
+        if n <= 0 {
+            return 0;
+        }
+        let more = self.w4c_counters2_annexes(x);
+        let times = self.doubling(self.obj(x).controller);
+        let all = if doubled {
+            (n + more).saturating_mul(times)
+        } else {
+            n + more * times
+        };
+        let put = self.vorinclex_scale(by, all);
+        if more > 0 && put > 0 {
+            self.w4cc2.annexed.push(x);
+        }
+        put
+    }
+
+    /// How many Optimization Annexes add one to the charge counters put on `x`.
+    fn w4c_counters2_annexes(&mut self, x: ObjId) -> i32 {
         let controller = self.obj(x).controller;
         let annexes = self
             .permanents(controller)
@@ -615,7 +648,7 @@ impl Game {
         if annexes == 0 || !self.types_of(x).artifact || self.w4c_counters2_kind_name(x) != "charge" {
             return 0;
         }
-        self.vorinclex_scale(by, annexes * self.doubling(controller))
+        annexes
     }
 
     /// The name of what `kind_counters` counts on `x`: its own kind; else what the source of the
@@ -646,6 +679,7 @@ impl Game {
     /// event for each creature and player, and "whenever" abilities trigger.
     pub(super) fn w4c_counters2_settle(&mut self) {
         self.w4c_counters2_look(None, None, None);
+        self.w4cc2.annexed.clear();
         if self.w4cc2.put.is_empty() {
             return;
         }
