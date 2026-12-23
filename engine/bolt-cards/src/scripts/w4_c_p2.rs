@@ -80,21 +80,18 @@ pub fn script(name: &str) -> Option<Script> {
             grant(d, W4cP2Who::YOUR_OTHER_CREATURES, melee());
         }),
         "Titania, Proud Pummeler" => s(
-            &["First strike", "Melee", "Other creatures you control have melee."],
+            &["Melee", "Other creatures you control have melee."],
             |d, _| {
-                d.keywords = d.keywords.with(Keywords::FIRST_STRIKE);
                 has(d, melee());
                 grant(d, W4cP2Who::YOUR_OTHER_CREATURES, melee());
             },
         ),
         "Skyhunter Strike Force" => s(
             &[
-                "Flying",
                 "Melee",
                 "Lieutenant — As long as you control your commander, other creatures you control have melee.",
             ],
             |d, _| {
-                d.keywords = d.keywords.with(Keywords::FLYING);
                 has(d, melee());
                 grant(d, W4cP2Who::YOUR_OTHER_CREATURES, melee());
                 let g = d.mana_ext.w4c_p2.grants.last_mut().expect("just added");
@@ -106,13 +103,9 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Mass of Mysteries" => s(
             &[
-                "First strike, vigilance, trample",
                 "At the beginning of combat on your turn, another target Elemental you control gains myriad until end of turn.",
             ],
             |d, _| {
-                for k in [Keywords::FIRST_STRIKE, Keywords::VIGILANCE, Keywords::TRAMPLE] {
-                    d.keywords = d.keywords.with(k);
-                }
                 // "Elemental", not "Elemental creature": any permanent of the type.
                 let it = Filter { subtype: Some("Elemental"), other: true, controller: Controller::You, ..ANY_PERMANENT };
                 let myriad = gain(d, "Mass of Mysteries", Arc::new(W4cP2Gives::Myriad), W4cP2To::Slot(0), W4cP2Until::EndOfTurn);
@@ -124,9 +117,8 @@ pub fn script(name: &str) -> Option<Script> {
             grant(d, W4cP2Who::YOUR_OTHER_CREATURES, extort());
         }),
         "Merchant of Truth" => s(
-            &["Flying", "Whenever a nontoken creature you control dies, investigate.", "Clues you control have exalted."],
+            &["Whenever a nontoken creature you control dies, investigate.", "Clues you control have exalted."],
             |d, t| {
-                d.keywords = d.keywords.with(Keywords::FLYING);
                 let clue = Effect::Investigate { def: t.clue, n: 1 };
                 on(d, When::AnotherNontokenCreatureYouControlDies, vec![], vec![clue]);
                 // Itself too, unless it's a token (a copy).
@@ -182,8 +174,7 @@ pub fn script(name: &str) -> Option<Script> {
                 grant(d, W4cP2Who::YOUR_COMMANDER_CREATURES, g);
             },
         ),
-        "Rhet-Tomb Mystic" => s(&["Flying", "Each creature card in your hand has cycling {1}{U}."], |d, _| {
-            d.keywords = d.keywords.with(Keywords::FLYING);
+        "Rhet-Tomb Mystic" => s(&["Each creature card in your hand has cycling {1}{U}."], |d, _| {
             let mut cycling = gives_activated("{1}{U}", false, vec![], vec![draw(1)]);
             cycling.from_hand_discard = true;
             grant(d, W4cP2Who::CREATURE_CARDS_IN_YOUR_HAND, W4cP2Gives::activated(cycling));
@@ -283,9 +274,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Vulture, Scheming Scavenger" => s(
-            &["Flying", "Whenever Vulture attacks, other Villains you control gain flying until end of turn."],
+            &["Whenever Vulture attacks, other Villains you control gain flying until end of turn."],
             |d, _| {
-                d.keywords = d.keywords.with(Keywords::FLYING);
                 let who = W4cP2Who { other: true, ..W4cP2Who::yours("Villain") };
                 on(d, When::Attacks, vec![], vec![pump(W4cP2To::Each(who), 0, Keywords::FLYING)]);
             },
@@ -302,9 +292,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Pestilent Spirit" => s(
-            &["Menace, deathtouch", "Instant and sorcery spells you control have deathtouch."],
+            &["Instant and sorcery spells you control have deathtouch."],
             |d, _| {
-                d.keywords = d.keywords.with(Keywords::MENACE).with(Keywords::DEATHTOUCH);
                 d.mana_ext.w4c_p2.spells_have_deathtouch = true;
             },
         ),

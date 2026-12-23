@@ -203,6 +203,14 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w4_c_p2_card_is_supported() {
+    // Parked. "Has all activated abilities of ..." takes mana abilities too, and most of those are fields of
+    // the card's own definition (an amount, a condition, a cost, a limit on what it pays for), not
+    // abilities another object can be given.
+    // Marvin, Murderous Mimic: [needs:other] borrowing other creatures' mana abilities
+    // Thranduil, the Elvenking: [needs:other] borrowing the mana abilities of Elf cards in your graveyard
+    // Steward of the Harvest: [needs:other] borrowing the exiled lands' mana abilities
+    // Dark Impostor: [needs:other] borrowing the exiled creatures' mana abilities
+    // Drana and Linvala: [needs:other] borrowing opponents' creatures' mana abilities; mana of any color for borrowed abilities; stopping opponents' creatures' activated abilities
     for name in bolt_cards::scripts::W4_C_P2_SCRIPTED {
         supported(name);
     }
@@ -446,11 +454,11 @@ fn merchant_of_truth_investigates_and_its_clues_are_exalted() {
         let fire = put(&mut g, 0, "Fire Elemental");
         for _ in 0..2 {
             let elves = put(&mut g, 0, "Llanowar Elves");
-            cast_at(&mut g, 0, "Murder", &[elves]);
+            cast_at(&mut g, 0, "Lightning Bolt", &[elves]);
         }
         assert_eq!(tokens(&g, 0, "Clue").len(), 2);
         let theirs = put(&mut g, far(n), "Llanowar Elves");
-        cast_at(&mut g, 0, "Murder", &[theirs]);
+        cast_at(&mut g, 0, "Lightning Bolt", &[theirs]);
         assert_eq!(tokens(&g, 0, "Clue").len(), 2, "a creature you control");
         attack(&mut g, &[(fire, far(n))]);
         settle(&mut g);
@@ -740,7 +748,7 @@ fn primal_odin_iii_and_a_player_who_cant_lose() {
     finish_combat(&mut g);
     assert!(!g.players[2].lost, "Platinum Angel");
     assert_eq!(life(&g), [40, 40, 35, 40]);
-    let n = g.players[0].hand.len();
+    let n = g.players[0].hand.len().min(7); // the cleanup step discards to seven (CR 514.1)
     turn_of(&mut g, 11, 0);
     settle(&mut g);
     assert_eq!(life(&g), [38, 38, 33, 38], "III");
@@ -837,7 +845,7 @@ fn snake_umbra_saves_its_creature_once() {
     assert_eq!(g.obj(fire).zone, Zone::Battlefield);
     assert_eq!(power(&g, fire), 5);
     assert!(
-        g.def_of(fire).triggers.is_empty(),
+        g.def_of(fire).triggers.iter().all(|t| t.when == When::Never),
         "the ability went with the Aura"
     );
 }
@@ -1082,15 +1090,9 @@ fn smoldering_stagecoach_gives_the_next_instant_and_sorcery_cascade() {
     graveyard(&mut g, 0, "Damnation");
     graveyard(&mut g, 0, "Llanowar Elves");
     assert_eq!(power(&g, coach), 2);
-    let l = usable(&g, coach);
-    act(&mut g, Action::Activate(coach, l[0]));
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        [Action::Pick(crew), Action::Target(obj(crew))]
-            .into_iter()
-            .find(|a| l.contains(a))
-            .unwrap_or(l[0])
-    });
+    act(&mut g, Action::ActivateWith(coach, 0, crew));
+    settle(&mut g);
+    assert!(g.obj(crew).tapped && g.types_of(coach).creature);
     attack(&mut g, &[(coach, 1)]);
     settle(&mut g);
     finish_combat(&mut g);
@@ -1155,15 +1157,14 @@ fn ragost_makes_artifacts_foods() {
         act(&mut g, Action::Activate(ring, l[0]));
         settle(&mut g);
         assert_eq!((g.obj(ring).zone, life(&g)[0]), (Zone::Graveyard, 43));
-        let l = usable(&g, ragost);
-        act(&mut g, Action::Activate(ragost, l[0]));
-        run(&mut g, |g| {
-            let l = g.legal_actions();
-            l.iter()
-                .copied()
-                .find(|&a| a == Action::Pick(other))
-                .unwrap_or(l[0])
-        });
+        // The Food is chosen as the cost is paid; an opponent's artifact, or a land, isn't one.
+        let l = g.legal_actions();
+        let foods = l
+            .iter()
+            .filter(|a| matches!(a, Action::ActivateWith(x, ..) if *x == ragost));
+        assert_eq!(foods.count(), 1);
+        act(&mut g, Action::ActivateWith(ragost, 0, other));
+        settle(&mut g);
         assert_eq!(g.obj(other).zone, Zone::Graveyard);
         let mut want = vec![37; n];
         want[0] = 43;
