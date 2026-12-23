@@ -132,7 +132,7 @@ impl Game {
     }
 
     /// Whether `c` is two or more colors as cast in `mode`: a half has only its own mana cost's colors
-    /// (CR 105.2, 709.3b, 715.3b).
+    /// (CR 105.2, 709.3b, 716.3b).
     fn w4c_convoke_multicolored(&self, c: ObjId, mode: CastMode) -> bool {
         let many = |v: [bool; 5]| v.iter().filter(|&&x| x).count() >= 2;
         let whole = self.colors_of(c);
@@ -225,8 +225,10 @@ impl Game {
             return Vec::new();
         }
         let sources = self.untapped_sources(p);
+        // A prepared creature isn't the spell it lets you cast, which is a copy (game/prepare.rs).
+        let itself = |x: ObjId| x == c && self.obj(c).zone != Zone::Battlefield;
         self.creatures(p)
-            .filter(|&x| x != c && Some(x) != exclude && !self.obj(x).tapped)
+            .filter(|&x| !itself(x) && Some(x) != exclude && !self.obj(x).tapped)
             .filter(|&x| !sources.iter().any(|s| s.0 == x))
             .filter(|x| self.w3cp_may_convoke(x))
             .map(|x| {

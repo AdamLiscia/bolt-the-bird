@@ -967,3 +967,40 @@ fn improvise_pays_for_replicate() {
         assert_eq!(c, want, "{n} seats");
     }
 }
+
+/// CR 702.51a: "an untapped creature you control". The spell a prepared creature lets you cast is a
+/// copy, so the creature itself can tap for it.
+#[test]
+fn a_prepared_creature_convokes_for_its_own_spell() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let bear = put(&mut g, 0, "Studious First-Year // Rampant Growth"); // {1}{G}
+        g.become_prepared(bear);
+        wand(&mut g);
+        assert!(!can(&g, Action::CastOmen(bear)), "one creature for {{1}}{{G}}");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        assert!(can(&g, Action::CastOmen(bear)), "{n} seats");
+        let before = g.permanents(0).count();
+        convoke(&mut g, Action::CastOmen(bear), &[]);
+        assert_eq!(tapped(&g, &[bear, other]), [true, true]);
+        settle(&mut g);
+        assert_eq!(g.permanents(0).count(), before + 1, "a basic land");
+        assert!(alive(&g, bear) && !g.is_prepared(bear));
+
+        // With {X}: {X}{B}{B}.
+        let mut g = game_with(n, 0);
+        several(&mut g, "Swamp", 2);
+        several(&mut g, "Grizzly Bears", 2);
+        let vampire = put(&mut g, 0, "Stensian Sanguinist // Exsanguinate");
+        g.become_prepared(vampire);
+        wand(&mut g);
+        act(&mut g, Action::CastOmen(vampire));
+        assert_eq!(amounts(&g), [0, 1, 2, 3]);
+        let c = change(&mut g, |g| {
+            convoke(g, Action::Amount(3), &[]);
+            settle(g);
+        });
+        assert!(g.obj(vampire).tapped);
+        assert_eq!(c[1..], each_opponent(&g, 3)[1..], "{n} seats");
+    }
+}
