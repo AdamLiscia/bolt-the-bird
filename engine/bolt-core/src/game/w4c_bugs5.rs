@@ -89,7 +89,7 @@ pub struct Exerted {
 
 impl Game {
     /// The opponents of `p` in APNAP order (CR 101.4): "each opponent faces a villainous choice" (CR
-    /// 701.55d), whoever's turn it is.
+    /// 701.55d), whosever turn it is.
     pub(super) fn w4b5_apnap_opponents(&self, p: PlayerId) -> Vec<PlayerId> {
         self.apnap().filter(|&q| q != p).collect()
     }
@@ -133,7 +133,8 @@ impl Game {
         p > self.power(src) || t > self.toughness(src)
     }
 
-    fn w4b5_evolves(&self, item: &StackItem) -> bool {
+    /// `item` is an evolve trigger. Its creature isn't a target: it resolves without it (CR 608.2h).
+    pub(super) fn w4b5_evolves(&self, item: &StackItem) -> bool {
         matches!(item.kind, StackKind::Trigger(_))
             && self
                 .ability_of(item)
@@ -154,11 +155,6 @@ impl Game {
                 i += 1;
             }
         }
-    }
-
-    /// Evolve's creature isn't a target: the ability resolves without it (CR 608.2h).
-    pub(super) fn w4b5_not_a_target(&self, item: &StackItem) -> bool {
-        self.w4b5_evolves(item)
     }
 
     /// Evolve resolves: the creature is compared again (CR 603.4, 702.100a).

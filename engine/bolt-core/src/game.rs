@@ -21453,7 +21453,7 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
-        if f.triggering && self.w4b5_not_a_target(item) {
+        if f.triggering && self.w4b5_evolves(item) {
             return true; // evolve's creature may be gone (game/w4c_bugs5.rs)
         }
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {

@@ -162,6 +162,8 @@ Doubling Chant	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor a
 Intuition	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Praetor's Grasp	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Remembrance	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Sarkhan Unbroken	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Sarkhan, Dragonsoul	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Transmute Artifact	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 # "Your library and/or graveyard": the player says which zones are searched; the library is only shuffled if searched.
 Finale of Devastation	asks whether the library is searched too
