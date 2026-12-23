@@ -1291,7 +1291,10 @@ impl Game {
                     let voters = std::iter::once(p).chain(self.opponents(p)).collect();
                     self.mpmd_open(src, voters);
                 }
-                let next = std::iter::once(p).chain(self.opponents(p)).nth(asked as usize);
+                // Whoever hasn't voted and is still in the game (CR 800.4a), in turn order.
+                let vote = self.mpmd.vote.as_ref();
+                let waiting = vote.map_or(Vec::new(), |v| v.waiting());
+                let next = waiting.into_iter().find(|&q| !self.has_left(q));
                 if let Some(q) = next {
                     self.w3cg_push_one(W3cGEffect::TruthOrConsequences { asked: asked + 1 });
                     return self.ask(q, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
