@@ -2040,3 +2040,252 @@ fn mana_for_creature_spells_pays_for_a_land_card_cast_face_down() {
         assert!(cast_face_down(n, "Gwenna, Eyes of Gaea", 1, "Zoetic Cavern"));
     }
 }
+
+// ---------------------------------------------------------------- "that card" is not a target
+
+#[test]
+fn the_great_henge_draws_even_if_the_creature_is_gone() {
+    // CR 608.2b, 115.10a: "it" isn't a target, so the ability still resolves; CR 608.2c does the rest.
+    supported("The Great Henge");
+    for n in [2, 4] {
+        for killed in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "The Great Henge");
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            act(&mut g, Action::Cast(bears));
+            while g.obj(bears).zone == Zone::Stack {
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!(
+                (g.items.len(), g.pending),
+                (1, Pending::Priority(0)),
+                "the trigger"
+            );
+            if killed {
+                in_response(&mut g, "Murder", bears);
+                assert!(!alive(&g, bears));
+            }
+            let before = g.players[0].hand.len();
+            settle(&mut g);
+            assert_eq!(g.players[0].hand.len(), before + 1, "killed: {killed}");
+            if !killed {
+                assert_eq!(g.power(bears), 3);
+            }
+        }
+    }
+}
+
+/// Seat `attacked(n)` discards its one card, a Forest, to seat 0's Magus of the Wheel (the other
+/// opponents have no cards), with `name` in play for seat 0. `crypt`: it answers the discard
+/// trigger by exiling its own graveyard. Everything then resolves.
+fn discard_one(n: usize, name: &str, crypt: bool) -> Game {
+    supported(name);
+    let q = attacked(n);
+    let mut g = multi(n);
+    put(&mut g, 0, name);
+    let magus = put(&mut g, 0, "Magus of the Wheel");
+    let tomb = put(&mut g, q, "Tormod's Crypt");
+    for p in 0..n {
+        g.players[p].hand.clear();
+    }
+    let forest = hand(&mut g, q, "Forest");
+    act(&mut g, Action::Activate(magus, 0));
+    while g.obj(forest).zone == Zone::Hand {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(forest).zone, Zone::Graveyard);
+    assert_eq!(g.items.len(), 1, "{name}'s trigger");
+    if crypt {
+        while g.pending != Pending::Priority(q) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Activate(tomb, 0));
+        act(&mut g, Action::Target(Target::Player(q)));
+        while g.items.len() > 1 {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.obj(forest).zone, Zone::Exile);
+    }
+    run(&mut g, yes_or_first);
+    g
+}
+
+#[test]
+fn megrim_punishes_a_discard_whose_card_has_left_the_graveyard() {
+    for n in [2, 4] {
+        for crypt in [false, true] {
+            let mut want = vec![40; n];
+            want[attacked(n)] = 38;
+            assert_eq!(life(&discard_one(n, "Megrim", crypt)), want, "exiled: {crypt}");
+        }
+    }
+}
+
+#[test]
+fn the_other_discard_triggers_work_once_the_card_has_left_the_graveyard() {
+    // The discarded card is a Forest; its owner may exile it in response.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for crypt in [false, true] {
+            let g = discard_one(n, "Liliana's Caress", crypt);
+            assert_eq!(g.players[q].life, 38, "Caress, exiled: {crypt}");
+            let g = discard_one(n, "Sangromancer", crypt);
+            assert_eq!(g.players[0].life, 43, "Sangromancer, exiled: {crypt}");
+            let g = discard_one(n, "Waste Not", crypt);
+            assert_eq!(g.players[0].pool.len(), 2, "Waste Not, exiled: {crypt}");
+            let g = discard_one(n, "Aclazotz, Deepest Betrayal // Temple of the Dead", crypt);
+            assert_eq!(tokens(&g, 0, "Bat").len(), 1, "Aclazotz, exiled: {crypt}");
+        }
+    }
+}
+
+/// Seat 0 has `watcher` and casts `card`; once it has entered, with the trigger on the stack, seat 0
+/// answers with `answer` at it, then everything resolves.
+fn enter_and_answer(n: usize, watcher: &str, card: &str, answer: Option<&str>) -> (Game, ObjId, ObjId) {
+    supported(watcher);
+    let mut g = multi(n);
+    let w = put(&mut g, 0, watcher);
+    let c = hand(&mut g, 0, card);
+    act(&mut g, Action::Cast(c));
+    while g.obj(c).zone == Zone::Stack {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        (g.items.len(), g.pending),
+        (1, Pending::Priority(0)),
+        "{watcher}'s trigger"
+    );
+    if let Some(name) = answer {
+        in_response(&mut g, name, c);
+    }
+    (g, w, c)
+}
+
+#[test]
+fn juniper_order_ranger_grows_without_the_other_creature() {
+    for n in [2, 4] {
+        // (answer, the Ranger's counters, the Bears' power, if there)
+        for (answer, own, power) in [(None, 1, 3), (Some("Murder"), 1, 0), (Some("Cloudshift"), 2, 3)] {
+            let (mut g, ranger, bears) = enter_and_answer(n, "Juniper Order Ranger", "Grizzly Bears", answer);
+            settle(&mut g);
+            assert_eq!(g.obj(ranger).counters, own, "{answer:?}");
+            assert_eq!(alive(&g, bears), power > 0);
+            if power > 0 {
+                // Blinked: a new object (CR 400.7), so only its own arrival's counter.
+                assert_eq!(g.power(bears), power, "{answer:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_sibsig_ceremony_makes_its_token_without_the_creature() {
+    for n in [2, 4] {
+        for (answer, survives) in [(None, false), (Some("Murder"), false), (Some("Cloudshift"), true)] {
+            let (mut g, _, bears) = enter_and_answer(n, "The Sibsig Ceremony", "Grizzly Bears", answer);
+            settle(&mut g);
+            assert_eq!(alive(&g, bears), survives, "{answer:?}");
+            assert_eq!(tokens(&g, 0, "Zombie Druid").len(), 1, "{answer:?}");
+        }
+    }
+}
+
+#[test]
+fn soul_machinesmith_and_curio_work_without_the_permanent() {
+    for n in [2, 4] {
+        for gone in [false, true] {
+            let murder = gone.then_some("Murder");
+            let (mut g, _, _) = enter_and_answer(n, "Soul of the Harvest", "Grizzly Bears", murder);
+            let before = g.players[0].hand.len();
+            run(&mut g, yes_or_first);
+            assert_eq!(g.players[0].hand.len(), before + 1, "Soul, gone: {gone}");
+
+            let murder = gone.then_some("Murder");
+            let (mut g, smith, _) = enter_and_answer(n, "Machinesmith Automaton", "Memnite", murder);
+            settle(&mut g);
+            assert_eq!(g.obj(smith).counters, 1, "Machinesmith, gone: {gone}");
+
+            // Curio: another permanent that shares a type with it (CR 608.2h), the Lions.
+            let (mut g, _, _) = enter_and_answer(n, "Cloudstone Curio", "Grizzly Bears", None);
+            let lions = put(&mut g, 0, "Savannah Lions");
+            if gone {
+                let bears = named(&g, 0, "Grizzly Bears")[0];
+                in_response(&mut g, "Murder", bears);
+            }
+            let mut asked = false;
+            run(&mut g, |g| {
+                let a = Action::Pick(lions);
+                asked |= can(g, a);
+                if can(g, a) {
+                    a
+                } else {
+                    first(g)
+                }
+            });
+            assert!(asked, "Curio, gone: {gone}");
+            assert_eq!(g.obj(lions).zone, Zone::Hand);
+        }
+        // "Another artifact": not Machinesmith Automaton itself.
+        let mut g = multi(n);
+        let smith = hand(&mut g, 0, "Machinesmith Automaton");
+        cast_with(&mut g, smith, first);
+        assert_eq!(g.obj(smith).counters, 0);
+    }
+}
+
+#[test]
+fn contested_war_zone_goes_to_the_controller_of_a_creature_that_died() {
+    supported("Contested War Zone");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for gone in [false, true] {
+            let mut g = multi(n);
+            let zone = put(&mut g, q, "Contested War Zone");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            to_blocked(&mut g, &[bears], &[]);
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert_eq!(g.items.len(), 1);
+            if gone {
+                in_response(&mut g, "Murder", bears);
+            }
+            settle(&mut g);
+            assert_eq!(g.obj(zone).controller, 0, "gone: {gone}");
+        }
+    }
+}
+
+#[test]
+fn an_ability_with_a_real_target_is_stopped_by_that_target_only() {
+    // CR 608.2b. Warstorm Surge: "it deals damage equal to its power to any target".
+    supported("Warstorm Surge");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for (kill_it, kill_target) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Warstorm Surge");
+            let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            act(&mut g, Action::Cast(bears));
+            while !matches!(g.pending, Pending::ChooseTarget(_)) {
+                act(&mut g, Action::PassPriority);
+            }
+            act(&mut g, Action::Target(obj(crab)));
+            if kill_it {
+                in_response(&mut g, "Murder", bears);
+            }
+            if kill_target {
+                in_response(&mut g, "Murder", crab);
+            }
+            settle(&mut g);
+            assert_eq!(alive(&g, crab), !kill_target);
+            if !kill_target {
+                assert_eq!(
+                    damage(&g, crab),
+                    2,
+                    "its power as it last was (CR 608.2h): {kill_it}"
+                );
+            }
+            assert_eq!(life(&g), vec![40; n]);
+        }
+    }
+}
