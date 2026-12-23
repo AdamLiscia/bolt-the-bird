@@ -279,6 +279,18 @@ fn creature_tokens_are_as_printed() {
             "bird_3_3_white_flying_attack",
             ("Bird", "Bird", (3, 3), W, fly, false, false),
         ),
+        (
+            "spacecraft_illusion_4_3_artifact_flying",
+            (
+                "Spacecraft Illusion",
+                "Spacecraft Illusion",
+                (4, 3),
+                C,
+                fly,
+                true,
+                false,
+            ),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -328,6 +340,7 @@ fn every_new_token_is_at_the_end_of_the_pool() {
         "bird_3_3_white_flying_attack",
         "elemental_1_1_red_haste",
         "dragon_illusion_x_red_flying_haste",
+        "spacecraft_illusion_4_3_artifact_flying",
     ];
     let all = bolt_cards::scripts::GROWN_TOKENS;
     let at: Vec<usize> = keys

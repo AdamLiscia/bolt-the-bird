@@ -1852,20 +1852,21 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Cards push 2 merge: Thragtusk and Garruk Wildspeaker ("a 3/3 green Beast creature token").
     "beast_3_3_green",
     // Cards push 4, lane tokens (texts at `grown_token_def`).
-    "sword",                                // Blacksmith's Talent
-    "kraken_9_9_blue",                      // Spawning Kraken
-    "merfolk_1_1_blue",                     // Emperor Mihail II
-    "monk_1_1_red_prowess",                 // Crescent Island Temple
-    "dinosaur_dragon_4_4_red_flying",       // Draconautics Engineer
-    "robot_1_1_artifact_flying",            // Robotics Mastery
-    "avacyn",                               // Battle at the Helvault
-    "munitions",                            // Weapons Manufacturing
-    "beast_5_5_green_trample",              // Spawning Grounds
-    "spirit_3_3_white_flying",              // Oyobi, Who Split the Heavens
-    "elemental_green_white_your_creatures", // Voice of Resurgence
-    "bird_3_3_white_flying_attack",         // Gwaihir, Greatest of the Eagles
-    "elemental_1_1_red_haste",              // Elemental Mastery (lane phases)
-    "dragon_illusion_x_red_flying_haste",   // Manaform Hellkite (lane phases)
+    "sword",                                   // Blacksmith's Talent
+    "kraken_9_9_blue",                         // Spawning Kraken
+    "merfolk_1_1_blue",                        // Emperor Mihail II
+    "monk_1_1_red_prowess",                    // Crescent Island Temple
+    "dinosaur_dragon_4_4_red_flying",          // Draconautics Engineer
+    "robot_1_1_artifact_flying",               // Robotics Mastery
+    "avacyn",                                  // Battle at the Helvault
+    "munitions",                               // Weapons Manufacturing
+    "beast_5_5_green_trample",                 // Spawning Grounds
+    "spirit_3_3_white_flying",                 // Oyobi, Who Split the Heavens
+    "elemental_green_white_your_creatures",    // Voice of Resurgence
+    "bird_3_3_white_flying_attack",            // Gwaihir, Greatest of the Eagles
+    "elemental_1_1_red_haste",                 // Elemental Mastery (lane phases)
+    "dragon_illusion_x_red_flying_haste",      // Manaform Hellkite (lane phases)
+    "spacecraft_illusion_4_3_artifact_flying", // U.S.S. Stargazer, Here and There (lane trek)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2875,6 +2876,20 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING.with(Keywords::HASTE),
             [false, false, false, true, false],
         )),
+        // U.S.S. Stargazer, Here and There: "a tapped and attacking 4/3 colorless Spacecraft Illusion
+        // artifact creature token with flying". How it enters and its exile are the card's.
+        "spacecraft_illusion_4_3_artifact_flying" => {
+            let mut t = token(
+                "Spacecraft Illusion",
+                "Spacecraft Illusion",
+                4,
+                3,
+                Keywords::FLYING,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }
