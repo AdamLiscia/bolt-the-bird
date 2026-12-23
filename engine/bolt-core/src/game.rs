@@ -5975,10 +5975,9 @@ impl Game {
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
+            && self.w4lk_spell_or_cast_now(source)
         {
-            if self.w4lk_spell_or_cast_now(source) {
-                return true;
-            }
+            return true;
         }
         if self.def_of(id).protection_from_everything
             && self.obj(id).zone == Zone::Battlefield
@@ -7926,7 +7925,11 @@ impl Game {
     /// "That card" / "that creature": the triggers added since `before` whose first target filter is
     /// `triggering` get `id` (as it is now) in slot 0.
     fn fill_triggering(&mut self, before: usize, id: ObjId) {
-        let zcc = self.obj(id).zcc;
+        self.fill_triggering_at(before, id, self.obj(id).zcc);
+    }
+
+    /// `fill_triggering` with the object `id` was at zone-change count `zcc`.
+    fn fill_triggering_at(&mut self, before: usize, id: ObjId, zcc: u32) {
         for i in before..self.triggered.len() {
             let refers = self
                 .ability_of(&self.triggered[i])
@@ -42575,11 +42578,11 @@ impl Game {
                     if self.w4lk_types(source).creature {
                         let before = self.triggered.len();
                         self.fire(p, When::CreatureDealsDamageToYou, None);
-                        self.fill_triggering(before, source); // "destroy it"
+                        self.fill_triggering_at(before, source, self.w4lk_zcc(source)); // "destroy it"
                         if self.in_combat_damage {
                             let before = self.triggered.len();
                             self.fire(p, When::CreatureDealsCombatDamageToYou, None);
-                            self.fill_triggering(before, source);
+                            self.fill_triggering_at(before, source, self.w4lk_zcc(source));
                             for t in &mut self.triggered[before..] {
                                 t.amount = amount;
                             }
@@ -42603,7 +42606,7 @@ impl Game {
                             }
                         }
                     }
-                    self.fill_triggering(before, source);
+                    self.fill_triggering_at(before, source, self.w4lk_zcc(source));
                     if controller != p {
                         let b = self.triggered.len();
                         self.w4lk_fire_source(source, When::DealsDamageToOpponent);

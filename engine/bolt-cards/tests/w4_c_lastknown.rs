@@ -423,11 +423,48 @@ fn a_clone_deals_it_with_what_it_had() {
     }
 }
 
+// ---- commanders ----
+
+/// Syr Konrad, a commander with lifelink, dies together with another creature. His owner is asked
+/// about the command zone before his trigger goes on the stack (CR 903.9a), and he's still the source
+/// he was.
+#[test]
+fn a_commander_that_died_keeps_lifelink_wherever_it_went() {
+    for n in [2, 4] {
+        for owner in [0, n - 1] {
+            for (answer, zone) in [(Action::Yes, Zone::Command), (Action::No, Zone::Graveyard)] {
+                let mut g = multi(n);
+                g.commander_choice = true;
+                let konrad = stolen(&mut g, owner, "Syr Konrad, the Grim");
+                g.commanders[owner] = Some(konrad);
+                equip(&mut g, "Loxodon Warhammer", konrad);
+                put(&mut g, 1, "Grizzly Bears");
+                let wrath = hand(&mut g, 0, "Wrath of God");
+                let mut asked = 0;
+                cast_with(&mut g, wrath, |g: &Game| {
+                    if g.legal_actions().contains(&answer) {
+                        asked += 1;
+                        assert_eq!(g.pending, Pending::Decide(owner));
+                        return answer;
+                    }
+                    first(g)
+                });
+                assert_eq!((asked, g.obj(konrad).zone), (1, zone));
+                let mut want = vec![39; n];
+                want[0] = 40 + n as i32 - 1;
+                assert_eq!(life(&g), want, "{n} seats, seat {owner}'s, {answer:?}");
+            }
+        }
+    }
+}
+
 // ---- nothing changes otherwise ----
 
 /// The memory only says what the card says anyway, unless something gave, took, copied or stole.
-/// The same random game with it wiped before every action, which is the engine as it was: the same
-/// events, choices and state all along.
+/// The same random game with the memory wiped before every action: the same events, choices and state.
+/// An ability that waited resolves in a later action, so `old` reads its source's card as the engine
+/// always did. What leaves and deals damage within one action is remembered in both games: that part
+/// this test doesn't compare.
 #[test]
 fn without_a_source_that_differs_the_game_is_byte_identical() {
     for n in [2, 4] {
@@ -462,9 +499,15 @@ fn without_a_source_that_differs_the_game_is_byte_identical() {
                     "{n} seats, seed {seed}, step {step}"
                 );
                 if step % 40 == 39 {
-                    let mut same = g.clone();
-                    same.w4c_dmgmod.last = old.w4c_dmgmod.last.clone();
-                    assert_eq!(format!("{same:?}"), format!("{old:?}"), "{n} seats, seed {seed}");
+                    // Without the card pool (the same one, and huge as text) and the memory itself.
+                    let bare = |g: &Game| {
+                        let mut c = g.clone();
+                        c.defs = Default::default();
+                        c.w4c_dmgmod.last.clear();
+                        c.w4c_lastknown.prune_at = 0;
+                        format!("{c:?}")
+                    };
+                    assert!(bare(&g) == bare(&old), "{n} seats, seed {seed}, step {step}");
                 }
             }
             assert!(left > 0, "something left the battlefield");

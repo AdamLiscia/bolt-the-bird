@@ -31,8 +31,9 @@ pub struct LastDeals {
     pub since_turn: u32,
     /// It was cast (`Object::was_cast`).
     pub cast: bool,
-    /// Which of [`W4cLastknownState::subtypes`] it had, as bits.
+    /// Which of [`W4cLastknownState::subtypes`] it had, as bits, and how many of them were known then.
     pub subtypes: u32,
+    pub asked: usize,
 }
 
 /// This lane's state on [`Game`].
@@ -44,9 +45,13 @@ pub struct W4cLastknownState {
     /// The subtypes a card in this game may ask about a source of damage ("protection from
     /// Humans"): usually none.
     pub subtypes: Vec<&'static str>,
+    /// How many remembered objects it takes to look for ones to drop again: twice as many as were
+    /// left the last time, and at least `2 * KEEP`.
+    pub prune_at: usize,
 }
 
-/// Past this many remembered objects, the ones nothing can ask about any more are dropped.
+/// The last so many permanents that left are always remembered; older ones only while something that
+/// waits names them.
 const KEEP: usize = 64;
 
 /// Whose ability a stack entry is, for its source's last known information.
@@ -56,8 +61,8 @@ enum Own {
     No,
     /// A permanent's.
     Yes,
-    /// A permanent's trigger that can go on the stack after its source has left and moved on.
-    Late,
+    /// Works both on the battlefield and in the command zone (eminence).
+    Eminence,
     /// A permanent's trigger about itself leaving.
     Leaves,
 }
@@ -72,12 +77,30 @@ fn own_trigger(when: Option<When>) -> Own {
             | When::LpAYourUpkeepInGraveyard
             | When::GrPcGraveyardAnotherCreatureToYourGraveyard
             | When::GrPcGraveyardLandYouControlEnters
-            | When::YouCycleThis,
+            | When::YouCycleThis
+            | When::YourUpkeepInCommandZone,
         ) => Own::No,
         Some(When::Dies | When::LeavesBattlefield | When::ThisPutIntoGraveyardFromBattlefield) => Own::Leaves,
-        Some(When::DealtDamage | When::ThisOrAnotherYouControlDiesWithSubtype(_)) => Own::Late,
+        Some(When::LpVEminenceYouCastAnotherSubtype(_)) => Own::Eminence,
         _ => Own::Yes,
     }
+}
+
+/// The objects `item` names, each with its zone-change count if the entry has it: its source, its
+/// `extra` (whose damage it may be: Spiteful Sliver) and its targets.
+fn named(item: &StackItem) -> impl Iterator<Item = (ObjId, Option<u32>)> + '_ {
+    let targets = item.targets.iter().filter_map(|t| match *t {
+        Chosen::Object(x, z) => Some((x, Some(z))),
+        _ => None,
+    });
+    std::iter::once((item.source, item.source_zcc))
+        .chain(item.extra.map(|x| (x, None)))
+        .chain(targets)
+}
+
+/// Whether that may be the object `e` remembers: on the battlefield, as it left, or one move later.
+fn names(n: (ObjId, Option<u32>), e: &LastSource) -> bool {
+    n.0 == e.id && n.1.is_none_or(|z| z.abs_diff(e.zcc) <= 1)
 }
 
 impl Game {
@@ -122,6 +145,7 @@ impl Game {
             since_turn: self.obj(id).since_turn,
             cast: self.obj(id).was_cast,
             subtypes,
+            asked: self.w4c_lastknown.subtypes.len(),
         }
     }
 
@@ -139,14 +163,41 @@ impl Game {
         let entry = self.w4lk_as_left(id, self.obj(id).zcc + 1);
         let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
         // An earlier life of the same card only while an ability of it waits.
-        last.retain(|e| e.id != id || self.w4lk_waiting(e));
-        if last.len() >= KEEP {
-            last.retain(|e| {
-                self.w4lk_waiting(e) || (self.w4lk_just_left(e) && *e != self.w4lk_as_left(e.id, e.zcc))
-            });
+        last.retain(|e| e.id != id || self.w4lk_items().flat_map(named).any(|n| names(n, e)));
+        if last.len() >= self.w4c_lastknown.prune_at.max(2 * KEEP) {
+            self.w4lk_prune(&mut last);
+            self.w4c_lastknown.prune_at = 2 * last.len();
         }
         last.push(entry);
         self.w4c_dmgmod.last = last;
+    }
+
+    /// The entries that wait or resolve.
+    fn w4lk_items(&self) -> impl Iterator<Item = &StackItem> + '_ {
+        self.items
+            .iter()
+            .chain(&self.triggered)
+            .chain(self.resolving.as_ref().map(|r| &r.item))
+            .chain(self.choosing.as_ref().map(|c| &c.item))
+    }
+
+    /// Drops all but the last [`KEEP`] and those that something waiting names. Each time the list has
+    /// doubled, so the work is spread over as many departures.
+    fn w4lk_prune(&self, last: &mut Vec<LastSource>) {
+        let mut waiting: Vec<(ObjId, Option<u32>)> = self.w4lk_items().flat_map(named).collect();
+        waiting.sort_unstable();
+        waiting.dedup();
+        let mut older = last.len().saturating_sub(KEEP);
+        last.retain(|e| {
+            let recent = older == 0;
+            older = older.saturating_sub(1);
+            let from = waiting.partition_point(|n| n.0 < e.id);
+            (recent && self.w4lk_just_left(e))
+                || waiting[from..]
+                    .iter()
+                    .take_while(|n| n.0 == e.id)
+                    .any(|&n| names(n, e))
+        });
     }
 
     /// What each permanent of `set` is while all of them are still there, for permanents that leave
@@ -160,15 +211,18 @@ impl Game {
             .collect()
     }
 
-    /// They have left: each is remembered as it was while all of them were there.
-    pub(super) fn w4lk_left_together(&mut self, set: Vec<LastSource>) {
-        for e in set {
-            let last = &mut self.w4c_dmgmod.last;
-            // Not there: this one stayed after all.
-            if let Some(kept) = last.iter_mut().find(|k| (k.id, k.zcc) == (e.id, e.zcc)) {
-                *kept = e;
-            }
-        }
+    /// They have left: each is remembered as it was while all of them were there, also one that was
+    /// dropped again as the others left.
+    pub(super) fn w4lk_left_together(&mut self, mut set: Vec<LastSource>) {
+        // Not one that stayed after all.
+        set.retain(|e| self.obj(e.id).zcc >= e.zcc);
+        set.sort_unstable_by_key(|e| (e.id, e.zcc));
+        let last = &mut self.w4c_dmgmod.last;
+        last.retain(|k| {
+            set.binary_search_by_key(&(k.id, k.zcc), |e| (e.id, e.zcc))
+                .is_err()
+        });
+        last.append(&mut set);
     }
 
     /// Whether `e` is still that object, only gone from the battlefield. A token that ceased to
@@ -182,22 +236,6 @@ impl Game {
         }
     }
 
-    /// Whether an ability that waits is, or may be, one of the object `e` remembers, or targets it.
-    fn w4lk_waiting(&self, e: &LastSource) -> bool {
-        let near = |z: u32| z.abs_diff(e.zcc) <= 1;
-        self.items
-            .iter()
-            .chain(&self.triggered)
-            .chain(self.resolving.as_ref().map(|r| &r.item))
-            .chain(self.choosing.as_ref().map(|c| &c.item))
-            .any(|i| {
-                (i.source == e.id && i.source_zcc.is_none_or(near))
-                    || i.targets
-                        .iter()
-                        .any(|t| matches!(*t, Chosen::Object(x, z) if x == e.id && near(z)))
-            })
-    }
-
     // ---- looking up ----
 
     fn w4lk_own(&self, item: &StackItem) -> Own {
@@ -208,14 +246,37 @@ impl Game {
                     .iter()
                     .rev()
                     .find(|e| e.0 == item.source && e.1 == n)
-                    .map(|e| e.2.from_graveyard);
-                if was.unwrap_or_else(|| self.activated_of(item.source, n).from_graveyard) {
+                    .map(|e| &e.2);
+                let a = was.unwrap_or_else(|| self.activated_of(item.source, n));
+                if a.from_graveyard || a.from_command_zone {
                     Own::No
                 } else {
                     Own::Yes
                 }
             }
-            StackKind::Trigger(n) => own_trigger(self.def_of(item.source).triggers.get(n).map(|t| t.when)),
+            StackKind::Trigger(n) => {
+                // A copy's: the copied card's, as `ability_of` finds it. It went on the stack from
+                // the battlefield, or it's one of another lane's own.
+                let copied = self
+                    .trigger_snapshots
+                    .iter()
+                    .any(|e| e.0 == item.source && Some(e.1) == item.source_zcc && e.2 == n);
+                if copied {
+                    return Own::Yes;
+                }
+                let def = self.def_of(item.source);
+                if def.lp_pa.eminence_wizard_enters_trigger == Some(n) {
+                    return Own::Eminence; // Inalla
+                }
+                // In `ability_of`'s order: a card that left shows its front face again.
+                let printed = &self.defs[self.obj(item.source).def];
+                let t = def
+                    .triggers
+                    .get(n)
+                    .or_else(|| printed.triggers.get(n))
+                    .or_else(|| printed.back.as_ref().and_then(|b| b.triggers.get(n)));
+                own_trigger(t.map(|t| t.when))
+            }
             StackKind::Loyalty(_) => Own::Yes,
             _ => Own::No,
         }
@@ -233,7 +294,7 @@ impl Game {
         let o = self.obj(source);
         let there = o.zone == Zone::Battlefield;
         let of = |zcc: u32| last.iter().rev().find(|e| e.id == source && e.zcc == zcc);
-        let latest = || last.iter().rev().find(|e| e.id == source);
+        let latest = || last.iter().filter(|e| e.id == source).max_by_key(|e| e.zcc);
         let just_left = || latest().filter(|e| self.w4lk_just_left(e));
         let Some(item) = self.resolving.as_ref().map(|r| &r.item) else {
             return just_left().copied();
@@ -247,20 +308,24 @@ impl Game {
                 return just_left().copied();
             };
             if own == Own::Leaves {
-                return last.iter().rev().find(|e| e.id == source && e.zcc <= z).copied();
+                let dead = last.iter().filter(|e| e.id == source && e.zcc <= z);
+                return dead.max_by_key(|e| e.zcc).copied();
             }
             // On the battlefield as the ability went on the stack, and gone since.
             if let Some(e) = of(z + 1) {
                 return Some(*e);
             }
-            if there && o.zcc == z {
-                return None;
+            if (there && o.zcc == z) || own == Own::Eminence {
+                return None; // eminence put on the stack from the command zone: the card there
             }
             // Gone already: sacrificed as a cost, or dead before its trigger went on the stack.
             if let Some(e) = of(z) {
                 return Some(*e);
             }
-            let moved_on = o.zone == Zone::Gone || (own == Own::Late && o.zone == Zone::Command);
+            // Moved once more before its trigger went on the stack: a token ceased to exist, or its
+            // owner put a commander into the command zone (CR 903.9a, asked before triggers are put
+            // on the stack). No trigger that works in the command zone gets here.
+            let moved_on = matches!(o.zone, Zone::Gone | Zone::Command);
             return just_left().filter(|_| moved_on && o.zcc == z).copied();
         }
         let slot = item.targets.iter().enumerate().find_map(|(i, t)| match *t {
@@ -336,8 +401,8 @@ impl Game {
             return self.has_subtype(source, sub);
         };
         match self.w4c_lastknown.subtypes.iter().position(|s| *s == sub) {
-            Some(i) => e.deals.subtypes & (1 << i) != 0,
-            None => self.has_subtype(source, sub),
+            Some(i) if i < e.deals.asked => e.deals.subtypes & (1 << i) != 0,
+            _ => self.has_subtype(source, sub), // first asked about since it left
         }
     }
 
@@ -437,7 +502,13 @@ mod tests {
         let mut token = CardDef::creature("Token", "", 2, 2, none);
         token.token = true;
         let mut triggers = CardDef::creature("Triggers", "{1}{R}", 2, 2, none);
-        for when in [When::Attacks, When::Dies, When::PutIntoGraveyardFromAnywhere] {
+        for when in [
+            When::Attacks,
+            When::Dies,
+            When::PutIntoGraveyardFromAnywhere,
+            When::YourUpkeepInCommandZone,
+            When::LpVEminenceYouCastAnotherSubtype("Human"),
+        ] {
             triggers.triggers.push(Trigger {
                 when,
                 ability: Ability::new(vec![], vec![]),
@@ -839,19 +910,106 @@ mod tests {
         }
     }
 
+    /// A commander that died and was put into the command zone before its triggers went on the stack.
+    #[test]
+    fn a_commander_in_the_command_zone() {
+        let mut g = board();
+        let t = put(&mut g, 0, TRIGGERS);
+        let there = g.obj(t).zcc;
+        until_eot(&mut g, t, Keywords::LIFELINK);
+        g.move_to(t, Zone::Graveyard);
+        g.move_to(t, Zone::Command);
+        g.triggered.clear();
+        let zcc = g.obj(t).zcc;
+        assert_eq!(zcc, there + 2);
+        assert_eq!(hit_by(&mut g, t, 0, zcc), [2, -2], "a trigger of the permanent");
+        assert_eq!(hit_by(&mut g, t, 1, zcc), [2, -2], "its dies trigger");
+        assert_eq!(hit_by(&mut g, t, 3, zcc), [0, -2], "one from the command zone");
+        assert_eq!(hit_by(&mut g, t, 4, zcc), [0, -2], "eminence, from there");
+        assert_eq!(
+            hit_by(&mut g, t, 4, there),
+            [2, -2],
+            "eminence, from the battlefield"
+        );
+    }
+
+    /// A subtype no card asked about until after the source left: its card's.
+    #[test]
+    fn a_subtype_asked_about_later() {
+        let mut g = board();
+        let mut defs = (*g.defs).clone();
+        defs[BEAR].subtypes.push("Human".into());
+        g.defs = Arc::new(defs);
+        let bear = put(&mut g, 0, BEAR);
+        g.move_to(bear, Zone::Graveyard);
+        let wall = put(&mut g, 1, HUMANLESS);
+        g.deal_damage(bear, Target::Object(wall), 2);
+        assert_eq!(g.obj(wall).damage, 0);
+    }
+
+    /// More permanents than are kept leave at once: each is remembered with all of them there.
+    #[test]
+    fn a_board_wipe_past_the_limit() {
+        for mass in [false, true] {
+            let mut g = board();
+            // Some that left before, so that the limit is crossed in the middle.
+            for _ in 0..100 {
+                let b = put(&mut g, 0, BEAR);
+                g.move_to(b, Zone::Graveyard);
+            }
+            let mut set = vec![put(&mut g, 0, LORD)];
+            set.extend((0..3 * KEEP).map(|_| put(&mut g, 0, BEAR)));
+            if mass {
+                g.w4cmass_leave_how(set.clone(), w4c_bugs18::W4Bugs18Leave::To(Zone::Exile));
+            } else {
+                g.w4bugs18_exile_all(set.clone());
+            }
+            assert!(set.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+            for &x in &set {
+                assert_eq!(hit(&mut g, x, 1, 1), [1, -1], "mass: {mass}");
+            }
+            // The next to leave drops what nothing needs.
+            let b = put(&mut g, 0, BEAR);
+            g.move_to(b, Zone::Graveyard);
+            assert_eq!(g.w4c_dmgmod.last.len(), KEEP + 1);
+        }
+    }
+
     #[test]
     fn the_memory_stays_small() {
         let mut g = board();
-        let kept = put(&mut g, 0, BEAR);
-        until_eot(&mut g, kept, Keywords::LIFELINK);
-        g.move_to(kept, Zone::Graveyard);
-        for _ in 0..300 {
+        // One whose ability waits, one that another's ability names, one that nothing names.
+        let kept: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, BEAR)).collect();
+        for &x in &kept {
+            until_eot(&mut g, x, Keywords::LIFELINK);
+        }
+        let zcc = g.obj(kept[0]).zcc;
+        let other = put(&mut g, 0, TRIGGERS);
+        g.items.push(StackItem {
+            kind: StackKind::Trigger(0),
+            source_zcc: Some(zcc),
+            ..Game::casting(kept[0], 0)
+        });
+        g.items.push(StackItem {
+            kind: StackKind::Trigger(0),
+            extra: Some(kept[1]),
+            ..Game::casting(other, 0)
+        });
+        for &x in &kept {
+            g.move_to(x, Zone::Graveyard);
+        }
+        for _ in 0..1000 {
             let t = put(&mut g, 0, TOKEN);
+            until_eot(&mut g, t, Keywords::LIFELINK);
             g.move_to(t, Zone::Graveyard);
             g.move_to(t, Zone::Gone);
-            assert!(g.w4c_dmgmod.last.len() <= KEEP);
+            assert!(g.w4c_dmgmod.last.len() <= 2 * (KEEP + 2));
         }
-        assert_eq!(hit(&mut g, kept, 1, 2), [2, -2]);
+        assert_eq!(hit(&mut g, kept[0], 1, 2), [2, -2]);
+        assert_eq!(hit(&mut g, kept[1], 1, 2), [2, -2]);
+        assert_eq!(hit(&mut g, kept[2], 1, 2), [0, -2], "forgotten");
+        g.items.clear();
+        let kept = kept[0];
         // One card that goes back and forth.
         for _ in 0..10 {
             g.move_to(kept, Zone::Battlefield);
