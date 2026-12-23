@@ -231,7 +231,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 |---|---|---|
 | dmgmod | 9c7221c3 | HOLD: a review found 6 faults, fixes are being written |
 | prevent | dfff4912 | compiles |
-| castx | 4e0734d3 | HOLD: granted warp is being checked against a ruling |
+| castx | 131f14cb | not compiled |
 | cycle | d7dab864 | compiles |
 | defender | fbfdcac9 | compiles |
 | p5 | b32dfcbf | full run passed |
@@ -243,7 +243,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | gyreturn | 7784f09b | see its check message |
 | p11b | 204f8533 | see its check message |
 | prevent2 | 86a58f03 | not compiled |
-| castx2 | b2cc2cdd | HOLD: contains castx |
+| castx2 | fd5e18f8 | not compiled |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
@@ -307,7 +307,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | dblcount | da195c3f | not compiled |
 | lastpower | b7ca0cd6 | not compiled |
 | last7 | 9ed0a202 | not compiled |
-| rest2 | 20a7f076 | not compiled |
+| rest2 | 20a7f076 | HOLD: contains scope2, which gets fixes |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | not compiled |
