@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:40. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:41. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -246,8 +246,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | extort | 94bb0255 | not compiled |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
-| blockedby | 48e62e2b | HOLD: fixes from a review are being written |
-| blockedby2 | 064da9bd | not compiled |
+| blockedby | 3c76df0b | not compiled |
+| blockedby2 | ef40b530 | not compiled |
 | flip | 4a4dd995 | not compiled |
 | untilnext | 4656b033 | HOLD: fixes from a review are being written |
 | untilnext2 | 2226423c | HOLD: fixes from a review are being written |
@@ -282,5 +282,5 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | cmdhand | 02210178 | HOLD: fixes from a review are being written |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | not compiled |
-| skipslots | 6a66abf9 | not compiled |
+| skipslots | f3b4ca0a | not compiled |
 | lastcopy | d29586ea | not compiled |
