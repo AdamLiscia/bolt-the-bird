@@ -82,3 +82,5 @@ Meathook Massacre II	bugs3 23: the X of a source that left before its trigger re
 Wan Shi Tong, Librarian	bugs3 23: the X of a source that left before its trigger resolved
 Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs3 23: the X of a source that left before its trigger resolved
 @text	\bRavenous\b	bugs3 23: the X of a source that left before its trigger resolved
+# A: a Signet's or filter land's cost isn't paid with its own mana (first difference at a payment that used it)
+@text	\{(\d|[WUBRG]/[WUBRG])\}, \{T\}: Add	bugs3 A: a Signet's or filter land's cost isn't paid with its own mana (first difference at a payment that used it)

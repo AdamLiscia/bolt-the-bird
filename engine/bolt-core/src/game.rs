@@ -14211,8 +14211,8 @@ impl Game {
             && self.devotee_fix(p, cost, exclude, spell).is_none()
         {
             if let Some((used, bill, all)) = self.paid_mana_plan(p, cost, exclude, spell) {
-                let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
-                let mut paid = mana::pay(&bill, &plain).expect("planned");
+                let fair = self.w4bugs3_fair_payment((p, spell), cost, (&used, &bill), &all);
+                let mut paid = fair.expect("planned");
                 paid.sort_unstable_by(|a, b| b.cmp(a));
                 let pool_len = self.players[p].pool.len();
                 // Output mana the bill didn't need floats in the pool (CR 106.4), like any other.
@@ -15090,8 +15090,11 @@ impl Game {
                 let makes = |m: &&ManaSource| m.colorless || m.colors.iter().any(|&c| c);
                 all.extend(outputs.iter().filter(makes).map(|&m| (None, m)));
             }
-            let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
-            if mana::pay(&bill, &plain).is_some() {
+            // (A Signet's {1} isn't paid with its own mana: game/w4c_bugs3.rs)
+            if self
+                .w4bugs3_fair_payment((p, spell), cost, (&used, &bill), &all)
+                .is_some()
+            {
                 return Some((used, bill, all));
             }
         }

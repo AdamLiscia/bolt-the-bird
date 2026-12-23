@@ -245,20 +245,7 @@ impl Game {
         all: &[(Option<ObjId>, ManaSource)],
         paid: &[usize],
     ) -> (ManaCost, Vec<ManaSource>) {
-        // The Signets' mana is at the end of `all`, in `used`'s order.
-        let made: Vec<(ManaCost, usize)> = used
-            .iter()
-            .map(|&f| {
-                let d = self.def_of(f);
-                let (input, mut outputs) = d.paid_mana.expect("a two-mana source");
-                if self.grpd.on && d.gr_pd.commander_identity_mana {
-                    outputs = [self.grpd_palace_output(p), ManaSource::default()];
-                    // Opal Palace
-                }
-                let n = outputs.iter().filter(|m| m.colorless || m.colors.contains(&true));
-                (input, n.count())
-            })
-            .collect();
+        let made = self.w4bugs3_signets_make(p, used);
         let mut at = all.len() - made.iter().map(|m| m.1).sum::<usize>();
         let (mut own, mut convoked) = (Vec::new(), Vec::new());
         for &i in paid.iter().filter(|&&i| i < at) {
@@ -370,6 +357,65 @@ impl Game {
             o.x
         }
     }
+
+    // ---- Item A: a Signet's cost isn't paid with its own mana ----
+
+    /// What each of `used` costs and how many mana it makes. (`paid_mana_plan` puts their mana at the
+    /// end of its sources, in this order.)
+    fn w4bugs3_signets_make(&self, p: PlayerId, used: &[ObjId]) -> Vec<(ManaCost, usize)> {
+        used.iter()
+            .map(|&f| {
+                let d = self.def_of(f);
+                let (input, mut outputs) = d.paid_mana.expect("a two-mana source");
+                if self.grpd.on && d.gr_pd.commander_identity_mana {
+                    outputs = [self.grpd_palace_output(p), ManaSource::default()];
+                    // Opal Palace
+                }
+                let n = outputs.iter().filter(|m| m.colorless || m.colors.contains(&true));
+                (input, n.count())
+            })
+            .collect()
+    }
+
+    /// Which of `all` pay `cost` and the costs of the Signets `used` (together, `bill`), each Signet's
+    /// with mana that's there before it makes its own: a cost is paid before the ability it's for
+    /// resolves (CR 602.2b, 601.2h), a mana ability's too (CR 605.3a), so no Signet, and no ring of
+    /// them, pays for itself. `None`: they can't. The payer's own choice stands when it's one of
+    /// those.
+    pub(super) fn w4bugs3_fair_payment(
+        &self,
+        (p, spell): (PlayerId, PayFor),
+        cost: &ManaCost,
+        (used, bill): (&[ObjId], &ManaCost),
+        all: &[(Option<ObjId>, ManaSource)],
+    ) -> Option<Vec<usize>> {
+        let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
+        let paid = mana::pay(bill, &plain)?;
+        let made = self.w4bugs3_signets_make(p, used);
+        let own = all.len() - made.iter().map(|m| m.1).sum::<usize>();
+        let mut at = own;
+        let filters: Vec<(ManaCost, Vec<usize>)> = made
+            .into_iter()
+            .map(|(input, n)| {
+                at += n;
+                (input, (at - n..at).collect())
+            })
+            .collect();
+        // A convoking creature pays for the spell only (CR 702.51a).
+        let feeds: Vec<bool> = all
+            .iter()
+            .map(|s| !self.w4bugs3_convokes(p, spell, s.0, &s.1))
+            .collect();
+        let mine: Vec<usize> = (0..own).filter(|i| paid.contains(i)).collect();
+        let its: Vec<(ManaCost, Vec<usize>)> = filters
+            .iter()
+            .map(|(k, v)| (*k, v.iter().copied().filter(|i| paid.contains(i)).collect()))
+            .collect();
+        if w4bugs3_fair(cost, &plain, &feeds, &its, mine).is_some() {
+            return Some(paid);
+        }
+        w4bugs3_fair(cost, &plain, &feeds, &filters, (0..own).collect())
+    }
 }
 
 /// What mana paid of `cost`, and that mana, with the most colors: `convoked` creatures (their colors)
@@ -434,4 +480,65 @@ fn w4bugs3_spent_on_spell(
         }
     }
     best.map(|b| (b.1, b.2))
+}
+
+/// Which of `all` (numbers in it) pay `cost` and each of `filters` (what it costs, the mana it makes),
+/// each filter's cost with some of `own` or with mana that another made before it. Only the mana in
+/// `feeds` can pay for a filter. (Item A)
+fn w4bugs3_fair(
+    cost: &ManaCost,
+    all: &[ManaSource],
+    feeds: &[bool],
+    filters: &[(ManaCost, Vec<usize>)],
+    own: Vec<usize>,
+) -> Option<Vec<usize>> {
+    let key = |&i: &usize| (feeds[i], all[i].colors, all[i].colorless);
+    let breadth = |i: usize| all[i].colors.iter().filter(|&&c| c).count() + usize::from(all[i].colorless);
+    let mut seen: Vec<(u32, Vec<(bool, [bool; 5], bool)>)> = Vec::new();
+    let mut open = vec![((1u32 << filters.len()) - 1, own, Vec::new())];
+    while let Some((left, mut have, spent)) = open.pop() {
+        have.sort_by_key(|i| (std::cmp::Reverse(breadth(*i)), key(i), *i));
+        let kinds = (left, have.iter().map(key).collect());
+        if seen.contains(&kinds) {
+            continue;
+        }
+        seen.push(kinds);
+        if left == 0 {
+            let units: Vec<ManaSource> = have.iter().map(|&i| all[i]).collect();
+            if let Some(v) = mana::pay(cost, &units) {
+                return Some(v.into_iter().map(|k| have[k]).chain(spent).collect());
+            }
+            continue;
+        }
+        for (f, (input, makes)) in filters.iter().enumerate() {
+            if left >> f & 1 == 0 {
+                continue;
+            }
+            // Each way to take the mana that pays its cost: (what's taken, what's left).
+            let mut ways: Vec<(Vec<usize>, Vec<usize>)> = vec![(Vec::new(), have.clone())];
+            for _ in 0..input.mana_value() {
+                let mut next = Vec::new();
+                for (taken, rest) in &ways {
+                    for k in 0..rest.len() {
+                        if !feeds[rest[k]] || (k > 0 && key(&rest[k]) == key(&rest[k - 1])) {
+                            continue;
+                        }
+                        let (mut taken, mut rest) = (taken.clone(), rest.clone());
+                        taken.push(rest.remove(k));
+                        next.push((taken, rest));
+                    }
+                }
+                ways = next;
+            }
+            for (taken, mut rest) in ways {
+                let units: Vec<ManaSource> = taken.iter().map(|&i| all[i]).collect();
+                if mana::pay(input, &units).is_some() {
+                    rest.extend(makes.iter().copied());
+                    let spent = spent.iter().copied().chain(taken).collect();
+                    open.push((left & !(1 << f), rest, spent));
+                }
+            }
+        }
+    }
+    None
 }
