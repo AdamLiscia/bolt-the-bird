@@ -1,4 +1,4 @@
-//! Push 4, lane replace2: Twinning Staff and Fear of Sleep Paralysis. Their fields are in
+//! Push 4, lane replace2: Twinning Staff and Fear of Sleep Paralysis; lane rooms: Ghostly Dancers. Their fields are in
 //! `W4cReplaceExt`, and `Game::w4r.on` switches the hooks on.
 //!
 //! Twinning Staff: the copies one resolution makes of a spell are one "copy it one or more times". The
@@ -95,5 +95,33 @@ impl Game {
             v.retain(|&k| k != 2);
         }
         v
+    }
+
+    // ---- Ghostly Dancers: return an enchantment card or unlock a door ----
+
+    /// What `p` can do of the two. As long as there's anything, one of it must be chosen.
+    pub(super) fn w4r2_return_or_unlock(&self, p: PlayerId) -> Vec<Action> {
+        let cards = self.players[p].graveyard.iter().copied();
+        let mut v: Vec<Action> = cards
+            .filter(|&c| self.def_of(c).types.enchantment)
+            .map(Action::Pick)
+            .collect();
+        for x in self.permanents(p).filter(|&x| self.def_of(x).zones.room) {
+            let doors = self.room_doors_of(x);
+            let locked = (0..2).filter(|k| doors & (1 << k) == 0);
+            v.extend(locked.map(|k| Action::Activate(x, ROOM_UNLOCK + k)));
+        }
+        v
+    }
+
+    pub(super) fn w4r2_returned_or_unlocked(&mut self, a: Action) {
+        match a {
+            Action::Pick(c) => self.move_to(c, Zone::Hand),
+            Action::Activate(room, n) => {
+                self.cast_snapshot = None; // nothing is paid (`Game::begins_payment`)
+                self.unlock_door(room, (n - ROOM_UNLOCK) as u8);
+            }
+            _ => {}
+        }
     }
 }

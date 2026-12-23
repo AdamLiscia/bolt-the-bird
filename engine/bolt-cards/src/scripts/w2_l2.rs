@@ -221,10 +221,13 @@ pub fn script(name: &str) -> Option<Script> {
                 )
             },
         ),
-        // As Ghostly Dancers' eerie (the engine has no Rooms, so none unlocks).
+        // As Ghostly Dancers' eerie.
         "Entity Tracker" => s(
             &["Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card."],
-            |d, _| on(d, When::EnchantmentYouControlEnters, vec![], vec![draw(1)]),
+            |d, _| {
+                on(d, When::EnchantmentYouControlEnters, vec![], vec![draw(1)]);
+                on(d, When::W4cYouFullyUnlockRoom, vec![], vec![draw(1)]);
+            },
         ),
         // As Steel of the Godhead.
         "Favor of the Overbeing" => s(

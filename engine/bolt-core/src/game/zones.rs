@@ -847,7 +847,7 @@ impl Game {
         self.unlock_door(id, if right { 1 } else { 0 });
     }
 
-    fn unlock_door(&mut self, id: ObjId, k: u8) {
+    pub(super) fn unlock_door(&mut self, id: ObjId, k: u8) {
         let zcc = self.obj(id).zcc;
         let before = self.room_doors_of(id);
         let doors = before | (1 << k);

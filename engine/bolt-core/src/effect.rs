@@ -8926,6 +8926,9 @@ pub enum W4cReplaceEffect {
     CounterUnlessPaysXExile(u8),
     /// "Shuffle your graveyard into your library." (Enhanced Surveillance)
     ShuffleYourGraveyardIntoLibrary,
+    /// "Return an enchantment card from your graveyard to your hand or unlock a locked door of a Room
+    /// you control." (Ghostly Dancers; `W4cReplaceAsk::ReturnOrUnlock`)
+    ReturnEnchantmentOrUnlockDoor,
 }
 
 /// Push 3 core lane B ([`Effect::LaneW3cB`], game/w3c_b.rs): a branch taken as the effect resolves

@@ -826,9 +826,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying.",
             ],
             |d, t| {
-                // The engine has no Rooms: the return is the only choice, and no Room unlocks.
-                on(d, When::Enters, vec![], vec![Effect::ReturnFromGraveyard { pick: Pick::Enchantment }]);
-                on(d, When::EnchantmentYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit_3_1, n: 1 }]);
+                let choice = Effect::LaneW4cReplace(W4cReplaceEffect::ReturnEnchantmentOrUnlockDoor);
+                on(d, When::Enters, vec![], vec![choice]);
+                for when in [When::EnchantmentYouControlEnters, When::W4cYouFullyUnlockRoom] {
+                    on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit_3_1, n: 1 }]);
+                }
             },
         ),
         "Sanctum Weaver" => s(&["{T}: Add X mana of any one color, where X is the number of enchantments you control."], |d, _| {

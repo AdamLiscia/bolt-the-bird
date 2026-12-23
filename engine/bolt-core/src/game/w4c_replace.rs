@@ -57,6 +57,9 @@ pub enum W4cReplaceAsk {
     /// You would lose the game: `Pick` the permanent that's exiled instead (Exquisite Archangel or
     /// The Golden Throne).
     LoseInstead,
+    /// Ghostly Dancers (game/w4c_replace2.rs), one of these: `Pick` an enchantment card in your
+    /// graveyard to return to your hand, or `Activate(room, ROOM_UNLOCK + door)` to unlock that door.
+    ReturnOrUnlock,
 }
 
 /// A replacement of the tokens a player would create.
@@ -193,7 +196,7 @@ impl Game {
             .any(|f| f.lp_pb.w4c_replace.on);
     }
 
-    fn w4r_ask(&mut self, p: PlayerId, source: ObjId, k: W4cReplaceAsk) {
+    pub(super) fn w4r_ask(&mut self, p: PlayerId, source: ObjId, k: W4cReplaceAsk) {
         let why = LpPbWhy::W4cReplacePick(k);
         self.ask(
             p,
@@ -356,6 +359,7 @@ impl Game {
                 let both = [self.w4r_archangel(p), self.w4r_throne(p)];
                 both.into_iter().flatten().map(Action::Pick).collect()
             }
+            W4cReplaceAsk::ReturnOrUnlock => self.w4r2_return_or_unlock(p),
             W4cReplaceAsk::WhoseExile => {
                 let Some(r) = self.w4r.riders.first() else {
                     return Vec::new();
@@ -374,6 +378,7 @@ impl Game {
             W4cReplaceAsk::Draw => return self.w4r_draw_answer(a),
             W4cReplaceAsk::Bottom => return self.w4r_bottom_answer(a),
             W4cReplaceAsk::SurveilMore => self.w4r_surveil_answer(a),
+            W4cReplaceAsk::ReturnOrUnlock => self.w4r2_returned_or_unlocked(a),
             W4cReplaceAsk::WhoseExile => self.w4r_exile_answer(a),
             W4cReplaceAsk::LoseInstead => {
                 if let (Action::Pick(x), false) = (a, self.w4r.losing.is_empty()) {
@@ -1302,6 +1307,12 @@ impl Game {
 
     pub(super) fn w4r_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cReplaceEffect) {
         match e {
+            W4cReplaceEffect::ReturnEnchantmentOrUnlockDoor => {
+                let p = item.controller;
+                if !self.w4r2_return_or_unlock(p).is_empty() {
+                    self.w4r_ask(p, item.source, W4cReplaceAsk::ReturnOrUnlock);
+                }
+            }
             W4cReplaceEffect::ShuffleYourGraveyardIntoLibrary => {
                 let p = item.controller;
                 for c in self.players[p].graveyard.clone() {
