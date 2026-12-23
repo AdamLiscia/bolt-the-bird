@@ -34,9 +34,8 @@ const OWN_TRIGGERS: usize = 1 << 30;
 const MOST_REPLICATES: u8 = 60;
 
 /// The nonbasic land types (CR 205.3i), in the order `W4cCopy2Why::LandType`'s answers name them.
-pub const NONBASIC_LAND_TYPE_CHOICES: [&str; 13] = [
+pub const NONBASIC_LAND_TYPE_CHOICES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
@@ -69,7 +68,7 @@ pub struct W4cCopy2State {
     seen: Vec<Seen>,
     /// The number of the event now, and the kind of effect it belongs to.
     event: u32,
-    effect: Option<std::mem::Discriminant<Effect>>,
+    effect: Option<String>,
     /// What `CardsLeftYourGraveyard` triggers are about, by number.
     groups: Vec<(i32, Vec<Left>)>,
     last_group: i32,
@@ -107,6 +106,9 @@ enum Granted {
     Replicate(ManaCost),
     /// Replicate by tapping an untapped permanent with this subtype (lane copy3).
     ReplicateTapping(&'static str),
+    /// Replicate with Phyrexian mana in its cost: how many of its colored symbols are (lane copy3). All
+    /// of an instant's or sorcery's are of one color.
+    ReplicatePips(ManaCost, [u8; 5]),
 }
 
 /// The spell being cast and what its caster chose for the abilities it's given.
@@ -122,6 +124,8 @@ struct Offer {
     conspired: u8,
     taps: Vec<ObjId>,
     replicated: Vec<(ManaCost, u8)>,
+    /// The Phyrexian symbols of the costs above that are paid with 2 life each, by color.
+    for_life: [u8; 5],
 }
 
 /// What a [`Decision::W4cCopy2Ask`] asks.
@@ -149,6 +153,16 @@ pub enum W4cCopy2Why {
         card: ObjId,
         what: &'static str,
         options: Vec<ObjId>,
+    },
+    /// Replicate with `pips` Phyrexian symbols in its cost (lane copy3): `Amount(n)`, one of `options`,
+    /// how many times to pay it, and then, once `times` is chosen, how many of all those symbols are
+    /// paid with 2 life each.
+    ReplicatePips {
+        card: ObjId,
+        cost: ManaCost,
+        pips: [u8; 5],
+        times: Option<u8>,
+        options: Vec<u8>,
     },
 }
 
@@ -180,6 +194,35 @@ fn add_times(a: &mut ManaCost, b: &ManaCost, n: u8) {
     }
     for i in 0..10 {
         add(&mut a.hybrid[i], b.hybrid[i]);
+    }
+}
+
+/// The kind of an effect: its name, and for the effects a lane keeps in its own enum the name there.
+fn effect_kind(e: Effect) -> String {
+    let text = format!("{e:?}");
+    let mut names = text.split(|c: char| !c.is_alphanumeric());
+    let own = names.next().unwrap_or_default();
+    let lane = ["Lane", "GrowP", "MpPb", "Subsystem"];
+    match names.next() {
+        Some(inner) if lane.iter().any(|l| own.starts_with(l)) => format!("{own} {inner}"),
+        _ => own.to_string(),
+    }
+}
+
+impl Offer {
+    /// Adds this replicate cost `times` times, `for_life` of its Phyrexian symbols paid with life.
+    fn pay_replicate(&mut self, cost: ManaCost, pips: [u8; 5], times: u8, for_life: u8) {
+        self.replicated.push((cost, times));
+        let mut left = for_life;
+        for (paid, n) in self.for_life.iter_mut().zip(pips) {
+            let now = n.saturating_mul(times).min(left);
+            *paid = paid.saturating_add(now);
+            left -= now;
+        }
+    }
+
+    fn replicate_life(&self) -> i32 {
+        2 * self.for_life.iter().map(|&n| n as i32).sum::<i32>()
     }
 }
 
@@ -414,11 +457,18 @@ impl Game {
     /// `e` is about to happen. A run of one kind of effect is one event: "return those cards" is
     /// often written as an effect for each.
     pub(super) fn w4copy2_next_effect(&mut self, e: Effect) {
-        let kind = Some(std::mem::discriminant(&e));
+        let kind = Some(effect_kind(e));
         if self.w4copy2.effect != kind {
             self.w4copy2.effect = kind;
             self.w4copy2.event += 1;
         }
+    }
+
+    /// What leaves a graveyard from here on doesn't leave together with what left before. A spell cast
+    /// from a graveyard goes onto the stack first (CR 601.2a); the cards exiled for its cost leave when
+    /// that is paid (CR 601.2h).
+    pub(super) fn w4copy2_new_event(&mut self) {
+        self.w4copy2.event += 1;
     }
 
     /// The card `id` is about to leave `owner`'s graveyard. The triggers look back (CR 603.10a): the
@@ -568,6 +618,7 @@ impl Game {
             conspired: 0,
             taps: Vec::new(),
             replicated: Vec::new(),
+            for_life: [0; 5],
         });
         self.w4copy2_ask_next()
     }
@@ -600,6 +651,19 @@ impl Game {
                         continue;
                     }
                     W4cCopy2Why::ReplicateTapping { card, what, options }
+                }
+                Granted::ReplicatePips(cost, pips) => {
+                    let options = self.w4copy3_replicate_times(cost, pips);
+                    if options.len() < 2 {
+                        continue;
+                    }
+                    W4cCopy2Why::ReplicatePips {
+                        card,
+                        cost,
+                        pips,
+                        times: None,
+                        options,
+                    }
                 }
             };
             self.ask(p, ask_why(why));
@@ -666,6 +730,9 @@ impl Game {
             for (k, n) in &o.replicated {
                 add_times(cost, k, *n);
             }
+            for (c, n) in cost.colored.iter_mut().zip(o.for_life) {
+                *c = c.saturating_sub(n);
+            }
         }
     }
 
@@ -722,6 +789,9 @@ impl Game {
             }
             W4cCopy2Why::Replicate { max, .. } => (0..=*max).map(Action::Amount).collect(),
             W4cCopy2Why::WhichToken { tokens, .. } => picks(tokens),
+            W4cCopy2Why::ReplicatePips { options, .. } => {
+                options.iter().map(|&n| Action::Amount(n)).collect()
+            }
             W4cCopy2Why::ReplicateTapping { options, .. } => {
                 let mut v = picks(options);
                 v.push(Action::No);
@@ -774,6 +844,41 @@ impl Game {
                 return self.w4copy2_cast_on();
             }
             (W4cCopy2Why::ReplicateTapping { .. }, _) => return self.w4copy2_cast_on(),
+            (
+                W4cCopy2Why::ReplicatePips {
+                    card,
+                    cost,
+                    pips,
+                    times,
+                    ..
+                },
+                Action::Amount(n),
+            ) => {
+                let (times, for_life) = match times {
+                    Some(times) => (times, n),
+                    None if n == 0 => return self.w4copy2_cast_on(),
+                    None => {
+                        let options = self.w4copy3_pips_for_life(cost, pips, n);
+                        if options.len() > 1 {
+                            let times = Some(n);
+                            let why = W4cCopy2Why::ReplicatePips {
+                                card,
+                                cost,
+                                pips,
+                                times,
+                                options,
+                            };
+                            return self.ask(p, ask_why(why));
+                        }
+                        (n, options.first().copied().unwrap_or(0)) // the only way
+                    }
+                };
+                if let Some(o) = self.w4copy2.offer.as_mut() {
+                    o.pay_replicate(cost, pips, times, for_life);
+                }
+                return self.w4copy2_cast_on();
+            }
+            (W4cCopy2Why::ReplicatePips { .. }, _) => return self.w4copy2_cast_on(),
             (W4cCopy2Why::LandType { of }, Action::Mode(n)) => {
                 if let Some(&land) = NONBASIC_LAND_TYPE_CHOICES.get(n as usize) {
                     self.w4copy2_lands_become(p, land, of);
@@ -1045,12 +1150,82 @@ impl Game {
                 .filter(|&x| !self.lost_abilities(x) && !self.phased_out_now(x))
                 .count();
             // The X chosen for the spell is the X of its replicate cost too.
-            v.extend(std::iter::repeat_n(
-                Granted::Replicate(cost.with_x(mode.x)),
-                givers,
-            ));
+            let cost = cost.with_x(mode.x);
+            let pips = self.def_of(card).phyrexian;
+            let replicate = if pips == [0; 5] {
+                Granted::Replicate(cost)
+            } else {
+                Granted::ReplicatePips(cost, pips)
+            };
+            v.extend(std::iter::repeat_n(replicate, givers));
         }
         v
+    }
+
+    /// Whether the spell being cast can still be paid for with this replicate cost paid `times` times
+    /// too, `for_life` of its Phyrexian symbols with 2 life each (CR 107.4f, 119.4).
+    fn w4copy3_replicate_ok(&self, cost: ManaCost, pips: [u8; 5], times: u8, for_life: u8) -> bool {
+        let Some(mut o) = self.w4copy2.offer.clone() else {
+            return false;
+        };
+        o.pay_replicate(cost, pips, times, for_life);
+        let life = o.replicate_life();
+        if life > 0 && self.players[o.p].life < life + self.w4copy3_own_life(&o) {
+            return false;
+        }
+        let mut g = self.clone();
+        g.w4copy2.offer = Some(o.clone());
+        g.w4copy2_payable(&o, &[], None)
+    }
+
+    /// The life the spell being cast costs by itself.
+    fn w4copy3_own_life(&self, o: &Offer) -> i32 {
+        let d = self.def_of(o.card);
+        if o.mode.alt {
+            match d.mana_ext.alt_cost_ext {
+                Some(alt) => alt.life,
+                None if d.alt_cost.is_none() => 2 * Game::phyrexian_pips(d) as i32,
+                None => 0,
+            }
+        } else if self.citadel_top(o.p, o.card) {
+            d.cost.mana_value() as i32
+        } else {
+            0
+        }
+    }
+
+    /// How many of the Phyrexian symbols can be paid with life for `times` payments.
+    fn w4copy3_pips_for_life(&self, cost: ManaCost, pips: [u8; 5], times: u8) -> Vec<u8> {
+        let all = pips.iter().sum::<u8>().saturating_mul(times);
+        (0..=all)
+            .filter(|&n| self.w4copy3_replicate_ok(cost, pips, times, n))
+            .collect()
+    }
+
+    /// How many times this replicate cost can be paid, none included.
+    fn w4copy3_replicate_times(&self, cost: ManaCost, pips: [u8; 5]) -> Vec<u8> {
+        let each: u8 = pips.iter().sum();
+        let ok = |&times: &u8| {
+            let mut most = (0..=each.saturating_mul(times)).rev();
+            most.any(|n| self.w4copy3_replicate_ok(cost, pips, times, n))
+        };
+        std::iter::once(0)
+            .chain((1..=MOST_REPLICATES).take_while(ok))
+            .collect()
+    }
+
+    /// The life that `card`'s replicate costs take, as it's being cast.
+    pub(super) fn w4copy3_replicate_life(&self, card: ObjId) -> i32 {
+        let o = self.w4copy2.offer.as_ref().filter(|o| o.card == card);
+        o.map_or(0, Offer::replicate_life)
+    }
+
+    /// `card`'s costs are being paid.
+    pub(super) fn w4copy3_pay_replicate_life(&mut self, p: PlayerId, card: ObjId) {
+        let life = self.w4copy3_replicate_life(card);
+        if life > 0 {
+            self.pay_life(p, life);
+        }
     }
 
     /// The permanents that can be tapped for replicate now, the spell's cost still payable without them.
@@ -1126,6 +1301,15 @@ mod tests {
         }
         assert_eq!(groups(&mut g), [2, 1]);
         assert!(groups(&mut g).is_empty());
+        // The effects of a lane: by their own kind.
+        let become_of = |n| Effect::LaneW4cCopy2(W4cCopy2Effect::RevealAndBecome(n));
+        let (mut g, _, [a, b, c]) = game();
+        let lands = Effect::LaneW4cCopy2(W4cCopy2Effect::LandsBecome(0));
+        for (card, e) in [(a, become_of(0)), (b, become_of(1)), (c, lands)] {
+            g.w4copy2_next_effect(e);
+            g.move_to(card, Zone::Hand);
+        }
+        assert_eq!(groups(&mut g), [2, 1]);
     }
 
     #[test]

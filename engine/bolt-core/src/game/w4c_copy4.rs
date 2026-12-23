@@ -260,7 +260,14 @@ impl Game {
                 }
             }
             (W4cCopy4Why::MilledCreature { rider, .. }, Action::Pick(c), Some(item)) => {
-                self.move_to(c, Zone::Exile);
+                if self.obj(c).zone == Zone::Exile {
+                    // CR 406.7: it doesn't change zones, but it's a new object.
+                    let o = self.obj_mut(c);
+                    o.zcc += 1;
+                    o.void_counter = false;
+                } else {
+                    self.move_to(c, Zone::Exile);
+                }
                 if self.obj(c).zone == Zone::Exile && self.w4copy4_here(&item) {
                     let you = item.controller;
                     self.w3cc_become(item.source, c, false, Some(rider), W3cUntil::ForGood, you);
@@ -434,8 +441,9 @@ impl Game {
                 }
                 let mut cards: Vec<ObjId> = Vec::new();
                 for c in milled {
-                    let fits = self.obj(c).zone == Zone::Graveyard && self.types_of(c).creature;
-                    if fits && !cards.contains(&c) {
+                    // Wherever it went, if that's public (CR 701.17c): Rest in Peace exiles it.
+                    let found = matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile);
+                    if found && self.types_of(c).creature && !cards.contains(&c) {
                         cards.push(c);
                     }
                 }

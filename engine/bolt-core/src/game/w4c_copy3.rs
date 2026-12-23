@@ -12,7 +12,11 @@
 //!   that never gets there (its condition is false, it has no target) isn't copied.
 //! - **Replicate** by tapping, or for the spell's own mana cost, is asked in game/w4c_copy2.rs.
 //!
-//! Everything here does nothing unless a card with this lane's pieces is in the game
+//! - **A copy of a planeswalker** that spends its last loyalty is its own card again before the ability
+//!   resolves. The ability, and what an emblem gets from the copied card, are kept from when it was
+//!   activated. This part is for every game with such a copy.
+//!
+//! Everything else here does nothing unless a card with this lane's pieces is in the game
 //! ([`W4cCopy3State::on`]). Such a card turns the hooks of lanes C2 and copy2 on too.
 
 use super::*;
@@ -34,6 +38,18 @@ pub struct W4cCopy3State {
     discounts: Vec<(PlayerId, PlayerId, u8)>,
     /// Whose creatures attack if able during their next turn.
     must_attack: Vec<PlayerId>,
+    /// Copies of planeswalkers, by the loyalty ability they activated last.
+    walkers: Vec<Walker>,
+}
+
+/// A copy of a planeswalker as it activated its loyalty ability number `n`: the number of the copied
+/// card, and its triggered abilities, which its emblems have (`EmblemKind::Triggered`).
+#[derive(Clone, Debug)]
+struct Walker {
+    id: ObjId,
+    n: usize,
+    def: usize,
+    triggers: Vec<Trigger>,
 }
 
 /// A delayed "when you next ... this turn".
@@ -112,11 +128,38 @@ impl Game {
         now
     }
 
-    /// `p`'s emblems with this trigger: the card each is from, and the trigger's number there.
+    // ------------------------------------------------------------------ copies of planeswalkers
+
+    /// `id` activates its loyalty ability `n`: whether it's a copy, whose abilities are kept.
+    pub(super) fn w4copy3_loyalty_of_copy(&mut self, id: ObjId, n: usize) -> bool {
+        self.w4copy3.walkers.retain(|w| (w.id, w.n) != (id, n));
+        let o = self.obj(id);
+        let copy = o.printed_def.is_some() || o.w3cc.form > 0;
+        if copy {
+            let (def, triggers) = (o.def, self.def_of(id).triggers.clone());
+            self.w4copy3.walkers.push(Walker { id, n, def, triggers });
+        }
+        copy
+    }
+
+    /// While a loyalty ability of `card` resolves that it activated as a copy: the copied card's number
+    /// and triggered abilities.
+    pub(super) fn w4copy3_copied_walker(&self, card: ObjId) -> Option<(usize, Vec<Trigger>)> {
+        let item = &self.resolving.as_ref()?.item;
+        let StackKind::Loyalty(n) = item.kind else {
+            return None;
+        };
+        let its = |w: &&Walker| item.source == card && (w.id, w.n) == (card, n);
+        let w = self.w4copy3.walkers.iter().find(its)?;
+        Some((w.def, w.triggers.clone()))
+    }
+
+    /// `p`'s emblems with this trigger: the source of each one's ability (CR 113.7), and the trigger's
+    /// number there.
     fn w4copy3_emblems(&self, p: PlayerId, when: W4cCopy3When) -> Vec<(ObjId, usize)> {
         let mine = |&(owner, kind, card): &(PlayerId, EmblemKind, ObjId)| match kind {
             EmblemKind::Triggered { when: w, trigger } if owner == p && w == When::W4cCopy3(when) => {
-                Some((card, trigger))
+                Some((self.w4c_bugs21_emblem(owner, kind, card), trigger))
             }
             _ => None,
         };
@@ -139,12 +182,12 @@ impl Game {
         for n in next {
             self.w4copy2_lane_trigger(n.source, p, copy, that, n.times);
         }
-        for (card, trigger) in emblems {
+        for (emblem, trigger) in emblems {
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(trigger),
                 extra: Some(item.source),
                 amount: that,
-                ..Game::casting(card, p)
+                ..Game::casting(emblem, p)
             });
         }
     }
@@ -163,9 +206,9 @@ impl Game {
     pub(super) fn w4copy3_spell_cast(&mut self, item: &StackItem) {
         let p = item.controller;
         let (instant, sorcery, _) = self.w4c2_spell_kind(item);
-        let has_x = self
-            .w4copy3_mana_cost(item.source, item.mode)
-            .is_some_and(|c| c.x > 0);
+        let face_down = item.alt && self.def_of(item.source).morph.is_some(); // CR 702.37c: no mana cost
+        let cost = self.w4copy3_mana_cost(item.source, item.mode);
+        let has_x = !face_down && cost.is_some_and(|c| c.x > 0);
         let next = self.w4copy3_take_next(p, |what| match what {
             W4cCopy3Next::XSpellOrAbility => has_x,
             W4cCopy3Next::InstantSorceryOrLoyalty => instant || sorcery,
@@ -357,11 +400,6 @@ impl Game {
                     }
                 }
             }
-            W4cCopy3Effect::ExileThisSpell => {
-                if item.kind == StackKind::Spell {
-                    self.run_effect(item, legal, Effect::ExileSourceSpell);
-                }
-            }
             W4cCopy3Effect::AttacksDuringNextTurn(slot) => {
                 if let Some(q) = player(slot) {
                     self.w4copy3.must_attack.push(q);
@@ -403,5 +441,37 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_face_down_spell_has_no_x_in_its_mana_cost() {
+        let mut hydra = CardDef::creature("Hydra", "{X}{G}{G}", 1, 1, Keywords::NONE);
+        hydra.morph = ManaCost::parse("{X}{G}{G}");
+        let plains = CardDef::basic_land("Plains", crate::Color::White);
+        let deck = [0; 40];
+        let decks: Vec<&[usize]> = vec![&deck; 4];
+        let cmd: Vec<&[usize]> = vec![&[1]; 4];
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; MAX_SEATS],
+        };
+        let mut g = Game::new_commander_seats(Arc::new(vec![plains, hydra]), &decks, &cmd, options, 1, 0);
+        let card = g.add_card(2, 1, Zone::Hand);
+        g.w4copy3_note_next(2, card, W4cCopy3Next::XSpellOrAbility, 1);
+        // CR 702.37c: face down it has "no mana cost".
+        let mut item = StackItem {
+            alt: true,
+            ..Game::casting(card, 2)
+        };
+        g.w4copy3_spell_cast(&item);
+        assert_eq!((g.w4copy3.next.len(), g.triggered.len()), (1, 0));
+        item.alt = false;
+        g.w4copy3_spell_cast(&item);
+        assert_eq!((g.w4copy3.next.len(), g.triggered.len()), (0, 1));
     }
 }

@@ -127,6 +127,7 @@ impl Game {
                 if self.w4copy3.on {
                     self.w4copy3_turn_began(q); // "until your next turn" (game/w4c_copy3.rs)
                 }
+                self.w4c_bugs21_turn_began(q); // game/w4c_bugs21.rs
             }
         }
     }

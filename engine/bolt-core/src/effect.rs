@@ -10025,8 +10025,6 @@ pub enum W4cCopy3Effect {
     /// The rest happens only if that ability was put onto the stack: one removed for want of a target
     /// can't be copied.
     IfThatAbilityWasPutOnTheStack,
-    /// "Exile [this spell]", which does nothing for a copy: its card may still be on the stack.
-    ExileThisSpell,
     /// "During [the player in this slot]'s next turn, each creature that player controls attacks if
     /// able." (Rowan Kenrith)
     AttacksDuringNextTurn(u8),
