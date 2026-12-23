@@ -284,8 +284,8 @@ pub struct W3cDState {
     paying: Option<(ObjId, Vec<Chosen>)>,
 }
 
-/// A target slot's candidates and what each takes off the cost.
-type W3cDCandidates = Vec<(Target, Chosen, u32)>;
+/// What a whole choice of targets needs besides a payable cost.
+type W3cDFits<'a> = &'a dyn Fn(&[Chosen]) -> bool;
 
 /// A search through the targets an ability can still be given, for one whose cost depends on them. It
 /// looks at every combination, except those that can't cost less than what's asked for or found.
@@ -297,7 +297,7 @@ struct W3cDSearch<'a> {
     from: usize,
     required: usize,
     /// For each slot from `from` on: its candidates and what each takes off the cost, most first.
-    lists: Vec<W3cDCandidates>,
+    lists: Vec<Vec<(Target, Chosen, u32)>>,
     /// Every candidate once, most taken off first.
     all: Vec<(Chosen, u32)>,
     price: &'a dyn Fn(&[Chosen]) -> ManaCost,
@@ -305,7 +305,7 @@ struct W3cDSearch<'a> {
     enough: Option<&'a dyn Fn(&ManaCost) -> bool>,
     /// What else a whole combination needs. Nothing is skipped for it, so such a search ends after
     /// `left` steps.
-    fits: Option<&'a dyn Fn(&[Chosen]) -> bool>,
+    fits: Option<W3cDFits<'a>>,
     left: u32,
     best: Option<(u32, Vec<Chosen>)>,
 }
@@ -956,19 +956,19 @@ impl Game {
         price: &dyn Fn(&[Chosen]) -> ManaCost,
         less: &dyn Fn(&[Chosen]) -> u32,
         enough: Option<&dyn Fn(&ManaCost) -> bool>,
-        fits: Option<&dyn Fn(&[Chosen]) -> bool>,
+        fits: Option<W3cDFits>,
     ) -> Option<Vec<Chosen>> {
         let slots = &ability.targets;
         let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
         let from = item.targets.len().min(slots.len());
         let before = less(&item.targets);
-        let mut lists: Vec<W3cDCandidates> = Vec::new();
+        let mut lists: Vec<Vec<(Target, Chosen, u32)>> = Vec::new();
         for k in from..slots.len() {
             if k > from && slots[k] == slots[k - 1] {
                 lists.push(lists[k - from - 1].clone());
                 continue;
             }
-            let mut list: W3cDCandidates = self
+            let mut list: Vec<(Target, Chosen, u32)> = self
                 .candidates(&slots[k], item.controller)
                 .into_iter()
                 .map(|t| {
