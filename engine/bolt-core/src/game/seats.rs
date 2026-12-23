@@ -246,7 +246,9 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
-                self.decision = None;
+                if let Some(Decision::LpJnTokensInstead { .. }) = self.decision.take() {
+                    return self.w4cb100_fay_unanswered(q); // game/w4c_bugs100.rs
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
@@ -415,6 +417,7 @@ impl Game {
         }
         // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
         self.triggered.retain(|t| !gone(t.controller));
+        self.w4cb100_players_left(); // Jinnie Fay's questions (game/w4c_bugs100.rs)
     }
 }
 
