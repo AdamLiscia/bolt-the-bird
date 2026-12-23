@@ -167511,5 +167511,47 @@
  },
  {
   "token": "plant_1_1_green"
+ },
+ {
+  "token": "devil_1_1_red_dies_damage"
+ },
+ {
+  "token": "robot_4_4_artifact_cant_block"
+ },
+ {
+  "token": "spider_1_2_green_reach"
+ },
+ {
+  "token": "golem_x_artifact_haste"
+ },
+ {
+  "token": "kor_ally_1_1_white"
+ },
+ {
+  "token": "snake_1_1_green_deathtouch"
+ },
+ {
+  "token": "tyranid_warrior_3_3_green_trample"
+ },
+ {
+  "token": "insect_1_1_black_green"
+ },
+ {
+  "token": "drake_2_2_blue_flying"
+ },
+ {
+  "token": "insect_2_1_white_flying"
+ },
+ {
+  "token": "snake_1_1_green_blue"
+ },
+ {
+  "token": "cat_warrior_2_2_green_forestwalk"
+ },
+ {
+  "token": "wizard_1_1_blue_counters"
+ },
+ {
+  "token": "goblin_rogue_1_1_black"
  }
 ]

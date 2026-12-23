@@ -268,7 +268,6 @@ fn every_lane_w3_d7_card_is_supported() {
     // Ancient Stirrings: no colorless-card `Pick` for a look at the top cards.
     // Neyam Shai Murad: no exchange of graveyard cards with the damaged player (they return one, then choose one of yours).
     // Arvinox, the Mind Flail: permanents you control but don't own aren't counted; no bottom-card face-down exile you may cast from.
-    // Jedit Ojanen of Efrava: token needed: "Cat Warrior", green Cat Warrior creature 2/2, forestwalk.
     // Become the Pilot: no "can't be blocked unless it's attacking its owner".
     // The Guardian of Forever: no nontoken restriction on the sacrifice cost, nor that card's return to its owner at the next end step.
     // Trial of a Time Lord: no innocent-or-guilty vote that bottoms the cards exiled with the source.
@@ -907,4 +906,93 @@ fn in_the_darkness_bind_them_takes_up_to_one_from_each_of_three_opponents() {
     darkness_steals(4, &[2]);
     darkness_steals(4, &[1, 3]);
     darkness_steals(4, &[3, 2, 1]);
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, every step before it played.
+fn play_to_turn(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+#[test]
+fn jedit_makes_a_cat_warrior_attacking_and_blocking() {
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jedit Ojanen of Efrava");
+    connect(&mut g, &[j], first);
+    let c = tokens(&g, 0, "Cat Warrior");
+    assert_eq!(c.len(), 1, "attacks");
+    let c = c[0];
+    assert!(g.has_subtype(c, "Cat") && g.has_subtype(c, "Warrior"));
+    assert_eq!(
+        (g.power(c), g.toughness(c), g.colors_of(c)),
+        (2, 2, [false, false, false, false, true])
+    );
+    assert!(g.keywords(c).has(Keywords::FORESTWALK));
+    // Seat 1's turn: Jedit (untapped here) blocks.
+    let b = put(&mut g, 1, "Grizzly Bears");
+    play_to_turn(&mut g, 4, 1);
+    g.objects[j.0 as usize].tapped = false;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: j,
+            attacker: b,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Cat Warrior").len(), 2, "blocks");
+    assert!(tokens(&g, 1, "Cat Warrior").is_empty());
+}
+
+#[test]
+fn jedit_forestwalks_past_the_defending_player_only() {
+    // Four seats, no other lands: Jedit attacks seat 2. A Forest matters only if seat 2 controls it.
+    for forest_at in [2, 1] {
+        let mut g = game_with(4, 0);
+        g.multi_combat = true;
+        let j = put(&mut g, 0, "Jedit Ojanen of Efrava");
+        put(&mut g, forest_at, "Forest");
+        let b = put(&mut g, 2, "Grizzly Bears");
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::AttackPlayer(j, 2));
+        act(&mut g, Action::FinishAttacks);
+        let (mut blockable, mut guard) = (false, 0);
+        while g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 500, "stuck at {:?}", g.pending);
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => {
+                    blockable |= can(
+                        &g,
+                        Action::Block {
+                            blocker: b,
+                            attacker: j,
+                        },
+                    );
+                    Action::FinishBlocks
+                }
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(blockable, forest_at != 2, "Forest at seat {forest_at}");
+        assert_eq!(life(&g), vec![40, 40, 35, 40]);
+    }
 }

@@ -287,16 +287,14 @@ fn every_lane_w3_d8_card_is_supported() {
     // Pantlaza, Sun-Favored: discover X reads the source's toughness, not the entering Dinosaur's.
     // Rescue, Pepper Potts: no "if it was an artifact" rider on a bounce.
     // Nicanzil, Current Conductor: no explore triggers.
-    // Mage's Attendant: token "a 1/1 blue Wizard creature token with "{1}, Sacrifice this token: Counter target noncreature spell unless its controller pays {1}.""
     // Everett K. Ross, Hapless Attaché: no "commander creatures you control" scope.
     // The Dalek Emperor: [needs:branch] villainous choice: sacrifice a creature, or you create a Dalek (black Dalek with menace grown); also affinity for Daleks.
     // Phantom Nishoba: no prevention that removes one +1/+1 counter (Protean Hydra's removes that many).
     // Vault 112: Sadistic Simulation: no "pay any amount of {E}, exile that many, play one free"
-    // Marsh Flitter: token "a 1/1 black Goblin Rogue creature token"
     // Zara, Renegade Recruiter: no look at a hand and put its creature card onto the battlefield attacking.
     // Võx, Child of the Collective: no undaunted for the next artifact creature and Spacecraft spells.
     // Glowstone Recluse: no mutate.
-    // Smoke Spirits' Aid: token "a red Aura enchantment token named Smoke Blessing" with enchant creature and "When enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token.", made attached to each target.
+    // Smoke Spirits' Aid: [needs:token=red Aura named Smoke Blessing, "When enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token."][needs:other] a grown token's ability can't name another token (the Treasure), so it isn't grown; the only "create an Aura token attached to" effect also removes your Role from that creature.
     // Sephiroth, Fallen Hero: no base 7/5 for each modified creature, no "sacrifice a modified creature" cost.
     // Sisay, Weatherlight Captain: no scale by colors among other legendary permanents, no search by the source's power.
     // Nacatl War-Pride: no "blocked by exactly one creature", no X attacking copies of the source.
@@ -882,4 +880,97 @@ fn shambling_vent_enters_tapped_and_wakes_until_end_of_turn() {
     assert_eq!(g.colors_of(v), [true, false, true, false, false]);
     advance(&mut g, |g| g.turn > 3);
     assert!(!g.types_of(v).creature);
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority, every step before it played.
+fn play_to_turn(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+#[test]
+fn mages_attendants_wizard_taxes_a_noncreature_spell() {
+    // Seat 1 pays {1}, then doesn't.
+    for pays in [true, false] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, "Mage's Attendant");
+        cast_with(&mut g, c, first);
+        let w = tokens(&g, 0, "Wizard");
+        assert_eq!(w.len(), 1);
+        let w = w[0];
+        assert_eq!(
+            (pt(&g, w), g.colors_of(w)),
+            ((1, 1), [false, true, false, false, false])
+        );
+        assert!(ability_of(&g, w).is_none(), "no spell to target");
+        play_to_turn(&mut g, 4, 1);
+        // A creature spell can't be targeted.
+        let b = hand(&mut g, 1, "Grizzly Bears");
+        act(&mut g, Action::Cast(b));
+        act(&mut g, Action::PassPriority);
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(ability_of(&g, w).is_none(), "noncreature");
+        settle(&mut g);
+        let bolt = hand(&mut g, 1, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(0)));
+        act(&mut g, Action::PassPriority);
+        let a = ability_of(&g, w).expect("the Wizard's ability");
+        act(&mut g, a);
+        let mut asked = false;
+        run(&mut g, |g| {
+            if let (Pending::Decide(p), Some(Decision::PayOrCountered { cost, .. })) =
+                (&g.pending, &g.decision)
+            {
+                asked = true;
+                assert_eq!((*p, cost.mana_value()), (1, 1), "its controller pays {{1}}");
+                return if pays { Action::Yes } else { Action::No };
+            }
+            first(g)
+        });
+        assert!(asked);
+        assert!(tokens(&g, 0, "Wizard").is_empty(), "sacrificed");
+        assert_eq!(g.players[0].life, if pays { 37 } else { 40 });
+        assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn marsh_flitter_eats_a_goblin_to_become_three_three() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Marsh Flitter");
+    cast_with(&mut g, c, first);
+    let r = tokens(&g, 0, "Goblin Rogue");
+    assert_eq!(r.len(), 2);
+    assert!(g.has_subtype(r[0], "Goblin") && g.has_subtype(r[0], "Rogue"));
+    assert_eq!(
+        (pt(&g, r[0]), g.colors_of(r[0])),
+        ((1, 1), [false, false, true, false, false])
+    );
+    assert_eq!(pt(&g, c), (1, 1));
+    g.objects[c.0 as usize].counters = 1;
+    let theirs = put(&mut g, 1, "Siege-Gang Commander");
+    let l = g.legal_actions();
+    for (x, ok) in [(r[0], true), (r[1], true), (c, false), (theirs, false)] {
+        assert_eq!(
+            l.contains(&Action::ActivateWith(c, 0, x)),
+            ok,
+            "a Goblin you control"
+        );
+    }
+    act(&mut g, Action::ActivateWith(c, 0, r[1]));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Goblin Rogue"), vec![r[0]]);
+    assert_eq!(pt(&g, c), (4, 4), "base 3/3 and a +1/+1 counter");
+    // Nothing else about it changes.
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    assert!(g.has_subtype(c, "Faerie") && g.has_subtype(c, "Rogue") && !g.types_of(c).artifact);
+    assert_eq!(g.colors_of(c), [false, false, true, false, false]);
+    play_to_turn(&mut g, 4, 1);
+    assert_eq!(pt(&g, c), (2, 2), "until end of turn");
 }
