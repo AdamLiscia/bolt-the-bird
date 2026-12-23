@@ -744,12 +744,16 @@ impl Game {
         }
     }
 
-    /// Players have just left the game (CR 800.4a): nothing is created for them any more, and the
-    /// choice in progress goes on without what left with them.
+    /// Players have just left the game (CR 800.4a): nothing is created for them any more, nothing they
+    /// were promised triggers (CR 800.4d), and the choice in progress goes on without what left with
+    /// them.
     pub(super) fn w4fe_players_left(&mut self) {
         let mut waiting = std::mem::take(&mut self.w4fe.after_discover);
         waiting.retain(|e| !self.has_left(e.0));
         self.w4fe.after_discover = waiting;
+        let mut watches = std::mem::take(&mut self.w4fe.watches);
+        watches.retain(|w| !self.has_left(w.player));
+        self.w4fe.watches = watches;
         let Some(mut k) = self.w4fe.pick.take() else {
             return;
         };
