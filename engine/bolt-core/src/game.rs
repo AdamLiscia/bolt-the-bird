@@ -30534,6 +30534,7 @@ impl Game {
                     let cards: Vec<ObjId> = mine.into_iter().filter(|&c| self.power(c) == best).collect();
                     if cards.len() == 1 {
                         self.move_to(cards[0], Zone::Graveyard);
+                        self.sacrificed(cards[0], p);
                     } else {
                         self.ask(p, Decision::SacrificeOneOf { cards });
                         return;
