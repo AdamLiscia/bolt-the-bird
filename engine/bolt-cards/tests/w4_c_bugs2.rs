@@ -1045,8 +1045,9 @@ fn notion_thieves_and_doubled_draws_with_dredge_come_to_an_end() {
             let theirs = g.players[q].hand.len();
             let (asked, mine, _) = draw_with(&mut g, "Elvish Visionary", |_| None);
             // Seat `q` draws instead, twice; with a Thief of its own, seat 0 takes that draw back.
+            // Every draw on the way is asked about: seat 0's, seat `q`'s, (seat 0's,) and its two.
             let theirs = g.players[q].hand.len() - theirs;
-            assert_eq!((asked, mine, theirs), if both { (3, 2, 0) } else { (3, 0, 2) });
+            assert_eq!((asked, mine, theirs), if both { (5, 2, 0) } else { (4, 0, 2) });
         }
     }
     // Two opponents with a Thief: the first in turn order takes the draw, the second takes theirs,
@@ -1060,7 +1061,7 @@ fn notion_thieves_and_doubled_draws_with_dredge_come_to_an_end() {
     let before: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
     let (asked, ..) = draw_with(&mut g, "Elvish Visionary", |_| None);
     let more: Vec<usize> = (0..4).map(|p| g.players[p].hand.len() - before[p]).collect();
-    assert_eq!((asked, more), (3, vec![0, 0, 2, 0]));
+    assert_eq!((asked, more), (5, vec![0, 0, 2, 0]));
 }
 
 #[test]
@@ -1188,6 +1189,30 @@ fn draws_instead_of_combat_damage_can_be_dredged() {
             let back = |x: ObjId| g.obj(x).zone == Zone::Hand;
             assert_eq!((back(loam), back(salvage)), (dredge, dredge));
             assert_eq!(life(&g), vec![40; n], "prevented");
+        }
+    }
+}
+
+#[test]
+fn a_draw_a_notion_thief_takes_can_be_dredged() {
+    supported("Notion Thief");
+    for n in [2, 4] {
+        let q = seat(n);
+        for dredge in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, q, "Notion Thief");
+            let loam = graveyard(&mut g, q, "Life from the Loam");
+            let c = hand(&mut g, 0, "Night's Whisper");
+            act(&mut g, Action::Cast(c));
+            let (mine, theirs) = (g.players[0].hand.len(), g.players[q].hand.len());
+            let asked = run_asking(
+                &mut g,
+                |_, _| if dredge { Action::Pick(loam) } else { Action::No },
+            );
+            assert_eq!(g.players[0].hand.len(), mine);
+            assert_eq!(g.players[q].hand.len(), theirs + 2);
+            assert_eq!(asked[q], if dredge { 1 } else { 2 });
+            assert_eq!(g.obj(loam).zone == Zone::Hand, dredge);
         }
     }
 }

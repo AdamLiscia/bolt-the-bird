@@ -34,6 +34,9 @@ pub struct T9State {
     /// Lane bugs2: draws queued outside a resolution (combat damage prevented by Sokrates's
     /// ability) are being done: who gets priority after them.
     pub w4bugs2_then: Option<PlayerId>,
+    /// Lane bugs2: a draw from the queue is happening, or a decision about it is pending: what
+    /// replaces it comes before the rest of the queue.
+    pub w4bugs2_running: bool,
 }
 
 /// Lane bugs2: the replacement effects that already applied to one queued draw, so they don't
@@ -88,8 +91,8 @@ impl Game {
             doubled_by: self.t9.w4bugs2_doubled_by.clone(),
             thief_chain: self.lp_c.thief_chain.clone(),
         };
-        if !mark.doubled_by.is_empty() {
-            // The two draws one became happen before the draws that waited behind it (CR 121.2).
+        if self.t9.w4bugs2_running {
+            // What one draw became happens before the draws that waited behind it (CR 121.2).
             self.t9.deferred.push_front(p);
             self.t9.w4bugs2_marks.push_front(mark);
         } else {
@@ -104,6 +107,7 @@ impl Game {
     pub(super) fn w4bugs2_mark_draw(&mut self, mark: W4Bugs2DrawMark) {
         self.t9.w4bugs2_doubled_by = mark.doubled_by;
         self.lp_c.thief_chain = mark.thief_chain;
+        self.t9.w4bugs2_running = false;
     }
 
     /// `Game::ask`'s hook: while draws are queued, a decision other than a draw replacement waits
@@ -133,6 +137,7 @@ impl Game {
             // Kept while a decision about this draw is pending (`after_draw_replacement` ends it).
             let mark = self.t9.w4bugs2_marks.pop_front().unwrap_or_default();
             self.w4bugs2_mark_draw(mark);
+            self.t9.w4bugs2_running = true;
             if self.draws_with_dredge(vec![(p, 1)], false) {
                 return true;
             }

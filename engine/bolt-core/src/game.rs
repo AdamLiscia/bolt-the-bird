@@ -22088,10 +22088,10 @@ impl Game {
             && self
                 .t9
                 .w4bugs2_marks
-                .front()
-                .is_some_and(|m| !m.doubled_by.is_empty())
+                .back()
+                .is_some_and(|m| !m.doubled_by.is_empty() || !m.thief_chain.is_empty())
         {
-            // It became two draws, which wait (Alhammarret's Archive): the rest comes after them.
+            // It became draws that wait (Alhammarret's Archive, Notion Thief): the rest comes after them.
             for (p, n) in std::mem::take(&mut draws) {
                 for _ in 0..n {
                     self.t9.deferred.push_back(p);
