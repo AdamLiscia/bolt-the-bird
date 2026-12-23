@@ -4211,6 +4211,8 @@ pub enum W3cKEffect {
     LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5170,6 +5172,8 @@ pub enum StaticCondition {
     /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
     /// Lyons; game/w3c_f.rs).
     W3cFArtifactEntered,
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6672,6 +6676,9 @@ pub enum When {
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
     /// Push 4 core, lane grants3's trigger conditions: game/w4c_grants3.rs.
     W4cGrants3(crate::game::w4c_grants3::W4cGrants3When),
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
