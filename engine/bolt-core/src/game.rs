@@ -28,6 +28,7 @@ mod w4c_bugs26;
 pub mod w4c_bugs34;
 mod w4c_bugs43;
 pub mod w4c_bugs52;
+pub mod w4c_bugs62;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -194,6 +195,7 @@ use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 pub use w3c_e::W3CE_WAY;
+use w4c_bugs62::W4cBugs62Change;
 
 pub type PlayerId = usize;
 
@@ -3613,6 +3615,8 @@ pub struct Game {
     pub w4cb34: w4c_bugs34::W4cBugs34State,
     /// Push 4, lane bugs52: game/w4c_bugs52.rs.
     pub w4cb52: w4c_bugs52::W4cBugs52State,
+    /// Push 4, lane bugs62: game/w4c_bugs62.rs.
+    pub w4cb62: w4c_bugs62::W4cBugs62State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4148,6 +4152,7 @@ impl Game {
             w3cp: w3c_p::W3cPState::default(),
             w4cb34: w4c_bugs34::W4cBugs34State::default(),
             w4cb52: w4c_bugs52::W4cBugs52State::default(),
+            w4cb62: w4c_bugs62::W4cBugs62State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -8876,6 +8881,9 @@ impl Game {
         // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
             from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
+        if mdfc_spell_leaves && self.obj(id).transformed {
+            self.w4cb62_changes(id, W4cBugs62Change::Leaves); // game/w4c_bugs62.rs
+        }
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -10484,6 +10492,7 @@ impl Game {
             self.obj_mut(id).warped = false;
             self.obj_mut(id).prototyped = false;
             if self.obj(id).transformed {
+                self.w4cb62_changes(id, W4cBugs62Change::Leaves); // game/w4c_bugs62.rs
                 self.obj_mut(id).transformed = false;
                 self.triggered.retain(|t| {
                     !(t.source == id
@@ -15464,6 +15473,7 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        self.w4cb62.now = false; // (never on the stack: game/w4c_bugs62.rs)
         self.resolve(item);
     }
 
@@ -18656,6 +18666,7 @@ impl Game {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 if self.def_of(c).modal_back && !self.def_of(c).types.land {
+                    self.w4cb62_changes(c, W4cBugs62Change::Becomes);
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
@@ -19035,6 +19046,7 @@ impl Game {
                 )
             }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
+                self.w4cb62_changes(c, W4cBugs62Change::Becomes);
                 self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
                 self.cast(p, c, CastMode::default())
             }
@@ -19862,6 +19874,7 @@ impl Game {
     }
 
     fn become_copy(&mut self, id: ObjId, of: usize) {
+        self.w4cb62_changes(id, W4cBugs62Change::Becomes); // game/w4c_bugs62.rs
         self.w3cc_other_copy(id, of); // game/w3c_c.rs
         let o = self.obj_mut(id);
         if o.printed_def.is_none() {
@@ -21452,6 +21465,7 @@ impl Game {
         }
         self.passes = 0;
         if let Some(top) = self.items.pop() {
+            self.w4cb62_popped(); // game/w4c_bugs62.rs
             self.resolve(top);
         } else {
             self.end_step();
@@ -25327,6 +25341,7 @@ impl Game {
             return;
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
+            self.w4cb62_changes(*card, W4cBugs62Change::Becomes);
             self.obj_mut(*card).transformed = m == 1;
             self.resync_static_source(*card);
             self.give_priority(p);
@@ -30579,7 +30594,8 @@ impl Game {
             }
             Effect::TransformSelf => {
                 let d = &self.defs[self.obj(src).def];
-                if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
+                if self.obj(src).zone == Zone::Battlefield && d.back.is_some() && !self.w4cb62_turned(src) {
+                    self.w4cb62_changes(src, W4cBugs62Change::Turns); // game/w4c_bugs62.rs
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
                     self.resync_static_source(src); // the other face's statics (CR 712.9)
@@ -30589,6 +30605,7 @@ impl Game {
             }
             Effect::ReturnSelfTappedTransformed => {
                 if self.obj(src).zone == Zone::Graveyard && self.defs[self.obj(src).def].back.is_some() {
+                    self.w4cb62_changes(src, W4cBugs62Change::Becomes);
                     self.obj_mut(src).transformed = true;
                     self.move_to(src, Zone::Battlefield);
                     if self.obj(src).zone == Zone::Battlefield {
@@ -30605,6 +30622,9 @@ impl Game {
                     if self.obj(src).zone == Zone::Exile
                         && (!transformed || self.defs[self.obj(src).def].back.is_some())
                     {
+                        if transformed {
+                            self.w4cb62_changes(src, W4cBugs62Change::Becomes);
+                        }
                         self.obj_mut(src).transformed = transformed;
                         self.move_to(src, Zone::Battlefield);
                         if self.obj(src).zone != Zone::Battlefield {
@@ -35351,7 +35371,7 @@ impl Game {
             }
             Effect::OnlyOnceEachTurn => {
                 let n = match item.kind {
-                    StackKind::Trigger(n) => n,
+                    StackKind::Trigger(n) => self.w4cb62_number(src, n),
                     _ => usize::MAX,
                 };
                 if !self.first_trigger_this_turn(src, n) {
@@ -38053,6 +38073,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).kind_counters += 1;
                     if self.obj(src).kind_counters >= 3 && self.defs[self.obj(src).def].back.is_some() {
+                        self.w4cb62_changes(src, W4cBugs62Change::Turns);
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
                         o.transformed = true;
@@ -38465,6 +38486,7 @@ impl Game {
                     let p = item.controller;
                     self.move_to(src, Zone::Exile);
                     if self.obj(src).zone == Zone::Exile && self.defs[self.obj(src).def].back.is_some() {
+                        self.w4cb62_changes(src, W4cBugs62Change::Becomes);
                         let o = self.obj_mut(src);
                         o.transformed = true; // cast transformed: its back face
                         o.cast_free = true;
@@ -41374,6 +41396,7 @@ impl Game {
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
+                self.w4cb62_changes(id, W4cBugs62Change::Becomes);
                 self.obj_mut(id).def = before;
                 self.resync_static_source(id);
                 if self.obj(id).printed_def == Some(before) {

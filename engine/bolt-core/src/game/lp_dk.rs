@@ -107,6 +107,7 @@ impl Game {
     /// `Action::CastFromGraveyardAs(c, DISTURB_CAST)`: `c` is turned to its back face and cast
     /// (CR 702.146a, 712.11a); `spell_cost` charges its disturb cost.
     pub(super) fn lpdk_cast_disturbed(&mut self, p: PlayerId, c: ObjId) {
+        self.w4cb62_changes(c, W4cBugs62Change::Becomes);
         self.obj_mut(c).transformed = true;
         self.cast(p, c, CastMode::default());
     }

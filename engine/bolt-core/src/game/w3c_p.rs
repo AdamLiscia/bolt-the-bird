@@ -1145,8 +1145,7 @@ impl Game {
         matches!(item.targets.get(slot), Some(&Chosen::Object(x, _)) if x == source).then_some(picked)
     }
 
-    /// Where a picked ability is on the stack now: the entry equal to it, or (its targets or its
-    /// controller changed since) the one that's otherwise the same. Entries only ever move down.
+    /// Where a picked ability is on the stack now (its targets or its controller may have changed).
     pub(super) fn w3cp_locate(&self, picked: &(StackItem, usize)) -> Option<usize> {
         let (it, at) = picked;
         let all = self.w3cp_abilities_of(it.source);
@@ -1158,10 +1157,8 @@ impl Game {
                 ..self.items[n].clone()
             } == *it
         };
-        let below = || all.iter().copied().filter(|n| n <= at);
-        below()
-            .find(|&n| self.items[n] == *it)
-            .or_else(|| below().find(|&n| alike(n)))
+        // `at` is where it is now (game/w4c_bugs62.rs).
+        all.contains(at).then_some(*at).filter(|&n| alike(n))
     }
 
     /// CR 608.2b for target number `slot` of `item`, if it's a picked ability: whether it's still

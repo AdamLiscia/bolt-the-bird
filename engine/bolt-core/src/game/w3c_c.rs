@@ -1476,6 +1476,7 @@ impl Game {
             self.w3cc.on = true;
             if as_spell {
                 self.note_def_gates(def);
+                self.w4cb62_changes(card, W4cBugs62Change::Becomes);
                 let o = self.obj_mut(card);
                 o.def = def;
                 o.printed_def = Some(own);

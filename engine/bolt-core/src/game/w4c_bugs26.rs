@@ -35,10 +35,11 @@ impl Game {
     /// right above the other are the same choice.
     pub(super) fn w4cb26_choices(&self, f: &Filter, controller: PlayerId, x: ObjId) -> Vec<usize> {
         let legal = self.w3cp_ability_options(f, controller, x);
+        let told_apart = |n: usize| self.w4cb62_targeted(n) || self.w4cb62_targeted(n + 1);
         let mut options: Vec<usize> = legal
             .iter()
             .copied()
-            .filter(|&n| !(legal.contains(&(n + 1)) && self.items[n] == self.items[n + 1]))
+            .filter(|&n| !(legal.contains(&(n + 1)) && self.items[n] == self.items[n + 1]) || told_apart(n))
             .collect();
         options.truncate(u8::MAX as usize);
         options

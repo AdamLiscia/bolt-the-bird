@@ -338,6 +338,7 @@ impl Game {
                     let e = self.grpc.craft_paid.remove(i);
                     (e.1, e.2)
                 });
+                self.w4cb62_changes(src, W4cBugs62Change::Becomes);
                 self.obj_mut(src).transformed = true;
                 let owner = self.obj(src).owner;
                 self.move_to_under(src, owner);

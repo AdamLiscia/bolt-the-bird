@@ -23,14 +23,14 @@ use crate::effect::W3cHEffect;
 pub struct W4cBugs52State {
     /// Triggers named inside another effect ("you may pay {E}{E}{E}. When you do", Guide of Souls), whose
     /// effects are `'static`: (the source, its zcc, the number there, the number it's kept under).
-    named: Vec<(ObjId, u32, usize, usize)>,
+    pub(super) named: Vec<(ObjId, u32, usize, usize)>,
     /// The entries Grip of Chaos triggered on, by number (its trigger's `amount`): where each is in
     /// `Game::items`, `None` once it has left.
     places: Vec<Option<usize>>,
 }
 
 /// The effects written inside `e` that name triggers in some card.
-fn inside(e: &Effect) -> [&'static [Effect]; 2] {
+pub(super) fn inside(e: &Effect) -> [&'static [Effect]; 2] {
     let Effect::LaneW3cH(e) = *e else {
         return [&[], &[]];
     };
@@ -67,6 +67,9 @@ impl Game {
 
     /// `effects`, written inside another effect of what's resolving, with the triggers they name.
     pub(super) fn w4cb52_queued(&self, effects: &'static [Effect]) -> Vec<Effect> {
+        if let Some(all) = self.w4cb62_queued(effects) {
+            return all; // game/w4c_bugs62.rs
+        }
         let mut all = effects.to_vec();
         let Some(r) = self.resolving.as_ref().filter(|_| !self.w4cb52.named.is_empty()) else {
             return all;
@@ -103,6 +106,7 @@ impl Game {
         for place in &mut self.w4cb52.places {
             *place = place.filter(|&k| k != i).map(|k| k - usize::from(k > i));
         }
+        self.w4cb62_left(i); // game/w4c_bugs62.rs
         self.items.remove(i)
     }
 

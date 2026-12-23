@@ -1,0 +1,12 @@
+# Push 4 core, lane bugs62: for the merge
+Base: core-w4-bugs52 (1b557f4f). Own file: engine/bolt-core/src/game/w4c_bugs62.rs. One state field, `Game::w4cb62`.
+
+1. A lane that turns a permanent over or gives it another definition (`transformed = `, `.def = `) calls
+   `w4cb62_changes(id, W4cBugs62Change::..)` just before: `Turns` for a transform in place, `Becomes` for a copy or a
+   face it enters or is cast with, `Leaves` when it's front face up again after leaving (waiting triggers left alone).
+2. A lane that lets an ability transform its own source other than through `Effect::TransformSelf` asks
+   `w4cb62_turned(id)` first (CR 701.27g).
+3. Everything that takes an entry off `items` goes through `w4cb52_take` or `w4cb52_retain`, or calls `w4cb62_left(i)`
+   itself; `items.pop()` in `pass` is followed by `w4cb62_popped()`.
+4. Lanes p1 and dmgdies (leave triggers of a back face): only the entries on the stack are kept as it leaves, not
+   those waiting, so nothing happens twice. Their numbers (1 << 26, 1 << 29) are above `LISTED` and are left alone.
