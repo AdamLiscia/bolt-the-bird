@@ -11,7 +11,9 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ManaCost, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -464,10 +466,9 @@ fn aminatou_gives_the_first_enchantment_drawn_miracle_for_four_less() {
         let (mut g, _, c) = first_draw(n, "Propaganda"); // {2}{U}
         reveal(&mut g);
         let l = g.legal_actions();
-        assert!(l.contains(&Action::CastAlternative(c)) && l.contains(&Action::PassPriority));
-        assert!(!l.contains(&Action::Cast(c)), "only for its miracle cost");
+        assert!(l.contains(&Action::Cast(c)) && l.contains(&Action::PassPriority));
         let spent = paid(&mut g, 0, |g| {
-            act(g, Action::CastAlternative(c));
+            act(g, Action::Cast(c));
             settle(g);
         });
         assert_eq!(
@@ -496,8 +497,7 @@ fn aminatou_miracle_x_is_chosen_and_the_four_comes_off_it() {
     let (mut g, _, c) = first_draw(2, "The Meathook Massacre"); // {X}{B}{B}
     reveal(&mut g);
     let spent = paid(&mut g, 0, |g| {
-        act(g, Action::CastAlternative(c));
-        act(g, Action::Amount(5));
+        act(g, Action::CastX(c, 5));
         assert_eq!(g.items.last().map(|i| i.x), Some(5));
         settle(g);
     });
@@ -513,7 +513,7 @@ fn aminatou_miracle_isnt_impending() {
     let (mut g, _, c) = first_draw(2, "Overlord of the Hauntwoods"); // {3}{G}{G}
     reveal(&mut g);
     let spent = paid(&mut g, 0, |g| {
-        act(g, Action::CastAlternative(c));
+        act(g, Action::Cast(c));
         settle(g);
     });
     assert_eq!((g.obj(c).zone, spent), (Zone::Battlefield, 2));
@@ -529,7 +529,7 @@ fn aminatou_miracle_casts_either_half_of_a_room() {
         let a = if right {
             Action::CastOmen(c)
         } else {
-            Action::CastAlternative(c)
+            Action::Cast(c)
         };
         assert!(g.legal_actions().contains(&a));
         let spent = paid(&mut g, 0, |g| {
@@ -600,8 +600,155 @@ fn aminatou_leaving_doesnt_stop_a_revealed_miracle() {
     while matches!(g.pending, Pending::Priority(_)) && !g.items.is_empty() {
         act(&mut g, Action::PassPriority);
     }
-    let spent = paid(&mut g, 0, |g| act(g, Action::CastAlternative(c)));
+    let spent = paid(&mut g, 0, |g| act(g, Action::Cast(c)));
     assert_eq!(spent, 1);
+}
+
+/// `first_draw` of a Propaganda ({2}{U}) whose definition `change` changes first: no scripted
+/// enchantment has these costs yet.
+fn first_draw_of(n: usize, change: impl Fn(&mut bolt_core::CardDef)) -> (Game, ObjId) {
+    let mut g = multi(n);
+    let mut defs = (*set("CMD").unwrap().defs).clone();
+    change(&mut defs[cid("Propaganda")]);
+    g.defs = std::sync::Arc::new(defs);
+    put(&mut g, 0, "Aminatou, Veil Piercer");
+    step_of(&mut g, 0, Step::Upkeep);
+    let c = g.add_card(0, cid("Propaganda"), Zone::Library);
+    while g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    reveal(&mut g);
+    (g, c)
+}
+
+#[test]
+fn aminatou_miracle_can_be_kicked() {
+    // CR 118.9d: additional costs apply to a spell cast for an alternative cost.
+    for n in [2, 4] {
+        for (kicked, cost) in [(false, 1), (true, 3)] {
+            let (mut g, c) = first_draw_of(n, |d| d.kicker = ManaCost::parse("{1}{W}"));
+            let a = if kicked {
+                Action::CastKicked(c)
+            } else {
+                Action::Cast(c)
+            };
+            assert!(g.legal_actions().contains(&a));
+            let spent = paid(&mut g, 0, |g| {
+                act(g, a);
+                assert_eq!(g.items.last().map(|i| i.kicked), Some(kicked));
+                settle(g);
+            });
+            assert_eq!((g.obj(c).zone, spent), (Zone::Battlefield, cost), "{n} seats");
+        }
+        // Multikicker, any number of times.
+        for kicks in [0, 2] {
+            let (mut g, c) = first_draw_of(n, |d| d.mana_ext.multikicker = ManaCost::parse("{1}{W}"));
+            let spent = paid(&mut g, 0, |g| {
+                act(g, Action::CastX(c, kicks));
+                settle(g);
+            });
+            let want = 1 + 2 * kicks as usize;
+            assert_eq!((g.obj(c).zone, spent), (Zone::Battlefield, want), "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn aminatou_miracle_can_pay_squad() {
+    for n in [2, 4] {
+        let squad = |d: &mut bolt_core::CardDef| {
+            d.mana_ext.w3c_f.squad = true;
+            d.mana_ext.multikicker = ManaCost::parse("{1}{W}");
+        };
+        let (mut g, c) = first_draw_of(n, squad);
+        assert!(g.legal_actions().contains(&Action::CastX(c, 0)));
+        let spent = paid(&mut g, 0, |g| {
+            act(g, Action::CastX(c, 2));
+            settle(g);
+        });
+        assert_eq!((g.obj(c).zone, spent), (Zone::Battlefield, 5), "{n} seats");
+    }
+}
+
+#[test]
+fn aminatou_miracle_takes_a_defilers_additional_cost() {
+    // Defiler of Vigor: "As an additional cost to cast green permanent spells, you may pay 2 life.
+    // Those spells cost {G} less to cast if you paid life this way."
+    for n in [2, 4] {
+        for pay_life in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Aminatou, Veil Piercer");
+            put(&mut g, 0, "Defiler of Vigor");
+            step_of(&mut g, 0, Step::Upkeep);
+            let c = g.add_card(0, cid("Enchantress's Presence"), Zone::Library); // {2}{G}
+            while g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(_)) {
+                act(&mut g, Action::PassPriority);
+            }
+            reveal(&mut g);
+            let before = life(&g)[0];
+            let spent = paid(&mut g, 0, |g| {
+                act(
+                    g,
+                    if pay_life {
+                        Action::CastAlternative(c)
+                    } else {
+                        Action::Cast(c)
+                    },
+                );
+                settle(g);
+            });
+            let want = if pay_life { (0, 2) } else { (1, 0) };
+            assert_eq!((spent, before - life(&g)[0]), want, "{n} seats");
+            assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        }
+    }
+}
+
+#[test]
+fn aminatou_miracle_obeys_what_stops_spells() {
+    // Gaddock Teeg: noncreature spells with mana value 4 or greater can't be cast.
+    let mut g = multi(4);
+    put(&mut g, 0, "Aminatou, Veil Piercer");
+    put(&mut g, 2, "Gaddock Teeg");
+    step_of(&mut g, 0, Step::Upkeep);
+    let c = g.add_card(0, cid("Enchanted Evening"), Zone::Library); // mana value 5
+    while g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    reveal(&mut g);
+    assert!(!g.legal_actions().contains(&Action::Cast(c)));
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+}
+
+#[test]
+fn a_card_with_two_miracles_is_cast_for_the_one_you_choose() {
+    // No enchantment card has miracle printed: Propaganda ({2}{U}) is given "Miracle {W}{W}{W}".
+    for n in [2, 4] {
+        for own in [true, false] {
+            let (mut g, c) = first_draw_of(n, |d| d.lp_ns.miracle = ManaCost::parse("{W}{W}{W}"));
+            let l = g.legal_actions();
+            assert!(
+                l.contains(&Action::Cast(c)) && l.contains(&Action::CastAlternative(c)),
+                "{l:?}"
+            );
+            let spent = paid(&mut g, 0, |g| {
+                act(
+                    g,
+                    if own {
+                        Action::CastAlternative(c)
+                    } else {
+                        Action::Cast(c)
+                    },
+                );
+                settle(g);
+            });
+            assert_eq!(
+                (g.obj(c).zone, spent),
+                (Zone::Battlefield, if own { 3 } else { 1 }),
+                "{n} seats"
+            );
+        }
+    }
 }
 
 // ---- Olivia, Opulent Outlaw ----
