@@ -422,7 +422,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Flameblast Dragon" => s(
-            &["Whenever this creature attacks, you may pay {X}{R}. If you do, this creature deals X damage to any target."],
+            &["Whenever this creature attacks, you may pay {X}{R}. If you do, it deals X damage to any target."],
             |d, _| {
                 let pay = op(Op::MayPayX(Price::mana(0, [0, 0, 0, 1, 0])));
                 on(d, When::Attacks, vec![Filter::ANY], vec![pay, Effect::DamageX { to: Recipient::Target(0) }]);
