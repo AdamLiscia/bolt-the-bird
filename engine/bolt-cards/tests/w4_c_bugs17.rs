@@ -682,3 +682,63 @@ fn two_academy_manufactors_make_three_of_each() {
         }
     }
 }
+
+// ------------------------------- 4. Endure: "an N/N white Spirit creature token"
+
+/// CR 701.63a: "To do so, that permanent's controller creates an N/N white Spirit creature token unless
+/// they put N +1/+1 counters on that permanent." The token's size is its own: no counters.
+#[test]
+fn endures_spirit_is_n_n_without_counters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CHATTERFANG);
+        put(&mut g, 0, "Hardened Scales"); // one more +1/+1 counter, where there are any
+        let outrider = hand(&mut g, 0, "Sandskitter Outrider"); // endures 2
+        cast_with(&mut g, outrider, no_or_first);
+        let (spirit, squirrel) = (tokens(&g, 0, "Spirit"), tokens(&g, 0, "Squirrel"));
+        assert_eq!((spirit.len(), squirrel.len()), (1, 1));
+        assert_eq!(g.obj(spirit[0]).counters, 0);
+        assert_eq!((g.power(spirit[0]), g.toughness(spirit[0])), (2, 2));
+        assert_eq!((g.power(squirrel[0]), g.toughness(squirrel[0])), (1, 1));
+        // The other choice: the counters go on the creature.
+        let other = hand(&mut g, 0, "Sandskitter Outrider");
+        cast_with(&mut g, other, yes_or_first);
+        assert_eq!(g.obj(other).counters, 3);
+        assert_eq!(count(&g, "Spirit"), 1);
+    }
+}
+
+/// CR 707.2: the size it was created with is part of what's copied.
+#[test]
+fn a_copy_of_endures_spirit_is_as_big() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let outrider = hand(&mut g, 0, "Sandskitter Outrider");
+        cast_with(&mut g, outrider, no_or_first);
+        let spirit = tokens(&g, 0, "Spirit")[0];
+        let populate = hand(&mut g, 0, "Rootborn Defenses");
+        cast_with(&mut g, populate, pick(vec![Target::Object(spirit)]));
+        let rite = hand(&mut g, 0, "Rite of Replication");
+        cast_with(&mut g, rite, pick(vec![Target::Object(spirit)]));
+        let all = tokens(&g, 0, "Spirit");
+        assert_eq!(all.len(), 3);
+        for x in all {
+            assert_eq!((g.power(x), g.toughness(x)), (2, 2));
+        }
+    }
+}
+
+/// CR 701.63b: "If a permanent is instructed to endure 0, nothing happens. No counters are put on that
+/// permanent and no tokens are created."
+#[test]
+fn enduring_zero_does_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CHATTERFANG); // it would show a Spirit that was created and died
+        put(&mut g, 0, "Warden of the Grove"); // no counters: X is 0
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bears, |g| panic!("nothing to choose: {:?}", g.decision));
+        assert_eq!((count(&g, "Spirit"), count(&g, "Squirrel")), (0, 0));
+        assert_eq!(g.obj(bears).counters, 0);
+    }
+}
