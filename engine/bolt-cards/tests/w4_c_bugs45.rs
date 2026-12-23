@@ -10,7 +10,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::{CITADEL_CAST, KARADOR_CAST, KESS_CAST, MAX_SEATS, PARAGON_CAST, YAWGMOTH_CAST};
+use bolt_core::game::{KARADOR_CAST, KESS_CAST, MAX_SEATS, PARAGON_CAST, YAWGMOTH_CAST};
 use bolt_core::{
     Action, CommanderOptions, Decision, Game, Keywords, LpPbWhy, ObjId, Pending, Step, Target, Zone,
 };
@@ -1037,9 +1037,20 @@ fn a_foretold_modal_card_is_not_played_as_its_land() {
     }
 }
 
-/// `CastFromGraveyardAs(c, CITADEL_CAST)`: the top card cast for life though it could be cast for mana.
-fn for_life(c: ObjId) -> Action {
-    Action::CastFromGraveyardAs(c, CITADEL_CAST)
+/// Seat 0 casts with `a` a card that can be paid with life or mana: asked `life`, the answer is `yes`.
+fn cast_asked(g: &mut Game, a: Action, life: i32, yes: bool) {
+    act(g, a);
+    assert_eq!(g.pending, Pending::Decide(0));
+    assert_eq!(g.decision, Some(Decision::MayPayLife { life }));
+    assert_eq!(g.legal_actions(), vec![Action::Yes, Action::No]);
+    act(g, if yes { Action::Yes } else { Action::No });
+    assert_eq!(g.pending, Pending::Priority(0), "CR 117.3c");
+}
+
+/// Seat 0 casts with `a`, and there's only one way to pay.
+fn cast_unasked(g: &mut Game, a: Action) {
+    act(g, a);
+    assert_eq!((g.pending, &g.decision), (Pending::Priority(0), &None));
 }
 
 /// Bolas's Citadel ("If you cast a spell this way, pay life equal to its mana value rather than pay its mana
@@ -1052,39 +1063,43 @@ fn bolass_citadel_and_another_permission_leave_the_choice_to_the_player() {
         put(&mut g, 0, "Bolas's Citadel");
         put(&mut g, 0, "Garruk's Horde");
         let c = library(&mut g, 0, "Colossal Dreadmaw"); // mana value 6
-        assert!(can(&g, Action::Cast(c)) && can(&g, for_life(c)));
+        let casts = g.legal_actions().into_iter().filter(|a| *a == Action::Cast(c));
+        assert_eq!(casts.count(), 1, "one action, no new number");
+        assert!(!g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(*a, Action::CastFromGraveyardAs(..))));
         // For mana.
         let mut h = g.clone();
-        act(&mut h, Action::Cast(c));
+        cast_asked(&mut h, Action::Cast(c), 6, false);
         assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (40, 6));
         // For life.
         let mut h = g.clone();
-        act(&mut h, for_life(c));
-        assert_eq!(h.legal_actions(), vec![Action::Cast(c)], "no way back");
-        act(&mut h, Action::Cast(c));
+        cast_asked(&mut h, Action::Cast(c), 6, true);
         assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (34, 0));
-        assert_eq!(h.pending, Pending::Priority(0), "CR 117.3c");
         settle(&mut h);
         assert_eq!(zone(&h, c), Zone::Battlefield);
         // The next top card is a new choice.
         let next = library(&mut h, 0, "Grizzly Bears");
-        act(&mut h, Action::Cast(next));
+        cast_asked(&mut h, Action::Cast(next), 2, false);
         assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (34, 2));
         // CR 119.4: only life they have. Six is enough, five isn't.
         g.players[0].life = 6;
-        assert!(can(&g, for_life(c)));
+        let mut h = g.clone();
+        cast_asked(&mut h, Action::Cast(c), 6, false);
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (6, 6));
         g.players[0].life = 5;
-        assert!(can(&g, Action::Cast(c)) && !can(&g, for_life(c)));
-        assert_eq!(pays(&g, Action::Cast(c)), 6);
-        act(&mut g, Action::Cast(c));
-        assert_eq!(g.players[0].life, 5, "mana, not life");
+        cast_unasked(&mut g, Action::Cast(c));
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (5, 6), "mana, not life");
         // No mana: life only.
         let mut g = multi(n);
         put(&mut g, 0, "Bolas's Citadel");
         put(&mut g, 0, "Garruk's Horde");
         let c = library(&mut g, 0, "Colossal Dreadmaw");
         tap_out(&mut g, 0);
-        assert!(!can(&g, Action::Cast(c)) && can(&g, for_life(c)));
+        let mut h = g.clone();
+        cast_unasked(&mut h, Action::Cast(c));
+        assert_eq!(h.players[0].life, 34, "life, which is all they have");
         g.players[0].life = 5;
         assert!(!castable(&g, c));
     }
@@ -1100,11 +1115,10 @@ fn the_choice_is_about_the_half_or_face_both_allow() {
         let mut h = g.clone();
         put(&mut h, 0, "Garruk's Horde");
         let knight = library(&mut h, 0, KNIGHT);
-        assert_eq!(pays(&h, Action::Cast(knight)), 1);
         let mut k = h.clone();
-        act(&mut k, for_life(knight));
-        assert_eq!(k.legal_actions(), vec![Action::Cast(knight)]);
-        act(&mut h, Action::CastOmen(knight));
+        cast_asked(&mut k, Action::Cast(knight), 1, false);
+        assert_eq!((k.players[0].life, tapped_lands(&k, 0)), (40, 1));
+        cast_unasked(&mut h, Action::CastOmen(knight));
         assert_eq!(
             (h.players[0].life, tapped_lands(&h, 0)),
             (37, 0),
@@ -1113,15 +1127,15 @@ fn the_choice_is_about_the_half_or_face_both_allow() {
 
         put(&mut g, 0, "Mystic Forge");
         let halvar = library(&mut g, 0, HALVAR);
-        assert_eq!(pays(&g, Action::CastModal(halvar, 1)), 2);
         let mut k = g.clone();
-        act(&mut k, for_life(halvar));
-        assert_eq!(k.legal_actions(), vec![Action::CastModal(halvar, 1)]);
-        act(&mut k, Action::CastModal(halvar, 1));
+        cast_asked(&mut k, Action::CastModal(halvar, 1), 2, false);
+        assert_eq!((k.players[0].life, tapped_lands(&k, 0)), (40, 2));
+        let mut k = g.clone();
+        cast_asked(&mut k, Action::CastModal(halvar, 1), 2, true);
         assert_eq!((k.players[0].life, tapped_lands(&k, 0)), (38, 0));
         settle(&mut k);
         assert!(k.has_subtype(halvar, "Equipment"));
-        act(&mut g, Action::Cast(halvar));
+        cast_unasked(&mut g, Action::Cast(halvar));
         assert_eq!(
             (g.players[0].life, tapped_lands(&g, 0)),
             (36, 0),
@@ -1141,7 +1155,7 @@ fn bolass_citadel_is_not_added_to_another_cost() {
         assert!(can(&g, Action::Cast(bird)) && !can(&g, Action::CastAlternative(bird)));
         let mut h = g.clone();
         put(&mut h, 0, "Garruk's Horde");
-        act(&mut h, Action::CastAlternative(bird));
+        cast_unasked(&mut h, Action::CastAlternative(bird));
         assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (40, 3), "evoke only");
         let ballista = library(&mut g, 0, "Walking Ballista"); // {X}{X}
         let paid = |g: &Game| {
@@ -1152,7 +1166,9 @@ fn bolass_citadel_is_not_added_to_another_cost() {
         assert!(castable(&g, ballista) && !paid(&g));
         put(&mut g, 0, "Garruk's Horde");
         assert!(paid(&g));
-        act(&mut g, Action::CastX(ballista, 2));
+        let mut h = g.clone();
+        cast_asked(&mut h, Action::CastX(ballista, 0), 0, true);
+        cast_unasked(&mut g, Action::CastX(ballista, 2));
         assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (40, 4));
     }
 }
@@ -1166,11 +1182,10 @@ fn a_creature_cast_with_bolass_citadel_gets_no_haste_from_thundermane_dragon() {
         put(&mut g, 0, "Thundermane Dragon");
         let c = library(&mut g, 0, "Colossal Dreadmaw");
         let mut h = g.clone();
-        act(&mut h, Action::Cast(c));
+        cast_asked(&mut h, Action::Cast(c), 6, false);
         settle(&mut h);
         assert!(h.keywords(c).has(Keywords::HASTE));
-        act(&mut g, for_life(c));
-        act(&mut g, Action::Cast(c));
+        cast_asked(&mut g, Action::Cast(c), 6, true);
         settle(&mut g);
         assert!(zone(&g, c) == Zone::Battlefield && !g.keywords(c).has(Keywords::HASTE));
     }
@@ -1224,7 +1239,7 @@ fn games_without_these_cards_do_not_look() {
             library(&mut g, 0, name);
         }
         let gates = |g: &Game| format!("{:?}", g.w4b45);
-        let off = "W4Bugs45State { grave: false, top: false, land_backs: false, life: None }";
+        let off = "W4Bugs45State { grave: false, top: false, land_backs: false, life: None, asking: None }";
         assert_eq!(gates(&g), off);
         put(&mut g, 0, "Muldrotha, the Gravetide");
         put(&mut g, 0, "Mystic Forge");

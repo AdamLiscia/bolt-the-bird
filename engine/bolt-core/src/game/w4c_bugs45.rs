@@ -10,8 +10,9 @@
 //! And the top card of a library, where each static ability (Mystic Forge, Glarb ...) is asked about the half
 //! or face being cast, and foretold cards, whose foretell cost pays for any of them (CR 702.143a).
 //!
-//! With Bolas's Citadel beside another ability that lets the same top card be cast, its owner chooses: the
-//! plain actions cost mana, `Action::CastFromGraveyardAs(card, CITADEL_CAST)` costs life.
+//! With Bolas's Citadel beside another ability that lets the same top card be cast, its owner chooses. Each way
+//! of casting it is one action; if that way can be paid with mana and with life, they're asked
+//! `Decision::MayPayLife` first: `Yes` is the Citadel's life, `No` the spell's own cost (CR 118.9, 601.2b).
 //!
 //! Not here: Underworld Breach's escape and Dawnhand Dissident, fronts only.
 use super::w3c_e::{W3cECards, W3cEWay};
@@ -46,9 +47,11 @@ pub struct W4Bugs45State {
     top: bool,
     /// A card in the game is a modal card with a land back and another front.
     land_backs: bool,
-    /// The top card of a library (with its zone-change count) that its owner chose to cast for life with
-    /// Bolas's Citadel, though it could be cast for its mana cost too.
-    life: Option<(ObjId, u32)>,
+    /// The top card of a library (with its zone-change count) being cast, and whether for life with Bolas's
+    /// Citadel (`true`) or as with the other permission for it (`false`).
+    life: Option<(ObjId, u32, bool)>,
+    /// The cast that waits while its owner is asked which.
+    asking: Option<Action>,
 }
 
 /// Whether a permanent with this card's abilities lets spells be cast from the top of a library.
@@ -125,9 +128,7 @@ impl Game {
         if self.w3ce_trying() {
             return; // on the copy `w3ce_faces` makes
         }
-        if self.w4b45.top {
-            self.w4b45_life_action(p, v);
-        }
+        self.w4b45_life_actions(p, v);
         let tags = self.w4b45_permissions(p);
         if tags.is_empty() {
             return;
@@ -240,7 +241,8 @@ impl Game {
             return [false; 3];
         }
         let (mana, life) = (self.w4b45_for_mana(p, c), self.w4b45_citadel(p, c));
-        ALL_FACES.map(|f| mana[f as usize] || life[f as usize])
+        let way = self.w4b45_way(c);
+        ALL_FACES.map(|f| (mana[f as usize] && way != Some(true)) || (life[f as usize] && way != Some(false)))
     }
 
     /// Which of its front, half and back `p` may cast `c`, the top card of their library, as for its cost,
@@ -330,8 +332,8 @@ impl Game {
         {
             return false;
         }
-        if self.w4b45_life_chosen(c) {
-            return true;
+        if let Some(life) = self.w4b45_way(c) {
+            return life;
         }
         if self.obj(c).cast_free || self.free_casts.contains(&c) {
             return false; // an effect lets it be cast
@@ -363,50 +365,108 @@ impl Game {
 
     // ----- Bolas's Citadel beside another permission for the same card: its owner chooses -----
 
-    pub(super) fn w4b45_life_chosen(&self, c: ObjId) -> bool {
-        self.w4b45.life == Some((c, self.obj(c).zcc))
+    /// Whether `c` is being cast for life (`Some(true)`) or for its own cost; `None`: not said.
+    fn w4b45_way(&self, c: ObjId) -> Option<bool> {
+        let said = self.w4b45.life?;
+        ((said.0, said.1) == (c, self.obj(c).zcc)).then_some(said.2)
     }
 
-    /// The cast is done, or it didn't happen.
+    pub(super) fn w4b45_life_chosen(&self, c: ObjId) -> bool {
+        self.w4b45_way(c) == Some(true)
+    }
+
+    /// Someone gets priority: no cast is under way.
     pub(super) fn w4b45_life_done(&mut self) {
         self.w4b45.life = None;
     }
 
-    /// Which of its front, half and back `p` could cast the top card of their library as now for life, of
-    /// those they may cast for its cost too. The others need no choice: their one way is their own action.
-    fn w4b45_life_faces(&self, p: PlayerId) -> Option<(ObjId, [bool; 3])> {
+    /// The top card of `p`'s library, if Bolas's Citadel and another ability both let them cast it as the same
+    /// half or face.
+    fn w4b45_two_costs(&self, p: PlayerId) -> Option<ObjId> {
+        if !self.w4b45.top {
+            return None;
+        }
         let c = *self.players[p].library.last()?;
         let life = self.w4b45_citadel(p, c);
-        if !life.contains(&true) {
+        if !life.contains(&true) || self.obj(c).cast_free || self.free_casts.contains(&c) {
             return None;
         }
         let mana = self.w4b45_for_mana(p, c);
-        let both = ALL_FACES.map(|f| life[f as usize] && mana[f as usize]);
-        if !both.contains(&true) {
-            return None;
-        }
+        let both = ALL_FACES
+            .into_iter()
+            .any(|f| life[f as usize] && mana[f as usize]);
+        both.then_some(c)
+    }
+
+    /// The actions that cast `c`, the top card of `p`'s library, for life, or for its own cost.
+    fn w4b45_casts(&self, p: PlayerId, c: ObjId, life: bool) -> Vec<Action> {
         let mut g = self.clone();
-        g.w4b45.life = Some((c, self.obj(c).zcc));
-        let castable = g.w3ce_faces_on(p, W3cEWay::NONE, &[c], FreeLimit::ANY)[0].1;
-        let faces = ALL_FACES.map(|f| both[f as usize] && castable[f as usize]);
-        faces.contains(&true).then_some((c, faces))
+        g.w4b45.life = Some((c, self.obj(c).zcc, life));
+        let mut v = g.priority_actions(p);
+        v.retain(|a| self.w4b45_cast_as(a).is_some_and(|e| e.0 == c));
+        v
     }
 
-    /// `Action::CastFromGraveyardAs(card, CITADEL_CAST)`, beside the actions that cast it for mana.
-    fn w4b45_life_action(&self, p: PlayerId, v: &mut Vec<Action>) {
-        if let Some((c, _)) = self.w4b45_life_faces(p) {
-            v.push(Action::CastFromGraveyardAs(c, CITADEL_CAST));
+    /// What the action casts, and as what.
+    fn w4b45_cast_as(&self, a: &Action) -> Option<(ObjId, FreeFace)> {
+        match *a {
+            Action::CastOmen(c) => Some((c, FreeFace::Half)),
+            Action::CastModal(c, 1) if self.casts_back_face(c) => Some((c, FreeFace::Back)),
+            Action::Cast(c)
+            | Action::CastKicked(c)
+            | Action::CastWith(c, _)
+            | Action::CastModal(c, _)
+            | Action::CastX(c, _)
+            | Action::CastAlternative(c) => Some((c, FreeFace::Front)),
+            _ => None,
         }
     }
 
-    /// `p` casts `c` for life. How (its half, its back, a mode, kicked ...) is chosen in a cast window.
-    pub(super) fn w4b45_cast_for_life(&mut self, p: PlayerId, c: ObjId) {
-        let Some((_, faces)) = self.w4b45_life_faces(p).filter(|e| e.0 == c) else {
-            return self.give_priority(p); // checked as it was offered
+    /// The ways to cast the top card that only the Citadel's life pays for. The others are there already.
+    fn w4b45_life_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        // Said already: on the copy `w4b45_casts` makes.
+        if let Some(c) = self.w4b45_two_costs(p).filter(|&c| self.w4b45_way(c).is_none()) {
+            for a in self.w4b45_casts(p, c, true) {
+                if !v.contains(&a) {
+                    v.push(a);
+                }
+            }
+        }
+    }
+
+    /// `p`, with priority, begins the cast `a`. If it can be paid with Bolas's Citadel's life and otherwise too,
+    /// asks which, and the cast waits for the answer. True if it asked.
+    pub(super) fn w4b45_asks_life(&mut self, p: PlayerId, a: Action) -> bool {
+        let Some((c, face)) = self.w4b45_cast_as(&a) else {
+            return false;
         };
-        self.w4b45.life = Some((c, self.obj(c).zcc));
-        self.w4fc_allow(&[c], FreeLimit::ANY);
-        self.w4b45_open_window(p, c, faces);
+        if self.w4b45_two_costs(p) != Some(c) || self.w4b45_way(c).is_some() {
+            return false; // one way only, or answered
+        }
+        if !self.w4b45_casts(p, c, true).contains(&a) {
+            return false;
+        }
+        if !self.w4b45_casts(p, c, false).contains(&a) {
+            self.w4b45.life = Some((c, self.obj(c).zcc, true));
+            return false;
+        }
+        self.w4b45.asking = Some(a);
+        let life = self.w4b45_face_mv(c, face) as i32;
+        self.ask(p, Decision::MayPayLife { life });
+        true
+    }
+
+    /// The answer `a`, if a cast waited for it: that cast then goes on, for life or for its own cost.
+    pub(super) fn w4b45_life_answer(&mut self, a: Action) -> Action {
+        let (Some(cast), Pending::Decide(p)) = (self.w4b45.asking.take(), self.pending) else {
+            return a;
+        };
+        if let Some((c, _)) = self.w4b45_cast_as(&cast) {
+            self.w4b45.life = Some((c, self.obj(c).zcc, a == Action::Yes));
+        }
+        self.decision = None;
+        self.pending = Pending::Priority(p);
+        cast
     }
 
     fn w4b45_open_window(&mut self, p: PlayerId, c: ObjId, faces: [bool; 3]) {

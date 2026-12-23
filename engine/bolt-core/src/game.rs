@@ -3708,11 +3708,6 @@ pub const TOMB_CAST: u8 = 12;
 /// ~/bolt-handoff/merger/pool_grow/cast_ids.md.
 pub const RIVAZ_CAST: u8 = 11;
 
-/// `Action::CastFromGraveyardAs`'s second number for the top card of a library cast with Bolas's Citadel, for
-/// life, when another permission lets it be cast for its mana cost too (game/w4c_bugs45.rs): from the library,
-/// not the graveyard.
-pub const CITADEL_CAST: u8 = 13;
-
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
     /// `decks` hold indices into `defs`.
@@ -18620,10 +18615,14 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        // Bolas's Citadel, answered: the cast that waited goes on (game/w4c_bugs45.rs).
+        let action = self.w4b45_life_answer(action);
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
-            self.cast_snapshot = Some((Box::new(self.clone()), action));
+            let mut before = Box::new(self.clone());
+            before.w4b45_life_done();
+            self.cast_snapshot = Some((before, action));
         }
         let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
 
@@ -18632,7 +18631,12 @@ impl Game {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
             (pending, _) => pending,
         };
+        let asked = match self.pending {
+            Pending::Priority(p) => self.w4b45_asks_life(p, action), // mana or life
+            _ => false,
+        };
         match (pending, action) {
+            _ if asked => {}
             (Pending::FreeCast(_), Action::PassPriority) => self.close_free_casts(),
             (Pending::Mulligan(p), Action::Keep) => {
                 let n = self.players[p].mulligans;
@@ -18814,9 +18818,6 @@ impl Game {
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, PARAGON_CAST)) => {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
                 self.w4b35_cast(p, c, PARAGON_CAST, CastMode::default());
-            }
-            (Pending::Priority(p), Action::CastFromGraveyardAs(c, CITADEL_CAST)) => {
-                self.w4b45_cast_for_life(p, c); // Bolas's Citadel (game/w4c_bugs45.rs)
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) if t >= W3CE_WAY => {
                 self.w3ce_use_way(p, c, t); // game/w3c_e.rs
@@ -21322,7 +21323,6 @@ impl Game {
                 || (graveyard && z == Zone::Graveyard)
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
-                || (z == Zone::Library && self.free_casts.iter().any(|&c| self.w4b45_life_chosen(c)))
         };
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
@@ -40537,6 +40537,8 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        // No cast is under way (Bolas's Citadel's choice, game/w4c_bugs45.rs).
+        self.w4b45_life_done();
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
