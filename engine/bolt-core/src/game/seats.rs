@@ -832,8 +832,9 @@ pub enum AfterChoice {
     LpPd(super::lp_pd::LpPdChoice),
     /// "As this enters, choose a player" (Saskia, game/mp_pa.rs): the permanent, zcc.
     MpPaChosenPlayer(ObjId, u32),
-    /// "As this enters, secretly choose an opponent" (game/w4c_gaps3.rs): the permanent, zcc.
-    W4cGaps3Secret(ObjId, u32),
+    /// "As this enters, secretly choose an opponent" (game/w4c_gaps3.rs): who chooses, the permanent and
+    /// its zcc.
+    W4cGaps3Secret(PlayerId, (ObjId, u32)),
     /// Lane PC's choices (game/mp_pc.rs), asked with `Decision::ChoosePlayer`.
     MpPc(super::mp_pc::MpPcChoice),
 }
@@ -893,7 +894,7 @@ impl Game {
             AfterChoice::MpPd(c) => self.mppd_after_choice(q, c),
             AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
             AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
-            AfterChoice::W4cGaps3Secret(card, zcc) => self.w4g3_secret(card, zcc, q),
+            AfterChoice::W4cGaps3Secret(p, card) => self.w4g3_secret(p, card, q),
             AfterChoice::MpPc(c) => self.mppc_chosen(q, c),
         }
     }

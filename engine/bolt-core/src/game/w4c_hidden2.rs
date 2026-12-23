@@ -1,5 +1,6 @@
 //! Push 4 core, lane hidden2: a secretly chosen opponent (Stalking Leonin) is a secret from the bots'
 //! search too. Tests: bolt-cards/tests/w4_c_hidden2.rs.
+use super::w4c_gaps3::W4cGaps3Effect;
 use super::*;
 
 /// Who knows an entry of `MpPbState::chosen`, and what else it could have been.
@@ -46,6 +47,7 @@ impl Game {
             matches!(
                 e,
                 Effect::MpPb(crate::effect::MpPbEffect::ExileSlotIfChosenPlayers(_))
+                    | Effect::LaneW4cGaps3(W4cGaps3Effect::NewTargetsIfChosenPlayers)
             )
         };
         a.effects.iter().any(reveals)

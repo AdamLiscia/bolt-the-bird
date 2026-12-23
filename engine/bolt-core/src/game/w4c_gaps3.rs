@@ -54,8 +54,6 @@ pub struct W4cGaps3State {
     face_up: Vec<(ObjId, u32)>,
     /// The pile that wasn't chosen.
     kept: Vec<(ObjId, u32)>,
-    /// (permanent, its zone-change count, the opponent chosen as it entered). More than two players.
-    secret: Vec<(ObjId, u32, PlayerId)>,
     /// The permanents there as anyone last got priority.
     seen: Vec<(ObjId, u32)>,
 }
@@ -110,19 +108,13 @@ impl Game {
                 }
             }
             W4cGaps3Effect::NewTargetsIfChosenPlayers => {
-                let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                // "Reveal the player you chose" was its cost, and the ability keeps that player
+                // (game/w4c_hidden2.rs). Two players: the only opponent.
                 let chosen = if self.n_players() == 2 {
                     self.opponents(p).next()
                 } else {
-                    let entry = self.w4g3.secret.iter().find(|s| (s.0, s.1) == (src, zcc));
-                    entry.map(|s| s.2)
+                    item.about
                 };
-                let Some(chosen) = chosen else {
-                    return; // it entered with nobody to choose
-                };
-                if self.n_players() > 2 {
-                    self.mpmd_reveal_one(src, p, SecretChoice::Player(chosen));
-                }
                 let Some(i) = Game::slot_object(item, legal, 0).and_then(|x| self.targeted_item(x)) else {
                     return;
                 };
@@ -133,7 +125,7 @@ impl Game {
                         (o.zone, o.zcc, o.controller) == (Zone::Battlefield, z, p)
                     }
                 };
-                if self.items[i].controller == chosen && self.items[i].targets.iter().any(yours) {
+                if Some(self.items[i].controller) == chosen && self.items[i].targets.iter().any(yours) {
                     self.ask_new_target(p, i, 0);
                 }
             }
@@ -233,9 +225,9 @@ impl Game {
             let opponents: Vec<PlayerId> = self.opponents(p).collect();
             match opponents[..] {
                 [] => {}
-                [q] => self.w4g3_secret(id.0, id.1, q),
+                [q] => self.w4g3_secret(p, id, q),
                 _ => {
-                    self.after_choice = Some((AfterChoice::W4cGaps3Secret(id.0, id.1), then));
+                    self.after_choice = Some((AfterChoice::W4cGaps3Secret(p, id), then));
                     self.mpmd_open(x, vec![p]); // secret until it's revealed (game/mp_md.rs)
                     let purpose = PlayerPurpose::Opponent;
                     self.ask(p, Decision::ChooseOpponent { purpose });
@@ -247,13 +239,15 @@ impl Game {
         false
     }
 
-    /// `q` was chosen for the permanent as it entered.
-    pub(super) fn w4g3_secret(&mut self, x: ObjId, zcc: u32, q: PlayerId) {
+    /// `p` chose `q` for the permanent as it entered: kept as Stalking Leonin's choice is, so that it's
+    /// revealed and guessed by the search the same way.
+    pub(super) fn w4g3_secret(&mut self, p: PlayerId, (x, zcc): (ObjId, u32), q: PlayerId) {
         if self.mpmd_is_open(x) {
             self.mpmd_close();
         }
-        self.w4g3.secret.retain(|s| s.0 != x);
-        self.w4g3.secret.push((x, zcc, q));
+        self.mppb.chosen.retain(|c| c.0 != x);
+        self.mppb.chosen.push((x, zcc, q));
+        self.w4c_hidden2_chosen(p, x, zcc); // game/w4c_hidden2.rs
     }
 
     // ----- "Flashback—..., Exile X cards from your graveyard." -----
