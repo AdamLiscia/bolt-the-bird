@@ -35,6 +35,8 @@ pub struct FreeLimit {
     pub max_mv: u32,
     /// What the resulting spell has to be.
     pub what: W3cECards,
+    /// Only a spell of this color ("red spells").
+    pub color: Option<usize>,
 }
 
 impl FreeLimit {
@@ -42,7 +44,11 @@ impl FreeLimit {
     pub const ANY: FreeLimit = FreeLimit::new(u32::MAX, W3cECards::Any);
 
     pub const fn new(max_mv: u32, what: W3cECards) -> FreeLimit {
-        FreeLimit { max_mv, what }
+        FreeLimit {
+            max_mv,
+            what,
+            color: None,
+        }
     }
 
     /// "[These] spells", of any mana value. What says something about the card in its zone (milled this
@@ -123,6 +129,11 @@ impl Game {
         self.w4fc.faces = Some((card, self.obj(card).zcc, faces));
     }
 
+    /// Whether `c` has a half or a back face within `limit`.
+    pub(super) fn w4fc_two_ways(&self, c: ObjId, limit: FreeLimit) -> bool {
+        self.w4fc_fits(c, FreeFace::Half, limit) || self.w4fc_fits(c, FreeFace::Back, limit)
+    }
+
     /// Whether an effect said what `c` may be cast as.
     pub(super) fn w4fc_said(&self, c: ObjId) -> bool {
         self.w4fc_limit(c).is_some()
@@ -133,6 +144,17 @@ impl Game {
     pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) -> bool {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
         self.w4fc.faces.take().is_some()
+    }
+
+    /// The colors of `c` cast as `face`: a half's are those of its mana cost (CR 202.2, 709.3b, 716.3b).
+    pub(super) fn w4fc_colors(&self, c: ObjId, face: FreeFace) -> [bool; 5] {
+        let d = self.def_of(c);
+        let colors = match face {
+            FreeFace::Front => d.subsystems.left_cost.as_ref().map(w3c_d::w3cd_cost_colors),
+            FreeFace::Half => d.omen.as_ref().map(|o| w3c_d::w3cd_cost_colors(&o.cost)),
+            FreeFace::Back => self.defs[self.obj(c).def].back.as_ref().map(|b| b.colors),
+        };
+        colors.unwrap_or_else(|| self.colors_of(c))
     }
 
     /// Whether some way of casting `c` from where it is fits `limit`.
@@ -174,7 +196,11 @@ impl Game {
         if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
             return false;
         }
-        match self.w4fc_limit(c) {
+        let said = self.w4fc_limit(c);
+        if said.is_none() && self.obj(c).zone == Zone::Library && !self.free_casts.contains(&c) {
+            return self.w4b45_top_faces(c)[face as usize]; // the top card, by a static ability
+        }
+        match said {
             Some((_, front)) if face == FreeFace::Front => front,
             Some((limit, _)) => self.w4fc_fits(c, face, limit),
             None => face == FreeFace::Front,
@@ -183,6 +209,9 @@ impl Game {
 
     pub(super) fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
         let d = self.def_of(c);
+        if limit.color.is_some_and(|k| !self.w4fc_colors(c, face)[k]) {
+            return false;
+        }
         match face {
             FreeFace::Front => {
                 let cost = d.subsystems.left_cost.unwrap_or(d.cost); // a split card's left half

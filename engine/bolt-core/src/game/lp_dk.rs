@@ -203,7 +203,7 @@ impl Game {
         if !self.lpdk.foretell_grant_seen {
             return None;
         }
-        let d = self.def_of(c);
+        let d = &self.defs[self.obj(c).def]; // the card, whichever face is cast
         if d.mana_ext.foretell.is_some() || !self.foretold_cast(c) {
             return None;
         }

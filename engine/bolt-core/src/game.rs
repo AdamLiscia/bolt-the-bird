@@ -11993,35 +11993,11 @@ impl Game {
             .copied()
             .filter(move |&c| self.obj(c).owner == p);
         // The top card of your library (Glarb, Oracle of Mul Daya, Traveling Chocobo).
+        // Which halves and faces, and what they pay in life: game/w4c_bugs45.rs.
         let top = self.players[p].library.last().copied().filter(|&c| {
             let d = self.def_of(c);
-            self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
-                let s = self.def_of(x);
-                if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
-                    return true; // Bolas's Citadel: it can pay the mana value in life
-                }
-                if self.top_cards_after_a_spell(p, x) {
-                    return true; // Fortune Teller's Talent, level 2: lands and spells
-                }
-                if d.types.land {
-                    s.lands_from_top
-                } else {
-                    s.top_spells_min_mana_value
-                        .is_some_and(|m| d.cost.mana_value() >= m)
-                        || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
-                        || (s.top_spells_creatures && d.types.creature)
-                        // Augur of Autumn's coven (game/grow9.rs)
-                        || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
-                        || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
-                        // Realmwalker (game/grow13.rs)
-                        || (s.lp_pb.g13_top_chosen_type && self.g13_top_ok(p, c))
-                        || (s.zones.top_spells_artifact_or_colorless
-                            && (d.types.artifact || !d.colors.iter().any(|&k| k)))
-                        || (s.zones.top_spells_flash_or_flying
-                            && (d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
-                }
-            })
+            ((d.types.land || self.w4b45_land_back(c)) && self.w4b45_top_lands(p))
+                || self.w4b45_top_faces(c).contains(&true)
         });
         let candidates: Vec<(ObjId, bool)> = hand
             .chain(top.map(|c| (c, false)))
@@ -12055,7 +12031,12 @@ impl Game {
             if def.types.land || mdfc_land {
                 // CR 305.2: one land per turn, at sorcery timing. Ragavan's "cast" permission
                 // doesn't let a land be played.
-                let cast_only = self.obj(c).zone == Zone::Exile && self.obj(c).playable_cast_only;
+                let cast_only = match self.obj(c).zone {
+                    Zone::Exile => self.obj(c).playable_cast_only,
+                    Zone::Library => !self.w4b45_top_lands(p), // "creature spells from the top"
+                    Zone::Graveyard => mdfc_land,              // `w4b45_land_backs`: only with "play lands"
+                    _ => false,
+                };
                 if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }
@@ -12393,6 +12374,9 @@ impl Game {
         // Rules about what's being cast, Deafening Silence to Void Winnower (game/w4c_bugs36.rs).
         // The ways below ask which half or face is cast, and checked each one.
         self.w4b36_filter(p, &mut v);
+        if sorcery_timing && self.land_play_left(p) {
+            self.w4b45_land_backs(p, &mut v); // modal cards played as lands from a graveyard
+        }
         self.w4b45_actions(p, &mut v); // other halves and faces from a graveyard (game/w4c_bugs45.rs)
         if self.w3ce.on {
             self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
@@ -13292,16 +13276,14 @@ impl Game {
             def.flashback.unwrap_or(def.cost).with_x(mode.x)
         } else if let Some(f) = self.lppc_airbend_cost(c) {
             f // airbent: {2} rather than its mana cost, whichever half (game/lp_pc.rs)
+        } else if let Some(f) = self.w4b45_foretell_cost(c, mode.x) {
+            f // foretold: the card's foretell cost, whichever half or face (game/w4c_bugs45.rs)
         } else if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
-        } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
-            f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
             f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
-        } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
-            f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else if let Some(f) = self.w3ce.on.then(|| self.w3ce_base_cost(c)).flatten() {
             f.with_x(mode.x) // cast from a graveyard for another cost (game/w3c_e.rs)
         } else {
@@ -16846,11 +16828,16 @@ impl Game {
             let o = &self.objects[c.0 as usize];
             (o.zone == Zone::Exile && o.zcc == z) || (o.zone == Zone::Stack && o.zcc == z + 1)
         });
+        let mut ready = Vec::new();
         for &(c, _) in &self.foretold {
             let o = &mut self.objects[c.0 as usize];
             if o.zone == Zone::Exile {
                 o.playable = Some((o.owner, u32::MAX));
+                ready.push(c);
             }
+        }
+        if !ready.is_empty() {
+            self.w4fc_allow(&ready, FreeLimit::ANY); // "that card" (CR 702.143a)
         }
     }
 
@@ -19842,8 +19829,9 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
-        if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
+        let no_x = self.citadel_top(p, card) || self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        let foretold = self.foretold_cast(card) && !self.w4b45_foretell_x(card);
+        if !has_x || no_x || foretold || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
         }
@@ -20545,7 +20533,7 @@ impl Game {
         }
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
-            let mv = self.def_of(card).cost.mana_value() as i32;
+            let mv = self.w4b45_spell_mv(card, item.mode) as i32;
             self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
@@ -39656,11 +39644,18 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if self.colors_of(c)[color as usize] && !self.def_of(c).types.land {
-                            if n == 1 {
-                                self.w4fc_allow(&[c], FreeLimit::ANY); // "if it's red, you may cast it"
-                            }
-                            self.obj_mut(c).playable = Some((p, turn));
+                        // "If it's red, you may cast it": the card. "You may cast red spells from among
+                        // them": the half or face being cast (game/w4c_freecast.rs).
+                        let color = color as usize;
+                        let limit = FreeLimit {
+                            color: Some(color).filter(|_| n > 1),
+                            ..FreeLimit::ANY
+                        };
+                        if (n > 1 || self.colors_of(c)[color]) && self.w4fc_any(c, limit) {
+                            self.w4fc_allow(&[c], limit);
+                            let o = self.obj_mut(c);
+                            o.playable = Some((p, turn));
+                            o.playable_cast_only = true; // "cast": not a modal card's land back
                         }
                     }
                 }

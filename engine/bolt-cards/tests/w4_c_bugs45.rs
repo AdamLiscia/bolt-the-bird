@@ -685,27 +685,321 @@ fn conduit_of_worlds_casts_a_back_face() {
     }
 }
 
-/// Hedonist's Trove: "You may cast spells from among cards exiled with this enchantment", at the spells' own
-/// timing: on another player's turn the instant, not the creature.
+// ----- 3. Haakon and Abandoned Sarcophagus, the top of the library, foretold cards -----
+
+/// "You may cast Knight spells from your graveyard", "... spells that have a cycling ability": an Adventure
+/// has only its own characteristics (CR 716.3a), so it's neither.
 #[test]
-fn an_exiled_adventure_from_hedonists_trove_keeps_its_timing() {
+fn haakon_casts_the_knight_and_not_its_adventure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Haakon, Stromgald Scourge");
+        let knight = graveyard(&mut g, 0, KNIGHT);
+        assert!(can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+    }
+}
+
+/// "You may cast artifact spells and colorless spells from the top of your library": the Sword is one,
+/// Halvar isn't (CR 712.8c: "Only the face that will be face up on the stack is evaluated").
+#[test]
+fn mystic_forge_casts_an_artifact_back_face() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let halvar = library(&mut g, 0, HALVAR);
+        assert!(!can(&g, Action::CastModal(halvar, 1)));
+        put(&mut g, 0, "Mystic Forge");
+        assert!(!can(&g, Action::Cast(halvar)));
+        assert_eq!(pays(&g, Action::CastModal(halvar, 1)), 2);
+        act(&mut g, Action::CastModal(halvar, 1));
+        settle(&mut g);
+        assert!(g.has_subtype(halvar, "Equipment") && zone(&g, halvar) == Zone::Battlefield);
+    }
+}
+
+/// "You may cast creature spells from the top of your library."
+#[test]
+fn garruks_horde_casts_the_creature_and_not_its_adventure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Garruk's Horde");
+        let knight = library(&mut g, 0, KNIGHT);
+        assert!(can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+        let split = library(&mut g, 0, "Fire // Ice");
+        assert!(!can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)));
+    }
+}
+
+/// "You may play lands and cast spells with mana value 4 or greater from the top of your library": each half
+/// of Fire // Ice is 2 (CR 709.3b), Birgi 3, Harnfel 5.
+#[test]
+fn glarb_measures_the_half_or_face_being_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Glarb, Calamity's Augur");
+        let split = library(&mut g, 0, "Fire // Ice");
+        assert!(!can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)));
+        let birgi = library(&mut g, 0, BIRGI);
+        assert!(!can(&g, Action::Cast(birgi)) && can(&g, Action::CastModal(birgi, 1)));
+        assert!(!can(&g, Action::Cast(split)), "not the top card any more");
+    }
+}
+
+/// Bolas's Citadel: "pay life equal to its mana value rather than pay its mana cost", the half's.
+#[test]
+fn bolass_citadel_charges_the_life_of_the_half_or_face() {
+    for n in [2, 4] {
+        for (name, a, life) in [
+            (KNIGHT, None, 1),
+            (KNIGHT, Some(false), 3),
+            ("Fire // Ice", None, 2),
+            ("Fire // Ice", Some(false), 2),
+            (BIRGI, None, 3),
+            (BIRGI, Some(true), 5),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Bolas's Citadel");
+            let c = library(&mut g, 0, name);
+            let a = match a {
+                None => Action::Cast(c),
+                Some(false) => Action::CastOmen(c),
+                Some(true) => Action::CastModal(c, 1),
+            };
+            let before = g.players[0].life;
+            let mut h = g.clone();
+            h.players[0].life = life - 1;
+            assert!(!can(&h, a), "{name}: CR 119.4");
+            act(&mut g, a);
+            let mut guard = 0;
+            while matches!(
+                g.pending,
+                Pending::ChooseTarget(0) | Pending::Divide(0) | Pending::Decide(0)
+            ) {
+                guard += 1;
+                assert!(guard < 20);
+                let a = first(&g);
+                act(&mut g, a);
+            }
+            assert_eq!(
+                (g.players[0].life, tapped_lands(&g, 0)),
+                (before - life, 0),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// Oracle of Mul Daya: "You may play lands from the top of your library", a modal card's land back too; its
+/// front isn't cast. Garruk's Horde the other way round.
+#[test]
+fn a_modal_land_on_top_is_played_only_where_lands_are() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = library(&mut g, 0, "Bala Ged Recovery // Bala Ged Sanctuary");
+        graveyard(&mut g, 0, "Grizzly Bears");
+        assert!(!can(&g, Action::PlayLand(card)));
+        let mut h = g.clone();
+        put(&mut h, 0, "Garruk's Horde");
+        assert!(!can(&h, Action::PlayLand(card)) && !can(&h, Action::Cast(card)));
+        put(&mut g, 0, "Oracle of Mul Daya");
+        assert!(can(&g, Action::PlayLand(card)) && !can(&g, Action::Cast(card)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+    }
+}
+
+/// CR 702.143a: "They may cast that card after the current turn has ended by paying any foretell cost it has
+/// rather than paying that spell's mana cost." The cost is the card's ({2} less than its mana cost, from
+/// Dream Devourer), whichever half or face the spell is.
+#[test]
+fn a_foretold_card_is_cast_as_any_half_or_face_for_its_foretell_cost() {
+    let ways: [(&str, fn(ObjId) -> Action); 2] =
+        [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
+    for n in [2, 4] {
+        for (name, other) in ways {
+            let mut g = multi(n);
+            put(&mut g, 0, "Dream Devourer");
+            let c = hand(&mut g, 0, name);
+            let foretell = g
+                .legal_actions()
+                .into_iter()
+                .find(|a| matches!(*a, Action::Activate(x, _) if x == c))
+                .expect("foretell");
+            act(&mut g, foretell);
+            settle(&mut g);
+            assert_eq!(zone(&g, c), Zone::Exile);
+            assert!(!can(&g, Action::Cast(c)) && !can(&g, other(c)), "this turn");
+            let turn = g.turn;
+            advance(&mut g, |g| {
+                g.turn > turn && g.active == 0 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+            });
+            // {2}{R} and {B}, less {2}: {R}, {B}.
+            assert_eq!(pays(&g, Action::Cast(c)), 1, "{name}");
+            assert_eq!(pays(&g, other(c)), 1, "{name}");
+        }
+    }
+}
+
+// ----- 4. Chandra, Dressed to Kill -----
+
+/// "−7: Exile the top five cards of your library. You may cast red spells from among them this turn."
+#[test]
+fn chandras_ultimate_looks_at_the_color_of_the_half_being_cast() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 7;
+        let split = library(&mut g, 0, "Fire // Ice");
+        let birgi = library(&mut g, 0, BIRGI);
+        let knight = library(&mut g, 0, KNIGHT);
+        let land = library(&mut g, 0, "Valakut Awakening // Valakut Stoneforge");
+        let forest = library(&mut g, 0, "Forest");
+        act(&mut g, Action::Loyalty(chandra, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, split), Zone::Exile);
+        assert!(
+            can(&g, Action::Cast(split)) && !can(&g, Action::CastOmen(split)),
+            "Ice is blue"
+        );
+        assert!(can(&g, Action::Cast(birgi)) && can(&g, Action::CastModal(birgi, 1)));
+        assert!(!can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+        assert!(
+            can(&g, Action::Cast(land)) && !can(&g, Action::PlayLand(land)),
+            "cast, not played"
+        );
+        assert!(!can(&g, Action::PlayLand(forest)));
+    }
+}
+
+/// "+1: Exile the top card of your library. If it's red, you may cast it this turn": the card is asked about
+/// (CR 709.4b: a split card's colors are both halves'), so Ice too.
+#[test]
+fn chandras_plus_one_looks_at_the_color_of_the_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 3;
+        let split = library(&mut g, 0, "Fire // Ice");
+        act(&mut g, Action::Loyalty(chandra, 1));
+        settle(&mut g);
+        assert!(can(&g, Action::Cast(split)) && can(&g, Action::CastOmen(split)));
+    }
+}
+
+// ----- 5. Lands from a graveyard -----
+//
+// CR 712.9: "A player playing a modal double-faced card or a copy of a modal double-faced card as a land
+// chooses one of its faces that's a land before putting it onto the battlefield." So "you may play lands from
+// your graveyard" covers a card that is only a sorcery there (CR 712.6a); the release notes of Zendikar Rising
+// say so of Sejiri Shelter // Sejiri Glacier. It doesn't let the front be cast.
+
+const BALA: &str = "Bala Ged Recovery // Bala Ged Sanctuary";
+
+/// Crucible of Worlds: "You may play lands from your graveyard."
+#[test]
+fn crucible_plays_a_modal_cards_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        assert!(!castable(&g, card));
+        put(&mut g, 0, "Crucible of Worlds");
+        assert!(can(&g, Action::PlayLand(card)) && !can(&g, Action::PlayLand(bolt)));
+        assert!(!can(&g, Action::Cast(card)) && way(&g, card).is_none());
+        // With your land plays, at the times you could play a land.
+        let mut h = g.clone();
+        advance(&mut h, |g| g.active == n - 1 && g.pending == Pending::Priority(0));
+        assert!(!castable(&h, card));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && !g.types_of(card).sorcery);
+        assert_eq!((zone(&g, card), g.obj(card).tapped), (Zone::Battlefield, true));
+        assert!(!castable(&g, other), "one land a turn");
+    }
+}
+
+/// Muldrotha: "you may play a land ... from your graveyard" once in each of your turns.
+#[test]
+fn muldrotha_plays_one_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Oracle of Mul Daya"); // an additional land
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let forest = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert!(!castable(&g, other) && can(&g, Action::PlayLand(forest)));
+    }
+}
+
+/// Serra Paragon: "you may play a land from your graveyard or cast ..." once, with its rider.
+#[test]
+fn serra_paragon_plays_a_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Oracle of Mul Daya");
+        put(&mut g, 0, "Serra Paragon");
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let ring = graveyard(&mut g, 0, "Sol Ring");
+        assert!(can(&g, Action::CastFromGraveyardAs(ring, PARAGON_CAST)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert!(!castable(&g, other) && !castable(&g, ring), "once");
+        let life = g.players[0].life;
+        g.move_card(card, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!((zone(&g, card), g.players[0].life), (Zone::Exile, life + 2));
+    }
+}
+
+/// Yawgmoth's Will: "you may play lands and cast spells from your graveyard", so either face.
+#[test]
+fn yawgmoths_will_plays_or_casts_a_modal_card() {
+    for n in [2, 4] {
+        let mut g = yawgmoth(n);
+        let card = graveyard(&mut g, 0, BALA);
+        graveyard(&mut g, 0, "Grizzly Bears");
+        assert!(can(&g, Action::CastFromGraveyardAs(card, YAWGMOTH_CAST)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+    }
+}
+
+/// Snapcaster Mage's flashback lets the sorcery be cast; it doesn't let the land be played.
+#[test]
+fn flashback_does_not_play_the_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = graveyard(&mut g, 0, BALA);
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let mage = hand(&mut g, 0, "Snapcaster Mage");
+        cast_with(&mut g, mage, pick(vec![Target::Object(card)]));
+        assert!(castable(&g, card), "with flashback");
+        assert!(!can(&g, Action::PlayLand(card)));
+    }
+}
+
+/// Hedonist's Trove: "You may play lands from among cards exiled with this enchantment."
+#[test]
+fn hedonists_trove_plays_a_land_back() {
     for n in [2, 4] {
         let q = n - 1;
         let mut g = multi(n);
-        let knight = graveyard(&mut g, q, KNIGHT);
+        let card = graveyard(&mut g, q, BALA);
         let trove = hand(&mut g, 0, "Hedonist's Trove");
         act(&mut g, Action::Cast(trove));
         run(&mut g, pick(vec![Target::Player(q)]));
-        assert_eq!(zone(&g, knight), Zone::Exile);
-        untap_lands(&mut g);
-        let mut h = g.clone();
-        use_way(&mut h, knight);
-        assert_eq!(
-            offered(&h),
-            sorted(vec![Action::Cast(knight), Action::CastOmen(knight)])
-        );
-        advance(&mut g, |g| g.active == q && g.pending == Pending::Priority(0));
-        use_way(&mut g, knight);
-        assert_eq!(offered(&g), vec![Action::CastOmen(knight)]);
+        assert_eq!(zone(&g, card), Zone::Exile);
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert_eq!((g.obj(card).controller, g.obj(card).owner), (0, q));
     }
 }
