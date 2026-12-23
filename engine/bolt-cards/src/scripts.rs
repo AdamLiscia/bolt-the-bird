@@ -2120,6 +2120,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_lose",         // Vraska the Unseen
     "elemental_shaman_3_1_red_haste",  // Hostility
     "samurai_2_2_white_double_strike", // The Eternal Wanderer
+    "the_tiger_god",                   // White Tiger, Ava Ayala
+    "robot_villain_2_2_artifact",      // Ultron Drone, Age of Ultron
+    "leviathan_6_5_blue_hexproof",     // Atlantis Attacks
+    "ninja_turtle_spirit_1_1_white",   // The Last Ronin's Technique
+    "ox_2_4_white",                    // Transmogrifying Wand
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4867,6 +4872,53 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::DOUBLE_STRIKE,
             [true, false, false, false, false],
         )),
+        // White Tiger, Ava Ayala: 'The Tiger God, a legendary 4/4 green Cat God creature token with "The Tiger God can't be blocked by more than one creature."'
+        "the_tiger_god" => {
+            let mut t = token(
+                "The Tiger God",
+                "Cat God",
+                4,
+                4,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            t.zones.lph_max_one_blocker = true; // as Hungering Hydra
+            Some(t)
+        }
+        // Ultron Drone, Age of Ultron: "a 2/2 colorless Robot Villain artifact creature token"
+        "robot_villain_2_2_artifact" => {
+            let mut t = token("Robot Villain", "Robot Villain", 2, 2, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Atlantis Attacks: "a 6/5 blue Leviathan creature token with hexproof"
+        "leviathan_6_5_blue_hexproof" => Some(token(
+            "Leviathan",
+            "Leviathan",
+            6,
+            5,
+            Keywords::HEXPROOF,
+            [false, true, false, false, false],
+        )),
+        // The Last Ronin's Technique: "three 1/1 white Ninja Turtle Spirit creature tokens"
+        "ninja_turtle_spirit_1_1_white" => Some(token(
+            "Ninja Turtle Spirit",
+            "Ninja Turtle Spirit",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Transmogrifying Wand: "a 2/4 white Ox creature token"
+        "ox_2_4_white" => Some(token(
+            "Ox",
+            "Ox",
+            2,
+            4,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }
@@ -5532,6 +5584,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_types2::script(name))
         .or_else(|| w4_c_p3::script(name))
         .or_else(|| w4_c_convoke::script(name))
+        .or_else(|| w3_tok5::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -6007,6 +6060,8 @@ mod w4_c_p3;
 pub use w4_c_p3::W4_C_P3_SCRIPTED;
 mod w4_c_convoke;
 pub use w4_c_convoke::W4_C_CONVOKE_SCRIPTED;
+mod w3_tok5;
+pub use w3_tok5::W3_TOK5_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9902,6 +9957,7 @@ mod one_script_per_card {
             ("w4_c_types2", W4_C_TYPES2_SCRIPTED),
             ("w4_c_p3", W4_C_P3_SCRIPTED),
             ("w4_c_convoke", W4_C_CONVOKE_SCRIPTED),
+            ("w3_tok5", W3_TOK5_SCRIPTED),
         ]
     }
 
