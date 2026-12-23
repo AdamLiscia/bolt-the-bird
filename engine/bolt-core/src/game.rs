@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane want11: single cards (game/w4c_want11.rs).
+pub mod w4c_want11;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core lane want11 (game/w4c_want11.rs): `Pick` one of the cards or permanents the lane's
+    /// state names (`No` where the pick is optional).
+    W4cWant11Pick,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3579,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane want11's state (game/w4c_want11.rs).
+    pub w4cw11: w4c_want11::W4cWant11State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4130,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cw11: w4c_want11::W4cWant11State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cw11_note_def(def); // game/w4c_want11.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4848,6 +4857,9 @@ impl Game {
 
     /// Kormus Bell: "All Swamps are 1/1 black creatures that are still lands."
     fn with_kormus_bell(&self, id: ObjId, mut t: Types) -> Types {
+        if self.w4cw11.on && self.w4cw11_toy(id) {
+            (t.artifact, t.creature) = (true, true); // Unable to Scream (game/w4c_want11.rs)
+        }
         if t.land
             && !t.creature
             && self.obj(id).zone == Zone::Battlefield
@@ -9586,6 +9598,9 @@ impl Game {
                 self.lppd_legend_died(id, last_controller); // Ratadrabik of Urborg (game/lp_pd.rs)
             }
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
+            if self.w4cw11.on {
+                self.w4cw11_creature_died(id, last_controller); // game/w4c_want11.rs
+            }
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
@@ -9937,6 +9952,9 @@ impl Game {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
                 self.obj_mut(id).counters -= n; // Vizier of Remedies, Melira
+            }
+            if self.w4cw11.on {
+                self.w4cw11_entered(id); // Spiteful Banditry's X (game/w4c_want11.rs)
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
@@ -11513,6 +11531,7 @@ impl Game {
     /// sorcery stays face down).
     fn can_turn_face_up(&self, x: ObjId) -> bool {
         self.obj(x).face_down && self.defs[self.obj(x).def].types.is_permanent()
+            && !(self.w4cw11.on && self.w4cw11_toy(x)) // Unable to Scream (game/w4c_want11.rs)
     }
 
     /// Asks `p` about the next of `items[item]`'s targets, from `slot` on, that can change.
@@ -12330,6 +12349,9 @@ impl Game {
         if self.grpd.web {
             self.grpd_web_actions(p, &mut v); // web-slinging (game/gr_pd.rs)
         }
+        if self.w4cw11.on {
+            self.w4cw11_web_actions(p, &mut v); // Spider-Sense (game/w4c_want11.rs)
+        }
         if self.grpd.on {
             self.grpd_paragon_actions(p, &mut v); // Serra Paragon (game/gr_pd.rs)
             self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
@@ -12648,6 +12670,14 @@ impl Game {
                 .collect();
             if self.grpc.on {
                 v.extend(self.grpc11_pitch_modes(p, c)); // Disrupting Shoal (game/gr_pc11.rs)
+            }
+            if self.w4cw11_bestow_x(c) {
+                // Bestow {X}{G}{G} (game/w4c_want11.rs): X is asked for once it's chosen.
+                let alt = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                v.push((Action::CastAlternative(c), alt));
             }
             return v;
         }
@@ -13194,10 +13224,14 @@ impl Game {
             ManaCost::parse("{2}").expect("miracle {2}") // Lorehold's granted miracle (game/grow5.rs)
         } else if mode.alt {
             match def.alt_cost {
+                Some((cost, _)) if self.w4cw11_bestow_x(c) => cost.with_x(mode.x), // game/w4c_want11.rs
                 Some((c, _)) => c,
                 None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
                 None if self.grpd.web && self.grpd_web_cost(p, c).is_some() => {
                     self.grpd_web_cost(p, c).expect("web-slinging") // game/gr_pd.rs
+                }
+                None if self.w4cw11_web_cost(c).is_some() => {
+                    self.w4cw11_web_cost(c).expect("web-slinging") // game/w4c_want11.rs
                 }
                 None if def.lp_pb.mayhem.is_some() => def.lp_pb.mayhem.expect("mayhem"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
@@ -13667,6 +13701,10 @@ impl Game {
         if self.grpd.on {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
+        }
+        if self.w4cw11.on {
+            // Paladin Class (game/w4c_want11.rs)
+            cost.generic = cost.generic.saturating_add(self.w4cw11_opponent_tax(p));
         }
         w3cd.take_from_later(&mut cost);
         // Assist (game/lp_pb.rs): what the helping player already paid.
@@ -14199,6 +14237,9 @@ impl Game {
                     .collect();
                 for &f in &used {
                     self.become_tapped(f);
+                    if self.w4cw11.on {
+                        self.w4cw11_land_tapped(p, f); // Manabarbs (game/w4c_want11.rs)
+                    }
                 }
                 let units = paid.iter().map(|&i| all[i].1).collect();
                 self.spent_mana_now.0.push((bill, units));
@@ -14221,6 +14262,9 @@ impl Game {
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                            if self.w4cw11.on {
+                                self.w4cw11_land_tapped(p, id); // Manabarbs (game/w4c_want11.rs)
+                            }
                         }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
@@ -14394,6 +14438,9 @@ impl Game {
             if first_unit {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
+                if self.w4cw11.on {
+                    self.w4cw11_land_tapped(p, id); // Manabarbs (game/w4c_want11.rs)
+                }
             }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
@@ -14682,6 +14729,9 @@ impl Game {
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
+        if self.w4cw11.on {
+            self.w4cw11_land_tapped(p, id); // Manabarbs (game/w4c_want11.rs)
+        }
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
                 self.become_tapped(partner);
@@ -14914,6 +14964,7 @@ impl Game {
         let convoke = self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
+            || self.w4cw11_convoke(p, c) // Party Thrasher (game/w4c_want11.rs)
             || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
             return Vec::new();
@@ -15426,6 +15477,9 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        if self.w4cw11.on {
+            self.w4cw11_mana_ability(p, &item); // Manabarbs (game/w4c_want11.rs)
+        }
         self.resolve(item);
     }
 
@@ -16145,6 +16199,7 @@ impl Game {
             if o.face_down
                 && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
                 && !self.lppa.forests.contains(&id)
+                && !(self.w4cw11.on && self.w4cw11_toy(id)) // Unable to Scream (game/w4c_want11.rs)
             {
                 // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
                 let cost = self.defs[o.def].morph.unwrap_or(self.defs[o.def].cost);
@@ -18838,6 +18893,18 @@ impl Game {
                     },
                 )
             }
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.w4cw11_web_slings(p, c, x) => {
+                // Web-slinging: return the tapped creature as part of the cost (game/w4c_want11.rs).
+                self.w4cw11_pay_web(x);
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
                 // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
                 self.lppb_pay_sneak(x);
@@ -18972,6 +19039,15 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
                 // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
+                let max = self.cast_x_max(p);
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                self.ask(p, Decision::ChooseCastX { card: c, mode, max });
+            }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w4cw11_bestow_x(c) => {
+                // Bestow {X}{G}{G}: the player's X (CR 601.2b, 107.3a; game/w4c_want11.rs).
                 let max = self.cast_x_max(p);
                 let mode = CastMode {
                     alt: true,
@@ -21935,6 +22011,9 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
+        }
+        if self.w4cw11.on {
+            self.w4cw11_mana_ability_done(); // Manabarbs (game/w4c_want11.rs)
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -35656,6 +35735,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cWant11(e) => self.w4cw11_effect(item, legal, e), // game/w4c_want11.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39594,6 +39674,10 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cWant11DrewAtLeast(n)) => {
+                self.cards_drawn_this_turn_by(controller) >= *n as usize
+            }
+            Some(Condition::W4cWant11CardsExiledWithThis) => self.w4cw11_cards_exiled_with(source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -41650,6 +41734,9 @@ impl Game {
             self.fire_deals_damage_amount(source, amount);
         }
         self.equipped_hit_creatures(events_before);
+        if self.w4cw11.on {
+            self.w4cw11_combat_damage(events_before); // game/w4c_want11.rs
+        }
         // The Aetherspark (game/lp_cl.rs).
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).

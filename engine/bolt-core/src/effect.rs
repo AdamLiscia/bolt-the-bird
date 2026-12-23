@@ -373,6 +373,9 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// "instant spell, sorcery spell, or triggered ability" (Spider-Sense, with `spells` and
+    /// `abilities`; core push 4, lane want11).
+    W4cWant11InstantSorceryOrTriggered,
 }
 
 impl Filter {
@@ -4182,6 +4185,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core lane want11's effects: game/w4c_want11.rs.
+    LaneW4cWant11(crate::game::w4c_want11::W4cWant11Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5562,6 +5567,11 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// You've drawn this many cards this turn or more (Proft's Eidetic Memory; push 4 core, lane
+    /// want11).
+    W4cWant11DrewAtLeast(u8),
+    /// "If there are cards exiled with this enchantment" (Valakut Exploration; lane want11).
+    W4cWant11CardsExiledWithThis,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6628,6 +6638,21 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever a player taps a land for mana" (Manabarbs; push 4 core lane want11,
+    /// game/w4c_want11.rs): `about` is that player.
+    W4cWant11PlayerTapsLandForMana,
+    /// "Whenever a legendary creature you control dies" (Rakdos Joins Up; lane want11): as it last
+    /// existed, the creature as `extra`.
+    W4cWant11LegendaryCreatureYouControlDies,
+    /// "Whenever one or more creatures your opponents control die. This ability triggers only once
+    /// each turn." (Spiteful Banditry; lane want11)
+    W4cWant11OpponentCreaturesDieOnceEachTurn,
+    /// "Whenever this creature deals combat damage to a creature" (Stinkweed Imp; lane want11): that
+    /// creature is a first target slot with `Filter::triggering`.
+    W4cWant11DealsCombatDamageToCreature,
+    /// "Whenever one or more creatures deal combat damage to you" (Witch-king of Angmar; lane
+    /// want11).
+    W4cWant11CreaturesDealCombatDamageToYou,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

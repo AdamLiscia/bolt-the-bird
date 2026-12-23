@@ -170842,5 +170842,8 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "117"
+ },
+ {
+  "token": "treefolk_3_4_green_reach"
  }
 ]
