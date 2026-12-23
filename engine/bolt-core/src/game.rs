@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane ASL: "as long as" conditions, and putting cards onto the battlefield.
+pub mod w4c_asl;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,15 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 4 core, lane ASL (game/w4c_asl.rs): `why` says what is asked and which answers mean
+    /// what; `left` how many cards may still be picked, `card` the Aura being placed. A card in a
+    /// hand is only named in the player's own legal actions, until it's an Aura already chosen to
+    /// enter.
+    W4cAslAsk {
+        why: w4c_asl::W4cAslWhy,
+        left: u8,
+        card: Option<ObjId>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3557,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane ASL (game/w4c_asl.rs).
+    pub asl: w4c_asl::W4cAslState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4062,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            asl: w4c_asl::W4cAslState::default(),
         }
     }
 
@@ -4249,6 +4263,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.asl_note_def(def); // game/w4c_asl.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5381,6 +5396,10 @@ impl Game {
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
+                            // Oviya (game/w4c_asl.rs)
+                            Scope::W4cAslAttackingYourOpponents => {
+                                creature && self.asl_attacks_opponent_of(so.controller, id)
+                            }
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5504,6 +5523,7 @@ impl Game {
                                 c @ (StaticCondition::LpVLifeAtLeastOpponentAtMost(..)
                                 | StaticCondition::LpVTopOfLibraryBlack),
                             ) => self.lpv_condition(c, so.controller),
+                            Some(StaticCondition::W4cAsl(c)) => self.asl_condition(c, src), // game/w4c_asl.rs
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -5974,6 +5994,9 @@ impl Game {
                 .with(Keywords::VIGILANCE)
                 .with(Keywords::TRAMPLE)
                 .with(Keywords::INDESTRUCTIBLE);
+        }
+        if self.asl.graveyard {
+            k = self.asl_graveyard_keywords(id, k); // Anger, Wonder, Brawn (game/w4c_asl.rs)
         }
         self.statics_on(id).fold(k, |k, s| k.with(s.keywords))
     }
@@ -17177,6 +17200,9 @@ impl Game {
         if self.grpd.on {
             self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
         }
+        if self.asl.on {
+            self.asl_attacker_declared(c); // Agent Frank Horrigan (game/w4c_asl.rs)
+        }
         // Martial Impetus: "Whenever enchanted creature attacks".
         let zcc = self.obj(c).zcc;
         let auras: Vec<ObjId> = self
@@ -21225,6 +21251,9 @@ impl Game {
                         ..Game::casting(id, controller)
                     });
                 }
+                if self.asl.on {
+                    self.asl_ward(id, item.source); // Combat Research (game/w4c_asl.rs)
+                }
                 if let Some(cost) = self.def_of(id).ward {
                     self.triggered.push(StackItem {
                         source: id,
@@ -24008,6 +24037,7 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::W4cAslAsk { why, card, .. } => self.asl_answers(p, *why, *card), // game/w4c_asl.rs
         }
     }
 
@@ -27268,6 +27298,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::W4cAslAsk { why, .. }, a) => self.asl_decide(p, why, a), // game/w4c_asl.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -36572,6 +36603,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW4cAsl(e) => self.asl_effect(item, legal, e), // game/w4c_asl.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40391,6 +40423,9 @@ impl Game {
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
+                if !self.asl.end_step.is_empty() {
+                    self.asl_end_step(); // Incandescent Soulstoke (game/w4c_asl.rs)
+                }
                 // Ilharg: "Return that creature to your hand at the beginning of the next end step."
                 // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
                 let warped: Vec<ObjId> = self
@@ -41269,6 +41304,9 @@ impl Game {
                     t.amount = amount;
                 }
             }
+            if self.asl.on {
+                self.asl_combat_hit(a); // Combat Research (game/w4c_asl.rs)
+            }
             if let Some(bello) = self.bello_for(a) {
                 let controller = self.obj(a).controller;
                 self.triggered.push(StackItem {
@@ -41780,6 +41818,9 @@ impl Game {
                     self.grpd_toxic_hit(source, p); // Necrogen Rotpriest (game/gr_pd.rs)
                 }
             }
+        }
+        if let (true, Target::Player(p)) = (self.asl.on && amount > 0, target) {
+            self.asl_damaged_player(source, p); // Goblin Lackey (game/w4c_asl.rs)
         }
         let k = self.keywords(source);
         let infect = self.has_infect(source);

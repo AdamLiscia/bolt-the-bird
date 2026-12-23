@@ -4801,4 +4801,6 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+    /// Push 4 core, lane ASL: graveyard grants and a conditional ward (game/w4c_asl.rs).
+    pub w4c_asl: crate::game::w4c_asl::W4cAslExt,
 }
