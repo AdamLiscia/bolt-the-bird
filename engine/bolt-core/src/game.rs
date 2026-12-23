@@ -3254,6 +3254,9 @@ pub struct Game {
     /// Lane bugs2, as `triggered_once_turn`: one entry for each additional time a doubler made such
     /// an ability trigger, until it acts (`Game::w4bugs2_triggers_again`, game/w4c_bugs2.rs).
     pub w4bugs2_once_again: Vec<(ObjId, u32, usize, u32)>,
+    /// Lane bugs2: the clone spell that's entering, once what it copies was chosen
+    /// (`Game::w4bugs2_what_to_copy`, game/w4c_bugs2.rs).
+    pub w4bugs2_copy: Option<w4c_bugs2::W4Bugs2Copy>,
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
@@ -3958,6 +3961,7 @@ impl Game {
             creatures_entered: [(0, 0); MAX_SEATS],
             triggered_once_turn: Vec::new(),
             w4bugs2_once_again: Vec::new(),
+            w4bugs2_copy: None,
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
@@ -21473,6 +21477,10 @@ impl Game {
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
         }
+        // "You may have this enter as a copy of ...": chosen before it enters (CR 614.12a).
+        if self.w4bugs2_asks_what_to_copy() {
+            return;
+        }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
@@ -21543,6 +21551,7 @@ impl Game {
                     self.lppa_impending_cast(source); // Overlord of the Hauntwoods (game/lp_pa.rs)
                 }
                 self.move_to_under(source, r.item.controller);
+                self.w4bugs2_copy_entered(source); // a clone (game/w4c_bugs2.rs)
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -21651,33 +21660,6 @@ impl Game {
             }
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
-            }
-            // Body Double: a copy of any creature card in a graveyard (game/lp_p.rs).
-            if r.acts && self.lpp_body_double_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // Activated Sleeper: a creature card put into a graveyard from the battlefield this turn.
-            if r.acts && self.grpd.on && self.grpd_sleeper_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
-            if r.acts && self.s13_mimeoplasm_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // "You may have this creature enter as a copy of any creature" (Naga Fleshcrafter).
-            if r.acts
-                && self.def_of(source).enter_as_copy
-                && self.obj(source).zone == Zone::Battlefield
-                && self
-                    .battlefield
-                    .iter()
-                    .any(|&x| x != source && self.copy_option(source, x))
-            {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
             // color choice below: a Siege put onto the battlefield another way gets no mode.
@@ -24198,6 +24180,9 @@ impl Game {
                 Some(x) => x,
                 None => return,
             };
+            if self.obj(card).zone == Zone::Stack {
+                return self.w4bugs2_what_to_copy(card, a, extra); // a spell, about to enter
+            }
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -24682,7 +24667,10 @@ impl Game {
                         self.move_to_under(card, p);
                         self.obj_mut(card).was_cast = true;
                     }
-                    _ => self.move_to(card, Zone::Graveyard), // straight from the stack
+                    _ => {
+                        self.w4bugs2_not_a_copy(card); // a clone that would have entered as it
+                        self.move_to(card, Zone::Graveyard) // straight from the stack
+                    }
                 }
             }
             if self.end_turn {

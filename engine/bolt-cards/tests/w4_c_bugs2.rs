@@ -639,44 +639,265 @@ fn an_aura_that_could_enchant_nothing_stays_in_the_graveyard() {
     }
 }
 
-// ---------------------------------------------------------------- probes for items 7 to 11
+// ---------------------------------------------------------------- 7. clones
 
-/// Casts Phyrexian Metamorph, copying `of`.
-fn metamorph(g: &mut Game, of: ObjId) -> ObjId {
-    let m = hand(g, 0, "Phyrexian Metamorph");
-    cast_with(g, m, want(vec![Action::Pick(of)]));
-    m
+/// Casts the clone `name` for seat 0, answering with `answers`, and resolves everything.
+fn clone_with(g: &mut Game, name: &str, answers: Vec<Action>) -> ObjId {
+    supported(name);
+    let c = hand(g, 0, name);
+    cast_with(g, c, want(answers));
+    c
+}
+
+fn asks_to_copy(g: &Game) -> bool {
+    matches!(g.decision, Some(Decision::EnterAsCopy { .. }))
+}
+
+/// Resolves everything, failing if anything is asked about copying.
+fn run_without_copying(g: &mut Game) {
+    run(g, |g: &Game| {
+        assert!(!asks_to_copy(g), "nothing to copy");
+        first(g)
+    });
 }
 
 #[test]
-fn probe_7_a_clone_enters_with_the_copied_counters() {
-    supported("Phyrexian Metamorph");
+fn a_clone_enters_with_the_copied_cards_counters() {
     supported("Triskelion");
-    let mut g = game2();
-    let t = put(&mut g, 0, "Triskelion");
-    let m = metamorph(&mut g, t);
-    assert_eq!(g.def_of(m).name, "Triskelion");
-    assert_eq!(g.obj(m).counters, 3);
+    for n in [2, 4] {
+        for (name, counters) in [
+            ("Phyrexian Metamorph", 3),
+            ("Phantasmal Image", 3),
+            ("Spark Double", 4), // and its own additional one
+        ] {
+            let mut g = multi(n);
+            let t = put(&mut g, 0, "Triskelion");
+            let c = clone_with(&mut g, name, vec![Action::Pick(t)]);
+            assert_eq!(g.def_of(c).name, "Triskelion", "{name}, {n} seats");
+            assert_eq!(
+                g.obj(c).counters,
+                counters,
+                "{name}, {n} seats (CR 707.5, 614.1c)"
+            );
+            assert_eq!(g.obj(t).counters, 0, "the copied one gets nothing");
+        }
+        // Altered Ego: X more.
+        let mut g = multi(n);
+        let t = put(&mut g, seat(n), "Triskelion");
+        let e = hand(&mut g, 0, "Altered Ego");
+        act(&mut g, Action::CastX(e, 2));
+        run(&mut g, want(vec![Action::Pick(t)]));
+        assert_eq!(g.obj(e).counters, 5);
+        // The Mimeoplasm: the other card's power more.
+        let mut g = multi(n);
+        let t = graveyard(&mut g, seat(n), "Triskelion");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let m = clone_with(
+            &mut g,
+            "The Mimeoplasm",
+            vec![Action::Pick(t), Action::Pick(bears)],
+        );
+        assert_eq!(g.def_of(m).name, "Triskelion");
+        assert_eq!(g.obj(m).counters, 5);
+        assert_eq!((g.obj(t).zone, g.obj(bears).zone), (Zone::Exile, Zone::Exile));
+    }
 }
 
 #[test]
-fn probe_7_a_clones_enters_trigger_is_doubled() {
-    let mut g = game2();
-    let v = put(&mut g, 0, "Elvish Visionary");
-    put(&mut g, 0, "Panharmonicon");
-    let before = g.players[0].hand.len();
-    metamorph(&mut g, v);
-    assert_eq!(g.players[0].hand.len(), before + 2);
+fn a_clones_enters_trigger_is_doubled_and_stopped_like_the_copied_creatures() {
+    for n in [2, 4] {
+        for (extra, drawn) in [
+            (vec![], 1),
+            (vec!["Panharmonicon"], 2),
+            (vec!["Torpor Orb"], 0),
+            (vec!["Panharmonicon", "Torpor Orb"], 0),
+        ] {
+            for name in ["Phyrexian Metamorph", "Flesh Duplicate", "Body Double"] {
+                let mut g = multi(n);
+                for x in &extra {
+                    supported(x);
+                    put(&mut g, 0, x);
+                }
+                let v = if name == "Body Double" {
+                    graveyard(&mut g, seat(n), "Elvish Visionary")
+                } else {
+                    put(&mut g, seat(n), "Elvish Visionary")
+                };
+                let before = g.players[0].hand.len();
+                let c = clone_with(&mut g, name, vec![Action::Pick(v)]);
+                let what = format!("{name} with {extra:?}, {n} seats");
+                assert_eq!(g.def_of(c).name, "Elvish Visionary", "{what}");
+                assert_eq!(g.players[0].hand.len(), before + drawn, "{what}");
+                if name == "Flesh Duplicate" {
+                    assert_eq!(g.obj(c).kind_counters, 3, "{what}: vanishing 3");
+                }
+            }
+        }
+    }
 }
 
 #[test]
-fn probe_7_a_clones_enters_trigger_is_stopped() {
-    let mut g = game2();
-    let v = put(&mut g, 0, "Elvish Visionary");
-    put(&mut g, 0, "Torpor Orb");
-    let before = g.players[0].hand.len();
-    metamorph(&mut g, v);
-    assert_eq!(g.players[0].hand.len(), before);
+fn what_a_clone_copies_is_chosen_before_it_enters() {
+    supported("Soul Warden");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = seat(n);
+        put(&mut g, 0, "Soul Warden");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let before = life(&g);
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        act(&mut g, Action::Cast(c));
+        advance(&mut g, asks_to_copy);
+        assert_eq!(g.pending, Pending::Decide(0));
+        assert_eq!(
+            g.obj(c).zone,
+            Zone::Stack,
+            "not on the battlefield yet (CR 614.12a)"
+        );
+        assert!(g.triggered.is_empty());
+        assert!(!g.legal_actions().contains(&Action::Pick(c)));
+        run(&mut g, want(vec![Action::Pick(bears)]));
+        assert_eq!(g.def_of(c).name, "Grizzly Bears");
+        assert!(g.has_subtype(c, "Illusion") && g.has_subtype(c, "Bear"));
+        assert_eq!(life(&g)[0], before[0] + 1, "Soul Warden saw one creature enter");
+        // Imposter Mech enters as a Vehicle: no creature entered.
+        let m = clone_with(&mut g, "Imposter Mech", vec![Action::Pick(bears)]);
+        assert_eq!(g.def_of(m).name, "Grizzly Bears");
+        assert!(g.types_of(m).artifact && !g.types_of(m).creature);
+        assert_eq!(life(&g)[0], before[0] + 1);
+        // The exception holds: an Illusion that's targeted is sacrificed.
+        respond(&mut g, q, "Swords to Plowshares", vec![at(c)]);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!(g.def_of(c).name, "Phantasmal Image", "its own card again");
+    }
+}
+
+#[test]
+fn a_clone_that_copies_nothing_enters_as_itself() {
+    for n in [2, 4] {
+        // Asked, and refused.
+        let mut g = multi(n);
+        put(&mut g, seat(n), "Elvish Visionary");
+        put(&mut g, 0, "Panharmonicon");
+        put(&mut g, 0, "Soul Warden");
+        let (cards, before) = (g.players[0].hand.len(), life(&g));
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        let mut asked = 0;
+        cast_with(&mut g, c, |g: &Game| {
+            asked += asks_to_copy(g) as i32;
+            no_or_first(g)
+        });
+        assert_eq!(asked, 1, "once");
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "a 0/0");
+        assert_eq!(g.def_of(c).name, "Phantasmal Image");
+        assert_eq!(g.players[0].hand.len(), cards);
+        assert_eq!(life(&g)[0], before[0] + 2, "it did enter (Soul Warden, doubled)");
+        // Nothing to copy: not asked.
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        act(&mut g, Action::Cast(c));
+        run_without_copying(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn a_clone_countered_or_whose_creature_is_gone_copies_nothing() {
+    supported("Counterspell");
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        put(&mut g, 0, "Elvish Visionary");
+        let cards = g.players[0].hand.len();
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        act(&mut g, Action::Cast(c));
+        respond_only(&mut g, q, "Counterspell", vec![at(c)]);
+        run_without_copying(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), cards);
+        assert_eq!(g.def_of(c).name, "Phantasmal Image");
+
+        // The only creature dies in response.
+        let mut g = multi(n);
+        let v = put(&mut g, 0, "Elvish Visionary");
+        let cards = g.players[0].hand.len();
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        act(&mut g, Action::Cast(c));
+        respond_only(&mut g, q, "Lightning Bolt", vec![at(v)]);
+        run_without_copying(&mut g);
+        assert_eq!((g.obj(v).zone, g.obj(c).zone), (Zone::Graveyard, Zone::Graveyard));
+        assert_eq!(g.players[0].hand.len(), cards);
+
+        // Another one is left: only that one is offered.
+        let mut g = multi(n);
+        let v = put(&mut g, 0, "Elvish Visionary");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Phantasmal Image");
+        act(&mut g, Action::Cast(c));
+        respond_only(&mut g, q, "Lightning Bolt", vec![at(v)]);
+        advance(&mut g, asks_to_copy);
+        assert_eq!(g.legal_actions(), [Action::Pick(bears), Action::No]);
+    }
+}
+
+#[test]
+fn a_cloned_planeswalker_or_saga_enters_with_its_counters() {
+    const NARSET: &str = "Narset, Parter of Veils";
+    for n in [2, 4] {
+        let q = seat(n);
+        for doubled in [false, true] {
+            let k = if doubled { 2 } else { 1 };
+            let mut g = multi(n);
+            let walker = put(&mut g, q, NARSET);
+            g.objects[walker.0 as usize].loyalty = 5;
+            if doubled {
+                supported("Doubling Season");
+                put(&mut g, 0, "Doubling Season");
+            }
+            let c = clone_with(&mut g, "Clever Impersonator", vec![Action::Pick(walker)]);
+            assert_eq!(g.def_of(c).name, NARSET);
+            assert_eq!(g.obj(c).loyalty, 5 * k, "doubled {doubled}");
+        }
+        let mut g = multi(n);
+        let walker = put(&mut g, 0, NARSET);
+        g.objects[walker.0 as usize].loyalty = 2;
+        let c = clone_with(&mut g, "Spark Double", vec![Action::Pick(walker)]);
+        assert_eq!(g.obj(c).loyalty, 6, "one more than printed");
+        assert_eq!(g.obj(walker).zone, Zone::Battlefield, "the copy isn't legendary");
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+
+        supported("Binding the Old Gods");
+        let mut g = multi(n);
+        let saga = put(&mut g, 0, "Binding the Old Gods");
+        g.objects[saga.0 as usize].lore = 2;
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let c = clone_with(&mut g, "Clever Impersonator", vec![Action::Pick(saga), at(bears)]);
+        assert_eq!(g.obj(c).lore, 1, "CR 714.3a");
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "its first chapter");
+    }
+}
+
+#[test]
+fn a_cloned_mox_diamond_wants_a_land_discarded_too() {
+    supported("Mox Diamond");
+    for n in [2, 4] {
+        for discard in [true, false] {
+            let mut g = multi(n);
+            let mox = put(&mut g, seat(n), "Mox Diamond");
+            let land = hand(&mut g, 0, "Forest");
+            let answer = if discard { Action::Pick(land) } else { Action::No };
+            let c = clone_with(&mut g, "Sculpting Steel", vec![Action::Pick(mox), answer]);
+            if discard {
+                assert_eq!(g.obj(c).zone, Zone::Battlefield);
+                assert_eq!(g.def_of(c).name, "Mox Diamond");
+                assert_eq!(g.obj(land).zone, Zone::Graveyard);
+            } else {
+                assert_eq!(g.obj(c).zone, Zone::Graveyard);
+                assert_eq!(g.def_of(c).name, "Sculpting Steel", "its own card there");
+                assert_eq!(g.obj(land).zone, Zone::Hand);
+            }
+        }
+    }
 }
 
 #[test]

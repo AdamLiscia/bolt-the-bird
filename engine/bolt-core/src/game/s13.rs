@@ -400,10 +400,10 @@ impl Game {
             .collect()
     }
 
-    /// The Mimeoplasm resolved onto the battlefield: ask "you may exile two creature cards from
+    /// The Mimeoplasm about to enter from the stack: ask "you may exile two creature cards from
     /// graveyards" when there are two to exile (fewer: it can't, and enters as itself).
     pub(super) fn s13_mimeoplasm_asks(&mut self, card: ObjId) -> bool {
-        if !self.s13_is_mimeoplasm(card) || self.obj(card).zone != Zone::Battlefield {
+        if !self.s13_is_mimeoplasm(card) || self.obj(card).zone != Zone::Stack {
             return false;
         }
         self.s13.mimeoplasm_first = None;

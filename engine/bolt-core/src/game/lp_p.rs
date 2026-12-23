@@ -252,11 +252,11 @@ impl Game {
             .collect()
     }
 
-    /// Body Double resolved onto the battlefield: ask which creature card in a graveyard it copies
+    /// Body Double about to enter from the stack: ask which creature card in a graveyard it copies
     /// (or `No`) when there is one.
     pub(super) fn lpp_body_double_asks(&self, card: ObjId) -> bool {
         self.def_of(card).lp_p.enters_as_copy_of_graveyard_creature
-            && self.obj(card).zone == Zone::Battlefield
+            && self.obj(card).zone == Zone::Stack
             && !self.lpp_creature_cards_in_graveyards_list().is_empty()
     }
 

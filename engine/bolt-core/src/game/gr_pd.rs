@@ -1279,7 +1279,7 @@ impl Game {
 
     pub(super) fn grpd_sleeper_asks(&self, card: ObjId) -> bool {
         self.def_of(card).gr_pd.enter_as_copy_of_died_this_turn
-            && self.obj(card).zone == Zone::Battlefield
+            && self.obj(card).zone == Zone::Stack
             && !self.grpd_sleeper_options().is_empty()
     }
 

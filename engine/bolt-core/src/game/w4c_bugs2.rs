@@ -7,6 +7,21 @@ pub(super) fn w4bugs2_upkeep_draw_ability() -> &'static Ability {
     A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::W4Bugs2UpkeepDraw]))
 }
 
+/// A clone spell whose copy choice is made (`Game::w4bugs2_what_to_copy`): what's left to do once
+/// it has entered.
+#[derive(Clone, Debug)]
+pub struct W4Bugs2Copy {
+    pub card: ObjId,
+    /// `Object::zcc` on the stack.
+    pub zcc: u32,
+    /// Flesh Duplicate's vanishing counters.
+    pub kind_counters: i32,
+    /// Spark Double's additional loyalty counter.
+    pub loyalty: i32,
+    /// Tannuk's granted warp.
+    pub warped: bool,
+}
+
 impl Game {
     /// The source's own-kind counters for an effect of `item` that reads them: those of the object
     /// the item came from, as it last existed if it has left and come back as a new one since (CR
@@ -220,5 +235,149 @@ impl Game {
         };
         self.w4bugs2_once_again.swap_remove(i);
         true
+    }
+
+    /// A clone spell is about to enter: asks what it enters as a copy of, if there's anything to
+    /// copy. The choice is made before it enters (CR 614.12a), so it enters as that permanent:
+    /// with its counters, loyalty and lore, and with its enters triggers (CR 707.5).
+    pub(super) fn w4bugs2_asks_what_to_copy(&mut self) -> bool {
+        let Some(r) = &self.resolving else {
+            return false;
+        };
+        let (source, p) = (r.item.source, r.item.controller);
+        // `OMEN_MODE`: the other half of the card, not the clone.
+        if r.item.kind != StackKind::Spell || !r.acts || r.item.mode == Some(OMEN_MODE) {
+            return false;
+        }
+        let o = self.obj(source);
+        let asked = self
+            .w4bugs2_copy
+            .as_ref()
+            .is_some_and(|c| c.card == source && c.zcc == o.zcc);
+        let d = self.def_of(source);
+        let clone = d.enter_as_copy
+            || d.lp_p.enters_as_copy_of_graveyard_creature
+            || d.gr_pd.enter_as_copy_of_died_this_turn
+            || d.zones.enters_as_copy_of_exiled_graveyard_creature;
+        if asked || o.zone != Zone::Stack || !clone {
+            return false;
+        }
+        self.obj_mut(source).controller = p; // "a creature you control": whoever it enters under
+        let any = self.lpp_body_double_asks(source)
+            || self.grpd_sleeper_asks(source)
+            || self.s13_mimeoplasm_asks(source)
+            || (self.def_of(source).enter_as_copy
+                && self.battlefield.iter().any(|&x| self.copy_option(source, x)));
+        if any {
+            self.ask(p, Decision::EnterAsCopy { card: source });
+        }
+        any
+    }
+
+    /// `Decision::EnterAsCopy` answered for the spell `card`: it becomes the copy, exceptions
+    /// included, while it's still on the stack, and then enters. `extra`: The Mimeoplasm's counters.
+    pub(super) fn w4bugs2_what_to_copy(&mut self, card: ObjId, a: Action, extra: i32) {
+        let mut copy = W4Bugs2Copy {
+            card,
+            zcc: self.obj(card).zcc,
+            kind_counters: 0,
+            loyalty: 0,
+            warped: false,
+        };
+        if let Action::Pick(of) = a {
+            let (def, printed, x) = (self.obj(of).def, self.obj(card).def, self.obj(card).x as i32);
+            self.become_copy(card, def);
+            // What the exceptions note is about the permanent it's about to become, whose `zcc` is
+            // one higher (it's a new object, CR 400.7).
+            self.obj_mut(card).zcc += 1;
+            self.obj_mut(card).copy_exceptions = true;
+            let zcc = self.obj(card).zcc;
+            let kinds = self.obj(card).kind_counters;
+            if self.grpc.on {
+                self.grpc11_copied(card, printed); // Flesh Duplicate, Imposter Mech
+            }
+            copy.kind_counters = self.obj(card).kind_counters - kinds;
+            self.obj_mut(card).kind_counters = kinds; // put on it once it has entered
+            let own = self.defs[printed].zones.clone();
+            let changeling = self.defs[printed].copy_adds_changeling; // Omni-Changeling
+            let o = self.obj_mut(card);
+            o.copy_changeling = changeling;
+            o.extra_subtypes.extend(own.copy_adds_subtypes.iter().copied());
+            o.granted = o.granted.with(own.copy_adds_keywords);
+            if own.copy_sacrifice_when_targeted {
+                o.sacrifice_when_targeted = Some(zcc); // Phantasmal Image
+            }
+            if own.copy_adds_upkeep_token_copy {
+                o.upkeep_copy_token = Some(zcc); // Progenitor Mimic
+            }
+            // A copy of a Progenitor Mimic copy has its exception too (CR 707.9b).
+            self.inherit_copy_grants(of, card);
+            if self.defs[printed].copy_until_eot_haste {
+                // Cursed Mirror: until end of turn, with haste.
+                self.copy_until_eot.push((card, zcc, printed));
+                self.until_eot.push(Modifier {
+                    obj: card,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: None,
+                });
+            }
+            // Additional +1/+1 counters it enters with, besides the copied card's own.
+            let mut plus = extra;
+            if self.defs[printed].enters_with_x_counters {
+                plus += x; // Altered Ego
+            }
+            if own.copy_spark_double {
+                self.obj_mut(card).not_legendary = true;
+                let t = self.types_of(card);
+                plus += t.creature as i32;
+                copy.loyalty = t.planeswalker as i32;
+            }
+            if plus > 0 {
+                self.spell_enters_with_counters.push((card, zcc, plus));
+            }
+            self.obj_mut(card).zcc -= 1;
+            // How the clone was cast (its granted warp) says nothing about the copied card's own
+            // dash, blitz or prototype.
+            if let Some(r) = self.resolving.as_mut().filter(|r| r.item.alt) {
+                r.item.alt = false;
+                copy.warped = self.lppb.g5.warp_casts.contains(&card);
+                self.lppb.g5.warp_casts.retain(|&c| c != card);
+            }
+        }
+        self.w4bugs2_copy = Some(copy);
+        self.continue_resolving();
+    }
+
+    /// The clone spell `card` has entered: what its copy exceptions add besides +1/+1 counters.
+    pub(super) fn w4bugs2_copy_entered(&mut self, card: ObjId) {
+        let Some(c) = self.w4bugs2_copy.take_if(|c| c.card == card) else {
+            return;
+        };
+        let o = self.obj_mut(card);
+        if o.zone == Zone::Battlefield && o.zcc == c.zcc + 1 {
+            o.kind_counters += c.kind_counters;
+            o.loyalty += c.loyalty;
+            o.warped |= c.warped;
+        }
+    }
+
+    /// The spell `card` goes to the graveyard instead of entering (a clone of Mox Diamond without a
+    /// land discarded): it's its own card there.
+    pub(super) fn w4bugs2_not_a_copy(&mut self, card: ObjId) {
+        let o = self.obj_mut(card);
+        let Some(d) = o.printed_def.take() else {
+            return;
+        };
+        o.def = d;
+        o.copy_exceptions = false;
+        o.copy_changeling = false;
+        o.not_legendary = false;
+        o.extra_subtypes.clear();
+        o.granted = Keywords::NONE;
+        self.copy_until_eot.retain(|e| e.0 != card);
+        self.w4bugs2_copy = None;
     }
 }
