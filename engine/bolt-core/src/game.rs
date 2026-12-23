@@ -8794,6 +8794,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4cc3.on && to != Zone::Battlefield {
+                self.w4c_counters3_leaving(id); // Zack Fair (game/w4c_counters3.rs)
+            }
         }
         let w4c_counters2_kept = if self.w4cc2.on {
             self.w4c_counters2_moving(id, to) // Me, the Immortal (game/w4c_counters2.rs)
@@ -9835,6 +9838,9 @@ impl Game {
             }
             if self.w3ch.on {
                 self.w3ch_entered(c, id); // game/w3c_h.rs
+            }
+            if self.w4cc3.on {
+                self.w4c_counters3_entered(c, id); // Denry Klin (game/w4c_counters3.rs)
             }
             if self.types_of(id).creature || self.types_of(id).artifact {
                 self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
@@ -11550,6 +11556,10 @@ impl Game {
         self.move_to_under(card, p);
         if self.obj(card).zone != Zone::Battlefield {
             self.obj_mut(card).face_down = false;
+        }
+        if self.w4cc3.on {
+            let o = self.obj(card);
+            self.w4cc3.manifested = (o.zone == Zone::Battlefield).then_some((card, o.zcc));
         }
     }
 
@@ -19134,6 +19144,11 @@ impl Game {
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
+            (Pending::Priority(p), Action::Activate(id, n))
+                if self.activated_of(id, n).w3c_h.among_creatures > 0 =>
+            {
+                self.w3ch_activate_among(p, id, n) // Tayam (game/w3c_h.rs)
+            }
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -25212,6 +25227,15 @@ impl Game {
         ) && self.w3ch_paying_cost()
         {
             return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cCounters3(w4c_counters3::W4cCounters3Ask::EnterCounter),
+                ..
+            }
+        ) {
+            return self.w4c_counters3_enter_chosen(a); // before priority (game/w4c_counters3.rs)
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -40366,7 +40390,10 @@ impl Game {
             if self.w3cg.on && !self.w3cg_prepare_next_trigger() {
                 continue; // nothing to choose at random (game/w3c_g.rs)
             }
-            let item = self.triggered.remove(0);
+            let mut item = self.triggered.remove(0);
+            if self.w4cc3.on && self.def_of(item.source).lp_pb.w4c_counters3.triggers_know_x {
+                item.x = self.obj(item.source).x; // Blitzball Stadium's "support X" (CR 107.3m)
+            }
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
             if !self.condition_holds(&ability, item.controller, item.source)
@@ -40454,6 +40481,9 @@ impl Game {
         }
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
+        }
+        if self.w4cc3.on && !self.is_over() && self.w4c_counters3_ask_enter_choice(p) {
+            return; // Denry Klin's counter (game/w4c_counters3.rs)
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.

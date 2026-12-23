@@ -43,6 +43,14 @@ pub struct W4cCounters3Ext {
     /// "As long as this is in your graveyard, each [subtype] creature you control enters with an
     /// additional +1/+1 counter on it."
     pub graveyard_enter_plus: Option<&'static str>,
+    /// "[Face-down | each other] creatures you control enter with a [keyword] counter on them."
+    pub others_enter_with: Option<(W4cCounters3Whom, Keywords)>,
+    /// "Enters with your choice of a ... counter on it."
+    pub enters_with_choice: &'static [W3cHKinds],
+    /// The X of its triggers is the X it was cast with (CR 107.3m).
+    pub triggers_know_x: bool,
+    /// "... an Equipment that was attached to" this: which ones were, as it left the battlefield.
+    pub remembers_equipment: bool,
     /// "You gain life rather than lose life from radiation."
     pub radiation_heals: bool,
     /// "If damage would be dealt to this while it has a +1/+1 counter on it, prevent that damage,
@@ -51,11 +59,21 @@ pub struct W4cCounters3Ext {
     pub damage_becomes_rad: bool,
 }
 
+/// Whose entering a [`W4cCounters3Ext::others_enter_with`] changes, among its controller's others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCounters3Whom {
+    Creatures,
+    FaceDownCreatures,
+}
+
 /// This lane's triggers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cCounters3When {
     /// "When this has no [its own kind of] counters on it": a state trigger (CR 603.8).
     HasNoOwnCounters,
+    /// "Whenever a nontoken creature you control enters, if this has counters on it", itself
+    /// included. `StackItem::extra` is that creature, the amount its zone-change count.
+    NontokenCreatureEntersWhileCountered,
 }
 
 /// This lane's effects (`Effect::LaneW4cCounters3`).
@@ -74,6 +92,28 @@ pub enum W4cCounters3Effect {
     /// "Create three tapped X/X `def` tokens, where X is the amount of life you gained this turn. Put a
     /// [keyword] counter on each of them."
     ThreeTappedLifeGainedTokens { def: usize, counter: Keywords },
+    /// "Put `plus` +1/+1 counters and a [keyword] counter on that creature", the one manifested last.
+    PutOnManifested { plus: i32, keyword: Keywords },
+    /// "Turn that creature [`StackItem::extra`] face up or put a +1/+1 counter on it."
+    TurnFaceUpOrPlus,
+    /// "Put a [keyword] counter on each face-down creature you control."
+    PutOnEachFaceDown(Keywords),
+    /// "Move any number of counters from among creatures you control onto" the slot.
+    MoveAnyOnto { slot: u8 },
+    /// "Copy it [the source, a spell] for each kind of counter among permanents you control. You may
+    /// choose new targets for the copies."
+    CopySpellForEachKind,
+    /// "Draw a card for each kind of counter on" the creature a `W4cCounters2Effect::GrantHitTrigger`
+    /// trigger is about.
+    DrawForEachKindOnEventObject,
+    /// "Put [the source's] counters on [slot] and attach an Equipment that was attached to" the source
+    /// "to that creature".
+    HandOverTo { slot: u8 },
+    /// "Mill `mill` cards, then return a permanent card with mana value `mv` or less from your
+    /// graveyard to the battlefield."
+    MillThenReturnPermanent { mill: u8, mv: u32 },
+    /// "Put the same number of each kind of counter [as are on the source] on that creature."
+    PutSameOnEntered,
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -81,6 +121,14 @@ pub enum W4cCounters3Effect {
 pub enum W4cCounters3Ask {
     /// `Pick` the token that gets the counter of this kind (`Game::w3ch_counters`' numbers).
     TokenForKind(u8),
+    /// `Mode(i)`: `source` enters with the i-th kind of counter its card lists.
+    EnterCounter,
+    /// `Mode(0)`: turn `source` face up; `Mode(1)`: put a +1/+1 counter on it.
+    FaceUpOrCounter,
+    /// `Pick` the Equipment to attach.
+    WhichEquipment,
+    /// `Pick` the card that returns to the battlefield.
+    ReturnCard,
 }
 
 /// A question of this lane in progress.
@@ -94,6 +142,22 @@ pub enum W4cCounters3Pick {
         kinds: Vec<u8>,
         chosen: Vec<(ObjId, u8)>,
     },
+    /// `then` gets priority next.
+    Enter {
+        id: ObjId,
+        then: PlayerId,
+    },
+    FaceUp {
+        player: PlayerId,
+        id: ObjId,
+    },
+    Equipment {
+        from: Vec<ObjId>,
+        to: ObjId,
+    },
+    Return {
+        from: Vec<ObjId>,
+    },
 }
 
 /// This lane's state on [`Game`].
@@ -105,6 +169,12 @@ pub struct W4cCounters3State {
     /// Permanents whose damage became rad counters in the combat damage being dealt: all of that
     /// damage is prevented, not only what comes before the last counter is gone.
     combat_prevented: Vec<(ObjId, u32)>,
+    /// Permanents whose "enters with your choice of a counter" is still to be asked.
+    enter_choices: Vec<(ObjId, u32)>,
+    /// The last card manifested, with its zone-change count then.
+    pub(super) manifested: Option<(ObjId, u32)>,
+    /// The Equipment attached to permanents as they left: (permanent, [Equipment, zone-change count]).
+    equipment: Vec<(ObjId, Vec<(ObjId, u32)>)>,
 }
 
 impl Game {
@@ -165,8 +235,22 @@ impl Game {
             let most = self.seats().map(|q| self.creatures(q).count()).max();
             self.w3ch_put(p, id, OWN, most.unwrap_or(0) as i32);
         }
+        if !self.def_of(id).lp_pb.w4c_counters3.enters_with_choice.is_empty() && !self.lost_abilities(id) {
+            let zcc = self.obj(id).zcc;
+            self.w4cc3.enter_choices.push((id, zcc));
+        }
         if !self.types_of(id).creature {
             return 0;
+        }
+        let words: Vec<Keywords> = self
+            .permanents(p)
+            .filter(|&x| x != id && !self.lost_abilities(x))
+            .filter_map(|x| self.def_of(x).lp_pb.w4c_counters3.others_enter_with)
+            .filter(|(whom, _)| *whom == W4cCounters3Whom::Creatures || self.obj(id).face_down)
+            .map(|(_, k)| k)
+            .collect();
+        for k in words {
+            self.w4c_counters3_put_marks(p, id, &keyword_kinds(k));
         }
         let colorless = self.colors_of(id) == [false; 5];
         let here: i32 = self
@@ -181,6 +265,83 @@ impl Game {
             .filter(|&sub| self.has_subtype(id, sub))
             .count() as i32;
         here + there
+    }
+
+    /// `id` entered under `c`: "whenever a nontoken creature you control enters, if this has counters
+    /// on it". One whose own counter is still being chosen has it (CR 614.1c).
+    pub(super) fn w4c_counters3_entered(&mut self, c: PlayerId, id: ObjId) {
+        if !self.types_of(id).creature || self.is_token(id) {
+            return;
+        }
+        let when = When::W4cCounters3(W4cCounters3When::NontokenCreatureEntersWhileCountered);
+        let zcc = self.obj(id).zcc;
+        for w in self.permanents(c).collect::<Vec<_>>() {
+            let Some(n) = self.def_of(w).triggers.iter().position(|t| t.when == when) else {
+                continue;
+            };
+            let key = (w, self.obj(w).zcc);
+            let asks = w == id && !self.def_of(w).lp_pb.w4c_counters3.enters_with_choice.is_empty();
+            let has = asks || !self.w3ch_counters(w).is_empty() || self.w4cc3.enter_choices.contains(&key);
+            if has && !self.lost_abilities(w) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    amount: zcc as i32,
+                    ..Game::casting(w, c)
+                });
+            }
+        }
+    }
+
+    /// Before `then` gets priority: asks which counter the next permanent enters with. True if a
+    /// decision is now pending.
+    pub(super) fn w4c_counters3_ask_enter_choice(&mut self, then: PlayerId) -> bool {
+        while !self.w4cc3.enter_choices.is_empty() {
+            let (id, zcc) = self.w4cc3.enter_choices.remove(0);
+            let o = self.obj(id);
+            if o.zone == Zone::Battlefield && o.zcc == zcc {
+                let p = o.controller;
+                let pick = W4cCounters3Pick::Enter { id, then };
+                self.w4c_counters3_ask(p, id, W4cCounters3Ask::EnterCounter, pick);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The answer, outside any resolution; then the player who was about to get priority does.
+    pub(super) fn w4c_counters3_enter_chosen(&mut self, a: Action) {
+        let Some(W4cCounters3Pick::Enter { id, then }) = self.w4cc3.pick.take() else {
+            return;
+        };
+        let kinds = self.def_of(id).lp_pb.w4c_counters3.enters_with_choice;
+        if let Action::Mode(i) = a {
+            if let Some(k) = kinds.get(i as usize).and_then(|k| k.code()) {
+                let p = self.obj(id).controller;
+                self.w3ch_put(p, id, k, 1);
+            }
+        }
+        if self.end_turn {
+            self.end_the_turn();
+        } else {
+            self.give_priority(then);
+        }
+    }
+
+    /// `id` is about to leave the battlefield: which Equipment is attached to it.
+    pub(super) fn w4c_counters3_leaving(&mut self, id: ObjId) {
+        if !self.def_of(id).lp_pb.w4c_counters3.remembers_equipment {
+            return;
+        }
+        let on = Some((id, self.obj(id).zcc));
+        let worn: Vec<(ObjId, u32)> = self
+            .battlefield
+            .iter()
+            .filter(|&&e| self.obj(e).attached_to == on && self.has_subtype(e, "Equipment"))
+            .map(|&e| (e, self.obj(e).zcc))
+            .collect();
+        self.w4cc3.equipment.retain(|e| e.0 != id);
+        self.w4cc3.equipment.push((id, worn));
     }
 
     // ---- state triggers ----
@@ -311,6 +472,7 @@ impl Game {
                 }
             }
             W4cCounters3Effect::ManifestDread => {
+                self.w4cc3.manifested = None; // an empty library leaves no "that creature"
                 let cards: Vec<ObjId> = self.players[p].library.iter().rev().take(2).copied().collect();
                 match cards[..] {
                     [] => {}
@@ -356,7 +518,137 @@ impl Game {
                     }
                 }
             }
+            W4cCounters3Effect::PutOnManifested { plus, keyword } => {
+                if let Some((x, zcc)) = self.w4cc3.manifested.take() {
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+                        self.w3ch_put(p, x, 0, plus);
+                        self.w4c_counters3_put_marks(p, x, &keyword_kinds(keyword));
+                    }
+                }
+            }
+            W4cCounters3Effect::TurnFaceUpOrPlus => {
+                let Some(x) = item.extra.filter(|&x| self.obj(x).zone == Zone::Battlefield) else {
+                    return;
+                };
+                if self.can_turn_face_up(x) {
+                    let pick = W4cCounters3Pick::FaceUp { player: p, id: x };
+                    self.w4c_counters3_ask(p, x, W4cCounters3Ask::FaceUpOrCounter, pick);
+                } else {
+                    self.w3ch_put(p, x, 0, 1); // the other can't be chosen (CR 608.2d)
+                }
+            }
+            W4cCounters3Effect::PutOnEachFaceDown(k) => {
+                let down: Vec<ObjId> = self.creatures(p).filter(|&x| self.obj(x).face_down).collect();
+                for x in down {
+                    self.w4c_counters3_put_marks(p, x, &keyword_kinds(k));
+                }
+            }
+            W4cCounters3Effect::MoveAnyOnto { slot } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let from: Vec<ObjId> = self.creatures(p).filter(|&c| c != x).collect();
+                    self.w3ch_move_any_onto(p, x, from);
+                }
+            }
+            W4cCounters3Effect::CopySpellForEachKind => {
+                let yours: Vec<ObjId> = self.permanents(p).collect();
+                let item = StackItem {
+                    amount: self.w4c_counters3_kinds_among(&yours).len() as i32,
+                    ..item.clone()
+                };
+                self.run_effect(&item, legal, Effect::CopySourceSpell { storm: true });
+            }
+            W4cCounters3Effect::DrawForEachKindOnEventObject => {
+                let Some(x) = item.extra else {
+                    return;
+                };
+                // As it is, or as it last was on the battlefield (CR 608.2h).
+                let here = self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc as i32 == item.amount;
+                let kinds = if here {
+                    self.w3ch_counters(x)
+                } else {
+                    self.w3ch_last_counters(x)
+                };
+                if !kinds.is_empty() {
+                    let n = kinds.len() as u8;
+                    self.run_effect(item, legal, Effect::Draw { who: Who::You, n });
+                }
+            }
+            W4cCounters3Effect::HandOverTo { slot } => {
+                let Some(x) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                for (k, n) in self.w3ch_last_counters(src) {
+                    self.w3ch_put(p, x, k, n);
+                }
+                let worn = self.w4cc3.equipment.iter().find(|e| e.0 == src);
+                let worn: Vec<(ObjId, u32)> = worn.map_or(Vec::new(), |e| e.1.clone());
+                let from: Vec<ObjId> = worn
+                    .into_iter()
+                    .filter(|&(e, zcc)| self.obj(e).zcc == zcc && self.lpf_can_attach(e, x, p))
+                    .map(|e| e.0)
+                    .collect();
+                match from[..] {
+                    [] => {}
+                    [e] => self.w4c_counters3_attach(e, x),
+                    _ => {
+                        let pick = W4cCounters3Pick::Equipment { from, to: x };
+                        self.w4c_counters3_ask(p, src, W4cCounters3Ask::WhichEquipment, pick);
+                    }
+                }
+            }
+            W4cCounters3Effect::MillThenReturnPermanent { mill, mv } => {
+                self.mill(p, mill as usize);
+                let from: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let d = self.def_of(c);
+                        d.types.is_permanent() && d.cost.mana_value() <= mv
+                    })
+                    .collect();
+                match from[..] {
+                    [] => {}
+                    [c] => self.w4c_counters3_return(c),
+                    _ => {
+                        let pick = W4cCounters3Pick::Return { from };
+                        self.w4c_counters3_ask(p, src, W4cCounters3Ask::ReturnCard, pick);
+                    }
+                }
+            }
+            W4cCounters3Effect::PutSameOnEntered => {
+                let kinds = if self.w4c_counters3_source_here(item) {
+                    self.w3ch_counters(src)
+                } else {
+                    self.w3ch_last_counters(src)
+                };
+                if let Some(x) = item.extra {
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc as i32 == item.amount {
+                        for (k, n) in kinds {
+                            self.w3ch_put(p, x, k, n);
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    fn w4c_counters3_attach(&mut self, e: ObjId, to: ObjId) {
+        let zcc = self.obj(to).zcc;
+        let o = self.obj_mut(e);
+        o.attached_to = Some((to, zcc));
+        o.enchanted_player = None;
+    }
+
+    /// The card `c` returns from its owner's graveyard; an Aura's host is asked first (CR 303.4f).
+    fn w4c_counters3_return(&mut self, c: ObjId) {
+        let d = self.def_of(c);
+        let (auras, others) = if d.aura || d.reanimating_aura {
+            (vec![c], Vec::new())
+        } else {
+            (Vec::new(), vec![c])
+        };
+        self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), false);
     }
 
     /// `by` gives the player `q` another counter of each kind they have.
@@ -395,6 +687,22 @@ impl Game {
 
     // ---- the questions ----
 
+    fn w4c_counters3_ask(
+        &mut self,
+        player: PlayerId,
+        source: ObjId,
+        ask: W4cCounters3Ask,
+        pick: W4cCounters3Pick,
+    ) {
+        self.w4cc3.pick = Some(pick);
+        let d = Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W4cCounters3(ask),
+        };
+        self.ask(player, d);
+    }
+
     /// Asks about the next kind, or puts every counter chosen, all at once.
     fn w4c_counters3_next(&mut self) {
         let Some(W4cCounters3Pick::Tokens {
@@ -428,18 +736,37 @@ impl Game {
             Some(W4cCounters3Pick::Tokens { tokens, .. }) => {
                 tokens.iter().map(|&x| Action::Pick(x)).collect()
             }
+            Some(W4cCounters3Pick::Enter { id, .. }) => {
+                let n = self.def_of(*id).lp_pb.w4c_counters3.enters_with_choice.len();
+                (0..n).map(|i| Action::Mode(i as u8)).collect()
+            }
+            Some(W4cCounters3Pick::FaceUp { .. }) => vec![Action::Mode(0), Action::Mode(1)],
+            Some(W4cCounters3Pick::Equipment { from, .. } | W4cCounters3Pick::Return { from }) => {
+                from.iter().map(|&x| Action::Pick(x)).collect()
+            }
             None => vec![Action::No],
         }
     }
 
     pub(super) fn w4c_counters3_decide(&mut self, a: Action) {
-        if let (Some(W4cCounters3Pick::Tokens { kinds, chosen, .. }), Action::Pick(x)) =
-            (self.w4cc3.pick.as_mut(), a)
-        {
-            if !kinds.is_empty() {
+        if let Some(W4cCounters3Pick::Tokens { kinds, chosen, .. }) = self.w4cc3.pick.as_mut() {
+            if let (Action::Pick(x), false) = (a, kinds.is_empty()) {
                 chosen.push((x, kinds.remove(0)));
             }
+            return self.w4c_counters3_next();
         }
-        self.w4c_counters3_next();
+        match (self.w4cc3.pick.take(), a) {
+            (Some(W4cCounters3Pick::FaceUp { id, .. }), Action::Mode(0)) => {
+                self.obj_mut(id).face_down = false;
+                self.resync_static_source(id);
+                self.turned_face_up(id);
+            }
+            (Some(W4cCounters3Pick::FaceUp { player, id }), _) => self.w3ch_put(player, id, 0, 1),
+            (Some(W4cCounters3Pick::Equipment { to, .. }), Action::Pick(e)) => {
+                self.w4c_counters3_attach(e, to)
+            }
+            (Some(W4cCounters3Pick::Return { .. }), Action::Pick(c)) => self.w4c_counters3_return(c),
+            _ => {}
+        }
     }
 }

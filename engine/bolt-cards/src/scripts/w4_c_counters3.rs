@@ -4,8 +4,8 @@
 
 use super::*;
 use bolt_core::{
-    LpNEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W4cCounters3Effect as Do,
-    W4cCounters3When as State,
+    LpNEffect, LpOEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHWhen,
+    W4cCounters2Effect as Do2, W4cCounters3Effect as Do, W4cCounters3When as State, W4cCounters3Whom as Whom,
 };
 
 const DRAW: Effect = Effect::Draw { who: Who::You, n: 1 };
@@ -22,6 +22,11 @@ const fn c3(e: Do) -> Effect {
 fn counters3(d: &mut CardDef) {
     d.lp_pb.w4c_counters3.on = true;
 }
+
+const NONLAND_PERMANENT: Filter = Filter {
+    controller: Controller::Any,
+    ..OPP_NONLAND
+};
 
 /// "Target permanent or player".
 const PERMANENT_OR_PLAYER: Filter = Filter {
@@ -145,6 +150,128 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Veiled Ascension" => s(
+            &[
+                "When this enchantment enters, put a flying counter on each face-down creature you control.",
+                "Face-down creatures you control enter with a flying counter on them.",
+                "At the beginning of your upkeep, you may cloak the top card of your library.",
+            ],
+            |d, _| {
+                counters3(d);
+                on(d, When::Enters, vec![], vec![c3(Do::PutOnEachFaceDown(Keywords::FLYING))]);
+                d.lp_pb.w4c_counters3.others_enter_with = Some((Whom::FaceDownCreatures, Keywords::FLYING));
+                let cloak = Effect::LaneLpO(LpOEffect::CloakTop);
+                may(d, When::Upkeep { your_turn_only: true }, vec![], vec![cloak]);
+            },
+        ),
+        // A Room (CR 709.5), as Bottomless Pool // Locker Room.
+        "Experimental Lab // Staff Room" => s(
+            &[
+                "When you unlock this door, manifest dread, then put two +1/+1 counters and a trample counter on that creature.",
+                "Split: Whenever a creature you control deals combat damage to a player, turn that creature face up or put a +1/+1 counter on it.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let grow = c3(Do::PutOnManifested { plus: 2, keyword: Keywords::TRAMPLE });
+                on(d, When::UnlockThisDoor(0), vec![], vec![c3(Do::ManifestDread), grow]);
+                conditional(
+                    d,
+                    When::W3cH(W3cHWhen::YourCreatureHitsPlayer),
+                    Condition::LpBDoorUnlocked(1),
+                    vec![],
+                    vec![c3(Do::TurnFaceUpOrPlus)],
+                );
+            },
+        ),
+        "Slippery Bogbonder" => s(
+            &["When this creature enters, put a hexproof counter on target creature. Then move any number of counters from among creatures you control onto that creature."],
+            |d, _| {
+                let hexproof = h(Op::Put { on: At::Slot(0), kind: Kinds::Keyword(Keywords::HEXPROOF), n: 1 });
+                on(d, When::Enters, vec![CREATURE], vec![hexproof, c3(Do::MoveAnyOnto { slot: 0 })]);
+            },
+        ),
+        "Storm of Forms" => s(
+            &[
+                "When you cast this spell, copy it for each kind of counter among permanents you control. You may choose new targets for the copies.",
+                "Return target nonland permanent to its owner's hand.",
+            ],
+            |d, _| {
+                on(d, When::YouCastThis, vec![], vec![c3(Do::CopySpellForEachKind)]);
+                spell(d, vec![NONLAND_PERMANENT], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Blitzball Stadium" => s(
+            &[
+                "When this artifact enters, support X.",
+                "Go for the Goal! — {3}, {T}: Until end of turn, target creature gains \"Whenever this creature deals combat damage to a player, draw a card for each kind of counter on it\" and it can't be blocked this turn.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w4c_counters3.triggers_know_x = true;
+                // The granted trigger is counters2's; what's on a creature that left is lane H's.
+                d.lp_pb.w4c_counters2.on = true;
+                d.lp_pb.w3c_h.on = true;
+                // Support X (CR 701.41): "up to X other target creatures", twelve slots as Run the Play.
+                const UP_TO: u8 = 12;
+                let any = Filter { up_to_x: true, other: true, ..CREATURE };
+                let plus = (0..UP_TO).map(|slot| Effect::Counters { slot, n: 1 }).collect();
+                let support = up_to(vec![any; UP_TO as usize], plus);
+                d.triggers.push(Trigger { when: When::Enters, ability: support });
+                on(d, When::Never, vec![], vec![c3(Do::DrawForEachKindOnEventObject)]);
+                let goal = Effect::LaneW4cCounters2(Do2::GrantHitTrigger { slot: 0, trigger: 1 });
+                let past = Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE };
+                activated(d, "{3}", true, vec![CREATURE], vec![goal, past]);
+            },
+        ),
+        "Zack Fair" => s(
+            &[
+                "Zack Fair enters with a +1/+1 counter on it.",
+                "{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w3c_h.on = true; // keeps which counters he had
+                d.lp_pb.w4c_counters3.remembers_equipment = true;
+                d.enters_counters = Some((1, Condition::Always));
+                let safe = Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
+                let effects = vec![safe, c3(Do::HandOverTo { slot: 0 })];
+                let n = activated(d, "{1}", false, vec![YOUR_CREATURE], effects);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Tayam, Luminous Enigma" => s(
+            &[
+                "Each other creature you control enters with an additional vigilance counter on it.",
+                "{3}, Remove three counters from among creatures you control: Mill three cards, then return a permanent card with mana value 3 or less from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w3c_h.on = true;
+                d.lp_pb.w4c_counters3.others_enter_with = Some((Whom::Creatures, Keywords::VIGILANCE));
+                let back = c3(Do::MillThenReturnPermanent { mill: 3, mv: 3 });
+                let n = activated(d, "{3}", false, vec![], vec![back]);
+                d.activated[n].w3c_h.among_creatures = 3;
+            },
+        ),
+        "Denry Klin, Editor in Chief" => s(
+            &[
+                "Denry Klin enters with your choice of a +1/+1, first strike, or vigilance counter on it.",
+                "Whenever a nontoken creature you control enters, if Denry Klin has counters on it, put the same number of each kind of counter on that creature.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w3c_h.on = true;
+                d.lp_pb.w4c_counters3.enters_with_choice = &[
+                    Kinds::PLUS,
+                    Kinds::Keyword(Keywords::FIRST_STRIKE),
+                    Kinds::Keyword(Keywords::VIGILANCE),
+                ];
+                let when = When::W4cCounters3(State::NontokenCreatureEntersWhileCountered);
+                on(d, when, vec![], vec![c3(Do::PutSameOnEntered)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -159,4 +286,12 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Skyship Plunderer",
     "Exotic Pets",
     "Assemble the Entmoot",
+    "Veiled Ascension",
+    "Experimental Lab // Staff Room",
+    "Slippery Bogbonder",
+    "Storm of Forms",
+    "Blitzball Stadium",
+    "Zack Fair",
+    "Tayam, Luminous Enigma",
+    "Denry Klin, Editor in Chief",
 ];

@@ -39,6 +39,8 @@ pub struct W3cHState {
     pub pick: Option<W3cHPick>,
     /// The kind chosen for a "remove a counter from another creature" cost.
     pub cost_kind: Option<u8>,
+    /// The counters chosen for a "remove N counters from among creatures you control" cost.
+    pub cost_among: Vec<(ObjId, u8, i32)>,
     /// Phantom creatures that already lost a counter in this combat damage step (id, zcc, step).
     /// Delayed triggers for the end of combat: (source, its trigger's number, controller).
     pub end_of_combat: Vec<(ObjId, usize, PlayerId)>,
@@ -57,6 +59,9 @@ pub enum W3cHOp {
     /// Pay a "remove a counter from another creature" cost with the one chosen, activating this
     /// ability of the source.
     Cost { n: usize, victim: ObjId },
+    /// Pay "remove N counters from among creatures you control" with those chosen, activating this
+    /// ability of the source.
+    CostAmong { n: usize },
     /// Put one counter of the kind chosen on this permanent.
     PutChoice(ObjId),
     /// Pay that much energy, then run these effects.
@@ -83,6 +88,10 @@ pub enum W3cHAsk {
     MoveFrom,
     /// `Mode(n)`: how many counters move from `source`.
     MoveHowMany,
+    /// `Mode(kind)`: the kind of the next counter that moves from `source`.
+    MoveKind,
+    /// `Pick` the creature the next counter of a cost comes off.
+    CostFrom,
     /// `Mode(kind)`: the kind of counter to take off `source`, a creature, as a cost.
     CostKind,
     /// `Mode(i)`: the i-th kind of counter the card lists goes on `source`'s target.
@@ -622,7 +631,7 @@ impl Game {
         let (source, player) = (k.at.unwrap_or(k.src), k.player);
         let named = k.at.is_some() || k.from.len() == 1;
         let source = match k.op {
-            W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. } if named => {
+            W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. } | W3cHOp::CostAmong { .. } if named => {
                 k.at.or(k.from.first().copied()).unwrap_or(source)
             }
             _ => source,
@@ -630,9 +639,11 @@ impl Game {
         let ask = match k.op {
             W3cHOp::Remove if named => W3cHAsk::RemoveKind,
             W3cHOp::Remove => W3cHAsk::RemoveFrom,
-            W3cHOp::MoveTo(_) if named => W3cHAsk::MoveHowMany,
+            W3cHOp::MoveTo(_) if named && k.by_number => W3cHAsk::MoveHowMany,
+            W3cHOp::MoveTo(_) if named => W3cHAsk::MoveKind,
+            W3cHOp::CostAmong { .. } if !named => W3cHAsk::CostFrom,
             W3cHOp::MoveTo(_) => W3cHAsk::MoveFrom,
-            W3cHOp::Cost { .. } => W3cHAsk::CostKind,
+            W3cHOp::Cost { .. } | W3cHOp::CostAmong { .. } => W3cHAsk::CostKind,
             W3cHOp::PutChoice(_) => W3cHAsk::PutKind,
             W3cHOp::PutOn(_) => W3cHAsk::PutOn,
             W3cHOp::PutOrRemove => W3cHAsk::PutOrRemove,
@@ -678,7 +689,10 @@ impl Game {
             let Some(k) = self.w3ch.pick.clone() else {
                 return;
             };
-            if !matches!(k.op, W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. }) {
+            if !matches!(
+                k.op,
+                W3cHOp::Remove | W3cHOp::MoveTo(_) | W3cHOp::Cost { .. } | W3cHOp::CostAmong { .. }
+            ) {
                 return self.w3ch_ask();
             }
             let offers: Vec<(ObjId, Vec<(u8, i32)>)> = k
@@ -879,6 +893,10 @@ impl Game {
                 self.w3ch.cost_kind = k.chosen.first().map(|c| c.1);
                 return self.activate(k.player, k.src, n, Some(victim));
             }
+            W3cHOp::CostAmong { n } => {
+                self.w3ch.cost_among = k.chosen;
+                return self.activate(k.player, k.src, n, None);
+            }
             _ => {}
         }
         self.w3ch.removed = n;
@@ -886,7 +904,10 @@ impl Game {
 
     /// Whether the choice in progress is a cost being paid outside a resolution.
     pub(super) fn w3ch_paying_cost(&self) -> bool {
-        matches!(self.w3ch.pick.as_ref().map(|k| k.op), Some(W3cHOp::Cost { .. }))
+        matches!(
+            self.w3ch.pick.as_ref().map(|k| k.op),
+            Some(W3cHOp::Cost { .. } | W3cHOp::CostAmong { .. })
+        )
     }
 
     fn w3ch_pay_energy(&mut self, p: PlayerId, n: i32) {
@@ -1239,6 +1260,37 @@ impl Game {
         c.remove
             .is_none_or(|(k, n)| total(&self.w3ch_counters(id), k) >= i32::from(n))
             && (!c.from_chosen() || !self.w3ch_cost_from(p, id, c).is_empty())
+            && (c.among_creatures == 0 || self.w3ch_among_creatures(p) >= i32::from(c.among_creatures))
+    }
+
+    /// How many counters are on creatures `p` controls.
+    fn w3ch_among_creatures(&self, p: PlayerId) -> i32 {
+        let on = |x: ObjId| total(&self.w3ch_counters(x), W3cHKinds::Any);
+        self.creatures(p).map(on).sum()
+    }
+
+    /// Activating ability `n` of `id`, whose cost removes counters from among creatures: the player
+    /// names them first.
+    pub(super) fn w3ch_activate_among(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        let mut k = W3cHPick::new(W3cHOp::CostAmong { n }, id, p);
+        k.from = self.creatures(p).collect();
+        k.left = i32::from(self.activated_of(id, n).w3c_h.among_creatures);
+        self.w3ch_start(k);
+    }
+
+    /// `p` moves any number of counters, of any kinds, from the permanents `from` onto `to`.
+    pub(super) fn w3ch_move_any_onto(&mut self, p: PlayerId, to: ObjId, from: Vec<ObjId>) {
+        let mut k = W3cHPick::new(W3cHOp::MoveTo(to), to, p);
+        k.from = from;
+        k.left = i32::MAX;
+        k.may_stop = true;
+        self.w3ch_start(k);
+    }
+
+    /// Every counter `id` had as it last left the battlefield.
+    pub(super) fn w3ch_last_counters(&self, id: ObjId) -> Vec<(u8, i32)> {
+        let last = self.w3ch.last.iter().find(|l| l.id == id);
+        last.map_or(Vec::new(), |l| l.counters.clone())
     }
 
     /// The permanents a counter can come off for `c`: any `p` controls, or other creatures.
@@ -1287,6 +1339,9 @@ impl Game {
         }
         if c.energy_x {
             self.w3ch_pay_energy(p, i32::from(x));
+        }
+        for (x, k, m) in std::mem::take(&mut self.w3ch.cost_among) {
+            self.w3ch_remove(x, k, m);
         }
         if let (true, Some(v)) = (c.from_chosen(), victim) {
             let k = self

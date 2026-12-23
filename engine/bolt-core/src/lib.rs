@@ -107,7 +107,9 @@ pub use game::w4c_counters2::{
     w4c_counters2_own_kind, W4cCounters2Ask, W4cCounters2Effect, W4cCounters2Ext, W4cCounters2When,
     W4C_COUNTERS2_BRIBERY, W4C_COUNTERS2_CONTESTED, W4C_COUNTERS2_FEATHER, W4C_COUNTERS2_NAMED,
 };
-pub use game::w4c_counters3::{W4cCounters3Ask, W4cCounters3Effect, W4cCounters3Ext, W4cCounters3When};
+pub use game::w4c_counters3::{
+    W4cCounters3Ask, W4cCounters3Effect, W4cCounters3Ext, W4cCounters3When, W4cCounters3Whom,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

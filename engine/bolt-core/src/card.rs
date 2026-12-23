@@ -4958,6 +4958,8 @@ pub struct W3cHCost {
     pub from_another_creature: bool,
     /// "Remove a counter from a permanent you control", as above.
     pub from_any_permanent: bool,
+    /// "Remove N counters from among creatures you control": which, before it's activated.
+    pub among_creatures: u8,
     /// "Pay X {E}" (`Action::ActivateX`).
     pub energy_x: bool,
     /// "Costs {1} less to activate for each [kind] counter on this".

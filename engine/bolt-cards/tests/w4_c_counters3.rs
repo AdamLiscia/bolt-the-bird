@@ -1279,3 +1279,336 @@ fn a_decayed_counter_still_counts_as_one() {
         assert!(!g.has_counter(bear));
     }
 }
+
+// ---- Veiled Ascension ----
+
+#[test]
+fn veiled_ascension_gives_face_down_creatures_flying() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        on_top(&mut g, 0, "Savannah Lions");
+        let hidden = on_top(&mut g, 0, "Grizzly Bears");
+        cast(
+            &mut g,
+            "Experimental Lab // Staff Room",
+            answers(vec![Action::Pick(hidden)]),
+        );
+        assert!(g.obj(hidden).face_down && !g.keywords(hidden).has(Keywords::FLYING));
+        let open = put(&mut g, 0, "Llanowar Elves");
+        cast(&mut g, "Veiled Ascension", first);
+        assert!(g.keywords(hidden).has(Keywords::FLYING));
+        assert!(!g.keywords(open).has(Keywords::FLYING), "it's face up");
+        let bear = cast(&mut g, "Grizzly Bears", first);
+        assert!(!g.keywords(bear).has(Keywords::FLYING));
+
+        // The next upkeep: you may cloak, and that creature enters with the counter.
+        let top = on_top(&mut g, 0, "Memnite");
+        let mut h = g.clone();
+        turn_with(&mut g, 3 + n as u32, 0, yes_or_first);
+        assert_eq!(g.obj(top).zone, Zone::Battlefield, "{n} seats");
+        assert!(g.obj(top).face_down && g.keywords(top).has(Keywords::FLYING));
+        turn_with(&mut h, 3 + n as u32, 0, no_or_first);
+        assert_ne!(h.obj(top).zone, Zone::Battlefield, "declined: it was drawn");
+    }
+}
+
+// ---- Experimental Lab // Staff Room ----
+
+#[test]
+fn experimental_lab_manifests_dread_and_grows_it() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let lions = on_top(&mut g, 0, "Savannah Lions");
+        let hidden = on_top(&mut g, 0, "Grizzly Bears");
+        let mine = put(&mut g, 0, "Llanowar Elves");
+        cast(
+            &mut g,
+            "Experimental Lab // Staff Room",
+            answers(vec![Action::Pick(hidden)]),
+        );
+        assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+        assert_eq!((g.obj(hidden).counters, g.power(hidden)), (2, 4), "{n} seats");
+        assert!(g.keywords(hidden).has(Keywords::TRAMPLE));
+        // The Staff Room is locked: combat damage does nothing more.
+        combat(&mut g, &[(mine, q)], first);
+        assert_eq!(g.obj(mine).counters, 0);
+    }
+}
+
+#[test]
+fn staff_room_turns_a_creature_up_or_grows_it() {
+    for (n, q) in TABLES {
+        for up in [true, false] {
+            let mut g = multi(n);
+            on_top(&mut g, 0, "Savannah Lions");
+            let hidden = on_top(&mut g, 0, "Grizzly Bears");
+            let mine = put(&mut g, 0, "Llanowar Elves");
+            let room = cast(
+                &mut g,
+                "Experimental Lab // Staff Room",
+                answers(vec![Action::Pick(hidden)]),
+            );
+            untap_basics(&mut g);
+            act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+            settle(&mut g);
+            g.objects[hidden.0 as usize].since_turn = 0;
+            let choice = Action::Mode(if up { 0 } else { 1 });
+            combat(&mut g, &[(hidden, q), (mine, q)], answers(vec![choice]));
+            assert_eq!(g.obj(hidden).face_down, !up, "{n} seats");
+            assert_eq!(g.obj(hidden).counters, if up { 2 } else { 3 }, "{n} seats");
+            assert_eq!(
+                g.obj(mine).counters,
+                1,
+                "face up already: only the counter is left"
+            );
+        }
+    }
+}
+
+#[test]
+fn staff_room_cannot_turn_an_instant_face_up() {
+    // CR 701.40c: a manifested instant or sorcery card stays face down, so it gets the counter.
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        on_top(&mut g, 0, "Savannah Lions");
+        let hidden = on_top(&mut g, 0, "Murder");
+        let room = cast(
+            &mut g,
+            "Experimental Lab // Staff Room",
+            answers(vec![Action::Pick(hidden)]),
+        );
+        untap_basics(&mut g);
+        act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+        settle(&mut g);
+        g.objects[hidden.0 as usize].since_turn = 0;
+        combat(&mut g, &[(hidden, q)], |g| {
+            assert_eq!(asked(g), None, "nothing to choose");
+            first(g)
+        });
+        assert!(g.obj(hidden).face_down);
+        assert_eq!(g.obj(hidden).counters, 3);
+    }
+}
+
+// ---- Slippery Bogbonder ----
+
+/// The number of a keyword counter's kind.
+fn keyword_kind(k: Keywords) -> u8 {
+    32 + Keywords::ALL.iter().position(|w| w.0 == k).unwrap() as u8
+}
+
+#[test]
+fn slippery_bogbonder_moves_any_number_of_counters() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        plus(&mut g, bear, 2);
+        plus(&mut g, theirs, 1);
+        g.objects[bear.0 as usize].keyword_counters = Keywords::LIFELINK;
+        let kind = Action::Mode(keyword_kind(Keywords::LIFELINK));
+        let from = Action::Pick(bear);
+        let want = vec![
+            Action::Target(obj(elves)),
+            from,
+            Action::Mode(0),
+            from,
+            kind,
+            Action::No,
+        ];
+        cast(&mut g, "Slippery Bogbonder", answers(want));
+        assert_eq!((g.obj(elves).counters, g.obj(bear).counters), (1, 1), "{n} seats");
+        assert!(g.keywords(elves).has(Keywords::HEXPROOF) && g.keywords(elves).has(Keywords::LIFELINK));
+        assert!(!g.keywords(bear).has(Keywords::LIFELINK));
+        assert_eq!(g.obj(theirs).counters, 1, "only from creatures you control");
+    }
+}
+
+// ---- Storm of Forms ----
+
+#[test]
+fn storm_of_forms_is_copied_for_each_kind() {
+    for (n, q) in TABLES {
+        for counters in [true, false] {
+            let mut g = multi(n);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let stone = put(&mut g, 0, "Mind Stone");
+            if counters {
+                plus(&mut g, bear, 2);
+                g.objects[stone.0 as usize].stun = 1;
+            }
+            let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, q, "Grizzly Bears")).collect();
+            plus(&mut g, theirs[2], -1); // not a kind among yours
+            let more = theirs[1..].iter().map(|&x| Action::Target(obj(x))).collect();
+            zap(&mut g, "Storm of Forms", theirs[0], answers(more));
+            let gone = theirs.iter().filter(|&&x| g.obj(x).zone == Zone::Hand).count();
+            assert_eq!(gone, if counters { 3 } else { 1 }, "{n} seats");
+        }
+    }
+}
+
+// ---- Blitzball Stadium ----
+
+#[test]
+fn blitzball_stadium_supports_up_to_x_creatures() {
+    for (n, q) in TABLES {
+        for x in [0, 1, 2] {
+            let mut g = multi(n);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let theirs = put(&mut g, q, "Grizzly Bears");
+            let stadium = hand(&mut g, 0, "Blitzball Stadium");
+            act(&mut g, Action::CastX(stadium, x));
+            run(
+                &mut g,
+                answers(vec![Action::Target(obj(bear)), Action::Target(obj(theirs))]),
+            );
+            assert_eq!(g.obj(stadium).zone, Zone::Battlefield);
+            let got = (g.obj(bear).counters, g.obj(theirs).counters);
+            assert_eq!(got, (i32::from(x >= 1), i32::from(x >= 2)), "{n} seats, X = {x}");
+        }
+    }
+}
+
+#[test]
+fn blitzball_stadium_draws_for_each_kind_on_the_scorer() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let stadium = put(&mut g, 0, "Blitzball Stadium");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        plus(&mut g, bear, 3);
+        plus(&mut g, other, 1);
+        g.objects[bear.0 as usize].quest = 1;
+        use_ability(&mut g, stadium, 0, pick(vec![obj(bear)]));
+        assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
+        let before = hands(&g)[0];
+        combat(&mut g, &[(bear, q), (other, q)], first);
+        assert_eq!(hands(&g)[0] - before, 2, "{n} seats: +1/+1 and quest");
+    }
+}
+
+// ---- Zack Fair ----
+
+#[test]
+fn zack_fair_hands_over_his_counters_and_one_equipment() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let zack = cast(&mut g, "Zack Fair", first);
+        assert_eq!(g.obj(zack).counters, 1);
+        g.objects[zack.0 as usize].keyword_counters = Keywords::LIFELINK;
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let axe = put(&mut g, 0, "Bonesplitter");
+        let boots = put(&mut g, 0, "Swiftfoot Boots");
+        let loose = put(&mut g, 0, "Bonesplitter");
+        for e in [axe, boots] {
+            g.objects[e.0 as usize].attached_to = Some((zack, g.obj(zack).zcc));
+        }
+        let mut offered = Vec::new();
+        use_ability(&mut g, zack, 0, |g| {
+            if asked(g) == Some(W4cCounters3Ask::WhichEquipment) {
+                offered = g.legal_actions();
+                return Action::Pick(boots);
+            }
+            pick(vec![obj(bear)])(g)
+        });
+        assert_eq!(offered, vec![Action::Pick(axe), Action::Pick(boots)], "{n} seats");
+        assert_eq!((g.obj(zack).zone, g.obj(bear).counters), (Zone::Graveyard, 1));
+        assert!(g.keywords(bear).has(Keywords::LIFELINK) && g.keywords(bear).has(Keywords::INDESTRUCTIBLE));
+        assert_eq!(g.obj(boots).attached_to, Some((bear, g.obj(bear).zcc)));
+        assert_eq!((g.obj(axe).attached_to, g.obj(loose).attached_to), (None, None));
+    }
+}
+
+// ---- Tayam, Luminous Enigma ----
+
+#[test]
+fn tayam_gives_others_vigilance_and_spends_three_counters() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let tayam = cast(&mut g, "Tayam, Luminous Enigma", first);
+        assert!(!g.keywords(tayam).has(Keywords::VIGILANCE), "each other creature");
+        let bear = cast(&mut g, "Grizzly Bears", first);
+        assert!(g.keywords(bear).has(Keywords::VIGILANCE));
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        plus(&mut g, bear, 1);
+        untap_basics(&mut g);
+        assert!(!can(&g, Action::Activate(tayam, 0)), "only two counters");
+        plus(&mut g, bear, 1);
+        plus(&mut g, elves, 1);
+
+        let angel = on_top(&mut g, 0, "Serra Angel"); // too expensive
+        let stone = on_top(&mut g, 0, "Mind Stone");
+        let lions = on_top(&mut g, 0, "Savannah Lions");
+        // Two +1/+1 counters off the bear and one off the elves; the vigilance counter stays.
+        let from = Action::Pick(bear);
+        let mut want = vec![from, Action::Mode(0), from, Action::Mode(0), Action::Pick(elves)];
+        want.push(Action::Pick(lions));
+        let mut offered = Vec::new();
+        let mut next = answers(want);
+        act(&mut g, Action::Activate(tayam, 0));
+        run(&mut g, |g| {
+            if asked(g) == Some(W4cCounters3Ask::ReturnCard) {
+                offered = g.legal_actions();
+            }
+            next(g)
+        });
+        assert_eq!((g.obj(bear).counters, g.obj(elves).counters), (0, 0), "{n} seats");
+        assert!(g.keywords(bear).has(Keywords::VIGILANCE));
+        assert_eq!(offered.len(), 2, "{n} seats: {offered:?}");
+        assert!(offered.contains(&Action::Pick(stone)));
+        assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+        assert!(
+            g.keywords(lions).has(Keywords::VIGILANCE),
+            "it enters with one too"
+        );
+        assert_eq!(
+            (g.obj(stone).zone, g.obj(angel).zone),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+    }
+}
+
+// ---- Denry Klin, Editor in Chief ----
+
+#[test]
+fn denry_klin_enters_with_the_counter_you_choose_and_shares() {
+    for (n, _) in TABLES {
+        for (i, word) in [
+            (0, None),
+            (1, Some(Keywords::FIRST_STRIKE)),
+            (2, Some(Keywords::VIGILANCE)),
+        ] {
+            let mut g = multi(n);
+            let denry = cast(
+                &mut g,
+                "Denry Klin, Editor in Chief",
+                answers(vec![Action::Mode(i)]),
+            );
+            // He's a nontoken creature you control that enters, too: his counters again.
+            let bear = cast(&mut g, "Grizzly Bears", first);
+            match word {
+                None => assert_eq!((g.obj(denry).counters, g.obj(bear).counters), (2, 2), "{n} seats"),
+                Some(k) => {
+                    assert!(g.keywords(denry).has(k) && g.keywords(bear).has(k), "{n} seats");
+                    assert_eq!((g.obj(denry).counters, g.obj(bear).counters), (0, 0));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn denry_klin_without_counters_and_tokens_share_nothing() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let denry = put(&mut g, 0, "Denry Klin, Editor in Chief");
+        let bear = cast(&mut g, "Grizzly Bears", first);
+        assert_eq!(g.obj(bear).counters, 0);
+        plus(&mut g, denry, 3);
+        cast(&mut g, "Exotic Pets", first);
+        let fish = tokens(&g, 0, "Fish");
+        let put_on: i32 = fish.iter().map(|&t| g.obj(t).counters).sum();
+        assert_eq!((fish.len(), put_on), (2, 1), "only the Pets' own counter");
+    }
+}
