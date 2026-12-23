@@ -511,7 +511,7 @@ impl Game {
     pub(super) fn w4cmass_leave_one(&mut self, x: ObjId, how: W4Bugs18Leave) {
         match how {
             W4Bugs18Leave::Destroyed => {
-                let before = (self.obj(x).controller, self.types_of(x).creature);
+                let before = self.w4bugs33_before_destroyed(x);
                 self.move_to(x, Zone::Graveyard);
                 self.fire_destroyed_by_opponent(x, before);
             }

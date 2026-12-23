@@ -174,6 +174,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
+// Push 4 core, lane bugs33: a permanent that sees its own destruction (game/w4c_bugs33.rs).
+pub mod w4c_bugs33;
 // Push 4 core, lane legend: the "legend rule" (game/w4c_legend.rs).
 pub mod w4c_legend;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
@@ -40063,24 +40065,27 @@ impl Game {
         if self.use_shield_counter(id) {
             return;
         }
-        let before = (self.obj(id).controller, self.types_of(id).creature);
+        let before = self.w4bugs33_before_destroyed(id);
         if !self.use_regen_shield(id) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
         }
         self.fire_destroyed_by_opponent(id, before);
     }
 
-    /// Karmic Justice: `id` (controller and whether it was a creature in `before`) was destroyed;
+    /// Karmic Justice: `id` (`before`: `w4bugs33_before_destroyed`) was destroyed;
     /// if it was a noncreature permanent and it's in the graveyard now, and an opponent's spell or
     /// ability is resolving, its controller's `OpponentDestroysYourNoncreature` triggers.
-    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool)) {
-        let (c, creature) = before;
+    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool, bool)) {
+        let (c, creature, own) = before;
         let by_opponent = self.resolving.as_ref().is_some_and(|r| r.item.controller != c);
         if creature || !by_opponent || self.obj(id).zone != Zone::Graveyard {
             return;
         }
         let first = self.triggered.len();
         self.fire(c, When::OpponentDestroysYourNoncreature, None);
+        if own {
+            self.w4bugs33_own_destruction(id, c); // game/w4c_bugs33.rs
+        }
         // More than two players: "that opponent" is the destroyer (lane MB, game/mp_mb.rs).
         let about = (self.n_players() > 2)
             .then(|| self.resolving.as_ref().map(|r| r.item.controller))
@@ -40109,7 +40114,7 @@ impl Game {
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
-        let before = (self.obj(id).controller, self.types_of(id).creature);
+        let before = self.w4bugs33_before_destroyed(id);
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
         }
