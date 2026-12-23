@@ -1055,3 +1055,367 @@ fn no_to_conspires_second_creature_casts_the_spell_without_it() {
         assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
     }
 }
+
+// ---- Every other place that asks for a creature type (CR 702.73a) ----
+
+/// How many of seat 0's lands are tapped.
+fn paid(g: &Game) -> usize {
+    g.permanents(0)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+/// Whether some legal action names `c`.
+fn offered(g: &Game, c: ObjId) -> bool {
+    let name = format!("{c:?}");
+    g.legal_actions().iter().any(|a| format!("{a:?}").contains(&name))
+}
+
+/// Seat 0 casts Shock on `x`; everything resolves.
+fn shock(g: &mut Game, x: ObjId) {
+    let c = hand(g, 0, "Shock");
+    cast_with(g, c, pick(vec![Target::Object(x)]));
+}
+
+/// Passes and takes the first answer until cards are offered to pick; the choices.
+fn until_pick(g: &mut Game) -> Vec<Action> {
+    let mut guard = 0;
+    loop {
+        guard += 1;
+        assert!(guard < 200, "no pick at {:?} {:?}", g.pending, g.decision);
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::Decide(_)) && l.iter().any(|a| matches!(a, Action::Pick(_))) {
+            return l;
+        }
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => l[0],
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn a_changeling_entering_triggers_for_its_types() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let marwyn = put(&mut g, 0, "Marwyn, the Nurturer"); // another Elf you control enters
+        let champion = put(&mut g, 0, "Champion of the Perished"); // another Zombie
+        let theirs = put(&mut g, 1, "Marwyn, the Nurturer");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, lions, first);
+        assert_eq!((g.obj(marwyn).counters, g.obj(champion).counters), (0, 0));
+        let c = hand(&mut g, 0, "Changeling Outcast");
+        cast_with(&mut g, c, first);
+        assert_eq!((g.obj(marwyn).counters, g.obj(champion).counters), (1, 1));
+        assert_eq!(g.obj(theirs).counters, 0);
+    }
+}
+
+#[test]
+fn a_changeling_dragon_enters_with_dragonstorm_globes_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Dragonstorm Globe");
+        let c = hand(&mut g, 0, "Changeling Outcast");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, c, first);
+        cast_with(&mut g, lions, first);
+        assert_eq!((g.obj(c).counters, g.obj(lions).counters), (1, 0));
+    }
+}
+
+#[test]
+fn a_changeling_is_a_human_for_grumgully() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Grumgully, the Generous"); // other non-Human creatures: a counter
+        let c = hand(&mut g, 0, "Changeling Outcast");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, c, first);
+        cast_with(&mut g, lions, first);
+        assert_eq!((g.obj(c).counters, g.obj(lions).counters), (0, 1));
+    }
+}
+
+#[test]
+fn a_creature_entering_under_maskwood_nexus_is_an_elf() {
+    for (seat, want) in [(0, 1), (2, 0)] {
+        let mut g = multi(4);
+        let marwyn = put(&mut g, 0, "Marwyn, the Nurturer");
+        put(&mut g, seat, "Maskwood Nexus");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bears, first);
+        assert_eq!(g.obj(marwyn).counters, want, "seat {seat}'s Nexus");
+    }
+}
+
+#[test]
+fn a_changeling_dying_was_a_zombie() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Undead Augur"); // this or another Zombie you control dies: 1 card, 1 life
+        let own = put(&mut g, 0, "Changeling Outcast");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Changeling Outcast");
+        shock(&mut g, bears);
+        shock(&mut g, theirs);
+        assert_eq!(life(&g)[0], 40);
+        shock(&mut g, own);
+        assert_eq!(life(&g)[0], 39);
+    }
+}
+
+#[test]
+fn a_changeling_dying_was_an_angel_for_valkyries_call() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Valkyrie's Call"); // a nontoken, non-Angel creature you control dies
+        let own = put(&mut g, 0, "Changeling Outcast");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        shock(&mut g, own);
+        assert_eq!(g.obj(own).zone, Zone::Graveyard, "it was an Angel");
+        shock(&mut g, bears);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn a_creature_dying_under_maskwood_nexus_had_every_creature_type() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Undead Augur");
+    let specialist = put(&mut g, 0, "Species Specialist"); // the chosen type dies: draw a card
+    g.objects[specialist.0 as usize].chosen_type = Some("Elf".to_string());
+    let first_bears = put(&mut g, 0, "Grizzly Bears");
+    let second = put(&mut g, 0, "Grizzly Bears");
+    shock(&mut g, first_bears);
+    assert_eq!(life(&g)[0], 40);
+    put(&mut g, 0, "Maskwood Nexus");
+    let before = g.players[0].hand.len();
+    shock(&mut g, second);
+    assert_eq!(life(&g)[0], 39);
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 2,
+        "Augur's card and the Specialist's"
+    );
+}
+
+#[test]
+fn a_changeling_spell_costs_less_as_a_goblin_spell() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Goblin Warchief"); // Goblin spells cost {1} less
+        let c = hand(&mut g, 0, "Taurean Mauler"); // {2}{R}
+        cast_with(&mut g, c, first);
+        assert_eq!(paid(&g), 2);
+        let bears = hand(&mut g, 0, "Grizzly Bears"); // {1}{G}
+        cast_with(&mut g, bears, first);
+        assert_eq!(paid(&g), 4, "not a Goblin spell");
+    }
+}
+
+#[test]
+fn a_spell_costs_less_only_because_of_your_own_maskwood_nexus() {
+    for (seat, cost) in [(0, 1), (2, 2)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Goblin Warchief");
+        put(&mut g, seat, "Maskwood Nexus");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bears, first);
+        assert_eq!(paid(&g), cost, "seat {seat}'s Nexus");
+    }
+}
+
+#[test]
+fn a_changeling_spell_costs_less_with_its_chosen_type() {
+    for (name, cost) in [("Urza's Incubator", 1), ("Gathering Stone", 2)] {
+        let mut g = multi(2);
+        let x = put(&mut g, 0, name);
+        g.objects[x.0 as usize].chosen_type = Some("Elf".to_string());
+        let c = hand(&mut g, 0, "Taurean Mauler");
+        cast_with(&mut g, c, first);
+        assert_eq!(paid(&g), cost, "{name}");
+    }
+}
+
+#[test]
+fn a_changeling_spell_is_a_lemur_spell_for_momo() {
+    for n in [2, 4] {
+        // The first non-Lemur creature spell with flying costs {1} less.
+        for (name, cost) in [("Rooftop Percher", 5), ("Serra Angel", 4)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Momo, Friendly Flier");
+            let c = hand(&mut g, 0, name);
+            cast_with(&mut g, c, first);
+            assert_eq!(paid(&g), cost, "{name}");
+        }
+    }
+}
+
+#[test]
+fn cavern_of_souls_pays_for_a_changeling_that_cant_be_countered() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let cavern = put(&mut g, 0, "Cavern of Souls");
+        g.objects[cavern.0 as usize].chosen_type = Some("Elf".to_string());
+        for _ in 0..2 {
+            put(&mut g, 1, "Island");
+        }
+        let counter = hand(&mut g, 1, "Counterspell");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        let one = hand(&mut g, 0, "Changeling Outcast"); // {B}
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(one)), "an Elf creature spell");
+        assert!(!l.contains(&Action::Cast(lions)));
+        act(&mut g, Action::Cast(one));
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        cast_with(&mut g, counter, pick(vec![Target::Object(one)]));
+        assert_eq!(g.obj(counter).zone, Zone::Graveyard);
+        assert_eq!(g.obj(one).zone, Zone::Battlefield, "can't be countered");
+    }
+}
+
+#[test]
+fn mana_for_dragon_creature_spells_pays_for_a_changeling() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Haven of the Spirit Dragon");
+    let one = hand(&mut g, 0, "Changeling Outcast");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Cast(one)) && !l.contains(&Action::Cast(lions)));
+}
+
+#[test]
+fn every_creature_spell_shares_a_type_with_a_changeling_commander() {
+    for (commander, want) in [("Changeling Outcast", true), ("Undead Augur", false)] {
+        let mut g = game_with(2, 0);
+        let c = put(&mut g, 0, commander);
+        g.commanders[0] = Some(c);
+        put(&mut g, 0, "Path of Ancestry"); // scry 1 if the spell shares a creature type
+        put(&mut g, 0, "Forest");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let mut scried = false;
+        act(&mut g, Action::Cast(bears));
+        run(&mut g, |g| {
+            scried |= format!("{:?}", g.decision).contains("Scry");
+            first(g)
+        });
+        assert_eq!(scried, want, "{commander}");
+    }
+}
+
+#[test]
+fn dragon_spells_with_flash_or_free_include_changelings() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Dracogenesis");
+    let one = hand(&mut g, 0, "Changeling Outcast");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    assert!(offered(&g, one) && !offered(&g, lions));
+    for name in ["Renari, Merchant of Marvels", "Whirlwing Stormbrood"] {
+        let mut g = multi(2);
+        put(&mut g, 0, name);
+        let one = hand(&mut g, 0, "Changeling Outcast");
+        let lions = hand(&mut g, 0, "Savannah Lions");
+        turn_of(&mut g, 4, 1);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.active, 1);
+        assert!(offered(&g, one) && !offered(&g, lions), "{name}");
+    }
+}
+
+#[test]
+fn rivaz_casts_a_changeling_from_the_graveyard() {
+    let mut g = multi(2);
+    put(&mut g, 0, "Rivaz of the Claw");
+    let one = graveyard(&mut g, 0, "Changeling Outcast");
+    let lions = graveyard(&mut g, 0, "Savannah Lions");
+    assert!(offered(&g, one) && !offered(&g, lions));
+}
+
+#[test]
+fn a_changeling_on_top_of_the_library_is_a_dragon_spell() {
+    for (name, want) in [("Changeling Outcast", true), ("Savannah Lions", false)] {
+        let mut g = multi(2);
+        put(&mut g, 0, "Korlessa, Scale Singer"); // Dragon spells from the top of your library
+        let top = library(&mut g, 0, name);
+        assert_eq!(offered(&g, top), want, "{name}");
+    }
+}
+
+#[test]
+fn looking_for_a_dragon_card_finds_a_changeling() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let lions = library(&mut g, 0, "Savannah Lions");
+        let one = library(&mut g, 0, "Changeling Outcast");
+        let c = hand(&mut g, 0, "Dragonologist"); // an instant, sorcery, or Dragon card
+        act(&mut g, Action::Cast(c));
+        let l = until_pick(&mut g);
+        assert!(
+            l.contains(&Action::Pick(one)) && !l.contains(&Action::Pick(lions)),
+            "{l:?}"
+        );
+    }
+}
+
+#[test]
+fn looking_for_an_elf_card_under_your_maskwood_nexus() {
+    for (seat, want) in [(0, true), (3, false)] {
+        let mut g = multi(4);
+        put(&mut g, seat, "Maskwood Nexus");
+        let elves = library(&mut g, 0, "Llanowar Elves");
+        let bears = library(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Eclipsed Elf"); // an Elf, Swamp, or Forest card
+        act(&mut g, Action::Cast(c));
+        let l = until_pick(&mut g);
+        assert!(l.contains(&Action::Pick(elves)));
+        assert_eq!(l.contains(&Action::Pick(bears)), want, "seat {seat}'s Nexus");
+    }
+}
+
+#[test]
+fn a_changeling_card_can_be_revealed_as_a_dragon() {
+    for (name, nexus, tapped) in [
+        ("Changeling Outcast", false, false),
+        ("Grizzly Bears", false, true),
+        ("Grizzly Bears", true, false),
+    ] {
+        let mut g = multi(4);
+        if nexus {
+            put(&mut g, 0, "Maskwood Nexus");
+        }
+        hand(&mut g, 0, name);
+        let temple = hand(&mut g, 0, "Temple of the Dragon Queen");
+        act(&mut g, Action::PlayLand(temple));
+        settle(&mut g);
+        assert_eq!(g.obj(temple).tapped, tapped, "{name}, Nexus: {nexus}");
+    }
+}
+
+#[test]
+fn a_changeling_card_can_be_beheld_as_an_elf() {
+    for (name, want) in [("Changeling Outcast", true), ("Savannah Lions", false)] {
+        let mut g = game_with(2, 0);
+        put(&mut g, 0, "Forest");
+        put(&mut g, 0, "Forest");
+        hand(&mut g, 0, name);
+        let c = hand(&mut g, 0, "Lys Alana Dignitary"); // {1}{G}, and behold an Elf or pay {2}
+        assert_eq!(offered(&g, c), want, "{name}");
+    }
+}
+
+#[test]
+fn a_changeling_card_in_the_graveyard_is_an_elf_card() {
+    for (name, want) in [("Changeling Outcast", true), ("Savannah Lions", false)] {
+        let mut g = game_with(2, 0);
+        put(&mut g, 0, "Lys Alana Dignitary"); // {G}{G}, only with an Elf card in your graveyard
+        graveyard(&mut g, 0, name);
+        let c = hand(&mut g, 0, "Grizzly Bears");
+        assert_eq!(offered(&g, c), want, "{name}");
+    }
+}
