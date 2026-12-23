@@ -34,14 +34,20 @@ pub struct W4cKwcounters2State {
 }
 
 impl Game {
-    /// The kinds of counters on `x`, by number: `Game::w3ch_counters`', and with lane fill9's hooks on
-    /// a battle's defense counters.
-    pub(super) fn w4c_kwcounters2_kinds(&self, x: ObjId) -> Vec<u8> {
+    /// Every kind of counter on `x` with how many: `Game::w3ch_counters`', and with lane fill9's hooks
+    /// on their names and a battle's defense counters.
+    pub(super) fn w4c_kwcounters2_counted(&self, x: ObjId) -> Vec<(W4cFill9Kind, i32)> {
         if self.w4cf9.on {
-            let counted = self.w4c_fill9_counted(x);
-            return counted.into_iter().map(|((k, _), _)| k).collect();
+            return self.w4c_fill9_counted(x);
         }
-        self.w3ch_counters(x).into_iter().map(|e| e.0).collect()
+        let on = self.w3ch_counters(x).into_iter();
+        on.map(|(k, n)| ((k, String::new()), n)).collect()
+    }
+
+    /// Those kinds' numbers.
+    pub(super) fn w4c_kwcounters2_kinds(&self, x: ObjId) -> Vec<u8> {
+        let counted = self.w4c_kwcounters2_counted(x);
+        counted.into_iter().map(|((k, _), _)| k).collect()
     }
 
     /// How many counters are on `x` of the kinds `Object` has no number of its own for.

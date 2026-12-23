@@ -38,3 +38,5 @@ Tyrant Guard	kwcounters2: a creature whose only counters are quest, own-kind (ch
 Venus, Torn Between Worlds	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
 Araña, Heart of the Spider	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
 SP//dr, Piloted by Peni	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Host of the Hereafter	kwcounters2: triggers for and hands over every kind of counter (also -1/-1), each with its name
+The Swarmlord	kwcounters2: triggers for a creature that died with any kind of counter

@@ -21,8 +21,6 @@ const KEYWORD: u8 = 32;
 pub struct W3cHLast {
     pub id: ObjId,
     pub counters: Vec<(u8, i32)>,
-    /// The same with the names of the kinds, kept with lane fill9's hooks on.
-    pub named: Vec<(w4c_fill9::W4cFill9Kind, i32)>,
     pub creature: bool,
     pub lost_abilities: bool,
 }
@@ -1343,11 +1341,6 @@ impl Game {
         let l = W3cHLast {
             id,
             counters: self.w3ch_counters(id),
-            named: if self.w4cf9.on {
-                self.w4c_fill9_counted(id)
-            } else {
-                Vec::new()
-            },
             creature: self.types_of(id).creature,
             lost_abilities: self.lost_abilities(id) || self.obj(id).face_down,
         };
@@ -1398,7 +1391,7 @@ impl Game {
                 if hit && count > 0 {
                     let those = w == When::W3cH(W3cHWhen::CreatureYouControlLeavesWithCounters);
                     let amount = if those {
-                        self.w4c_kwcounters2_keep(l.named.clone())
+                        self.w4c_kwcounters2_keep(self.obj(id).last_kinds.clone())
                     } else {
                         count
                     };

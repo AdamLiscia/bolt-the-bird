@@ -404,6 +404,8 @@ pub struct Object {
     /// (game/w4c_kwcounters.rs), and what it was as this last left the battlefield.
     pub more_marks: Vec<(u8, i32)>,
     pub last_more_marks: Vec<(u8, i32)>,
+    /// Every counter it had as it last left the battlefield, with their names (game/w4c_kwcounters2.rs).
+    pub last_kinds: Vec<(w4c_fill9::W4cFill9Kind, i32)>,
     /// Lore counters on a Saga (CR 714).
     pub lore: u8,
     /// A token that's a copy of a card (its definition isn't a token's).
@@ -4481,6 +4483,7 @@ impl Game {
             keyword_counters: Keywords::NONE,
             more_marks: Vec::new(),
             last_more_marks: Vec::new(),
+            last_kinds: Vec::new(),
             lore: 0,
             copy_token: false,
             sacrifice_at_end: false,
@@ -8838,6 +8841,8 @@ impl Game {
             self.obj_mut(id).last_power = p;
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
+            let kinds = self.w4c_kwcounters2_counted(id); // game/w4c_kwcounters2.rs
+            self.obj_mut(id).last_kinds = kinds;
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
@@ -9735,8 +9740,7 @@ impl Game {
                     t.extra = Some(id);
                 }
             }
-            let (plus, stun, kw) = self.obj(id).last_counters;
-            if plus != 0 || stun > 0 || kw != Keywords::NONE {
+            if !self.obj(id).last_kinds.is_empty() {
                 let before = self.triggered.len();
                 self.fire(
                     last_controller,
@@ -10541,8 +10545,7 @@ impl Game {
                 || (when == When::ThisOrAnotherCreatureOrArtifactYouControlDies
                     && dies
                     && (self.types_of(id).creature || self.types_of(id).artifact));
-            let (plus, stun, kw) = self.obj(id).last_counters;
-            let had_counters = plus != 0 || stun > 0 || kw != Keywords::NONE;
+            let had_counters = !self.obj(id).last_kinds.is_empty();
             if when == When::CreatureYouControlWithCountersDies
                 && dies
                 && self.types_of(id).creature
@@ -33432,27 +33435,9 @@ impl Game {
                 if self.obj(id).zone != Zone::Battlefield {
                     return;
                 }
-                let (plus, stun, kw) = self.obj(dead).last_counters;
-                if plus > 0 {
-                    self.add_counters(id, plus);
-                }
-                let mut extra = false;
-                if stun > 0 {
-                    let n = self.w4c_doublers_effect_puts(item.controller, id, stun);
-                    self.obj_mut(id).stun += n;
-                    let controller = self.obj(id).controller;
-                    self.counters_placed(controller, n);
-                    extra |= n > 0;
-                }
-                if kw != Keywords::NONE {
-                    let kinds = self.obj(dead).last_keyword_marks(); // as many of each (CR 122.8)
-                    let n = self.w4c_kwcounters_mark(item.controller, id, &kinds);
-                    let controller = self.obj(id).controller;
-                    self.counters_placed(controller, n);
-                    extra |= n > 0;
-                }
-                if extra {
-                    self.counter_put_on(id);
+                // Every kind, each with its name (CR 122.8).
+                for (kind, n) in self.obj(dead).last_kinds.clone() {
+                    self.w4c_fill9_put_n(item.controller, id, &kind, n);
                 }
             }
             Effect::GrantCombatDamageTrigger { slot, trigger } => {
