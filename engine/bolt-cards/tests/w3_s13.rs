@@ -174,10 +174,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
+}
+
+/// Plays through to the start of seat `q`'s turn `turn`, before its draw.
+fn start_of(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+    assert!(matches!(g.step, Step::Untap | Step::Upkeep), "{:?}", g.step);
 }
 
 /// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
@@ -274,7 +286,7 @@ fn every_lane_w3_s13_card_is_supported() {
     // Yue, the Moon Spirit: needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
     // The Last Agni Kai: needs excess damage of a fight as an amount — also needs unspent red mana kept until end of turn
     // Aang, at the Crossroads // Aang, Destined Savior: needs delayed trigger at the beginning of the next upkeep — only "your next upkeep" exists
-    // Iroh, Tea Master: needs target opponent gains control of your target permanent — also needs a counter count by permanents opponents control that you own
+    // Iroh, Tea Master: needs counters on a token for each permanent you own that opponents control — also a may-donate with a "when you do"
     // Zuko, Conflicted: needs return under an opponent's control — exile and return only goes to the owner
     // Southern Air Temple: needs X +1/+1 counters on each creature you control — PerSubtypeYouControl has no CountersAll case
     // Honest Work: needs Aura that renames the creature and gives it a mana ability — no name change or granted {T}: Add {C}
@@ -290,6 +302,31 @@ fn every_lane_w3_s13_card_is_supported() {
     // Foggy Swamp Vinebender: [needs:cost] waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
     // Behold the Sinister Six!: [needs:other] targets with different names — no up-to-six different-name graveyard target slots
     // The Clone Saga: [needs:choice] surveil 3 keeps the cards in their original order without asking — also a delayed copy of the next creature spell, and a chosen card name trigger
+    // Biorganic Carapace: [needs:count] count of modified creatures — no draw per modified creature on a granted trigger
+    // Spider-Man 2099: [needs:branch] cast restriction by turn number — also needs "played a land or cast a spell from outside your hand this turn"
+    // Iron Spider, Stark Upgrade: [needs:counters][needs:cost] +1/+1 counter on each artifact creature and/or Vehicle — also removing counters from among artifacts as a cost
+    // Silver Sable, Mercenary Leader: [needs:other] target filter for modified creatures — only a static scope exists
+    // Secret Identity: [needs:other] becomes a creature type with base power and toughness until end of turn, keeping its colours — BecomeBaseEot sets colours
+    // Pictures of Spider-Man: [needs:other] look at the top cards and take up to two of a type — LookAtTop takes one
+    // Rhino, Barreling Brute: [needs:branch] condition on casting a spell with mana value 4 or greater this turn — no such condition
+    // Selfless Police Captain: [needs:counters] its +1/+1 counters onto a target as it leaves — PutDeadCountersOn moves stun and keyword counters too
+    // Doc Ock, Sinister Scientist: [needs:branch] static on the number of cards in your graveyard — only threshold (seven) exists; also base power and toughness while true
+    // Grow Extra Arms: [needs:cost] cost reduction by the target's subtype — Reduction has no such case
+    // Mechanical Mobster: [needs:keyword-trigger] target creature connives — only the source connives, or a target connives X
+    // Sami, Wildcat Captain: [needs:cost] affinity for artifacts on your spells — no granted affinity
+    // Beyond the Quiet: [needs:other] exile all creatures and Spacecraft — no untargeted mass exile by subtype
+    // Mm'menon, the Right Hand: [needs:zone-cast] mana spendable only on spells from outside your hand — also granted to your artifacts
+    // Requiem Monolith: [needs:other] granted dealt-damage trigger — also that creature's controller's may choice
+    // Rust Harvester: [needs:cost] exile an artifact card from your graveyard as a cost — only any card or a creature card
+    // Dyadrine, Synthesis Amalgam: [needs:counters][needs:token=2/2 colorless Robot artifact creature] remove a counter from each of two creatures — also the 2/2 colorless Robot artifact creature token is ungrown
+    // Syr Vondam, Sunstar Exemplar: [needs:other] trigger on another creature dying or being exiled — no "put into exile" trigger
+    // Illvoi Infiltrator: [needs:branch] static on spells cast this turn — no "cast two or more spells" static condition
+    // Unravel: [needs:branch] mana spent compared with a target spell's mana value — no such condition
+    // Hymn of the Faller: [needs:branch][needs:keyword-trigger] void — no "nonland permanent left the battlefield or a spell was warped this turn" condition
+    // Voidforged Titan: [needs:branch][needs:keyword-trigger] void — no "nonland permanent left the battlefield or a spell was warped this turn" condition
+    // Lithobraking: [needs:branch] may sacrifice an artifact as an effect — only artifact-or-creature exists
+    // Territorial Bruntar: [needs:zone-cast] exile from the top until a nonland card, castable this turn — ExileUntilNonlandCastFree is free
+    // Sami, Ship's Engineer: [needs:branch][needs:token=2/2 colorless Robot artifact creature] condition on tapped creatures you control — also the 2/2 colorless Robot artifact creature token is ungrown
     for name in bolt_cards::scripts::W3_S13_SCRIPTED {
         supported(name);
     }
@@ -745,7 +782,7 @@ fn the_death_of_gwen_stacy_kills_taxes_and_exiles_graveyards() {
     hand(&mut g, 0, "Shock");
     hand(&mut g, 1, "Shock");
     let l = life(&g);
-    g.start_turn(5, 0);
+    start_of(&mut g, 5, 0);
     advance(&mut g, |g| g.obj(c).lore == 2 && !g.items.is_empty());
     let (h0, h1) = (hand_len(&g, 0), hand_len(&g, 1));
     run(&mut g, |g| {
@@ -759,7 +796,7 @@ fn the_death_of_gwen_stacy_kills_taxes_and_exiles_graveyards() {
     assert_eq!(life(&g), vec![l[0], l[1] - 3], "II");
     // III: any number of target players: only seat 1.
     let mine = graveyard(&mut g, 0, "Opt");
-    g.start_turn(7, 0);
+    start_of(&mut g, 7, 0);
     advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
     run(&mut g, |g| {
         let l = g.legal_actions();
@@ -785,7 +822,7 @@ fn the_death_of_gwen_stacy_asks_and_exiles_by_player_at_four_seats() {
     }
     let cards: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Opt")).collect();
     let l = life(&g);
-    g.start_turn(5, 0);
+    start_of(&mut g, 7, 0);
     advance(&mut g, |g| g.obj(c).lore == 2 && !g.items.is_empty());
     let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
     let mut asked = Vec::new();
@@ -808,7 +845,7 @@ fn the_death_of_gwen_stacy_asks_and_exiles_by_player_at_four_seats() {
     assert_eq!(now, [h[0] - 1, h[1], h[2] - 1, h[3]]);
     assert_eq!(life(&g), [l[0], l[1] - 3, l[2], l[3] - 3]);
     // III: only seat 2's graveyard.
-    g.start_turn(9, 0);
+    start_of(&mut g, 11, 0);
     advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
     for p in 0..4 {
         assert!(
@@ -828,4 +865,218 @@ fn the_death_of_gwen_stacy_asks_and_exiles_by_player_at_four_seats() {
         let want = if p == 2 { Zone::Exile } else { Zone::Graveyard };
         assert_eq!(g.obj(x).zone, want, "seat {p}");
     }
+}
+
+#[test]
+fn spinneret_grows_with_two_spiders_and_plays_off_four_damage() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Spinneret and Spiderling");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[s, b]);
+    assert_eq!(g.obj(s).counters, 0, "one Spider");
+    let spin = put(&mut g, 0, "Spinner of Souls");
+    g.objects[s.0 as usize].counters = 2;
+    start_of(&mut g, 5, 0);
+    let top = g.add_card(0, cid("Forest"), Zone::Library);
+    let exiled = |g: &Game| g.objects.iter().filter(|o| o.zone == Zone::Exile).count();
+    let drawn_then = g.add_card(0, cid("Swamp"), Zone::Library); // the draw step's card
+    attack(&mut g, &[s, spin]);
+    assert_eq!(g.obj(s).counters, 3);
+    assert_eq!(g.obj(drawn_then).zone, Zone::Hand);
+    assert_eq!(g.obj(top).zone, Zone::Exile, "4 damage");
+    assert!(g.legal_actions().contains(&Action::PlayLand(top)));
+    // Three damage: nothing.
+    g.objects[s.0 as usize].counters = 2;
+    let n = exiled(&g);
+    start_of(&mut g, 7, 0);
+    attack(&mut g, &[s]);
+    assert_eq!(exiled(&g), n);
+}
+
+#[test]
+fn hobgoblin_grows_when_you_discard() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hobgoblin, Mantled Marauder");
+    hand(&mut g, 0, "Opt");
+    let l = hand(&mut g, 0, "Faithless Looting");
+    cast_with(&mut g, l, first);
+    assert_eq!(stat(&g, h), (5, 2), "two cards");
+}
+
+#[test]
+fn wraith_cant_be_blocked() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wraith, Vicious Vigilante");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g)[1];
+    declare(&mut g, &[w]);
+    advance(&mut g, |g| {
+        assert!(!can_block(g, b));
+        g.step == Step::Main2
+    });
+    assert_eq!(life(&g)[1], before - 2, "double strike");
+}
+
+#[test]
+fn inner_demons_gangsters_discard_for_power_and_menace() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Inner Demons Gangsters");
+    g.players[0].hand.clear();
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::ActivateWith(x, ..) if *x == c)));
+    let card = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::ActivateWith(c, 0, card));
+    settle(&mut g);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    assert_eq!(stat(&g, c), (4, 4));
+    assert!(g.keywords(c).has(Keywords::MENACE));
+    let card = hand(&mut g, 0, "Shock");
+    advance(&mut g, |g| {
+        g.step == Step::End && g.pending == Pending::Priority(0)
+    });
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(c, 0, card)),
+        "only as a sorcery"
+    );
+}
+
+#[test]
+fn angry_rabble_pings_for_big_spells_and_grows() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Angry Rabble");
+    let before = life(&g)[1];
+    let x = hand(&mut g, 0, "Night's Whisper");
+    cast_with(&mut g, x, first);
+    assert_eq!(life(&g)[1], before, "mana value 2");
+    let x = hand(&mut g, 0, "Harmonize");
+    cast_with(&mut g, x, first);
+    assert_eq!(life(&g)[1], before - 1, "mana value 4");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).counters, 2);
+    advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(c, 0)),
+        "only as a sorcery"
+    );
+}
+
+#[test]
+fn angry_rabble_pings_all_three_opponents() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Angry Rabble");
+    let l = life(&g);
+    let x = hand(&mut g, 0, "Harmonize");
+    cast_with(&mut g, x, first);
+    assert_eq!(life(&g), [l[0], l[1] - 1, l[2] - 1, l[3] - 1]);
+}
+
+#[test]
+fn spider_rex_has_ward_two() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let c = put(&mut g, 1, "Spider-Rex, Daring Dino");
+        assert!(g.keywords(c).has(Keywords::REACH.with(Keywords::TRAMPLE)));
+        let m = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, m, |g| {
+            let l = g.legal_actions();
+            if l.contains(&target(c)) {
+                target(c)
+            } else if pay {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        let zone = if pay { Zone::Graveyard } else { Zone::Battlefield };
+        assert_eq!(g.obj(c).zone, zone);
+    }
+}
+
+#[test]
+fn sinister_hideout_enters_tapped_and_surveils() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Sinister Hideout");
+    act(&mut g, Action::PlayLand(l));
+    assert!(g.obj(l).tapped);
+    let l = put(&mut g, 0, "Sinister Hideout");
+    let top = g.add_card(0, cid("Shock"), Zone::Library);
+    act(&mut g, Action::Activate(l, 0));
+    let mut seen = 0;
+    run(&mut g, |g| {
+        seen += 1;
+        let l = g.legal_actions();
+        *l.iter()
+            .find(|a| matches!(a, Action::Pick(x) if *x == top))
+            .unwrap_or_else(|| l.iter().find(|a| **a == Action::Yes).unwrap_or(&l[0]))
+    });
+    assert!(seen > 0);
+    assert_eq!(g.obj(top).zone, Zone::Graveyard);
+    let l = put(&mut g, 0, "Sinister Hideout");
+    g.manual_mana[0] = true;
+    let acts = g.legal_actions();
+    assert!(acts.contains(&Action::TapForMana(l, 1)) && acts.contains(&Action::TapForMana(l, 2)));
+    assert!(!acts.contains(&Action::TapForMana(l, 3)));
+}
+
+#[test]
+fn honor_puts_a_counter_and_draws() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Honor");
+    let h = hand_len(&g, 0);
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).counters, 1);
+    assert_eq!(hand_len(&g, 0), h);
+}
+
+#[test]
+fn sunstar_expansionist_catches_up_on_lands() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Sunstar Expansionist");
+    cast_with(&mut g, c, first);
+    assert!(tokens(&g, 0, "Lander").is_empty(), "the same number of lands");
+    put(&mut g, 1, "Forest");
+    let c2 = hand(&mut g, 0, "Sunstar Expansionist");
+    cast_with(&mut g, c2, first);
+    assert_eq!(tokens(&g, 0, "Lander").len(), 1);
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(stat(&g, c), (3, 3));
+}
+
+#[test]
+fn glacier_godmaw_lands_and_pumps_on_landfall() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Glacier Godmaw");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Lander").len(), 1);
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(
+        (stat(&g, c), stat(&g, b), stat(&g, theirs)),
+        ((7, 7), (3, 3), (2, 2))
+    );
+    let both = Keywords::VIGILANCE.with(Keywords::HASTE);
+    assert!(g.keywords(b).has(both) && g.keywords(c).has(both));
+}
+
+#[test]
+fn seedship_agrarian_makes_a_lander_as_it_taps_and_grows() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Seedship Agrarian");
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(g.obj(c).counters, 1);
+    assert!(tokens(&g, 0, "Lander").is_empty());
+    declare(&mut g, &[c]);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Lander").len(), 1);
 }

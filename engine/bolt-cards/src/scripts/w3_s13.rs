@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpBEffect, LpPbEffect, S13Effect};
+use bolt_core::{LpBEffect, LpPaEffect, LpPbEffect, S13Effect};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -129,6 +129,57 @@ let players = per_player(Filter::PLAYER, bolt_core::LpPdSlot::EachUpTo);
 let exile = per_slot(Filter::PLAYER, |k| Effect::ExileGraveyard { who: Who::TargetPlayer(k) });
 chapter(d, 3, up_to(players, exile));
 }),
+        // The amounts are fixed as each trigger fires: Spiders attacking, damage dealt.
+        "Spinneret and Spiderling" => s(&["Whenever you attack with two or more Spiders, put a +1/+1 counter on Spinneret and Spiderling.", "Whenever Spinneret and Spiderling deals 4 or more damage, exile the top card of your library. Until the end of your next turn, you may play that card."], |d, _| {
+let two = vec![Effect::LaneLpPa(LpPaEffect::StopUnlessAmountAtLeast(2)), Effect::CountersSelf { n: 1 }];
+on(d, When::LpUYourSubtypeAttackCount("Spider"), vec![], two);
+let four = vec![Effect::LaneLpPa(LpPaEffect::StopUnlessAmountAtLeast(4)), Effect::ExileTopToPlayAll(1)];
+on(d, When::DealsDamageAmount, vec![], four);
+}),
+        "Hobgoblin, Mantled Marauder" => s(&["Whenever you discard a card, Hobgoblin gets +2/+0 until end of turn."], |d, _| {
+on(d, When::YouDiscard, vec![], vec![Effect::PumpSelf { power: 2, toughness: 0 }]);
+}),
+        "Wraith, Vicious Vigilante" => s(&["Fear Gas — Wraith can't be blocked."], |d, _| {
+static_on(d, Scope::This, false, Keywords::UNBLOCKABLE);
+}),
+        "Inner Demons Gangsters" => s(&["Discard a card: This creature gets +1/+0 and gains menace until end of turn. Activate only as a sorcery."], |d, _| {
+let effects = vec![Effect::PumpSelf { power: 1, toughness: 0 }, Effect::GrantSelf { keywords: Keywords::MENACE }];
+let n = activated(d, "", false, vec![], effects);
+d.activated[n].discard_any_card = true;
+d.activated[n].sorcery = true;
+}),
+        "Angry Rabble" => s(&["Whenever you cast a spell with mana value 4 or greater, this creature deals 1 damage to each opponent.", "{5}{R}: Put two +1/+1 counters on this creature. Activate only as a sorcery."], |d, _| {
+on(d, When::LpPbYouCastMvAtLeast(4), vec![], vec![damage(1, Recipient::EachOpponent)]);
+let n = activated(d, "{5}{R}", false, vec![], vec![Effect::CountersSelf { n: 2 }]);
+d.activated[n].sorcery = true;
+}),
+        "Spider-Rex, Daring Dino" => s(&["Ward {2}"], |d, _| {
+d.ward = ManaCost::parse("{2}");
+}),
+        "Sinister Hideout" => s(&["This land enters tapped.", "{T}: Add {U} or {B}.", "{4}, {T}: Surveil 1."], |d, _| {
+d.enters_tapped = true;
+d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
+activated(d, "{4}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+}),
+        "Honor" => s(&["Put a +1/+1 counter on target creature.", "Draw a card."], |d, _| {
+spell(d, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, draw(1)]);
+}),
+        "Sunstar Expansionist" => s(&["When this creature enters, if an opponent controls more lands than you, create a Lander token.", "Landfall — Whenever a land you control enters, this creature gets +1/+0 until end of turn."], |d, t| {
+on_if(d, Condition::OpponentControlsMoreLands, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
+on(d, When::LandYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+}),
+        "Glacier Godmaw" => s(&["When this creature enters, create a Lander token.", "Landfall — Whenever a land you control enters, creatures you control get +1/+1 and gain vigilance and haste until end of turn."], |d, t| {
+on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
+let effects = vec![
+    Effect::PumpAll { who: Who::You, power: 1, toughness: 1 },
+    Effect::GrantAll { who: Who::You, keywords: Keywords::VIGILANCE.with(Keywords::HASTE) },
+];
+on(d, When::LandYouControlEnters, vec![], effects);
+}),
+        "Seedship Agrarian" => s(&["Whenever this creature becomes tapped, create a Lander token.", "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature."], |d, t| {
+on(d, When::BecomesTapped, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
+on(d, When::LandYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]);
+}),
         _ => None,
     }
 }
@@ -157,4 +208,15 @@ pub const W3_S13_SCRIPTED: &[&str] = &[
     "North Pole Gates",
     "Doctor Octopus, Master Planner",
     "The Death of Gwen Stacy",
+    "Spinneret and Spiderling",
+    "Hobgoblin, Mantled Marauder",
+    "Wraith, Vicious Vigilante",
+    "Inner Demons Gangsters",
+    "Angry Rabble",
+    "Spider-Rex, Daring Dino",
+    "Sinister Hideout",
+    "Honor",
+    "Sunstar Expansionist",
+    "Glacier Godmaw",
+    "Seedship Agrarian",
 ];
