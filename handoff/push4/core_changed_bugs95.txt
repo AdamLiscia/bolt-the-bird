@@ -1,0 +1,27 @@
+# Push 4 core, lane bugs95: live behaviour that changes on purpose. By reading the scripts at a3fa55aa; nothing measured.
+# Only games with three or more players can differ: with two players every count is what it was.
+
+# Storm (CR 702.40a) counts the spells of every seat, not only of seats 0 and 1.
+Brain Freeze	BUGS95: storm counts every player's spells
+Chatterstorm	BUGS95: storm counts every player's spells
+Elemental Eruption	BUGS95: storm counts every player's spells
+Empty the Warrens	BUGS95: storm counts every player's spells
+Flusterstorm	BUGS95: storm counts every player's spells
+Grapeshot	BUGS95: storm counts every player's spells
+Haze of Rage	BUGS95: storm counts every player's spells
+Hunting Pack	BUGS95: storm counts every player's spells
+Mind's Desire	BUGS95: storm counts every player's spells
+Radstorm	BUGS95: storm counts every player's spells
+Sprouting Vines	BUGS95: storm counts every player's spells
+Stormscale Scion	BUGS95: storm counts every player's spells
+
+# These two counted every seat already, but not a player who has left the game.
+Prismari, the Inspiration	BUGS95: storm counts the spells of a player who left the game
+Ral, Crackling Wit	BUGS95: storm counts the spells of a player who left the game
+
+# "{1} less to cast for each creature on the battlefield": every player's, not only seats 0 and 1.
+Blasphemous Act	BUGS95: costs less for every player's creatures
+Vanquish the Horde	BUGS95: costs less for every player's creatures
+
+# "if a player lost 4 or more life this turn": any player, one who left the game included.
+Y'shtola, Night's Blessed	BUGS95: sees the life any player lost
