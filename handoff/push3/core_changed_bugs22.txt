@@ -1,0 +1,15 @@
+# Core lane bugs22 (core-w4-bugs22): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Every script on GainControlWhileSource, GainControlWhileSourceOnBattlefield or controls_enchanted. Not run against games.
+# Shield Broker is not listed: its counter isn't removed by a state-based action, and its list isn't touched.
+Sower of Temptation	bugs22: control goes back at once when a state-based action removes the source
+Mind Flayer	bugs22: control goes back at once when a state-based action removes the source
+Roil Elemental	bugs22: control goes back at once when a state-based action removes the source
+Master Thief	bugs22: control goes back at once when a state-based action removes the source
+Pyreswipe Hawk	bugs22: control goes back at once when a state-based action removes the source
+Olivia Voldaren	bugs22: control goes back at once when a state-based action removes the source
+Yuffie, Materia Hunter	bugs22: control goes back at once when a state-based action removes the source
+Kellogg, Dangerous Mind	bugs22: control goes back at once when a state-based action removes the source
+Control Magic	bugs22: control goes back at once when a state-based action removes the source
+Treachery	bugs22: control goes back at once when a state-based action removes the source
+Corrupted Conscience	bugs22: control goes back at once when a state-based action removes the source
+Steal Enchantment	bugs22: control goes back at once when a state-based action removes the source

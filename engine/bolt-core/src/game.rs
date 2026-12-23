@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs22: control that ends during the state-based actions: game/w4c_bugs22.rs.
+mod w4c_bugs22;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -42748,6 +42750,10 @@ impl Game {
             }
             if self.end_reason.is_some() {
                 return; // a loop cap ended the game
+            }
+            if self.w4b22_control_over() {
+                // The loop took the source away: control goes back first (CR 611.2b), above.
+                return self.state_based_actions(); // game/w4c_bugs22.rs
             }
             // Ascend (CR 702.131b): ten or more permanents and an ascend permanent.
             for p in self.seats() {
