@@ -36,6 +36,7 @@ pub use card::LpXExt;
 pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
+pub use card::W3cFExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
@@ -81,6 +82,7 @@ pub use effect::LpXEffect;
 pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
+pub use effect::W3cFEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

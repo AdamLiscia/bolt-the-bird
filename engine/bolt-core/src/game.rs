@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
+pub mod w3c_f;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3538,6 +3540,8 @@ pub struct Game {
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
     pub grpd: gr_pd::GrowPdState,
+    /// Cards push 3, core lane F (keyword triggers): game/w3c_f.rs.
+    pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4045,6 +4049,7 @@ impl Game {
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
+            w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4248,6 +4253,7 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -8890,6 +8896,9 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w3cf_entered(id); // squad (game/w3c_f.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -12328,6 +12337,9 @@ impl Game {
                 })
                 .collect();
         }
+        if def.mana_ext.w3c_f.squad && !from_graveyard {
+            return self.w3cf_squad_modes(p, c); // squad (game/w3c_f.rs)
+        }
         if let (Some(k), 0, false) = (def.mana_ext.multikicker, def.cost.x, from_graveyard) {
             // Multikicker: one mode per number of kicks the mana available could pay for.
             let mana = self.untapped_sources(p).len() + self.players[p].pool.len();
@@ -12892,6 +12904,8 @@ impl Game {
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
+        // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
+        let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -18583,6 +18597,9 @@ impl Game {
                 // or tap and the lands to return first (game/lp_ec.rs).
                 self.lpec_alt_begin(p, c);
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w3cf_squad_miracle(c) => {
+                self.w3cf_ask_squad_miracle(p, c); // how often to pay squad (game/w3c_f.rs)
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
                 // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
                 let max = self.cast_x_max(p);
@@ -20419,6 +20436,9 @@ impl Game {
                 t.extra = t.extra.or(Some(card)); // "copy it" (Taigam)
             }
         }
+        if self.w3cf.on {
+            self.w3cf_note_squad(&item); // squad (game/w3c_f.rs)
+        }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
@@ -21458,6 +21478,9 @@ impl Game {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            if self.w3cf.on {
+                self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
+            }
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
@@ -35090,6 +35113,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

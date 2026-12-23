@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Cards push 3, core lane F's effects (keyword triggers): game/w3c_f.rs.
+    LaneW3cF(W3cFEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6496,6 +6498,12 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Squad's "When this creature enters, if its squad cost was paid" (CR 702.157a), the times it
+    /// was paid as `amount` (game/w3c_f.rs).
+    W3cFSquadEnters,
+    /// "Whenever a creature token you control enters" (Securitron Squadron), the source itself
+    /// included; with a triggering filter, that token.
+    W3cFCreatureTokenYouControlEnters,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8780,4 +8788,17 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Cards push 3, core lane F's effects ([`Effect::LaneW3cF`]), resolved in game/w3c_f.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cFEffect {
+    /// Squad (CR 702.157a): create the trigger's amount of tokens that are copies of the source.
+    SquadCopies,
+    /// "Each creature you control named [name] gets +P/+T until end of turn." (Gary Clone)
+    PumpYoursNamed {
+        name: &'static str,
+        power: i32,
+        toughness: i32,
+    },
 }

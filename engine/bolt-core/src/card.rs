@@ -1540,6 +1540,9 @@ pub struct SubsystemExt {
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
+    /// `CardDef` itself, because bolt-cards builds that struct field by field.
+    pub w3c_f: W3cFExt,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,
@@ -4801,4 +4804,14 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in
+/// game/w3c_f.rs. Any card with one in a game turns on the per-game `W3cFState::on` gate the hooks
+/// sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W3cFExt {
+    /// Squad (CR 702.157): `ManaExt::multikicker` is the squad cost, not a kicker, and the
+    /// `When::W3cFSquadEnters` trigger makes the copies.
+    pub squad: bool,
 }
