@@ -320,7 +320,7 @@ impl Game {
     pub(super) fn lpd_theater_playable(&self, p: PlayerId, c: ObjId) -> bool {
         if self.lp_d.theater.is_empty()
             || self.active != p
-            || !self.opponents(p).any(|q| self.life_lost_this_turn[q])
+            || !self.opponents_ever(p).any(|q| self.life_lost_this_turn[q])
         {
             return false;
         }

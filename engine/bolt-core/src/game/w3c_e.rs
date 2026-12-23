@@ -1799,7 +1799,7 @@ impl Game {
                     (t, n) if t == self.turn => n.max(0) as usize,
                     _ => 0,
                 };
-                let n = self.opponents(p).map(lost).sum();
+                let n = self.opponents_ever(p).map(lost).sum();
                 self.w3ce_look_one(p, src, p, n, play);
             }
             W3cEEffect::ExileSlot { slot, play } => {

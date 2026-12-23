@@ -141,6 +141,33 @@ impl Game {
         self.live_from(p, 1)
     }
 
+    /// Every seat, players who have left the game too, in turn order from seat 0. Only to look back at
+    /// what happened, as "each player who lost life this turn": CR 800.4i, "the effect uses the last
+    /// known information about that player before they left the game" and "can find actions that were
+    /// taken by a player who has left the game". Who does something now, or has it done to them:
+    /// `seats()`.
+    pub fn seats_ever(&self) -> SeatList {
+        self.ever_from(0, 0)
+    }
+
+    /// `p`'s opponents, those who have left the game too, in turn order starting after `p`: "an
+    /// opponent lost life this turn", "the damage dealt to your opponents this turn" (see
+    /// `seats_ever`; now: `opponents(p)`).
+    pub fn opponents_ever(&self, p: PlayerId) -> SeatList {
+        self.ever_from(p, 1)
+    }
+
+    /// `live_from`, without skipping the seats that left.
+    fn ever_from(&self, from: PlayerId, skip: usize) -> SeatList {
+        let n = self.n_players();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
+        let mut out = SeatList::new();
+        for k in skip..n {
+            out.push(if back { (from + n - k) % n } else { (from + k) % n });
+        }
+        out
+    }
+
     /// The next player after `p` in turn order who is still in the game (`p` may have left).
     pub fn next_seat(&self, p: PlayerId) -> PlayerId {
         if self.n_players == 2 {

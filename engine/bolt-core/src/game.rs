@@ -13088,7 +13088,7 @@ impl Game {
                 }
                 let commander_ok = (!def.alt_cost_needs_commander
                     || self.permanents(p).any(|x| self.is_commander(x)))
-                    && (!def.mana_ext.spectacle || self.opponents(p).any(|q| self.life_lost_this_turn[q]))
+                    && (!def.mana_ext.spectacle || self.opponents_ever(p).any(|q| self.life_lost_this_turn[q]))
                     && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)) // lane D
                     // Mindbreak Trap (game/gr_pd.rs)
                     && (!def.gr_pd.alt_cost_if_opponent_cast_three || self.opponents(p).any(|q| self.spells_cast[q] >= 3));
@@ -38673,7 +38673,7 @@ impl Game {
             }
             Effect::AddRedPerOpponentLifeLostThisTurn => {
                 let p = item.controller;
-                let n: i32 = self.opponents(p).map(|q| self.life_lost_now(q).max(0)).sum();
+                let n: i32 = self.opponents_ever(p).map(|q| self.life_lost_now(q).max(0)).sum();
                 for _ in 0..n {
                     self.players[p].pool.push(ManaSource::of(&[crate::Color::Red]));
                 }

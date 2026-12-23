@@ -206,6 +206,8 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 // ---- this lane's helpers ----
 
+const BEARS: &str = "Grizzly Bears";
+
 /// Seat 0 attacks: each creature the player given.
 fn attack(g: &mut Game, attacks: &[(ObjId, usize)]) {
     advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
@@ -367,7 +369,7 @@ fn felidar_sovereign_wins_only_without_an_opponents_angel() {
 fn afflicted(n: usize, q: usize) -> (Game, ObjId) {
     let mut g = multi(n);
     let neheb = put(&mut g, 0, "Neheb, the Eternal");
-    let blocker = put(&mut g, q, "Grizzly Bears");
+    let blocker = put(&mut g, q, BEARS);
     attack(&mut g, &[(neheb, q)]);
     let mut guard = 0;
     while g.pending != Pending::DeclareBlockers(q) {
@@ -439,5 +441,149 @@ fn afflict_hits_nobody_once_the_attacked_player_has_left() {
                 assert_eq!(g.players[p].life, 40, "seat {q} left, seat {p}");
             }
         }
+    }
+}
+
+// ---- what happened this turn to a player who has left since (CR 800.4i) ----
+
+/// A table at which seat `hurt` was dealt 3 by a Lightning Bolt this turn, and then seat `left` left
+/// the game.
+#[derive(Clone, Copy, Debug)]
+struct Table {
+    n: usize,
+    hurt: Option<usize>,
+    left: Option<usize>,
+}
+
+impl Table {
+    fn new(n: usize, hurt: Option<usize>, left: Option<usize>) -> Table {
+        Table { n, hurt, left }
+    }
+
+    /// Whether an opponent of seat 0 was hurt.
+    fn opponent_hurt(self) -> bool {
+        self.hurt.is_some_and(|q| q != 0)
+    }
+
+    fn happens(self, g: &mut Game) {
+        if let Some(q) = self.hurt {
+            cast_by(g, 0, "Lightning Bolt", vec![Target::Player(q)]);
+            assert_eq!(g.players[q].life, 37);
+        }
+        if let Some(q) = self.left {
+            g.concede(q);
+            assert!(g.has_left(q) && !g.is_over());
+        }
+    }
+}
+
+/// Nobody hurt, you hurt, an opponent hurt who stays, one who leaves, and another one leaving.
+fn tables() -> Vec<Table> {
+    let mut all = vec![
+        Table::new(2, None, None),
+        Table::new(2, Some(0), None),
+        Table::new(2, Some(1), None),
+        Table::new(4, None, None),
+        Table::new(4, None, Some(2)),
+        Table::new(4, Some(0), Some(2)),
+        Table::new(4, Some(3), Some(1)),
+    ];
+    for q in 1..4 {
+        all.push(Table::new(4, Some(q), None));
+        all.push(Table::new(4, Some(q), Some(q)));
+    }
+    all
+}
+
+#[test]
+fn every_seat_ever() {
+    let mut g = multi(4);
+    g.concede(2);
+    assert_eq!(g.seats().collect::<Vec<_>>(), [0, 1, 3]);
+    assert_eq!(g.seats_ever().collect::<Vec<_>>(), [0, 1, 2, 3]);
+    assert_eq!(g.opponents(1).collect::<Vec<_>>(), [3, 0]);
+    assert_eq!(g.opponents_ever(1).collect::<Vec<_>>(), [2, 3, 0]);
+    let g = game2();
+    assert_eq!(g.opponents_ever(1).collect::<Vec<_>>(), [0]);
+}
+
+#[test]
+fn spectacle_after_an_opponent_who_lost_life_left() {
+    for name in ["Light Up the Stage", "Body Count"] {
+        supported(name);
+        for t in tables() {
+            let mut g = multi(t.n);
+            let card = hand(&mut g, 0, name);
+            t.happens(&mut g);
+            assert_eq!(
+                g.legal_actions().contains(&Action::CastAlternative(card)),
+                t.opponent_hurt(),
+                "{name}: {t:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn theater_of_horrors_after_an_opponent_who_lost_life_left() {
+    supported("Theater of Horrors");
+    for t in tables() {
+        let mut g = multi(t.n);
+        put(&mut g, 0, "Theater of Horrors");
+        let bears = g.add_card(0, cid(BEARS), Zone::Library);
+        turn_of(&mut g, 3 + t.n as u32, 0);
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        t.happens(&mut g);
+        assert_eq!(
+            g.legal_actions().contains(&Action::Cast(bears)),
+            t.opponent_hurt(),
+            "{t:?}"
+        );
+    }
+}
+
+/// In seat 0's second main phase: a question of seat 0, or nothing left on the stack.
+fn to_main2(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::Main2
+            && (g.pending == Pending::Decide(0)
+                || (g.items.is_empty() && g.triggered.is_empty() && g.pending == Pending::Priority(0)))
+    });
+}
+
+#[test]
+fn neheb_adds_red_for_the_life_of_an_opponent_who_left() {
+    for t in tables() {
+        let mut g = multi(t.n);
+        put(&mut g, 0, "Neheb, the Eternal");
+        t.happens(&mut g);
+        to_main2(&mut g);
+        let red = if t.opponent_hurt() { 3 } else { 0 };
+        assert_eq!(g.players[0].pool.len(), red, "{t:?}");
+    }
+    // Two opponents, one of whom left.
+    let mut g = multi(4);
+    put(&mut g, 0, "Neheb, the Eternal");
+    Table::new(4, Some(1), None).happens(&mut g);
+    Table::new(4, Some(3), Some(3)).happens(&mut g);
+    to_main2(&mut g);
+    assert_eq!(g.players[0].pool.len(), 6);
+}
+
+#[test]
+fn florian_looks_at_cards_for_the_life_of_an_opponent_who_left() {
+    supported("Florian, Voldaren Scion");
+    for t in tables() {
+        let mut g = multi(t.n);
+        put(&mut g, 0, "Florian, Voldaren Scion");
+        t.happens(&mut g);
+        to_main2(&mut g);
+        let looked = if g.pending == Pending::Decide(0) {
+            let l = g.legal_actions();
+            l.iter().filter(|a| matches!(a, Action::Pick(_))).count()
+        } else {
+            0
+        };
+        assert_eq!(looked, if t.opponent_hurt() { 3 } else { 0 }, "{t:?}");
     }
 }
