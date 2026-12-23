@@ -315,6 +315,7 @@ fn every_card_is_scripted() {
         "Expert-Level Safe",
         "Curie, Emergent Intelligence",
         "Elbrus, the Binding Blade",
+        "Aradesh, the Founder",
     ] {
         supported(name);
     }
@@ -1423,6 +1424,64 @@ fn elbrus_becomes_withengar_who_grows_as_a_player_loses() {
             assert!(g.players[1].lost && g.players[3].lost && !g.is_over());
             assert_eq!(g.obj(elbrus).counters, 26, "thirteen for each");
         }
+    }
+}
+
+// -------------------------------------------------------------------------- Aradesh, the Founder
+
+#[test]
+fn aradesh_enlists_a_creature_and_strikes_twice() {
+    for n in [2, 4] {
+        // The creature tapped, the power it adds, whether a card is drawn.
+        for (helper, power, drawn) in [("Grizzly Bears", 3, 0), ("Colossal Dreadmaw", 7, 1)] {
+            let q = far(n);
+            let mut g = multi(n);
+            let aradesh = put(&mut g, 0, "Aradesh, the Founder"); // 1/4
+            let helper = put(&mut g, 0, helper);
+            let sick = put(&mut g, 0, "Elvish Warrior");
+            let tapped = put(&mut g, 0, "Elvish Warrior");
+            put(&mut g, q, "Elvish Warrior");
+            g.objects[sick.0 as usize].since_turn = g.turn;
+            g.objects[tapped.0 as usize].tapped = true;
+            let cards = g.players[0].hand.len();
+            attack(&mut g, 0, q, aradesh);
+            assert_eq!(g.pending, Pending::Decide(0));
+            assert_eq!(
+                picks(&g),
+                vec![helper],
+                "not attacking, untapped, not summoning sick"
+            );
+            act(&mut g, Action::Pick(helper));
+            assert!(g.obj(helper).tapped && g.step == Step::DeclareAttackers);
+            settle(&mut g);
+            assert!(g.keywords(aradesh).has(Keywords::DOUBLE_STRIKE));
+            assert_eq!(g.power(aradesh), power);
+            advance(&mut g, |g| g.step == Step::Main2);
+            assert_eq!(g.players[q].life, 40 - 2 * power);
+            assert_eq!(g.players[0].hand.len() - cards, drawn, "power 4 or greater");
+            end_turn(&mut g);
+            assert_eq!(g.power(aradesh), 1);
+        }
+    }
+}
+
+#[test]
+fn enlist_may_be_declined_and_asks_only_when_a_creature_can_be_tapped() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let aradesh = put(&mut g, 0, "Aradesh, the Founder");
+        put(&mut g, 0, "Grizzly Bears");
+        attack(&mut g, 0, q, aradesh);
+        act(&mut g, Action::No);
+        assert!(g.items.is_empty() && !g.keywords(aradesh).has(Keywords::DOUBLE_STRIKE));
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[q].life, 39);
+        // Nobody else: no question.
+        let mut g = multi(n);
+        let aradesh = put(&mut g, 0, "Aradesh, the Founder");
+        attack(&mut g, 0, q, aradesh);
+        assert_eq!(g.pending, Pending::Priority(0));
     }
 }
 

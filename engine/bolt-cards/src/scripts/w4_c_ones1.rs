@@ -202,6 +202,18 @@ pub fn script(name: &str) -> Option<Script> {
                 a.victim_in_extra = true;
             },
         ),
+        "Aradesh, the Founder" => s(
+            &[
+                "Enlist",
+                "Whenever a creature you control attacks, if it enlisted a creature this combat, the creature that attacked gains double strike until end of turn. If that creature's power is 4 or greater, draw a card.",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![one(One::EnlistPump)]);
+                d.mana_ext.w4c_ones1.enlist = Some(d.triggers.len() - 1);
+                on(d, When::Never, vec![], vec![one(One::EnlisterDoubleStrikeDraw)]);
+                d.mana_ext.w4c_ones1.enlister_attacks = Some(d.triggers.len() - 1);
+            },
+        ),
         "Elbrus, the Binding Blade" => s(
             &[
                 "Equipped creature gets +1/+0.",
@@ -247,4 +259,5 @@ pub const W4_C_ONES1_SCRIPTED: &[&str] = &[
     "Expert-Level Safe",
     "Curie, Emergent Intelligence",
     "Elbrus, the Binding Blade",
+    "Aradesh, the Founder",
 ];

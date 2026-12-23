@@ -4229,6 +4229,12 @@ pub enum W4cOnes1Effect {
     /// revealed. If they match, sacrifice this artifact and put all cards exiled with it into their
     /// owners' hands. Otherwise, exile the top card of your library face down." (Expert-Level Safe)
     SafeCombination,
+    /// "This creature gets +X/+0 until end of turn, where X is the tapped creature's power", now or
+    /// as it last was. (enlist, CR 702.154a)
+    EnlistPump,
+    /// "The creature that attacked gains double strike until end of turn. If that creature's power
+    /// is 4 or greater, draw a card." (Aradesh, the Founder)
+    EnlisterDoubleStrikeDraw,
     /// The creature exiled to pay for this (`extra`) is `W3cObjs::Found`. (Curie)
     PaidCreatureIsFound,
     /// "Draw cards equal to its base power." (Curie, Emergent Intelligence)

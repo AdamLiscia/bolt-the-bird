@@ -19299,8 +19299,16 @@ impl Game {
                     self.declare_attacker(c);
                 }
             }
+            (Pending::DeclareAttackers(p), Action::FinishAttacks)
+                if self.ones1.on && self.ones1_enlister().is_some() =>
+            {
+                self.ones1_ask_enlist(p); // then this action again (game/w4c_ones1.rs)
+            }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
+                if self.ones1.on {
+                    self.ones1_enlisters_attack(); // Aradesh (game/w4c_ones1.rs)
+                }
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
                     if self.grpc.on {
@@ -19441,6 +19449,9 @@ impl Game {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
                 self.attack_triggers_again(before);
+                if self.ones1.on {
+                    self.ones1_when_enlisted(); // game/w4c_ones1.rs
+                }
                 self.passes = 0;
                 self.give_priority(self.active);
             }
@@ -24875,6 +24886,13 @@ impl Game {
         } = d
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cOnes1Pick(w4c_ones1::W4cOnes1Ask::Enlist),
+            ..
+        } = d
+        {
+            return self.ones1_enlist_answered(p, a); // attackers being declared (game/w4c_ones1.rs)
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs

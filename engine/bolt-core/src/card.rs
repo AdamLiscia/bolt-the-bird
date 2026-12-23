@@ -4900,6 +4900,11 @@ pub struct W4cOnes1Ext {
     pub nonland_miracle_zero: Option<usize>,
     /// "Whenever a player loses the game." (Withengar Unbound)
     pub player_loses: Option<usize>,
+    /// Enlist (CR 702.154); the "when you do" trigger, the tapped creature as `extra`. (Aradesh)
+    pub enlist: Option<usize>,
+    /// "Whenever a creature you control attacks, if it enlisted a creature this combat": the
+    /// attacking creature as `extra`. (Aradesh, the Founder)
+    pub enlister_attacks: Option<usize>,
 }
 
 /// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in

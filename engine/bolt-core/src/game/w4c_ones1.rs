@@ -22,6 +22,8 @@
 //! - Expert-Level Safe: cards exiled with it face down, and two secret numbers (game/mp_md.rs).
 //! - Curie, Emergent Intelligence: "exile another nontoken artifact creature you control" as a cost,
 //!   the copy as it last existed (game/w3c_c.rs); cards drawn for its base power.
+//! - Aradesh, the Founder: enlist (CR 702.154), asked once every attacker is declared, for each
+//!   attacking creature that has it.
 //! - Elbrus, the Binding Blade: Withengar's "whenever a player loses the game".
 
 use super::*;
@@ -38,6 +40,8 @@ pub enum W4cOnes1Ask {
     ExileMilled,
     /// A nontoken creature you control to exile.
     ExileOwn,
+    /// A creature to tap for the attacking creature's enlist (CR 702.154a).
+    Enlist,
 }
 
 /// The choice being made for `W4cOnes1Ask`.
@@ -96,6 +100,12 @@ pub struct W4cOnes1State {
     pub miracle_zero_asked: bool,
     /// Expert-Level Safe's ability resolving.
     pub safe: Option<W4cOnes1Safe>,
+    /// The attackers whose enlist was asked in this declaration.
+    pub enlist_asked: Vec<ObjId>,
+    /// This declaration's: (the attacker, the creature it enlisted).
+    pub enlisted: Vec<(ObjId, ObjId)>,
+    /// This turn's: (the attacker, its zcc, the creature tapped, its zcc).
+    pub enlists: Vec<(ObjId, u32, ObjId, u32)>,
 }
 
 /// A requirement on blocks: one of these creatures blocks that attacker.
@@ -262,6 +272,28 @@ impl Game {
                     },
                 );
             }
+            W4cOnes1Effect::EnlistPump => {
+                let paid = self.ones1.enlists.iter().rev().find(|e| e.0 == src).copied();
+                if let (Some((_, zcc, x, xzcc)), true) = (paid, self.still_same_source(item)) {
+                    let power = self.ones1_power(x, xzcc);
+                    self.ones1_until_eot(src, zcc, power, Keywords::NONE);
+                }
+            }
+            W4cOnes1Effect::EnlisterDoubleStrikeDraw => {
+                let e = self
+                    .ones1
+                    .enlists
+                    .iter()
+                    .rev()
+                    .find(|e| Some(e.0) == item.extra)
+                    .copied();
+                if let Some((x, zcc, ..)) = e {
+                    self.ones1_until_eot(x, zcc, 0, Keywords::DOUBLE_STRIKE);
+                    if self.ones1_power(x, zcc) >= 4 {
+                        self.draw(p);
+                    }
+                }
+            }
             W4cOnes1Effect::PaidCreatureIsFound => {
                 self.w3cc.found = item.extra.into_iter().collect();
             }
@@ -392,6 +424,7 @@ impl Game {
                     self.obj_mut(t).copy_base_pt = Some((x, x));
                 }
             }
+            W4cOnes1Ask::Enlist => {} // `ones1_enlist_answered`
             W4cOnes1Ask::ExileOwn => {
                 for &c in &k.chosen {
                     self.move_to(c, Zone::Exile);
@@ -460,6 +493,116 @@ impl Game {
             }
         }
         true
+    }
+
+    // ---- enlist: Aradesh, the Founder ----
+
+    /// The power of `x` as the object it was: now, or as it last existed (CR 608.2h).
+    fn ones1_power(&self, x: ObjId, zcc: u32) -> i32 {
+        if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+            self.power(x)
+        } else {
+            self.obj(x).last_power
+        }
+    }
+
+    /// The creature `x`, if it's still that object, gets +`power`/+0 and `keywords` until end of turn.
+    fn ones1_until_eot(&mut self, x: ObjId, zcc: u32, power: i32, keywords: Keywords) {
+        if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+            self.until_eot.push(Modifier {
+                obj: x,
+                zcc,
+                power,
+                toughness: 0,
+                keywords,
+                dies: None,
+            });
+        }
+    }
+
+    /// The creatures the active player can tap for enlist: untapped, not attacking, and with haste or
+    /// theirs since the turn began.
+    fn ones1_enlistable(&self) -> Vec<ObjId> {
+        let attackers = self.combat.as_ref().map_or(&[][..], |c| c.attackers.as_slice());
+        self.creatures(self.active)
+            .filter(|&x| {
+                let o = self.obj(x);
+                !o.tapped
+                    && !attackers.contains(&x)
+                    && (o.since_turn < self.turn || self.keywords(x).has(Keywords::HASTE))
+            })
+            .collect()
+    }
+
+    /// The next attacking creature with enlist whose controller may still tap a creature for it.
+    pub(super) fn ones1_enlister(&self) -> Option<ObjId> {
+        let x = self.combat.as_ref()?.attackers.iter().copied().find(|&x| {
+            self.def_of(x).mana_ext.w4c_ones1.enlist.is_some()
+                && !self.lost_abilities(x)
+                && !self.ones1.enlist_asked.contains(&x)
+        })?;
+        (!self.ones1_enlistable().is_empty()).then_some(x)
+    }
+
+    pub(super) fn ones1_ask_enlist(&mut self, p: PlayerId) {
+        if let Some(x) = self.ones1_enlister() {
+            self.ones1.enlist_asked.push(x);
+            let from = self.ones1_enlistable();
+            self.ones1_start(W4cOnes1Ask::Enlist, x, p, from, 1, None, 0);
+        }
+    }
+
+    /// Enlist answered: the creature is tapped, and declaring attackers goes on.
+    pub(super) fn ones1_enlist_answered(&mut self, p: PlayerId, a: Action) {
+        let asked = self.ones1.pick.take();
+        if let (Action::Pick(c), Some(k)) = (a, asked) {
+            self.become_tapped(c);
+            let entry = (k.src, self.obj(k.src).zcc, c, self.obj(c).zcc);
+            self.ones1.enlists.push(entry);
+            self.ones1.enlisted.push((k.src, c));
+        }
+        self.pending = Pending::DeclareAttackers(p);
+        if self.ones1_enlister().is_some() {
+            self.ones1_ask_enlist(p);
+            return;
+        }
+        let events = self.apply(Action::FinishAttacks);
+        debug_assert!(events.is_ok(), "it was legal before the creature was tapped");
+        // They're part of the action being applied.
+        self.events.splice(0..0, events.unwrap_or_default());
+    }
+
+    /// Attackers are declared: "whenever a creature you control attacks, if it enlisted a creature
+    /// this combat".
+    pub(super) fn ones1_enlisters_attack(&mut self) {
+        self.ones1.enlist_asked.clear();
+        for (x, _) in self.ones1.enlisted.clone() {
+            for s in self.permanents(self.active).collect::<Vec<_>>() {
+                let n = self.def_of(s).mana_ext.w4c_ones1.enlister_attacks;
+                if let (Some(n), false) = (n, self.lost_abilities(s)) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(x),
+                        ..Game::casting(s, self.active)
+                    });
+                }
+            }
+        }
+    }
+
+    /// Enlist's "when you do", after everything that triggered on attacking: it isn't one of those
+    /// (nothing makes it trigger again), and so it resolves first, which is what its controller
+    /// wants (the engine has no choice of order, CR 603.3b).
+    pub(super) fn ones1_when_enlisted(&mut self) {
+        for (x, tapped) in std::mem::take(&mut self.ones1.enlisted) {
+            if let Some(n) = self.def_of(x).mana_ext.w4c_ones1.enlist {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(tapped),
+                    ..Game::casting(x, self.active)
+                });
+            }
+        }
     }
 
     // ---- Elbrus, the Binding Blade ----
@@ -789,6 +932,7 @@ impl Game {
         self.ones1.only = None;
         self.ones1.no_main = false;
         self.ones1.end_of_combat.clear();
+        self.ones1.enlists.clear();
     }
 
     // ---- Barbflare Gremlin ----
