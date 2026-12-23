@@ -209,6 +209,7 @@ const B: [bool; 5] = [false, false, true, false, false];
 const GU: [bool; 5] = [false, true, false, false, true];
 const RW: [bool; 5] = [true, false, false, true, false];
 const RG: [bool; 5] = [false, false, false, true, true];
+const WB: [bool; 5] = [true, false, true, false, false];
 const GW: [bool; 5] = [true, false, false, false, true];
 
 /// A token's printed line: name, subtypes, power/toughness, colours, keywords, artifact, legendary.
@@ -404,6 +405,82 @@ fn creature_tokens_are_as_printed() {
                 false,
             ),
         ),
+        (
+            "shapeshifter_x_changeling_deathtouch",
+            ("Shapeshifter", "Shapeshifter", (0, 0), C, touch, false, false),
+        ),
+        (
+            "gremlin_1_1_red",
+            ("Gremlin", "Gremlin", (1, 1), R, NO, false, false),
+        ),
+        (
+            "alien_insect_1_1_green_white_flying",
+            ("Alien Insect", "Alien Insect", (1, 1), GW, fly, false, false),
+        ),
+        (
+            "human_1_1_white_doctors_cost_less",
+            ("Human", "Human", (1, 1), W, NO, false, false),
+        ),
+        (
+            "mutant_3_3_green_deathtouch",
+            ("Mutant", "Mutant", (3, 3), G, touch, false, false),
+        ),
+        (
+            "horror_2_2_black_enchantment",
+            ("Horror", "Horror", (2, 2), B, NO, false, false),
+        ),
+        (
+            "aetherborn_x_black",
+            ("Aetherborn", "Aetherborn", (0, 0), B, NO, false, false),
+        ),
+        (
+            "marit_lage",
+            (
+                "Marit Lage",
+                "Avatar",
+                (20, 20),
+                B,
+                fly.with(Keywords::INDESTRUCTIBLE),
+                false,
+                true,
+            ),
+        ),
+        (
+            "tarmogoyf",
+            ("Tarmogoyf", "Lhurgoyf", (0, 1), G, NO, false, false),
+        ),
+        (
+            "assassin_1_1_black_lose",
+            ("Assassin", "Assassin", (1, 1), B, NO, false, false),
+        ),
+        (
+            "human_knight_2_2_white_artifact_entered",
+            ("Human Knight", "Human Knight", (2, 2), W, NO, false, false),
+        ),
+        (
+            "ooze_x_green_trample",
+            ("Ooze", "Ooze", (0, 0), G, Keywords::TRAMPLE, false, false),
+        ),
+        (
+            "vampire_demon_4_3_white_black_flying",
+            ("Vampire Demon", "Vampire Demon", (4, 3), WB, fly, false, false),
+        ),
+        (
+            "skeleton_pirate_2_2_black",
+            ("Skeleton Pirate", "Skeleton Pirate", (2, 2), B, NO, false, false),
+        ),
+        (
+            "zombie_1_1_white",
+            ("Zombie", "Zombie", (1, 1), W, NO, false, false),
+        ),
+        (
+            "vampire_1_1_black_lifelink",
+            ("Vampire", "Vampire", (1, 1), B, Keywords::LIFELINK, false, false),
+        ),
+        (
+            "construct_1_1_artifact",
+            ("Construct", "Construct", (1, 1), C, NO, true, false),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -479,6 +556,24 @@ const KEYS: &[&str] = &[
     "the_blackjack",
     "salamander_warrior_4_3_blue",
     "feather",
+    "shapeshifter_x_changeling_deathtouch",
+    "gremlin_1_1_red",
+    "alien_insect_1_1_green_white_flying",
+    "human_1_1_white_doctors_cost_less",
+    "mark_of_the_rani",
+    "mutant_3_3_green_deathtouch",
+    "horror_2_2_black_enchantment",
+    "aetherborn_x_black",
+    "marit_lage",
+    "tarmogoyf",
+    "assassin_1_1_black_lose",
+    "human_knight_2_2_white_artifact_entered",
+    "ooze_x_green_trample",
+    "vampire_demon_4_3_white_black_flying",
+    "skeleton_pirate_2_2_black",
+    "zombie_1_1_white",
+    "vampire_1_1_black_lifelink",
+    "construct_1_1_artifact",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token
@@ -1535,6 +1630,196 @@ fn the_feather_returns_a_phoenix_tapped() {
     assert!(g.obj(phoenix).tapped);
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
     assert!(tokens(&g, 0, "Feather").is_empty(), "sacrificed");
+}
+
+#[test]
+fn changelings_and_enchantment_creatures_are_as_printed() {
+    let def = |k: &str| bolt_cards::scripts::grown_token_def(k).unwrap_or_else(|| panic!("{k}"));
+    let d = def("shapeshifter_x_changeling_deathtouch");
+    assert!(d.changeling && d.keywords.has(Keywords::DEATHTOUCH));
+    let d = def("horror_2_2_black_enchantment");
+    assert!(d.types.enchantment && d.types.creature);
+    // Only that Horror is an enchantment.
+    assert!(!def("zombie_1_1_white").types.enchantment && !def("zombie_1_1_white").changeling);
+    let mut g = game2();
+    let x = put_token(&mut g, 0, "shapeshifter_x_changeling_deathtouch");
+    for sub in ["Elf", "Dragon", "Shapeshifter"] {
+        assert!(g.has_subtype(x, sub), "{sub}");
+    }
+}
+
+#[test]
+fn the_assassin_makes_the_player_it_hits_lose() {
+    let mut g = game2();
+    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+    attack_with(&mut g, &[a], 1, first);
+    advance(&mut g, |g| g.is_over());
+    assert!(g.players[1].lost && !g.players[0].lost);
+    let mut g = multi(4);
+    let a = put_token(&mut g, 0, "assassin_1_1_black_lose");
+    attack_with(&mut g, &[a], 2, first);
+    finish_combat(&mut g);
+    let lost: Vec<bool> = (0..4).map(|p| g.players[p].lost).collect();
+    assert_eq!(lost, [false, false, true, false], "only the player it hit");
+    assert!(!g.is_over());
+}
+
+#[test]
+fn the_companion_human_makes_your_doctors_cheaper() {
+    let mut g = game_with(2, 1); // five lands
+    let doctor = hand(&mut g, 0, "The Eighth Doctor"); // {4}{W}{U}
+    let engine = hand(&mut g, 0, "Wurmcoil Engine"); // {6}
+    assert!(!g.legal_actions().contains(&Action::Cast(doctor)));
+    let theirs = put_token(&mut g, 1, "human_1_1_white_doctors_cost_less");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(doctor)),
+        "spells its controller casts"
+    );
+    assert_eq!(g.colors_of(theirs), W);
+    put_token(&mut g, 0, "human_1_1_white_doctors_cost_less");
+    assert!(g.legal_actions().contains(&Action::Cast(doctor)));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(engine)),
+        "only Doctor spells"
+    );
+}
+
+#[test]
+fn mark_of_the_rani_pumps_and_goads() {
+    let d = bolt_cards::scripts::grown_token_def("mark_of_the_rani").unwrap();
+    assert_eq!((d.name.as_str(), d.colors), ("Mark of the Rani", R));
+    assert_eq!(d.subtypes, ["Aura"]);
+    assert!(d.token && d.types.enchantment && !d.types.creature);
+    let mut g = game_n(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let other = put(&mut g, 2, "Grizzly Bears");
+    let mark = put_token(&mut g, 0, "mark_of_the_rani");
+    let zcc = g.obj(bears).zcc;
+    g.objects[mark.0 as usize].attached_to = Some((bears, zcc));
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
+    assert!(g.is_goaded(bears) && !g.is_goaded(other));
+}
+
+#[test]
+fn scurry_of_gremlins_counts_the_gremlins_for_energy() {
+    let mut g = game_with(2, 8);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let scurry = hand(&mut g, 0, "Scurry of Gremlins");
+    cast_with(&mut g, scurry, first);
+    let made = tokens(&g, 0, "Gremlin");
+    assert_eq!(made.len(), 2);
+    assert_eq!(g.players[0].energy, 3, "two Gremlins and the Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(scurry, 0)),
+        "four to pay"
+    );
+    g.players[0].energy = 5;
+    act(&mut g, Action::Activate(scurry, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 1);
+    for x in [made[0], made[1], bears] {
+        assert!(g.keywords(x).has(Keywords::HASTE));
+    }
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 1));
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 2));
+    assert_eq!(g.power(theirs), 2, "creatures you control");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(bears), 2, "until end of turn");
+}
+
+#[test]
+fn tarmogoyf_nest_makes_a_tarmogoyf() {
+    let mut g = game2();
+    let forest = named(&g, 0, "Forest")[0];
+    let nest = hand(&mut g, 0, "Tarmogoyf Nest");
+    act(&mut g, Action::Cast(nest));
+    run(&mut g, pick(vec![obj(forest)]));
+    turn_of(&mut g, 5, 0);
+    // A creature card in your graveyard, an instant in theirs: two card types.
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Shock");
+    act(&mut g, Action::Activate(nest, 0));
+    settle(&mut g);
+    assert!(g.obj(forest).tapped);
+    let goyf = tokens(&g, 0, "Tarmogoyf");
+    assert_eq!(goyf.len(), 1);
+    let goyf = goyf[0];
+    assert!(g.has_subtype(goyf, "Lhurgoyf"));
+    assert_eq!(g.colors_of(goyf), G);
+    assert_eq!((g.power(goyf), g.toughness(goyf)), (2, 3));
+    graveyard(&mut g, 1, "Divination"); // a sorcery
+    assert_eq!((g.power(goyf), g.toughness(goyf)), (3, 4));
+    let printed = &bolt_cards::scripts::grown_token_def("tarmogoyf").unwrap();
+    assert_eq!(printed.cost.mana_value(), 2, "a {{1}}{{G}} creature");
+}
+
+#[test]
+fn the_prydwen_musters_knights_that_grow_with_artifacts() {
+    let mut g = game_with(2, 8);
+    let ship = hand(&mut g, 0, "The Prydwen, Steel Flagship");
+    cast_with(&mut g, ship, first);
+    assert!(tokens(&g, 0, "Human Knight").is_empty(), "another artifact");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, ring, first);
+    let knight = tokens(&g, 0, "Human Knight");
+    assert_eq!(knight.len(), 1);
+    let knight = knight[0];
+    assert_eq!(g.colors_of(knight), W);
+    assert_eq!((g.power(knight), g.toughness(knight)), (4, 4), "this turn");
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(knight), g.toughness(knight)), (2, 2));
+    // Their artifact isn't under your control.
+    let theirs = hand(&mut g, 1, "Sol Ring");
+    cast_with(&mut g, theirs, first);
+    assert_eq!(g.power(knight), 2);
+    assert_eq!(tokens(&g, 0, "Human Knight").len(), 1);
+    // Crew 2.
+    turn_of(&mut g, 5, 0);
+    assert!(!g.types_of(ship).creature);
+    act(&mut g, Action::ActivateWith(ship, 0, knight));
+    settle(&mut g);
+    assert!(g.types_of(ship).creature && g.keywords(ship).has(Keywords::FLYING));
+    assert_eq!((g.power(ship), g.toughness(ship)), (6, 6));
+}
+
+#[test]
+fn the_eleventh_hour_tells_its_story() {
+    let mut g = game2();
+    let doctor = g.add_card(0, cid("The Eighth Doctor"), Zone::Library);
+    let hour = hand(&mut g, 0, "The Eleventh Hour");
+    act(&mut g, Action::Cast(hour));
+    let mut picks = vec![];
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        picks.extend(l.iter().copied().filter(|a| matches!(a, Action::Pick(_))));
+        let want = Action::Pick(doctor);
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(picks, [Action::Pick(doctor)], "only a Doctor card");
+    assert_eq!(g.obj(doctor).zone, Zone::Hand);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    let human = tokens(&g, 0, "Human");
+    assert_eq!(human.len(), 1);
+    assert_eq!((g.power(human[0]), g.colors_of(human[0])), (1, W));
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| {
+        g.turn == 7 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    run(&mut g, pick(vec![obj(theirs)]));
+    let zero = tokens(&g, 0, "Prisoner Zero");
+    assert_eq!(zero.len(), 1);
+    let zero = zero[0];
+    assert!(g.types_of(zero).legendary);
+    assert!(g.has_subtype(zero, "Alien") && !g.has_subtype(zero, "Bear"));
+    assert_eq!((g.power(zero), g.toughness(zero)), (2, 2));
+    assert_eq!(g.colors_of(zero), G);
+    assert_eq!(g.obj(hour).zone, Zone::Graveyard, "after III");
 }
 
 #[test]

@@ -1,8 +1,11 @@
 //! Cards push 4, lane tokens: cards that were waiting for a token (`grown_token_def`, the keys under
 //! "Cards push 4, lane tokens"). Card-only: no engine-core changes. Tests: tests/w4_c_tokens.rs.
 use super::*;
+use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_c::w3c_only_creature_type;
 use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
-use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect};
+use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect, W3cHEffect, W3cHSet};
 
 fn one(def: usize) -> Effect {
     Effect::CreateToken {
@@ -18,6 +21,13 @@ fn squad(d: &mut CardDef, cost: &str) {
     d.mana_ext.w3c_f.squad = true;
     let copies = Effect::LaneW3cF(W3cFEffect::SquadCopies);
     on(d, When::W3cFSquadEnters, vec![], vec![copies]);
+}
+
+/// "Except it's a legendary Alien named Prisoner Zero."
+fn prisoner_zero(d: &mut CardDef) {
+    d.name = "Prisoner Zero".to_string();
+    d.types.legendary = true;
+    w3c_only_creature_type(d, "Alien");
 }
 
 const ATTACKER: Filter = Filter {
@@ -389,6 +399,61 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_attached = true;
             },
         ),
+        "Scurry of Gremlins" => s(
+            &[
+                "When this enchantment enters, create two 1/1 red Gremlin creature tokens. Then you get an amount of {E}  equal to the number of creatures you control.",
+                "Pay {E}{E}{E}{E}: Creatures you control get +1/+0 and gain haste until end of turn.",
+            ],
+            |d, t| {
+                let def = t.grown("gremlin_1_1_red");
+                let creatures = W3cACount::Permanents(W3cAWho::You, W3cAWhat::CREATURE);
+                let energy = W3cAEffect::Run(creatures, W3cADo::Energy).effect();
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 2 }, energy]);
+                let set = W3cHSet::Filter(&YOUR_CREATURE);
+                let pump = W3cHEffect::PumpEach { set, power: 1, toughness: 0, keywords: Keywords::HASTE };
+                let n = activated(d, "", false, vec![], vec![Effect::LaneW3cH(pump)]);
+                d.activated[n].lppa_energy = 4;
+            },
+        ),
+        "Tarmogoyf Nest" => s(
+            &["Enchant land", "Enchanted land has \"{1}{G}, {T}: Create a Tarmogoyf token.\""],
+            |d, t| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let n = activated(d, "{1}{G}", false, vec![], vec![one(t.grown("tarmogoyf"))]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
+        "The Prydwen, Steel Flagship" => s(
+            &[
+                "Whenever another nontoken artifact you control enters, create a 2/2 white Human Knight creature token with \"This token gets +2/+2 as long as an artifact entered the battlefield under your control this turn.\"",
+                "Crew 2",
+            ],
+            |d, t| {
+                d.lp_pb.on_nontoken_artifact = true;
+                let knight = one(t.grown("human_knight_2_2_white_artifact_entered"));
+                on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![knight]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
+        "The Eleventh Hour" => s(
+            &[
+                "I — Search your library for a Doctor card, reveal it, put it into your hand, then shuffle.",
+                "II — Create a Food token and a 1/1 white Human creature token with \"Doctor spells you cast cost {1} less to cast.\"",
+                "III — Create a token that's a copy of target creature, except it's a legendary Alien named Prisoner Zero.",
+            ],
+            |d, t| {
+                let find = search(SearchFor::AnySubtype(&["Doctor"]), SearchTo::Hand);
+                chapter(d, 1, Ability::new(vec![], vec![find]));
+                let human = one(t.grown("human_1_1_white_doctors_cost_less"));
+                chapter(d, 2, Ability::new(vec![], vec![one(t.food), human]));
+                let copy = W3cTokens { rider: Some(W3cRider(prisoner_zero)), ..W3cTokens::of(W3cObjs::Slot(0)) };
+                chapter(d, 3, Ability::new(vec![CREATURE], vec![copy.effect()]));
+            },
+        ),
         _ => None,
     }
 }
@@ -424,4 +489,8 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Endless Foot Assault",
     "Roadkill Rodney",
     "Friendly Neighborhood",
+    "Scurry of Gremlins",
+    "Tarmogoyf Nest",
+    "The Prydwen, Steel Flagship",
+    "The Eleventh Hour",
 ];

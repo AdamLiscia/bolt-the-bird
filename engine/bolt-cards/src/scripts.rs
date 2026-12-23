@@ -2082,6 +2082,25 @@ pub const GROWN_TOKENS: &[&str] = &[
     "the_blackjack",               // Setzer, Wandering Gambler
     "salamander_warrior_4_3_blue", // Amphin Mutineer
     "feather",                     // Everquill Phoenix (nygaard)
+    // Cards push 4, lane tokens: the second wanted list.
+    "shapeshifter_x_changeling_deathtouch",    // Formless Genesis
+    "gremlin_1_1_red",                         // Scurry of Gremlins
+    "alien_insect_1_1_green_white_flying",     // Vrestin, Menoptra Leader
+    "human_1_1_white_doctors_cost_less",       // The Eleventh Hour
+    "mark_of_the_rani",                        // The Rani
+    "mutant_3_3_green_deathtouch",             // The Curse of Fenric
+    "horror_2_2_black_enchantment",            // Phenomenon Investigators
+    "aetherborn_x_black",                      // Aether Refinery
+    "marit_lage",                              // Dark Depths
+    "tarmogoyf",                               // Tarmogoyf Nest, Disa the Restless
+    "assassin_1_1_black_lose",                 // Vraska the Unseen
+    "human_knight_2_2_white_artifact_entered", // The Prydwen, Steel Flagship
+    "ooze_x_green_trample",                    // Printlifter Ooze
+    "vampire_demon_4_3_white_black_flying",    // March of the Canonized, Clavileño
+    "skeleton_pirate_2_2_black",               // Skeleton Crew
+    "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
+    "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
+    "construct_1_1_artifact",                  // Oni-Cult Anvil
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4440,6 +4459,222 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
                 vec![Effect::ReanimateTapped(0)],
             );
             d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
+        // Formless Genesis: an X/X colorless Shapeshifter creature token with changeling and deathtouch.
+        "shapeshifter_x_changeling_deathtouch" => {
+            let mut d = token(
+                "Shapeshifter",
+                "Shapeshifter",
+                0,
+                0,
+                Keywords::DEATHTOUCH,
+                [false, false, false, false, false],
+            );
+            d.changeling = true;
+            Some(d)
+        }
+        // Scurry of Gremlins: 1/1 red Gremlin creature tokens.
+        "gremlin_1_1_red" => Some(token(
+            "Gremlin",
+            "Gremlin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Vrestin, Menoptra Leader: 1/1 green and white Alien Insect creature tokens with flying.
+        "alien_insect_1_1_green_white_flying" => Some(token(
+            "Alien Insect",
+            "Alien Insect",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, true],
+        )),
+        // The Eleventh Hour: 'a 1/1 white Human creature token with "Doctor spells you cast cost {1} less
+        // to cast."'
+        "human_1_1_white_doctors_cost_less" => {
+            let mut d = token(
+                "Human",
+                "Human",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            let less = bolt_core::W3cDSpellCost::less(
+                bolt_core::W3cDSpells::Subtype("Doctor"),
+                bolt_core::W3cDAmount::Flat(1),
+            );
+            d.mana_ext.w3c_d.spell_costs.push(less);
+            Some(d)
+        }
+        // The Rani: 'a red Aura enchantment token named Mark of the Rani ... enchant creature and
+        // "Enchanted creature gets +2/+2 and is goaded."'
+        "mark_of_the_rani" => {
+            let mut d = CardDef {
+                name: "Mark of the Rani".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string()],
+                colors: [false, false, false, true, false],
+                token: true,
+                aura: true,
+                goads_enchanted: true,
+                spell: Some(Ability::new(vec![CREATURE], vec![])),
+                ..CardDef::default()
+            };
+            attached(&mut d, false, 2, 2, Keywords::NONE);
+            Some(d)
+        }
+        // The Curse of Fenric: a 3/3 green Mutant creature token with deathtouch.
+        "mutant_3_3_green_deathtouch" => Some(token(
+            "Mutant",
+            "Mutant",
+            3,
+            3,
+            Keywords::DEATHTOUCH,
+            [false, false, false, false, true],
+        )),
+        // Phenomenon Investigators: a 2/2 black Horror enchantment creature token.
+        "horror_2_2_black_enchantment" => {
+            let mut d = token(
+                "Horror",
+                "Horror",
+                2,
+                2,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            d.types.enchantment = true;
+            Some(d)
+        }
+        // Aether Refinery: an X/X black Aetherborn creature token.
+        "aetherborn_x_black" => Some(token(
+            "Aetherborn",
+            "Aetherborn",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Dark Depths: Marit Lage, a legendary 20/20 black Avatar creature token with flying and
+        // indestructible.
+        "marit_lage" => {
+            let mut d = token(
+                "Avatar",
+                "Avatar",
+                20,
+                20,
+                Keywords::FLYING.with(Keywords::INDESTRUCTIBLE),
+                [false, false, true, false, false],
+            );
+            d.types.legendary = true;
+            d.name = "Marit Lage".to_string();
+            Some(d)
+        }
+        // Tarmogoyf Nest, Disa the Restless: a Tarmogoyf token (a {1}{G} Lhurgoyf creature with the card's
+        // */1+*, as w3_s6.rs scripts it).
+        "tarmogoyf" => {
+            let mut d = CardDef::creature("Tarmogoyf", "{1}{G}", 0, 1, Keywords::NONE);
+            d.subtypes = vec!["Lhurgoyf".to_string()];
+            d.colors = [false, false, false, false, true];
+            d.token = true;
+            d.gr_pd.pt_card_types_in_graveyards = true;
+            Some(d)
+        }
+        // Vraska the Unseen: '1/1 black Assassin creature tokens with "Whenever this token deals combat
+        // damage to a player, that player loses the game."'
+        "assassin_1_1_black_lose" => {
+            let mut d = token(
+                "Assassin",
+                "Assassin",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, false],
+            );
+            let lose = Effect::LaneW3cH(bolt_core::W3cHEffect::ThatPlayerLoses);
+            on(&mut d, When::DealsCombatDamageToPlayer, vec![], vec![lose]);
+            Some(d)
+        }
+        // The Prydwen, Steel Flagship: 'a 2/2 white Human Knight creature token with "This token gets
+        // +2/+2 as long as an artifact entered the battlefield under your control this turn."'
+        "human_knight_2_2_white_artifact_entered" => {
+            let mut d = token(
+                "Human Knight",
+                "Human Knight",
+                2,
+                2,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            static_on(&mut d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 2);
+            st.condition = Some(StaticCondition::W3cFArtifactEntered);
+            Some(d)
+        }
+        // Printlifter Ooze: a 0/0 green Ooze creature token with trample.
+        "ooze_x_green_trample" => Some(token(
+            "Ooze",
+            "Ooze",
+            0,
+            0,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // March of the Canonized, Clavileño: a 4/3 white and black Vampire Demon creature token with
+        // flying.
+        "vampire_demon_4_3_white_black_flying" => Some(token(
+            "Vampire Demon",
+            "Vampire Demon",
+            4,
+            3,
+            Keywords::FLYING,
+            [true, false, true, false, false],
+        )),
+        // Skeleton Crew: a 2/2 black Skeleton Pirate creature token.
+        "skeleton_pirate_2_2_black" => Some(token(
+            "Skeleton Pirate",
+            "Skeleton Pirate",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // On Wings of Gold, Wizened Mentor: a 1/1 white Zombie creature token.
+        "zombie_1_1_white" => Some(token(
+            "Zombie",
+            "Zombie",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Sorin, Lord of Innistrad: a 1/1 black Vampire creature token with lifelink.
+        "vampire_1_1_black_lifelink" => Some(token(
+            "Vampire",
+            "Vampire",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [false, false, true, false, false],
+        )),
+        // Oni-Cult Anvil: a 1/1 colorless Construct artifact creature token.
+        "construct_1_1_artifact" => {
+            let mut d = token(
+                "Construct",
+                "Construct",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, false, false],
+            );
+            d.types.artifact = true;
             Some(d)
         }
         _ => None,
