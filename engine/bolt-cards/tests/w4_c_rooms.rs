@@ -370,3 +370,35 @@ fn eerie_triggers_as_a_room_is_fully_unlocked() {
         assert_eq!(tokens(&g, 0, "Spirit").len(), 2);
     }
 }
+
+/// The Room on offer is another player's card, and that player concedes while seat 0 is asked: it
+/// leaves with them (CR 800.4a), and seat 0 does what's still possible (CR 609.3). With two players the
+/// game is over.
+#[test]
+fn ghostly_dancers_when_the_rooms_owner_concedes() {
+    for n in [2, 4] {
+        for card in [false, true] {
+            let mut g = multi(n);
+            let room = put(&mut g, far(n), "Dazzling Theater // Prop Room");
+            g.objects[room.0 as usize].controller = 0;
+            let study = card.then(|| graveyard(&mut g, 0, "Rhystic Study"));
+            let mut want = vec![door(room, 0), door(room, 1)];
+            want.extend(study.map(Action::Pick));
+            let choice = dancers_choice(&mut g);
+            assert!(same(choice.clone(), want), "{choice:?}");
+            g.concede(far(n));
+            assert_eq!(g.is_over(), n == 2);
+            if n == 2 {
+                continue;
+            }
+            assert_eq!(g.obj(room).zone, Zone::Left);
+            assert_eq!(g.pending, Pending::Decide(0));
+            let answer = study.map_or(Action::No, Action::Pick);
+            assert_eq!(g.legal_actions(), [answer]);
+            act(&mut g, answer);
+            settle(&mut g);
+            assert_eq!(g.pending, Pending::Priority(0));
+            assert!(study.is_none_or(|c| g.obj(c).zone == Zone::Hand));
+        }
+    }
+}
