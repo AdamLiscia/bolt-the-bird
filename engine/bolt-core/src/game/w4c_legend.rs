@@ -143,14 +143,15 @@ impl Game {
         true
     }
 
-    /// CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
-    /// triggering "whenever you discard"), players get priority, then another cleanup step.
+    /// CR 514.3a: if state-based actions or triggers happen in cleanup (a creature that dies as "until
+    /// end of turn" ends, a discard to hand size triggering "whenever you discard"), players get
+    /// priority, then another cleanup step.
     pub(super) fn w4legend_cleanup_checks(&mut self) {
         self.state_based_actions();
         if self.w4legend_ask(W4LegendThen::Cleanup) {
             return;
         }
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (self.w4bugs33_acted || !self.triggered.is_empty()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;

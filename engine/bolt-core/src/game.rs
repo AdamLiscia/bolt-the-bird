@@ -3662,6 +3662,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
     pub w4cmass: w4c_mass::W4cMassState,
+    /// Set by a state-based action that was performed; read by the cleanup step (CR 514.3a).
+    pub w4bugs33_acted: bool,
     /// The "legend rule"'s choices (game/w4c_legend.rs).
     pub w4legend: w4c_legend::W4LegendState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
@@ -4187,6 +4189,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
+            w4bugs33_acted: false,
             w4legend: w4c_legend::W4LegendState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
@@ -22363,6 +22366,12 @@ impl Game {
         self.triggered_scanned = 0;
         self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
         self.combat = None;
+        // CR 725.1c: checked before the cleanup step, where it would give players priority. What
+        // triggers now waits for that step.
+        self.state_based_actions();
+        if self.is_over() {
+            return;
+        }
         self.enter(Step::Cleanup);
     }
 
@@ -41422,6 +41431,7 @@ impl Game {
             o.damage = 0;
             o.deathtouched = false;
         }
+        self.w4bugs33_acted = false;
         self.w4legend_cleanup_checks(); // CR 514.3a (game/w4c_legend.rs)
     }
 
@@ -42835,12 +42845,14 @@ impl Game {
                 })
                 .collect();
             for id in regenerate {
+                self.w4bugs33_acted = true;
                 self.use_regen_shield(id);
                 dies.retain(|&d| d != id);
             }
             // Umbra armor saves a creature destroyed by lethal damage (not by zero toughness).
             for id in dies.clone() {
                 if self.toughness(id) > 0 && self.use_umbra_armor(id) {
+                    self.w4bugs33_acted = true;
                     dies.retain(|&d| d != id);
                 }
             }
@@ -42914,6 +42926,7 @@ impl Game {
                             dies.push(id);
                         } else {
                             // CR 702.103f: an unattached bestowed Aura becomes a creature again.
+                            self.w4bugs33_acted = true;
                             self.obj_mut(id).attached_to = None;
                             self.obj_mut(id).bestowed = false;
                         }
@@ -42937,6 +42950,7 @@ impl Game {
                 .map(|o| o.id)
                 .collect();
             for id in ceased {
+                self.w4bugs33_acted = true;
                 self.move_to(id, Zone::Gone);
             }
             dies.sort_unstable();
@@ -42965,6 +42979,7 @@ impl Game {
                     .permanents(p)
                     .find(|&c| self.def_of(c).lose_replacement && !self.lost_abilities(c));
                 if let (true, Some(t)) = (loses, throne) {
+                    self.w4bugs33_acted = true;
                     self.move_to(t, Zone::Exile);
                     self.players[p].life = 1;
                     self.players[p].drew_from_empty = false;
@@ -42975,6 +42990,7 @@ impl Game {
                     && !protected
                     && (pl.life <= 0 || pl.drew_from_empty || commander_dead || poisoned)
                 {
+                    self.w4bugs33_acted = true;
                     self.players[p].lost = true; // CR 704.5a, 704.5b
                     self.events.push(Event::Lost { player: p });
                     lost = true;
@@ -43009,6 +43025,7 @@ impl Game {
             if dies.is_empty() {
                 return;
             }
+            self.w4bugs33_acted = true;
             self.w4bugs2_die_together(dies);
         }
     }
