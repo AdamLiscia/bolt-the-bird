@@ -64,7 +64,7 @@ pub fn script(name: &str) -> Option<Script> {
                     d.activated[n].level_up_to = level;
                 }
                 let equipment = Filter { subtype: Some("Equipment"), ..ARTIFACT.controlled_by(Controller::You) };
-                let attach = Effect::LaneLpS(bolt_core::LpSEffect::AttachSlotTo { what: 0, to: 1 });
+                let attach = Effect::LaneLpF(bolt_core::LpFEffect::AttachSlotTo { what: 0, to: 1 });
                 let mut a = Ability::new(vec![equipment, YOUR_CREATURE], vec![attach]);
                 a.min_targets = Some(1);
                 a.condition = Some(Condition::ClassLevelAtLeast(2));
