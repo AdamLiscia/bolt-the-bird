@@ -322,6 +322,8 @@ pub enum W3cACount {
     ThisWayTotal(W3cAStat, W3cAWho),
     /// Push 4 core, lane count2's counts (game/w4c_count2.rs).
     LaneW4cCount2(&'static super::w4c_count2::W4cCount2Count),
+    /// Push 4 core, lane count4's counts (game/w4c_count4.rs).
+    LaneW4cCount4(&'static super::w4c_count4::W4cCount4Count),
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1091,6 +1093,7 @@ impl Game {
                     .sum()
             }
             W3cACount::LaneW4cCount2(c) => self.w4c_count2_count(c, at.you, at.source, at.item, at.each),
+            W3cACount::LaneW4cCount4(c) => self.w4c_count4_count(c, at.you, at.source),
         }
     }
 

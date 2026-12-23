@@ -1591,6 +1591,8 @@ pub struct SubsystemExt {
     pub w3c_a: Box<crate::game::w3c_a::W3cAExt>,
     /// Push 4 core, lane count2's pieces (game/w4c_count2.rs).
     pub w4c_count2: Option<Box<crate::game::w4c_count2::W4cCount2Ext>>,
+    /// Push 4 core, lane count4's pieces (game/w4c_count4.rs).
+    pub w4c_count4: Option<Box<crate::game::w4c_count4::W4cCount4Ext>>,
 }
 
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).

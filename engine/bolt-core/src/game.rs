@@ -188,6 +188,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane count2: more counts (game/w4c_count2.rs).
 pub mod w4c_count2;
+// Push 4 core, lane count4: counts for the precon cards (game/w4c_count4.rs).
+pub mod w4c_count4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3646,6 +3648,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane count2 (game/w4c_count2.rs).
     pub w4c_count2: w4c_count2::W4cCount2State,
+    /// Push 4 core, lane count4 (game/w4c_count4.rs).
+    pub w4c_count4: w4c_count4::W4cCount4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4160,6 +4164,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_count2: w4c_count2::W4cCount2State::default(),
+            w4c_count4: w4c_count4::W4cCount4State::default(),
         }
     }
 
@@ -4368,6 +4373,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_count2_note_def(def); // game/w4c_count2.rs
+        self.w4c_count4_note_def(def); // game/w4c_count4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5193,6 +5199,13 @@ impl Game {
             && o.chosen_type.as_deref() == Some(s)
         {
             return true;
+        }
+        // Titan of Littjara: likewise (game/w4c_count4.rs).
+        if self.w4c_count4.chosen_type && o.zone == Zone::Battlefield && o.chosen_type.as_deref() == Some(s) {
+            let ext = self.def_of(id).subsystems.w4c_count4.as_ref();
+            if ext.is_some_and(|e| e.is_chosen_type) {
+                return true;
+            }
         }
         if o.zone == Zone::Battlefield && o.eot_subtype.is_some_and(|(t, sub)| t == self.turn && sub == s) {
             return true;
@@ -8752,6 +8765,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4c_count4.hosts && to != Zone::Battlefield {
+                self.w4c_count4_leaving(id); // game/w4c_count4.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9062,6 +9078,9 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.w4c_count4.enters {
+                self.w4c_count4_entered(id); // game/w4c_count4.rs
+            }
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
@@ -9955,6 +9974,9 @@ impl Game {
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
                 self.enter_add_counters(id, x);
+            }
+            if self.w4c_count4.entering.is_some() {
+                self.w4c_count4_enters_with(id); // The First Tyrannic War (game/w4c_count4.rs)
             }
             if self.w3cg.on {
                 self.w3cg_entered(id); // Neverwinter Hydra (game/w3c_g.rs)
@@ -19248,6 +19270,9 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
+                    if self.w4c_count4.attackers {
+                        self.w4c_count4_attacked(); // game/w4c_count4.rs
+                    }
                     self.fire(self.active, When::YouAttack, None);
                     if self.grpc.on {
                         // Ainok Strike Leader (game/gr_pc7.rs).
@@ -20658,6 +20683,9 @@ impl Game {
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         if self.w4c_count2.casts {
             self.w4c_count2_spell_cast(p, card); // Surge of Brilliance (game/w4c_count2.rs)
+        }
+        if self.w4c_count4.spell_colors {
+            self.w4c_count4_spell_cast(p, card); // First Family (game/w4c_count4.rs)
         }
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
@@ -26707,6 +26735,9 @@ impl Game {
             (Decision::ExiledToBattlefield { mut cards }, Action::Pick(c)) => {
                 cards.retain(|&x| x != c);
                 self.move_to(c, Zone::Battlefield);
+                if self.w4c_count4.tapped_picks && self.obj(c).zone == Zone::Battlefield {
+                    self.obj_mut(c).tapped = true; // Rampant Frogantua (game/w4c_count4.rs)
+                }
                 if !cards.is_empty() {
                     self.ask(p, Decision::ExiledToBattlefield { cards });
                 }
@@ -35683,6 +35714,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
+            Effect::LaneW4cCount4(e) => self.w4c_count4_effect(item, legal, e), // game/w4c_count4.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
@@ -42697,6 +42729,9 @@ impl Game {
         }
         if amount > 0 && !self.lppa.watch.is_empty() {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
+        }
+        if self.w4c_count4.damage {
+            self.w4c_count4_dealt(source, target, amount); // game/w4c_count4.rs
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         self.events.push(Event::Damage {
