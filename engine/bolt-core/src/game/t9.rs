@@ -54,6 +54,7 @@ impl Game {
         self.t9_out_of_the_tombs(p)
             || !self.dredge_options(p).is_empty()
             || !self.mpma_thief_options(p, false).is_empty() // Notion Thieves (game/mp_ma.rs)
+            || (self.w4r.on && self.w4r_draw_asks(p)) // Abundance (game/w4c_replace.rs)
     }
 
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
@@ -78,6 +79,12 @@ impl Game {
                 Decision::Dredge { .. }
                     | Decision::ReturnCreatureInsteadOfDraw { .. }
                     | Decision::MaNotionThief { .. }
+                    | Decision::LpPbAsk {
+                        why: LpPbWhy::W4cReplacePick(
+                            w4c_replace::W4cReplaceAsk::Draw | w4c_replace::W4cReplaceAsk::Bottom
+                        ),
+                        ..
+                    }
             )
         {
             return false;
@@ -120,6 +127,9 @@ impl Game {
         if self.t9_returnable_creatures(p).is_empty() {
             if !self.g5_cant_lose(p) {
                 self.players[p].lost = true;
+                if self.w4r.on {
+                    self.w4r_lose_instead(p); // game/w4c_replace.rs
+                }
             }
             return false;
         }

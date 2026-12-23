@@ -63,6 +63,12 @@ impl Game {
         } else {
             plus
         };
+        // Benevolent Hydra (game/w4c_replace.rs). Known cap: the same fixed order, not asked.
+        let plus = if with_plus && self.w4r.on {
+            plus + self.w4r_another_plus(id)
+        } else {
+            plus
+        };
         let n = (n + plus) * self.doubling(controller) * self.creature_counter_doubling(id);
         // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
         self.vorinclex_scale(putter, n)
