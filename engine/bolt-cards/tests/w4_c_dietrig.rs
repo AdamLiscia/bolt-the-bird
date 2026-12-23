@@ -411,17 +411,19 @@ fn the_hooks_leave_existing_cards_alone_with_four_players() {
 
 #[test]
 fn named_counters_are_counters_of_their_own_kind() {
-    let mut g = game2();
-    put(&mut g, 0, "Bounty Board");
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
-    assert!(g.has_counter(bear));
-    assert_eq!(g.counter_kinds_on(bear), vec![15, 16]);
-    assert_eq!(g.w3ch_counters(bear), vec![(15, 1), (16, 2)]);
-    cast(&mut g, "Contentious Plan", vec![Action::Pick(bear)]);
-    assert_eq!(g.obj(bear).w4cdr_counters, [2, 3]);
-    cast(&mut g, "Unsummon", vec![aim(bear)]);
-    assert_eq!(g.obj(bear).w4cdr_counters, [0, 0], "CR 122.2");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let bear = put(&mut g, n - 1, "Grizzly Bears");
+        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
+        assert!(g.has_counter(bear));
+        assert_eq!(g.counter_kinds_on(bear), vec![15, 16]);
+        assert_eq!(g.w3ch_counters(bear), vec![(15, 1), (16, 2)]);
+        cast(&mut g, "Contentious Plan", vec![Action::Pick(bear)]);
+        assert_eq!(g.obj(bear).w4cdr_counters, [2, 3]);
+        cast(&mut g, "Unsummon", vec![aim(bear)]);
+        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0], "CR 122.2");
+    }
 }
 
 // ---- the cards ----
@@ -476,41 +478,45 @@ fn aetherworks_marvel_counts_your_losses_and_casts_a_spell() {
 
 #[test]
 fn resourceful_defense_hands_the_counters_on() {
-    let mut g = game2();
-    put(&mut g, 0, "Resourceful Defense");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let angel = put(&mut g, 0, "Serra Angel");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    let plain = put(&mut g, 0, "Grizzly Bears");
-    hurt(&mut g, bear, 2);
-    g.objects[bear.0 as usize].stun = 1;
-    g.objects[bear.0 as usize].w4cdr_counters = [1, 0];
-    hurt(&mut g, theirs, 3);
-    murder(&mut g, theirs, vec![aim(angel)]);
-    murder(&mut g, plain, vec![aim(angel)]);
-    assert_eq!(g.obj(angel).counters, 0, "not yours; no counters");
-    cast(&mut g, "Unsummon", vec![aim(bear), aim(angel)]);
-    let o = g.obj(angel);
-    assert_eq!((o.counters, o.stun, o.w4cdr_counters), (2, 1, [1, 0]));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Resourceful Defense");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        let plain = put(&mut g, 0, "Grizzly Bears");
+        hurt(&mut g, bear, 2);
+        g.objects[bear.0 as usize].stun = 1;
+        g.objects[bear.0 as usize].w4cdr_counters = [1, 0];
+        hurt(&mut g, theirs, 3);
+        murder(&mut g, theirs, vec![aim(angel)]);
+        murder(&mut g, plain, vec![aim(angel)]);
+        assert_eq!(g.obj(angel).counters, 0, "not yours; no counters");
+        cast(&mut g, "Unsummon", vec![aim(bear), aim(angel)]);
+        let o = g.obj(angel);
+        assert_eq!((o.counters, o.stun, o.w4cdr_counters), (2, 1, [1, 0]));
+    }
 }
 
 #[test]
 fn resourceful_defense_moves_any_number_of_counters() {
-    let mut g = game2();
-    let defense = put(&mut g, 0, "Resourceful Defense");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let angel = put(&mut g, 0, "Serra Angel");
-    hurt(&mut g, bear, 3);
-    g.objects[bear.0 as usize].stun = 2;
-    act(&mut g, Action::Activate(defense, 0));
-    act(&mut g, aim(bear));
-    assert!(!object_targets(&g).contains(&bear), "a second target");
-    let moves = [Action::Mode(0), Action::Mode(2), Action::Mode(0), Action::No];
-    let mut f = in_order(moves.to_vec());
-    act(&mut g, aim(angel));
-    run(&mut g, &mut f);
-    assert_eq!((g.obj(bear).counters, g.obj(bear).stun), (1, 1));
-    assert_eq!((g.obj(angel).counters, g.obj(angel).stun), (2, 1));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let defense = put(&mut g, 0, "Resourceful Defense");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, 0, "Serra Angel");
+        hurt(&mut g, bear, 3);
+        g.objects[bear.0 as usize].stun = 2;
+        act(&mut g, Action::Activate(defense, 0));
+        act(&mut g, aim(bear));
+        assert!(!object_targets(&g).contains(&bear), "a second target");
+        let moves = [Action::Mode(0), Action::Mode(2), Action::Mode(0), Action::No];
+        let mut f = in_order(moves.to_vec());
+        act(&mut g, aim(angel));
+        run(&mut g, &mut f);
+        assert_eq!((g.obj(bear).counters, g.obj(bear).stun), (1, 1));
+        assert_eq!((g.obj(angel).counters, g.obj(angel).stun), (2, 1));
+    }
 }
 
 #[test]
@@ -538,15 +544,20 @@ fn the_reaper_takes_one_a_turn() {
 
 #[test]
 fn declining_the_reaper_doesnt_use_it_up() {
-    let mut g = game2();
-    put(&mut g, 0, "The Reaper, King No More");
-    let (a, b) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Serra Angel"));
-    hurt(&mut g, a, -1);
-    hurt(&mut g, b, -1);
-    murder(&mut g, a, vec![Action::No]);
-    assert_eq!(zone(&g, a), Zone::Graveyard);
-    murder(&mut g, b, vec![Action::Yes]);
-    assert_eq!((zone(&g, b), g.obj(b).controller), (Zone::Battlefield, 0));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "The Reaper, King No More");
+        let (a, b) = (
+            put(&mut g, n - 1, "Serra Angel"),
+            put(&mut g, n - 1, "Serra Angel"),
+        );
+        hurt(&mut g, a, -1);
+        hurt(&mut g, b, -1);
+        murder(&mut g, a, vec![Action::No]);
+        assert_eq!(zone(&g, a), Zone::Graveyard);
+        murder(&mut g, b, vec![Action::Yes]);
+        assert_eq!((zone(&g, b), g.obj(b).controller), (Zone::Battlefield, 0));
+    }
 }
 
 #[test]
@@ -625,84 +636,92 @@ fn grismold_plants_for_everyone_and_grows_on_dead_tokens() {
 
 #[test]
 fn flesh_carver_leaves_a_horror_of_its_power() {
-    let mut g = game2();
-    let carver = put(&mut g, 0, "Flesh Carver");
-    assert!(g.keywords(carver).has(Keywords::INTIMIDATE));
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    assert!(!g
-        .legal_actions()
-        .contains(&Action::ActivateWith(carver, 0, carver)));
-    act(&mut g, Action::ActivateWith(carver, 0, bear));
-    settle(&mut g);
-    assert_eq!((zone(&g, bear), g.obj(carver).counters), (Zone::Graveyard, 2));
-    murder(&mut g, carver, vec![]);
-    let horror = tokens(&g, 0, "Horror");
-    assert_eq!(horror.len(), 1);
-    assert_eq!((g.power(horror[0]), g.toughness(horror[0])), (4, 4));
-    assert_eq!(g.colors_of(horror[0]), [false, false, true, false, false]);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let carver = put(&mut g, 0, "Flesh Carver");
+        assert!(g.keywords(carver).has(Keywords::INTIMIDATE));
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        assert!(!g
+            .legal_actions()
+            .contains(&Action::ActivateWith(carver, 0, carver)));
+        act(&mut g, Action::ActivateWith(carver, 0, bear));
+        settle(&mut g);
+        assert_eq!((zone(&g, bear), g.obj(carver).counters), (Zone::Graveyard, 2));
+        murder(&mut g, carver, vec![]);
+        let horror = tokens(&g, 0, "Horror");
+        assert_eq!(horror.len(), 1);
+        assert_eq!((g.power(horror[0]), g.toughness(horror[0])), (4, 4));
+        assert_eq!(g.colors_of(horror[0]), [false, false, true, false, false]);
+    }
 }
 
 #[test]
 fn felisa_counts_every_counter_of_the_dead() {
-    let mut g = game2();
-    put(&mut g, 0, "Felisa, Fang of Silverquill");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let plain = put(&mut g, 0, "Grizzly Bears");
-    let token = put_token(&mut g, 0, "Zombie");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    for x in [bear, token, theirs] {
-        hurt(&mut g, x, 2);
-    }
-    g.objects[bear.0 as usize].stun = 1;
-    for x in [plain, token, theirs] {
-        murder(&mut g, x, vec![]);
-    }
-    assert!(tokens(&g, 0, "Inkling").is_empty());
-    murder(&mut g, bear, vec![]);
-    let inklings = tokens(&g, 0, "Inkling");
-    assert_eq!(inklings.len(), 3);
-    for x in inklings {
-        assert!(g.obj(x).tapped && g.keywords(x).has(Keywords::FLYING));
-        assert_eq!((g.power(x), g.toughness(x)), (2, 1));
-        assert_eq!(g.colors_of(x), [true, false, true, false, false]);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Felisa, Fang of Silverquill");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let plain = put(&mut g, 0, "Grizzly Bears");
+        let token = put_token(&mut g, 0, "Zombie");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        for x in [bear, token, theirs] {
+            hurt(&mut g, x, 2);
+        }
+        g.objects[bear.0 as usize].stun = 1;
+        for x in [plain, token, theirs] {
+            murder(&mut g, x, vec![]);
+        }
+        assert!(tokens(&g, 0, "Inkling").is_empty());
+        murder(&mut g, bear, vec![]);
+        let inklings = tokens(&g, 0, "Inkling");
+        assert_eq!(inklings.len(), 3);
+        for x in inklings {
+            assert!(g.obj(x).tapped && g.keywords(x).has(Keywords::FLYING));
+            assert_eq!((g.power(x), g.toughness(x)), (2, 1));
+            assert_eq!(g.colors_of(x), [true, false, true, false, false]);
+        }
     }
 }
 
 #[test]
 fn felisa_mentors_a_smaller_attacker() {
-    let mut g = game2();
-    let felisa = put(&mut g, 0, "Felisa, Fang of Silverquill");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    attack(&mut g, &[felisa, bear], prefer(vec![aim(bear)]));
-    assert_eq!(g.obj(bear).counters, 1);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let felisa = put(&mut g, 0, "Felisa, Fang of Silverquill");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        attack(&mut g, &[felisa, bear], prefer(vec![aim(bear)]));
+        assert_eq!(g.obj(bear).counters, 1);
+    }
 }
 
 #[test]
 fn one_with_the_kami_counts_the_enchanted_and_the_modified() {
-    let mut g = game2();
-    let angel = put(&mut g, 0, "Serra Angel");
-    let (geared, marked) = (put(&mut g, 0, "Serra Angel"), put(&mut g, 0, "Grizzly Bears"));
-    let plain = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    let sword = put(&mut g, 0, "Bonesplitter");
-    attach(&mut g, sword, geared);
-    g.objects[marked.0 as usize].quest = 1;
-    hurt(&mut g, theirs, 1);
-    let kami = cast(&mut g, "One with the Kami", vec![aim(angel)]);
-    assert!(g.obj(kami).attached_to.is_some_and(|a| a.0 == angel));
-    let spirits = |g: &Game| tokens(g, 0, "Spirit").len();
-    murder(&mut g, plain, vec![]);
-    murder(&mut g, theirs, vec![]);
-    assert_eq!(spirits(&g), 0, "not modified; not yours");
-    murder(&mut g, geared, vec![]);
-    assert_eq!(spirits(&g), 6, "4 and Bonesplitter's 2");
-    murder(&mut g, marked, vec![]);
-    assert_eq!(spirits(&g), 8);
-    murder(&mut g, angel, vec![]);
-    assert_eq!(spirits(&g), 12, "enchanted, and modified by it: once");
-    assert_eq!(zone(&g, kami), Zone::Graveyard);
-    let one = tokens(&g, 0, "Spirit")[0];
-    assert_eq!((g.power(one), g.colors_of(one)), (1, [false; 5]));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let (geared, marked) = (put(&mut g, 0, "Serra Angel"), put(&mut g, 0, "Grizzly Bears"));
+        let plain = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        let sword = put(&mut g, 0, "Bonesplitter");
+        attach(&mut g, sword, geared);
+        g.objects[marked.0 as usize].quest = 1;
+        hurt(&mut g, theirs, 1);
+        let kami = cast(&mut g, "One with the Kami", vec![aim(angel)]);
+        assert!(g.obj(kami).attached_to.is_some_and(|a| a.0 == angel));
+        let spirits = |g: &Game| tokens(g, 0, "Spirit").len();
+        murder(&mut g, plain, vec![]);
+        murder(&mut g, theirs, vec![]);
+        assert_eq!(spirits(&g), 0, "not modified; not yours");
+        murder(&mut g, geared, vec![]);
+        assert_eq!(spirits(&g), 6, "4 and Bonesplitter's 2");
+        murder(&mut g, marked, vec![]);
+        assert_eq!(spirits(&g), 8);
+        murder(&mut g, angel, vec![]);
+        assert_eq!(spirits(&g), 12, "enchanted, and modified by it: once");
+        assert_eq!(zone(&g, kami), Zone::Graveyard);
+        let one = tokens(&g, 0, "Spirit")[0];
+        assert_eq!((g.power(one), g.colors_of(one)), (1, [false; 5]));
+    }
 }
 
 #[test]
@@ -753,25 +772,27 @@ fn extractor_demon_mills_for_every_other_creature_that_leaves() {
 
 #[test]
 fn nikara_draws_for_the_marked_that_leave_even_with_her() {
-    let mut g = game2();
-    let nikara = put(&mut g, 0, "Nikara, Lair Scavenger");
-    assert!(g.keywords(nikara).has(Keywords::MENACE));
-    let bounced = put(&mut g, 0, "Grizzly Bears");
-    let marked = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    put(&mut g, 0, "Grizzly Bears");
-    for x in [nikara, bounced, marked, theirs] {
-        hurt(&mut g, x, 1);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let nikara = put(&mut g, 0, "Nikara, Lair Scavenger");
+        assert!(g.keywords(nikara).has(Keywords::MENACE));
+        let bounced = put(&mut g, 0, "Grizzly Bears");
+        let marked = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        for x in [nikara, bounced, marked, theirs] {
+            hurt(&mut g, x, 1);
+        }
+        let h = hand_len(&g, 0);
+        cast(&mut g, "Unsummon", vec![aim(bounced)]);
+        assert_eq!(
+            (hand_len(&g, 0), life(&g)[0]),
+            (h + 2, 39),
+            "the Bears and a card"
+        );
+        wrath(&mut g, vec![]);
+        assert_eq!((hand_len(&g, 0), life(&g)[0]), (h + 3, 38), "only the marked one");
     }
-    let n = hand_len(&g, 0);
-    cast(&mut g, "Unsummon", vec![aim(bounced)]);
-    assert_eq!(
-        (hand_len(&g, 0), life(&g)[0]),
-        (n + 2, 39),
-        "the Bears and a card"
-    );
-    wrath(&mut g, vec![]);
-    assert_eq!((hand_len(&g, 0), life(&g)[0]), (n + 3, 38), "only the marked one");
 }
 
 #[test]
@@ -790,55 +811,63 @@ fn nikara_lets_target_player_find_yannik() {
 
 #[test]
 fn requiem_angel_mourns_your_other_non_spirits() {
-    let mut g = game2();
-    put(&mut g, 0, "Requiem Angel");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    murder(&mut g, theirs, vec![]);
-    assert!(tokens(&g, 0, "Spirit").is_empty());
-    murder(&mut g, bear, vec![]);
-    let spirit = tokens(&g, 0, "Spirit");
-    assert_eq!(spirit.len(), 1);
-    assert!(g.keywords(spirit[0]).has(Keywords::FLYING));
-    assert_eq!(g.colors_of(spirit[0]), [true, false, false, false, false]);
-    murder(&mut g, spirit[0], vec![]);
-    assert!(tokens(&g, 0, "Spirit").is_empty(), "a Spirit");
-    put(&mut g, 0, "Grizzly Bears");
-    put(&mut g, 0, "Grizzly Bears");
-    wrath(&mut g, vec![]);
-    assert_eq!(tokens(&g, 0, "Spirit").len(), 2, "with the Angel, not for her");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Requiem Angel");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        murder(&mut g, theirs, vec![]);
+        assert!(tokens(&g, 0, "Spirit").is_empty());
+        murder(&mut g, bear, vec![]);
+        let spirit = tokens(&g, 0, "Spirit");
+        assert_eq!(spirit.len(), 1);
+        assert!(g.keywords(spirit[0]).has(Keywords::FLYING));
+        assert_eq!(g.colors_of(spirit[0]), [true, false, false, false, false]);
+        murder(&mut g, spirit[0], vec![]);
+        assert!(tokens(&g, 0, "Spirit").is_empty(), "a Spirit");
+        put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        wrath(&mut g, vec![]);
+        assert_eq!(tokens(&g, 0, "Spirit").len(), 2, "with the Angel, not for her");
+    }
 }
 
 #[test]
 fn skola_grovedancer_gains_for_each_land_card() {
-    let mut g = game_with(2, 5);
-    let skola = put(&mut g, 0, "Skola Grovedancer");
-    act(&mut g, Action::Activate(skola, 0));
-    settle(&mut g);
-    assert_eq!((grave_len(&g, 0), life(&g)[0]), (1, 41), "the milled Plains");
-    let bolt = library(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Activate(skola, 0));
-    settle(&mut g);
-    assert_eq!((zone(&g, bolt), life(&g)[0]), (Zone::Graveyard, 41));
-    let lands = g.permanents(0).filter(|&x| g.def_of(x).types.land).count() as i32;
-    assert_eq!(lands, 25);
-    cast(&mut g, "Armageddon", vec![]);
-    assert_eq!(life(&g), vec![41 + lands, 40], "each of yours");
+    for n in [2, 4] {
+        let mut g = game_with(n, 5);
+        let skola = put(&mut g, 0, "Skola Grovedancer");
+        act(&mut g, Action::Activate(skola, 0));
+        settle(&mut g);
+        assert_eq!((grave_len(&g, 0), life(&g)[0]), (1, 41), "the milled Plains");
+        let bolt = library(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Activate(skola, 0));
+        settle(&mut g);
+        assert_eq!((zone(&g, bolt), life(&g)[0]), (Zone::Graveyard, 41));
+        let lands = g.permanents(0).filter(|&x| g.def_of(x).types.land).count() as i32;
+        assert_eq!(lands, 25);
+        cast(&mut g, "Armageddon", vec![]);
+        let mut want = vec![40; n];
+        want[0] = 41 + lands;
+        assert_eq!(life(&g), want, "each of yours, none of theirs");
+    }
 }
 
 #[test]
 fn skola_grovedancer_doesnt_look_back() {
     // CR 603.10a: not a leaves-the-battlefield trigger, so it must still be there afterwards.
-    let mut g = game2();
-    let (skola, arbor) = (put(&mut g, 0, "Skola Grovedancer"), put(&mut g, 0, "Dryad Arbor"));
-    wrath(&mut g, vec![]);
-    assert_eq!(
-        (zone(&g, skola), zone(&g, arbor)),
-        (Zone::Graveyard, Zone::Graveyard)
-    );
-    assert_eq!(life(&g)[0], 40);
-    put(&mut g, 0, "Skola Grovedancer");
-    let arbor = put(&mut g, 0, "Dryad Arbor");
-    murder(&mut g, arbor, vec![]);
-    assert_eq!(life(&g)[0], 41);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (skola, arbor) = (put(&mut g, 0, "Skola Grovedancer"), put(&mut g, 0, "Dryad Arbor"));
+        wrath(&mut g, vec![]);
+        assert_eq!(
+            (zone(&g, skola), zone(&g, arbor)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(life(&g)[0], 40);
+        put(&mut g, 0, "Skola Grovedancer");
+        let arbor = put(&mut g, 0, "Dryad Arbor");
+        murder(&mut g, arbor, vec![]);
+        assert_eq!(life(&g)[0], 41);
+    }
 }
