@@ -539,6 +539,7 @@ impl Game {
                 return;
             }
             self.lose_life(q, 2);
+            self.w4calms_new_instruction(); // one card for each of them (game/w4c_alms.rs)
             self.draw(controller);
             q = self.next_seat(q);
         }

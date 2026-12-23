@@ -3,9 +3,6 @@
 //! assets/CMD_oracle_ext.json. Tests: tests/w4_c_gaps6.rs.
 //!
 //! Parked:
-//! - Alms Collector ("If an opponent would draw two or more cards, instead you and that player each
-//!   draw a card."): the engine draws card by card, so nothing says how many cards one instruction
-//!   draws. It needs a "draw N" event at every place that draws.
 //! - Tezzeret, Betrayer of Flesh ("The first activated ability of an artifact you activate each turn
 //!   costs {2} less to activate."): mana abilities count (CR 605.1a, 602.1), and while a cost is paid the
 //!   engine taps mana artifacts by itself, so the player can't say which ability was the first.

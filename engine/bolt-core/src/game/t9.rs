@@ -54,6 +54,8 @@ pub struct W4Bugs2DrawMark {
     pub doubled_by: Vec<(ObjId, u32)>,
     /// The players whose Notion Thief did (`lp_c.thief_chain`).
     pub thief_chain: Vec<PlayerId>,
+    /// Alms Collector, and the instruction it belongs to (game/w4c_alms.rs).
+    pub w4calms: w4c_alms::W4cAlmsMark,
 }
 
 impl Game {
@@ -84,12 +86,13 @@ impl Game {
             || !self.mpma_thief_options(p, false).is_empty() // Notion Thieves (game/mp_ma.rs)
             || (self.w4r.on && self.w4r_draw_asks(p)) // Abundance (game/w4c_replace.rs)
             || (self.w4cg6.on && self.w4cg6_draw_asks(p, false)) // Thought Reflection
+            || self.w4calms_waits(p) // Alms Collector (game/w4c_alms.rs)
     }
 
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
     /// draws are already queued (so the order holds) or it needs a choice.
     pub(super) fn t9_defers_draw(&mut self, p: PlayerId) -> bool {
-        let outside = self.resolving.is_none() && self.t9.w4bugs2_then.is_none();
+        let outside = self.resolving.is_none() && self.t9.w4bugs2_then.is_none() && !self.w4calms.step;
         if outside || self.t9.no_defer > 0 {
             return false;
         }
@@ -105,6 +108,7 @@ impl Game {
         let mark = W4Bugs2DrawMark {
             doubled_by: self.t9.w4bugs2_doubled_by.clone(),
             thief_chain: self.lp_c.thief_chain.clone(),
+            w4calms: self.w4calms_mark(),
         };
         if self.t9.w4bugs2_running {
             // What one draw became happens before the draws that waited behind it (CR 121.2).
@@ -121,6 +125,7 @@ impl Game {
     pub(super) fn w4bugs2_mark_draw(&mut self, mark: W4Bugs2DrawMark) {
         self.t9.w4bugs2_doubled_by = mark.doubled_by;
         self.lp_c.thief_chain = mark.thief_chain;
+        self.w4calms_mark_draw(mark.w4calms);
         self.t9.w4bugs2_running = false;
     }
 
@@ -134,7 +139,7 @@ impl Game {
                     | Decision::ReturnCreatureInsteadOfDraw { .. }
                     | Decision::MaNotionThief { .. }
                     | Decision::LpPbAsk {
-                        why: LpPbWhy::W4cGaps6DrawTwoFirst,
+                        why: LpPbWhy::W4cGaps6DrawTwoFirst | LpPbWhy::W4cAlmsWhich,
                         ..
                     }
                     | Decision::LpPbAsk {
@@ -160,9 +165,14 @@ impl Game {
         while let Some(p) = self.t9.deferred.pop_front() {
             // Kept while a decision about this draw is pending (`after_draw_replacement` ends it).
             let mark = self.t9.w4bugs2_marks.pop_front().unwrap_or_default();
-            self.w4bugs2_mark_draw(mark);
+            let first = mark.w4calms.first;
+            self.w4bugs2_mark_draw(mark.clone());
             self.t9.w4bugs2_running = true;
-            if self.draws_with_dredge(vec![(p, 1)], false) {
+            let asks = match self.w4calms_instruction(p, &mark) {
+                Some(asks) => asks, // Alms Collector replaced it (game/w4c_alms.rs)
+                None => self.draws_with_dredge(vec![(p, 1)], first),
+            };
+            if asks {
                 return true;
             }
             self.w4bugs2_mark_draw(W4Bugs2DrawMark::default());

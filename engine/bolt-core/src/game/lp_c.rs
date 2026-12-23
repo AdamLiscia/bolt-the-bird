@@ -160,6 +160,7 @@ impl Game {
             return false;
         };
         self.lp_c.thief_chain.push(q);
+        self.w4calms_new_instruction(); // "you draw a card" (game/w4c_alms.rs)
         self.draw(q); // dredge may replace this draw too (CR 702.52a)
         self.lp_c.thief_chain.pop();
         true

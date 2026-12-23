@@ -354,7 +354,7 @@ impl Game {
             self.permanents(q)
                 .any(|x| f(self.def_of(x)) && !self.lost_abilities(x))
         };
-        if !has(p, &|d| d.zones.w3c_n.draw_two_instead) {
+        if self.w3cn_doublers(p) == 0 {
             return false;
         }
         // Nothing to replace for a player who can't draw (CR 614.11b, 101.2).
@@ -426,6 +426,10 @@ impl Game {
         let Some(d) = self.w4cg6.draw.take() else {
             return;
         };
+        if a == Action::Yes && self.w4calms_draws_two(d.p, d.draw_step) {
+            return self.after_draw_replacement(d.p, d.left, d.more, d.draw_step);
+            // game/w4c_alms.rs
+        }
         if self.t9.w4bugs2_running {
             // A draw from the queue goes back in front, and what already replaced it still counts
             // (CR 614.5).
@@ -435,8 +439,8 @@ impl Game {
                 self.w4cg6.others_first = true;
                 1
             };
-            for _ in 0..n {
-                self.t9_queue_draw(d.p);
+            for i in (0..n).rev() {
+                self.w4calms_queue_again(d.p, d.draw_step && i == 0);
             }
             return self.after_draw_replacement(d.p, 1, Vec::new(), d.draw_step);
         }

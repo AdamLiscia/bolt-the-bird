@@ -2001,6 +2001,7 @@ impl Game {
         }
         let n = (amount / 2) as usize;
         let me = self.obj(source).controller;
+        self.w4calms_new_instruction(); // game/w4c_alms.rs
         for q in [me, p] {
             for _ in 0..n {
                 self.w4bugs2_draw_outside(q); // dredge may replace it (game/w4c_bugs2.rs)

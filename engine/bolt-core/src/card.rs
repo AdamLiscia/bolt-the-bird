@@ -4401,6 +4401,9 @@ pub struct LpPbExt {
     pub w4c_replace: W4cReplaceExt,
     /// Push 4, lane gaps6 (game/w4c_gaps6.rs). A few bytes.
     pub w4c_gaps6: crate::game::w4c_gaps6::W4cGaps6Ext,
+    /// Alms Collector: "If an opponent would draw two or more cards, instead you and that player each
+    /// draw a card." (Push 4, lane alms, game/w4c_alms.rs.)
+    pub w4c_alms: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

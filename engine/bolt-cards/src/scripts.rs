@@ -4514,6 +4514,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_exilecast::script(name))
         .or_else(|| w3_c_n::script(name))
         .or_else(|| w4_c_gaps6::script(name))
+        .or_else(|| w4_c_alms::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4991,6 +4992,8 @@ mod w3_c_n;
 pub use w3_c_n::W3_C_N_SCRIPTED;
 mod w4_c_gaps6;
 pub use w4_c_gaps6::W4_C_GAPS6_SCRIPTED;
+mod w4_c_alms;
+pub use w4_c_alms::W4_C_ALMS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8887,6 +8890,7 @@ mod one_script_per_card {
             ("w4_c_exilecast", W4_C_EXILECAST_SCRIPTED),
             ("w3_c_n", W3_C_N_SCRIPTED),
             ("w4_c_gaps6", W4_C_GAPS6_SCRIPTED),
+            ("w4_c_alms", W4_C_ALMS_SCRIPTED),
         ]
     }
 

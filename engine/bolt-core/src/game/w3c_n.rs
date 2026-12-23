@@ -329,14 +329,21 @@ impl Game {
         self.w3cn.exempt[p] = (self.turn, n + more);
     }
 
+    /// How many "draw two cards instead" of `p` haven't applied to the draw happening now.
+    pub(super) fn w3cn_doublers(&self, p: PlayerId) -> usize {
+        self.permanents(p)
+            .filter(|&x| {
+                self.def_of(x).zones.w3c_n.draw_two_instead
+                    && !self.t9.w4bugs2_doubled_by.contains(&(x, self.obj(x).zcc))
+                    && !self.lost_abilities(x)
+            })
+            .count()
+    }
+
     /// "Draw two cards instead" applies to `p`'s next draw before anything else: how many draws it is
     /// now, all of them exempt.
     pub(super) fn w3cn_draws_split(&mut self, p: PlayerId, draw_step: bool) -> u32 {
-        let k = self
-            .permanents(p)
-            .filter(|&x| self.def_of(x).zones.w3c_n.draw_two_instead && !self.lost_abilities(x))
-            .count();
-        let n = 1u32 << k.min(6);
+        let n = 1u32 << self.w3cn_doublers(p).min(6);
         self.w3cn_exempt_more(p, n);
         self.w3cn.keep_step = draw_step;
         n
@@ -381,14 +388,17 @@ impl Game {
         if self.w3cn.this_exempt {
             return false;
         }
-        let k = self
-            .permanents(p)
-            .filter(|&x| self.def_of(x).zones.w3c_n.draw_two_instead && !self.lost_abilities(x))
-            .count();
+        if self.w4calms_draws_two(p, self.in_draw_step_draw) {
+            return true; // Alms Collector comes next (game/w4c_alms.rs)
+        }
+        let k = self.w3cn_doublers(p);
         if k == 0 {
             return false;
         }
-        let step = self.in_draw_step_draw && self.resolving.is_none();
+        if self.in_draw_step_draw {
+            self.lp_c.draw_step_first_turn = 0; // the first of these is the draw step's first (Notion Thief)
+        }
+        let step = self.in_draw_step_draw && self.resolving.is_none() && !self.w4calms.step;
         for i in 0..1u32 << k.min(6) {
             if i > 0 {
                 self.in_draw_step_draw = false;

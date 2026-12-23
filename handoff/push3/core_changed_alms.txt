@@ -1,0 +1,3 @@
+# Core lane alms (core-w4-alms): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Not run against games.
+Vnwxt, Verbose Host	the first of its two cards in the draw step is no longer taken by Notion Thief ("except the first one they draw in each of their draw steps")

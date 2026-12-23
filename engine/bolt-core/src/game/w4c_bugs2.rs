@@ -148,8 +148,7 @@ impl Game {
     /// player would get priority (`w4bugs2_outside_draws`).
     pub(super) fn w4bugs2_draw_outside(&mut self, q: PlayerId) {
         if self.resolving.is_none() && (!self.t9.deferred.is_empty() || self.t9_draw_needs_choice(q)) {
-            self.t9.deferred.push_back(q);
-            self.t9.w4bugs2_marks.push_back(t9::W4Bugs2DrawMark::default());
+            self.t9_queue_draw(q);
         } else {
             self.draw(q);
         }

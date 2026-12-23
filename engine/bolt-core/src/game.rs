@@ -170,6 +170,7 @@ pub mod gr_pc11;
 pub mod gr_pd12;
 pub mod w4c_replace;
 // Push 4 core, lane gaps6: precon cards on the other lanes' pieces.
+pub mod w4c_alms;
 pub mod w4c_gaps6;
 // Push 4 core, lane zonecast2: the next spell you cast, more ways to cast (game/w4c_zonecast2.rs).
 pub mod w4c_zonecast2;
@@ -2722,6 +2723,9 @@ pub enum LpPbWhy {
     /// Core push 4, lane gaps6 (game/w4c_gaps6.rs): you would draw a card, and another effect applies too.
     /// `Yes`: the source's "draw two cards instead" applies first. `No`: the other one does.
     W4cGaps6DrawTwoFirst,
+    /// Core push 4, lane alms (game/w4c_alms.rs): you would draw two or more cards, and two opponents
+    /// have an Alms Collector. `Pick` the one that applies.
+    W4cAlmsWhich,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3702,6 +3706,8 @@ pub struct Game {
     pub w3cn: w3c_n::W3cNState,
     /// Push 4 core, lane gaps6 (game/w4c_gaps6.rs). Untouched in games without its cards.
     pub w4cg6: w4c_gaps6::W4cGaps6State,
+    /// Push 4 core, lane alms (game/w4c_alms.rs). Untouched in games without Alms Collector.
+    pub w4calms: w4c_alms::W4cAlmsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4223,6 +4229,7 @@ impl Game {
             w4cx: w4c_exilecast::W4cExilecastState::default(),
             w3cn: w3c_n::W3cNState::default(),
             w4cg6: w4c_gaps6::W4cGaps6State::default(),
+            w4calms: w4c_alms::W4cAlmsState::default(),
         }
     }
 
@@ -4435,6 +4442,7 @@ impl Game {
         self.w4cx_note_def(def); // game/w4c_exilecast.rs
         self.w3cn_note_def(def); // game/w3c_n.rs
         self.w4cg6_note_def(def); // game/w4c_gaps6.rs
+        self.w4calms_note_def(def); // game/w4c_alms.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10684,6 +10692,9 @@ impl Game {
                 && !self.lost_abilities(x)
         });
         if let Some(x) = doubler.filter(|_| !self.in_draw_step_draw) {
+            if self.w4calms_waits(p) {
+                return self.w4calms_doubles(p, x, false); // Alms Collector comes next (game/w4c_alms.rs)
+            }
             let zcc = self.obj(x).zcc;
             self.t9.w4bugs2_doubled_by.push((x, zcc));
             self.w3cn_draws_again(p); // two draws (game/w3c_n.rs)
@@ -22730,6 +22741,11 @@ impl Game {
     /// (`Decision::Dredge`). Returns true if a decision is now pending (the caller stops; the
     /// rest happens as it's answered).
     fn draws_with_dredge(&mut self, mut draws: Vec<(PlayerId, u32)>, draw_step: bool) -> bool {
+        if self.w4calms.on {
+            if let Some(asks) = self.w4calms_takes(&draws, draw_step) {
+                return asks; // Alms Collector (game/w4c_alms.rs)
+            }
+        }
         if self.w3cn_draw_hooks() {
             self.w3cn_step_draws(&mut draws); // Vnwxt (game/w3c_n.rs)
         }
@@ -22818,10 +22834,16 @@ impl Game {
                 }
             }
         }
+        self.w4calms_rest_follows(); // game/w4c_alms.rs
         if self.draws_with_dredge(draws, draw_step) {
             return;
         }
-        if draw_step {
+        let queued = self.w4calms.step; // the draw step's draws (game/w4c_alms.rs)
+        if queued && self.t9_run_deferred() {
+            return;
+        }
+        self.w4calms.step = false;
+        if draw_step || queued {
             let active = self.active;
             self.fire(active, When::EachDrawStep, None);
             self.fire_opponents_of(active, When::EachDrawStep, None);
@@ -24938,6 +24960,13 @@ impl Game {
         } = d
         {
             return self.w4cg6_draw_answer(a); // game/w4c_gaps6.rs
+        }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cAlmsWhich,
+            ..
+        } = d
+        {
+            return self.w4calms_answer(a); // game/w4c_alms.rs
         }
         if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
             return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)

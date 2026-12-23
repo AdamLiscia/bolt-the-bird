@@ -1616,6 +1616,7 @@ impl Game {
                 .filter(|&x| self.def_of(x).mana_ext.w3c_f.connive_draws && !self.lost_abilities(x))
                 .count();
             for _ in 0..leaders {
+                self.w4calms_new_instruction(); // "draw a card" (game/w4c_alms.rs)
                 self.draw(p);
             }
             if self.w4c_bugs47_waits(W4cBugs47Step::Connive { p, creature, left }) {
