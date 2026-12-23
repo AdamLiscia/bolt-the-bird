@@ -38,18 +38,21 @@ pub struct W4cCopy3State {
     discounts: Vec<(PlayerId, PlayerId, u8)>,
     /// Whose creatures attack if able during their next turn.
     must_attack: Vec<PlayerId>,
-    /// Copies of planeswalkers, by the loyalty ability they activated last.
+    /// Planeswalkers as they activated each of their loyalty abilities last.
     walkers: Vec<Walker>,
 }
 
-/// A copy of a planeswalker as it activated its loyalty ability number `n`: the number of the copied
-/// card, and its triggered abilities, which its emblems have (`EmblemKind::Triggered`).
+/// A planeswalker as it activated its loyalty ability number `n`: whether it was a copy, the number of the
+/// (copied) card, and its triggered abilities, which its emblems have (`EmblemKind::Triggered`).
 #[derive(Clone, Debug)]
 struct Walker {
     id: ObjId,
     n: usize,
+    copy: bool,
     def: usize,
     triggers: Vec<Trigger>,
+    /// Which of them is its storm emblem's (Ral, Crackling Wit).
+    storm: Option<usize>,
 }
 
 /// A delayed "when you next ... this turn".
@@ -128,30 +131,60 @@ impl Game {
         now
     }
 
-    // ------------------------------------------------------------------ copies of planeswalkers
+    // ------------------------------------------------------------------------ planeswalkers' emblems
 
-    /// `id` activates its loyalty ability `n`: whether it's a copy, whose abilities are kept.
-    pub(super) fn w4copy3_loyalty_of_copy(&mut self, id: ObjId, n: usize) -> bool {
+    /// `id` activates its loyalty ability `n`: what its emblem would have is kept.
+    pub(super) fn w4copy3_loyalty_activated(&mut self, id: ObjId, n: usize) {
         self.w4copy3.walkers.retain(|w| (w.id, w.n) != (id, n));
         let o = self.obj(id);
-        let copy = o.printed_def.is_some() || o.w3cc.form > 0;
-        if copy {
-            let (def, triggers) = (o.def, self.def_of(id).triggers.clone());
-            self.w4copy3.walkers.push(Walker { id, n, def, triggers });
-        }
-        copy
+        let d = self.def_of(id);
+        let walker = Walker {
+            id,
+            n,
+            copy: o.printed_def.is_some() || o.w3cc.form > 0,
+            def: o.def,
+            triggers: d.triggers.clone(),
+            storm: d.lp_pa.storm_emblem_trigger,
+        };
+        self.w4copy3.walkers.push(walker);
     }
 
-    /// While a loyalty ability of `card` resolves that it activated as a copy: the copied card's number
-    /// and triggered abilities.
-    pub(super) fn w4copy3_copied_walker(&self, card: ObjId) -> Option<(usize, Vec<Trigger>)> {
+    /// `card` as it activated the loyalty ability of its that resolves now.
+    fn w4copy3_walker(&self, card: ObjId) -> Option<&Walker> {
         let item = &self.resolving.as_ref()?.item;
         let StackKind::Loyalty(n) = item.kind else {
             return None;
         };
         let its = |w: &&Walker| item.source == card && (w.id, w.n) == (card, n);
-        let w = self.w4copy3.walkers.iter().find(its)?;
-        Some((w.def, w.triggers.clone()))
+        self.w4copy3.walkers.iter().find(its)
+    }
+
+    /// While a loyalty ability of `card` resolves that it activated as a copy, or before it became one:
+    /// the number and triggered abilities of the card it was then.
+    pub(super) fn w4copy3_copied_walker(&self, card: ObjId) -> Option<(usize, Vec<Trigger>)> {
+        let w = self.w4copy3_walker(card)?;
+        let other = w.copy || self.obj(card).def != w.def || self.obj(card).w3cc.form > 0;
+        other.then(|| (w.def, w.triggers.clone()))
+    }
+
+    /// `p` gets the storm emblem of `card` (Ral, Crackling Wit), an object of its own as in
+    /// game/w4c_bugs21.rs: `card` may be or become another card's copy.
+    pub(super) fn w4copy3_storm_emblem(&mut self, p: PlayerId, card: ObjId) {
+        let (number, triggers, storm) = match self.w4copy3_walker(card) {
+            Some(w) => (w.def, w.triggers.clone(), w.storm),
+            None => {
+                let d = self.def_of(card);
+                let storm = d.lp_pa.storm_emblem_trigger;
+                (self.obj(card).def, d.triggers.clone(), storm)
+            }
+        };
+        let mut def = CardDef {
+            triggers,
+            ..CardDef::default()
+        };
+        def.lp_pa.storm_emblem_trigger = storm;
+        let id = self.w4c_bugs21_emblem_object(p, number, def);
+        self.lppa.storm_emblems.push((p, id));
     }
 
     /// `p`'s emblems with this trigger: the source of each one's ability (CR 113.7), and the trigger's
