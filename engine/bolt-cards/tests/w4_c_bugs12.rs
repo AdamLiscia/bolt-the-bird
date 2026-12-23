@@ -282,3 +282,66 @@ fn verity_circle_sees_the_myr_that_myr_battlesphere_taps() {
         );
     }
 }
+
+// ---------------------------------------------------------------- 4. Alhammarret's Archive with dredge
+
+/// Seat 0 casts Thought Scour at seat 1 with an Archive out and Life from the Loam in the graveyard.
+/// `answers`: whether to dredge each time it's asked. Returns (times asked, cards gained in hand).
+fn scour_with_archive(n: usize, answers: &[bool]) -> (usize, usize) {
+    let mut g = multi(n);
+    put(&mut g, 0, "Alhammarret's Archive");
+    let loam = graveyard(&mut g, 0, "Life from the Loam");
+    let before = g.players[0].hand.len();
+    let scour = hand(&mut g, 0, "Thought Scour");
+    let mut asked = 0;
+    cast_with(&mut g, scour, |g: &Game| {
+        if matches!(g.decision, Some(Decision::Dredge { .. })) {
+            asked += 1;
+            if answers.get(asked - 1) == Some(&true) {
+                Action::Pick(loam)
+            } else {
+                Action::No
+            }
+        } else {
+            pick(vec![Target::Player(1)])(g)
+        }
+    });
+    (asked, g.players[0].hand.len() - before)
+}
+
+/// CR 614.5: each of the Archive's two draws may be dredged instead, but isn't doubled again.
+#[test]
+fn alhammarrets_archive_doubles_once_when_dredge_is_declined() {
+    for n in [2, 4] {
+        assert_eq!(
+            scour_with_archive(n, &[]),
+            (3, 2),
+            "the draw, then each of the two"
+        );
+    }
+}
+
+#[test]
+fn alhammarrets_archive_doubles_once_when_one_of_its_draws_is_dredged() {
+    for n in [2, 4] {
+        // The Loam comes back instead of the first of the two; the other is one card, not two.
+        assert_eq!(scour_with_archive(n, &[false, true]), (2, 2));
+        // Dredged before the Archive could apply: no draw is left.
+        assert_eq!(scour_with_archive(n, &[true]), (1, 1));
+    }
+}
+
+#[test]
+fn alhammarrets_archive_doubles_each_of_two_draws() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Alhammarret's Archive");
+        graveyard(&mut g, 0, "Life from the Loam");
+        let before = g.players[0].hand.len();
+        for want in [4, 8] {
+            let divination = hand(&mut g, 0, "Divination");
+            cast_with(&mut g, divination, no_or_first);
+            assert_eq!(g.players[0].hand.len(), before + want, "declined every time");
+        }
+    }
+}

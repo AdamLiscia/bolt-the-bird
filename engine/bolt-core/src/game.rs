@@ -10532,14 +10532,17 @@ impl Game {
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
         if !self.in_draw_step_draw
             && !self.draw_replacing
+            && !self.w4b12_archived_draw(p) // game/w4c_bugs12.rs
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
         {
             self.draw_replacing = true;
+            let queued = self.t9.deferred.len();
             self.draw(p);
             self.draw(p);
             self.draw_replacing = false;
+            self.w4b12_archive_queued(p, queued); // game/w4c_bugs12.rs
             return;
         }
         match self.players[p].library.last().copied() {
@@ -22537,6 +22540,7 @@ impl Game {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     ) {
+        self.w4b12_queued_done(); // game/w4c_bugs12.rs
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);

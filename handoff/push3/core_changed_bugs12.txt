@@ -5,3 +5,7 @@
 
 # 1: a creature tapped in the declare attackers step, but not by being declared, counts
 Verity Circle	bugs12-1: creatures tapped by something else while attackers are declared
+
+# 4: a declined dredge no longer lets the two draws double again. Only with a card that has or gives dredge.
+Alhammarret's Archive	bugs12-4: doubles a draw once when dredge is declined
+Teferi's Ageless Insight	bugs12-4: doubles a draw once when dredge is declined

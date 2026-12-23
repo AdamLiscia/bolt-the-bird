@@ -93,9 +93,11 @@ impl Game {
             return false;
         }
         while let Some(p) = self.t9.deferred.pop_front() {
+            self.w4b12_next_queued(p); // game/w4c_bugs12.rs
             if self.draws_with_dredge(vec![(p, 1)], false) {
                 return true;
             }
+            self.w4b12_queued_done();
             if self.is_over() {
                 return true;
             }

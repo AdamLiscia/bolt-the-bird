@@ -6,6 +6,10 @@ use super::*;
 pub struct W4cBugs12State {
     /// A creature is being tapped because it's declared as an attacker (CR 508.1f).
     pub(super) attack_tap: bool,
+    /// Queued draws that Alhammarret's Archive already made of one (CR 614.5): whose.
+    archived: Vec<PlayerId>,
+    /// The draw being made now is one of those, this player's.
+    archived_now: Option<PlayerId>,
 }
 
 /// Whether the card itself has scavenge (CR 702.97), so its power must be noted as it's exiled.
@@ -20,6 +24,28 @@ impl Game {
         self.w4b12.attack_tap = true;
         self.become_tapped(c);
         self.w4b12.attack_tap = false;
+    }
+    /// Whether `p`'s draw, made now, is one of the two an Archive made: it isn't doubled again.
+    pub(super) fn w4b12_archived_draw(&mut self, p: PlayerId) -> bool {
+        self.w4b12.archived_now.take_if(|q| *q == p).is_some()
+    }
+
+    /// An Archive just made two draws of one; those queued past the first `before` wait for a choice
+    /// (dredge).
+    pub(super) fn w4b12_archive_queued(&mut self, p: PlayerId, before: usize) {
+        let queued = self.t9.deferred.len().saturating_sub(before);
+        self.w4b12.archived.extend(std::iter::repeat_n(p, queued));
+    }
+
+    /// `p`'s next queued draw is about to be made.
+    pub(super) fn w4b12_next_queued(&mut self, p: PlayerId) {
+        let i = self.w4b12.archived.iter().position(|&q| q == p);
+        self.w4b12.archived_now = i.map(|i| self.w4b12.archived.remove(i));
+    }
+
+    /// The queued draw is over, however it went.
+    pub(super) fn w4b12_queued_done(&mut self) {
+        self.w4b12.archived_now = None;
     }
 }
 
