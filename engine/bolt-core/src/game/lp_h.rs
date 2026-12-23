@@ -41,9 +41,6 @@ pub struct LpHState {
     /// Protean Hydra's delayed counters: (creature, zcc, counters, the turn they were set up,
     /// whether that was during that turn's end step: then the next turn's end step).
     pub end_step_counters: Vec<(ObjId, u32, i32, u32, bool)>,
-    /// Creatures that gained decayed without a counter (Gisa, Glorious Resurrector), by object and
-    /// zone-change count.
-    pub gained_decayed: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -378,19 +375,6 @@ impl Game {
             || self.lpa_enlightened(id)
             || self.lppc_has_fate(id)
             || self.lppd_toughness_counters(id) != 0
-    }
-
-    /// Gisa, Glorious Resurrector: `id` gains decayed for as long as it's on the battlefield. That isn't
-    /// a decayed counter (`Object::decayed`), so it isn't modified by it.
-    pub(super) fn lph_gain_decayed(&mut self, id: ObjId) {
-        let mut kept = std::mem::take(&mut self.lph.gained_decayed);
-        kept.retain(|e| self.obj(e.0).zcc == e.1);
-        kept.push((id, self.obj(id).zcc));
-        self.lph.gained_decayed = kept;
-    }
-
-    pub(super) fn lph_gained_decayed(&self, id: ObjId) -> bool {
-        self.lph.gained_decayed.contains(&(id, self.obj(id).zcc))
     }
 
     /// Polukranos, Engine of Ruin: "Whenever ... another nontoken Hydra you control dies" (the

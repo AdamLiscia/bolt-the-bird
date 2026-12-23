@@ -426,7 +426,7 @@ impl Game {
             }
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                self.lph_gain_decayed(c); // the ability, no counter
+                self.obj_mut(c).gained_decayed = true;
             }
         }
     }
