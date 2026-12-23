@@ -676,3 +676,249 @@ fn yshtola_looks_at_every_player() {
         }
     }
 }
+
+// ---- Item 6: creatures attacking you ----
+
+/// On turn 4 player 1 attacks: two creatures attack player 0, one attacks player 0's planeswalker
+/// and, with more players, two attack player 2. Returns them in that order, at player 0's first
+/// priority after the attack.
+fn attacked(n: usize) -> (Game, Vec<ObjId>) {
+    let mut g = multi(n);
+    let walker = put(&mut g, 0, "Oko, Thief of Crowns");
+    let k = if n > 2 { 5 } else { 3 };
+    let team: Vec<ObjId> = (0..k).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    advance(&mut g, |g| {
+        g.turn == 4 && g.pending == Pending::DeclareAttackers(1)
+    });
+    for (i, &c) in team.iter().enumerate() {
+        let a = match i {
+            2 => Action::AttackPlaneswalker(c, walker),
+            0 | 1 if n == 2 => Action::Attack(c),
+            0 | 1 => Action::AttackPlayer(c, 0),
+            _ => Action::AttackPlayer(c, 2),
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert_eq!(g.step, Step::DeclareAttackers);
+    (g, team)
+}
+
+/// CR 506.2, 508.1b: a creature attacking another player, or a planeswalker, isn't attacking you.
+/// (Two players: every attacker counts, as before.)
+#[test]
+fn x_counts_the_creatures_attacking_you_only() {
+    for (n, x) in [(2, 3), (4, 2)] {
+        let (mut g, _) = attacked(n);
+        let c = hand(&mut g, 0, "Arachnogenesis");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g, &[]);
+        assert_eq!(named(&g, 0, "Spider"), x, "{n} seats");
+
+        let (mut g, _) = attacked(n);
+        for _ in 0..6 {
+            library(&mut g, 0, "Forest");
+        }
+        let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        let before = lands(&g);
+        let c = hand(&mut g, 0, "Jaheira's Respite");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g, &[]);
+        assert_eq!(lands(&g), before + x, "{n} seats");
+    }
+}
+
+#[test]
+fn soul_snare_takes_an_attacker_of_you_or_your_planeswalker() {
+    for n in [2, 4] {
+        let (mut g, team) = attacked(n);
+        let snare = put(&mut g, 0, "Soul Snare");
+        act(&mut g, Action::Activate(snare, 0));
+        let l = g.legal_actions();
+        for (i, &c) in team.iter().enumerate() {
+            assert_eq!(
+                l.contains(&Action::Target(obj(c))),
+                i < 3,
+                "{n} seats, attacker {i}"
+            );
+        }
+        act(&mut g, Action::Target(obj(team[2])));
+        settle(&mut g, &[]);
+        assert_eq!(g.obj(team[2]).zone, Zone::Exile);
+    }
+}
+
+// ---- Item 7: Zenith Chronicler ----
+
+#[test]
+fn zenith_chronicler_lets_everyone_but_the_caster_draw() {
+    for (n, caster, gone) in [
+        (2, 0, None),
+        (2, 1, None),
+        (4, 0, None),
+        (4, 2, None),
+        (4, 2, Some(3)),
+        (4, 1, Some(2)),
+    ] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Zenith Chronicler");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let kill = hand(&mut g, caster, "Terminate");
+        if let Some(q) = gone {
+            g.concede(q);
+        }
+        advance(&mut g, |g| g.pending == Pending::Priority(caster));
+        assert_eq!(g.turn, 3);
+        let before: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(obj(bears)));
+        settle(&mut g, &[]);
+        for p in (0..n).filter(|&p| Some(p) != gone) {
+            assert_eq!(
+                before[p] - g.players[p].library.len(),
+                usize::from(p != caster),
+                "{n} seats, {caster} casts, {gone:?} left, player {p}"
+            );
+        }
+    }
+}
+
+// ---- Item 8: Steel Hellkite ----
+
+#[test]
+fn steel_hellkite_destroys_the_permanents_of_whom_it_hit() {
+    for (n, foe) in [(2, 1), (4, 1), (4, 2), (4, 3)] {
+        let mut g = multi(n);
+        let kite = put(&mut g, 0, "Steel Hellkite");
+        let rings: Vec<ObjId> = (0..n).map(|p| put(&mut g, p, "Sol Ring")).collect();
+        attack(&mut g, &[(kite, foe)]);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        act(
+            &mut g,
+            Action::ActivateX {
+                id: kite,
+                n: 1,
+                victim: None,
+                x: 1,
+            },
+        );
+        settle(&mut g, &[]);
+        for (p, &r) in rings.iter().enumerate() {
+            let zone = if p == foe {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            };
+            assert_eq!(g.obj(r).zone, zone, "{n} seats, {foe} was hit, player {p}'s ring");
+        }
+    }
+}
+
+// ---- Item 10: Veteran Explorer ----
+
+#[test]
+fn veteran_explorer_lets_each_player_search_once() {
+    for (n, gone) in [(2, None), (4, None), (3, Some(0)), (4, Some(0)), (4, Some(2))] {
+        let mut g = game_n(n);
+        let vet = put(&mut g, 1, "Veteran Explorer");
+        let kill = hand(&mut g, 1, "Murder");
+        if let Some(q) = gone {
+            g.concede(q);
+        }
+        advance(&mut g, |g| g.pending == Pending::Priority(1));
+        let lands = |g: &Game, p: usize| g.permanents(p).filter(|&x| g.types_of(x).land).count();
+        let before: Vec<usize> = (0..n).map(|p| lands(&g, p)).collect();
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(obj(vet)));
+        let asked = settle(&mut g, &[]);
+        let mut order: Vec<usize> = asked
+            .iter()
+            .filter(|(_, d)| matches!(d, Decision::Search { .. }))
+            .map(|a| a.0)
+            .collect();
+        order.dedup();
+        let live: Vec<usize> = (0..n).filter(|&p| Some(p) != gone).collect();
+        assert_eq!(order, live, "{n} seats, {gone:?} left: once each, in turn order");
+        for &p in &live {
+            assert_eq!(
+                lands(&g, p),
+                before[p] + 2,
+                "{n} seats, {gone:?} left, player {p}"
+            );
+        }
+    }
+}
+
+// ---- Item 11 (two-player games too): "under its owner's control" ----
+
+/// A creature `owner` owns, controlled by player 0.
+fn borrowed(g: &mut Game, owner: usize) -> ObjId {
+    let c = put(g, owner, "Baleful Strix");
+    g.objects[c.0 as usize].controller = 0;
+    c
+}
+
+#[test]
+fn a_blink_under_its_owners_control_gives_the_creature_back() {
+    for (n, owner) in [(2, 1), (4, 2)] {
+        for (card, back) in [
+            ("Ephemerate", true),
+            ("Blur", true),
+            ("Displace", true),
+            ("Displacer Kitten", true),
+            ("Teleportation Circle", true),
+            ("Cloudshift", false), // "under your control"
+        ] {
+            let mut g = game_n(n);
+            let strix = borrowed(&mut g, owner);
+            let cards = g.players[owner].hand.len();
+            let prefer = [Action::Target(obj(strix)), Action::PassPriority, Action::Yes];
+            match card {
+                "Displacer Kitten" => {
+                    put(&mut g, 0, card);
+                    let ring = hand(&mut g, 0, "Sol Ring");
+                    act(&mut g, Action::Cast(ring));
+                }
+                "Teleportation Circle" => {
+                    put(&mut g, 0, card);
+                    advance(&mut g, |g| {
+                        g.step == Step::End && matches!(g.pending, Pending::ChooseTarget(0))
+                    });
+                }
+                _ => {
+                    let c = hand(&mut g, 0, card);
+                    act(&mut g, Action::Cast(c));
+                    act(&mut g, Action::Target(obj(strix)));
+                }
+            }
+            settle(&mut g, &prefer);
+            assert_eq!(g.obj(strix).zone, Zone::Battlefield, "{n} seats, {card}");
+            let controller = if back { owner } else { 0 };
+            assert_eq!(g.obj(strix).controller, controller, "{n} seats, {card}");
+            // Whoever controls it as it enters draws.
+            assert_eq!(
+                g.players[owner].hand.len(),
+                cards + usize::from(back),
+                "{n} seats, {card}"
+            );
+        }
+    }
+}
+
+/// Displace with one of yours and one you borrowed: each to its owner.
+#[test]
+fn displace_returns_each_creature_to_its_owner() {
+    for (n, owner) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        let strix = borrowed(&mut g, owner);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Displace");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(obj(strix)));
+        act(&mut g, Action::Target(obj(bears)));
+        settle(&mut g, &[Action::PassPriority]);
+        assert_eq!(g.obj(strix).controller, owner, "{n} seats");
+        assert_eq!(g.obj(bears).controller, 0, "{n} seats");
+    }
+}
