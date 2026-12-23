@@ -167,6 +167,73 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Araña, Heart of the Spider" => s(
+            &[
+                "Whenever you attack, put a +1/+1 counter on target attacking creature.",
+                "Whenever a modified creature you control deals combat damage to a player, exile the top card of your library. You may play that card this turn.",
+            ],
+            |d, _| {
+                let attacking = Filter { attacking: true, ..CREATURE };
+                on(d, When::YouAttack, vec![attacking], vec![Effect::Counters { slot: 0, n: 1 }]);
+                let exile = vec![Effect::ExileTopToPlayThisTurn(1)];
+                on(d, When::LpHModifiedYourCreatureDealsCombatDamageToPlayer, vec![], exile);
+            },
+        ),
+        "Flash Thompson, Spider-Fan" => s(
+            &[
+                "When Flash Thompson enters, choose one or both —",
+                "• Heckle — Tap target creature.",
+                "• Hero Worship — Untap target creature.",
+            ],
+            |d, _| {
+                // The two modes may have the same target: a filter that isn't identical to the first
+                // one is another "target" word to the engine (`Game::same_word_slots`).
+                let again = Filter { creature_max_power: Some(i32::MAX), ..CREATURE };
+                let modes = vec![
+                    Ability::new(vec![CREATURE], vec![Effect::Tap(0)]),
+                    Ability::new(vec![CREATURE], vec![Effect::UntapTarget(0)]),
+                    Ability::new(vec![CREATURE, again], vec![Effect::Tap(0), Effect::UntapTarget(1)]),
+                ];
+                on_modal(d, When::Enters, None, modes);
+            },
+        ),
+        "School Daze" => s(
+            &["Choose one —", "• Do Homework — Draw three cards.", "• Fight Crime — Counter target spell. Draw a card."],
+            |d, _| {
+                let counter = Ability::new(vec![SPELL], vec![Effect::Counter(0), draw(1)]);
+                modes(d, vec![Ability::new(vec![], vec![draw(3)]), counter]);
+            },
+        ),
+        "Ezekiel Sims, Spider-Totem" => s(
+            &["At the beginning of combat on your turn, target Spider you control gets +2/+2 until end of turn."],
+            |d, _| {
+                // "Target Spider": any permanent with the type, not only a creature.
+                let spider = Filter { creatures: false, any_permanent: true, subtype: Some("Spider"), ..YOUR_CREATURE };
+                on(d, When::BeginCombatYourTurn, vec![spider], vec![Effect::Pump { slot: 0, power: 2, toughness: 2 }]);
+            },
+        ),
+        "Morbius the Living Vampire" => s(
+            &["{U}{B}, Exile this card from your graveyard: Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::BottomAnyOrderTakeOne };
+                let n = activated(d, "{U}{B}", false, vec![], vec![look]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+            },
+        ),
+        "Daily Bugle Reporters" => s(
+            &[
+                "When this creature enters, choose one —",
+                "• Puff Piece — Put a +1/+1 counter on each of up to two target creatures.",
+                "• Investigative Journalism — Return target creature card with mana value 2 or less from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let counters = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                let card = Filter { max_mana_value: Some(2), ..graveyard_cards(true, Controller::You) };
+                let modes = vec![up_to(vec![CREATURE; 2], counters), Ability::new(vec![card], vec![Effect::Bounce(0)])];
+                on_modal(d, When::Enters, None, modes);
+            },
+        ),
         _ => None,
     }
 }
@@ -235,4 +302,10 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Earth Rumble",
     "Earthbending Lesson",
     "Misty Palms Oasis",
+    "Araña, Heart of the Spider",
+    "Flash Thompson, Spider-Fan",
+    "School Daze",
+    "Ezekiel Sims, Spider-Totem",
+    "Morbius the Living Vampire",
+    "Daily Bugle Reporters",
 ];

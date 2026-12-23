@@ -255,6 +255,20 @@ fn cast_target(g: &mut Game, t: ObjId) {
     settle(g);
 }
 
+/// Seat 0 attacks seat `q` with `attackers`, unblocked, through combat, with the first legal answers.
+fn attack_seat(g: &mut Game, attackers: &[ObjId], q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    for &a in attackers {
+        act(g, Action::AttackPlayer(a, q));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
 #[test]
 fn every_lane_w3_s12_card_is_supported() {
     // Parked:
@@ -285,6 +299,10 @@ fn every_lane_w3_s12_card_is_supported() {
     // With Great Power . . .: needs enchant "you control" rechecked as a state-based action — an Aura stays on a creature its controller no longer controls.
     // Black Cat, Cunning Thief: needs look at an opponent's top cards and exile some face down to play — no such look, pick and play effect.
     // Shadow of the Goblin: needs trigger on a land played or a spell cast from anywhere but your hand — only the from-exile one covers both.
+    // Silk, Web Weaver: needs web-slinging as a card's own alternative cost — only the granted one exists (GrPdExt::legendary_web_slinging); also a new token, "1/1 green and white Human Citizen creature token".
+    // Interdimensional Web Watch: needs mana spendable only on spells from exile — no such restriction.
+    // Heroes' Hangout: needs "until the end of your next turn" for a chosen card with more than two players — LookTo::PlayFromExile ends two turns later.
+    // Web-Warriors: needs a +1/+1 counter on each other creature you control — only CountersAll and the by-subtype one exist.
     for name in bolt_cards::scripts::W3_S12_SCRIPTED {
         supported(name);
     }
@@ -722,5 +740,217 @@ fn misty_palms_oasis_enters_tapped_and_cycles_itself_away() {
     assert_eq!(
         [taps(0), taps(1), taps(2), taps(3), taps(4)],
         [true, false, true, false, false]
+    );
+}
+
+#[test]
+fn arana_counts_attackers_and_modified_hits() {
+    let mut g = game2();
+    let arana = put(&mut g, 0, "Araña, Heart of the Spider");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Elvish Warrior");
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    let below = g.players[0].library[g.players[0].library.len() - 2];
+    declare(&mut g, &[bears, other]);
+    let l = object_targets(&g);
+    assert!(
+        l.contains(&bears) && l.contains(&other) && !l.contains(&arana),
+        "attacking creatures"
+    );
+    act(&mut g, Action::Target(Target::Object(bears)));
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    assert_eq!(g.obj(bears).counters, 1);
+    assert_eq!(life(&g), vec![40, 35]);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile, "the modified creature hit");
+    assert_eq!(
+        g.obj(below).zone,
+        Zone::Library,
+        "the unmodified one gave nothing"
+    );
+    assert!(g.legal_actions().contains(&Action::Cast(bolt)), "this turn");
+    turn_of(&mut g, 5, 0);
+    assert!(!g.legal_actions().contains(&Action::Cast(bolt)));
+}
+
+#[test]
+fn flash_thompson_taps_untaps_or_both() {
+    for m in 0..3u8 {
+        let mut g = game2();
+        let up = put(&mut g, 1, "Grizzly Bears");
+        let down = put(&mut g, 0, "Elvish Warrior");
+        g.objects[down.0 as usize].tapped = true;
+        let f = hand(&mut g, 0, "Flash Thompson, Spider-Fan");
+        act(&mut g, Action::Cast(f));
+        let mut seen = 0;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Mode(m)) {
+                return Action::Mode(m);
+            }
+            let first_word = seen == 0 && m != 1;
+            seen += 1;
+            let t = Action::Target(Target::Object(if first_word { up } else { down }));
+            assert!(l.contains(&t));
+            t
+        });
+        assert_eq!(g.obj(up).tapped, m != 1, "mode {m}");
+        assert_eq!(g.obj(down).tapped, m == 0, "mode {m}");
+    }
+    // Both on the same creature: it's tapped, then untapped.
+    let mut g = game2();
+    let one = put(&mut g, 1, "Grizzly Bears");
+    let f = hand(&mut g, 0, "Flash Thompson, Spider-Fan");
+    act(&mut g, Action::Cast(f));
+    let mut chosen = 0;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(2)) {
+            return Action::Mode(2);
+        }
+        let t = Action::Target(Target::Object(one));
+        assert!(l.contains(&t), "the same creature for both");
+        chosen += 1;
+        t
+    });
+    assert_eq!(chosen, 2);
+    assert!(!g.obj(one).tapped);
+}
+
+#[test]
+fn school_daze_draws_three_or_counters_and_draws() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "School Daze");
+    let n = hand_len(&g, 0);
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(d, 1)),
+        "no spell to counter"
+    );
+    act(&mut g, Action::CastModal(d, 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 2);
+
+    let mut g = game2();
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let d = hand(&mut g, 0, "School Daze");
+    act(&mut g, Action::Cast(bears));
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::CastModal(d, 1));
+    cast_target(&mut g, bears);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n);
+}
+
+#[test]
+fn ezekiel_sims_pumps_a_spider_each_combat_of_yours() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Ezekiel Sims, Spider-Totem");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let changeling = put(&mut g, 0, "Chitinous Graspling");
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    let l = object_targets(&g);
+    assert!(
+        l.contains(&e) && l.contains(&changeling) && !l.contains(&bears),
+        "Spiders you control"
+    );
+    cast_target(&mut g, e);
+    assert_eq!((g.power(e), g.toughness(e)), (5, 7));
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!((g.power(e), g.toughness(e)), (3, 5));
+    advance(&mut g, |g| g.turn == 5);
+    assert_eq!(g.power(e), 3, "not on the opponent's turn");
+}
+
+#[test]
+fn morbius_digs_from_the_graveyard() {
+    let mut g = game2();
+    let m = graveyard(&mut g, 0, "Morbius the Living Vampire");
+    let plains = on_top(&mut g, 0, "Island");
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    let bears = on_top(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    let mut picked = false;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if !picked {
+            picked = true;
+            assert!(!l.contains(&Action::No), "one must be taken");
+            return Action::Pick(bolt);
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(m).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).zone, Zone::Hand);
+    let bottom = &g.players[0].library[..2];
+    assert!(bottom.contains(&plains) && bottom.contains(&bears));
+}
+
+#[test]
+fn daily_bugle_reporters_puff_up_or_dig_up() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Elvish Warrior");
+    let r = hand(&mut g, 0, "Daily Bugle Reporters");
+    act(&mut g, Action::Cast(r));
+    let mut want = vec![a, b];
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Mode(0)) {
+            return Action::Mode(0);
+        }
+        assert!(g.legal_actions().contains(&Action::No), "up to two");
+        Action::Target(Target::Object(want.remove(0)))
+    });
+    assert_eq!((g.obj(a).counters, g.obj(b).counters), (1, 1));
+
+    let mut g = game2();
+    let small = graveyard(&mut g, 0, "Grizzly Bears");
+    let big = graveyard(&mut g, 0, "Ordinary Bear");
+    let r = hand(&mut g, 0, "Daily Bugle Reporters");
+    act(&mut g, Action::Cast(r));
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Mode(1)) {
+            return Action::Mode(1);
+        }
+        assert_eq!(object_targets(g), vec![small], "not {big:?}");
+        Action::Target(Target::Object(small))
+    });
+    assert_eq!(g.obj(small).zone, Zone::Hand);
+}
+
+#[test]
+fn arana_triggers_on_a_hit_to_any_opponent() {
+    let mut g = multi(4);
+    let arana = put(&mut g, 0, "Araña, Heart of the Spider");
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    attack_seat(&mut g, &[arana], 2);
+    assert_eq!(life(&g), vec![40, 40, 36, 40]);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+}
+
+#[test]
+fn enraged_flamecaster_hits_all_three_opponents() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Enraged Flamecaster");
+    let bear = hand(&mut g, 0, "Ordinary Bear");
+    cast_with(&mut g, bear, first);
+    assert_eq!(life(&g), vec![40, 38, 38, 38]);
+}
+
+#[test]
+fn sizzling_changeling_lasts_through_three_opponents_turns() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Sizzling Changeling");
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    murder(&mut g, c, first);
+    for turn in 4..=7 {
+        advance(&mut g, |g| g.turn == turn && g.pending == Pending::Priority(0));
+        assert!(g.legal_actions().contains(&Action::Cast(bolt)), "turn {turn}");
+    }
+    assert_eq!(g.active, 0, "turn 7 is your next turn");
+    advance(&mut g, |g| g.turn == 8 && g.pending == Pending::Priority(0));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(bolt)),
+        "it ended with that turn"
     );
 }
