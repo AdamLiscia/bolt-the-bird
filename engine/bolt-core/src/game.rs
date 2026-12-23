@@ -365,6 +365,9 @@ pub struct Object {
     /// Soul counters, and how many it had when it last left the battlefield.
     pub soul: i32,
     pub last_soul: i32,
+    /// Its `zcc` and controller when it last left the battlefield or the stack: "its controller" of
+    /// a target the same effect has already moved (CR 608.2h).
+    pub last_left: Option<(u32, PlayerId)>,
     /// Revival counters, and how many when it last left the battlefield.
     pub revival: i32,
     pub last_revival: i32,
@@ -4420,6 +4423,7 @@ impl Game {
             flashback_eot: false,
             soul: 0,
             last_soul: 0,
+            last_left: None,
             revival: 0,
             last_revival: 0,
             chosen_color: None,
@@ -8875,6 +8879,9 @@ impl Game {
             o.transformed = false;
         }
         o.commander_choice_pending = commander_waits;
+        if matches!(from, Zone::Battlefield | Zone::Stack) {
+            o.last_left = Some((o.zcc, o.controller));
+        }
         o.zcc += 1;
         if to != Zone::Stack {
             o.cast_free = false;
@@ -28899,7 +28906,13 @@ impl Game {
     fn players_for(&self, item: &StackItem, legal: &[bool], who: Who) -> Vec<PlayerId> {
         let slot_player = |n: u8| match item.targets.get(n as usize) {
             Some(&Chosen::Player(p)) if legal[n as usize] => Some(p),
-            Some(&Chosen::Object(id, _)) if legal[n as usize] => Some(self.obj(id).controller),
+            Some(&Chosen::Object(id, zcc)) if legal[n as usize] => {
+                let o = self.obj(id);
+                match o.last_left {
+                    Some((z, p)) if z == zcc => Some(p), // it has left: as it last was
+                    _ => Some(o.controller),
+                }
+            }
             _ => None,
         };
         match who {

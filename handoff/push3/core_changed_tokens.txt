@@ -17,3 +17,26 @@ Sharding Sphinx	CMD: another token number, and blue (was colorless)
 Esika's Chariot	CMD: its token is now green (was colorless)
 Jolrael, Mwonvuli Recluse	CMD: its token is now green (was colorless)
 Infestation Sage	CMD: its Insect token is now black and green (was colorless)
+# "Its controller" of a target that the same effect has exiled, destroyed or countered (CR 608.2h)
+Afterlife	a stolen permanent's controller gets the effect, not its owner
+Beast Within	a stolen permanent's controller gets the effect, not its owner
+Bitter Downfall	a stolen permanent's controller gets the effect, not its owner
+Bovine Intervention	a stolen permanent's controller gets the effect, not its owner
+Crib Swap	a stolen permanent's controller gets the effect, not its owner
+Excavation Technique	a stolen permanent's controller gets the effect, not its owner
+Fateful Absence	a stolen permanent's controller gets the effect, not its owner
+Foolish Fate	a stolen permanent's controller gets the effect, not its owner
+Generous Gift	a stolen permanent's controller gets the effect, not its owner
+Impossible Choice	a stolen permanent's controller gets the effect, not its owner
+Incubation // Incongruity	a stolen permanent's controller gets the effect, not its owner
+Lay Down Arms	a stolen permanent's controller gets the effect, not its owner
+Nature's Claim	a stolen permanent's controller gets the effect, not its owner
+Ob Nixilis, the Hate-Twisted	a stolen permanent's controller gets the effect, not its owner
+Pongify	a stolen permanent's controller gets the effect, not its owner
+Rapid Hybridization	a stolen permanent's controller gets the effect, not its owner
+Ravenform	a stolen permanent's controller gets the effect, not its owner
+Resculpt	a stolen permanent's controller gets the effect, not its owner
+Stroke of Midnight	a stolen permanent's controller gets the effect, not its owner
+Zuko's Exile	a stolen permanent's controller gets the effect, not its owner
+An Offer You Can't Refuse	a countered spell's controller gets the effect, not the card's owner
+Swan Song	a countered spell's controller gets the effect, not the card's owner
