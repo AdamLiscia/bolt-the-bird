@@ -1414,3 +1414,42 @@ fn phantasmal_image_taken_with_its_trigger_on_the_stack_stays() {
         }
     }
 }
+
+#[test]
+fn the_gitrog_monster_taken_with_its_trigger_on_the_stack_stays() {
+    // With no land to sacrifice, and with one its controller won't sacrifice.
+    for (seats, lands) in [(2, 0), (2, 1), (4, 0), (4, 1)] {
+        let q = far(seats);
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = ears(&mut g, 0);
+        for _ in 0..lands {
+            put(&mut g, q, "Forest");
+        }
+        let frog = put(&mut g, q, "The Gitrog Monster");
+        let want = e.want(vec![]);
+        until_trigger(&mut g, frog, &want);
+        assert_eq!((g.active, g.step), (q, Step::Upkeep));
+        take(&mut g, frog, 0);
+        done_now(&mut g, &want);
+        assert!(!gone(&g, frog), "{seats} seats, {lands} lands");
+        e.check(&g, &vec![0; seats]);
+    }
+}
+
+#[test]
+fn a_permanent_taken_with_its_upkeep_cost_on_the_stack_stays() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = ears(&mut g, 0);
+        let remora = put(&mut g, q, "Mystic Remora");
+        let want = e.want(vec![]);
+        until_trigger(&mut g, remora, &want);
+        take(&mut g, remora, 0);
+        done_now(&mut g, &want); // not paid
+        assert!(!gone(&g, remora), "{seats} seats");
+        e.check(&g, &vec![0; seats]);
+    }
+}
