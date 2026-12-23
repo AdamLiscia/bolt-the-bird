@@ -854,7 +854,7 @@ fn thief_of_sanity_steals_one_of_three_and_shows_nobody() {
             .map(|n| top(&mut t.g, q, n))
             .collect();
         let bolt = three[2];
-        let mut offered = Vec::new();
+        let mut offered: Vec<ObjId> = Vec::new();
         t.advance(|g| matches!(g.pending, Pending::DeclareAttackers(0)));
         let hit = if t.g.multi_combat {
             Action::AttackPlayer(thief, q)
@@ -1006,7 +1006,7 @@ fn the_foretold_soldier_must_be_blocked_by_exactly_one() {
 fn games_without_these_cards_stay_the_same() {
     let set = set("CMD").unwrap();
     let mut seen = 0;
-    for d in &set.defs {
+    for d in set.defs.iter() {
         let mine = bolt_cards::scripts::W4_C_FORETELL_SCRIPTED.contains(&d.name.as_str());
         let text = format!("{d:?}");
         let uses = text.contains("LaneW4cForetell") || text.contains("rest_to_graveyard: true");
