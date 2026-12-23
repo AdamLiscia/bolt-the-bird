@@ -313,6 +313,9 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +502,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4194,6 +4198,8 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
