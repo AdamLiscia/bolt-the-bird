@@ -95,6 +95,9 @@ pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 pub use effect::{W4cManaCount, W4cManaEffect, W4cManaRider, W4cManaUse};
+pub use effect::{
+    W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
+};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -113,6 +116,12 @@ pub use game::w4c_actcost::{
 };
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
 pub use game::w4c_pay2::{W4cPay2Ask, W4cPay2Effect, W4cPay2Ext, W4cPay2Use, W4C_PAY2_ARTIFACT_MANA};
+pub use game::w4c_batch::{
+    W4cBatchAsk, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchPer, W4cBatchTo, W4cBatchWhen,
+    W4cBatchWhose,
+};
+pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
+pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
