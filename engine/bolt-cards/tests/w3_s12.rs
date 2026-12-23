@@ -174,9 +174,12 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -1286,7 +1289,10 @@ fn raise_a_chocobo_transforms_with_four_birds() {
     assert!(!g.types_of(q).creature, "three Birds");
     put(&mut g, 0, "Suntail Hawk");
     let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
-    turn_of(&mut g, 7, 0);
+    // Its trigger is on the stack.
+    advance(&mut g, |g| {
+        (g.turn, g.step) == (7, Step::Main1) && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
     run(&mut g, |g| {
         let l = g.legal_actions();
         l.iter()
