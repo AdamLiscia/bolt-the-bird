@@ -1427,6 +1427,7 @@ mod tests {
             scripts::W4_C_READY4_SCRIPTED,
             scripts::W4_C_P1_SCRIPTED,
             scripts::W4_C_DIETRIG_SCRIPTED,
+            scripts::W4_C_P4_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

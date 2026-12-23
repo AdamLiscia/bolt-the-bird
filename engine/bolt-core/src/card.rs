@@ -2084,6 +2084,8 @@ pub struct ManaExt {
     pub w4c_tok: Option<&'static crate::game::w4c_tokpieces::W4cTokExt>,
     /// Core lane W4 mana (game/w4c_mana.rs).
     pub w4c_mana: W4cManaExt,
+    /// Push 4, lane p4: game/w4c_p4.rs.
+    pub w4c_p4: crate::game::w4c_p4::W4cP4Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -226,6 +226,8 @@ pub mod w4c_gypick;
 pub mod w4c_mana;
 // Push 4 core, lane becomes2: new types, colors and base power and toughness (game/w4c_becomes2.rs).
 pub mod w4c_becomes2;
+// Push 4, lane p4: the top cards of a library (game/w4c_p4.rs).
+pub mod w4c_p4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3762,6 +3764,8 @@ pub struct Game {
     pub w4c_gypick: w4c_gypick::W4cGypickState,
     /// Core lane W4 mana: game/w4c_mana.rs.
     pub w4cmana: w4c_mana::W4cManaState,
+    /// Push 4, lane p4: game/w4c_p4.rs.
+    pub w4p4: w4c_p4::W4cP4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4297,6 +4301,7 @@ impl Game {
             w4c_gypick: w4c_gypick::W4cGypickState::default(),
             w4cmana: w4c_mana::W4cManaState::default(),
             w4c_becomes2: w4c_becomes2::W4cBecomes2State::default(),
+            w4p4: w4c_p4::W4cP4State::default(),
         }
     }
 
@@ -4523,6 +4528,7 @@ impl Game {
         self.w4c_gypick_note_def(def); // game/w4c_gypick.rs
         self.w4cmana_note_def(def); // game/w4c_mana.rs
         self.w4c_becomes2_note_def(def); // game/w4c_becomes2.rs
+        self.w4p4_note_def(def); // game/w4c_p4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10272,6 +10278,9 @@ impl Game {
             if self.w3ce.on {
                 self.w3ce_entered(id, from); // game/w3c_e.rs
             }
+            if self.w4p4.on {
+                self.w4p4_entered(id); // Nissa's X, Cream of the Crop (game/w4c_p4.rs)
+            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
@@ -12814,6 +12823,10 @@ impl Game {
         if self.w4copy2.on {
             v.retain(|a| self.w4copy2_step_ok(a)); // Mirror Match (game/w4c_copy2.rs)
         }
+        if self.w4p4.on {
+            v.retain(|a| !matches!(*a, Action::CastX(c, x) if self.w4p4_x_too_big(c, x)));
+            // Open the Way
+        }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -14297,6 +14310,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if self.w4p4.on && self.w4p4_x_too_big(card, x) {
+            return false; // Open the Way (game/w4c_p4.rs)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
@@ -23206,6 +23222,7 @@ impl Game {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::W4cP4(_) => self.w4p4_offered(c), // game/w4c_p4.rs
         }
     }
 
@@ -24679,6 +24696,7 @@ impl Game {
                             | LookRest::GraveyardTakeTwo
                             | LookRest::BottomAnyOrderTakeOne
                             | LookRest::LpPaBottomTakeTwo
+                            | LookRest::W4cP4Must
                     )
                 );
                 if v.is_empty() || !must {
@@ -26563,6 +26581,21 @@ impl Game {
             (Decision::SacrificeAnother { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
             }
+            // Push 4, lane p4 (game/w4c_p4.rs).
+            (
+                Decision::LookPick {
+                    pick: Pick::W4cP4(_), ..
+                },
+                a,
+            ) => self.w4p4_picked(a),
+            (Decision::May | Decision::SacrificeOneOf { .. }, a) if self.w4p4_sacrificing() => {
+                self.w4p4_sacrifice_answer(p, a)
+            }
+            (Decision::AuraEntersAttachedTo { aura, .. }, Action::Pick(x))
+                if self.w4p4_placing_aura(aura) =>
+            {
+                self.w4p4_aura_host(aura, x)
+            }
             (
                 Decision::LookPick {
                     cards,
@@ -26699,6 +26732,7 @@ impl Game {
                             lib.insert(0, c);
                         }
                     }
+                    Some(LookRest::W4cP4Must) => {} // only with Pick::W4cP4, answered above
                     None => {}
                 }
             }
@@ -36532,6 +36566,7 @@ impl Game {
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
             Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e), // game/w4c_gypick.rs
+            Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41930,6 +41965,8 @@ impl Game {
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
+                // Synthetic Destiny (game/w4c_p4.rs).
+                self.w4p4_end_step();
                 // Ilharg: "Return that creature to your hand at the beginning of the next end step."
                 // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
                 let warped: Vec<ObjId> = self
@@ -42674,6 +42711,9 @@ impl Game {
         }
         self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
         self.lppa_combat_hits(&hit_player); // Kutzil (game/lp_pa.rs)
+        if self.w4p4.on {
+            self.w4p4_combat_hits(events_before, &hit_player); // Descendants' Fury (game/w4c_p4.rs)
+        }
         if self.lppb.tifa_seen {
             self.grow_power7_hits(&hit_player); // Tifa, Martial Artist (game/lp_pb.rs)
         }

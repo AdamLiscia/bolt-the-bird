@@ -4229,6 +4229,8 @@ pub enum Effect {
     LaneW4cGypick(&'static crate::game::w4c_gypick::W4cGypickEffect),
     /// Push 4 core, lane becomes2: new types, colors and sizes (game/w4c_becomes2.rs).
     LaneW4cBecomes2(crate::game::w4c_becomes2::W4cBecomes2Effect),
+    /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
+    LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5324,6 +5326,9 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Push 4, lane p4: the cards the look in progress offers; which question it is
+    /// (game/w4c_p4.rs).
+    W4cP4(crate::game::w4c_p4::W4cP4Ask),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5374,6 +5379,8 @@ pub enum LookRest {
     /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
     /// graveyard.
     LpPaGraveyardUpToTwo,
+    /// Push 4, lane p4: one more must be taken (game/w4c_p4.rs, which also places the rest).
+    W4cP4Must,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -6767,6 +6774,12 @@ pub enum When {
     /// Lane becomes2: "Whenever you cast a noncreature spell you don't own" (Don Andres; the spell in
     /// `extra`), game/w4c_becomes2.rs.
     W4cBecomes2CastNotOwned,
+    /// Push 4, lane p4: "Whenever a creature you control enters", for an ability about "that
+    /// creature" even if it's gone (Cream of the Crop; game/w4c_p4.rs).
+    W4cP4CreatureYouControlEnters,
+    /// "Whenever one or more creatures you control deal combat damage to a player", for an ability
+    /// about "them" (Descendants' Fury): once per player, `about`.
+    W4cP4YourCreaturesHitPlayer,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
