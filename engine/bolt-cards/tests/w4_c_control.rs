@@ -1663,3 +1663,56 @@ fn evils_thrall_on_an_eternalized_creature() {
         assert_eq!(who(&g, v[0]), 2);
     }
 }
+
+// ---------------------------------------------------------------- the older lists when players leave
+
+/// Seat 2's Bear, taken for good by seat 0 on turn 3 (no card of the lane in the game).
+fn bear_taken_by_seat_0(more: &[(usize, &str)]) -> (Game, ObjId) {
+    let mut board = vec![(2, BEAR)];
+    board.extend_from_slice(more);
+    let (mut g, v) = table(4, &board);
+    cast_new(&mut g, 0, "Blatant Thievery", pick(vec![obj(v[0])]));
+    assert_eq!(who(&g, v[0]), 0);
+    assert!(!g.w4cl.on);
+    (g, v[0])
+}
+
+#[test]
+fn borrowed_from_a_player_who_left() {
+    // CR 800.4a: "any effects which give that player control of any objects or players end";
+    // CR 800.4b: "If an object would change to the control of a player who has left the game, it
+    // doesn't." Seat 1 borrows the Bear from seat 0, who leaves: then it's seat 2's again.
+    let (mut g, bear) = bear_taken_by_seat_0(&[]);
+    turn_of(&mut g, 4, 1);
+    cast_new(&mut g, 1, "Zealous Conscripts", pick(vec![obj(bear)]));
+    assert_eq!(who(&g, bear), 1);
+    g.concede(0);
+    assert_eq!(who(&g, bear), 1); // still until end of turn
+    turn_of(&mut g, 5, 2);
+    assert_eq!(who(&g, bear), 2);
+}
+
+#[test]
+fn held_by_a_creature_when_its_former_controller_left() {
+    let (mut g, bear) = bear_taken_by_seat_0(&[]);
+    turn_of(&mut g, 4, 1);
+    let sower = cast_new(&mut g, 1, "Sower of Temptation", pick(vec![obj(bear)]));
+    g.concede(0);
+    turn_of(&mut g, 5, 2);
+    assert_eq!(who(&g, bear), 1); // for as long as the Sower remains
+    let s = hand(&mut g, 2, "Swords to Plowshares");
+    cast_with(&mut g, s, pick(vec![obj(sower)]));
+    assert_eq!(who(&g, bear), 2);
+}
+
+#[test]
+fn a_borrower_leaving_gives_it_back_to_whoever_had_it() {
+    // Seat 0's own effect hasn't ended: the Bear isn't its owner's.
+    let (mut g, bear) = bear_taken_by_seat_0(&[]);
+    turn_of(&mut g, 4, 1);
+    cast_new(&mut g, 1, "Zealous Conscripts", pick(vec![obj(bear)]));
+    g.concede(1);
+    assert_eq!(who(&g, bear), 0);
+    turn_of(&mut g, 5, 2);
+    assert_eq!(who(&g, bear), 0);
+}
