@@ -1492,3 +1492,42 @@ fn another_chooser_can_leave_and_so_can_you() {
         settle(&mut g, &[]);
     }
 }
+
+/// "You may have its controller create a ... token that's tapped and attacking": when they have left the
+/// game no token is made, and the tokens made last, whoever's, don't join the attack instead.
+#[test]
+fn najeela_puts_no_older_tokens_into_the_attack_when_the_warriors_controller_left() {
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Najeela, the Blade-Blossom");
+        let warrior = put(&mut g, 1, "Elvish Warrior");
+        let fodder = hand(&mut g, 0, "Dragon Fodder");
+        act(&mut g, Action::Cast(fodder));
+        settle(&mut g, &[]);
+        let goblins: Vec<ObjId> = g
+            .permanents(0)
+            .filter(|&x| g.def_of(x).name == "Goblin")
+            .collect();
+        assert_eq!((goblins.len(), &g.last_created), (2, &goblins));
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+        act(&mut g, Action::AttackPlayer(warrior, 2));
+        act(&mut g, Action::FinishAttacks);
+        while g.pending != Pending::Decide(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        if leaves {
+            g.concede(1);
+            assert_eq!(
+                g.pending,
+                Pending::Decide(0),
+                "Najeela's controller still answers"
+            );
+        }
+        act(&mut g, Action::Yes);
+        settle(&mut g, &[]);
+        let attackers = g.combat.as_ref().map_or(0, |c| c.attackers.len());
+        assert_eq!(attackers, if leaves { 0 } else { 2 });
+        assert_eq!(named(&g, 1, "Warrior"), usize::from(!leaves));
+        assert!(goblins.iter().all(|&x| !g.obj(x).tapped));
+    }
+}
