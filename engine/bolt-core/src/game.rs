@@ -145,6 +145,8 @@ pub mod restricted_mana;
 pub mod grow9;
 // pool-grow round 13 (pf): game/grow13.rs.
 pub mod grow13;
+// Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
+pub mod w3c_g;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2485,6 +2487,8 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core lane G (game/w3c_g.rs): coins to keep, flips to go on with, a roll to choose.
+    LaneW3cG(w3c_g::W3cGAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3534,6 +3538,8 @@ pub struct Game {
     pub lppa: lp_pa::LpPaState,
     /// Lane PC's state (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
     pub lppc: lp_pc::LpPcState,
+    /// Push 3 core lane G's state (coins, dice, random picks, clash): game/w3c_g.rs.
+    pub w3cg: w3c_g::W3cGState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
@@ -4043,6 +4049,7 @@ impl Game {
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
+            w3cg: w3c_g::W3cGState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             prepare: prepare::PrepareState::default(),
@@ -4248,6 +4255,7 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w3cg_note_def(def); // game/w3c_g.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -6117,6 +6125,9 @@ impl Game {
     /// Delina: roll a d20; a tapped and attacking nonlegendary copy of `target`, exiled at end of
     /// combat; on 15 or more, you may roll again.
     fn delina_roll(&mut self, p: PlayerId, target: ObjId) {
+        if self.w3cg.on && self.w3cg_delina(p, target) {
+            return; // a roll watched or replaced (game/w3c_g.rs)
+        }
         let roll = self.rng.below(20) + 1;
         for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, self.types_of(target).creature) {
             if let Some(id) = self.token_copy_of(p, target) {
@@ -9749,6 +9760,9 @@ impl Game {
                 let x = self.obj(id).x as i32;
                 self.enter_add_counters(id, x);
             }
+            if self.w3cg.on {
+                self.w3cg_entered(id); // Neverwinter Hydra (game/w3c_g.rs)
+            }
             if def.zones.enters_with_greatest_other_power_counters {
                 self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
             }
@@ -10391,6 +10405,9 @@ impl Game {
         }
         if self.lppd.arbiter_refused.is_some() {
             self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
+        }
+        if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
+            self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -15268,6 +15285,7 @@ impl Game {
                     || (a.your_turn_only && p != self.active)
                     || (self.grpc.on && !self.grpc_activation_window_ok(id)) // Norwood Priestess
                     || (a.not_your_turn_only && p == self.active)
+                    || (self.w3cg.on && !self.w3cg_may_activate(p, id, n)) // Tomb Tyrant (game/w3c_g.rs)
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
                     || (a.needs_threshold && self.players[p].graveyard.len() < 7)
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)
@@ -18850,6 +18868,9 @@ impl Game {
                             self.lppc_attacks_declared(); // Karazikar (game/lp_pc.rs)
                         }
                     }
+                    if self.w3cg.on {
+                        self.w3cg_attacks_declared(); // Territorial Hellkite (game/w3c_g.rs)
+                    }
                     self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
                                                   // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
@@ -20139,6 +20160,9 @@ impl Game {
             self.fire_opponents_of(p, When::OpponentCastsNoncreature, None);
             if self.grpd.on {
                 self.grpd_noncreature_cast(p); // Heartwood Storyteller (game/gr_pd.rs)
+            }
+            if self.w3cg.on {
+                self.w3cg_noncreature_cast(p); // Maddening Hex (game/w3c_g.rs)
             }
             // Pollywog Prodigy: only for a spell with mana value less than its power.
             let cost = self.cast_mana_cost(&item);
@@ -24008,6 +24032,7 @@ impl Game {
                 .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
+            Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
         }
     }
 
@@ -27268,6 +27293,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
+            (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -28394,6 +28420,9 @@ impl Game {
         }
         if self.n_players() > 2 && self.split_each_opponent(item.controller, e) {
             return; // queued once per opponent (game/seats.rs)
+        }
+        if self.w3cg.on && self.w3cg_older(item, legal, e) {
+            return; // a flip or roll watched or replaced (game/w3c_g.rs)
         }
         match e {
             Effect::Damage { amount, kicked, to } => {
@@ -38929,6 +38958,7 @@ impl Game {
                 }
                 self.draw(p);
             }
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
         }
     }
 
@@ -39003,6 +39033,7 @@ impl Game {
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)
             }
+            Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -39670,6 +39701,9 @@ impl Game {
             }
         });
         while !self.triggered.is_empty() {
+            if self.w3cg.on && !self.w3cg_prepare_next_trigger() {
+                continue; // nothing to choose at random (game/w3c_g.rs)
+            }
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
@@ -40125,6 +40159,9 @@ impl Game {
                 }
                 // Savor the Moment: this turn's untap step is skipped (its permanents stay tapped).
                 // Stasis: every untap step is (game/lp_pa.rs).
+                if self.w3cg.stay_tapped != 0 {
+                    self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
+                }
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
                 if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
@@ -40356,6 +40393,9 @@ impl Game {
                     for c in self.creatures(a).collect::<Vec<_>>() {
                         self.untap_by_effect(c);
                     }
+                }
+                if self.w3cg.on {
+                    self.w3cg_combat_began(); // Territorial Hellkite (game/w3c_g.rs)
                 }
                 self.fire(a, When::BeginCombatYourTurn, None);
                 self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)

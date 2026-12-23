@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
+    LaneW3cG(crate::game::w3c_g::W3cGEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5480,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core lane G (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGCond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6500,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

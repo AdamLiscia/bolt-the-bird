@@ -4313,6 +4313,8 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Push 3 core lane G's pieces (coins, dice, random picks), read in game/w3c_g.rs.
+    pub w3c_g: crate::game::w3c_g::W3cGExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
