@@ -2,3 +2,9 @@
 
 # 1. Explore: the card really goes into the graveyard, without being milled; a creature that left still explores
 @text	\bexplores\b|Map token	bugs14: exploring moves the card, isn't milling, and happens after the creature left
+
+# 6. Surveil and other "put into the graveyard" moves aren't milling
+Mirelurk Queen	bugs14: only a mill triggers it, not a surveil or an explore
+Screeching Scorchbeast	bugs14: only a mill triggers it, not a surveil or an explore
+Zellix, Sanity Flayer	bugs14: only a mill triggers it, not a surveil or an explore
+Raul, Trouble Shooter	bugs14: a surveilled card wasn't milled this turn

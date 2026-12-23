@@ -55,12 +55,15 @@ impl Game {
         let n = self.mill_count(p, n);
         let lib = &self.players[p].library;
         let top: Vec<ObjId> = lib.iter().rev().take(n).copied().collect();
+        self.w4b14.milling = true; // game/w4c_bugs14.rs
         for &c in &top {
+            self.obj_mut(c).w4b14_milled = self.turn;
             // A card an earlier one's replacement shuffled back is still in the library, and goes.
             if self.obj(c).zone == Zone::Library {
                 self.move_to(c, Zone::Graveyard);
             }
         }
+        self.w4b14.milling = false;
         top
     }
 }

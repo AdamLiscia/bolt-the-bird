@@ -2,6 +2,7 @@
 //!
 //! - Explore (CR 701.44): the effect moves the revealed card itself, without milling it, and a
 //!   creature that has left still explores.
+//! - Only `Game::mill` mills: "whenever ... milled" doesn't see a surveil (CR 701.25a).
 
 use super::*;
 
@@ -10,6 +11,9 @@ use super::*;
 pub struct W4cBugs14State {
     /// The nonland card revealed by exploring, while its player is asked about it.
     pub(super) exploring: Option<ObjId>,
+    /// `Game::mill` is moving cards: only those are milled (CR 701.17a), not the ones that surveil,
+    /// explore or a "put the rest into your graveyard" move out of a library.
+    pub(super) milling: bool,
 }
 
 impl Game {
@@ -63,9 +67,7 @@ impl Game {
     pub(super) fn w4c_bugs14_explored(&mut self, card: ObjId, graveyard: bool) {
         self.w4b14.exploring = None;
         if graveyard && self.obj(card).zone == Zone::Library {
-            self.lpn.not_milling = true; // "put", not "mill" (CR 701.17a)
-            self.move_to(card, Zone::Graveyard);
-            self.lpn.not_milling = false;
+            self.move_to(card, Zone::Graveyard); // "put", not "mill" (CR 701.17a)
         }
     }
 }

@@ -574,6 +574,8 @@ pub struct Object {
     /// Who controlled it as it last left the battlefield, and its zone-change count there (lane
     /// bugs14).
     pub w4b14_last: Option<(PlayerId, u32)>,
+    /// The turn it was last milled (lane bugs14); `milled_turn` also counts surveil and explore.
+    pub w4b14_milled: u32,
     /// The number chosen as it entered (`CardDef::choose_number`; Talion), reset as it leaves.
     pub chosen_number: Option<u8>,
     /// Cast for its prototype cost and resolved (CR 702.160): its `ManaExt::prototype` power,
@@ -4521,6 +4523,7 @@ impl Game {
             put_by_kodama: false,
             last_toughness: 0,
             w4b14_last: None,
+            w4b14_milled: 0,
             chosen_number: None,
             prototyped: false,
             defense: 0,

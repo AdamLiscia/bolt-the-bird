@@ -40,8 +40,8 @@ pub struct LpNState {
 impl Game {
     /// `c` (not a token) went from `owner`'s library to their graveyard (`move_to`).
     pub(super) fn lpn_milled(&mut self, c: ObjId, owner: PlayerId) {
-        if self.lpn.not_milling {
-            return;
+        if self.lpn.not_milling || !self.w4b14.milling {
+            return; // surveil and the like only "put" it there (game/w4c_bugs14.rs)
         }
         let t = self.def_of(c).types;
         if !t.land {

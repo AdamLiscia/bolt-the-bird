@@ -731,7 +731,7 @@ impl Game {
             W3cECards::CreatureNotFromBattlefieldThisTurn => {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
-            W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::MilledThisTurn => o.w4b14_milled == self.turn, // not surveil (lane bugs14)
         }
     }
 
