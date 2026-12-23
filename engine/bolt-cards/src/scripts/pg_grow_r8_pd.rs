@@ -271,7 +271,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.gr_pd.foods_tap_any_color = true;
-                on(d, When::PostcombatMainYourTurn, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+                on(d, When::W4cBugs14SecondMainYourTurn, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
             },
         ),
         "Oswald Fiddlebender" => s(

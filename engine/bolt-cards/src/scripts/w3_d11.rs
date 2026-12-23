@@ -87,7 +87,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
                 let effects = vec![Effect::Counters { slot: 0, n: 1 }, food];
-                conditional(d, When::PostcombatMainYourTurn, Condition::Attacked, vec![CREATURE], effects);
+                conditional(d, When::W4cBugs14SecondMainYourTurn, Condition::Attacked, vec![CREATURE], effects);
             },
         ),
         "Invigorating Hot Spring" => s(

@@ -142,7 +142,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Kona, Rescue Beastie" => s(
             &["Survival — At the beginning of your second main phase, if Kona is tapped, you may put a permanent card from your hand onto the battlefield."],
             |d, _| {
-                conditional(d, When::PostcombatMainYourTurn, Condition::SourceTapped, vec![], vec![Effect::PermanentsFromHandUpTo(1)]);
+                conditional(d, When::W4cBugs14SecondMainYourTurn, Condition::SourceTapped, vec![], vec![Effect::PermanentsFromHandUpTo(1)]);
             },
         ),
         // Diluvian Primordial's free cast that exiles the spell after; the damaged player's

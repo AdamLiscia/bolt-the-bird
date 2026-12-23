@@ -41288,6 +41288,7 @@ impl Game {
                 self.give_priority(a);
             }
             Step::Main1 => {
+                self.w4c_bugs14_main_begins(a); // game/w4c_bugs14.rs
                 self.next_main_mana(a);
                 // CR 714.3b: as your precombat main phase begins, a lore counter on each Saga you control.
                 for id in self.permanents(a).collect::<Vec<_>>() {
@@ -41304,6 +41305,7 @@ impl Game {
                 }
             }
             Step::Main2 => {
+                self.w4c_bugs14_main_begins(a); // game/w4c_bugs14.rs
                 self.next_main_mana(a);
                 self.fire(a, When::PostcombatMainYourTurn, None); // Tymna the Weaver
                 self.give_priority(a);

@@ -20,3 +20,6 @@ Dracogenesis	bugs14: multikicker, "pay X life" and prototype spells are free but
 
 # 4. Its exchange doesn't happen if the player can't gain the life, or once it's another object
 Tree of Perdition	bugs14: no exchange that gives life to a player who can't gain it, nor by a blinked Tree
+
+# 5. "Your second main phase" doesn't trigger in a third one
+@text	At the beginning of your second main phase	bugs14: once a turn, in its second main phase only

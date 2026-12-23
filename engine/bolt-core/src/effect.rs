@@ -6630,6 +6630,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "At the beginning of your second main phase" (Ninja Pizza): the turn's second one only
+    /// (CR 505.1b; game/w4c_bugs14.rs), not each postcombat one (`PostcombatMainYourTurn`).
+    W4cBugs14SecondMainYourTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

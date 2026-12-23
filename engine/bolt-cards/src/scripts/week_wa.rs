@@ -208,7 +208,7 @@ pub fn script(name: &str) -> Option<Script> {
                 prepare(d, "Sign in Blood", "{B}{B}", Ability::new(vec![Filter::PLAYER], sign));
                 let gained = Condition::LpALifeGainedThisTurnAtLeast(2);
                 let prepared = vec![Effect::LaneLpPa(LpPaEffect::BecomePrepared)];
-                conditional(d, When::PostcombatMainYourTurn, gained, vec![], prepared);
+                conditional(d, When::W4cBugs14SecondMainYourTurn, gained, vec![], prepared);
             },
         ),
         // "Pay that much life" as G'raha Tia's (the trigger's amount), then draw that many.

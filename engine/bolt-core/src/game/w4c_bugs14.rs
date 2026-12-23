@@ -7,6 +7,7 @@
 //! - A card cast without paying its mana cost has X = 0 and no alternative cost.
 //! - Tree of Perdition exchanges nothing if that would give life to a player who can't gain it, or
 //!   once it's a new object.
+//! - "Your second main phase" is the second one of the turn, not every postcombat one.
 
 use super::*;
 
@@ -18,6 +19,8 @@ pub struct W4cBugs14State {
     /// `Game::mill` is moving cards: only those are milled (CR 701.17a), not the ones that surveil,
     /// explore or a "put the rest into your graveyard" move out of a library.
     pub(super) milling: bool,
+    /// A turn, and how many main phases have begun in it.
+    pub(super) mains: (u32, u32),
 }
 
 impl Game {
@@ -83,6 +86,21 @@ impl Game {
             || self
                 .opponents_permanents(p)
                 .any(|x| self.def_of(x).opponents_cant_gain_life && !self.lost_abilities(x))
+    }
+
+    // ---- The second main phase ----
+
+    /// A main phase of active player `a` begins: "your second main phase" is the second to begin
+    /// this turn (CR 505.1b). A `Main2` is never the first one (CR 505.1a), also in a game set up
+    /// in the middle of a turn.
+    pub(super) fn w4c_bugs14_main_begins(&mut self, a: PlayerId) {
+        let (turn, n) = self.w4b14.mains;
+        let before = if turn == self.turn { n } else { 0 };
+        let n = before.max(u32::from(self.step == Step::Main2)) + 1;
+        self.w4b14.mains = (self.turn, n);
+        if n == 2 {
+            self.fire(a, When::W4cBugs14SecondMainYourTurn, None);
+        }
     }
 
     // ---- Explore ----
