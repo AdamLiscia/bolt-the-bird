@@ -278,3 +278,17 @@ fn a_permanent_without_abilities_doesnt_see_what_enters() {
         assert_eq!(token_count(&g, 0), 0, "nor does Arahbo");
     }
 }
+
+// ---- Fault 4: "this creature or another nontoken ..." is itself whether it's a token or not ----
+
+#[test]
+fn a_token_copy_triggers_for_itself() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let splicer = put(&mut g, 0, "Darksteel Splicer");
+        zap(&mut g, "Cackling Counterpart", splicer, first);
+        // The copy saw itself; the first saw a token. The Golems are tokens too.
+        assert_eq!(named(&g, 0, "Darksteel Splicer").len(), 2);
+        assert_eq!(token_count(&g, 0), 1 + (n - 1), "{n} seats");
+    }
+}
