@@ -2195,6 +2195,9 @@ impl Game {
                 }
             }
         }
+        if self.w4c_becomes2.on {
+            types.extend(self.w4c_becomes2_type_names()); // game/w4c_becomes2.rs
+        }
         let best = types
             .iter()
             .map(|t| creatures.iter().filter(|&&c| self.has_subtype(c, t)).count())
