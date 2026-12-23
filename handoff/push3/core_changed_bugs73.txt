@@ -1,0 +1,63 @@
+# Core lane bugs73 (core-w4-bugs73): live behaviour that changes on purpose. Lists made by a script from the card scripts, not run against games. The first group matters only if what is copied has a trigger for something leaving.
+Absorbing Man	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Activated Sleeper	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Altered Ego	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Body Double	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Brudiclad, Telchor Engineer	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Cephalid Facetaker	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Chameleon, Master of Disguise	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Clever Impersonator	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Copy Artifact	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Copy Enchantment	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Cursed Mirror	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Dimir Doppelganger	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Flesh Duplicate	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Glasspool Mimic // Glasspool Shore	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Hall of Echoes	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Identity Thief	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Imposter Mech	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Likeness Looter	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Masterful Replication	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Masterwork of Ingenuity	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mirage Mirror	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mirror of the Forebears	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mirrorform	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mirrormade	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mirrorweave	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Mockingbird	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Muddle, the Ever-Changing	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Naga Fleshcrafter	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Nanogene Conversion	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Omni-Changeling	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Phantasmal Image	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Phyrexian Metamorph	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Progenitor Mimic	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Saheeli, Sublime Artificer	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Sakashima of a Thousand Faces	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Sakashima the Impostor	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Sarkhan, Soul Aflame	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Sculpting Steel	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Shapesharer	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Shifting Woodland	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Shore Leave Planet	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Shuri, Wakandan Inventor	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Spark Double	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+The Mimeoplasm	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+The Mycosynth Gardens	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Thespian's Stage	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Voq, Torchbearer	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Zygon Infiltrator	bugs73: a permanent that is a copy keeps its waiting triggers as it leaves, and sees what leaves with it
+Halvar, God of Battle // Sword of the Realms	bugs73: its back face sees what leaves with it
+Polukranos Reborn // Polukranos, Engine of Ruin	bugs73: its back face sees what leaves with it
+Brisela, Voice of Nightmares	bugs73: a melded permanent keeps its waiting triggers as it leaves
+Titania, Gaea Incarnate	bugs73: a melded permanent keeps its waiting triggers as it leaves
+Demonic Junker	bugs73: all it destroys is destroyed at once
+Necromantic Selection	bugs73: all it destroys is destroyed at once
+Starfall Invocation	bugs73: all it destroys is destroyed at once
+Zero Point Ballad	bugs73: all it destroys is destroyed at once
+Ensnare	bugs73: the Islands it returns leave at once
+Gush	bugs73: the Islands it returns leave at once
+Thwart	bugs73: the Islands it returns leave at once
+Flickerform	bugs73: all it moves leaves at once
+Shaun, Father of Synths	bugs73: all it moves leaves at once
+Consuming Tide	bugs73: all it moves leaves at once
