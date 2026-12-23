@@ -26,6 +26,8 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4, lane bugs16: helpers for rules fixes: game/w4c_bugs16.rs.
 mod w4c_bugs16;
+// Push 4, lane bugs28: "this creature" after its source left and came back: game/w4c_bugs28.rs.
+mod w4c_bugs28;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3651,6 +3653,9 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4, lane bugs16: game/w4c_bugs16.rs.
     pub(crate) w4bugs16: w4c_bugs16::W4Bugs16State,
+    /// The source of what's resolving had become another object before it started to
+    /// (game/w4c_bugs28.rs).
+    w4bugs28_new_source: bool,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4165,6 +4170,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4bugs16: w4c_bugs16::W4Bugs16State::default(),
+            w4bugs28_new_source: false,
         }
     }
 
@@ -21771,6 +21777,7 @@ impl Game {
     /// CR 608.2: check targets, then carry out the effects in order. Pauses on decisions.
     fn resolve(&mut self, item: StackItem) {
         self.w4bugs16.together.clear();
+        self.w4bugs28_mark(&item);
         self.resolutions_this_turn += 1;
         if self.resolutions_this_turn > RESOLUTIONS_PER_TURN {
             // CR 104.4b: an endless loop of mandatory actions is a draw.
@@ -28943,6 +28950,9 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        if self.w4bugs28_new_source && self.w4bugs28_skips(item, &e) {
+            return; // "this creature" is no longer there (game/w4c_bugs28.rs)
+        }
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
