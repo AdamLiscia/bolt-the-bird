@@ -4197,6 +4197,8 @@ pub enum Effect {
     LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
     /// Cards push 4, core lane fill9 (game/w4c_fill9.rs).
     LaneW4cFill9(crate::game::w4c_fill9::W4cFill9Effect),
+    /// Cards push 4, core lane kwcounters2 (game/w4c_kwcounters2.rs).
+    LaneW4cKwcounters2(crate::game::w4c_kwcounters2::W4cKwcounters2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -9693,6 +9695,9 @@ pub enum W3cHWhen {
     },
     /// "Whenever another permanent you control leaves the battlefield, if it had counters on it".
     AnotherPermanentYouControlLeavesWithCounters,
+    /// "Whenever a creature you control leaves the battlefield, if it had counters on it, put those
+    /// counters" somewhere: `W4cKwcounters2Effect::PutThoseOnSource`. For cards with `W4cFill9Ext::on`.
+    CreatureYouControlLeavesWithCounters,
     /// "Whenever a creature you control with a [kind] counter on it attacks".
     YourCreatureWithAttacks(W3cHKinds),
     /// "Whenever an artifact creature you control attacks" ("that creature": a `triggering` slot).

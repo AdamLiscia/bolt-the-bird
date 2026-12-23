@@ -171,10 +171,15 @@ impl Game {
 
     /// Every kind of counter on `x`.
     fn w4c_fill9_kinds(&self, x: ObjId) -> Vec<W4cFill9Kind> {
-        let mut v: Vec<W4cFill9Kind> = self
+        self.w4c_fill9_counted(x).into_iter().map(|e| e.0).collect()
+    }
+
+    /// Every kind of counter on `x`, with how many.
+    pub(super) fn w4c_fill9_counted(&self, x: ObjId) -> Vec<(W4cFill9Kind, i32)> {
+        let mut v: Vec<(W4cFill9Kind, i32)> = self
             .w3ch_counters(x)
             .into_iter()
-            .map(|(k, _)| {
+            .map(|(k, n)| {
                 let name = match k {
                     OWN => self.w4c_fill9_own_name(x),
                     k if k >= FOREIGN => {
@@ -183,22 +188,45 @@ impl Game {
                     }
                     _ => String::new(),
                 };
-                (k, name)
+                ((k, name), n)
             })
             .collect();
         // `Game::counter_kinds_on` lists loyalty only on planeswalkers, and no defense counters.
         let o = self.obj(x);
-        if o.loyalty > 0 && !v.iter().any(|k| k.0 == LOYALTY) {
-            v.push((LOYALTY, String::new()));
+        if o.loyalty > 0 && !v.iter().any(|e| e.0 .0 == LOYALTY) {
+            v.push(((LOYALTY, String::new()), o.loyalty));
         }
         if o.defense > 0 {
-            v.push((W4C_FILL9_DEFENSE, String::new()));
+            v.push(((W4C_FILL9_DEFENSE, String::new()), o.defense));
         }
         v
     }
 
+    /// Takes up to `n` counters of kind `k` off `x`, those `Game::w3ch_counters` doesn't list too; how
+    /// many came off.
+    pub(super) fn w4c_fill9_take(&mut self, x: ObjId, k: u8, n: i32) -> i32 {
+        let took = self.w3ch_remove(x, k, n);
+        if took > 0 {
+            return took;
+        }
+        let o = self.obj_mut(x);
+        let field = match k {
+            LOYALTY => &mut o.loyalty,
+            W4C_FILL9_DEFENSE => &mut o.defense,
+            _ => return 0,
+        };
+        let took = n.min(*field).max(0);
+        *field -= took;
+        took
+    }
+
     /// `p` puts a counter of the kind on `x`.
     fn w4c_fill9_put(&mut self, p: PlayerId, x: ObjId, kind: &W4cFill9Kind) {
+        self.w4c_fill9_put_n(p, x, kind, 1);
+    }
+
+    /// `p` puts `n` counters of the kind on `x`, at once.
+    pub(super) fn w4c_fill9_put_n(&mut self, p: PlayerId, x: ObjId, kind: &W4cFill9Kind, n: i32) {
         let (k, name) = kind;
         if *k == OWN || *k >= FOREIGN {
             let own = self.w4c_fill9_own_name(x);
@@ -206,18 +234,18 @@ impl Game {
                 if own.is_empty() && !name.is_empty() {
                     self.w4c_counters2_give_name(x, name);
                 }
-                return self.w3ch_put(p, x, OWN, 1);
+                return self.w3ch_put(p, x, OWN, n);
             }
             let known = self.w4cf9.names.iter().position(|n| n == name);
             let i = known.unwrap_or_else(|| {
                 self.w4cf9.names.push(name.clone());
                 self.w4cf9.names.len() - 1
             });
-            return self.w3ch_put(p, x, FOREIGN.saturating_add(i.min(55) as u8), 1);
+            return self.w3ch_put(p, x, FOREIGN.saturating_add(i.min(55) as u8), n);
         }
         if *k == W4C_FILL9_DEFENSE && self.obj(x).defense > 0 {
             if self.obj(x).zone == Zone::Battlefield && !self.cant_have_counters(x) {
-                let n = self.w4c_doublers_effect_puts(p, x, 1);
+                let n = self.w4c_doublers_effect_puts(p, x, n);
                 self.obj_mut(x).defense += n;
                 self.counters_placed(p, n);
                 if n > 0 {
@@ -226,7 +254,7 @@ impl Game {
             }
             return;
         }
-        self.w3ch_put(p, x, *k, 1);
+        self.w3ch_put(p, x, *k, n);
     }
 
     // ---- effects ----
@@ -451,9 +479,7 @@ impl Game {
                 let kinds = self.w4c_fill9_movable(from, to);
                 if let Some(k) = kinds.iter().find(|k| k.0 == m) {
                     // Moved: removed from one and put on the other (CR 122.5).
-                    if self.w3ch_remove(from, m, 1) == 0 && m == LOYALTY {
-                        self.obj_mut(from).loyalty -= 1; // one `w3ch_counters` doesn't list
-                    }
+                    self.w4c_fill9_take(from, m, 1);
                     self.w4c_fill9_put(player, to, k);
                 }
             }

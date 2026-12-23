@@ -112,6 +112,7 @@ pub use game::w4c_counters3::{
     W4C_COUNTERS3_FLOOD, W4C_COUNTERS3_NECRODERMIS,
 };
 pub use game::w4c_fill9::{W4cFill9Ask, W4cFill9Effect, W4cFill9Ext, W4C_FILL9_DEFENSE};
+pub use game::w4c_kwcounters2::W4cKwcounters2Effect;
 pub use game::w4c_targets::{
     W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
 };

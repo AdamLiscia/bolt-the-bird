@@ -2322,8 +2322,13 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
                 let permanent = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
-                let yours = Filter { controller: Controller::You, ..permanent };
-                let n = activated(d, "{1}", true, vec![yours, permanent], vec![Effect::MoveCounterBetweenTargets { from: 0, to: 1 }]);
+                // "A second target permanent": another one (`Filter::lp_pd_pair`).
+                let yours = Filter { controller: Controller::You, lp_pd_pair: 0x16, ..permanent };
+                let second = Filter { lp_pd_pair: 0x06, ..permanent };
+                let n = activated(d, "{1}", true, vec![yours, second], vec![Effect::MoveCounterBetweenTargets { from: 0, to: 1 }]);
+                // A counter of a kind some card names keeps its name (game/w4c_fill9.rs).
+                d.lp_pb.w4c_fill9.on = true;
+                d.lp_pb.w4c_counters2.on = true;
                 d.activated[n].sorcery = true;
             },
         ),

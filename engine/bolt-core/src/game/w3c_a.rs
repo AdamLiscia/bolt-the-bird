@@ -698,19 +698,7 @@ impl Game {
             }
             W3cAStat::PlusCounters => o.counters.max(0),
             W3cAStat::MinusCounters => (-o.counters).max(0),
-            W3cAStat::AnyCounters => {
-                self.counter_total(id)
-                    + o.incubation.max(0)
-                    + o.soul.max(0)
-                    + o.fellowship.max(0)
-                    + o.bait.max(0)
-                    + o.quest.max(0)
-                    + o.slime.max(0)
-                    + i32::from(o.time_counters)
-                    + i32::from(o.shield_counters)
-                    + i32::from(o.lore)
-                    + w4c_kwcounters::total(&o.marks())
-            }
+            W3cAStat::AnyCounters => self.counter_total(id),
             W3cAStat::KindCounters => o.kind_counters.max(0),
             W3cAStat::QuestCounters => o.quest.max(0),
             W3cAStat::TimeCounters => i32::from(o.time_counters),

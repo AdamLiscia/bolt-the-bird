@@ -31,7 +31,7 @@ const NO_PICK: u8 = 255;
 /// Lane P's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W3cPState {
-    /// The counters picked for a cost: (the permanent, `counter_kinds_on`' code).
+    /// The counters picked for a cost: (the permanent, `w3ch_counters`' code).
     counters: Vec<(ObjId, u8)>,
     /// The graveyard cards picked for the spell being cast: (the spell, for delve (else escape), the
     /// cards). Used up as its costs are paid.
@@ -234,7 +234,7 @@ impl Game {
                 None
             }
             (Decision::RemoveCountersFromOthers { source, n, left }, Action::Pick(x))
-                if self.w3cp.counters.is_empty() && self.counter_kinds_on(x).len() > 1 =>
+                if self.w3cp.counters.is_empty() && self.w3ch_counters(x).len() > 1 =>
             {
                 self.w3cp_ask_counter(p, source, n, x, left); // Tekuthal
                 None
@@ -767,8 +767,8 @@ impl Game {
     // ---------------------------------------------------------------- "Remove a counter"
 
     /// Whether ability `n` of `id`, being activated, has its player pick the kinds of counters its
-    /// cost removes from `id` (Glen Elendra Guardian). Spawning Pit's and Rimefire Torque's cost
-    /// shares the field but names charge counters, so it's only for "from this creature".
+    /// cost removes from `id` (Glen Elendra Guardian): "from this creature". A cost that names its
+    /// kind (Spawning Pit: charge counters) is `Activated::remove_kind_counters`.
     pub(super) fn w3cp_asks_counters(&mut self, p: PlayerId, id: ObjId, n: usize) -> bool {
         self.w3cp.counters.clear();
         let left = self.activated_of(id, n).remove_counters_self;
@@ -785,7 +785,7 @@ impl Game {
         for (c, k) in std::mem::take(&mut g.w3cp.counters) {
             g.remove_counter_kind(c, k);
         }
-        let mut kinds = g.counter_kinds_on(x);
+        let mut kinds: Vec<u8> = g.w3ch_counters(x).into_iter().map(|e| e.0).collect();
         if kinds.len() < 2 {
             if let (Some(&k), false) = (kinds.first(), self.w3cp.counters.is_empty()) {
                 self.w3cp.counters.extend(vec![(x, k); left as usize]);
@@ -793,21 +793,8 @@ impl Game {
             return false;
         }
         // The kind the engine would have removed comes first.
-        let was = g.obj(x).clone();
-        g.remove_any_counter(x);
-        let now = g.obj(x);
-        let first = if now.counters != was.counters {
-            u8::from(was.counters < 0)
-        } else if now.kind_counters != was.kind_counters {
-            9
-        } else if now.stun != was.stun {
-            2
-        } else if now.revival != was.revival {
-            5
-        } else {
-            13
-        };
-        kinds.sort_by_key(|&k| k != first);
+        let first = g.w4c_kwcounters2_first(x); // game/w4c_kwcounters2.rs
+        kinds.sort_by_key(|&k| Some(k) != first);
         self.ask(
             p,
             Decision::W3cPRemoveCounter {

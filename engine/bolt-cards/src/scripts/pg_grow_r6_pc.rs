@@ -163,6 +163,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 // Nest counters are its own kind (`Object::kind_counters`); "each counter on this
                 // creature" counts every kind on it, as it last existed (it's sacrificed as the cost).
+                d.lp_pb.w3c_h.on = true; // keeps them (game/w3c_h.rs)
                 activated(d, "", true, vec![], vec![Effect::AddManaAnyColor, Effect::KindCounterSelf(1)]);
                 let n = activated(d, "", true, vec![], vec![gr(GrowPcEffect::TokensPerCounterOnSource { def: t.grown("spider_2_2_reach") })]);
                 d.activated[n].sacrifice_self = true;

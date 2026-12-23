@@ -60,13 +60,8 @@ impl Game {
             GrowPcEffect::TokensPerCounterOnSource { def } => {
                 // "For each counter on this creature": every kind, as it last existed (it was
                 // sacrificed to pay the cost).
-                let n = if self.obj(src).zone == Zone::Battlefield {
-                    self.counter_total(src)
-                } else {
-                    let o = self.obj(src);
-                    let (plus, stun, _) = o.last_counters;
-                    plus.abs() + stun.max(0) + o.kind_counters.max(0)
-                };
+                // `w3c_h.on` keeps them (game/w3c_h.rs).
+                let n = self.w3ch_count_on(src, crate::effect::W3cHKinds::Any);
                 for _ in 0..n {
                     self.create_token(p, def);
                 }

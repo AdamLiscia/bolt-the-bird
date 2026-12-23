@@ -21,6 +21,8 @@ const KEYWORD: u8 = 32;
 pub struct W3cHLast {
     pub id: ObjId,
     pub counters: Vec<(u8, i32)>,
+    /// The same with the names of the kinds, kept with lane fill9's hooks on.
+    pub named: Vec<(w4c_fill9::W4cFill9Kind, i32)>,
     pub creature: bool,
     pub lost_abilities: bool,
 }
@@ -473,7 +475,7 @@ impl Game {
 
     /// Whether a counter of kind `k` could be put on `id` (CR 122.5: otherwise it can't be moved
     /// there, and stays where it is).
-    fn w3ch_can_take(&self, id: ObjId, k: u8) -> bool {
+    pub(super) fn w3ch_can_take(&self, id: ObjId, k: u8) -> bool {
         self.obj(id).zone == Zone::Battlefield
             && !self.cant_have_counters(id)
             && !(k == 1 && self.cant_pay_minus_counters_on(id))
@@ -1334,6 +1336,11 @@ impl Game {
         let l = W3cHLast {
             id,
             counters: self.w3ch_counters(id),
+            named: if self.w4cf9.on {
+                self.w4c_fill9_counted(id)
+            } else {
+                Vec::new()
+            },
             creature: self.types_of(id).creature,
             lost_abilities: self.lost_abilities(id) || self.obj(id).face_down,
         };
@@ -1349,6 +1356,7 @@ impl Game {
         let Some(l) = self.w3ch.last.iter().find(|l| l.id == id).cloned() else {
             return;
         };
+        self.w4c_kwcounters2_forget(); // game/w4c_kwcounters2.rs
         let mut watchers: Vec<ObjId> = self.battlefield.clone();
         watchers.push(id); // it sees itself leave (CR 603.10a)
         for x in watchers {
@@ -1374,15 +1382,24 @@ impl Game {
                     When::W3cH(W3cHWhen::AnotherPermanentYouControlLeavesWithCounters) => {
                         (W3cHKinds::Any, !own && was == p)
                     }
+                    When::W3cH(W3cHWhen::CreatureYouControlLeavesWithCounters) => {
+                        (W3cHKinds::Any, l.creature && was == p)
+                    }
                     _ => continue,
                 };
                 let count = total(&l.counters, kinds);
                 if hit && count > 0 {
+                    let those = w == When::W3cH(W3cHWhen::CreatureYouControlLeavesWithCounters);
+                    let amount = if those {
+                        self.w4c_kwcounters2_keep(l.named.clone())
+                    } else {
+                        count
+                    };
                     let before = self.triggered.len();
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(id),
-                        amount: count,
+                        amount,
                         x: small(count),
                         ..Game::casting(x, p)
                     });

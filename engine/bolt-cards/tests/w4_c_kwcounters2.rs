@@ -422,7 +422,7 @@ fn games_without_these_counters_are_the_same() {
         plus(&mut g, bear, 2);
         grounds(&mut g, land, bear, foe, vec![]);
         assert_eq!((g.obj(bear).counters, g.obj(foe).counters), (1, 1));
-        assert!(g.w4cc2.named.is_empty() && g.w4cf9.names.is_empty());
+        assert_eq!(g.w3ch_counters(foe), [(0, 1)]);
         let bolt = hand(&mut g, 0, "Shock");
         act(&mut g, Action::Cast(bolt));
         act(&mut g, Action::Target(obj(foe)));

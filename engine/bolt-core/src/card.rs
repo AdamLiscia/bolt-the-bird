@@ -476,9 +476,8 @@ pub struct Activated {
     pub amount_from_victim_toughness: bool,
     /// "Remove N counters from among other artifacts, creatures, and planeswalkers you control" in
     /// the cost (Tekuthal, Inquiry Dominus: 3): the player picks each permanent
-    /// (`Decision::RemoveCountersFromOthers`) before the ability is activated. Demo rule for the
-    /// kind (until it's a Mode pick): the kind with the most counters on that permanent, never
-    /// loyalty (or lore) while another kind is present (`Game::remove_any_counter`).
+    /// (`Decision::RemoveCountersFromOthers`) before the ability is activated. With more than
+    /// one kind on it the kind is asked too (`Decision::W3cPRemoveCounter`).
     pub remove_counters_from_others: u8,
     /// "Sacrifice an artifact or creature" in the cost (Ravenous Squirrel): one
     /// `Action::ActivateWith` per artifact or creature you control (the player's pick), kept out of
@@ -495,8 +494,8 @@ pub struct Activated {
     /// sacrificed as it's activated, before its mana is paid.
     pub sacrifice_n_creatures: u8,
     /// "Remove N counters from this creature" in the cost (Glen Elendra Guardian: 1, Reaping Willow:
-    /// 2): any kind; with more than one kind on it, `Game::remove_any_counter`'s demo rule picks (as
-    /// Tekuthal's).
+    /// 2): any kind; with more than one kind on it, the player picks (as for Tekuthal). A cost that
+    /// names its card's own kind is `remove_kind_counters`.
     pub remove_counters_self: u8,
     /// "Return a [subtype] you control to its owner's hand" in the cost (Quirion Ranger: a Forest;
     /// Wirewood Symbiote: an Elf): activated with `Action::ActivateWith`, that permanent the victim.

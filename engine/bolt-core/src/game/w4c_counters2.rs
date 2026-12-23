@@ -207,7 +207,7 @@ pub fn w4c_counters2_own_kind(text: &str) -> String {
     /// Words before "counter" that name no kind, then the kinds with a place of their own.
     const NOT_NAMES: &str = "a an the that this those these of more all other another each any many no \
         additional extra such kind number and or may to on with by put remove move get gets it its \
-        their your x one two three four five six seven eight nine ten twelve twenty \
+        had has have their your x one two three four five six seven eight nine ten twelve twenty \
         stun incubation soul revival fellowship bait quest slime time shield loyalty lore defense \
         finality decayed corpse feather contested bribery poison energy experience rad \
         flying strike deathtouch decay haste hexproof indestructible lifelink menace reach shadow \

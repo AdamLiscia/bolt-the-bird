@@ -2482,6 +2482,9 @@ pub fn script(name: &str) -> Option<Script> {
                 ];
                 let permanent = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
                 on(d, When::YouCastNoncreature, vec![permanent], vec![Effect::AddCounterOfChosenKind(0)]);
+                // A battle's defense counters too (game/w4c_fill9.rs).
+                d.lp_pb.w4c_fill9.on = true;
+                d.lp_pb.w4c_counters2.on = true;
             },
         ),
         "Ingenious Artillerist" => s(

@@ -179,7 +179,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // The delayed trigger (Ral, Storm Conduit's): trigger 1 copies the spell in `extra`.
                 on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
                 let n = activated(d, "", true, vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(1)]);
-                d.activated[n].remove_counters_self = 3;
+                d.activated[n].remove_kind_counters = 3;
             },
         ),
         "Scarblade Scout" => s(&["When this creature enters, mill two cards."], |d, _| {

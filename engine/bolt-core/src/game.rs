@@ -158,6 +158,8 @@ pub mod w4c_counters3;
 pub mod w4c_doublers;
 // Push 4 core, lane kwcounters: how many keyword, finality and decayed counters are on an object.
 pub mod w4c_kwcounters;
+// Push 4 core, lane kwcounters2: every kind of counter where a card says "a counter".
+pub mod w4c_kwcounters2;
 // Push 4 core, lane fill9: a counter of a kind chosen among those you have.
 pub mod w4c_fill9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
@@ -3606,6 +3608,8 @@ pub struct Game {
     pub w4cc3: w4c_counters3::W4cCounters3State,
     /// Core lane fill9 (game/w4c_fill9.rs).
     pub w4cf9: w4c_fill9::W4cFill9State,
+    /// Core lane kwcounters2 (game/w4c_kwcounters2.rs).
+    pub w4ckw2: w4c_kwcounters2::W4cKwcounters2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4160,6 +4164,7 @@ impl Game {
             w4cc2: w4c_counters2::W4cCounters2State::default(),
             w4cc3: w4c_counters3::W4cCounters3State::default(),
             w4cf9: w4c_fill9::W4cFill9State::default(),
+            w4ckw2: w4c_kwcounters2::W4cKwcounters2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -7167,6 +7172,7 @@ impl Game {
             12 if o.shield_counters > 0 => o.shield_counters -= 1,
             13 if o.loyalty > 0 => o.loyalty -= 1,
             14 if o.lore > 0 => o.lore -= 1,
+            _ if o.mark_count(k) > 0 => o.set_marks(k, o.mark_count(k) - 1), // game/w4c_kwcounters.rs
             _ => return false,
         }
         if self.w4cc2.on {
@@ -7177,7 +7183,11 @@ impl Game {
 
     /// Moves one counter of kind `k` from `a` onto `b` (Nesting Grounds), `p` putting it there.
     fn move_counter_kind(&mut self, p: PlayerId, a: ObjId, b: ObjId, k: u8) {
-        if self.remove_counter_kind(a, k) {
+        if self.w4cf9.on {
+            return self.w4c_kwcounters2_move_one(p, a, b, k); // its name too (game/w4c_kwcounters2.rs)
+        }
+        // CR 122.5: the same object, or one that can't have the counter: nothing is removed either.
+        if a != b && self.w3ch_can_take(b, k) && self.remove_counter_kind(a, k) {
             let n = self.w4c_doublers_add_kind(p, b, k); // moved: removed, then put (CR 122.5)
             if n > 0 {
                 self.counters_placed(p, n);
@@ -7227,6 +7237,7 @@ impl Game {
             11 => o.time_counters = o.time_counters.saturating_add(1),
             12 => o.shield_counters = o.shield_counters.saturating_add(1),
             13 => o.loyalty += 1,
+            20.. => o.set_marks(k, o.mark_count(k).saturating_add(1)), // game/w4c_kwcounters.rs
             _ => return 0,
         }
         1
@@ -12542,7 +12553,7 @@ impl Game {
             g.remove_counter_kind(c, k);
         }
         self.creatures(p)
-            .flat_map(|c| g.counter_kinds_on(c).into_iter().map(move |k| (c, k)))
+            .flat_map(|c| g.w3ch_counters(c).into_iter().map(move |(k, _)| (c, k)))
             .collect()
     }
 
@@ -12584,7 +12595,7 @@ impl Game {
             .unwrap_or(0)
     }
 
-    /// Every counter on `id`, of any kind (`counter_kinds_on`' kinds), for "remove N counters from
+    /// Every counter on `id`, of any kind (`w3ch_counters`' kinds), for "remove N counters from
     /// among creatures you control".
     fn removable_counters(&self, id: ObjId) -> i32 {
         let o = self.obj(id);
@@ -12612,6 +12623,7 @@ impl Game {
             .iter()
             .map(|&n: &i32| n.max(0))
             .sum::<i32>()
+            + self.w4c_kwcounters2_rest(id) // keyword counters and such (game/w4c_kwcounters2.rs)
     }
 
     /// The ways to cast `c`: plain, kicked, flashback, or paying an additional cost with each
@@ -20102,7 +20114,7 @@ impl Game {
     }
 
     /// Tekuthal: the other artifacts, creatures and planeswalkers `p` controls with counters, and how
-    /// many each has (+1/+1 or -1/-1, loyalty, its own kind, stun, revival).
+    /// many each has, of any kind.
     fn others_with_counters(&self, p: PlayerId, source: ObjId) -> Vec<(ObjId, i32)> {
         self.permanents(p)
             .filter(|&x| x != source)
@@ -20110,60 +20122,24 @@ impl Game {
                 let t = self.types_of(x);
                 t.artifact || t.creature || t.planeswalker
             })
-            .map(|x| {
-                let o = self.obj(x);
-                let loyalty = if self.types_of(x).planeswalker {
-                    o.loyalty.max(0)
-                } else {
-                    0
-                };
-                (
-                    x,
-                    o.counters.abs() + loyalty + o.kind_counters.max(0) + o.stun.max(0) + o.revival.max(0),
-                )
-            })
+            .map(|x| (x, self.removable_counters(x)))
             .filter(|e| e.1 > 0)
             .collect()
     }
 
-    /// Removes one counter from `x` (Tekuthal's cost; the player picked `x`). Demo rule until the
-    /// kind is a Mode pick: the kind with the most counters on it, but never loyalty while another
-    /// kind is present (ties: +1/+1 or -1/-1, its own kind, stun, revival).
     /// How many counters `remove_any_counter` could remove from `x`, one at a time.
     fn counter_total(&self, x: ObjId) -> i32 {
-        let o = self.obj(x);
-        let loyalty = if self.types_of(x).planeswalker {
-            o.loyalty.max(0)
-        } else {
-            0
-        };
-        o.counters.abs() + o.kind_counters.max(0) + o.stun.max(0) + o.revival.max(0) + loyalty
+        self.removable_counters(x)
     }
 
+    /// Removes one counter from `x`, for a cost that says only "a counter": of the kind the player
+    /// picked (game/w3c_p.rs), else of the one kind there is.
     fn remove_any_counter(&mut self, x: ObjId) {
         if self.w3cp_removes_picked(x) {
             return; // the kind the player picked (game/w3c_p.rs)
         }
-        let walker = self.types_of(x).planeswalker;
-        let o = self.obj(x);
-        let others = [
-            o.counters.abs(),
-            o.kind_counters.max(0),
-            o.stun.max(0),
-            o.revival.max(0),
-        ];
-        let loyalty = if walker { o.loyalty.max(0) } else { 0 };
-        let best = (0..4)
-            .max_by_key(|&k| (others[k], std::cmp::Reverse(k)))
-            .filter(|&k| others[k] > 0);
-        let o = self.obj_mut(x);
-        match best {
-            Some(0) => o.counters -= o.counters.signum(),
-            Some(1) => o.kind_counters -= 1,
-            Some(2) => o.stun -= 1,
-            Some(_) => o.revival -= 1,
-            None if loyalty > 0 => o.loyalty -= 1,
-            None => {}
+        if let Some(k) = self.w4c_kwcounters2_first(x) {
+            self.remove_counter_kind(x, k);
         }
     }
 
@@ -27832,11 +27808,7 @@ impl Game {
             }
             (Decision::ChooseCounterKind { target, .. }, Action::Mode(k)) => {
                 if self.obj(target).zone == Zone::Battlefield {
-                    let n = self.w4c_doublers_add_kind(p, target, k);
-                    if n > 0 {
-                        self.counters_placed(p, n);
-                        self.counter_put_on(target);
-                    }
+                    self.w4c_kwcounters2_one_more(p, target, k);
                 }
             }
             (Decision::Proliferate { picked, .. }, _) if self.lppa.phase_out_choosing => {
@@ -35867,6 +35839,7 @@ impl Game {
             Effect::LaneW4cCounters2(e) => self.w4c_counters2_effect(item, legal, e),
             Effect::LaneW4cCounters3(e) => self.w4c_counters3_effect(item, legal, e),
             Effect::LaneW4cFill9(e) => self.w4c_fill9_effect(item, legal, e),
+            Effect::LaneW4cKwcounters2(e) => self.w4c_kwcounters2_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -37638,7 +37611,7 @@ impl Game {
                     Game::slot_object(item, legal, from),
                     Game::slot_object(item, legal, to),
                 ) {
-                    let kinds = self.counter_kinds_on(a);
+                    let kinds = self.w4c_kwcounters2_kinds(a);
                     let on = |g: &Game, x: ObjId| g.obj(x).zone == Zone::Battlefield;
                     if on(self, a) && on(self, b) && !kinds.is_empty() {
                         if kinds.len() == 1 {
@@ -37658,14 +37631,10 @@ impl Game {
             }
             Effect::AddCounterOfChosenKind(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let kinds = self.counter_kinds_on(id);
+                    let kinds = self.w4c_kwcounters2_kinds(id);
                     if self.obj(id).zone == Zone::Battlefield && !kinds.is_empty() {
                         if kinds.len() == 1 {
-                            let n = self.w4c_doublers_add_kind(item.controller, id, kinds[0]);
-                            if n > 0 {
-                                self.counters_placed(item.controller, n);
-                                self.counter_put_on(id);
-                            }
+                            self.w4c_kwcounters2_one_more(item.controller, id, kinds[0]);
                         } else {
                             self.ask(item.controller, Decision::ChooseCounterKind { target: id, kinds });
                         }

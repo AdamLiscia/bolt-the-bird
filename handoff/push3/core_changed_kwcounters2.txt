@@ -1,0 +1,20 @@
+# Push 4 core, lane kwcounters2 (core-w4-kwcounters2): live cards whose behaviour changes on purpose.
+# Where a card says "a counter" without a kind, every kind counts. The seat view (bolt-py) is unchanged.
+Nesting Grounds	kwcounters2: moves keyword, finality, decayed, corpse, named and defense counters too (more choices); a counter that can't be put on the second permanent stays (CR 122.5); the second target can't be the first; a kind a card names keeps its name
+Ichormoon Gauntlet	kwcounters2: keyword, finality, decayed, corpse, named and defense counters can be the kind chosen (more choices)
+The Ozolith	kwcounters2: gathers and hands over every kind of counter, not only +1/+1; no trigger for a creature that had none; the counters stay each creature's own
+Twitching Doll	kwcounters2: a Spider for every kind of counter it had, not only +1/+1, -1/-1, stun and nest
+Vigean Graftmage	kwcounters2: a counter that can't be put on the other creature stays (CR 122.5)
+Spawning Pit	kwcounters2: only charge counters pay for it
+Rimefire Torque	kwcounters2: only charge counters pay for it
+Glen Elendra Guardian	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Reaping Willow	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Gnarlbark Elm	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Flitterwing Nuisance	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Reconnaissance Partition	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Tekuthal, Inquiry Dominus	kwcounters2: any kind of counter pays (keyword, finality, decayed, shield, time, quest and so on), and is offered when there are several
+Quilled Greatwurm	kwcounters2: keyword, finality, decayed and corpse counters on your creatures count and can be the ones removed
+Dawnhand Dissident	kwcounters2: keyword, finality, decayed and corpse counters on your creatures count and can be the ones removed
+Kyler, Sigardian Emissary	kwcounters2: named kinds (feather, bribery and so on) count too
+Parting Thoughts	kwcounters2: named kinds (feather, bribery and so on) count too
+Savanti Romero, Time's Exile	kwcounters2: named kinds (feather, bribery and so on) count too
