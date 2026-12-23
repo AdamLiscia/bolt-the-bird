@@ -413,9 +413,8 @@ impl Game {
         }
     }
 
-    /// Single Combat: whether creature and planeswalker spells can't be cast now (`c` is one).
-    pub(super) fn creature_walker_spell_locked(&self, c: ObjId) -> bool {
-        let t = self.def_of(c).types;
+    /// Single Combat: whether creature and planeswalker spells can't be cast now (`t`: what's being cast).
+    pub(super) fn creature_walker_spell_locked(&self, t: Types) -> bool {
         (t.creature || t.planeswalker) && self.turn <= self.creature_walker_spells_locked_until
     }
 

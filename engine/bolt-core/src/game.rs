@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core, lane freecast: halves and faces cast without paying (game/w4c_freecast.rs).
 pub mod w4c_freecast;
+// Push 4 core, lane bugs36: what's being cast, for the rules that forbid it (game/w4c_bugs36.rs).
+mod w4c_bugs36;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -6866,9 +6868,8 @@ impl Game {
     }
 
     /// CR 205.4e: "You may cast a legendary sorcery only if you control a legendary creature or
-    /// planeswalker." Whether that stops `p` casting `c`.
-    fn legendary_sorcery_blocked(&self, p: PlayerId, c: ObjId) -> bool {
-        let t = self.def_of(c).types;
+    /// planeswalker." Whether that stops `p` casting a spell with types `t`.
+    fn legendary_sorcery_blocked(&self, p: PlayerId, t: Types) -> bool {
         t.legendary
             && t.sorcery
             && !self.permanents(p).any(|x| {
@@ -12014,12 +12015,6 @@ impl Game {
             if cant_cast {
                 continue; // Voice of Victory
             }
-            if !def.types.creature && self.g9_cant_cast_noncreature(p) {
-                continue; // Nikya of the Old Ways (game/grow9.rs)
-            }
-            if def.types.creature && self.lppd_cant_cast_creatures(p) {
-                continue; // Grid Monitor (game/lp_pd.rs)
-            }
             // CR 307.1, 302.1, 304.1, 702.8a: only instants and flash ignore sorcery timing.
             let flash_all = self.flash_all(p);
             // An Omen half from hand, with its own type's timing and targets; an aftermath half
@@ -12121,12 +12116,8 @@ impl Game {
             if self.grpd.on && def.gr_pd.cast_only_your_turn && p != self.active {
                 continue; // Seedtime
             }
-            if def.cost.mana_value().is_multiple_of(2) && self.even_locked(p) {
-                continue; // Void Winnower: the printed mana value (an X spell's X isn't counted yet)
-            }
-            // Lane X: a meld card's back half is never cast (CR 712.4c); Brisela's lock (an X
-            // spell's is checked per X below).
-            if def.lp_x.meld_result || (def.cost.x == 0 && self.lpx_mv_locked(p, def.cost.mana_value())) {
+            // Lane X: a meld card's back half is never cast (CR 712.4c).
+            if def.lp_x.meld_result {
                 continue;
             }
             if def.cast_only_during_opponents_declare_blockers
@@ -12173,10 +12164,6 @@ impl Game {
                 }
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
-                }
-                let x_mv = def.cost.mana_value() + mode.x as u32 * def.cost.x as u32;
-                if def.cost.x > 0 && self.lpx_mv_locked(p, x_mv) {
-                    continue; // Brisela (lane X): an X spell's mana value on the stack (CR 202.3e)
                 }
                 if per_mode && !self.mode_can_target(p, c, mode) {
                     continue;
@@ -12350,6 +12337,8 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_priority(p, sorcery_timing, &mut v); // game/w3c_e.rs
         }
+        // Rules about what's being cast, Deafening Silence to Void Winnower (game/w4c_bugs36.rs).
+        self.w4b36_filter(p, &mut v);
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
@@ -12362,33 +12351,9 @@ impl Game {
             | Action::CastFromGraveyard(c)
             | Action::CastFromGraveyardAs(c, _)
             | Action::CastHarmonize(c, _)
-            | Action::CastOmen(c) => {
-                !self.cast_zone_blocked(p, self.obj(c).zone)
-                    && !self.lppb_offer_locked(p, a) // Rule of Law, Deafening Silence (game/lp_pb.rs)
-                    && !self.legendary_sorcery_blocked(p, c)
-                    && !self.creature_walker_spell_locked(c)
-                    && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
-                    && (!self.grpc.on || !self.grpc_cast_locked(p, *a)) // Codie (game/gr_pc6.rs)
-            }
+            | Action::CastOmen(c) => !self.cast_zone_blocked(p, self.obj(c).zone),
             _ => true,
         });
-        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 {
-            // Sanctum Prelate (game/lp_pd.rs): an X spell's mana value on the stack (CR 202.3e).
-            v.retain(|a| match *a {
-                Action::CastX(c, x) => !self.lppd_prelate_forbids(c, x),
-                Action::Cast(c)
-                | Action::CastKicked(c)
-                | Action::CastWith(c, _)
-                | Action::CastFlashback(c)
-                | Action::CastModal(c, _)
-                | Action::CastAlternative(c)
-                | Action::CastFromGraveyard(c)
-                | Action::CastFromGraveyardAs(c, _)
-                | Action::CastHarmonize(c, _)
-                | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
-                _ => true,
-            });
-        }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -12560,9 +12525,11 @@ impl Game {
         if def.zones.no_mana_cost && !self.obj(c).cast_free {
             return Vec::new();
         }
+        // A split card is cast as its left half here, or fused (`w4b36_filter` checks that).
+        let front = def.subsystems.left_cost.unwrap_or(def.cost);
         // Gaddock Teeg: noncreature spells with mana value 4 or more, or {X}, can't be cast.
         if !def.types.creature
-            && (def.cost.mana_value() >= 4 || def.cost.x > 0)
+            && (front.mana_value() >= 4 || front.x > 0)
             && self
                 .battlefield
                 .iter()
@@ -12587,7 +12554,7 @@ impl Game {
             && self
                 .opponents_permanents(p)
                 .any(|x| self.def_of(x).opponents_noncreature_mv_at_most_lands && !self.lost_abilities(x))
-            && def.cost.mana_value() as usize > self.permanents(p).filter(|&x| self.types_of(x).land).count()
+            && front.mana_value() as usize > self.permanents(p).filter(|&x| self.types_of(x).land).count()
         {
             return Vec::new();
         }
@@ -13846,6 +13813,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if self.w4b36_mode_forbidden(p, card, CastMode { x, ..mode }) {
+            return false; // Void Winnower, Sanctum Prelate: this X (game/w4c_bugs36.rs)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
@@ -20118,7 +20088,7 @@ impl Game {
         if self.grpc.on && self.obj(card).zone == Zone::Exile {
             self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
         }
-        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.lppd_prelate_forbids(card, mode.x) {
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.w4b36_prelate_forbids(card, mode) {
             // Sanctum Prelate (game/lp_pd.rs): every way to cast is checked before this; a cast
             // that reaches here anyway doesn't happen (CR 601.2).
             if let Some((q, d)) = self.cast_return.take() {
@@ -21113,8 +21083,7 @@ impl Game {
                 let d = self.def_of(c);
                 d.castable_while_searching
                     && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
-                    && !self.legendary_sorcery_blocked(p, c)
-                    && !self.lppb_spell_locked(p, c) // Deafening Silence (game/lp_pb.rs)
+                    && !self.w4b36_forbids(p, &Action::Cast(c)) // game/w4c_bugs36.rs
                     && self.mode_affordable(p, c, CastMode::default())
             })
             .collect()
@@ -21245,14 +21214,7 @@ impl Game {
                 }
                 continue;
             }
-            if !free_zone(self.obj(c).zone)
-                || self.cast_zone_blocked(p, self.obj(c).zone)
-                || self.legendary_sorcery_blocked(p, c)
-                || self.creature_walker_spell_locked(c)
-                || self.lppd_jailer_blocks_cast(c)
-                || self.lppd_prelate_forbids(c, 0)
-            // Soulless Jailer, Sanctum Prelate (game/lp_pd.rs); a free cast's X is 0 (CR 107.3b)
-            {
+            if !free_zone(self.obj(c).zone) || self.cast_zone_blocked(p, self.obj(c).zone) {
                 continue;
             }
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -21268,10 +21230,8 @@ impl Game {
             }
         }
         v.append(&mut others);
-        // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
-        if self.lppb.lock_seen {
-            v.retain(|a| !self.lppb_offer_locked(p, a));
-        }
+        // Deafening Silence, Sanctum Prelate: free casts too (CR 101.2; game/w4c_bugs36.rs).
+        self.w4b36_filter(p, &mut v);
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
         }
@@ -28267,9 +28227,9 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
-            let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
-            let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
-            (ready && targets && !self.cant_cast_now(a) && !prelate && !locked).then_some(c)
+            // Sanctum Prelate, Deafening Silence (game/w4c_bugs36.rs)
+            let locked = || self.w4b36_forbids(a, &Action::Cast(c));
+            (ready && targets && !self.cant_cast_now(a) && !locked()).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
     }

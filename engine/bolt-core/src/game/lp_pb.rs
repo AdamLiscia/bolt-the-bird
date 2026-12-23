@@ -2519,45 +2519,8 @@ impl Game {
     }
 
     /// Rule of Law / Archon of Emeria: a second spell this turn; Deafening Silence: a second
-    /// noncreature spell this turn. CR 101.2: the "can't" applies to every cast, free casts
-    /// included (cascade, discover, "without paying its mana cost"): the main offer, free-cast
-    /// windows (`free_cast_actions`) and the side windows (paradigm, Panglacial Wurm, disturb,
-    /// modal backs) all check it, and `cant_cast_now` carries Rule of Law's half.
-    #[inline]
-    pub(super) fn lppb_spell_locked(&self, p: PlayerId, c: ObjId) -> bool {
-        self.lppb.lock_seen && self.lppb_spell_locked_as(p, self.def_of(c).types.creature)
-    }
-
-    /// `lppb_spell_locked` for a cast offer: a back face cast (`CastModal(c, 1)`) is that face's
-    /// spell (CR 712.11b).
-    #[inline]
-    pub(super) fn lppb_offer_locked(&self, p: PlayerId, a: &Action) -> bool {
-        if !self.lppb.lock_seen {
-            return false;
-        }
-        let (Action::Cast(c)
-        | Action::CastKicked(c)
-        | Action::CastWith(c, _)
-        | Action::CastFlashback(c)
-        | Action::CastModal(c, _)
-        | Action::CastAlternative(c)
-        | Action::CastX(c, _)
-        | Action::CastFromGraveyard(c)
-        | Action::CastFromGraveyardAs(c, _)
-        | Action::CastHarmonize(c, _)
-        | Action::CastOmen(c)) = *a
-        else {
-            return false;
-        };
-        let back = matches!(*a, Action::CastModal(_, 1)) && self.casts_back_face(c);
-        let creature = match (back, self.def_of(c).back.as_ref()) {
-            (true, Some(b)) => b.types.creature,
-            _ => self.def_of(c).types.creature,
-        };
-        self.lppb_spell_locked_as(p, creature)
-    }
-
-    /// `lppb_spell_locked` for a spell whose types are known (a back face being cast).
+    /// noncreature spell this turn (`creature`: what's being cast is a creature spell). CR 101.2: the
+    /// "can't" applies to every cast, free casts included; asked by game/w4c_bugs36.rs.
     #[cold]
     pub(super) fn lppb_spell_locked_as(&self, p: PlayerId, creature: bool) -> bool {
         if !self.lppb.lock_seen {

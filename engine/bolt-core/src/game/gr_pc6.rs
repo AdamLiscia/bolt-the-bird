@@ -470,29 +470,6 @@ impl Game {
         }
     }
 
-    /// Codie, Vociferous Codex: "You can't cast permanent spells." An Omen, Adventure or prepare
-    /// half (`Action::CastOmen`) is the spell half, not a permanent spell.
-    pub(super) fn grpc_cast_locked(&self, p: PlayerId, a: Action) -> bool {
-        let c = match a {
-            Action::CastOmen(_) => return false,
-            Action::Cast(c)
-            | Action::CastKicked(c)
-            | Action::CastWith(c, _)
-            | Action::CastFlashback(c)
-            | Action::CastModal(c, _)
-            | Action::CastAlternative(c)
-            | Action::CastX(c, _)
-            | Action::CastFromGraveyard(c)
-            | Action::CastFromGraveyardAs(c, _)
-            | Action::CastHarmonize(c, _) => c,
-            _ => return false,
-        };
-        self.def_of(c).types.is_permanent()
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).gr_pc.cant_cast_permanent_spells && !self.lost_abilities(x))
-    }
-
     /// Finale of Promise: the second target is of the other card type than the first.
     pub(super) fn grpc_other_spell_type_ok(&self, item: &StackItem, x: ObjId) -> bool {
         let t = self.def_of(x).types;

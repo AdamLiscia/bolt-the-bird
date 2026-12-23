@@ -881,15 +881,6 @@ impl Game {
         }
     }
 
-    /// Sanctum Prelate: whether casting `c` with X = `x` is forbidden (any way it's cast, free casts
-    /// included: CR 601.2, a spell that can't be cast isn't).
-    pub(super) fn lppd_prelate_forbids(&self, c: ObjId, x: u8) -> bool {
-        let d = self.def_of(c);
-        self.lppd.seen2 & SEEN2_PRELATE != 0
-            && !d.types.creature
-            && self.lppd_prelate_locked(d.cost.mana_value() + u32::from(x) * u32::from(d.cost.x))
-    }
-
     /// Kataki, War's Wage: asks about the next artifact still on the battlefield (its controller
     /// pays {1} or sacrifices it, `Decision::PayUpkeep`).
     pub(super) fn lppd_kataki_next(&mut self) {
@@ -1852,7 +1843,7 @@ impl Game {
 
     // ---- Soulless Jailer ----
 
-    fn lppd_jailer_out(&self) -> bool {
+    pub(super) fn lppd_jailer_out(&self) -> bool {
         self.lppd.seen & SEEN_JAILER != 0
             && self
                 .battlefield
@@ -1869,17 +1860,7 @@ impl Game {
             && self.lppd_jailer_out()
     }
 
-    /// "Players can't cast noncreature spells from graveyards or exile."
-    pub(super) fn lppd_jailer_blocks_cast(&self, c: ObjId) -> bool {
-        !self.def_of(c).types.creature && self.lppd_jailer_blocks_noncreature(c)
-    }
-
-    /// `lppd_jailer_blocks_cast` for a noncreature half of `c` (an Adventure).
-    pub(super) fn lppd_jailer_blocks_noncreature(&self, c: ObjId) -> bool {
-        self.lppd.seen & SEEN_JAILER != 0
-            && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
-            && self.lppd_jailer_out()
-    }
+    // "Players can't cast noncreature spells from graveyards or exile.": game/w4c_bugs36.rs.
 
     // ---- per-player attack restrictions (Pramikon, Sky Rampart; The Second Doctor) ----
 

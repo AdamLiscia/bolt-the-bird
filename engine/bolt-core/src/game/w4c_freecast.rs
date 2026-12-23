@@ -175,9 +175,9 @@ impl Game {
             return;
         }
         if self.w4fc_ok(c, FreeFace::Half)
-            && !self.lppd_jailer_blocks_noncreature(c)
-            && !self.lppd_prelate_forbids(c, 0) // `cast_now` asks the same
-            && d.omen.as_ref().is_some_and(|o| self.trigger_can_target(&Game::casting(c, p), &o.spell))
+            && d.omen
+                .as_ref()
+                .is_some_and(|o| self.trigger_can_target(&Game::casting(c, p), &o.spell))
             && self.mode_affordable(
                 p,
                 c,
@@ -200,10 +200,7 @@ impl Game {
         let mut h = self.clone();
         h.obj_mut(c).transformed = true; // only that face is evaluated (CR 712.8c)
         let plain = |a: &Action| matches!(*a, Action::Cast(_) | Action::CastX(_, 0));
-        !h.legendary_sorcery_blocked(p, c)
-            && !h.creature_walker_spell_locked(c)
-            && !h.lppd_jailer_blocks_cast(c)
-            && !h.lppd_prelate_forbids(c, 0)
+        !h.w4b36_forbids(p, &Action::Cast(c))
             && h.cast_modes(p, c, false)
                 .into_iter()
                 .any(|(a, mode)| plain(&a) && h.mode_can_target(p, c, mode) && h.mode_affordable(p, c, mode))
