@@ -4164,6 +4164,8 @@ pub enum Effect {
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
     /// Core lane W4 mana (game/w4c_mana.rs).
     LaneW4cMana(W4cManaEffect),
+    /// Push 4 core, lane pay2: game/w4c_pay2.rs.
+    LaneW4cPay2(crate::game::w4c_pay2::W4cPay2Effect),
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
@@ -9839,6 +9841,8 @@ pub enum W4cManaUse {
     SpellsYouDontOwn,
     /// "a creature spell of the chosen type": the source's (Pillar of Origins).
     ChosenTypeCreatureSpells,
+    /// Lane pay2's (game/w4c_pay2.rs).
+    W4cPay2(crate::game::w4c_pay2::W4cPay2Use),
 }
 
 /// What happens when mana is spent on the right spell. The triggered ones use the source's
@@ -9852,6 +9856,9 @@ pub enum W4cManaRider {
     /// "If any of that mana is spent on a creature spell, it gains haste until end of turn."
     /// (Generator Servant; no trigger)
     CreatureHaste,
+    /// "If this mana is spent to cast a creature spell, that creature enters with an additional +1/+1
+    /// counter on it." (Biophagus, lane pay2; no trigger)
+    W4cPay2CreatureCounter,
 }
 
 /// How much mana [`W4cManaEffect::Add`] adds.

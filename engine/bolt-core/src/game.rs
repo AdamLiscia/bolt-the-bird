@@ -192,6 +192,8 @@ pub mod w3c_d;
 pub mod w4c_mana;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
+// Push 4 core, lane pay2: payments on resolution, restricted and kept mana, morph with {X}.
+pub mod w4c_pay2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2695,6 +2697,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Cards push 4, lane pay2 (game/w4c_pay2.rs): see [`w4c_pay2::W4cPay2Ask`].
+    W4cPay2Pick(w4c_pay2::W4cPay2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3662,6 +3666,8 @@ pub struct Game {
     pub w4cmana: w4c_mana::W4cManaState,
     /// Push 4 core, lane facedown: game/w4c_facedown.rs. Untouched without that lane's cards.
     pub w4cfd: w4c_facedown::W4cFacedownState,
+    /// Push 4 core, lane pay2: game/w4c_pay2.rs. Untouched without that lane's cards.
+    pub w4c_pay2: w4c_pay2::W4cPay2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4178,6 +4184,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4cmana: w4c_mana::W4cManaState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
+            w4c_pay2: w4c_pay2::W4cPay2State::default(),
         }
     }
 
@@ -4388,6 +4395,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cmana_note_def(def); // game/w4c_mana.rs
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
+        self.w4c_pay2_note_def(def); // game/w4c_pay2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12049,6 +12057,9 @@ impl Game {
                 if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }
+                if self.w4c_pay2.on && def.types.land {
+                    self.w4c_pay2_land_morph(p, c, sorcery_timing, &mut v); // game/w4c_pay2.rs
+                }
                 if def.types.land && def.omen.is_none() {
                     continue;
                 }
@@ -16269,6 +16280,10 @@ impl Game {
         if self.w4cfd.on {
             self.w4cfd_turn_up_options(p, &mut v); // game/w4c_facedown.rs
         }
+        if self.w4c_pay2.on {
+            self.w4c_pay2_turn_up_options(p, &mut v); // game/w4c_pay2.rs
+            self.w4c_pay2_artifact_actions(p, &mut v);
+        }
         v
     }
 
@@ -19093,6 +19108,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. }) if self.w4c_pay2_turns_up(id, n) => {
+                self.w4c_pay2_turn_up(p, id, x); // game/w4c_pay2.rs
+            }
             (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.w4ca.on && self.w4ca_asks(id, n) =>
             {
@@ -19202,6 +19220,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w4c_pay2_is_artifact_mana(id, n) => {
+                self.w4c_pay2_tap_artifact(p, id); // Galazeth Prismari (game/w4c_pay2.rs)
+            }
             (Pending::Priority(p), Action::Activate(id, grow13::G13_LAND_CC)) if self.g13_land_cc(id) => {
                 self.g13_tap_cc(p, id); // Emrakul, the Exigent Doom's grant (game/grow13.rs)
             }
@@ -37344,7 +37365,8 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
-            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e), // game/w4c_mana.rs
+            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),  // game/w4c_mana.rs
+            Effect::LaneW4cPay2(e) => self.w4c_pay2_effect(item, e), // game/w4c_pay2.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

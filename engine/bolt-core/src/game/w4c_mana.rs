@@ -399,6 +399,7 @@ impl Game {
             W4cManaUse::SpellsYouDontOwn => {
                 matches!(spell, PayFor::Spell(c) | PayFor::OmenSpell(c) if self.obj(c).owner != p)
             }
+            W4cManaUse::W4cPay2(u) => self.w4c_pay2_may_pay(p, u, spell), // game/w4c_pay2.rs
             W4cManaUse::ChosenTypeCreatureSpells => {
                 let chosen = self.obj(source).chosen_type.as_deref();
                 matches!(spell, PayFor::Spell(c)
@@ -415,7 +416,9 @@ impl Game {
         };
         let omen = matches!(spell, PayFor::OmenSpell(_));
         let ok = match rider {
-            W4cManaRider::CreatureHaste => !omen && self.types_of(c).creature,
+            W4cManaRider::CreatureHaste | W4cManaRider::W4cPay2CreatureCounter => {
+                !omen && self.types_of(c).creature
+            }
             W4cManaRider::ScryCommanderCasts => self.is_commander(c) && self.obj(c).owner == p,
             W4cManaRider::CopyRedInstantSorcery => {
                 let red = if omen {
@@ -547,6 +550,8 @@ impl Game {
             let zcc = self.obj(c).zcc + 1;
             self.lpu.eot_haste_from_mana.retain(|e| e.0 != c);
             self.lpu.eot_haste_from_mana.push((c, zcc));
+        } else if r == W4cManaRider::W4cPay2CreatureCounter {
+            self.w4c_pay2_counter_rider(c); // Biophagus (game/w4c_pay2.rs)
         } else {
             self.w4cmana.spent.push((r, source, p, c));
         }
@@ -1250,7 +1255,7 @@ impl Game {
         }
     }
 
-    fn w4cmana_count(&self, item: &StackItem, n: W4cManaCount) -> usize {
+    pub(super) fn w4cmana_count(&self, item: &StackItem, n: W4cManaCount) -> usize {
         match n {
             W4cManaCount::Fixed(n) => n as usize,
             W4cManaCount::SourcePower => self.power(item.source).max(0) as usize,
@@ -1264,7 +1269,7 @@ impl Game {
     }
 
     /// "Until end of turn, you don't lose this mana as steps and phases end": as Radha's (game/grow9.rs).
-    fn w4cmana_add_kept(&mut self, p: PlayerId, m: ManaSource, n: u32) {
+    pub(super) fn w4cmana_add_kept(&mut self, p: PlayerId, m: ManaSource, n: u32) {
         if n == 0 {
             return;
         }

@@ -321,6 +321,13 @@ impl Game {
         }
     }
 
+    /// The creature that last attacked with the Equipment `e` attached, and its zcc then (for a card
+    /// with [`W4cActcost2Ext::equipped_attacks`]).
+    pub(in crate::game) fn w4ca2_bearer(&self, e: ObjId) -> Option<(ObjId, u32)> {
+        let b = self.w4ca.second.bearers.iter().find(|b| b.0 == e)?;
+        (b.3 == self.turn).then_some((b.1, b.2))
+    }
+
     fn w4ca2_may_boast(&self, p: PlayerId, id: ObjId, a: &Activated) -> bool {
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         if !self.w4ca.second.attacked.contains(&(id, zcc, turn)) {
