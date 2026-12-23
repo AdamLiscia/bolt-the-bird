@@ -13908,7 +13908,8 @@ impl Game {
         let cost = &with_life;
         let w4c_sunburst_bill; // the colors chosen (game/w4c_sunburst.rs)
         let cost = if self.w4c_sunburst.on {
-            w4c_sunburst_bill = self.w4c_sunburst_bill(p, cost, exclude, spell, used, klauth);
+            let known = used_colors.iter().sum::<u32>() + nest;
+            w4c_sunburst_bill = self.w4c_sunburst_bill(p, cost, exclude, spell, used, klauth, known);
             &w4c_sunburst_bill
         } else {
             cost

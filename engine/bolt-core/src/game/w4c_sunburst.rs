@@ -3,7 +3,8 @@
 //! **Mana spent.** `Object::mana_spent` is the cost's mana value, so it counts convoke; and
 //! `Game::colors_spent` counts convoking creatures and the mana that paid for a Signet. This lane
 //! keeps its own record of each cast ([`W4cSunburstSpent`]): the colors of the mana that really paid
-//! for the spell (CR 601.2h, 106.1) and how much of it came from artifact sources. It's read as the
+//! for the spell (CR 601.2h, 106.1), how much of it there was, and how much came from artifacts and
+//! from Deserts. It's read as the
 //! permanent enters and while the spell or its trigger resolves:
 //! - sunburst, printed or given to the spell on the stack (CR 702.44), and converge;
 //! - Coin of Mastery's counters for mana from artifacts.
@@ -37,6 +38,13 @@ pub struct W4cSunburstExt {
     /// "Converge — This creature enters with a +1/+1 counter on it for each color of mana spent to
     /// cast it."
     pub converge_counters: bool,
+    /// Another converge ability: its caster gets a say in the colors.
+    pub converge: bool,
+    /// Counts how much mana was spent on it (Gyrus, Kurbis): [`W4cSunburstSpent::total`].
+    pub counts_mana_spent: bool,
+    /// "For each mana from a Desert spent to cast this spell": [`W4cSunburstSpent::desert`]. Its caster
+    /// is asked about Deserts that would be left out.
+    pub counts_desert_mana: bool,
     /// "Whenever you cast an artifact creature spell, it gains sunburst." (its trigger's effect is
     /// [`W4cSunburstEffect::GrantSunburst`])
     pub artifact_creature_spells_gain: bool,
@@ -78,6 +86,8 @@ pub enum W4cSunburstEffect {
     /// The creature in the slot, or each creature you control, gains protection from each color until
     /// end of turn.
     ProtectionFromEachColor(Option<u8>),
+    /// Converge: this deals damage to each creature equal to the number of colors spent on this spell.
+    DamageEachCreaturePerColor,
 }
 
 /// What this lane asks ([`Decision::LaneW4cSunburst`]).
@@ -90,6 +100,8 @@ pub enum W4cSunburstAsk {
     /// `Pick(a)`: spend mana from artifact `a`, one of `options`, too; `No`: no more, the rest is paid
     /// automatically.
     Artifacts { chosen: Vec<ObjId>, options: Vec<ObjId> },
+    /// The same for Deserts.
+    Deserts { chosen: Vec<ObjId>, options: Vec<ObjId> },
 }
 
 /// What was spent to cast a spell.
@@ -102,6 +114,66 @@ pub struct W4cSunburstSpent {
     pub colors: u8,
     /// How much of the mana came from artifact sources.
     pub artifact: u32,
+    /// How much of it came from Deserts.
+    pub desert: u32,
+    /// How much mana was spent: what the spell cost, less what convoke, improvise and life paid for.
+    pub total: u32,
+}
+
+/// Where one mana came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Origin {
+    artifact: bool,
+    desert: bool,
+}
+
+/// The sources that something counts the mana of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Artifact,
+    Desert,
+}
+
+impl Origin {
+    fn is(self, kind: Kind) -> bool {
+        match kind {
+            Kind::Artifact => self.artifact,
+            Kind::Desert => self.desert,
+        }
+    }
+
+    fn any(self) -> bool {
+        self.artifact || self.desert
+    }
+}
+
+/// What a payment spent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Tally {
+    colors: u8,
+    artifact: u32,
+    desert: u32,
+}
+
+impl Tally {
+    fn of(colors: u8, units: &[Unit]) -> Tally {
+        let n = |kind| units.iter().filter(|u| u.mana && u.origin.is(kind)).count() as u32;
+        Tally {
+            colors,
+            artifact: n(Kind::Artifact),
+            desert: n(Kind::Desert),
+        }
+    }
+
+    /// The more the better: the mana of the kind that counts with the colors, then the colors.
+    fn score(self, want: Option<Kind>, have: u8) -> (u32, u32) {
+        let c = (self.colors | have).count_ones();
+        match want {
+            Some(Kind::Artifact) => (c + self.artifact, c),
+            Some(Kind::Desert) => (c + self.desert, c),
+            None => (c, self.artifact),
+        }
+    }
 }
 
 /// One mana that paid.
@@ -110,7 +182,7 @@ struct Unit {
     m: ManaSource,
     /// False for a creature or artifact tapped for convoke or improvise.
     mana: bool,
-    artifact: bool,
+    origin: Origin,
     /// Made by this one of [`Payment::inputs`]' Signets or filter lands.
     from: Option<usize>,
 }
@@ -123,8 +195,8 @@ struct Payment {
     /// What the Signets and filter lands used cost: mana spent on them, not on the spell.
     inputs: Vec<ManaCost>,
     units: Vec<Unit>,
-    /// A Devotee turned one of the mana into this color: (the color, whether it's an artifact).
-    devotee: Option<(u8, bool)>,
+    /// A Devotee turned one of the mana into this color: (the color, what the Devotee is).
+    devotee: Option<(u8, Origin)>,
     /// The permanents tapped or used.
     used: Vec<ObjId>,
 }
@@ -139,7 +211,7 @@ struct Plan {
     hidden: Vec<ObjId>,
     colors_done: bool,
     picked: Vec<ObjId>,
-    artifacts_done: bool,
+    picked_done: bool,
 }
 
 impl Plan {
@@ -150,7 +222,7 @@ impl Plan {
             hidden: Vec::new(),
             colors_done: false,
             picked: Vec::new(),
-            artifacts_done: false,
+            picked_done: false,
         }
     }
 }
@@ -188,7 +260,9 @@ pub struct W4cSunburstState {
     /// Mana of any color that isn't in the pool (Food Chain, Klauth) paying for the spell being cast:
     /// how many colors it can be.
     wild: u32,
-    devotee: Option<(u8, bool)>,
+    /// How much mana that isn't in the pool, that included, is paying for it.
+    apart: u32,
+    devotee: Option<(u8, Origin)>,
     plan: Option<Box<Plan>>,
     /// Floating mana of other colors than the chosen ones, out of the pool while the spell is paid for.
     aside: Vec<ManaSource>,
@@ -197,10 +271,10 @@ pub struct W4cSunburstState {
     next_artifact: Vec<(PlayerId, ObjId, u32)>,
     /// Sunburst given to a spell: (the spell, its zone-change count on the stack), one per instance.
     granted: Vec<(ObjId, u32)>,
-    /// Floating mana from artifacts: (player, mana, turn, step).
-    pool: Vec<(PlayerId, ManaSource, u32, Step)>,
-    /// An artifact's mana ability began: what the pool holds past this length is its mana.
-    watch: Option<(PlayerId, usize, u32, Step)>,
+    /// Floating mana from artifacts and Deserts: (player, mana, turn, step, which).
+    pool: Vec<(PlayerId, ManaSource, u32, Step, Origin)>,
+    /// The mana ability of one of those began: what the pool holds past this length is its mana.
+    watch: Option<(PlayerId, usize, u32, Step, Origin)>,
     /// Protection from each color: (creature, its zone-change count, turn).
     each_color: Vec<(ObjId, u32, u32)>,
     left: Vec<Left>,
@@ -309,27 +383,18 @@ fn most_colors(cost: &ManaCost, units: &[Unit], have: u8) -> u8 {
         .unwrap_or(0)
 }
 
-/// The colors and the artifact mana of a payment, the best split between the spell and the Signets
-/// and Devotee that were paid for along the way.
-fn best_split(p: &Payment, coin: bool, have: u8) -> (u8, u32) {
-    fn score(r: (u8, u32), coin: bool, have: u8) -> (u32, u32) {
-        let c = (r.0 | have).count_ones();
-        if coin {
-            (c + r.1, c)
-        } else {
-            (c, r.1)
-        }
-    }
-    fn go(p: &Payment, i: usize, units: &[Unit], (coin, have): (bool, u8), best: &mut Option<(u8, u32)>) {
-        let mut offer = |r: (u8, u32)| {
-            if best.is_none_or(|b| score(r, coin, have) > score(b, coin, have)) {
-                *best = Some(r);
+/// What a payment spent, the best split between the spell and the Signets and Devotee that were paid
+/// for along the way, with the colors in `have` spent already.
+fn best_split(p: &Payment, want: Option<Kind>, have: u8) -> Tally {
+    fn go(p: &Payment, i: usize, units: &[Unit], want: Option<Kind>, have: u8, best: &mut Option<Tally>) {
+        let mut offer = |t: Tally| {
+            if best.is_none_or(|b| t.score(want, have) > b.score(want, have)) {
+                *best = Some(t);
             }
         };
-        let artifacts = |u: &[Unit]| u.iter().filter(|u| u.mana && u.artifact).count() as u32;
         let Some(input) = p.inputs.get(i) else {
-            let Some((c, artifact)) = p.devotee else {
-                offer((most_colors(&p.cost, units, have), artifacts(units)));
+            let Some((c, origin)) = p.devotee else {
+                offer(Tally::of(most_colors(&p.cost, units, have), units));
                 return;
             };
             // One mana pays the Devotee, which makes color `c`.
@@ -345,16 +410,17 @@ fn best_split(p: &Payment, coin: bool, have: u8) -> (u8, u32) {
                 rest.remove(k);
                 let plain: Vec<ManaSource> = rest.iter().map(|u| u.m).collect();
                 if mana::pay(&cost, &plain).is_some() {
-                    offer((
-                        most_colors(&cost, &rest, have | 1 << c) | 1 << c,
-                        artifacts(&rest) + artifact as u32,
-                    ));
+                    let colors = most_colors(&cost, &rest, have | 1 << c) | 1 << c;
+                    let mut t = Tally::of(colors, &rest);
+                    t.artifact += u32::from(origin.artifact);
+                    t.desert += u32::from(origin.desert);
+                    offer(t);
                 }
             }
             return;
         };
         if input.mana_value() == 0 {
-            go(p, i + 1, units, (coin, have), best);
+            go(p, i + 1, units, want, have, best);
             return;
         }
         // Every input there is costs one mana.
@@ -367,15 +433,12 @@ fn best_split(p: &Payment, coin: bool, have: u8) -> (u8, u32) {
             tried.push(*u);
             let mut rest = units.to_vec();
             rest.remove(k);
-            go(p, i + 1, &rest, (coin, have), best);
+            go(p, i + 1, &rest, want, have, best);
         }
     }
     let mut best = None;
-    go(p, 0, &p.units, (coin, have), &mut best);
-    best.unwrap_or_else(|| {
-        let artifact = p.units.iter().filter(|u| u.mana && u.artifact).count() as u32;
-        (most_colors(&p.cost, &p.units, have), artifact)
-    })
+    go(p, 0, &p.units, want, have, &mut best);
+    best.unwrap_or_else(|| Tally::of(most_colors(&p.cost, &p.units, have), &p.units))
 }
 
 fn paid_card(spell: PayFor) -> Option<ObjId> {
@@ -429,6 +492,13 @@ impl Game {
             .collect()
     }
 
+    fn w4c_sunburst_origin(&self, id: ObjId) -> Origin {
+        Origin {
+            artifact: self.types_of(id).artifact,
+            desert: self.has_subtype(id, "Desert"),
+        }
+    }
+
     // ---- Recording what paid ----
 
     /// Crystalline Crawler: a source of one mana for each +1/+1 counter, no {T} (after
@@ -450,12 +520,12 @@ impl Game {
     fn w4c_sunburst_settle_pool(&mut self) {
         let now = (self.turn, self.step);
         self.w4c_sunburst.pool.retain(|e| (e.2, e.3) == now); // CR 106.4: the rest emptied
-        if let Some((p, len, turn, step)) = self.w4c_sunburst.watch.take() {
+        if let Some((p, len, turn, step, origin)) = self.w4c_sunburst.watch.take() {
             if (turn, step) == now {
                 let made: Vec<ManaSource> = self.players[p].pool.iter().skip(len).copied().collect();
                 self.w4c_sunburst
                     .pool
-                    .extend(made.into_iter().map(|m| (p, m, turn, step)));
+                    .extend(made.into_iter().map(|m| (p, m, turn, step, origin)));
             }
         }
     }
@@ -463,9 +533,10 @@ impl Game {
     /// `src`'s mana ability is about to add mana to `p`'s pool.
     pub(super) fn w4c_sunburst_mana_ability(&mut self, p: PlayerId, src: ObjId) {
         self.w4c_sunburst_settle_pool();
-        if self.types_of(src).artifact {
+        let origin = self.w4c_sunburst_origin(src);
+        if origin.any() {
             let len = self.players[p].pool.len();
-            self.w4c_sunburst.watch = Some((p, len, self.turn, self.step));
+            self.w4c_sunburst.watch = Some((p, len, self.turn, self.step, origin));
         }
     }
 
@@ -506,22 +577,22 @@ impl Game {
         }
     }
 
-    /// Whether a floating mana like `m` of `p`'s came from an artifact, and takes it off the list.
-    /// Floating mana of one kind is alike but for where it came from: the artifact's is spent first.
-    fn w4c_sunburst_take_pool(&mut self, p: PlayerId, m: ManaSource) -> bool {
+    /// Where a floating mana like `m` of `p`'s came from, and takes it off the list. Floating mana of
+    /// one kind is alike but for that: `want`'s is spent first, then what else is listed.
+    fn w4c_sunburst_take_pool(&mut self, p: PlayerId, m: ManaSource, want: Option<Kind>) -> Origin {
         let pool = &mut self.w4c_sunburst.pool;
-        let at = pool.iter().position(|e| e.0 == p && e.1 == m);
-        if let Some(i) = at {
-            pool.remove(i);
-        }
-        at.is_some()
+        let like = |e: &(PlayerId, ManaSource, u32, Step, Origin)| e.0 == p && e.1 == m;
+        pool.iter()
+            .position(|e| like(e) && want.is_some_and(|k| e.4.is(k)))
+            .or_else(|| pool.iter().position(like))
+            .map_or(Origin::default(), |i| pool.remove(i).4)
     }
 
     fn w4c_sunburst_unit(&self, id: ObjId, m: ManaSource, tapped_only: &[ObjId]) -> Unit {
         Unit {
             m,
             mana: !tapped_only.contains(&id),
-            artifact: self.types_of(id).artifact,
+            origin: self.w4c_sunburst_origin(id),
             from: None,
         }
     }
@@ -561,6 +632,7 @@ impl Game {
     ) {
         self.w4c_sunburst_settle_pool();
         let floating = self.players[p].pool.len();
+        let want = paid_card(spell).and_then(|c| self.w4c_sunburst_wants(p, c));
         let tapped_only = self.w4c_sunburst_tapped_only(p, exclude, spell);
         let mut units = Vec::new();
         let mut used = Vec::new();
@@ -569,7 +641,7 @@ impl Game {
                 units.push(Unit {
                     m,
                     mana: true,
-                    artifact: self.w4c_sunburst_take_pool(p, m),
+                    origin: self.w4c_sunburst_take_pool(p, m, want),
                     from: None,
                 });
             } else {
@@ -606,6 +678,7 @@ impl Game {
         self.w4c_sunburst_settle_pool();
         self.w4c_sunburst.devotee = None;
         let floating = self.players[p].pool.len();
+        let want = paid_card(spell).and_then(|c| self.w4c_sunburst_wants(p, c));
         let tapped_only = self.w4c_sunburst_tapped_only(p, exclude, spell);
         // Which filter made each of the last entries of `all`, in the order the plan added them.
         let mut inputs = Vec::new();
@@ -631,7 +704,7 @@ impl Game {
                 _ if i < floating => Unit {
                     m,
                     mana: true,
-                    artifact: self.w4c_sunburst_take_pool(p, m),
+                    origin: self.w4c_sunburst_take_pool(p, m, want),
                     from: None,
                 },
                 Some(id) => {
@@ -651,8 +724,9 @@ impl Game {
         // What the bill didn't need floats.
         let (turn, step) = (self.turn, self.step);
         for (i, &k) in (first_made..).zip(&made_by) {
-            if !paid.contains(&i) && self.types_of(filters[k]).artifact {
-                self.w4c_sunburst.pool.push((p, all[i].1, turn, step));
+            let origin = self.w4c_sunburst_origin(filters[k]);
+            if !paid.contains(&i) && origin.any() {
+                self.w4c_sunburst.pool.push((p, all[i].1, turn, step, origin));
             }
         }
         let pay = Payment {
@@ -697,7 +771,7 @@ impl Game {
                     colorless: false,
                 },
                 mana: true,
-                artifact: false,
+                origin: Origin::default(),
                 from: None,
             };
             units.extend(std::iter::repeat_n(unit, n as usize));
@@ -721,11 +795,12 @@ impl Game {
     }
 
     /// What has been spent on `card` by the payments noted so far.
-    fn w4c_sunburst_total(&self, p: PlayerId, card: ObjId, pools: u8) -> (u8, u32) {
-        let coin = self.w4c_sunburst_coin(p, card);
+    fn w4c_sunburst_total(&self, p: PlayerId, card: ObjId, pools: u8) -> W4cSunburstSpent {
+        let want = self.w4c_sunburst_wants(p, card);
         let only = self.w4c_sunburst_chosen(card);
         let mut colors = pools;
-        let mut artifact = 0;
+        let (mut artifact, mut desert) = (0, 0);
+        let mut total = self.w4c_sunburst.apart;
         // Mana kept apart from the pool is noted first and is the most flexible: it's counted last.
         for pay in self.w4c_sunburst.now.iter().rev().filter(|e| e.card == card) {
             let mut pay = pay.clone();
@@ -737,9 +812,14 @@ impl Game {
                     }
                 }
             }
-            let (c, a) = best_split(&pay, coin, colors);
-            colors |= c;
-            artifact += a;
+            let t = best_split(&pay, want, colors);
+            colors |= t.colors;
+            artifact += t.artifact;
+            desert += t.desert;
+            // What went into a Signet wasn't spent on the spell; what came out was.
+            let real = pay.units.iter().filter(|u| u.mana).count() as u32;
+            let inputs: u32 = pay.inputs.iter().map(|i| i.mana_value()).sum();
+            total += real.saturating_sub(inputs);
         }
         for _ in 0..self.w4c_sunburst.wild {
             let missing = |of: u8| (0..5).find(|c| of >> c & 1 == 1 && colors >> c & 1 == 0);
@@ -749,7 +829,14 @@ impl Game {
             };
             colors |= c.map_or(0, |c| 1 << c);
         }
-        (colors, artifact)
+        W4cSunburstSpent {
+            card,
+            zcc: self.obj(card).zcc,
+            colors,
+            artifact,
+            desert,
+            total,
+        }
     }
 
     /// `card`'s costs are paid: keeps what was spent. `pools`: the colors of mana from pools of its
@@ -760,21 +847,16 @@ impl Game {
             .iter()
             .find(|e| e.0 == card)
             .map_or(0, |e| (e.1).1);
-        let (colors, artifact) = self.w4c_sunburst_total(p, card, pools);
-        let zcc = self.obj(card).zcc;
+        let spent = self.w4c_sunburst_total(p, card, pools);
         let aside = std::mem::take(&mut self.w4c_sunburst.aside);
         self.players[p].pool.extend(aside);
         let s = &mut self.w4c_sunburst;
         s.now.clear();
         s.wild = 0;
+        s.apart = 0;
         s.plan = None;
         s.spent.retain(|e| e.card != card);
-        s.spent.push(W4cSunburstSpent {
-            card,
-            zcc,
-            colors,
-            artifact,
-        });
+        s.spent.push(spent);
     }
 
     /// What was spent on the spell `card` is or, with `entered`, was as it became this permanent.
@@ -787,11 +869,28 @@ impl Game {
             .find(|e| e.card == card && e.zcc + u32::from(entered) == zcc)
     }
 
+    /// What was spent on the spell that `item` is, or on the spell that became the permanent whose
+    /// ability `item` is. `None` for a copy, which wasn't cast (CR 707.10), and for what never was a
+    /// spell.
+    pub fn w4c_sunburst_spent_by(&self, item: &StackItem) -> Option<W4cSunburstSpent> {
+        if item.kind == StackKind::SpellCopy {
+            return None;
+        }
+        let zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+        self.w4c_sunburst
+            .spent
+            .iter()
+            .copied()
+            .find(|e| e.card == item.source && (e.zcc == zcc || e.zcc + 1 == zcc))
+    }
+
     // ---- The payer's side of a choice ----
 
     /// The cost to pay, with the chosen colors as pips of their own if there's a choice and it can
     /// still be paid. `chain` and `any`: mana of any one color and of any colors already paying
-    /// (Food Chain, Klauth).
+    /// (Food Chain, Klauth); `known`: how much of known colors or none is (Somberwald Sage, Titans'
+    /// Nest).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn w4c_sunburst_bill(
         &mut self,
         p: PlayerId,
@@ -800,10 +899,12 @@ impl Game {
         spell: PayFor,
         chain: u32,
         any: u32,
+        known: u32,
     ) -> ManaCost {
         let card = paid_card(spell);
         if card.is_some() {
             self.w4c_sunburst.wild += chain.min(1) + any;
+            self.w4c_sunburst.apart += chain + any + known;
         }
         let chosen = card.and_then(|c| self.w4c_sunburst_chosen(c));
         if let Some(only) = chosen {
@@ -822,7 +923,7 @@ impl Game {
         if !self.can_pay_direct(p, &bill, exclude, spell) {
             if let Some((d, fixed)) = self.devotee_fix(p, &bill, exclude, spell) {
                 let c = (0..5).find(|&c| fixed.colored[c] < bill.colored[c]).unwrap_or(0);
-                self.w4c_sunburst.devotee = Some((c as u8, self.types_of(d).artifact));
+                self.w4c_sunburst.devotee = Some((c as u8, self.w4c_sunburst_origin(d)));
             }
         }
         bill
@@ -847,6 +948,17 @@ impl Game {
                 .is_empty()
     }
 
+    /// The kind of source something counts the mana of, if `p` casts `card`.
+    fn w4c_sunburst_wants(&self, p: PlayerId, card: ObjId) -> Option<Kind> {
+        if self.w4c_sunburst_coin(p, card) {
+            Some(Kind::Artifact)
+        } else if self.w4c_sunburst_ext(card).counts_desert_mana {
+            Some(Kind::Desert)
+        } else {
+            None
+        }
+    }
+
     /// Whether the number of colors spent on the spell `item` matters to something now.
     fn w4c_sunburst_colors_matter(&self, item: &StackItem) -> bool {
         let (p, card) = (item.controller, item.source);
@@ -856,6 +968,7 @@ impl Game {
         let e = self.w4c_sunburst_ext(card);
         let t = self.types_of(card);
         e.sunburst > 0
+            || e.converge
             || e.converge_counters
             || (t.artifact
                 && self
@@ -900,6 +1013,7 @@ impl Game {
         g.w4c_sunburst.plan = Some(Box::new(plan.clone()));
         g.w4c_sunburst.now.clear();
         g.w4c_sunburst.wild = 0;
+        g.w4c_sunburst.apart = 0;
         g.spent_mana_now = (Vec::new(), 0);
         if !g.can_pay_for(p, &cost, exclude, spell) {
             return None;
@@ -919,7 +1033,9 @@ impl Game {
         before.w4c_sunburst.now = std::mem::take(&mut g.w4c_sunburst.now);
         before.w4c_sunburst.wild = g.w4c_sunburst.wild;
         before.w4c_sunburst.plan = Some(Box::new(plan.clone()));
-        let (colors, _) = before.w4c_sunburst_total(p, item.source, g.spent_mana_now.1);
+        let colors = before
+            .w4c_sunburst_total(p, item.source, g.spent_mana_now.1)
+            .colors;
         Some(Trial { colors, used })
     }
 
@@ -1001,9 +1117,10 @@ impl Game {
     }
 
     /// `plan`, with every source set aside that isn't needed once mana from `picked` pays: other
-    /// permanents' first, then other artifacts'.
+    /// permanents' first, then others of the kind that counts.
     fn w4c_sunburst_forced(&self, item: &StackItem, plan: &Plan, picked: &[ObjId]) -> Plan {
         let p = item.controller;
+        let want = self.w4c_sunburst_wants(p, item.source);
         let (cost, exclude, spell) = self.w4c_sunburst_price(item);
         let (cost, ..) = self.after_creature_mana(p, &cost, spell);
         let bills = bills(&cost, plan.colors.unwrap_or(0));
@@ -1025,7 +1142,8 @@ impl Game {
             .filter_map(|&(id, m)| {
                 let id = id.filter(|id| !picked.contains(id) && !plan.hidden.contains(id))?;
                 let breadth = m.colors.iter().filter(|&&c| c).count() + usize::from(m.colorless);
-                Some((self.types_of(id).artifact, std::cmp::Reverse(breadth), id))
+                let counts = want.is_some_and(|k| self.w4c_sunburst_origin(id).is(k));
+                Some((counts, std::cmp::Reverse(breadth), id))
             })
             .collect();
         others.sort_unstable();
@@ -1064,9 +1182,9 @@ impl Game {
         plan
     }
 
-    /// The artifacts whose mana could pay for `item` besides `plan.picked`'s, if one of them would
-    /// otherwise go unused.
-    fn w4c_sunburst_artifact_options(&self, item: &StackItem, plan: &Plan) -> Vec<ObjId> {
+    /// The sources of this kind whose mana could pay for `item` besides `plan.picked`'s, if one of them
+    /// would otherwise go unused.
+    fn w4c_sunburst_kind_options(&self, item: &StackItem, plan: &Plan, kind: Kind) -> Vec<ObjId> {
         let p = item.controller;
         let (_, exclude, spell) = self.w4c_sunburst_price(item);
         let Some(now) = self.w4c_sunburst_try(item, plan) else {
@@ -1081,7 +1199,7 @@ impl Game {
                 .chain(self.permanents(p).filter(|&x| {
                     self.def_of(x).paid_mana.is_some() && !self.obj(x).tapped && Some(x) != exclude
                 }))
-                .filter(|&x| self.types_of(x).artifact && !plan.picked.contains(&x))
+                .filter(|&x| self.w4c_sunburst_origin(x).is(kind) && !plan.picked.contains(&x))
                 .collect();
         all.sort_unstable();
         all.dedup();
@@ -1099,11 +1217,12 @@ impl Game {
     }
 
     /// As a spell's costs are about to be paid (`finish_cast`): asks which colors, then which
-    /// artifacts' mana, to spend when it matters and the automatic payment would fall short. True if
-    /// it asked (`finish_cast` resumes once it's answered).
+    /// artifacts' or Deserts' mana, to spend, when it matters and could differ from the automatic
+    /// payment. True if it asked (`finish_cast` resumes once it's answered).
     pub(super) fn w4c_sunburst_ask(&mut self, item: &StackItem) -> bool {
         self.w4c_sunburst.now.clear();
         self.w4c_sunburst.wild = 0;
+        self.w4c_sunburst.apart = 0;
         let (p, card) = (item.controller, item.source);
         let mode = CastMode {
             alt: item.alt,
@@ -1127,17 +1246,24 @@ impl Game {
                 ask = Some(W4cSunburstAsk::Colors { sets });
             }
         }
-        if ask.is_none() && !plan.artifacts_done && self.w4c_sunburst_coin(p, card) {
-            if plan.picked.is_empty() && self.w4c_sunburst.pool.iter().any(|e| e.0 == p) {
+        let want = self
+            .w4c_sunburst_wants(p, card)
+            .filter(|_| ask.is_none() && !plan.picked_done);
+        if let Some(kind) = want {
+            let floats = self.w4c_sunburst.pool.iter().any(|e| e.0 == p && e.4.is(kind));
+            if plan.picked.is_empty() && floats {
                 plan = self.w4c_sunburst_forced(item, &plan, &[]); // floating mana first
             }
-            let options = self.w4c_sunburst_artifact_options(item, &plan);
-            if options.is_empty() {
-                plan.artifacts_done = true;
-            } else {
-                let chosen = plan.picked.clone();
-                ask = Some(W4cSunburstAsk::Artifacts { chosen, options });
-            }
+            let options = self.w4c_sunburst_kind_options(item, &plan, kind);
+            let chosen = plan.picked.clone();
+            ask = match kind {
+                _ if options.is_empty() => {
+                    plan.picked_done = true;
+                    None
+                }
+                Kind::Artifact => Some(W4cSunburstAsk::Artifacts { chosen, options }),
+                Kind::Desert => Some(W4cSunburstAsk::Deserts { chosen, options }),
+            };
         }
         self.w4c_sunburst.plan = Some(Box::new(plan));
         let Some(ask) = ask else { return false };
@@ -1155,7 +1281,7 @@ impl Game {
     pub(super) fn w4c_sunburst_legal(ask: &W4cSunburstAsk) -> Vec<Action> {
         match ask {
             W4cSunburstAsk::Colors { sets } => (0..sets.len() as u8).map(Action::Mode).collect(),
-            W4cSunburstAsk::Artifacts { options, .. } => options
+            W4cSunburstAsk::Artifacts { options, .. } | W4cSunburstAsk::Deserts { options, .. } => options
                 .iter()
                 .copied()
                 .map(Action::Pick)
@@ -1175,12 +1301,12 @@ impl Game {
                     plan = chosen;
                 }
             }
-            (W4cSunburstAsk::Artifacts { .. }, Action::Pick(x)) => {
+            (W4cSunburstAsk::Artifacts { .. } | W4cSunburstAsk::Deserts { .. }, Action::Pick(x)) => {
                 let mut picked = plan.picked.clone();
                 picked.push(x);
                 plan = self.w4c_sunburst_forced(&item, &plan, &picked);
             }
-            (W4cSunburstAsk::Artifacts { .. }, _) => plan.artifacts_done = true,
+            (W4cSunburstAsk::Artifacts { .. } | W4cSunburstAsk::Deserts { .. }, _) => plan.picked_done = true,
             (ask @ W4cSunburstAsk::Colors { .. }, _) => {
                 unreachable!("only a mode answers {ask:?}")
             }
@@ -1364,6 +1490,15 @@ impl Game {
                     }
                 }
             }
+            W4cSunburstEffect::DamageEachCreaturePerColor => {
+                let colors = self.w4c_sunburst_spent_by(item).map_or(0, |e| e.colors);
+                let all: Vec<ObjId> = self.battlefield.clone();
+                for c in all.into_iter().filter(|_| colors != 0) {
+                    if self.obj(c).zone == Zone::Battlefield && self.types_of(c).creature {
+                        self.deal_damage(item.source, Target::Object(c), colors.count_ones() as i32);
+                    }
+                }
+            }
             W4cSunburstEffect::ProtectionFromEachColor(slot) => {
                 let who: Vec<ObjId> = match slot {
                     Some(n) => Game::slot_object(item, legal, n).into_iter().collect(),
@@ -1517,7 +1652,7 @@ mod tests {
         Unit {
             m: ManaSource::of(colors),
             mana: true,
-            artifact: false,
+            origin: Origin::default(),
             from: None,
         }
     }
@@ -1526,6 +1661,12 @@ mod tests {
         let mut u = unit(&[]);
         u.m.colorless = true;
         u
+    }
+
+    /// The colors and the artifact mana.
+    fn split(p: &Payment) -> (u8, u32) {
+        let t = best_split(p, None, 0);
+        (t.colors, t.artifact)
     }
 
     fn cost(s: &str) -> ManaCost {
@@ -1578,25 +1719,28 @@ mod tests {
     #[test]
     fn mana_spent_on_a_signet_isn_t_spent_on_the_spell() {
         let made = |c| Unit {
-            artifact: true,
+            origin: Origin {
+                artifact: true,
+                desert: false,
+            },
             from: Some(0),
             ..unit(&[c])
         };
         // {2} from a Forest, through an Izzet Signet: blue and red, both from the artifact.
         let p = payment("{2}", &["{1}"], vec![made(Blue), made(Red), unit(&[Green])]);
-        assert_eq!(best_split(&p, false, 0), (bits(&[Blue, Red]), 2));
+        assert_eq!(split(&p), (bits(&[Blue, Red]), 2));
         // {3} from a Forest and an Island: the Island's blue isn't new, so it pays the Signet.
         let units = vec![made(Blue), made(Red), unit(&[Green]), unit(&[Blue])];
         let p = payment("{3}", &["{1}"], units);
-        assert_eq!(best_split(&p, false, 0), (bits(&[Blue, Red, Green]), 2));
+        assert_eq!(split(&p), (bits(&[Blue, Red, Green]), 2));
     }
 
     #[test]
     fn a_devotee_changes_the_color_of_one_mana() {
         // {W} from a Forest through a Devotee: white, not green.
         let mut p = payment("{1}", &[], vec![unit(&[Green])]);
-        p.devotee = Some((White as u8, false));
-        assert_eq!(best_split(&p, false, 0), (bits(&[White]), 0));
+        p.devotee = Some((White as u8, Origin::default()));
+        assert_eq!(split(&p), (bits(&[White]), 0));
     }
 
     /// A 1/1 with this lane's protections, a colorless artifact and a mono-red creature, on the

@@ -4,10 +4,15 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use bolt_cards::set;
-use bolt_core::game::w4c_sunburst::W4cSunburstAsk;
+use bolt_core::game::w4c_sunburst::{W4cSunburstAsk, W4cSunburstEffect};
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Ability, Action, CardDef, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step,
+    Target, Zone,
+};
 use common::{act, obj};
 
 const W: u8 = 1;
@@ -26,16 +31,28 @@ fn cid(name: &str) -> usize {
 /// An `n`-seat Commander game on the CMD pool (99 Plains each), at seat 0's first main phase on turn
 /// 3, with nothing on the battlefield but seat 0's `mine`, there since before this turn.
 fn bare(n: usize, mine: &[&str]) -> (Game, Vec<ObjId>) {
+    bare_with(n, mine, None)
+}
+
+/// `bare` with one more card, made up for the test: number `made_up()`, and seat 0's commander.
+fn bare_with(n: usize, mine: &[&str], extra: Option<CardDef>) -> (Game, Vec<ObjId>) {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
     let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
-    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let mut cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let mut defs = set("CMD").unwrap().defs.clone();
+    if let Some(d) = extra {
+        cmd[0] = vec![defs.len()];
+        let mut all = (*defs).clone();
+        all.push(d);
+        defs = Arc::new(all);
+    }
     let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
     let options = CommanderOptions {
         starting_life: 40,
         auto_command_zone: [false; MAX_SEATS],
     };
-    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
     g.auto_pass = false;
     g.multi_combat = n > 2;
     let ids = mine.iter().map(|m| put(&mut g, 0, m)).collect();
@@ -44,6 +61,22 @@ fn bare(n: usize, mine: &[&str]) -> (Game, Vec<ObjId>) {
         act(&mut g, Action::PassPriority);
     }
     (g, ids)
+}
+
+/// The number of `bare_with`'s made-up card.
+fn made_up() -> usize {
+    set("CMD").unwrap().defs.len()
+}
+
+/// Casts the made-up card from seat 0's hand (as `a`), answering what its casting asks with `f`.
+fn start_made_up(g: &mut Game, a: impl Fn(ObjId) -> Action, mut f: impl FnMut(&Game) -> Action) -> ObjId {
+    let c = g.add_card(0, made_up(), Zone::Hand);
+    act(g, a(c));
+    while asking(g) {
+        let a = f(g);
+        act(g, a);
+    }
+    c
 }
 
 /// A permanent for `p`, there since before this turn (no summoning sickness).
@@ -401,8 +434,12 @@ const MANY: [&str; 8] = [
 /// Casts `name` and answers its question about colors each way there is: each option is paid for as it
 /// says. Returns the sets offered, the automatic payment's first.
 fn try_each_answer(g: &Game, name: &str) -> Vec<u8> {
+    try_each_answer_def(g, cid(name))
+}
+
+fn try_each_answer_def(g: &Game, def: usize) -> Vec<u8> {
     let mut g = g.clone();
-    let c = hand(&mut g, 0, name);
+    let c = g.add_card(0, def, Zone::Hand);
     act(&mut g, Action::Cast(c));
     assert!(matches!(g.pending, Pending::Decide(0)), "{:?}", g.pending);
     let sets = color_sets(&g);
@@ -1238,6 +1275,205 @@ fn teysa_has_protection_from_creatures_and_nothing_else() {
             _ => first(&g),
         };
         act(&mut g, a);
+    }
+}
+
+// ---- pieces for other lanes, on made-up cards ----
+
+/// Radiant Flames' text: "Converge — This spell deals X damage to each creature, where X is the number
+/// of colors of mana spent to cast this spell."
+fn flames() -> CardDef {
+    let burn = Effect::LaneW4cSunburst(W4cSunburstEffect::DamageEachCreaturePerColor);
+    let mut d = CardDef::spell("Test Flames", "{2}{R}", false, Ability::new(vec![], vec![burn]));
+    d.zones.w4c_sunburst.converge = true;
+    d
+}
+
+#[test]
+fn fewer_colors_can_be_chosen_for_a_converge_spell() {
+    for seats in [2, 4] {
+        let mine = ["Mountain", "Mountain", "Mountain", "Plains", "Island"];
+        let (mut g, _) = bare_with(seats, &mine, Some(flames()));
+        let bears = put(&mut g, 0, "Grizzly Bears"); // 2/2
+        let theirs = put(&mut g, seats - 1, "Juggernaut"); // 5/3
+        let sets = try_each_answer_def(&g, made_up());
+        assert_eq!(sizes(&sets), [1, 2, 3], "from red only to red, white and blue");
+        for (i, set) in sets.iter().enumerate() {
+            let mut g = g.clone();
+            start_made_up(&mut g, Action::Cast, |_| Action::Mode(i as u8));
+            run(&mut g, unasked);
+            let n = set.count_ones() as i32;
+            let zone = |n, toughness| {
+                if n < toughness {
+                    Zone::Battlefield
+                } else {
+                    Zone::Graveyard
+                }
+            };
+            assert_eq!(g.obj(bears).zone, zone(n, 2), "{n} damage");
+            assert_eq!(g.obj(theirs).zone, zone(n, 3), "{n} damage");
+        }
+    }
+}
+
+#[test]
+fn a_converge_spell_is_asked_about_when_only_fewer_colors_are_possible() {
+    // Three colors is the most there can be, and what the engine counts; two and one are possible too.
+    let mine = ["Mountain", "City of Brass", "City of Brass"];
+    let (g, _) = bare_with(2, &mine, Some(flames()));
+    let sets = try_each_answer_def(&g, made_up());
+    assert_eq!(sets[0].count_ones(), 3, "the automatic payment has the most");
+    assert_eq!(sizes(&sets), [1, 2, 3]);
+    assert!(sets.contains(&R));
+}
+
+#[test]
+fn a_converge_spell_isnt_asked_about_with_one_color_available() {
+    let (mut g, _) = bare_with(2, &["Mountain"; 6], Some(flames()));
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(spent(&g, c), R);
+}
+
+/// The whole of what was spent on the spell `c` on the stack.
+fn total(g: &Game, c: ObjId) -> u32 {
+    g.w4c_sunburst_spent_on(c, false).expect("recorded").total
+}
+
+/// "Enters with a number of +1/+1 counters on it equal to the amount of mana spent to cast it": what's
+/// spent is kept for it as it enters.
+fn thrifty(cost: &str) -> CardDef {
+    let mut d = CardDef::creature("Test Hydra", cost, 3, 3, Keywords::NONE);
+    d.types.artifact = true; // for Chief Engineer
+    d.zones.w4c_sunburst.counts_mana_spent = true;
+    d
+}
+
+#[test]
+fn the_total_counts_x_and_commander_tax() {
+    let (mut g, _) = bare_with(4, &["Forest"; 12], Some(thrifty("{X}{G}")));
+    let c = g.commanders[0].expect("the made-up commander");
+    for (i, x) in [(0, 2), (1, 3)] {
+        act(&mut g, Action::CastX(c, x));
+        assert!(!asking(&g), "{:?}", g.decision);
+        assert_eq!(total(&g, c), 1 + x as u32 + 2 * i, "cast {i} times before");
+        run(&mut g, unasked);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        let entered = g.w4c_sunburst_spent_on(c, true).expect("as it entered");
+        assert_eq!(entered.total, 1 + x as u32 + 2 * i);
+        g.objects[c.0 as usize].damage = 9;
+        act(&mut g, Action::PassPriority);
+        run(&mut g, |g| {
+            if g.legal_actions().contains(&Action::Yes) {
+                Action::Yes // to the command zone
+            } else {
+                first(g)
+            }
+        });
+        assert_eq!(g.obj(c).zone, Zone::Command);
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && g.pending == Pending::Priority(0) && g.items.is_empty()
+        });
+    }
+}
+
+#[test]
+fn the_total_leaves_out_convoke_and_life() {
+    // {3}{G} from Chief Engineer, Bears and two Forests: two mana.
+    let mine = ["Chief Engineer", "Grizzly Bears", "Forest", "Forest"];
+    let (mut g, _) = bare_with(2, &mine, Some(thrifty("{3}{G}")));
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(total(&g, c), 2);
+    // Dismember {1}{B/P}{B/P} with 4 life.
+    let (mut g, ids) = bare(2, &["Grizzly Bears", "Lux Artillery", "Plains"]);
+    let c = start(&mut g, "Dismember", Action::CastAlternative, target(ids[0]));
+    assert_eq!(total(&g, c), 1);
+    // K'rrik: {B}{B} with 4 life.
+    let mine = ["K'rrik, Son of Yawgmoth", "Forest", "Forest"];
+    let (mut g, _) = bare_with(2, &mine, Some(thrifty("{1}{B}{B}{G}")));
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(g.players[0].life, 36);
+    assert_eq!(total(&g, c), 2);
+    // Free.
+    let (mut g, _) = bare_with(2, &["Omniscience"], Some(thrifty("{3}{G}")));
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(total(&g, c), 0);
+}
+
+#[test]
+fn the_total_counts_mana_of_every_kind() {
+    // Through a Signet: {3}{G} is four mana, though five were made.
+    let mine = ["Izzet Signet", "Forest", "Forest", "Forest"];
+    let (mut g, _) = bare_with(2, &mine, Some(thrifty("{3}{G}")));
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(total(&g, c), 4);
+    // Somberwald Sage's three, for creature spells only, and a Forest.
+    let (mut g, ids) = bare_with(2, &["Somberwald Sage", "Forest"], Some(thrifty("{3}{G}")));
+    act(&mut g, Action::Activate(ids[0], 4));
+    run(&mut g, first);
+    let c = start_made_up(&mut g, Action::Cast, unasked);
+    assert_eq!(total(&g, c), 4);
+    assert_eq!(spent(&g, c), G);
+}
+
+/// "For each mana from a Desert spent to cast this spell": what's counted.
+fn prospecting() -> CardDef {
+    let mut d = CardDef::spell(
+        "Test Prospecting",
+        "{X}{R}{R}",
+        false,
+        Ability::new(vec![], vec![]),
+    );
+    d.zones.w4c_sunburst.counts_desert_mana = true;
+    d
+}
+
+fn from_deserts(g: &Game, c: ObjId) -> u32 {
+    g.w4c_sunburst_spent_on(c, false).expect("recorded").desert
+}
+
+#[test]
+fn mana_from_deserts_is_counted() {
+    // Everything is needed: nothing to ask.
+    let mine = [
+        "Desert of the Fervent",
+        "Mountain",
+        "Scavenger Grounds",
+        "Mountain",
+    ];
+    let (mut g, _) = bare_with(2, &mine, Some(prospecting()));
+    let c = start_made_up(&mut g, |c| Action::CastX(c, 2), unasked);
+    assert_eq!(from_deserts(&g, c), 2);
+    // Floating mana is still from a Desert.
+    let (mut g, ids) = bare_with(2, &mine, Some(prospecting()));
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(ids[2], 5));
+    act(&mut g, Action::TapForMana(ids[1], 3));
+    let c = start_made_up(&mut g, |c| Action::CastX(c, 2), unasked);
+    assert_eq!(from_deserts(&g, c), 2);
+}
+
+#[test]
+fn the_caster_is_asked_about_deserts_that_would_be_left_out() {
+    // {R}{R} from three Mountains or a red Desert, which comes last.
+    let mine = ["Mountain", "Mountain", "Mountain", "Desert of the Fervent"];
+    for seats in [2, 4] {
+        let (mut g, ids) = bare_with(seats, &mine, Some(prospecting()));
+        let c = g.add_card(0, made_up(), Zone::Hand);
+        act(&mut g, Action::CastX(c, 0));
+        let want = W4cSunburstAsk::Deserts {
+            chosen: vec![],
+            options: vec![ids[3]],
+        };
+        assert_eq!(ask(&g), Some(want));
+        assert_eq!(g.legal_actions(), vec![Action::Pick(ids[3]), Action::No]);
+        let mut with = g.clone();
+        act(&mut with, Action::Pick(ids[3]));
+        assert!(ask(&with).is_none());
+        assert!(tapped(&with, ids[3]));
+        assert_eq!((from_deserts(&with, c), total(&with, c)), (1, 2));
+        act(&mut g, Action::No);
+        assert!(!tapped(&g, ids[3]));
+        assert_eq!((from_deserts(&g, c), total(&g, c)), (0, 2));
     }
 }
 
