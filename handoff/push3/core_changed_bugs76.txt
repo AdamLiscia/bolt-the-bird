@@ -1,0 +1,6 @@
+# Push 4 core, lane bugs76
+Brass Squire	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
+Hammer of Nazahn	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
+Iron Hills Stalwart	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
+Sigarda's Aid	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)
+Weapons Vendor	bugs76: it doesn't attach an Equipment to a creature with protection from it, nor one that became a creature (CR 701.3b, 301.5c, 702.16d)

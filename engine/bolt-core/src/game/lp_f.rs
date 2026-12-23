@@ -108,9 +108,7 @@ impl Game {
                     Game::slot_object(item, legal, what),
                     Game::slot_object(item, legal, to),
                 ) {
-                    if self.lpf_can_attach(x, c, p) {
-                        self.lpf_attach(x, c);
-                    }
+                    self.lpf_attach_if_able(x, c, p);
                 }
             }
             LpFEffect::CastFromHandFreeMvAtMostAmount => {
@@ -285,6 +283,16 @@ impl Game {
             return self.types_of(to).creature && !creature && !self.protected_from(to, x);
         }
         self.has_subtype(x, "Aura") && self.could_enchant(x, to, p)
+    }
+
+    /// Attaches `x` to `to` for `p` if it may be; otherwise it doesn't move (CR 701.3b). Whether it did.
+    /// The one check for every effect that attaches an Equipment.
+    pub(super) fn lpf_attach_if_able(&mut self, x: ObjId, to: ObjId, p: PlayerId) -> bool {
+        let ok = self.lpf_can_attach(x, to, p);
+        if ok {
+            self.lpf_attach(x, to);
+        }
+        ok
     }
 
     fn lpf_attach(&mut self, x: ObjId, to: ObjId) {
