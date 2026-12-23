@@ -1,10 +1,9 @@
 # Merging lane lastcopy
 
-On hold together with lastpower until lastknown is in.
+Goes in together with lastpower and lastknown; both are merged here, not compiled yet.
 
-- Contains lastpower 80e313a8 (merged without conflicts).
-- Contains lastknown 579c7dea (merged without conflicts), taken before it was compiled. lastpower's next hash, with
-  lastknown in it, still has to come in.
+- Contains lastpower 6d3c9185 (merged without conflicts).
+- Contains lastknown 579c7dea (merged without conflicts).
 - Limit, for permanents that leave at the same time (lastknown's `w4bugs18_leave_together`): they still leave one by one
   for this lane. A creature that is a Dragon only by Maskwood Nexus, destroyed together with it after the Nexus went,
   isn't a Dragon for Miirym's waiting trigger.

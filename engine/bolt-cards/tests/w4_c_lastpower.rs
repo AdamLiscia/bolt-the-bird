@@ -640,23 +640,21 @@ fn a_dragon_that_left_deals_damage_for_the_dragons_there_now() {
     }
 }
 
-// Goes live once merged with core-w4-lastknown: what the source was comes from there.
-//
-// #[test]
-// fn a_dragon_that_left_still_has_lifelink_and_deathtouch() {
-//     for n in [2, 4] {
-//         let mut g = table(n);
-//         put(&mut g, 0, "Dragon Tempest");
-//         put(&mut g, 0, "Dragon Whelp");
-//         let big = put(&mut g, n - 1, "Krosan Colossus");
-//         let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![at(big)]));
-//         g.objects[c.0 as usize].granted = Keywords::LIFELINK.with(Keywords::DEATHTOUCH);
-//         let before = life(&g)[0];
-//         answer_at(&mut g, "Murder", c, at(big));
-//         assert_eq!(life(&g)[0], before + 1, "{n} players");
-//         assert_eq!(zone(&g, big), Zone::Graveyard, "{n} players");
-//     }
-// }
+#[test]
+fn a_dragon_that_left_still_has_lifelink_and_deathtouch() {
+    for n in [2, 4] {
+        let mut g = table(n);
+        put(&mut g, 0, "Dragon Tempest");
+        put(&mut g, 0, "Dragon Whelp");
+        let big = put(&mut g, n - 1, "Krosan Colossus");
+        let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![at(big)]));
+        g.objects[c.0 as usize].granted = Keywords::LIFELINK.with(Keywords::DEATHTOUCH);
+        let before = life(&g)[0];
+        answer_at(&mut g, "Murder", c, at(big));
+        assert_eq!(life(&g)[0], before + 1, "{n} players");
+        assert_eq!(zone(&g, big), Zone::Graveyard, "{n} players");
+    }
+}
 
 #[test]
 fn warstorm_surge_uses_the_last_power_of_a_creature_that_died() {
@@ -991,6 +989,26 @@ fn phyrexian_obliterator_asks_the_last_controller_though_the_card_is_back() {
         after[1] -= 1;
         assert_eq!(count(&g), after, "{n} players");
     }
+}
+
+#[test]
+fn phyrexian_obliterator_asks_the_controller_of_a_source_that_left_before_it_dealt_damage() {
+    // The Dragon's card is on the battlefield again, seat 2's, as the old Dragon deals the damage.
+    let mut g = table(4);
+    put(&mut g, 0, "Dragon Tempest");
+    put(&mut g, 0, "Dragon Whelp");
+    let wall = put(&mut g, 1, "Phyrexian Obliterator");
+    let c = enters(&mut g, 0, "Shivan Dragon", 0, pick(vec![at(wall)]));
+    g.move_card(c, Zone::Exile);
+    g.move_card(c, Zone::Battlefield);
+    g.triggered.clear(); // Dragon Tempest's for the new one
+    g.objects[c.0 as usize].controller = 2;
+    let count = |g: &Game| -> Vec<usize> { (0..4).map(|p| g.permanents(p).count()).collect() };
+    let mut after = count(&g);
+    settle(&mut g);
+    assert_eq!(g.obj(wall).damage, 1, "for the Whelp");
+    after[0] -= 1;
+    assert_eq!(count(&g), after);
 }
 
 // ----- A player who has left the game (CR 800.4a), at four seats -----

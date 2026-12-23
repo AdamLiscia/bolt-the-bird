@@ -252,6 +252,9 @@ impl Game {
         if self.items.is_empty() && self.resolving.is_none() {
             self.w4c_lastknown.extras.clear();
         }
+        if w4c_lastpower::extra_zcc(item).is_some() {
+            return; // the entry has it itself (game/w4c_lastpower.rs)
+        }
         let Some(x) = item.extra else { return };
         let o = self.obj(x);
         if o.zone != Zone::Battlefield && !self.w4c_dmgmod.last.iter().any(|e| e.id == x) {
