@@ -17,3 +17,8 @@ Jaya's Immolating Inferno	D: a player can't be chosen twice
 Firestorm	D: a player can't be chosen twice, X at most the different targets
 # "A card with a cycling ability" no longer takes channel, transmute, bloodrush or other abilities that discard their card.
 @needs	Rooting Moloch	D: only cycling counts as cycling	Action News Crew;Armus, Skin of Evil;Boseiju, Who Endures;Colossal Skyturtle;Dizzy Spell;Drift of Phantasms;Eiganjo, Seat of the Empire;Elemental Masterpiece;Greater Tanuki;Kogla and Yidaro;Locutus, the One Who Speaks;Mnemonic Sphere;Moonsnare Prototype;Muddle the Mixture;Otawara, Soaring City;Perplex;Radiant Solar;Roaring Earth;Rubblehulk;Sokenzan, Crucible of Defiance;Steel Wrecking Ball;Sureshot Sower;Takenuma, Abandoned Mire;The Masters of Evil;Tolaria West;Trumpeting Carnosaur
+# The targets of a trigger no longer set the price of its source's own abilities (they did until some ability was paid for): with one of
+# these cards in the game an ability may be offered, or not, at the right price for its own targets. Prices paid are as before.
+Kopala, Warden of Waves	D: a trigger's targets no longer price its source's abilities
+Bladegraft Aspirant	D: a trigger's targets no longer price its source's abilities
+Belt of Giant Strength	D: a trigger's targets no longer price its source's abilities
