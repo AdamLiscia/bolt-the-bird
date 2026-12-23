@@ -56,12 +56,14 @@ impl Game {
         })
     }
 
-    /// The permanents, players and spells `item` targets.
+    /// The permanents, players and spells `item` targets ("that creature" isn't one: game/w4c_bugs54.rs).
     pub(super) fn w4cb29_targets<'a>(&self, item: &'a StackItem) -> Cow<'a, [Chosen]> {
-        match self.w4cb29_without_abilities(item) {
-            Some(i) => Cow::Owned(i.targets),
-            None => Cow::Borrowed(&item.targets),
+        let is_one = |&s: &usize| !self.w4cb54_that(item, s) && !self.w4cb29_ability_slot(item, s);
+        let slots = 0..item.targets.len();
+        if slots.clone().all(|s| is_one(&s)) {
+            return Cow::Borrowed(&item.targets);
         }
+        Cow::Owned(slots.filter(is_one).map(|s| item.targets[s]).collect())
     }
 
     /// The controller of the ability `item` targets with `slot` (the last one it had, if it's gone).

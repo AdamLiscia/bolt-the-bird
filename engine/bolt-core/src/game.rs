@@ -21574,6 +21574,8 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        let named = self.w4cb54_without_that(item); // "that creature" (game/w4c_bugs54.rs)
+        let item = named.as_ref().unwrap_or(item);
         // An ability it targets isn't the permanent it's from (game/w4c_bugs29.rs).
         let own = self.w4cb29_without_abilities(item);
         let item = own.as_ref().unwrap_or(item);

@@ -4,7 +4,7 @@ Spellskite	bugs54: it becomes the target, so Kira and the like trigger
 @text	\b(Replicate|Casualty)\b	bugs54: a copy with no other target to choose targets its own: ward and the like trigger for it too
 Taigam, Master Opportunist	bugs54: ward and the like trigger for the copy too
 Kira, Great Glass-Spinner	bugs54: with several spells, copies or abilities of one source on the stack, the one that targeted the creature is countered (before: the original, or the topmost)
-@text	[Tt]arget\b.*\b[Tt]argets?\b	bugs54: ward, Surrak and the like trigger once for a permanent that one spell or ability targets twice (CR 601.2c; before: once for each time)
+@text	\b[Tt]arget\b.*\btarget\b	bugs54: ward, Surrak and the like trigger once for a permanent that one spell or ability targets twice (CR 601.2c; before: once for each time)
 Surrak, Elusive Hunter	bugs54: draws once for a creature that one spell or ability targets twice
 Casualties of War	bugs54: ward once, as above
 Prismari Command	bugs54: ward once, as above
@@ -13,3 +13,21 @@ Saheeli's Artistry	bugs54: ward once, as above
 Kill! Maim! Burn!	bugs54: ward once, as above
 Pinecone Strike	bugs54: ward once, as above
 Epic Fight	bugs54: ward once, as above
+Warstorm Surge	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Terror of the Peaks	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Dragon Tempest	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Scourge of Valkas	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Frontier Siege	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Gruul Ragebeast	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Jaws of Defeat	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Hammer of Nazahn	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Sigarda's Aid	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Confusion in the Ranks	bugs54: the permanent that entered is not a target: no ward, valiant or Kira for it (CR 115.10a)
+Hardbristle Bandit	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Deepmuck Desperado	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Intimidation Campaign	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Bandit's Haul	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Forsaken Miner	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Gisa, the Hellraiser	bugs54: "that creature" or "that card" of an opponent is no longer a crime (CR 115.10a, 700.13)
+Siren Stormtamer	bugs54: an ability that only names "that creature" does not target it (CR 115.10a)
+Not of This World	bugs54: an ability that only names "that creature" does not target it (CR 115.10a)
