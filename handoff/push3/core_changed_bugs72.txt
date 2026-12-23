@@ -41,3 +41,5 @@ Game Plan	bugs72 2: mana the helper paid was spent to cast it (CR 702.132a), and
 Smaug, Wicked Worm	bugs72 2: a helper's Treasure mana was spent to cast Game Plan
 Rain of Riches	bugs72 2: a helper's Treasure mana was spent to cast Game Plan
 Alchemist's Talent	bugs72 2: a helper's Treasure mana was spent to cast Game Plan
+# 3: expend 6 was never looked for, so the Hawk's second ability never triggered
+Pyreswipe Hawk	bugs72 3: "whenever you expend 6" triggers at the sixth mana spent (CR 700.14)

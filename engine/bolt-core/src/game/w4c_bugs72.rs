@@ -102,7 +102,7 @@ impl Game {
         let (t, before) = self.mana_spent_on_spells[q];
         let before = if t == turn { before } else { 0 };
         self.mana_spent_on_spells[q] = (turn, before + mana);
-        for k in [4u8, 8] {
+        for k in [4u8, 6, 8] {
             if before < u32::from(k) && before + mana >= u32::from(k) {
                 self.fire(q, When::Expend(k), None);
             }
