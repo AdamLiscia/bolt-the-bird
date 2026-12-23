@@ -21,7 +21,7 @@ impl Game {
         match self.resolving.as_mut() {
             Some(r) => r
                 .remaining
-                .push_front(Effect::LaneLpPb(LpPbEffect::ShuffleYourLibrary)),
+                .push_front(Effect::LaneLpPb(crate::effect::LpPbEffect::ShuffleYourLibrary)),
             None => self.shuffle_library(p),
         }
     }
