@@ -1328,7 +1328,8 @@ pub enum Decision {
     Search { what: SearchFor, to: SearchTo, left: u8 },
     /// `Yes` for the top of the library, `No` for the bottom.
     Tuck { card: ObjId },
-    /// Choose a mode (`Mode(n)`) for the modal trigger in `Game::mode_pending`.
+    /// Choose a mode (`Mode(n)`) for the modal trigger in `Game::mode_pending`; for a spell there,
+    /// which alternative cost to pay, then its mode (game/w4c_bugs.rs).
     ChooseMode,
     /// `Pick` a creature to sacrifice, `left` more to go.
     SacrificeCreatures { left: u8 },
@@ -12208,6 +12209,15 @@ impl Game {
                     v.push(action);
                 }
             }
+            // Its own alternative cost can't be paid, but a granted one can (game/w4c_bugs.rs).
+            if self.lppb.g5.alt_seen
+                && !behold_flash
+                && (normal_timing || !offers)
+                && !v.contains(&Action::CastAlternative(c))
+                && self.w4bugs_alt_begins(p, c)
+            {
+                v.push(Action::CastAlternative(c));
+            }
         }
         // Muldrotha: one permanent spell of each permanent type from your graveyard.
         if muldrotha {
@@ -12543,6 +12553,7 @@ impl Game {
             && self.obj(c).zone == Zone::Hand
             && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
             && self.g5_grant_cost(p, c).is_some()
+            && (self.def_of(c).modes.is_empty() || !self.w4bugs_alt_modes(p, c).is_empty())
         {
             v.push((
                 Action::CastAlternative(c),
@@ -13230,7 +13241,9 @@ impl Game {
             && mode
                 .extra
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
-        let mut cost = if free || pitched || energized {
+        let mut cost = if let Some(k) = self.w4bugs_granted_cost(c, mode) {
+            k // chosen over the card's own alternative cost (game/w4c_bugs.rs)
+        } else if free || pitched || energized {
             ManaCost::default()
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
@@ -19024,6 +19037,9 @@ impl Game {
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w4bugs_alt_begins(p, c) => {
+                self.w4bugs_alt_begin(p, c); // which alternative cost, which mode (game/w4c_bugs.rs)
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_asks(p, c) => {
                 // Demon of Death's Gate, Sephara, Gush: the player picks the creatures to sacrifice
                 // or tap and the lands to return first (game/lp_ec.rs).
@@ -22099,6 +22115,9 @@ impl Game {
                     self.lppb.g5.warp_casts.retain(|&x| x != source);
                     self.obj_mut(source).warped = true; // Tannuk's granted warp (game/grow5.rs)
                 }
+                if self.w4bugs_cast_for_warp(source) {
+                    self.obj_mut(source).warped = true; // the same, chosen over the card's own cost
+                }
                 // Bestow (CR 702.103b): it enters attached to its target.
                 if self.obj(source).bestowed {
                     if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
@@ -23957,6 +23976,9 @@ impl Game {
             }
             Decision::ChooseMode => {
                 let (item, _) = self.mode_pending.as_ref().expect("a modal trigger");
+                if item.kind == StackKind::Spell {
+                    return self.w4bugs_alt_answers(item);
+                }
                 let StackKind::Trigger(n) = item.kind else {
                     unreachable!("only triggers are modal here")
                 };
@@ -25517,6 +25539,9 @@ impl Game {
         }
         if let (Decision::ChooseMode, Action::Mode(m)) = (&d, a) {
             let (mut item, then) = self.mode_pending.take().expect("a modal trigger");
+            if item.kind == StackKind::Spell {
+                return self.w4bugs_alt_answered(item, m);
+            }
             item.mode = Some(m);
             if self.def_of(item.source).modes_once_each_turn {
                 let turn = self.turn;

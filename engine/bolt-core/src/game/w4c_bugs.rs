@@ -18,7 +18,16 @@ pub struct FaceDownExile {
 #[derive(Clone, Debug, Default)]
 pub struct W4BugsState {
     pub face_down: Vec<FaceDownExile>,
+    /// Cards cast for a granted alternative cost their caster chose: the card, its zone-change count
+    /// before the cast, and which cost (`ALT_WARP`, `ALT_WUBRG`).
+    pub granted: Vec<(ObjId, u32, u8)>,
 }
+
+/// The alternative costs `Decision::ChooseMode` offers for a spell, by number: the card's own,
+/// Tannuk's warp {2}{R}, and Leyline of Mutation's {W}{U}{B}{R}{G}.
+pub(super) const ALT_OWN: u8 = 0;
+pub(super) const ALT_WARP: u8 = 1;
+pub(super) const ALT_WUBRG: u8 = 2;
 
 /// What a permanent is as it leaves the battlefield (last known information, CR 608.2h, 603.10a).
 #[derive(Default)]
@@ -549,5 +558,215 @@ impl Game {
             return self.has_subtype(x, sub);
         }
         self.has_base_subtype(x, sub) && !self.w4bugs_bestow_hides(x, sub)
+    }
+
+    // ---- Tannuk's warp and Leyline of Mutation beside another alternative cost (CR 118.9a, 601.2b) ----
+
+    /// Whether `c` is being cast, or is on the stack having been cast, for the granted cost `way`.
+    pub(super) fn w4bugs_granted_as(&self, c: ObjId, way: u8) -> bool {
+        self.w4bugs_granted(c) == Some(way)
+    }
+
+    /// The granted cost chosen for `c`: from hand only while the cast is being made, then on the stack.
+    fn w4bugs_granted(&self, c: ObjId) -> Option<u8> {
+        let e = self.w4bugs.granted.iter().find(|e| e.0 == c)?;
+        let o = self.obj(c);
+        let now = match o.zone {
+            Zone::Hand => o.zcc == e.1 && !matches!(self.pending, Pending::Priority(_)),
+            Zone::Stack => o.zcc == e.1 + 1,
+            _ => false,
+        };
+        now.then_some(e.2)
+    }
+
+    /// The granted cost of `c`, which has an alternative cost of its own too. It's cast with `alt`
+    /// off then: that says its own was paid (evoke, overload, ...).
+    pub(super) fn w4bugs_granted_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
+        if mode.alt || mode.flashback || self.w4bugs.granted.is_empty() {
+            return None;
+        }
+        self.w4bugs_granted(c).map(Game::w4bugs_alt_mana)
+    }
+
+    fn w4bugs_alt_mana(way: u8) -> ManaCost {
+        let cost = if way == ALT_WARP {
+            "{2}{R}"
+        } else {
+            "{W}{U}{B}{R}{G}"
+        };
+        ManaCost::parse(cost).expect("a granted cost")
+    }
+
+    /// Whether the permanent `c` just became was cast for Tannuk's warp, chosen over its own cost.
+    pub(super) fn w4bugs_cast_for_warp(&self, c: ObjId) -> bool {
+        let o = self.obj(c);
+        let cast = |e: &(ObjId, u32, u8)| *e == (c, o.zcc.wrapping_sub(2), ALT_WARP);
+        o.zone == Zone::Battlefield && self.w4bugs.granted.iter().any(cast)
+    }
+
+    /// The costs Tannuk and Leyline of Mutation grant `c` in `p`'s hand.
+    fn w4bugs_grants(&self, p: PlayerId, c: ObjId) -> Vec<u8> {
+        let d = self.def_of(c);
+        let has = |f: fn(&crate::card::LpPbExt) -> bool| {
+            self.permanents(p)
+                .any(|x| f(&self.def_of(x).lp_pb) && !self.lost_abilities(x))
+        };
+        let mut v = Vec::new();
+        if d.types.land || self.obj(c).zone != Zone::Hand || self.lpns.miracle_casts.contains(&c) {
+            return v;
+        }
+        if (d.types.artifact || (d.types.creature && d.colors[3])) && has(|e| e.g5_warp_grant) {
+            v.push(ALT_WARP);
+        }
+        // Fist of Suns' cost is the same one, offered as the card's own.
+        if has(|e| e.g5_alt_wubrg) && !self.lppa_fist_alt(p, c) {
+            v.push(ALT_WUBRG);
+        }
+        v
+    }
+
+    /// Its own alternative cost, as `cast_modes_base` offers it.
+    fn w4bugs_own_alt(&self, p: PlayerId, c: ObjId) -> Option<CastMode> {
+        let ways = self.cast_modes_base(p, c, false);
+        let own = |(a, m): (Action, CastMode)| matches!(a, Action::CastAlternative(_)).then_some(m);
+        ways.into_iter().find_map(own)
+    }
+
+    /// The modes of `c` that can be chosen with a granted cost (X is 0, CR 107.3b); none for a card
+    /// that isn't modal.
+    pub(super) fn w4bugs_alt_modes(&self, p: PlayerId, c: ObjId) -> Vec<u8> {
+        let d = self.def_of(c);
+        if d.cost.x > 0 {
+            return (0..d.modes.len())
+                .filter(|&m| self.lppa_mode_ok(p, d, m))
+                .filter(|&m| self.trigger_can_target(&Game::casting(c, p), &d.modes[m]))
+                .map(|m| m as u8)
+                .collect();
+        }
+        let mode = |(a, _): (Action, CastMode)| match a {
+            Action::CastModal(_, m) if (m as usize) < d.modes.len() => Some(m),
+            _ => None,
+        };
+        let ways = self.cast_modes_base(p, c, false);
+        ways.into_iter().filter_map(mode).collect()
+    }
+
+    /// The alternative costs `p` could cast `c` for now, if one of them is granted (else none).
+    fn w4bugs_alt_ways(&self, p: PlayerId, c: ObjId) -> Vec<u8> {
+        let grants = self.w4bugs_grants(p, c);
+        if grants.is_empty() {
+            return Vec::new();
+        }
+        let own = self.w4bugs_own_alt(p, c);
+        let castable = |g: &Game, m: CastMode| g.mode_can_target(p, c, m) && g.mode_affordable(p, c, m);
+        let mut v = Vec::new();
+        if own.is_some_and(|m| castable(self, m)) {
+            v.push(ALT_OWN);
+        }
+        let mode = CastMode {
+            alt: own.is_none(),
+            ..CastMode::default()
+        };
+        for way in grants {
+            let mut g = self.clone();
+            g.w4bugs_grant(p, c, way);
+            if castable(&g, mode) && (g.def_of(c).modes.is_empty() || !g.w4bugs_alt_modes(p, c).is_empty()) {
+                v.push(way);
+            }
+        }
+        v
+    }
+
+    /// `c` is being cast for the granted cost `way`.
+    fn w4bugs_grant(&mut self, p: PlayerId, c: ObjId, way: u8) {
+        let zcc = self.obj(c).zcc;
+        self.w4bugs.granted.retain(|e| e.0 != c);
+        self.w4bugs.granted.push((c, zcc, way));
+        self.pending = Pending::Decide(p); // casting it, no longer holding priority
+    }
+
+    /// Whether `Action::CastAlternative(c)` needs one of these questions, or pays a granted cost
+    /// although the card has its own.
+    pub(super) fn w4bugs_alt_begins(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.lppb.g5.alt_seen {
+            return false;
+        }
+        let ways = self.w4bugs_alt_ways(p, c);
+        let granted = ways.first().is_some_and(|&w| w != ALT_OWN);
+        ways.len() > 1
+            || (granted && (!self.def_of(c).modes.is_empty() || self.w4bugs_own_alt(p, c).is_some()))
+    }
+
+    /// CR 601.2b: the alternative cost is announced, then `w4bugs_alt_settle`. The item in
+    /// `mode_pending` is the spell being cast; its `amount` is 0 while the cost is asked for, else
+    /// the granted cost chosen.
+    pub(super) fn w4bugs_alt_begin(&mut self, p: PlayerId, c: ObjId) {
+        match self.w4bugs_alt_ways(p, c)[..] {
+            [way] => self.w4bugs_alt_settle(p, c, way),
+            _ => self.w4bugs_alt_ask(p, c, 0),
+        }
+    }
+
+    fn w4bugs_alt_ask(&mut self, p: PlayerId, c: ObjId, amount: i32) {
+        let item = StackItem {
+            amount,
+            ..Game::casting(c, p)
+        };
+        self.mode_pending = Some((item, p));
+        self.ask(p, Decision::ChooseMode);
+    }
+
+    /// `Decision::ChooseMode`'s answers for a spell being cast.
+    pub(super) fn w4bugs_alt_answers(&self, item: &StackItem) -> Vec<Action> {
+        let (p, c) = (item.controller, item.source);
+        let v = if item.amount == 0 {
+            self.w4bugs_alt_ways(p, c)
+        } else {
+            self.w4bugs_alt_modes(p, c)
+        };
+        v.into_iter().map(Action::Mode).collect()
+    }
+
+    pub(super) fn w4bugs_alt_answered(&mut self, item: StackItem, m: u8) {
+        let (p, c) = (item.controller, item.source);
+        if item.amount == 0 {
+            self.w4bugs_alt_settle(p, c, m);
+        } else {
+            self.w4bugs_alt_cast(p, c, Some(m));
+        }
+    }
+
+    /// The alternative cost `way` was chosen: next the mode, if there's a choice, then the cast.
+    fn w4bugs_alt_settle(&mut self, p: PlayerId, c: ObjId, way: u8) {
+        if way == ALT_OWN {
+            self.w4bugs.granted.retain(|e| e.0 != c);
+            if self.lpec_alt_asks(p, c) {
+                return self.lpec_alt_begin(p, c);
+            }
+            self.g5_note_alt_cast(p, c);
+            let own = CastMode {
+                alt: true,
+                ..CastMode::default()
+            };
+            return self.cast(p, c, own);
+        }
+        self.w4bugs_grant(p, c, way);
+        match self.w4bugs_alt_modes(p, c)[..] {
+            [] => self.w4bugs_alt_cast(p, c, None),
+            [m] => self.w4bugs_alt_cast(p, c, Some(m)),
+            _ => self.w4bugs_alt_ask(p, c, way as i32),
+        }
+    }
+
+    /// Casts `c` for the granted cost chosen, in `mode`.
+    fn w4bugs_alt_cast(&mut self, p: PlayerId, c: ObjId, mode: Option<u8>) {
+        let alt = self.w4bugs_own_alt(p, c).is_none();
+        self.g5_note_alt_cast(p, c);
+        let mode = CastMode {
+            alt,
+            mode,
+            ..CastMode::default()
+        };
+        self.cast(p, c, mode);
     }
 }

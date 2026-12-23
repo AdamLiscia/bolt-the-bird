@@ -368,3 +368,7 @@ Kinscaer Sentry	BUGS: its controller chooses what the creature attacks
 
 # Static abilities count lands by the types they have now.
 @needs	Archway Angel;Armored Ascension;Baldur's Gate;Basilisk Gate;Blanchwood Armor;Cabal Coffers;Carpet of Flowers;Cat-Gator;Charix, the Raging Isle;Consuming Corruption;Defile;Duergar Hedge-Mage;Dungrove Elder;Dwarven Mine;Gatebreaker Ram;Gates Ablaze;Gather the White Lotus;Gingerbread Cabin;Glaive of the Guildpact;Guild Summit;Gwyllion Hedge-Mage;Hold the Gates;Idyllic Grange;Lashwrithe;Lay Down Arms;Liliana of the Dark Realms;Magus of the Coffers;Molten Man, Inferno Incarnate;Mutilate;Mystic Sanctuary;Nissa, Ascended Animist;Nissa, Who Shakes the World;Plaza of Harmony;Rockalanche;Scourge of Fleets;Spectral Deluge;Spire Golem;Staff of Titania;Tendrils of Corruption;Waterbending Scroll;Witch's Cottage	BUGS: counts lands by the types they have now	Yavimaya, Cradle of Growth;Urborg, Tomb of Yawgmoth;Blood Moon;Dryad of the Ilysian Grove;Prismatic Omen;Planar Nexus;Leyline of the Guildpact;Ashaya, Soul of the Wild;Thran Portal;Song of the Dryads
+
+# Which alternative cost, and the mode of a modal spell.
+Leyline of Mutation	BUGS: the player chooses between alternative costs, and the mode of a modal spell
+Tannuk, Steadfast Second	BUGS: the player chooses between alternative costs, and the mode of a modal spell
