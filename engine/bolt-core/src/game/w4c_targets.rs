@@ -214,9 +214,9 @@ pub enum W4cTargetsEffect {
 pub struct W4cTargetsState {
     /// Some object in the game has an ability with a [`W4cTargetsRule`] (never cleared).
     pub on: bool,
-    /// Permanents that entered with an X or kicked, the latest entry of each: (the permanent, X, the
-    /// times it was kicked).
-    entered: Vec<(ObjId, u8, u8)>,
+    /// Permanents that entered with an X or kicked: (the permanent, its zone-change count, X, the times
+    /// it was kicked). An older entry of the same card stays while one of its abilities waits.
+    entered: Vec<(ObjId, u32, u8, u8)>,
     /// The choice being made for one of this lane's effects.
     ask: Option<W4cTargetsAsk>,
     /// Exiled cards still to be offered, one player after another: (who may cast it, the card, its
@@ -285,10 +285,24 @@ impl Game {
     /// `id` entered the battlefield: its X and kicks, for its triggers (CR 107.3m).
     pub(super) fn w4ct_entered(&mut self, id: ObjId) {
         let (x, kicks) = (self.obj(id).x, self.times_kicked(id));
-        self.w4ct.entered.retain(|e| e.0 != id);
-        if x > 0 || kicks > 0 {
-            self.w4ct.entered.push((id, x, kicks));
+        let resolving = self.resolving.as_ref().map(|r| &r.item);
+        let mut waiting = self.items.iter().chain(&self.triggered).chain(resolving);
+        if !waiting.any(|i| i.source == id) {
+            self.w4ct.entered.retain(|e| e.0 != id);
         }
+        if x > 0 || kicks > 0 || self.w4ct.entered.iter().any(|e| e.0 == id) {
+            let zcc = self.obj(id).zcc;
+            self.w4ct.entered.push((id, zcc, x, kicks));
+        }
+    }
+
+    /// The X and kicks `item`'s source entered with: the object it triggered as, not one that came
+    /// back since (CR 400.7).
+    fn w4ct_entry(&self, item: &StackItem) -> (u8, u8) {
+        let mut all = self.w4ct.entered.iter().rev().filter(|e| e.0 == item.source);
+        // It may have left before the trigger went on the stack, so its count can be a later one.
+        let its = all.find(|e| item.source_zcc.is_none_or(|z| e.1 <= z));
+        its.map_or((0, 0), |e| (e.2, e.3))
     }
 
     /// `item`'s X: its own, or for a trigger without one, its source's as it entered.
@@ -296,8 +310,7 @@ impl Game {
         if item.x > 0 || !matches!(item.kind, StackKind::Trigger(_)) {
             return item.x as u32;
         }
-        let entered = self.w4ct.entered.iter().find(|e| e.0 == item.source);
-        entered.map_or(0, |e| e.1 as u32)
+        self.w4ct_entry(item).0 as u32
     }
 
     /// The most targets a word with this limit may have, now.
@@ -307,8 +320,7 @@ impl Game {
             W4cTargetsCount::Any => usize::MAX,
             W4cTargetsCount::TimesKicked => {
                 if matches!(item.kind, StackKind::Trigger(_)) {
-                    let entered = self.w4ct.entered.iter().find(|e| e.0 == item.source);
-                    entered.map_or(0, |e| e.2 as usize)
+                    self.w4ct_entry(item).1 as usize
                 } else {
                     self.times_kicked(item.source) as usize
                 }
