@@ -170542,5 +170542,47 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "117"
+ },
+ {
+  "token": "sword"
+ },
+ {
+  "token": "kraken_9_9_blue"
+ },
+ {
+  "token": "merfolk_1_1_blue"
+ },
+ {
+  "token": "monk_1_1_red_prowess"
+ },
+ {
+  "token": "dinosaur_dragon_4_4_red_flying"
+ },
+ {
+  "token": "robot_1_1_artifact_flying"
+ },
+ {
+  "token": "avacyn"
+ },
+ {
+  "token": "munitions"
+ },
+ {
+  "token": "beast_5_5_green_trample"
+ },
+ {
+  "token": "spirit_3_3_white_flying"
+ },
+ {
+  "token": "elemental_green_white_your_creatures"
+ },
+ {
+  "token": "bird_3_3_white_flying_attack"
+ },
+ {
+  "token": "elemental_1_1_red_haste"
+ },
+ {
+  "token": "dragon_illusion_x_red_flying_haste"
  }
 ]

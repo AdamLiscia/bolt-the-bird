@@ -1851,6 +1851,21 @@ pub const GROWN_TOKENS: &[&str] = &[
     "dragon_6_6_black_red_wake", // Wake the Dragon: the 6/6 flying, menace artifact-stealing Dragon
     // Cards push 2 merge: Thragtusk and Garruk Wildspeaker ("a 3/3 green Beast creature token").
     "beast_3_3_green",
+    // Cards push 4, lane tokens (texts at `grown_token_def`).
+    "sword",                                // Blacksmith's Talent
+    "kraken_9_9_blue",                      // Spawning Kraken
+    "merfolk_1_1_blue",                     // Emperor Mihail II
+    "monk_1_1_red_prowess",                 // Crescent Island Temple
+    "dinosaur_dragon_4_4_red_flying",       // Draconautics Engineer
+    "robot_1_1_artifact_flying",            // Robotics Mastery
+    "avacyn",                               // Battle at the Helvault
+    "munitions",                            // Weapons Manufacturing
+    "beast_5_5_green_trample",              // Spawning Grounds
+    "spirit_3_3_white_flying",              // Oyobi, Who Split the Heavens
+    "elemental_green_white_your_creatures", // Voice of Resurgence
+    "bird_3_3_white_flying_attack",         // Gwaihir, Greatest of the Eagles
+    "elemental_1_1_red_haste",              // Elemental Mastery (lane phases)
+    "dragon_illusion_x_red_flying_haste",   // Manaform Hellkite (lane phases)
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2698,6 +2713,168 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, false, true],
         )),
+        // Blacksmith's Talent: 'a colorless Equipment artifact token named Sword with "Equipped creature
+        // gets +1/+1" and equip {2}'.
+        "sword" => {
+            let mut d = artifact_token("Sword");
+            d.subtypes = vec!["Equipment".to_string()];
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            equip(&mut d, "{2}");
+            Some(d)
+        }
+        // Spawning Kraken: "a 9/9 blue Kraken creature token".
+        "kraken_9_9_blue" => Some(token(
+            "Kraken",
+            "Kraken",
+            9,
+            9,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Emperor Mihail II: "a 1/1 blue Merfolk creature token".
+        "merfolk_1_1_blue" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Crescent Island Temple: "a 1/1 red Monk creature token with prowess".
+        "monk_1_1_red_prowess" => {
+            let mut t = token(
+                "Monk",
+                "Monk",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            let grow = Effect::PumpSelf {
+                power: 1,
+                toughness: 1,
+            };
+            on(&mut t, When::YouCastNoncreature, vec![], vec![grow]);
+            Some(t)
+        }
+        // Draconautics Engineer: "a 4/4 red Dinosaur Dragon creature token with flying".
+        "dinosaur_dragon_4_4_red_flying" => Some(token(
+            "Dinosaur Dragon",
+            "Dinosaur Dragon",
+            4,
+            4,
+            Keywords::FLYING,
+            [false, false, false, true, false],
+        )),
+        // Robotics Mastery: "two 1/1 colorless Robot artifact creature tokens with flying".
+        "robot_1_1_artifact_flying" => {
+            let mut t = token(
+                "Robot",
+                "Robot",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, false, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Battle at the Helvault: "Avacyn, a legendary 8/8 white Angel creature token with flying,
+        // vigilance, and indestructible".
+        "avacyn" => {
+            let kw = Keywords::FLYING
+                .with(Keywords::VIGILANCE)
+                .with(Keywords::INDESTRUCTIBLE);
+            let mut t = token("Avacyn", "Angel", 8, 8, kw, [true, false, false, false, false]);
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Weapons Manufacturing: 'a colorless artifact token named Munitions with "When this token leaves
+        // the battlefield, it deals 2 damage to any target."'.
+        "munitions" => {
+            let mut d = artifact_token("Munitions");
+            d.subtypes.clear();
+            let boom = vec![damage(2, Recipient::Target(0))];
+            on(&mut d, When::LeavesBattlefield, vec![Filter::ANY], boom);
+            Some(d)
+        }
+        // Spawning Grounds: "a 5/5 green Beast creature token with trample".
+        "beast_5_5_green_trample" => Some(token(
+            "Beast",
+            "Beast",
+            5,
+            5,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Oyobi, Who Split the Heavens: "a 3/3 white Spirit creature token with flying".
+        "spirit_3_3_white_flying" => Some(token(
+            "Spirit",
+            "Spirit",
+            3,
+            3,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Voice of Resurgence: 'a green and white Elemental creature token with "This token's power and
+        // toughness are each equal to the number of creatures you control."'.
+        "elemental_green_white_your_creatures" => {
+            let mut t = token(
+                "Elemental",
+                "Elemental",
+                0,
+                0,
+                Keywords::NONE,
+                [true, false, false, false, true],
+            );
+            static_on(&mut t, Scope::This, false, Keywords::NONE);
+            let st = t.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.toughness = 1;
+            st.scale = Some(Scale::PerCreatureYouControl);
+            Some(t)
+        }
+        // Gwaihir, Greatest of the Eagles: 'a 3/3 white Bird creature token with flying and "Whenever this
+        // token attacks, target attacking creature gains flying until end of turn."'.
+        "bird_3_3_white_flying_attack" => {
+            let mut t = token(
+                "Bird",
+                "Bird",
+                3,
+                3,
+                Keywords::FLYING,
+                [true, false, false, false, false],
+            );
+            let attacker = Filter {
+                attacking: true,
+                ..Filter::CREATURE
+            };
+            let fly = Effect::Grant {
+                slot: 0,
+                keywords: Keywords::FLYING,
+            };
+            on(&mut t, When::Attacks, vec![attacker], vec![fly]);
+            Some(t)
+        }
+        // Elemental Mastery: "1/1 red Elemental creature tokens with haste".
+        "elemental_1_1_red_haste" => Some(token(
+            "Elemental",
+            "Elemental",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Manaform Hellkite: "an X/X red Dragon Illusion creature token with flying and haste" (0/0 here:
+        // the effect that makes it sets X, as for `shark_x_flying`).
+        "dragon_illusion_x_red_flying_haste" => Some(token(
+            "Dragon Illusion",
+            "Dragon Illusion",
+            0,
+            0,
+            Keywords::FLYING.with(Keywords::HASTE),
+            [false, false, false, true, false],
+        )),
         _ => None,
     }
 }
@@ -3334,6 +3511,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u18::script(name))
         .or_else(|| w4_u19::script(name))
         .or_else(|| w4_u20::script(name))
+        .or_else(|| w4_c_tokens::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -3788,6 +3966,8 @@ mod w4_u19;
 pub use w4_u19::W4_U19_SCRIPTED;
 mod w4_u20;
 pub use w4_u20::W4_U20_SCRIPTED;
+mod w4_c_tokens;
+pub use w4_c_tokens::W4_C_TOKENS_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -7689,6 +7869,7 @@ mod one_script_per_card {
             ("w4_u18", W4_U18_SCRIPTED),
             ("w4_u19", W4_U19_SCRIPTED),
             ("w4_u20", W4_U20_SCRIPTED),
+            ("w4_c_tokens", W4_C_TOKENS_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),

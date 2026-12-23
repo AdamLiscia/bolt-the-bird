@@ -1,0 +1,196 @@
+//! Cards push 4, lane tokens: cards that were waiting for a token (`grown_token_def`, the keys under
+//! "Cards push 4, lane tokens"). Card-only: no engine-core changes. Tests: tests/w4_c_tokens.rs.
+use super::*;
+use bolt_core::LpPbEffect;
+
+fn one(def: usize) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n: 1,
+    }
+}
+
+const ATTACKER: Filter = Filter {
+    attacking: true,
+    ..CREATURE
+};
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // The attach as Iron Hills Stalwart's, the equipped creatures as Firion's.
+        "Blacksmith's Talent" => s(
+            &[
+                "When this Class enters, create a colorless Equipment artifact token named Sword with \"Equipped creature gets +1/+1\" and equip {2}.",
+                "{2}{R}: Level 2",
+                "At the beginning of combat on your turn, attach target Equipment you control to up to one target creature you control.",
+                "{3}{R}: Level 3",
+                "During your turn, equipped creatures you control have double strike and haste.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![one(t.grown("sword"))]);
+                for (level, cost) in [(2, "{2}{R}"), (3, "{3}{R}")] {
+                    let n = activated(d, cost, false, vec![], vec![Effect::ClassLevelUp(level)]);
+                    d.activated[n].sorcery = true;
+                    d.activated[n].level_up_to = level;
+                }
+                let equipment = Filter { subtype: Some("Equipment"), ..ARTIFACT.controlled_by(Controller::You) };
+                let attach = Effect::LaneLpS(bolt_core::LpSEffect::AttachSlotTo { what: 0, to: 1 });
+                let mut a = Ability::new(vec![equipment, YOUR_CREATURE], vec![attach]);
+                a.min_targets = Some(1);
+                a.condition = Some(Condition::ClassLevelAtLeast(2));
+                d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability: a });
+                static_on(d, Scope::LpFYourEquippedCreatures, true, Keywords::DOUBLE_STRIKE.with(Keywords::HASTE));
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::ClassLevelAtLeast(3));
+            },
+        ),
+        "Spawning Kraken" => s(
+            &["Whenever a Kraken, Leviathan, Octopus, or Serpent you control deals combat damage to a player, create a 9/9 blue Kraken creature token."],
+            |d, t| {
+                let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Kraken", "Leviathan", "Octopus", "Serpent"]);
+                on(d, when, vec![], vec![one(t.grown("kraken_9_9_blue"))]);
+            },
+        ),
+        "Emperor Mihail II" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "You may cast Merfolk spells from the top of your library.",
+                "Whenever you cast a Merfolk spell, you may pay {1}. If you do, create a 1/1 blue Merfolk creature token.",
+            ],
+            |d, t| {
+                d.top_spells_subtype = Some("Merfolk"); // looking at the top card is information only
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                on(d, When::YouCastSubtype("Merfolk"), vec![], vec![pay, one(t.grown("merfolk_1_1_blue"))]);
+            },
+        ),
+        "Crescent Island Temple" => s(
+            &[
+                "When Crescent Island Temple enters, for each Shrine you control, create a 1/1 red Monk creature token with prowess.",
+                "Whenever another Shrine you control enters, create a 1/1 red Monk creature token with prowess.",
+            ],
+            |d, t| {
+                let def = t.grown("monk_1_1_red_prowess");
+                let each = Effect::LaneLpPb(LpPbEffect::CreateTokensPerSubtype { def, sub: "Shrine" });
+                on(d, When::Enters, vec![], vec![each]);
+                on(d, When::AnotherYouControlEntersWithSubtype("Shrine"), vec![], vec![one(def)]);
+            },
+        ),
+        "Draconautics Engineer" => s(
+            &[
+                "Exhaust — {R}: Other creatures you control gain haste until end of turn. Put a +1/+1 counter on this creature.",
+                "Exhaust — {3}{R}: Create a 4/4 red Dinosaur Dragon creature token with flying.",
+            ],
+            |d, t| {
+                let haste = Effect::PumpOthersAndGrant { power: 0, toughness: 0, keywords: Keywords::HASTE };
+                let n = activated(d, "{R}", false, vec![], vec![haste, Effect::CountersSelf { n: 1 }]);
+                d.activated[n].exhaust = true;
+                let dragon = one(t.grown("dinosaur_dragon_4_4_red_flying"));
+                let n = activated(d, "{3}{R}", false, vec![], vec![dragon]);
+                d.activated[n].exhaust = true;
+            },
+        ),
+        "Robotics Mastery" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, create two 1/1 colorless Robot artifact creature tokens with flying.",
+                "Enchanted creature gets +2/+2.",
+            ],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let robots = Effect::CreateToken { who: Who::You, def: t.grown("robot_1_1_artifact_flying"), n: 2 };
+                on(d, When::Enters, vec![], vec![robots]);
+                attached(d, false, 2, 2, Keywords::NONE);
+            },
+        ),
+        // Grasp of Fate's exile, one optional slot per player (you too).
+        "Battle at the Helvault" => s(
+            &[
+                "I, II — For each player, exile up to one target non-Saga, nonland permanent that player controls until this Saga leaves the battlefield.",
+                "III — Create Avacyn, a legendary 8/8 white Angel creature token with flying, vigilance, and indestructible.",
+            ],
+            |d, t| {
+                let theirs = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    not_subtype: Some("Saga"),
+                    ..Filter::ANY
+                };
+                for n in [1, 2] {
+                    let targets = per_player(theirs, bolt_core::LpPdSlot::EachUpTo);
+                    chapter(d, n, up_to(targets, per_slot(theirs, Effect::ExileUntilSourceLeaves)));
+                }
+                chapter(d, 3, Ability::new(vec![], vec![one(t.grown("avacyn"))]));
+            },
+        ),
+        // The trigger is Surge Conductor's. This card isn't an artifact, so "another" is every one.
+        "Weapons Manufacturing" => s(
+            &["Whenever a nontoken artifact you control enters, create a colorless artifact token named Munitions with \"When this token leaves the battlefield, it deals 2 damage to any target.\""],
+            |d, t| {
+                d.lp_pb.on_nontoken_artifact = true;
+                on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![one(t.grown("munitions"))]);
+            },
+        ),
+        // Squirrel Nest's granted ability.
+        "Spawning Grounds" => s(
+            &["Enchant land", "Enchanted land has \"{T}: Create a 5/5 green Beast creature token with trample.\""],
+            |d, t| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let n = activated(d, "", false, vec![], vec![one(t.grown("beast_5_5_green_trample"))]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+            },
+        ),
+        // Sire of the Storm's two triggers: no card is both a Spirit and Arcane.
+        "Oyobi, Who Split the Heavens" => s(
+            &["Whenever you cast a Spirit or Arcane spell, create a 3/3 white Spirit creature token with flying."],
+            |d, t| {
+                for sub in ["Spirit", "Arcane"] {
+                    on(d, When::YouCastSubtype(sub), vec![], vec![one(t.grown("spirit_3_3_white_flying"))]);
+                }
+            },
+        ),
+        "Voice of Resurgence" => s(
+            &["Whenever an opponent casts a spell during your turn and when this creature dies, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\""],
+            |d, t| {
+                let def = t.grown("elemental_green_white_your_creatures");
+                conditional(d, When::OpponentCasts, Condition::YourTurn, vec![], vec![one(def)]);
+                on(d, When::Dies, vec![], vec![one(def)]);
+            },
+        ),
+        "Gwaihir, Greatest of the Eagles" => s(
+            &[
+                "Whenever Gwaihir attacks, target attacking creature gains flying until end of turn.",
+                "At the beginning of each end step, if you gained 3 or more life this turn, create a 3/3 white Bird creature token with flying and \"Whenever this token attacks, target attacking creature gains flying until end of turn.\"",
+            ],
+            |d, t| {
+                let fly = Effect::Grant { slot: 0, keywords: Keywords::FLYING };
+                on(d, When::Attacks, vec![ATTACKER], vec![fly]);
+                let gained = Condition::LpALifeGainedThisTurnAtLeast(3);
+                let bird = one(t.grown("bird_3_3_white_flying_attack"));
+                conditional(d, When::EndStep { your_turn_only: false }, gained, vec![], vec![bird]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
+    "Blacksmith's Talent",
+    "Spawning Kraken",
+    "Emperor Mihail II",
+    "Crescent Island Temple",
+    "Draconautics Engineer",
+    "Robotics Mastery",
+    "Battle at the Helvault",
+    "Weapons Manufacturing",
+    "Spawning Grounds",
+    "Oyobi, Who Split the Heavens",
+    "Voice of Resurgence",
+    "Gwaihir, Greatest of the Eagles",
+];
