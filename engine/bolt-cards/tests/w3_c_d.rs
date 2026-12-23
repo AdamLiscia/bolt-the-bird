@@ -1921,3 +1921,173 @@ fn pricing_each_target_beside_charix_is_short() {
     assert!(!can(&g, Action::Cast(c)));
     assert_eq!(g.w3cd.take_steps(), 1, "no target can make it that cheap");
 }
+
+// ---- Delve for a spell its targets price ----
+
+/// Finishes the cast that's under way in every way there is: each choice of delve and of targets.
+/// Every one must end with the spell on the stack.
+fn every_way(g: Game, c: ObjId, out: &mut Vec<Game>) {
+    let choices = match g.pending {
+        Pending::ChooseTarget(_) => g.legal_actions(),
+        Pending::Decide(_) if zone(&g, c) != Zone::Stack => {
+            let l = g.legal_actions();
+            if l.iter().all(|a| matches!(a, Action::Amount(_))) {
+                l
+            } else {
+                l[..1].to_vec() // which cards to exile: they're all alike
+            }
+        }
+        _ => {
+            assert_eq!(zone(&g, c), Zone::Stack, "the cast was dropped");
+            return out.push(g);
+        }
+    };
+    assert!(!choices.is_empty(), "nothing to choose at {:?}", g.pending);
+    for a in choices {
+        let mut h = g.clone();
+        act(&mut h, a);
+        every_way(h, c, out);
+    }
+}
+
+#[test]
+fn a_spell_priced_by_its_target_can_be_cast_with_delve() {
+    for n in [2, 4] {
+        let q = far(n);
+        // (spell, its land, its colored mana, what's on the battlefield)
+        for (name, land, colored, board) in [
+            ("Luminous Rebuke", "Plains", 1, "tapped"),
+            ("Luminous Rebuke", "Plains", 1, "scion"),
+            ("Luminous Rebuke", "Plains", 1, "charix"),
+            ("Bitter Downfall", "Swamp", 1, "hurt"),
+            ("Murder", "Swamp", 2, "scion"),
+            ("Murder", "Swamp", 2, "charix"),
+            ("Dragon's Prey", "Swamp", 1, "dragon"),
+        ] {
+            let mut g = multi(n);
+            let teval = put(&mut g, 0, "Teval, Arbiter of Virtue");
+            let mut creatures = vec![teval, put(&mut g, q, "Merfolk Looter")];
+            let one = match board {
+                "scion" => put(&mut g, 0, "Elderwood Scion"),
+                "charix" => put(&mut g, q, "Charix, the Raging Isle"),
+                "dragon" => put(&mut g, q, "Shivan Dragon"),
+                _ => put(&mut g, q, "Serra Angel"),
+            };
+            creatures.push(one);
+            match board {
+                "tapped" => g.objects[one.0 as usize].tapped = true,
+                "hurt" => g.objects[one.0 as usize].damage = 1,
+                _ => {}
+            }
+            let c = hand(&mut g, 0, name);
+            let prices: Vec<usize> = creatures
+                .iter()
+                .map(|&t| paid(&g, 0, Action::Cast(c), &[t]))
+                .collect();
+            assert!(prices.iter().any(|&p| p != prices[1]), "{name}, {board}: {prices:?}");
+            for cards in 0..4 {
+                let mut g = g.clone();
+                for _ in 0..cards {
+                    graveyard(&mut g, 0, "Plains");
+                }
+                for lands in 0..=5 {
+                    let mut h = g.clone();
+                    leave(&mut h, 0, &[(land, lands)]);
+                    let at = format!("{name}, {board}, {cards} cards, {lands} lands, {n} seats");
+                    // Every target, with each number of cards that pays for generic mana.
+                    let mut want = Vec::new();
+                    for (i, &p) in prices.iter().enumerate() {
+                        for k in 0..=cards.min(p - colored) {
+                            if p - k <= lands {
+                                want.push((creatures[i], k));
+                            }
+                        }
+                    }
+                    want.sort();
+                    assert_eq!(can(&h, Action::Cast(c)), !want.is_empty(), "{at}");
+                    if want.is_empty() {
+                        continue;
+                    }
+                    act(&mut h, Action::Cast(c));
+                    let mut ways = Vec::new();
+                    every_way(h, c, &mut ways);
+                    let mut got = Vec::new();
+                    for w in &ways {
+                        let spell = w.items.iter().find(|i| i.source == c).expect("cast");
+                        let Some(&bolt_core::game::Chosen::Object(t, _)) = spell.targets.first() else {
+                            panic!("no target");
+                        };
+                        let k = cards - w.players[0].graveyard.len();
+                        let i = creatures.iter().position(|&x| x == t).unwrap();
+                        assert_eq!(lands - lands_untapped(w, 0), prices[i] - k, "{at}");
+                        got.push((t, k));
+                    }
+                    got.sort();
+                    assert_eq!(got, want, "{at}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn no_legal_action_leaves_the_game_as_it_was() {
+    // Teval gives spells delve; each action offered must lead somewhere (f3's rule).
+    for n in [2, 4] {
+        for (name, land) in [("Luminous Rebuke", "Plains"), ("Bitter Downfall", "Swamp")] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Teval, Arbiter of Virtue");
+            let t = put(&mut g, far(n), "Serra Angel");
+            g.objects[t.0 as usize].tapped = true;
+            g.objects[t.0 as usize].damage = 1;
+            let c = hand(&mut g, 0, name);
+            for cards in 0..4 {
+                for lands in 0..=5 {
+                    let mut h = g.clone();
+                    for _ in 0..cards {
+                        graveyard(&mut h, 0, "Plains");
+                    }
+                    leave(&mut h, 0, &[(land, lands)]);
+                    let offered = h.legal_actions();
+                    for a in offered {
+                        let mut after = h.clone();
+                        act(&mut after, a);
+                        let at = format!("{a:?}: {name}, {cards} cards, {lands} lands, {n} seats");
+                        let same = after.pending == h.pending
+                            && after.items.len() == h.items.len()
+                            && after.battlefield == h.battlefield
+                            && after.players[0].hand == h.players[0].hand
+                            && after.players[0].graveyard == h.players[0].graveyard;
+                        assert!(!same, "nothing happened: {at}");
+                        if a == Action::Cast(c) {
+                            assert!(!after.legal_actions().is_empty(), "{at}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn delve_of_a_spell_with_one_price_is_as_it_was() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, far(n), "Charix, the Raging Isle"); // no targets: no tax
+        let c = hand(&mut g, 0, "Treasure Cruise"); // {7}{U}
+        for _ in 0..5 {
+            graveyard(&mut g, 0, "Plains");
+        }
+        leave(&mut g, 0, &[("Island", 1), ("Plains", 4)]);
+        act(&mut g, Action::Cast(c));
+        assert_eq!(g.legal_actions(), (3..6).map(Action::Amount).collect::<Vec<_>>());
+        let mut g = multi(n);
+        put(&mut g, 0, "Teval, Arbiter of Virtue");
+        put(&mut g, 0, "Merfolk Looter");
+        let c = hand(&mut g, 0, "Murder"); // {1}{B}{B}
+        graveyard(&mut g, 0, "Plains");
+        graveyard(&mut g, 0, "Plains");
+        act(&mut g, Action::Cast(c));
+        assert_eq!(g.legal_actions(), vec![Action::Amount(0), Action::Amount(1)]);
+    }
+}

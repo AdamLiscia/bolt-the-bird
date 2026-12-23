@@ -14013,7 +14013,9 @@ impl Game {
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
         let taxed = self.targeted_tax_possible(p);
-        if taxed && self.w3cd_older_by_target(p, c) {
+        if (taxed && self.w3cd_older_by_target(c))
+            || (self.delve_available(p, c) > 0 && self.w3cd_any_by_target(p, c))
+        {
             return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
         }
         if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
@@ -19909,7 +19911,12 @@ impl Game {
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
-            let max = avail.min(generic);
+            let max = if self.w3cd_any_by_target(p, card) {
+                let counts = self.w3cd_delve_counts(p, card, mode); // game/w3c_d.rs
+                counts.last().copied().unwrap_or(0)
+            } else {
+                avail.min(generic)
+            };
             if max > 0 {
                 self.ask(p, Decision::ChooseDelve { card, mode, max });
                 return;
@@ -23151,6 +23158,10 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::ChooseDelve { card, mode, .. } if self.w3cd_any_by_target(p, *card) => {
+                let counts = self.w3cd_delve_counts(p, *card, *mode); // game/w3c_d.rs
+                counts.into_iter().map(Action::Amount).collect()
             }
             Decision::ChooseDelve { card, mode, max } => (0..=*max)
                 .filter(|&n| {
