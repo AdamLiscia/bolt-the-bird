@@ -10087,8 +10087,8 @@ impl Game {
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
                 let x = if self.w4cc2.on {
+                    // Optimization Annex (game/w4c_counters2.rs)
                     self.w4c_counters2_own_puts(self.obj(id).controller, id, x, false)
-                // Optimization Annex
                 } else {
                     self.vorinclex_scale(self.obj(id).controller, x) // lane T: Vorinclex
                 };
@@ -10102,8 +10102,8 @@ impl Game {
             if def.mana_ext.enters_with_x_kind_counters {
                 let x = self.obj(id).x as i32;
                 let x = if self.w4cc2.on {
+                    // Optimization Annex (game/w4c_counters2.rs)
                     self.w4c_counters2_own_puts(self.obj(id).controller, id, x, false)
-                // Optimization Annex
                 } else {
                     self.vorinclex_scale(self.obj(id).controller, x)
                 };
@@ -31353,8 +31353,8 @@ impl Game {
             Effect::KeywordCounterSelf(k) => {
                 if self.obj(src).zone == Zone::Battlefield {
                     if self.w4cc2.on {
-                        self.w4c_counters2_keywords_again(item.controller, src, k);
                         // a second one (game/w4c_counters2.rs)
+                        self.w4c_counters2_keywords_again(item.controller, src, k);
                     }
                     let o = self.obj_mut(src);
                     o.keyword_counters = o.keyword_counters.with(k);
@@ -33572,8 +33572,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         if self.w4cc2.on {
-                            self.w4c_counters2_keywords_again(item.controller, id, keywords);
                             // a second one (game/w4c_counters2.rs)
+                            self.w4c_counters2_keywords_again(item.controller, id, keywords);
                         }
                         let o = self.obj_mut(id);
                         o.keyword_counters = o.keyword_counters.with(keywords);
