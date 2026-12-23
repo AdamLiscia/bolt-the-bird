@@ -376,6 +376,12 @@ fn a_delayed_trigger_about_that_token_watches_its_squirrel() {
     }
 }
 
+/// Additive Evolution: "Create a 0/0 green and blue Fractal creature token. Put three +1/+1 counters on
+/// it." Chatterfang (2021-06-18): "The additional Squirrel tokens won't have any abilities the other
+/// tokens were created with. Anything else specified in the effect creating the token (such as tapped,
+/// attacking, "That token gains haste," or "Exile that token at end of combat") applies to both the
+/// original tokens and the Squirrels." Counters aren't an ability, so they're "anything else". No ruling
+/// names counters: this reading was confirmed on 2026-12-23.
 #[test]
 fn counters_the_creating_effect_puts_on_the_token_go_on_its_squirrel_too() {
     for n in [2, 4] {
@@ -648,7 +654,12 @@ fn academy_manufactor_sees_a_token_copy_of_a_treasure() {
     }
 }
 
-/// "Instead create one of each": the copy itself isn't created, only the three kinds of token.
+/// Goldhound is an "Artifact Creature — Treasure Dog", so a token that's a copy of it would be a
+/// Treasure token. Academy Manufactor: "If you would create a Clue, Food, or Treasure token, instead
+/// create one of each." Its ruling (2021-06-18): "If you control one Academy Manufactor and would create
+/// some number of Clue, Food, or Treasure tokens, you will instead create that many Clue tokens, that
+/// many Food tokens, and that many Treasure tokens." So the copy itself isn't created, only a plain
+/// token of each kind. No ruling covers token copies: this reading was confirmed on 2026-12-23.
 #[test]
 fn academy_manufactor_replaces_a_token_copy_of_a_treasure_creature() {
     for n in [2, 4] {
