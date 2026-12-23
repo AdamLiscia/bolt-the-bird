@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:07. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:08. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -305,7 +305,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | count5 | a1210be8 | HOLD: review faults are being fixed |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
-| lastpower | b7ca0cd6 | not compiled |
+| lastpower | b7ca0cd6 | HOLD: only together with lastknown (reviews: damage from a creature that has left) |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | 20a7f076 | HOLD: contains scope2, which gets fixes |
 | oldbugs | 978bdda5 | not compiled |
@@ -316,7 +316,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | skipslots | f3b4ca0a | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
-| umbra | 8b25acce | not compiled |
+| umbra | 8b25acce | not compiled; reviewed, one small known limit |
 | oldbugs2 | 0d2868d9 | not compiled |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
 | changeling | b1d862e2 | not compiled; not reviewed; contains seetypes and bugs9 |
