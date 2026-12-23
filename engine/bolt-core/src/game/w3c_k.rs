@@ -13,10 +13,38 @@
 //!   mode set needing more different players than there are is not offered (Vindictive Lich,
 //!   Call the Coppercoats).
 //! - `W3cKEffect::AttachAnyNumberToSource`: Heavenly Blademaster's enters trigger attaches to the
-//!   source itself, which no target slot can name.
+//!   source itself, which no target slot can name. `W3cKEffect::ShieldCounterOnSlot`: a shield
+//!   counter on a target permanent.
+//! - `Effect::ExileTopToPlayAll` at more than two players: "until the end of your next turn" is
+//!   the number of the controller's next turn (`Game::next_turn_of`), not two turns on.
+//! - `When::W3cKPlayerSacrificesAPermanent` (Mayhem Devil): every permanent's, and the
+//!   sacrificed one's own (CR 603.10a: it looks back in time, so it sees itself leave).
+//! - More than two players: "whenever one or more [subtype]s / artifact creatures you control
+//!   deal combat damage to a player" triggers once for each player dealt damage, with that player
+//!   as `about` (Thopter Spy Network, The Odd Acorn Gang, ...). Two players: unchanged.
+//! - Tribal lords (`Scope::OtherYourSubtype`, `OtherYourSubtypePermanents`,
+//!   `YourUntappedSubtype`) read base subtypes (no statics: game/subtype_depth.rs's loop guard)
+//!   and now count changeling too, printed or copied (CR 702.73a), which reads no static.
+//! - Surveil 2+: the cards kept go back on top in any order (CR 701.25a), asked as scry's
+//!   `Decision::ScryOrder` once two or more are kept.
+//! - Cast triggers and cast-type checks (`finish_cast`) read an Omen, Adventure or prepared
+//!   half's own types (CR 715.3, 702.181): that instant or sorcery, not the card's creature.
+//! - `ZonesExt::enchanted_cant_attack_or_block` works on an Aura with no static ability (Cage of
+//!   Hands): every permanent attached to the creature is checked, not only static sources.
+//! - A copy of a card ceasing to exist in a graveyard (CR 704.5e: a resolved copy of a prepare
+//!   spell) isn't a card leaving it: no "cards leave your graveyard" (Kirol, Owlin Historian).
+//! - `When::AnotherYouControlEntersWithSubtype` fills a first `triggering` slot with the entering
+//!   permanent (Be'lakor), as `SubtypeYouControlEnters` does. No live card's first slot is one.
 
 use super::*;
 use crate::effect::W3cKEffect;
+
+/// Lane K's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct W3cKState {
+    /// The cards kept on top so far in the surveil being answered (`Decision::Surveil`).
+    pub surveil_kept: Vec<ObjId>,
+}
 
 impl Game {
     /// Whether `item`, cast for an alternative cost, used one of the costs `spell_cost` prices
@@ -49,7 +77,7 @@ impl Game {
     }
 
     /// Lane K's effects, from `run_effect`.
-    pub(super) fn w3ck_effect(&mut self, item: &StackItem, e: W3cKEffect) {
+    pub(super) fn w3ck_effect(&mut self, item: &StackItem, legal: &[bool], e: W3cKEffect) {
         let p = item.controller;
         match e {
             W3cKEffect::AttachAnyNumberToSource => {
@@ -63,6 +91,205 @@ impl Game {
                     self.ask(p, Decision::LpFAttachAnyNumber { to });
                 }
             }
+            W3cKEffect::ShieldCounterOnSlot(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield && self.add_counter_kind(id, 12) > 0 {
+                        self.counters_placed(p, 1);
+                        self.counter_put_on(id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// More than two players: the number of `p`'s next turn, the last turn "until the end of your
+    /// next turn" lasts (CR 611.2c).
+    pub(super) fn w3ck_until_end_of_your_next_turn(&self, p: PlayerId) -> u32 {
+        self.next_turn_of(p)
+    }
+
+    /// `id` was just sacrificed by `p` (already moved): `When::W3cKPlayerSacrificesAPermanent`
+    /// triggers of every permanent, then of `id` itself, as it last existed.
+    pub(super) fn w3ck_sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        let when = When::W3cKPlayerSacrificesAPermanent;
+        for q in self.seats() {
+            self.fire(q, when, None);
+        }
+        let own: Vec<usize> = self
+            .def_of(id)
+            .triggers
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.when == when)
+            .map(|(n, _)| n)
+            .collect();
+        for n in own {
+            self.triggered.push(StackItem {
+                source: id,
+                controller: p,
+                kind: StackKind::Trigger(n),
+                targets: Vec::new(),
+                kicked: false,
+                flashback: false,
+                extra: None,
+                mode: None,
+                amount: 0,
+                alt: false,
+                x: 0,
+                division: Vec::new(),
+                source_zcc: None,
+                about: None,
+            });
+        }
+    }
+
+    /// The players `hits` (attacker, amount, the player it hit) dealt combat damage to, in seat
+    /// order, each with the attackers that hit them.
+    fn w3ck_hit_groups(
+        &self,
+        hits: &[(ObjId, i32, PlayerId)],
+        of: impl Fn(ObjId) -> bool,
+    ) -> Vec<(PlayerId, Vec<(ObjId, i32)>)> {
+        let mut out: Vec<(PlayerId, Vec<(ObjId, i32)>)> = Vec::new();
+        for q in self.seats() {
+            let these: Vec<(ObjId, i32)> = hits
+                .iter()
+                .filter(|&&(a, _, to)| to == q && of(a))
+                .map(|&(a, n, _)| (a, n))
+                .collect();
+            if !these.is_empty() {
+                out.push((q, these));
+            }
+        }
+        out
+    }
+
+    /// More than two players: `When::YourArtifactCreaturesDealCombatDamageToPlayer` once for each
+    /// (controller, player hit) pair, `about` the player hit.
+    pub(super) fn w3ck_artifact_hitters(&mut self, hits: &[(ObjId, i32, PlayerId)]) {
+        for p in self.seats() {
+            let groups =
+                self.w3ck_hit_groups(hits, |a| self.types_of(a).artifact && self.obj(a).controller == p);
+            for (q, _) in groups {
+                let before = self.triggered.len();
+                self.fire(p, When::YourArtifactCreaturesDealCombatDamageToPlayer, None);
+                for t in &mut self.triggered[before..] {
+                    t.about = Some(q);
+                }
+            }
+        }
+    }
+
+    /// More than two players: `p`'s "one or more [subtype]s deal (combat) damage to a player"
+    /// triggers once for each player `p`'s attackers hit, `about` that player and `amount` the
+    /// damage those of the subtype dealt them.
+    pub(super) fn w3ck_subtype_hitters(&mut self, p: PlayerId, hits: &[(ObjId, i32, PlayerId)]) {
+        let groups = self.w3ck_hit_groups(hits, |a| self.obj(a).controller == p);
+        for (q, these) in groups {
+            let sources: Vec<ObjId> = these.iter().map(|&(a, _)| a).collect();
+            let first = self.triggered.len();
+            self.subtype_dealt_damage_to_player(p, &sources);
+            let before = self.triggered.len();
+            self.subtype_dealt_combat_damage_to_player(p, &sources);
+            for i in before..self.triggered.len() {
+                let t = &self.triggered[i];
+                let StackKind::Trigger(n) = t.kind else { continue };
+                let When::YourSubtypeDealCombatDamageToPlayer(sub) = self.def_of(t.source).triggers[n].when
+                else {
+                    continue;
+                };
+                let total: i32 = these
+                    .iter()
+                    .filter(|&&(a, _)| self.has_subtype(a, sub))
+                    .map(|&(_, amount)| amount)
+                    .sum();
+                self.triggered[i].amount = total;
+            }
+            for t in &mut self.triggered[first..] {
+                t.about = Some(q);
+            }
+        }
+    }
+
+    /// A lord's subtype test: `has_base_subtype` (no statics, so no loop through other lords),
+    /// plus changeling's every creature type. Changeling is read as printed (or copied), not
+    /// through `lost_abilities`, which would read statics again.
+    pub(super) fn w3ck_lord_subtype(&self, id: ObjId, sub: &str) -> bool {
+        const NOT_CREATURE_TYPES: [&str; 8] = [
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Saga",
+            "Equipment",
+            "Aura",
+        ];
+        self.has_base_subtype(id, sub)
+            || ((self.def_of(id).changeling || self.obj(id).copy_changeling)
+                && !NOT_CREATURE_TYPES.contains(&sub)
+                && !NONCREATURE_SUBTYPES.contains(&sub))
+    }
+
+    /// The last surveil card was answered: two or more kept are ordered as scry's are.
+    pub(super) fn w3ck_surveil_done(&mut self, p: PlayerId) {
+        let kept = std::mem::take(&mut self.w3ck.surveil_kept);
+        if kept.len() > 1 {
+            self.ask(
+                p,
+                Decision::ScryOrder {
+                    kept,
+                    placed: Vec::new(),
+                },
+            );
+        }
+    }
+
+    /// The card types `card` has as the spell being cast with `mode`: an Omen, Adventure or
+    /// prepared half (`OMEN_MODE`) is an instant or a sorcery only; a Room's door, a split card's
+    /// right half and every other spell keep `types_of`.
+    pub(super) fn w3ck_cast_types(&self, card: ObjId, mode: Option<u8>) -> Types {
+        let d = self.def_of(card);
+        match &d.omen {
+            Some(o) if mode == Some(OMEN_MODE) && !d.zones.room && !d.subsystems.split_card => Types {
+                instant: o.instant,
+                sorcery: !o.instant,
+                ..Types::default()
+            },
+            _ => self.types_of(card),
+        }
+    }
+
+    /// `id` is enchanted by a permanent with `ZonesExt::enchanted_cant_attack_or_block` that has
+    /// its abilities.
+    pub(super) fn w3ck_enchanted_cant_attack_or_block(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&a| {
+                self.def_of(a).zones.enchanted_cant_attack_or_block
+                    && self.obj(a).attached_to == Some((id, o.zcc))
+                    && !self.lost_abilities(a)
+            })
+    }
+
+    /// `id`, a copy of a card, ceases to exist (`to` is `Zone::Gone`; CR 704.5e): not a card
+    /// leaving its zone.
+    pub(super) fn w3ck_copy_ceases(&self, id: ObjId, to: Zone) -> bool {
+        to == Zone::Gone && self.obj(id).card_copy
+    }
+
+    /// The targets a trigger `n` of `source` starts with when `entering` caused it: the entering
+    /// permanent if its first slot is `triggering` ("that creature"), else none.
+    pub(super) fn w3ck_triggering_slot(&self, source: ObjId, n: usize, entering: ObjId) -> Vec<Chosen> {
+        let refers = self.def_of(source).triggers[n]
+            .ability
+            .targets
+            .first()
+            .is_some_and(|f| f.triggering);
+        if refers {
+            vec![Chosen::Object(entering, self.obj(entering).zcc)]
+        } else {
+            Vec::new()
         }
     }
 }

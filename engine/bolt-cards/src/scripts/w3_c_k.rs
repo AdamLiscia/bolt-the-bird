@@ -90,6 +90,41 @@ pub fn script(name: &str) -> Option<Script> {
                 (st.power, st.toughness, st.scale) = (1, 1, Some(Scale::LpFAuraOrEquipmentAttachedToThis));
             },
         ),
+        "Loyal Retainers" => s(
+            &["Sacrifice this creature: Return target legendary creature card from your graveyard to the battlefield. Activate only during your turn, before attackers are declared."],
+            |d, _| {
+                // `legendary_only` on a graveyard target (game.rs `target_ok`, lane K).
+                let legend = Filter { legendary_only: true, ..graveyard_cards(true, Controller::You) };
+                let n = activated(d, "", false, vec![legend], vec![Effect::Reanimate(0)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].your_turn_only = true;
+                d.gr_pc.activate_before_attackers = true; // as Norwood Priestess
+            },
+        ),
+        "Protection Magic" => s(
+            &["Put a shield counter on each of up to three target creatures."],
+            |d, _| {
+                let shield = |n| Effect::LaneW3cK(W3cKEffect::ShieldCounterOnSlot(n));
+                d.spell = Some(up_to(vec![CREATURE; 3], vec![shield(0), shield(1), shield(2)]));
+            },
+        ),
+        "Malevolent Whispers" => s(
+            &[
+                "Gain control of target creature until end of turn. Untap that creature. It gets +2/+0 and gains haste until end of turn.",
+                "Madness {3}{R}",
+            ],
+            |d, _| {
+                let effects = vec![
+                    Effect::GainControlUntilEot(0),
+                    Effect::UntapTarget(0),
+                    Effect::Pump { slot: 0, power: 2, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::HASTE },
+                ];
+                spell(d, vec![CREATURE], effects);
+                d.mana_ext.madness = Some(ManaCost::parse("{3}{R}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         _ => None,
     }
 }

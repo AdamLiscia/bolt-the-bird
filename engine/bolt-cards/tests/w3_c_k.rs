@@ -468,6 +468,313 @@ fn heavenly_blademaster_attaches_any_number_to_itself_and_pumps_the_others() {
     assert_eq!(g.power(bears), 2);
 }
 
+// ---- Queue 6: ExileTopToPlayAll lasts until the end of your next turn at any table ----
+
+fn playable_lands(g: &Game, cards: &[ObjId]) -> usize {
+    let l = g.legal_actions();
+    cards
+        .iter()
+        .filter(|&&c| l.contains(&Action::PlayLand(c)))
+        .count()
+}
+
+#[test]
+fn light_up_the_stage_lasts_through_your_next_turn_at_four_seats() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+        let lights = hand(&mut g, 0, "Light Up the Stage");
+        cast_with(&mut g, lights, first);
+        assert!(top.iter().all(|&c| g.obj(c).zone == Zone::Exile), "{seats} seats");
+        // Seat 0's next turn: turn 3 + the number of seats.
+        let next = 3 + seats as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(
+            playable_lands(&g, &top),
+            2,
+            "{seats} seats: still playable on your next turn"
+        );
+        turn_of(&mut g, next + 1, 1);
+        g.start_turn(next + seats as u32, 0);
+        advance(&mut g, |g| {
+            g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(playable_lands(&g, &top), 0, "{seats} seats: not after it");
+    }
+}
+
+// ---- Queue 7: Mayhem Devil sees its own sacrifice ----
+
+#[test]
+fn mayhem_devil_triggers_on_its_own_sacrifice() {
+    for seats in [2, 4] {
+        // Seat 2 is a non-adjacent opponent at four seats.
+        let foe = if seats > 2 { 2 } else { 1 };
+        let mut g = multi(seats);
+        let devil = put(&mut g, 0, "Mayhem Devil");
+        let altar = put(&mut g, 0, "Ashnod's Altar");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let before = life(&g)[foe];
+        act(&mut g, Action::ActivateWith(altar, 0, bears));
+        run(&mut g, only(vec![Target::Player(foe)]));
+        assert_eq!(life(&g)[foe], before - 1, "{seats} seats: another permanent");
+        act(&mut g, Action::ActivateWith(altar, 0, devil));
+        run(&mut g, only(vec![Target::Player(foe)]));
+        assert_eq!(g.obj(devil).zone, Zone::Graveyard);
+        assert_eq!(life(&g)[foe], before - 2, "{seats} seats: itself too");
+    }
+}
+
+// ---- Queue 9: legendary_only on graveyard targets (Loyal Retainers) ----
+
+#[test]
+fn loyal_retainers_returns_only_a_legendary_creature_card() {
+    let mut g = game2();
+    let lr = put(&mut g, 0, "Loyal Retainers");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let legend = graveyard(&mut g, 0, "Captain Sisay");
+    act(&mut g, Action::Activate(lr, 0));
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&legend) && !offered.contains(&bears),
+        "{offered:?}"
+    );
+    run(&mut g, pick(vec![Target::Object(legend)]));
+    assert_eq!(g.obj(lr).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.obj(legend).zone, Zone::Battlefield);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    // Not on another player's turn.
+    let lr = put(&mut g, 0, "Loyal Retainers");
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert!(!g.legal_actions().contains(&Action::Activate(lr, 0)));
+}
+
+// ---- Queue 11/15: "one or more ... deal combat damage to a player", once per player hit ----
+
+/// Seat 0 attacks seat `a` with `x` and seat `b` with `y` (four seats); combat resolves.
+fn attack_two(g: &mut Game, x: ObjId, a: usize, y: ObjId, b: usize) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(g, Action::AttackPlayer(x, a));
+    act(g, Action::AttackPlayer(y, b));
+    act(g, Action::FinishAttacks);
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+}
+
+#[test]
+fn thopter_spy_network_draws_once_for_each_player_hit() {
+    // Seats 1 and 3 (seat 3 not adjacent to seat 1's side; seat 2 untouched), then two attackers
+    // at the same player: one draw.
+    for (a, b, draws) in [(1, 3, 2), (2, 2, 1)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Thopter Spy Network");
+        let x = put(&mut g, 0, "Solemn Simulacrum");
+        let y = put(&mut g, 0, "Solemn Simulacrum");
+        let h = g.players[0].hand.len();
+        attack_two(&mut g, x, a, y, b);
+        assert_eq!(g.players[0].hand.len(), h + draws, "seats {a} and {b}");
+    }
+    // Two players: once per step, as before.
+    let mut g = multi(2);
+    put(&mut g, 0, "Thopter Spy Network");
+    let x = put(&mut g, 0, "Solemn Simulacrum");
+    let y = put(&mut g, 0, "Solemn Simulacrum");
+    let h = g.players[0].hand.len();
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(x));
+    act(&mut g, Action::Attack(y));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+// ---- Queue 19: tribal lords count changelings ----
+
+#[test]
+fn lords_pump_changelings() {
+    let mut g = game2();
+    put(&mut g, 0, "Squirrel Sovereign");
+    let mv = put(&mut g, 0, "Masked Vandal"); // 1/3 changeling
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(mv), g.toughness(mv)), (2, 4), "a Squirrel too");
+    assert_eq!(g.power(bears), 2);
+}
+
+// ---- Queue 13: surveil puts the kept cards back in any order ----
+
+#[test]
+fn otherworldly_gaze_surveil_orders_the_kept_cards() {
+    let mut g = game2();
+    let a = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let b = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let c = g.add_card(0, cid("Llanowar Elves"), Zone::Library); // the top card
+    let gaze = hand(&mut g, 0, "Otherworldly Gaze");
+    act(&mut g, Action::Cast(gaze));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::Surveil { .. })));
+    act(&mut g, Action::No); // keep the Elves
+    act(&mut g, Action::Yes); // Sol Ring to the graveyard
+    act(&mut g, Action::No); // keep the Bears
+    assert!(
+        matches!(g.decision, Some(Decision::ScryOrder { .. })),
+        "{:?}",
+        g.decision
+    );
+    act(&mut g, Action::Pick(a)); // the Bears on top
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    let lib = &g.players[0].library;
+    assert_eq!(&lib[lib.len() - 2..], &[c, a], "the Bears on top, then the Elves");
+}
+
+// ---- Queue 20: an Adventure or prepared half is cast as an instant or sorcery ----
+
+#[test]
+fn spell_halves_trigger_prowess() {
+    let mut g = game2();
+    let mentor = put(&mut g, 0, "Stormcatch Mentor"); // prowess, 1/1
+    let base = g.power(mentor);
+    // A sorcery Adventure half (Fetch Quest).
+    let bramble = hand(&mut g, 0, "Bramble Familiar // Fetch Quest");
+    act(&mut g, Action::CastOmen(bramble));
+    settle(&mut g);
+    assert_eq!(g.power(mentor), base + 1, "Fetch Quest is a sorcery spell");
+    // An instant Adventure half (Profane Insight).
+    let knight = hand(&mut g, 0, "Foulmire Knight // Profane Insight");
+    act(&mut g, Action::CastOmen(knight));
+    settle(&mut g);
+    assert_eq!(g.power(mentor), base + 2, "Profane Insight is an instant spell");
+    // A prepared permanent's spell (Wheel of Fortune).
+    let lore = put(&mut g, 0, "Naktamun Lorespinner // Wheel of Fortune");
+    g.become_prepared(lore);
+    act(&mut g, Action::CastOmen(lore));
+    settle(&mut g);
+    assert_eq!(g.power(mentor), base + 3, "Wheel of Fortune is a sorcery spell");
+    // The creature halves still aren't noncreature spells.
+    let bramble2 = hand(&mut g, 0, "Bramble Familiar // Fetch Quest");
+    cast_with(&mut g, bramble2, first);
+    assert_eq!(g.power(mentor), base + 3);
+}
+
+// ---- Queue 8: a resolved copy of a prepare spell doesn't leave your graveyard ----
+
+#[test]
+fn a_prepare_spell_copy_ceasing_is_no_card_leaving_your_graveyard() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        put(&mut g, 0, "Kishla Skimmer");
+        let lore = put(&mut g, 0, "Naktamun Lorespinner // Wheel of Fortune");
+        g.become_prepared(lore);
+        act(&mut g, Action::CastOmen(lore));
+        settle(&mut g);
+        assert_eq!(
+            g.players[0].hand.len(),
+            7,
+            "{seats} seats: Wheel's seven, no Skimmer draw"
+        );
+        // A real card leaving still triggers it.
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let crypt = put(&mut g, 0, "Tormod's Crypt");
+        act(&mut g, Action::Activate(crypt, 0));
+        run(&mut g, only(vec![Target::Player(0)]));
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        assert_eq!(g.players[0].hand.len(), 8, "{seats} seats");
+    }
+}
+
+// ---- Queue 14: a shield counter on a target permanent ----
+
+#[test]
+fn protection_magic_shields_up_to_three_creatures() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, seats - 1, "Grizzly Bears"); // anyone's
+        let pm = hand(&mut g, 0, "Protection Magic");
+        act(&mut g, Action::Cast(pm));
+        run(&mut g, only(vec![Target::Object(a), Target::Object(b)]));
+        assert_eq!(g.obj(a).shield_counters, 1, "{seats} seats");
+        assert_eq!(g.obj(b).shield_counters, 1, "{seats} seats");
+        // The shield stops a destroy.
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        run(&mut g, only(vec![Target::Object(a)]));
+        assert_eq!(g.obj(a).zone, Zone::Battlefield);
+        assert_eq!(g.obj(a).shield_counters, 0);
+    }
+}
+
+// ---- Queue 17: Malevolent Whispers for madness on an opponent's turn ----
+
+#[test]
+fn malevolent_whispers_madness_on_an_opponents_turn_steals_its_target() {
+    for seats in [2, 4] {
+        let foe = if seats > 2 { 2 } else { 1 }; // non-adjacent at four seats
+        let mut g = multi(seats);
+        let bears = put(&mut g, foe, "Grizzly Bears");
+        g.objects[bears.0 as usize].tapped = true;
+        let mw = hand(&mut g, 0, "Malevolent Whispers");
+        let thrill = hand(&mut g, 0, "Thrill of Possibility");
+        turn_of(&mut g, 4, 1);
+        // Seat 1's main phase: seat 0 gets priority and discards to an instant.
+        advance(&mut g, |g| {
+            g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.active, 1);
+        act(&mut g, Action::CastWith(thrill, mw));
+        advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)));
+        let before = life(&g);
+        act(&mut g, Action::CastAlternative(mw));
+        run(&mut g, only(vec![Target::Object(bears)]));
+        assert_eq!(g.obj(bears).controller, 0, "{seats} seats: stolen");
+        assert!(!g.obj(bears).tapped, "untapped");
+        assert_eq!(g.power(bears), 4, "+2/+0");
+        assert_eq!(life(&g), before, "no life paid");
+    }
+}
+
+// ---- Queue 12: enchanted_cant_attack_or_block on an Aura with no static ability ----
+
+#[test]
+fn an_aura_with_only_the_cant_attack_or_block_flag_works() {
+    // Heliod's Punishment stripped to its flag: an Aura with no static ability (as Cage of Hands).
+    let mut defs: Vec<bolt_core::CardDef> = set("CMD").unwrap().defs.as_ref().clone();
+    let hp = cid("Heliod's Punishment");
+    defs[hp].statics.clear();
+    defs[hp].activated.clear();
+    defs[hp].zones.enters_with_kind_counters = 0;
+    assert!(defs[hp].zones.enchanted_cant_attack_or_block);
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = vec![&plains, &plains];
+    let (a, b) = ([cid("Bello, Bard of the Brambles")], [cid("Ms. Bumbleflower")]);
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(
+        std::sync::Arc::new(defs),
+        &decks,
+        &[&a[..], &b[..]],
+        options,
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    g.start_turn(3, 0);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let free = put(&mut g, 0, "Grizzly Bears");
+    let aura = put(&mut g, 1, "Heliod's Punishment");
+    let zcc = g.obj(bears).zcc;
+    g.objects[aura.0 as usize].attached_to = Some((bears, zcc));
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Attack(bears)), "enchanted: can't attack");
+    assert!(l.contains(&Action::Attack(free)));
+}
+
 #[test]
 fn every_lane_w3_c_k_card_is_supported() {
     for name in bolt_cards::scripts::W3_C_K_SCRIPTED {
