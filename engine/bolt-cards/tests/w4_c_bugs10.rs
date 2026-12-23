@@ -1226,3 +1226,28 @@ fn cauldron_dances_creature_is_sacrificed_by_its_new_controller() {
         e.check(&g, &only_seat(seats, q, 1));
     }
 }
+
+// ---- "can't be sacrificed" ----
+
+#[test]
+fn lilianas_ultimate_respects_sigarda() {
+    for seats in SEATS {
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = ears(&mut g, 0);
+        let q = far(seats);
+        let sigarda = put(&mut g, q, "Sigarda, Host of Herons");
+        let bears = bears_for_opponents(&mut g);
+        let lili = put(&mut g, 0, "Liliana, Dreadhorde General");
+        g.objects[lili.0 as usize].loyalty = 10;
+        act(&mut g, Action::Loyalty(lili, 2));
+        done_now(&mut g, &e.want(vec![]));
+        for &b in &bears {
+            assert_eq!(gone(&g, b), g.obj(b).owner != q, "{seats} seats");
+        }
+        assert!(!gone(&g, sigarda));
+        let mut who = two_each(seats);
+        who[q] = 0;
+        e.check(&g, &who);
+    }
+}
