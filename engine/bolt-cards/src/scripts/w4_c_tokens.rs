@@ -1,7 +1,7 @@
 //! Cards push 4, lane tokens: cards that were waiting for a token (`grown_token_def`, the keys under
 //! "Cards push 4, lane tokens"). Card-only: no engine-core changes. Tests: tests/w4_c_tokens.rs.
 use super::*;
-use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
+use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens, W4cC2Effect};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::game::w3c_c::w3c_only_creature_type;
 use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
@@ -585,6 +585,17 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W3cG(W3cGWhen::YouRollDice), vec![], vec![Effect::MayContinue, damage_itself(1)]);
             },
         ),
+        "Nettling Nuisance" => s(
+            &[
+                "Whenever one or more Faeries you control deal combat damage to a player, that player creates a 4/2 red Pirate creature token with \"This token can't block.\" The token is goaded for the rest of the game.",
+            ],
+            |d, t| {
+                let def = t.grown("pirate_4_2_red_cant_block");
+                let pirate = Effect::CreateToken { who: Who::ThatPlayer, def, n: 1 };
+                let goad = Effect::LaneW4cC2(W4cC2Effect::GoadCreatedForever);
+                on(d, When::YourSubtypeDealCombatDamageToPlayer("Faerie"), vec![], vec![pirate, goad]);
+            },
+        ),
         _ => None,
     }
 }
@@ -634,4 +645,5 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Vengeful Regrowth",
     "Goblin Kaboomist",
     "Vrondiss, Rage of Ancients",
+    "Nettling Nuisance",
 ];
