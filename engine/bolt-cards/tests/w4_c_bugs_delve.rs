@@ -5,7 +5,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{Action, CommanderOptions, Decision, Game, ObjId, Pending, Step, Zone};
 use common::{act, obj};
 
 fn cid(name: &str) -> usize {

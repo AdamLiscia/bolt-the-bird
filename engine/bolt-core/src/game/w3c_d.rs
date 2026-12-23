@@ -284,6 +284,9 @@ pub struct W3cDState {
     paying: Option<(ObjId, Vec<Chosen>)>,
 }
 
+/// A target slot's candidates and what each takes off the cost.
+type W3cDCandidates = Vec<(Target, Chosen, u32)>;
+
 /// A search through the targets an ability can still be given, for one whose cost depends on them. It
 /// looks at every combination, except those that can't cost less than what's asked for or found.
 struct W3cDSearch<'a> {
@@ -294,7 +297,7 @@ struct W3cDSearch<'a> {
     from: usize,
     required: usize,
     /// For each slot from `from` on: its candidates and what each takes off the cost, most first.
-    lists: Vec<Vec<(Target, Chosen, u32)>>,
+    lists: Vec<W3cDCandidates>,
     /// Every candidate once, most taken off first.
     all: Vec<(Chosen, u32)>,
     price: &'a dyn Fn(&[Chosen]) -> ManaCost,
@@ -959,13 +962,13 @@ impl Game {
         let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
         let from = item.targets.len().min(slots.len());
         let before = less(&item.targets);
-        let mut lists: Vec<Vec<(Target, Chosen, u32)>> = Vec::new();
+        let mut lists: Vec<W3cDCandidates> = Vec::new();
         for k in from..slots.len() {
             if k > from && slots[k] == slots[k - 1] {
                 lists.push(lists[k - from - 1].clone());
                 continue;
             }
-            let mut list: Vec<(Target, Chosen, u32)> = self
+            let mut list: W3cDCandidates = self
                 .candidates(&slots[k], item.controller)
                 .into_iter()
                 .map(|t| {
