@@ -122,3 +122,20 @@ World Breaker	its ability can't find the card once it left the graveyard and cam
 Worldspine Wurm	its ability can't find the card once it left the graveyard and came back
 @text	(?i)\b(undying|persist|unearth)\b	its ability can't find the card once it left the graveyard and came back
 Furious Forebear	doesn't trigger for creatures that die at the same time as it
+# Watch spells being cast; an Adventure, Omen or split half counts with its own type, cost and mana value.
+Arcane Bombardment	sees an Adventure, Omen or split half as that half, not as the card's other face
+Colorstorm Stallion	sees an Adventure, Omen or split half as that half, not as the card's other face
+Curse of Echoes	sees an Adventure, Omen or split half as that half, not as the card's other face
+Donal, Herald of Wings	sees an Adventure, Omen or split half as that half, not as the card's other face
+Double Down	sees an Adventure, Omen or split half as that half, not as the card's other face
+Double Vision	sees an Adventure, Omen or split half as that half, not as the card's other face
+Eye of the Storm	sees an Adventure, Omen or split half as that half, not as the card's other face
+Fin Fang Foom	sees an Adventure, Omen or split half as that half, not as the card's other face
+Jackal, Genius Geneticist	sees an Adventure, Omen or split half as that half, not as the card's other face
+Mirrorwing Dragon	sees an Adventure, Omen or split half as that half, not as the card's other face
+Muddle, the Ever-Changing	sees an Adventure, Omen or split half as that half, not as the card's other face
+Nalfeshnee	sees an Adventure, Omen or split half as that half, not as the card's other face
+Owlin Spiralmancer	sees an Adventure, Omen or split half as that half, not as the card's other face
+Sevinne, the Chronoclasm	sees an Adventure, Omen or split half as that half, not as the card's other face
+The Sixth Doctor	sees an Adventure, Omen or split half as that half, not as the card's other face
+Zada, Hedron Grinder	sees an Adventure, Omen or split half as that half, not as the card's other face

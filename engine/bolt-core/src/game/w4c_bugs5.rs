@@ -26,4 +26,21 @@ impl Game {
                 && !self.phased_out_now(x)
         }));
     }
+
+    /// The spell `item` is an Adventure, Omen or prepared half: it has only that half's
+    /// characteristics (CR 716.3b). A split card's right half and a Room's door aren't these.
+    pub(super) fn w4b5_inset(&self, item: &StackItem) -> bool {
+        let d = self.def_of(item.source);
+        item.mode == Some(OMEN_MODE) && d.omen.is_some() && !d.zones.room && !d.subsystems.split_card
+    }
+
+    /// The mana cost of the spell `item`: the half's being cast (CR 709.3b, 709.5b, 716.3b).
+    pub(super) fn w4b5_spell_cost(&self, item: &StackItem) -> ManaCost {
+        let d = self.def_of(item.source);
+        match &d.omen {
+            Some(o) if item.mode == Some(OMEN_MODE) && !d.subsystems.split_card => o.cost,
+            _ if d.zones.room => d.subsystems.left_cost.unwrap_or(d.cost),
+            _ => self.cast_mana_cost(item),
+        }
+    }
 }
