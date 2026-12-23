@@ -1,0 +1,39 @@
+# Push 4 core, lane everyone: lane A's (game/w3c_a.rs) players in turn order (CR 101.4), and history counts that
+# include players who have left (CR 800.4). No flag gate. From a search of every script using W3cAWho: on
+# a3fa55aa that is scripts/w3_c_a.rs alone.
+# Not listed, nothing changes:
+# - Everyone and Opponents used only to add up or compare what is there now: order doesn't show in a number.
+# - Abilities that resolve only on their controller's own turn, who comes first there as before: Descent into
+#   Avernus, Hope Estheim, Defiling Daemogoth, Creeping Bloodsucker, Within Range, Commissar Severina Raine,
+#   Arabella, Abandoned Doll, Thundering Raiju, Firebird, Blazing Ranger.
+# - "This way" counts (Malanthrope, Grey Host Reinforcements, Crypt Incursion, Noxious Gearhulk, Necromancer's
+#   Covenant): nobody is asked anything between the move and the count, so no player can leave there.
+Shepherd of Rot	everyone: each player loses life, or is dealt damage, in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Incite Rebellion	everyone: each player loses life, or is dealt damage, in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Deadly Tempest	everyone: each player loses life, or is dealt damage, in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Shimmercreep	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Malakir Blood-Priest	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Blight Pile	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Syphon Soul	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Flaming Tyrannosaurus	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Gul Dukat, Colonial Prefect	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Faerie Bladecrafter	everyone: each opponent loses life, or is dealt damage, in turn order from the active player; shows on another player's turn, 3 or more seats only
+Thundercloud Shaman	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Deluge of Doom	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Terisiare's Devastation	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Nova Flame	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Olivia's Wrath	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Mercadia's Downfall	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Whiptongue Hydra	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Villainous Wrath	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Kaya's Wrath	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Battle of Wolf 359	everyone: the creatures of all players are handled in turn order from the active player, not from the controller; only the order of events and triggers, on another player's turn, at 2 seats too
+Scourge of Fleets	everyone: the opponents' creatures are handled in turn order from the active player; only the order of events and triggers, on another player's turn, 3 or more seats only
+Ob Nixilis, the Ascended	everyone: the opponents' creatures are handled in turn order from the active player; only the order of events and triggers, on another player's turn, 3 or more seats only
+Spectral Deluge	everyone: the opponents' creatures are handled in turn order from the active player; only the order of events and triggers, on another player's turn, 3 or more seats only
+Volcanic Torrent	everyone: the opponents' creatures are handled in turn order from the active player; only the order of events and triggers, on another player's turn, 3 or more seats only
+Volcanic Vision	everyone: the opponents' creatures are handled in turn order from the active player; only the order of events and triggers, on another player's turn, 3 or more seats only
+Spoils of Blood	everyone: creatures that died this turn still count once the player who controlled them has left; 3 or more seats only
+Sautekh Immortal	everyone: creatures that died this turn still count once the player who controlled them has left; 3 or more seats only
+Deadly Embrace	everyone: creatures that died this turn still count once the player who controlled them has left; 3 or more seats only
+Bone Devourer	everyone: creatures that died this turn still count once the player who controlled them has left; 3 or more seats only

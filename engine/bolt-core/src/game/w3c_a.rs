@@ -30,7 +30,8 @@
 
 use super::*;
 
-/// Whose permanents, cards or numbers. A player who has left the game is never included.
+/// Whose permanents, cards or numbers. A player who has left the game is never included, except in
+/// `Everyone` where a count asks what happened (`Game::w4c_everyone_ever`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W3cAWho {
     You,
@@ -545,8 +546,9 @@ impl Game {
     fn w3ca_players(&self, who: W3cAWho, at: &At) -> Vec<PlayerId> {
         match who {
             W3cAWho::You => vec![at.you],
-            W3cAWho::Opponents => self.opponents(at.you).collect(),
-            W3cAWho::Everyone => std::iter::once(at.you).chain(self.opponents(at.you)).collect(),
+            // In turn order from the active player (CR 101.4).
+            W3cAWho::Opponents => self.apnap().filter(|&q| q != at.you).collect(),
+            W3cAWho::Everyone => self.apnap().collect(),
             W3cAWho::Each => at.each.into_iter().collect(),
             W3cAWho::DefendingIt => {
                 let combat = self.combat.as_ref();
@@ -597,6 +599,16 @@ impl Game {
                     Vec::new()
                 }
             }
+        }
+    }
+
+    /// `w3ca_players` for a count of what happened this turn or in this resolution: `Everyone` includes
+    /// the players who have left since (CR 800.4: an effect can find actions taken by them).
+    /// `Opponents` doesn't: its one card, Gul Dukat, asks what those still in the game lose now.
+    fn w4c_everyone_ever(&self, who: W3cAWho, at: &At) -> Vec<PlayerId> {
+        match who {
+            W3cAWho::Everyone => (0..self.n_players()).collect(),
+            who => self.w3ca_players(who, at),
         }
     }
 
@@ -990,7 +1002,7 @@ impl Game {
                 })
             }
             W3cACount::SpellsCast(who) => self
-                .w3ca_players(who, at)
+                .w4c_everyone_ever(who, at)
                 .into_iter()
                 .map(|q| self.spells_cast[q] as i32)
                 .sum(),
@@ -999,22 +1011,22 @@ impl Game {
                 self.instants_sorceries_cast[at.you] as i32 - i32::from(this)
             }
             W3cACount::LifeGained(who) => self
-                .w3ca_players(who, at)
+                .w4c_everyone_ever(who, at)
                 .into_iter()
                 .map(|q| self.life_gained_this_turn[q].max(0))
                 .sum(),
             W3cACount::LifeLost(who) => self
-                .w3ca_players(who, at)
+                .w4c_everyone_ever(who, at)
                 .into_iter()
                 .map(|q| self.life_lost_now(q).max(0))
                 .sum(),
             W3cACount::Drawn(who) => self
-                .w3ca_players(who, at)
+                .w4c_everyone_ever(who, at)
                 .into_iter()
                 .map(|q| self.cards_drawn_this_turn_by(q) as i32)
                 .sum(),
             W3cACount::CreaturesDied(who, nontoken) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w4c_everyone_ever(who, at);
                 self.w3ca
                     .died
                     .iter()
@@ -1022,7 +1034,7 @@ impl Game {
                     .count() as i32
             }
             W3cACount::CreaturesPutIntoGraveyard(who) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w4c_everyone_ever(who, at);
                 let mine =
                     |d: &&(u32, PlayerId, bool, PlayerId)| d.0 == self.turn && !d.2 && players.contains(&d.3);
                 self.w3ca.died.iter().filter(mine).count() as i32
@@ -1066,7 +1078,7 @@ impl Game {
             W3cACount::AttachedToSource(what) => self.w3ca_attached_to(at.source, &what, at),
             W3cACount::AttachedToIt(what) => at.it.map_or(0, |x| self.w3ca_attached_to(x, &what, at)),
             W3cACount::ThisWay(who, what) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w4c_everyone_ever(who, at);
                 self.w3ca
                     .moved
                     .iter()
@@ -1075,7 +1087,7 @@ impl Game {
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
             W3cACount::ThisWayTotal(stat, who) => {
-                let players = self.w3ca_players(who, at);
+                let players = self.w4c_everyone_ever(who, at);
                 self.w3ca
                     .moved
                     .iter()
