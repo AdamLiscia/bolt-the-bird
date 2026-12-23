@@ -1603,3 +1603,176 @@ fn protective_response_destroys_an_attacker_with_convoke() {
     act(&mut g, Action::PassPriority);
     assert!(can(&g, Action::Cast(c)), "two creatures help");
 }
+
+// Four seats: the choice points at seat 2 from seat 0.
+
+/// Every seat's life is 40 but for these.
+fn lives(g: &Game, changed: &[(usize, i32)]) {
+    let mut want = vec![40; g.n_players()];
+    for &(p, l) in changed {
+        want[p] = l;
+    }
+    assert_eq!(life(g), want);
+}
+
+#[test]
+fn four_players_impossible_choice() {
+    let mut g = multi(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Impossible Choice");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, want(vec![at(b)]));
+    let n: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Officer").len()).collect();
+    assert_eq!((zone(&g, b), n), (Zone::Graveyard, vec![0, 0, 2, 0]));
+    let c = hand(&mut g, 0, "Impossible Choice");
+    let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![38; 4], "each player");
+    assert_eq!(
+        (0..4).map(|p| hand_len(&g, p)).collect::<Vec<_>>(),
+        vec![h[0] + 1, h[1], h[2], h[3]]
+    );
+}
+
+#[test]
+fn four_players_hallway_heckler() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Hallway Heckler // Vicious Verse");
+    g.become_prepared(c);
+    act(&mut g, Action::CastOmen(c));
+    assert!(
+        (1..4).all(|p| can(&g, face(p))) && !can(&g, face(0)),
+        "any opponent"
+    );
+    run(&mut g, want(vec![face(2)]));
+    lives(&g, &[(2, 39)]);
+}
+
+#[test]
+fn four_players_way_of_the_warlord() {
+    let mut g = multi(4);
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Way of the Warlord");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    let j = tokens(&g, 0, "Jace")[0];
+    act(&mut g, Action::Loyalty(j, 2));
+    run(&mut g, want(vec![face(2), at(b)]));
+    lives(&g, &[(2, 38)]);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+}
+
+#[test]
+fn four_players_colossus() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Colossus of the Blood Age");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![43, 37, 37, 37]);
+}
+
+#[test]
+fn four_players_cost_of_brilliance() {
+    let mut g = multi(4);
+    let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    let b = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cost of Brilliance");
+    cast_with(&mut g, c, want(vec![face(2), at(b)]));
+    lives(&g, &[(2, 38)]);
+    assert_eq!(
+        (0..4).map(|p| hand_len(&g, p)).collect::<Vec<_>>(),
+        vec![h[0], h[1], h[2] + 2, h[3]]
+    );
+    assert_eq!(plus(&g, b), 1);
+}
+
+#[test]
+fn four_players_april() {
+    let mut g = multi(4);
+    let a = put(&mut g, 0, "April, Reporter of the Weird");
+    let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(a, 2));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    lives(&g, &[(2, 38)]);
+    assert_eq!(
+        (0..4).map(|p| hand_len(&g, p)).collect::<Vec<_>>(),
+        vec![h[0] + 1, h[1], h[2], h[3]]
+    );
+    assert_eq!(g.players[0].graveyard.len(), 1);
+}
+
+#[test]
+fn four_players_crimson_operative() {
+    let mut g = multi(4);
+    let top = library(&mut g, 0, "Lightning Bolt");
+    let c = hand(&mut g, 0, "Crimson Operative");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    for turn in 4..8 {
+        let seat = (turn as usize - 3) % 4;
+        advance(&mut g, |g| {
+            g.turn == turn && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.active, seat);
+        assert!(can(&g, Action::Cast(top)), "turn {turn}");
+    }
+    advance(&mut g, |g| {
+        g.turn == 8 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert!(!can(&g, Action::Cast(top)), "your next turn has ended");
+}
+
+#[test]
+fn four_players_casey_jones_vigilante() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Casey Jones, Vigilante");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    for x in g.players[0].hand.clone().into_iter().skip(5) {
+        g.move_card(x, Zone::Library);
+    }
+    for turn in 4..7 {
+        advance(&mut g, |g| g.turn == turn && g.step == Step::Main1);
+        assert!(g.players[0].graveyard.is_empty(), "turn {turn} is an opponent's");
+        assert_eq!(hand_len(&g, 0), 5);
+    }
+    advance(&mut g, |g| g.turn == 7 && g.step == Step::Main1);
+    assert_eq!(g.players[0].graveyard.len(), 3);
+}
+
+#[test]
+fn four_players_opponents_permanents() {
+    for name in ["Bat'leth", "Constable Odo", "Memory Trap"] {
+        let mut g = multi(4);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let b: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                assert!(b.iter().all(|&x| can(g, at(x))) && !can(g, at(mine)), "{name}");
+            }
+            want(vec![Action::Mode(0), at(b[1])])(g)
+        });
+        let hit = |x: ObjId| zone(&g, x) != Zone::Battlefield || g.obj(x).stun == 2;
+        assert_eq!((hit(b[0]), hit(b[1]), hit(b[2])), (false, true, false), "{name}");
+    }
+}
+
+#[test]
+fn four_players_needs_of_the_many() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Birds of Paradise");
+    let c = hand(&mut g, 0, "The Needs of the Many");
+    act(&mut g, Action::CastWith(c, b));
+    settle(&mut g);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    advance(&mut g, |g| g.pending == Pending::Priority(2));
+    act(&mut g, Action::Cast(bolt));
+    assert!(!can(&g, face(0)) && can(&g, face(1)) && can(&g, face(3)));
+}

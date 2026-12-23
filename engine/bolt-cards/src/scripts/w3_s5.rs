@@ -232,7 +232,9 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Crimson Operative" => s(&["Prowess", "When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card."], |d, _| {
             on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
-            on(d, When::Enters, vec![], vec![Effect::ExileTopToPlayAll(1)]);
+            // Not ExileTopToPlayAll: its "next turn" is right for two players only.
+            let exile = Effect::LaneLpPb(LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype: None });
+            on(d, When::Enters, vec![], vec![exile]);
         }),
         "Guerrilla Gorilla" => s(&["Sacrifice this creature: Destroy target noncreature artifact or noncreature enchantment. Activate only as a sorcery."], |d, _| {
             let noncreature = Filter { noncreature: true, ..ARTIFACT_OR_ENCHANTMENT };
