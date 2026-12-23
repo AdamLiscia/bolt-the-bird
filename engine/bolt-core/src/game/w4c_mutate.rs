@@ -905,6 +905,33 @@ impl Game {
         for e in &mut self.token_linked_exile {
             keep(e.4, &mut e.5);
         }
+        for e in &mut self.delayed_end_step_exiled {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.damage_shields {
+            keep(e.2, &mut e.3);
+        }
+        for (_, from) in &mut self.t8.rad {
+            if let Some((source, n)) = from {
+                keep(*source, n);
+            }
+        }
+        for (_, kind, source) in &mut self.emblems {
+            if let EmblemKind::OnAnySpellCast { trigger }
+            | EmblemKind::Triggered { trigger, .. }
+            | EmblemKind::OnYourColorSpellCast { trigger, .. } = kind
+            {
+                keep(*source, trigger);
+            }
+        }
+        // By object, as the map has no fixed order.
+        for k in 0..self.objects.len() {
+            for m in self.until_eot.0.get_mut(&ObjId(k as u32)).into_iter().flatten() {
+                if let Some((source, n, _)) = &mut m.dies {
+                    keep(*source, n);
+                }
+            }
+        }
         self.w4cmut.kept = kept;
     }
 
@@ -2263,6 +2290,97 @@ mod tests {
                 ..Game::casting(host, 0)
             };
             assert_eq!(g.ability_of(&item), hosts);
+        }
+    }
+
+    #[test]
+    fn an_emblem_of_a_permanent_that_became_another_card_keeps_its_ability() {
+        let mut g = game();
+        while g.step != Step::Main1 {
+            g.apply(Action::PassPriority).unwrap();
+        }
+        let host = put(&mut g, 0, HOST);
+        // Everything that names `Host`'s trigger by its number.
+        let hosts = Ability::new(vec![], vec![Effect::OffspringCopy]);
+        let kind = EmblemKind::Triggered {
+            when: When::YouCast,
+            trigger: 0,
+        };
+        g.emblems.push((0, kind, host));
+        g.damage_shields.push((0, host, host, 0, 3));
+        g.t8.rad[1] = (1, Some((host, 0)));
+        g.until_eot.push(Modifier {
+            obj: host,
+            zcc: 0,
+            power: 0,
+            toughness: 0,
+            keywords: Keywords::NONE,
+            dies: Some((host, 0, 0)),
+        });
+        let commander = g.add_card(0, MUT, Zone::Stack);
+        g.commanders[0] = Some(commander);
+        merge(&mut g, host, commander, true);
+        g.move_to(host, Zone::Exile);
+        assert_eq!(g.def_of(host).name, "Mut");
+        let dies = g.until_eot.on(host).next().and_then(|m| m.dies).map(|d| d.1);
+        let rad = g.t8.rad[1].1.map(|r| r.1);
+        for n in [Some(g.damage_shields[0].3), dies, rad] {
+            assert_eq!(g.w4cmut_kept(n.expect("still there")), &hosts);
+        }
+        // Casting a spell reads the conditions of the triggers it causes.
+        let spell = g.add_card(0, HOST, Zone::Hand);
+        g.apply(Action::Cast(spell)).unwrap();
+        let made: Vec<&StackItem> = g
+            .items
+            .iter()
+            .chain(&g.triggered)
+            .filter(|i| i.source == host)
+            .collect();
+        assert_eq!(made.len(), 1);
+        assert_eq!(g.ability_of(made[0]), &hosts);
+    }
+
+    #[test]
+    fn a_kept_modal_trigger_asks_for_its_mode() {
+        let mut g = game();
+        let m = merged(&mut g);
+        let mode = Ability::new(vec![], vec![Effect::OffspringCopy]);
+        g.w4cmut.kept.push(Ability {
+            modes: vec![mode.clone(), mode],
+            ..Ability::default()
+        });
+        let item = StackItem {
+            kind: StackKind::Trigger(W4C_MUTATE_KEPT.start),
+            ..Game::casting(m, 0)
+        };
+        g.mode_pending = Some((item, 0));
+        g.decision = Some(Decision::ChooseMode);
+        g.pending = Pending::Decide(0);
+        assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
+    }
+
+    /// Triggers that game/lp_p.rs (from `1 << 24`) and game/w3c_f.rs (from `1 << 25`) number themselves.
+    #[test]
+    fn trigger_numbers_of_other_lanes_are_left_alone() {
+        let mut g = game();
+        let m = merged(&mut g);
+        let mine = Ability::new(vec![], vec![Effect::PhalanxCopies]);
+        let theirs = Ability::new(vec![], vec![Effect::OffspringCopy]);
+        g.w4cmut.kept.push(mine.clone());
+        let trigger = |g: &Game, n| StackItem {
+            kind: StackKind::Trigger(n),
+            source_zcc: Some(g.obj(m).zcc),
+            ..Game::casting(m, 0)
+        };
+        assert_eq!(g.ability_of(&trigger(&g, 1 << 20)), &mine);
+        let others: [usize; 4] = [1 << 24, (1 << 24) + 1, (1 << 25) - 1, 1 << 25];
+        for n in others {
+            assert!(!W4C_MUTATE_KEPT.contains(&n));
+            // Without its snapshot it does nothing; with it, it's that ability.
+            assert_eq!(g.ability_of(&trigger(&g, n)), &Ability::default());
+            let zcc = g.obj(m).zcc;
+            g.trigger_snapshots.push((m, zcc, n, theirs.clone()));
+            assert_eq!(g.ability_of(&trigger(&g, n)), &theirs);
         }
     }
 
