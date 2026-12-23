@@ -309,6 +309,44 @@ fn a_player_who_left_loses_no_more_life() {
 }
 
 #[test]
+fn the_life_total_of_a_player_who_left_doesnt_change() {
+    // Exquisite Blood would gain what they lost: 39 for Master of Cruelties, 10 for Kolaghan.
+    for leaves in [true, false] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Exquisite Blood");
+        let master = put(&mut g, 0, "Master of Cruelties");
+        attack(&mut g, &[(master, 2)]);
+        until_stack(&mut g);
+        assert!(g.items.iter().any(|i| i.source == master));
+        if leaves {
+            g.concede(2);
+        }
+        settle(&mut g);
+        let after = life(&g);
+        let gained = if leaves { 0 } else { 39 };
+        assert_eq!((after[0], after[1], after[3]), (40 + gained, 40, 40));
+
+        let mut g = multi(4);
+        put(&mut g, 0, "Exquisite Blood");
+        let kolaghan = put(&mut g, 0, "Dragonlord Kolaghan");
+        graveyard(&mut g, 2, "Grizzly Bears");
+        let bears = hand(&mut g, 2, "Grizzly Bears");
+        turn_of(&mut g, 5, 2);
+        act(&mut g, Action::Cast(bears));
+        let trigger = |g: &Game| g.items.iter().any(|i| i.source == kolaghan);
+        advance(&mut g, |g| {
+            matches!(g.pending, Pending::Priority(_)) && trigger(g)
+        });
+        if leaves {
+            g.concede(2);
+        }
+        settle(&mut g);
+        let gained = if leaves { 0 } else { 10 };
+        assert_eq!(life(&g)[0], 40 + gained);
+    }
+}
+
+#[test]
 fn a_player_who_left_creates_no_token() {
     // Tempt with Bunnies: seat 1 accepts and concedes while seat 2 decides. Their own Rabbit isn't
     // created; the one for their accepting still is.
