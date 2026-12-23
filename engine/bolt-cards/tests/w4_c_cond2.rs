@@ -13,7 +13,7 @@ use bolt_cards::scripts::W4_C_COND2_SCRIPTED;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
+    Action, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
 };
 use common::act;
 
@@ -1316,4 +1316,54 @@ fn older_combat_auras_and_shields_are_unchanged() {
         log.cast(g, shatter, Some(sword));
         assert_eq!(pt(g, bears), (2, 2));
     });
+}
+
+// ---- Card types among cards in your graveyard (delirium, `W4cCondCount::GraveyardCardTypes`) ----
+
+/// Seat 0 casts Descend upon the Sinful with `there` in its graveyard: how many Angels it makes.
+fn angels(g: &mut Game, there: &[&str]) -> usize {
+    for c in there {
+        graveyard(g, 0, c);
+    }
+    let d = hand(g, 0, "Descend upon the Sinful");
+    cast_with(g, d, first);
+    tokens(g, 0, "Angel").len()
+}
+
+/// Kindred is a card type (CR 205.2a).
+#[test]
+fn delirium_counts_kindred() {
+    for n in [2, 4] {
+        for (there, made) in [
+            (["Opt", "Strip Mine", "Demonic Covenant"], 1), // instant, land, kindred, enchantment
+            (["Opt", "Strip Mine", "Pacifism"], 0),
+        ] {
+            assert_eq!(angels(&mut multi(n), &there), made, "{there:?}");
+        }
+    }
+}
+
+/// A token destroyed during the same resolution is still in the graveyard, but it's no card (CR 111.6).
+/// The spell here is Descend upon the Sinful with "Destroy all artifacts" for its first sentence.
+#[test]
+fn delirium_does_not_count_a_token_just_destroyed() {
+    let there = ["Opt", "Strip Mine", "Bear Cub"];
+    for n in [2, 4] {
+        for (token, made) in [(true, 0), (false, 1)] {
+            let mut g = multi(n);
+            let d = cid("Descend upon the Sinful");
+            let spell = std::sync::Arc::make_mut(&mut g.defs)[d].spell.as_mut();
+            spell.expect("a sorcery").effects[0] = Effect::DestroyAllArtifacts;
+            let artifact = if token {
+                let is = |c: &bolt_core::CardDef| c.token && c.name == "Treasure";
+                let treasure = g.defs.iter().position(is).expect("a Treasure token");
+                g.add_card(0, treasure, Zone::Battlefield)
+            } else {
+                put(&mut g, 0, "Sol Ring")
+            };
+            assert_eq!(g.is_token(artifact), token);
+            assert_eq!(angels(&mut g, &there), made, "n = {n}, token: {token}");
+            assert!(!g.permanents(0).any(|x| x == artifact), "destroyed");
+        }
+    }
 }

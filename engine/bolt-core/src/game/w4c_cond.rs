@@ -515,14 +515,8 @@ impl Game {
                 .count(),
             W4cCondCount::LibraryCards => self.players[q].library.len(),
             W4cCondCount::GraveyardCards => self.players[q].graveyard.len(),
-            W4cCondCount::GraveyardCardTypes => {
-                // Battle is a card type too (CR 205.2a); the older count leaves it out.
-                let battle = self.players[q]
-                    .graveyard
-                    .iter()
-                    .any(|&c| self.def_of(c).types.battle);
-                self.graveyard_card_types(q) + usize::from(battle)
-            }
+            // Battle and kindred are card types too (CR 205.2a); the older count leaves them out.
+            W4cCondCount::GraveyardCardTypes => self.w4c_cond2_graveyard_types(q).count_ones() as usize,
             W4cCondCount::HandCards => self.players[q].hand.len(),
             W4cCondCount::TotalPower => return self.creatures(q).map(|c| self.power(c)).sum(),
             W4cCondCount::Devotion(colors) => self.devotion(q, colors) as usize,
