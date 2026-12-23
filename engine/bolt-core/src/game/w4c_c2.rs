@@ -136,31 +136,6 @@ fn cant_be_copied(a: &Ability) -> bool {
     x_cant_be_zero(a)
 }
 
-/// Cards whose "Discard this card: Draw a card" isn't cycling.
-const NOT_CYCLING: [&str; 1] = ["Mnemonic Sphere"];
-
-/// Whether `a`, an ability of `d`, is a cycling ability (CR 702.29), typecycling included, and not
-/// another ability that discards its card (channel, transmute). A test in bolt-cards checks it against
-/// every card's text.
-pub fn is_cycling(d: &CardDef, a: &Activated) -> bool {
-    let draws = |e: &Effect| matches!(e, Effect::Draw { who: Who::You, n: 1 });
-    let finds = |e: &Effect| {
-        matches!(
-            e,
-            Effect::Search {
-                to: SearchTo::Hand,
-                ..
-            }
-        )
-    };
-    a.from_hand_discard
-        && !a.sorcery
-        && a.ability.targets.is_empty()
-        && a.ability.effects.len() == 1
-        && a.ability.effects.iter().all(|e| draws(e) || finds(e))
-        && !NOT_CYCLING.contains(&d.name.as_str())
-}
-
 fn is_spell(i: &StackItem) -> bool {
     matches!(i.kind, StackKind::Spell | StackKind::SpellCopy)
 }
