@@ -833,3 +833,84 @@ fn chief_engineer_looks_at_the_half_or_face_being_cast() {
         }
     }
 }
+
+// ----- 5. What a face-down spell costs -----
+
+/// CR 708.4, 702.37c: cast face down it's a creature spell without colors, subtypes or abilities. Face up
+/// each of these takes {1} off.
+#[test]
+fn a_face_down_spell_gets_no_discount_for_what_its_card_is() {
+    for n in [2, 4] {
+        for discount in [
+            "Hazoret's Monument",     // red creature spells
+            "Dragonlord's Servant",   // Dragon spells
+            "Watcher of the Spheres", // creature spells with flying
+            "The Ur-Dragon",          // Dragon spells (eminence)
+            "Goblin Anarchomancer",   // red or green spells
+        ] {
+            price(
+                n,
+                &[discount],
+                &[(HELLKITE, Front, 7, 6), (HELLKITE, Alternative, 3, 3)],
+            );
+        }
+        // "Creature spells you cast cost {2} less to cast." It is one.
+        price(
+            n,
+            &["The Sibsig Ceremony"],
+            &[(HELLKITE, Front, 7, 5), (HELLKITE, Alternative, 3, 1)],
+        );
+        // "Noncreature spells cost {1} more to cast."
+        price(
+            n,
+            &["Thalia, Guardian of Thraben"],
+            &[(HELLKITE, Front, 7, 7), (HELLKITE, Alternative, 3, 3)],
+        );
+        // Nothing of the kind.
+        price(n, &["Grizzly Bears"], &[(HELLKITE, Alternative, 3, 3)]);
+    }
+}
+
+/// Urza's Incubator: "Creature spells of the chosen type cost {2} less to cast."
+#[test]
+fn a_face_down_spell_has_no_creature_type() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let incubator = put(&mut g, foe(n), "Urza's Incubator");
+        g.objects[incubator.0 as usize].chosen_type = Some("Dragon".to_string());
+        let c = hand(&mut g, 0, HELLKITE);
+        assert_eq!(lands_to_cast(&g, c, Front), 7, "{n} seats: another player's");
+        let incubator = put(&mut g, 0, "Urza's Incubator");
+        g.objects[incubator.0 as usize].chosen_type = Some("Dragon".to_string());
+        assert_eq!(lands_to_cast(&g, c, Front), 5, "{n} seats");
+        assert_eq!(lands_to_cast(&g, c, Alternative), 3, "{n} seats");
+    }
+}
+
+/// It's offered exactly when three mana can be paid, whatever discount its card would get.
+#[test]
+fn a_face_down_spell_is_offered_for_what_it_costs() {
+    for n in [2, 4] {
+        for (lands, offered) in [(2, false), (3, true)] {
+            let mut g = game_with(n, 0);
+            for _ in 0..lands {
+                put(&mut g, 0, "Mountain");
+            }
+            put(&mut g, 0, "Hazoret's Monument");
+            let c = hand(&mut g, 0, HELLKITE);
+            assert_eq!(
+                can(&g, Action::CastAlternative(c)),
+                offered,
+                "{n} seats, {lands} lands"
+            );
+            if offered {
+                act(&mut g, Action::CastAlternative(c));
+                settle(&mut g);
+                assert!(
+                    g.obj(c).face_down && zone(&g, c) == Zone::Battlefield,
+                    "{n} seats"
+                );
+            }
+        }
+    }
+}

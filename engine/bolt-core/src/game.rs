@@ -13197,6 +13197,9 @@ impl Game {
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
     fn spell_cost(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> ManaCost {
+        if let Some(h) = self.w4bugs_cast_face_down(c, mode) {
+            return h.spell_cost(p, c, mode, targets); // CR 708.4: what changes costs sees no more of it
+        }
         let def = self.def_of(c);
         let o = self.obj(c);
         let in_hand = o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand);
@@ -13231,7 +13234,9 @@ impl Game {
             && mode
                 .extra
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
-        let mut cost = if let Some(k) = self.w4bugs_granted_cost(c, mode) {
+        let mut cost = if o.face_down && mode.alt {
+            ManaCost::parse("{3}").expect("face down") // CR 702.37c, 702.168b
+        } else if let Some(k) = self.w4bugs_granted_cost(c, mode) {
             k // chosen over the card's own alternative cost (game/w4c_bugs.rs)
         } else if free || pitched || energized {
             ManaCost::default()
@@ -13270,10 +13275,6 @@ impl Game {
                     }
                     c
                 }
-                None if def.morph.is_some() => ManaCost {
-                    generic: 3,
-                    ..ManaCost::default()
-                },
                 None if def.mana_ext.prototype.is_some() => def.mana_ext.prototype.expect("prototype").0,
                 None if def.warp.is_some() => def.warp.expect("warp"),
                 None if def.mana_ext.freerunning.is_some() => def.mana_ext.freerunning.expect("freerunning"),
