@@ -671,7 +671,7 @@ impl Game {
             (W4cFromexileAsk::AmassOnto, Action::Pick(c)) => self.w4fe_amassed(&k, c),
             (W4cFromexileAsk::ReturnToBattlefield, Action::Pick(c)) => {
                 k.chosen.push(c);
-                if k.chosen.len() < k.n {
+                if k.chosen.len() < k.n.min(k.options.len()) {
                     self.w4fe_ask(source, player, k);
                 } else {
                     self.w4fe_return_chosen(k);
@@ -733,6 +733,78 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// Players have just left the game (CR 800.4a): the choice in progress goes on without what left
+    /// with them.
+    pub(super) fn w4fe_players_left(&mut self) {
+        let Some(mut k) = self.w4fe.pick.take() else {
+            return;
+        };
+        let from = match k.ask {
+            W4cFromexileAsk::ExileFromHand => Zone::Hand,
+            W4cFromexileAsk::ReturnToBattlefield
+            | W4cFromexileAsk::BottomOrder
+            | W4cFromexileAsk::Process
+            | W4cFromexileAsk::VoyageCounter
+            | W4cFromexileAsk::BecomeCopyOf => Zone::Exile,
+            W4cFromexileAsk::SacrificeAttacker
+            | W4cFromexileAsk::AmassOnto
+            | W4cFromexileAsk::AuraHost
+            | W4cFromexileAsk::ExileYours => Zone::Battlefield,
+        };
+        k.options.retain(|&c| self.obj(c).zone == from);
+        k.chosen.retain(|&c| self.obj(c).zone == from);
+        for cards in [&mut k.cards, &mut k.enter, &mut k.bottom] {
+            cards.retain(|&c| self.obj(c).zone == Zone::Exile);
+        }
+        k.hosts.retain(|h| self.obj(h.0).zone == Zone::Exile);
+        k.seats.retain(|&q| !self.has_left(q));
+        self.w4fe.pick = Some(k);
+    }
+
+    /// After that: whether the lane's question is over, the player asked gone or nothing left to choose
+    /// from. If so, the effect has gone on to its next question or its next step.
+    pub(super) fn w4fe_question_over(&mut self) -> bool {
+        let Some(&Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W4cFromexilePick(_),
+        }) = self.decision.as_ref()
+        else {
+            return false;
+        };
+        let Some(k) = self.w4fe.pick.as_ref() else {
+            return false;
+        };
+        let gone = self.has_left(player);
+        let over = match k.ask {
+            W4cFromexileAsk::ReturnToBattlefield => k.chosen.len() >= k.n.min(k.options.len()),
+            W4cFromexileAsk::Process => self.w4fe_processable_count(k.you) < k.n,
+            W4cFromexileAsk::ExileYours | W4cFromexileAsk::VoyageCounter => false,
+            _ => k.options.is_empty(),
+        };
+        if !gone && !over {
+            return false;
+        }
+        self.decision = None;
+        let Some(mut k) = self.w4fe.pick.take() else {
+            return true;
+        };
+        match k.ask {
+            W4cFromexileAsk::AuraHost => {
+                if !gone {
+                    k.cards.insert(0, source); // it looks again for something to enchant
+                }
+                self.w4fe_next_aura(k);
+            }
+            W4cFromexileAsk::BottomOrder => self.w4fe_next_bottom(k),
+            W4cFromexileAsk::Process => self.w4fe_stop(),
+            W4cFromexileAsk::ReturnToBattlefield if !gone => self.w4fe_return_chosen(k),
+            W4cFromexileAsk::ExileFromHand if !gone => self.w4fe_next_hand(k),
+            _ => {}
+        }
+        true
     }
 
     /// "If you do": they didn't, so the rest doesn't happen.

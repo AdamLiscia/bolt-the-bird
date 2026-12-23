@@ -224,6 +224,16 @@ impl Game {
 
     /// A conceding player may have been the one to act: the game moves on without them.
     fn after_concede(&mut self) {
+        if self.w4fe.on && self.w4fe_question_over() {
+            // game/w4c_fromexile.rs. Stops at once if someone is asked next.
+            if self.resolving.is_some() {
+                self.continue_resolving();
+            }
+            if let Some(q) = self.pending.player().filter(|&q| self.has_left(q)) {
+                self.give_priority(q);
+            }
+            return;
+        }
         let Some(q) = self.pending.player() else {
             return;
         };
@@ -415,6 +425,9 @@ impl Game {
         }
         // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
         self.triggered.retain(|t| !gone(t.controller));
+        if self.w4fe.on {
+            self.w4fe_players_left(); // game/w4c_fromexile.rs
+        }
     }
 }
 
