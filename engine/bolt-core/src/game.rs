@@ -21898,10 +21898,7 @@ impl Game {
             StackKind::SpellCopy => self.castx_bestowed(&item),
             _ => false,
         };
-        if bestowed
-            && !legal.is_empty()
-            && !legal.iter().any(|&b| b)
-        {
+        if bestowed && !legal.is_empty() && !legal.iter().any(|&b| b) {
             // CR 702.103e: a bestowed Aura spell with an illegal target isn't countered; it
             // resolves as an enchantment creature spell.
             if item.kind == StackKind::Spell {
