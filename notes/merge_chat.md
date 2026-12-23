@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:13. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:14. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -243,7 +243,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | dmgtrig | 3eca33f5 | not compiled; not reviewed; contains dmgmod 66b7c847 |
 | asl | 5d87d728 | not compiled |
 | search | ebcf2936 | not compiled |
-| gyreturn | 7784f09b | HOLD: small review faults are being fixed |
+| gyreturn | 2e533921 | not compiled; new question W4cGyreturnAttacks needs a screen text |
 | p11b | 204f8533 | see its check message |
 | prevent2 | cb2f391e | not compiled; not reviewed; contains prevent |
 | castx2 | fd5e18f8 | not compiled |
@@ -318,7 +318,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest3 | 880f008c | HOLD: contains the old gypick and gyreturn |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
-| landtypes | 64c5be46 | not compiled |
+| landtypes | fca3a0e6 | not compiled; being reviewed; see its merge_landtypes.txt for rest2 and type3 |
 | umbra | 8b25acce | not compiled; reviewed, one small known limit |
 | oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
