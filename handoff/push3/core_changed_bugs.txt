@@ -64,3 +64,71 @@ Urianger Augurelt	BUGS: a card exiled face down reads -2 for a seat that may not
 Necropotence	BUGS: the log no longer names the card as it goes to its owner's hand
 # Its last ability offers only face-up cards; foretold and hidden-away cards now count as face down.
 Ashiok, Nightmare Muse	BUGS: -7 no longer offers cards exiled face down
+
+# A blocked attacker stays blocked (CR 509.1h): no damage to the player, or all of it with trample. Read from the
+# scripts and card texts at a3fa55aa. Other control changes don't remove a blocker from combat yet (lane control).
+# Regenerated.
+Accursed Duneyard	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Asceticism	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Blessing of Leeches	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Blight Mamba	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dawn Charm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dragon-Scarred Bear	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Experiment One	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ezuri, Renegade Leader	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Fanatical Devotion	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Fortitude	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Goblin Chirurgeon	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Golgari Charm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Hunted Troll	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ink-Eyes, Servant of Oni	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Krosan Warchief	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Lotleth Troll	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Loxodon Hierarch	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Marrow Bats	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Mortivore	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Nightscape Familiar	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Rhys the Exiled	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Silvos, Rogue Elemental	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skeletal Changeling	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skeletal Vampire	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Skithiryx, the Blight Dragon	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Swarmyard	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Troll Ascetic	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Twisted Abomination	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Welding Jar	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Wrap in Vigor	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Yavimaya Hollow	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Phased out.
+Brokers Confluence	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Change of Plans	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Clever Concealment	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Galadriel's Dismissal	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Guardian of Faith	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+March of Swirling Mist	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Perch Protection	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Ripples of Potential	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Slip Out the Back	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Talon Gates of Madara	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Teferi's Protection	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Teferi, Master of Time	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Unite the Coalition	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Removed from combat by an effect. (Reconnaissance and Spires of Orazca take only attackers: no change.)
+Labyrinth of Skophos	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+# Under another player's control, through lppd_give_control, at a time when creatures block.
+Bazaar Trader	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Beguiler of Wills	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Dominate	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Gilded Drake	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Keiga, the Tide Star	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Khârn the Betrayer	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Kitsune, Dragon's Daughter	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Perplexing Chimera	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Piper of the Swarm	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Reins of Power	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Spawnbroker	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Stiltzkin, Moogle Merchant	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Sudden Substitution	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Volatile Stormdrake	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Wrong Turn	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step
+Zedruu the Greathearted	BUGS: an attacker whose blocker is removed from combat stays blocked; first difference at the combat damage step

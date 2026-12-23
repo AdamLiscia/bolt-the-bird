@@ -982,6 +982,9 @@ pub struct Combat {
     /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
     /// (CR 509.1h).
     pub gone_blockers: Vec<ObjId>,
+    /// Attackers whose blocker was removed from combat with its `blocks` entry (regenerated, phased
+    /// out, under a new controller): they stay blocked (CR 509.1h).
+    pub stay_blocked: Vec<ObjId>,
     /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
     /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
     pub seen_attacking: Vec<(ObjId, Chosen)>,
@@ -999,7 +1002,7 @@ pub struct Combat {
 
 impl Combat {
     pub fn is_blocked(&self, attacker: ObjId) -> bool {
-        self.blocks.iter().any(|&(_, a)| a == attacker)
+        self.blocks.iter().any(|&(_, a)| a == attacker) || self.stay_blocked.contains(&attacker)
     }
 
     pub fn blockers_of(&self, attacker: ObjId) -> impl Iterator<Item = ObjId> + '_ {
@@ -6330,6 +6333,7 @@ impl Game {
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
+                    c.w4bugs_removed(y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
                 }
             }
@@ -8984,6 +8988,7 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                c.stay_blocked.retain(|&a| a != id); // back as a new object, it isn't blocked
                 if c.is_blocking(id) {
                     c.gone_blockers.push(id);
                 }
@@ -36956,6 +36961,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
+                        c.w4bugs_removed(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
@@ -40120,6 +40126,7 @@ impl Game {
         o.deathtouched = false;
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|&a| a != id);
+            c.w4bugs_removed(id);
             c.blocks.retain(|b| b.0 != id && b.1 != id);
         }
         true
