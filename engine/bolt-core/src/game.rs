@@ -39661,11 +39661,18 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if self.colors_of(c)[color as usize] && !self.def_of(c).types.land {
-                            if n == 1 {
-                                self.w4fc_allow(&[c], FreeLimit::ANY); // "if it's red, you may cast it"
-                            }
-                            self.obj_mut(c).playable = Some((p, turn));
+                        // "If it's red, you may cast it": the card. "You may cast red spells from among
+                        // them": the half or face being cast (game/w4c_freecast.rs).
+                        let color = color as usize;
+                        let limit = FreeLimit {
+                            color: Some(color).filter(|_| n > 1),
+                            ..FreeLimit::ANY
+                        };
+                        if (n > 1 || self.colors_of(c)[color]) && self.w4fc_any(c, limit) {
+                            self.w4fc_allow(&[c], limit);
+                            let o = self.obj_mut(c);
+                            o.playable = Some((p, turn));
+                            o.playable_cast_only = true; // "cast": not a modal card's land back
                         }
                     }
                 }

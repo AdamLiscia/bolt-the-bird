@@ -35,6 +35,8 @@ pub struct FreeLimit {
     pub max_mv: u32,
     /// What the resulting spell has to be.
     pub what: W3cECards,
+    /// Only a spell of this color ("red spells").
+    pub color: Option<usize>,
 }
 
 impl FreeLimit {
@@ -42,7 +44,11 @@ impl FreeLimit {
     pub const ANY: FreeLimit = FreeLimit::new(u32::MAX, W3cECards::Any);
 
     pub const fn new(max_mv: u32, what: W3cECards) -> FreeLimit {
-        FreeLimit { max_mv, what }
+        FreeLimit {
+            max_mv,
+            what,
+            color: None,
+        }
     }
 
     /// "[These] spells", of any mana value. What says something about the card in its zone (milled this
@@ -198,6 +204,9 @@ impl Game {
 
     pub(super) fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
         let d = self.def_of(c);
+        if limit.color.is_some_and(|k| !self.w4fc_colors(c, face)[k]) {
+            return false;
+        }
         match face {
             FreeFace::Front => {
                 let cost = d.subsystems.left_cost.unwrap_or(d.cost); // a split card's left half
