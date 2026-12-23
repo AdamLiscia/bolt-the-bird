@@ -1243,46 +1243,46 @@ fn a_game(extra: bool) -> (bool, Vec<String>) {
         g.add_card(1, cid("Mirror Match"), Zone::Library);
     }
     let mut log = Vec::new();
-    let mut note = |g: &Game| {
+    let line = |g: &Game| {
         let stats: Vec<(i32, i32, i32, bool)> = g
             .permanents(0)
             .chain(g.permanents(1))
             .map(|x| (g.power(x), g.toughness(x), obj(g, x).counters, obj(g, x).tapped))
             .collect();
-        log.push(format!("{:?} {stats:?} {}", life(g), g.players[0].hand.len()));
+        format!("{:?} {stats:?} {}", life(g), g.players[0].hand.len())
     };
     let jace = walker(&mut g, 0, "Jace Beleren", 4);
     let theirs = walker(&mut g, 1, "Jace Beleren", 9);
     act(&mut g, Action::Loyalty(jace, 1));
     act(&mut g, Action::Target(P0));
     settle(&mut g);
-    note(&g);
+    log.push(line(&g));
     let b = bolt(&mut g, P1);
     settle(&mut g);
     let r = hand(&mut g, 0, "Regrowth");
     cast_with(&mut g, r, pick(vec![on(b)]));
-    note(&g);
+    log.push(line(&g));
     let e = put(&mut g, 0, "Fire Elemental");
     let c = hand(&mut g, 0, "Giant Growth");
     cast_with(&mut g, c, pick(vec![on(e)]));
     let c = hand(&mut g, 0, "Everflowing Chalice");
     act(&mut g, Action::CastX(c, 1));
     settle(&mut g);
-    note(&g);
+    log.push(line(&g));
     let l = graveyard(&mut g, 0, "Faithless Looting");
     act(&mut g, Action::CastFlashback(l));
     settle(&mut g);
-    note(&g);
+    log.push(line(&g));
     advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
     act(&mut g, Action::AttackPlaneswalker(e, theirs));
     act(&mut g, Action::FinishAttacks);
     to_step(&mut g, Step::Main2);
-    note(&g);
+    log.push(line(&g));
     log.push(format!("{}", obj(&g, theirs).loyalty));
     let d = hand(&mut g, 0, "Day of Judgment");
     cast_with(&mut g, d, first);
     turn_of(&mut g, 5, 0);
-    note(&g);
+    log.push(line(&g));
     (g.w4copy2.on, log)
 }
 
