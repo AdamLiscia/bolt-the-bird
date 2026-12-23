@@ -348,6 +348,10 @@ pub enum LpPdCheck {
     /// "if its toughness is less than or equal to the number of cards in your graveyard" (Ghastly
     /// Demise; checked as a target restriction, so on cast and on resolution).
     ToughnessAtMostYourGraveyard,
+    /// Lane fight2: "creature with haste" (Speed, Young Avenger).
+    W4cFight2Haste,
+    /// Lane fight2: "planeswalker card", in a graveyard (Onakke Oathkeeper).
+    W4cFight2PlaneswalkerCard,
     /// "creature with power or toughness 4 or greater" (Repel Calamity).
     PowerOrToughnessAtLeast4,
     /// Also a battle (Atraxa's Fall: "artifact, battle, enchantment, or creature with flying").
@@ -5529,6 +5533,11 @@ pub enum Condition {
     LpPdControlLegendaryCreature,
     /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
     LpPbHarnessed,
+    /// Lane fight2: it's an opponent's turn and you're the monarch (Champions of Minas Tirith).
+    W4cFight2MonarchOnOpponentsTurn,
+    /// Lane fight2: it's the turn of the player the source enchants, or enchanted as it left: that
+    /// isn't checked again as the ability resolves (Overencumbered).
+    W4cFight2EnchantedPlayersTurn,
     /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
     /// opponent's end step").
     LpPdEnchantedPlayersTurn,
@@ -5891,6 +5900,9 @@ pub enum When {
     AnotherCreatureYouControlEntersWithColor(usize),
     /// "Whenever you cast a noncreature spell with mana value N or greater" (Jin-Gitaxias: 3).
     YouCastNoncreatureMvAtLeast(u32),
+    /// Lane fight2: "Whenever you cast an instant or sorcery spell with mana value N or greater"
+    /// (Leitmotif Composer).
+    W4cFight2YouCastInstantOrSorceryMvAtLeast(u32),
     /// "Whenever a player casts their first multicolored spell each turn", for its controller's own
     /// spell (Zenith Chronicler pairs it with `OpponentCastsFirstMulticolored`).
     YouCastFirstMulticolored,
@@ -9126,6 +9138,9 @@ pub enum W3cBWho {
     /// "That player" of a triggered ability (`Game::that_player`: the player it's about; two
     /// players: the opponent).
     ThatPlayer,
+    /// Lane fight2: the active player ("at the beginning of combat on each opponent's turn, ... that
+    /// opponent").
+    ActivePlayer,
     /// The player in target slot `.0`.
     TargetPlayer(u8),
 }
@@ -9142,6 +9157,10 @@ pub enum W3cBAct {
     /// Pay {N}, N the greatest power among creatures the ability's controller controls (Repulsive
     /// Mutation; 0 with none).
     PayGenericGreatestPowerYouControl,
+    /// Lane fight2: pay {1} for each card in the active player's hand (Champions of Minas Tirith).
+    PayGenericActivePlayersHand,
+    /// Lane fight2: pay {1} for each artifact the active player controls (Overencumbered).
+    PayGenericActivePlayersArtifacts,
     /// Pay {N}, N the mana value of the card in target slot `.0` ("pay {X} ... with mana value X":
     /// only X equal to it does anything, so that's the X offered).
     PayGenericSlotManaValue(u8),

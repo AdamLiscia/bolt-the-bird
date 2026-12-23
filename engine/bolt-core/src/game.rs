@@ -990,11 +990,14 @@ pub struct Combat {
     pub attacked: Vec<(ObjId, PlayerId)>,
     /// Multiplayer: defending players still to declare blockers, in turn order (CR 509.1).
     pub blockers_left: Vec<PlayerId>,
+    /// Lane fight2: attackers whose blocker left combat but not the battlefield: still blocked (CR
+    /// 509.1h; Goblin Cadets).
+    pub w4f2_blocked: Vec<ObjId>,
 }
 
 impl Combat {
     pub fn is_blocked(&self, attacker: ObjId) -> bool {
-        self.blocks.iter().any(|&(_, a)| a == attacker)
+        self.blocks.iter().any(|&(_, a)| a == attacker) || self.w4f2_blocked.contains(&attacker)
     }
 
     pub fn blockers_of(&self, attacker: ObjId) -> impl Iterator<Item = ObjId> + '_ {
@@ -10490,6 +10493,9 @@ impl Game {
             self.obj_mut(id).copy_exceptions = false;
             self.obj_mut(id).face_down = false;
             self.obj_mut(id).unearthed = false;
+            if self.w4rs.on {
+                self.w4f2_left(id); // Overencumbered (game/w4c_fight2.rs)
+            }
             self.obj_mut(id).enchanted_player = None;
             let was = self.obj(id).copy_enchantment_only;
             self.obj_mut(id).last_enchantment_only = was;
@@ -19289,6 +19295,11 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::Attack(c)) => {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
+                let tax = if self.w4rs.on {
+                    self.w4f2_taxed(c, tax) // Nils, Discipline Enforcer (game/w4c_fight2.rs)
+                } else {
+                    tax
+                };
                 let pips = self.lptax_attack_pips(self.active, self.attacking_planeswalker);
                 let life = self.g5_life_tax(); // Sivitri (game/grow5.rs)
                 if life > 0 {
@@ -20871,6 +20882,10 @@ impl Game {
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
                     When::YouCastNoncreatureMvAtLeast(k) => noncreature && spell_mv >= k,
+                    When::W4cFight2YouCastInstantOrSorceryMvAtLeast(k) => {
+                        let t = self.w3ck_cast_types(card, cast_mode);
+                        (t.instant || t.sorcery) && spell_mv >= k
+                    }
                     When::YouCastColor(k) => colors.get(k).copied().unwrap_or(false),
                     When::YouCastColorlessMvAtLeast(k) => !colors.iter().any(|&c| c) && spell_mv >= k,
                     When::YouCastColorlessFromHandMvAtLeast(k) => {
@@ -39676,6 +39691,10 @@ impl Game {
             }
             Some(Condition::LpPdControlLegendaryCreature) => {
                 self.creatures(controller).any(|x| self.types_of(x).legendary) // Rivendell
+            }
+            Some(Condition::W4cFight2EnchantedPlayersTurn) => self.w4f2_enchants_active(source),
+            Some(Condition::W4cFight2MonarchOnOpponentsTurn) => {
+                self.active != controller && self.monarch.is_some_and(|(q, _)| q == controller)
             }
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)

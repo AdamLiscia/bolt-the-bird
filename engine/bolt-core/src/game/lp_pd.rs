@@ -1640,6 +1640,8 @@ impl Game {
             C::ToughnessAtMostYourGraveyard => {
                 !creature_here || self.toughness(x) <= self.players[p].graveyard.len() as i32
             }
+            C::W4cFight2Haste => !creature_here || self.keywords(x).has(Keywords::HASTE),
+            C::W4cFight2PlaneswalkerCard => self.def_of(x).types.planeswalker,
             C::PowerOrToughnessAtLeast4 => !creature_here || self.power(x) >= 4 || self.toughness(x) >= 4,
             C::InstantSpell => on_stack && ty.instant,
             C::CreatureSpellPowerOrToughnessAtMost2 => {

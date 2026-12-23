@@ -595,6 +595,454 @@ fn call_for_aid() {
     assert_eq!(g.obj(v[0]).controller, 1);
 }
 
+/// Makes the game's next random numbers `below(n) == want`, in order (as in w3_c_g.rs).
+fn force(g: &mut Game, draws: &[(usize, usize)]) {
+    let seed = (0..20_000_000u64)
+        .find(|&s| {
+            let mut r = bolt_core::rng::Rng::new(s);
+            draws.iter().all(|&(n, want)| r.below(n) == want)
+        })
+        .expect("a seed for these draws");
+    g.w3cg_seed(seed);
+}
+
+#[test]
+fn speed_young_avenger() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        let board = [
+            (0, "Speed, Young Avenger"),
+            (0, BIG),
+            (foe, BEAR),
+            (foe, "Speed, Young Avenger"),
+        ];
+        let (mut g, v) = table(n, &board);
+        assert!(g.keywords(v[0]).has(Keywords::HASTE) && g.keywords(v[3]).has(Keywords::HASTE));
+        // No: nothing more happens. Yes: only a creature with haste can be chosen.
+        cast_new(&mut g, "Opt", |g| {
+            if matches!(g.decision, Some(Decision::MayPay { .. })) {
+                return Action::No;
+            }
+            assert!(!g.legal_actions().contains(&Action::Target(obj(v[0]))));
+            first(g)
+        });
+        let mut asked = false;
+        cast_new(&mut g, "Opt", |g| {
+            let l = object_targets(g);
+            if l.is_empty() {
+                return yes_or_first(g);
+            }
+            asked = true;
+            assert!(l.contains(&v[0]) && l.contains(&v[3]) && !l.contains(&v[1]) && !l.contains(&v[2]));
+            Action::Target(obj(v[0]))
+        });
+        assert!(asked, "{n} seats");
+        attacks_on(&mut g, 3, 0);
+        let a = if n == 2 {
+            Action::Attack(v[0])
+        } else {
+            at(v[0], foe)
+        };
+        declare(&mut g, &[a]);
+        let l = blocks_of(&mut g, foe);
+        assert!(
+            l.contains(&block(v[3], v[0])) && !l.contains(&block(v[2], v[0])),
+            "{n} seats"
+        );
+        // "This turn", and a creature spell doesn't trigger it.
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast_new(&mut g, BEAR, |g| {
+            assert!(!matches!(g.decision, Some(Decision::MayPay { .. })));
+            first(g)
+        });
+        attacks_on(&mut g, 3 + n as u32, 0);
+        let a = if n == 2 {
+            Action::Attack(v[0])
+        } else {
+            at(v[0], foe)
+        };
+        declare(&mut g, &[a]);
+        assert!(blocks_of(&mut g, foe).contains(&block(v[2], v[0])));
+    }
+}
+
+#[test]
+fn leitmotif_composer() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        let name = "Leitmotif Composer";
+        let (mut g, v) = table(n, &[(0, name), (0, BEAR), (foe, BEAR)]);
+        let copies = |g: &Game| named(g, 0, name).len();
+        cast_new(&mut g, "Lightning Bolt", pick(vec![Target::Player(foe)])); // mana value 1
+        assert_eq!(copies(&g), 1);
+        activate(&mut g, v[0], 0, vec![]);
+        cast_new(&mut g, "Tidings", first); // a sorcery with mana value 5
+        assert_eq!(copies(&g), 2);
+        cast_new(&mut g, "Serra Angel", first); // 5, but a creature
+        assert_eq!(copies(&g), 2);
+        // The original attacks: it can't be blocked, the Bear can.
+        attacks_on(&mut g, 3, 0);
+        let go = |c| if n == 2 { Action::Attack(c) } else { at(c, foe) };
+        declare(&mut g, &[go(v[0]), go(v[1])]);
+        let l = blocks_of(&mut g, foe);
+        assert!(
+            l.contains(&block(v[2], v[1])) && !l.contains(&block(v[2], v[0])),
+            "{n} seats"
+        );
+        let before = g.players[0].hand.len();
+        on_until(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[0].hand.len(), before + 1);
+        // Next turn the original and the copy can be blocked again; with the ability a second one,
+        // both can't: every creature with that name.
+        let copy = named(&g, 0, name).into_iter().find(|&x| x != v[0]).unwrap();
+        turn_of(&mut g, 3 + n as u32, 0);
+        activate(&mut g, copy, 0, vec![]);
+        attacks_on(&mut g, 3 + n as u32, 0);
+        declare(&mut g, &[go(v[0]), go(copy), go(v[1])]);
+        let l = blocks_of(&mut g, foe);
+        assert!(!l.contains(&block(v[2], v[0])) && !l.contains(&block(v[2], copy)));
+        assert!(l.contains(&block(v[2], v[1])));
+    }
+}
+
+#[test]
+fn onakke_oathkeeper() {
+    let (mut g, v) = table(4, &[(2, "Onakke Oathkeeper"), (0, BEAR), (0, HAWK)]);
+    let (theirs, other) = (walker(&mut g, 2), walker(&mut g, 1));
+    let untapped = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    let l = attacks_on(&mut g, 3, 0);
+    assert!(l.contains(&Action::AttackPlaneswalker(v[1], theirs)));
+    let before = untapped(&g);
+    act(&mut g, Action::AttackPlaneswalker(v[1], theirs));
+    assert_eq!(untapped(&g), before - 1);
+    act(&mut g, at(v[2], 2)); // the player is free
+    assert_eq!(untapped(&g), before - 1);
+    act(&mut g, Action::FinishAttacks);
+    // Without mana: not that planeswalker, but the player and another one.
+    turn_of(&mut g, 7, 0);
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        if g.types_of(x).land {
+            g.objects[x.0 as usize].tapped = true;
+        }
+    }
+    let l = attacks_on(&mut g, 7, 0);
+    assert!(!l.contains(&Action::AttackPlaneswalker(v[1], theirs)));
+    assert!(l.contains(&at(v[1], 2)) && l.contains(&Action::AttackPlaneswalker(v[1], other)));
+
+    // From the graveyard, two seats: exiled for the cost, and only your planeswalker cards.
+    let mut g = game2();
+    let c = graveyard(&mut g, 0, "Onakke Oathkeeper");
+    let jace = graveyard(&mut g, 0, "Jace Beleren");
+    let bear = graveyard(&mut g, 0, BEAR);
+    let not_mine = graveyard(&mut g, 1, "Jace Beleren");
+    act(&mut g, Action::Activate(c, 0));
+    let l = object_targets(&g);
+    assert!(l.contains(&jace) && !l.contains(&bear) && !l.contains(&not_mine));
+    run(&mut g, pick(vec![obj(jace)]));
+    assert_eq!(
+        (g.obj(c).zone, g.obj(jace).zone),
+        (Zone::Exile, Zone::Battlefield)
+    );
+    assert_eq!(g.obj(jace).controller, 0);
+}
+
+#[test]
+fn champions_of_minas_tirith() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        for pays in [true, false] {
+            let (mut g, v) = table(n, &[(foe, BEAR)]);
+            let mine = walker(&mut g, 0);
+            cast_new(&mut g, "Champions of Minas Tirith", first);
+            assert_eq!(g.monarch.map(|m| m.0), Some(0));
+            let turn = 3 + foe as u32;
+            turn_of(&mut g, turn, foe);
+            let lands = |g: &Game| {
+                g.permanents(foe)
+                    .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+                    .count()
+            };
+            while g.players[foe].hand.len() > 2 {
+                let c = g.players[foe].hand[0];
+                g.players[foe].hand.retain(|&x| x != c);
+                g.players[foe].library.push(c);
+                g.objects[c.0 as usize].zone = Zone::Library;
+            }
+            let (cards, before) = (g.players[foe].hand.len(), lands(&g));
+            advance(&mut g, |g| g.pending == Pending::Decide(foe));
+            assert_eq!(g.step, Step::BeginCombat);
+            act(&mut g, if pays { Action::Yes } else { Action::No });
+            assert_eq!(lands(&g), before - if pays { cards } else { 0 });
+            advance(&mut g, |g| {
+                matches!(g.pending, Pending::DeclareAttackers(_)) || g.step == Step::Main2
+            });
+            let l = match g.pending {
+                Pending::DeclareAttackers(_) => g.legal_actions(),
+                _ => vec![],
+            };
+            assert_eq!(
+                l.contains(&Action::Attack(v[0])) || l.contains(&at(v[0], 0)),
+                pays,
+                "{n} seats"
+            );
+            // "Attack you": the planeswalker can still be attacked.
+            assert!(l.contains(&Action::AttackPlaneswalker(v[0], mine)));
+            if n == 4 {
+                assert!(l.contains(&at(v[0], 1)) && l.contains(&at(v[0], 3)));
+            }
+        }
+    }
+    // Not the monarch: no question.
+    let (mut g, v) = table(2, &[(0, "Champions of Minas Tirith"), (1, BEAR)]);
+    assert!(g.monarch.is_none());
+    assert!(attacks_on(&mut g, 4, 1).contains(&Action::Attack(v[1])));
+}
+
+#[test]
+fn overencumbered() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        for pays in [true, false] {
+            let (mut g, v) = table(n, &[(foe, BEAR), (0, BEAR)]);
+            let l = {
+                let c = hand(&mut g, 0, "Overencumbered");
+                act(&mut g, Action::Cast(c));
+                let l = g.legal_actions();
+                run(&mut g, pick(vec![Target::Player(foe)]));
+                l
+            };
+            assert!(!l.contains(&Action::Target(Target::Player(0))));
+            for t in ["Clue", "Food", "Junk"] {
+                assert_eq!(tokens(&g, foe, t).len(), 1, "{t}");
+                assert!(tokens(&g, 0, t).is_empty());
+            }
+            assert!(can(&attacks_on(&mut g, 3, 0), v[1])); // not on its controller's turn
+            let turn = 3 + foe as u32;
+            turn_of(&mut g, turn, foe);
+            let lands = |g: &Game| {
+                g.permanents(foe)
+                    .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+                    .count()
+            };
+            let before = lands(&g);
+            advance(&mut g, |g| g.pending == Pending::Decide(foe));
+            act(&mut g, if pays { Action::Yes } else { Action::No });
+            assert_eq!(lands(&g), before - if pays { 3 } else { 0 });
+            advance(&mut g, |g| {
+                matches!(g.pending, Pending::DeclareAttackers(_)) || g.step == Step::Main2
+            });
+            let l = match g.pending {
+                Pending::DeclareAttackers(_) => g.legal_actions(),
+                _ => vec![],
+            };
+            assert_eq!(can(&l, v[0]), pays, "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn nils_discipline_enforcer() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        let (mut g, v) = table(n, &[(0, "Nils, Discipline Enforcer"), (foe, BEAR), (foe, HAWK)]);
+        let mine = walker(&mut g, 0);
+        g.objects[v[1].0 as usize].counters = 1;
+        // The end step: one counter on up to one creature of each player.
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(0)));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            [v[0], v[1]]
+                .into_iter()
+                .map(|x| Action::Target(obj(x)))
+                .find(|a| l.contains(a))
+                .unwrap_or_else(|| *l.last().unwrap())
+        });
+        assert_eq!((g.obj(v[0]).counters, g.obj(v[1]).counters), (1, 2), "{n} seats");
+        assert_eq!(g.obj(v[2]).counters, 0);
+        let untapped = |g: &Game| {
+            g.permanents(foe)
+                .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+                .collect::<Vec<_>>()
+        };
+        let go = |c| if n == 2 { Action::Attack(c) } else { at(c, 0) };
+        // {2} for the Bear, nothing for the Hawk.
+        let turn = 3 + foe as u32;
+        let l = attacks_on(&mut g, turn, foe);
+        assert!(l.contains(&go(v[1])) && l.contains(&go(v[2])));
+        assert!(l.contains(&Action::AttackPlaneswalker(v[1], mine)));
+        let before = untapped(&g).len();
+        act(&mut g, go(v[2]));
+        assert_eq!(untapped(&g).len(), before);
+        act(&mut g, go(v[1]));
+        assert_eq!(untapped(&g).len(), before - 2);
+        act(&mut g, Action::FinishAttacks);
+        // With one land untapped the Bear can't attack seat 0 or its planeswalker.
+        let turn = turn + n as u32;
+        turn_of(&mut g, turn, foe);
+        g.objects[v[1].0 as usize].counters = 2;
+        for x in untapped(&g).into_iter().skip(1) {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let l = attacks_on(&mut g, turn, foe);
+        assert!(!l.contains(&go(v[1])) && !l.contains(&Action::AttackPlaneswalker(v[1], mine)));
+        assert!(l.contains(&go(v[2])));
+        if n == 4 {
+            assert!(l.contains(&at(v[1], 1)) && l.contains(&at(v[1], 3)));
+        }
+    }
+}
+
+#[test]
+fn goblin_cadets() {
+    for n in [2, 4] {
+        let foe = n / 2;
+        let go = |c, q| if n == 2 { Action::Attack(c) } else { at(c, q) };
+        // It blocks a Bear: seat `foe` gets it, and the Bear stays blocked (CR 509.1h).
+        let (mut g, v) = table(n, &[(0, BEAR), (0, HAWK), (foe, "Goblin Cadets")]);
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[go(v[0], foe), go(v[1], foe)]);
+        blocks_of(&mut g, foe);
+        act(&mut g, block(v[2], v[0]));
+        act(&mut g, Action::FinishBlocks);
+        run(&mut g, pick(vec![Target::Player(0)]));
+        assert_eq!(g.obj(v[2]).controller, 0);
+        let c = g.combat.as_ref().unwrap();
+        assert!(!c.is_blocking(v[2]) && c.is_blocked(v[0]) && !c.is_blocked(v[1]));
+        let before = g.players[foe].life;
+        on_until(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(
+            g.players[foe].life,
+            before - 1,
+            "{n} seats: only the Hawk's damage"
+        );
+        assert_eq!(g.obj(v[2]).zone, Zone::Battlefield);
+        // It attacks and becomes blocked: it leaves combat unharmed.
+        let (mut g, v) = table(n, &[(0, "Goblin Cadets"), (foe, BEAR)]);
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[go(v[0], foe)]);
+        blocks_of(&mut g, foe);
+        act(&mut g, block(v[1], v[0]));
+        act(&mut g, Action::FinishBlocks);
+        run(&mut g, pick(vec![Target::Player(foe)]));
+        assert_eq!(g.obj(v[0]).controller, foe);
+        on_until(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(
+            (g.obj(v[0]).zone, g.obj(v[1]).zone),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn berserkers_frenzy() {
+    let name = "Berserker's Frenzy";
+    for n in [2, 4] {
+        let foe = n / 2;
+        let go = |c| if n == 2 { Action::Attack(c) } else { at(c, foe) };
+        let board = [(0, BIG), (0, BEAR), (foe, BEAR), (foe, BEAR), (foe, BEAR)];
+        // 14 and 3: seat 0 chooses two of the three Bears.
+        let (mut g, v) = table(n, &board);
+        force(&mut g, &[(20, 2), (20, 13)]);
+        let mut left = vec![v[2], v[3]];
+        cast_new(&mut g, name, |g| {
+            assert!(!g.legal_actions().contains(&Action::Yes));
+            left.pop().map_or(Action::No, Action::Pick)
+        });
+        assert!(left.is_empty());
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[go(v[0]), go(v[1])]);
+        let l = blocks_of(&mut g, foe);
+        assert!(!l.contains(&Action::FinishBlocks), "{n} seats");
+        act(&mut g, block(v[2], v[0]));
+        assert!(!g.legal_actions().contains(&Action::FinishBlocks));
+        act(&mut g, block(v[3], v[1]));
+        assert!(g.legal_actions().contains(&Action::FinishBlocks)); // not the third
+                                                                    // 2 and 15: seat 0 declares seat `foe`'s blocks.
+        let (mut g, v) = table(n, &board);
+        force(&mut g, &[(20, 14), (20, 1)]);
+        cast_new(&mut g, name, first);
+        attacks_on(&mut g, 3, 0);
+        declare(&mut g, &[go(v[0]), go(v[1])]);
+        on_until(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        assert_eq!(g.pending, Pending::DeclareBlockers(0), "{n} seats");
+        assert!(g.legal_actions().contains(&block(v[2], v[0])));
+        // Only before blockers.
+        let (mut g, _) = table(n, &board);
+        let c = hand(&mut g, 0, name);
+        let castable = |g: &Game| g.legal_actions().contains(&Action::Cast(c));
+        assert!(castable(&g));
+        on_until(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        assert!(castable(&g));
+        on_until(&mut g, |g| {
+            g.step == Step::Main2 && g.pending == Pending::Priority(0)
+        });
+        assert!(!castable(&g));
+        let theirs = 3 + foe as u32;
+        on_until(&mut g, |g| g.turn == theirs && g.pending == Pending::Priority(0));
+        assert!(castable(&g), "on another player's turn");
+    }
+}
+
+#[test]
+fn nacatl_war_pride() {
+    // Seat 2 has three creatures: three copies, each blocked by exactly one of them if able.
+    let board = [
+        (0, "Nacatl War-Pride"),
+        (2, BEAR),
+        (2, BEAR),
+        (2, BEAR),
+        (1, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    attacks_on(&mut g, 3, 0);
+    act(&mut g, at(v[0], 2));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, |g| {
+        // Each copy: attacking whom. Seat 2.
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| matches!(a, Action::Target(Target::Player(2)) | Action::ChoosePlayer(2)))
+            .unwrap_or(l[0])
+    });
+    let all = named(&g, 0, "Nacatl War-Pride");
+    assert_eq!(all.len(), 4);
+    assert!(all.iter().all(|&x| g.obj(x).tapped));
+    assert!(all
+        .iter()
+        .all(|x| g.combat.as_ref().unwrap().attackers.contains(x)));
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&Action::FinishBlocks));
+    act(&mut g, block(v[1], all[0]));
+    act(&mut g, block(v[2], all[0]));
+    act(&mut g, block(v[3], all[1]));
+    // Two on one: three requirements could be obeyed, this obeys one.
+    assert!(!g.legal_actions().contains(&Action::FinishBlocks));
+    act(&mut g, Action::ResetBlocks);
+    for k in 0..3 {
+        act(&mut g, block(v[1 + k], all[k]));
+    }
+    assert!(g.legal_actions().contains(&Action::FinishBlocks));
+    act(&mut g, Action::FinishBlocks);
+    on_until(&mut g, |g| g.turn == 4);
+    assert_eq!(named(&g, 0, "Nacatl War-Pride").len(), 1);
+
+    // Two seats, one creature, nothing else.
+    let (mut g, v) = table(2, &[(0, "Nacatl War-Pride"), (1, BEAR)]);
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[Action::Attack(v[0])]);
+    settle(&mut g);
+    assert_eq!(named(&g, 0, "Nacatl War-Pride").len(), 2);
+    let l = blocks_of(&mut g, 1);
+    assert!(l.contains(&block(v[1], v[0])) && !l.contains(&Action::FinishBlocks));
+}
+
 /// The same random game twice, with the lane's flag off and on.
 fn same_with_the_flag_on(mut off: Game, seed: u64) -> (usize, usize) {
     let mut on = off.clone();
@@ -677,4 +1125,14 @@ fn every_lane_w4_c_fight2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_FIGHT2_SCRIPTED {
         supported(name);
     }
+    // Parked:
+    // Teyo, Geometric Tactician: [needs:token=wall_0_4_white_defender_flying] the 0/4 white Wall with defender and
+    // flying; then a turn rule like Pramikon's (lp_pd.rs), with the direction chosen as the ability resolves.
+    // The Eternal Wanderer: [needs:token=samurai_2_2_white_double_strike] that token; "return it at the beginning of
+    // that player's next end step"; lane p3's "choose a creature for each player"; at most one attacker for it.
+    // Master Warcraft: [needs:other] an attack declaration split between two players: its caster chooses which
+    // creatures attack, their controller still chooses whom each attacks.
+    // Ace's Baseball Bat: [needs:other] "must be blocked by a Dalek if able", in the block solver.
+    // Last Night Together: [needs:other] "Only the chosen creatures can attack during that combat phase", with lane
+    // phases' additional combat.
 }
