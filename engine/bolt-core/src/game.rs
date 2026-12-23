@@ -40602,7 +40602,12 @@ impl Game {
         }
         self.in_extra_turn = !self.extra_turns.is_empty();
         let extra_from = self.extra_turns.len();
-        let before = self.active;
+        // The normal order goes on from the last turn that wasn't an extra one.
+        let before = (self.active, self.lppc.reversed);
+        let normal_from = self.w4cuntilnext.normal_from.take().unwrap_or(before);
+        if self.in_extra_turn {
+            self.w4cuntilnext.normal_from = Some(normal_from);
+        }
         self.active = match self.extra_turns.pop() {
             Some(q) => {
                 let normal = self.next_seat(self.active);
@@ -40621,7 +40626,8 @@ impl Game {
         if self.n_players() > 2 {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
             if !self.in_extra_turn {
-                self.mpmc_passed_left_seats(before, active); // CR 800.4m (game/seats.rs)
+                let (from, back) = normal_from;
+                self.mpmc_passed_left_seats(from, back, active); // CR 800.4m (game/seats.rs)
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);

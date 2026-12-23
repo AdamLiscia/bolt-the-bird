@@ -108,13 +108,13 @@ impl Game {
     }
 
     /// CR 800.4m: "until [their] next turn" effects for a player who left last until that turn
-    /// would have begun. A turn just went from `from`'s to `to`'s in the normal order: each left
-    /// seat the turn order passed in between would have begun a turn by now (one who left on their
-    /// own turn: a round later). Extra turns pass nobody. Effects kept as a turn number (`next_turn_of`) already end there:
-    /// the turns after a left seat move up one. This ends those kept per player.
-    pub(crate) fn mpmc_passed_left_seats(&mut self, from: PlayerId, to: PlayerId) {
+    /// would have begun. The normal order just went from `from`'s turn to `to`'s, `back`wards if it
+    /// was reversed then: each left seat it passed in between would have begun a turn by now (one who
+    /// left on their own turn: a round later). Extra turns pass nobody, so `from` isn't somebody who
+    /// took one since. Effects kept as a turn number (`next_turn_of`) already end there: the turns
+    /// after a left seat move up one. This ends those kept per player.
+    pub(crate) fn mpmc_passed_left_seats(&mut self, from: PlayerId, back: bool, to: PlayerId) {
         let n = self.n_players();
-        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
         for k in 1..n {
             let q = if back { (from + n - k) % n } else { (from + k) % n };
             if q == to {
