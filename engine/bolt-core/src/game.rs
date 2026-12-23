@@ -42498,12 +42498,6 @@ impl Game {
         let k = self.keywords(source);
         let infect = self.has_infect(source);
         match target {
-            Target::Player(p) if infect => {
-                let by = self.obj(source).controller;
-                let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
-                self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
-                self.counters_placed(by, amount);
-            }
             Target::Object(id) if infect && self.types_of(id).creature => {
                 let dealt = amount;
                 let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
@@ -42531,7 +42525,14 @@ impl Game {
                 } else {
                     self.g5_grace_loss(p, amount)
                 };
-                self.lose_life(p, loss);
+                if infect {
+                    let by = self.obj(source).controller;
+                    let n = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+                    self.gain_poison(p, n, Some(source)); // CR 702.90b: poison counters, not life loss
+                    self.counters_placed(by, n);
+                } else {
+                    self.lose_life(p, loss);
+                }
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
