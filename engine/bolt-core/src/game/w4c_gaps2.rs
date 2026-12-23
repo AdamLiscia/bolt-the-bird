@@ -129,9 +129,9 @@ pub struct W4cGaps2State {
     /// first one left.
     pub noted: Vec<(ObjId, u32, Vec<(ObjId, u32)>)>,
     /// Those whose controller chooses between several effects, asked before anyone gets priority;
-    /// then `then` does.
+    /// then `then` does, which is set while a question is open.
     pub asks: Vec<W4cGaps2Exiled>,
-    pub then: PlayerId,
+    pub then: Option<PlayerId>,
     /// Who puts counters now, if that isn't the controller of what's resolving
     /// (`Game::counter_putter`).
     pub putter: Option<PlayerId>,
@@ -625,8 +625,12 @@ impl Game {
         })
     }
 
-    /// Before `p` gets priority: asks the first of `asks`. True if asked.
+    /// Before `p` gets priority: asks the first of `asks`. If the player being asked just left the
+    /// game, the one who was to get priority still is (CR 117.3b). True if asked, or if that player
+    /// got it instead of `p`.
     pub(super) fn w4cg2_ask_before_priority(&mut self, p: PlayerId) -> bool {
+        let waiting = self.w4cg2.then.take().filter(|&q| !self.has_left(q));
+        let then = waiting.unwrap_or(p);
         while !self.is_over() && !self.w4cg2.asks.is_empty() {
             if !self.w4cg2_answer_matters() {
                 self.w4cg2.asks.remove(0);
@@ -637,8 +641,12 @@ impl Game {
             if self.has_left(q) {
                 q = self.next_seat(q); // CR 800.4h
             }
-            self.w4cg2.then = p;
+            self.w4cg2.then = Some(then);
             self.w4cg2_ask(creature, q, W4cGaps2Ask::ExiledBy);
+            return true;
+        }
+        if then != p && !self.is_over() {
+            self.give_priority(then);
             return true;
         }
         false
@@ -652,6 +660,7 @@ impl Game {
                 self.w4cg2_exiled_with(&e, by);
             }
         }
-        self.give_priority(self.w4cg2.then);
+        let then = self.w4cg2.then.take().unwrap_or(self.active);
+        self.give_priority(then);
     }
 }
