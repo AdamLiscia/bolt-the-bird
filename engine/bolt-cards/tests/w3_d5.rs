@@ -214,7 +214,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // An Unearthly Child: needs reveal until — no reveal-until for a subtype or doctor's companion
     // The Peregrine Dynamo: needs legendary ability source — no filter for abilities of legendary sources; also a source with several abilities on the stack only offers its topmost
     // Deathleaper, Terror Weapon: needs entered this turn — no static scope for creatures that entered this turn
-    // Thraben Doomsayer: needs token — 1/1 white Human; also no static condition for having 5 or less life
+    // Thraben Doomsayer: [needs:other] no static condition for having 5 or less life (white Human grown).
     // Celestial Judgment: needs one per power — no choice of one creature for each different power
     // Mayael the Anima: needs look pick by power — no pick of a creature card with power 5 or greater
     // Ishkanah, Grafwidow: needs token — 1/2 green Spider with reach

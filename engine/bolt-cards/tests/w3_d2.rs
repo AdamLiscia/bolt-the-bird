@@ -302,7 +302,6 @@ fn every_lane_w3_d2_card_is_supported() {
     // Cadric, Soul Kindler: no legend-rule exemption for tokens only, nor a nontoken legendary permanent enters trigger.
     // Saheeli's Directive: no "any number of artifact cards with mana value X or less" from the top X (Genesis Wave's is any permanent).
     // Wakka, Devoted Guardian: no "if a counter was put on this creature this turn" condition.
-    // Trynn, Champion of Freedom: token "a 1/1 white Human Soldier creature token" (the shared one is colorless).
     // Haunting Imitation: no each-player top-card reveal that copies the creature cards as 1/1 flying Spirits.
     // Glissa Sunslayer: no "remove up to three counters from target permanent".
     // Turn to Frog: no "loses all abilities until end of turn" for one target (LoseAllAbilities lasts).
@@ -949,4 +948,43 @@ fn markov_enforcer_fights_and_makes_blood() {
     let bolt = hand(&mut g, 0, "Lightning Bolt");
     cast_with(&mut g, bolt, pick(vec![Target::Object(c)]));
     assert_eq!(tokens(&g, 0, "Blood").len(), 2, "it didn't damage that one");
+}
+
+// ---- Token sweep Y1 ----
+
+#[test]
+fn trynn_partner_with_silvar_targets_any_player() {
+    partner_with_any_player("Trynn, Champion of Freedom", "Silvar, Devourer of the Free");
+}
+
+#[test]
+fn trynn_makes_a_human_soldier_only_after_you_attacked() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Trynn, Champion of Freedom");
+    let mut h = g.clone();
+    advance(&mut h, |h| h.active == 1);
+    assert!(tokens(&h, 0, "Human Soldier").is_empty(), "no attack");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(t));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert!(tokens(&g, 0, "Human Soldier").is_empty(), "at the end step");
+    advance(&mut g, |g| g.active == 1);
+    let s = tokens(&g, 0, "Human Soldier");
+    assert_eq!(s.len(), 1);
+    assert_eq!((g.power(s[0]), g.toughness(s[0])), (1, 1));
+    assert_eq!(g.def_of(s[0]).colors, [true, false, false, false, false]);
+    assert_eq!(g.def_of(s[0]).subtypes, ["Human", "Soldier"]);
+    // An opponent's attack doesn't count on their turn, nor on your next one.
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.active == 0);
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(tokens(&g, 0, "Human Soldier").len(), 1);
 }
