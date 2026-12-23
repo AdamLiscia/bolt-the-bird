@@ -144,6 +144,10 @@ pub enum W4cCondEffect {
 }
 
 /// A permanent as it last existed on the battlefield.
+///
+/// Taken as each permanent leaves, one at a time: what left a moment before it in the same event is
+/// already gone from this. Wrong under CR 608.2h, so no card may use it yet (lane p1's memory of the
+/// whole battlefield will replace it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Left {
     id: ObjId,

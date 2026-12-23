@@ -320,6 +320,8 @@ fn choose_type(g: &Game, t: &str) -> Action {
 fn every_lane_w4_c_cond_card_is_supported() {
     // Yavimaya Bloomsage: [needs:other] its prepared spell Channel gives a special action: "any time you
     // could activate a mana ability, you may pay 1 life. If you do, add {C}", until end of turn.
+    // Ian the Reckless: [needs:other] whether he was modified as he last existed, when his Equipment
+    // left in the same event (lane p1's memory of the battlefield).
     for name in W4_C_COND_SCRIPTED {
         supported(name);
     }
@@ -380,55 +382,6 @@ fn obsessive_skinner_grows_on_each_opponents_upkeep_four_seats() {
     assert_eq!(g.obj(x).counters, 2, "seat 2's upkeep");
     turn_of(&mut g, 7, 0);
     assert_eq!(g.obj(x).counters, 3, "seat 3's, not seat 0's own");
-}
-
-/// Ian with a Bonesplitter attacks seat `q`, the trigger aimed at the same player.
-fn ian(g: &mut Game, q: usize) -> (ObjId, ObjId) {
-    let ian = put(g, 0, "Ian the Reckless");
-    let axe = put(g, 0, "Bonesplitter");
-    let zcc = g.obj(ian).zcc;
-    g.objects[axe.0 as usize].attached_to = Some((ian, zcc));
-    attack(g, &[ian], q);
-    act(g, at_player(q));
-    (ian, axe)
-}
-
-#[test]
-fn ian_the_reckless_hits_you_and_seat_2_four_seats() {
-    let mut g = multi(4);
-    ian(&mut g, 2);
-    run(&mut g, yes_or_first);
-    assert_eq!(life(&g), [36, 40, 36, 40], "power 4, before combat damage");
-
-    let mut g = multi(4);
-    ian(&mut g, 2);
-    run(&mut g, no_or_first);
-    assert_eq!(life(&g), [40; 4], "you may");
-
-    let mut g = multi(4);
-    let plain = put(&mut g, 0, "Ian the Reckless");
-    attack(&mut g, &[plain], 2);
-    assert!(g.items.is_empty(), "not modified");
-    assert!(matches!(g.pending, Pending::Priority(_)));
-}
-
-#[test]
-fn ian_the_reckless_is_looked_at_as_he_last_was() {
-    // Killed in response: he was modified, with power 4 (CR 608.2h).
-    let mut g = game2();
-    let (x, _) = ian(&mut g, 1);
-    murder(&mut g, x);
-    run(&mut g, yes_or_first);
-    assert_eq!(life(&g), [36, 36]);
-    // The Equipment destroyed in response: he isn't modified as the trigger resolves.
-    let mut g = game2();
-    let (_, axe) = ian(&mut g, 1);
-    let d = hand(&mut g, 0, "Disenchant");
-    act(&mut g, Action::Cast(d));
-    act(&mut g, at_object(axe));
-    run(&mut g, yes_or_first);
-    assert_eq!(zone(&g, axe), Zone::Graveyard);
-    assert_eq!(life(&g), [40, 40]);
 }
 
 /// Redemption Choir cast with creatures of two other powers, and `card` in the graveyard.

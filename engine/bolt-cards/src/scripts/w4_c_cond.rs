@@ -113,19 +113,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on_when(d, When::Upkeep { your_turn_only: false }, if_, vec![CREATURE], grow);
             },
         ),
-        "Ian the Reckless" => s(
-            &["Whenever Ian the Reckless attacks, if it's modified, you may have it deal damage equal to its power to you and any target."],
-            |d, _| {
-                d.mana_ext.w4c_cond.card = true;
-                let hit = vec![
-                    W3cAEffect::Keep(N::Source(Stat::Power)).effect(), // one amount for both
-                    run(N::Kept, Do::Damage(To::Players(W::You))),
-                    run(N::Kept, Do::Damage(To::Slot(0))),
-                ];
-                may(d, When::Attacks, vec![Filter::ANY], hit);
-                d.triggers.last_mut().expect("just added").ability.condition = when(If::SourceModified);
-            },
-        ),
         "Redemption Choir" => s(
             &["Coven — Whenever this creature enters or attacks, if you control three or more creatures with different powers, return target permanent card with mana value 3 or less from your graveyard to the battlefield."],
             |d, _| {
@@ -387,7 +374,6 @@ pub fn script(name: &str) -> Option<Script> {
 pub const W4_C_COND_SCRIPTED: &[&str] = &[
     "Linvala, the Preserver",
     "Obsessive Skinner",
-    "Ian the Reckless",
     "Redemption Choir",
     "Dawnhart Wardens",
     "Titan Hunter",
