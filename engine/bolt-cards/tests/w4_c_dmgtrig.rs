@@ -733,3 +733,105 @@ fn existing_damage_triggers_and_lifelink_are_unchanged() {
     assert_eq!(run_with(true), without);
     assert_eq!(without.0, [42, 34]);
 }
+
+// ---- From the review ----
+
+#[test]
+fn dissipation_field_leaves_the_planeswalker_when_her_emblem_deals_the_damage() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 1, "Dissipation Field");
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 8;
+        act(&mut g, Action::Loyalty(chandra, 2));
+        settle(&mut g);
+        assert_eq!(g.emblems.len(), 1);
+        let dealt = lost(&mut g, 1, |g| bolt(g, 0, Target::Player(1)));
+        assert_eq!(dealt, 3 + 1, "the Bolt, and the emblem for the one mana");
+        assert!(alive(&g, chandra), "the emblem is the source, no permanent");
+        // Her own ability's damage is hers.
+        let mut g = multi(n);
+        put(&mut g, 1, "Dissipation Field");
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 3;
+        act(&mut g, Action::Loyalty(chandra, 0));
+        run(&mut g, pick(vec![Target::Player(1)]));
+        assert_eq!(g.obj(chandra).zone, Zone::Hand);
+    }
+}
+
+/// Seat 0 casts Ripjaw Raptor (4/5) with `raptor` out, up to Marauding Raptor's trigger on the stack.
+fn raptor_triggers(g: &mut Game) -> ObjId {
+    let ripjaw = hand(g, 0, "Ripjaw Raptor");
+    act(g, Action::Cast(ripjaw));
+    resolve_one(g, first);
+    assert_eq!((g.items.len(), g.obj(ripjaw).damage), (1, 0), "its trigger waits");
+    ripjaw
+}
+
+#[test]
+fn marauding_raptor_that_came_back_is_another_creature() {
+    let mut g = game2();
+    let raptor = put(&mut g, 0, "Marauding Raptor");
+    let ripjaw = raptor_triggers(&mut g);
+    let flicker = hand(&mut g, 0, "Cloudshift");
+    cast_with(&mut g, flicker, pick(vec![obj(raptor)]));
+    assert!(alive(&g, raptor));
+    assert_eq!(g.obj(ripjaw).damage, 2, "the old one still deals it");
+    assert_eq!(g.power(raptor), 2, "the new one gets nothing");
+}
+
+#[test]
+fn marauding_raptor_that_left_deals_damage_as_it_last_was() {
+    let mut g = multi(4);
+    let raptor = put(&mut g, 3, "Marauding Raptor");
+    g.objects[raptor.0 as usize].controller = 0; // stolen
+    put_on(&mut g, 0, "Loxodon Warhammer", raptor); // lifelink
+    let ripjaw = raptor_triggers(&mut g);
+    let u = hand(&mut g, 0, "Unsummon");
+    let c = change(&mut g, |g| cast_with(g, u, pick(vec![obj(raptor)])));
+    assert_eq!((g.obj(raptor).zone, g.obj(ripjaw).damage), (Zone::Hand, 2));
+    assert_eq!(c, [2, 0, 0, 0], "lifelink, for its last controller");
+}
+
+/// Seat 0 casts Slip Out the Back on `c` (a +1/+1 counter, and it phases out); all resolves.
+fn slip_out(g: &mut Game, c: ObjId) {
+    let slip = hand(g, 0, "Slip Out the Back");
+    cast_with(g, slip, pick(vec![obj(c)]));
+    assert!(g.phased_out_now(c));
+}
+
+#[test]
+fn a_phased_out_permanent_is_neither_returned_nor_given_counters() {
+    let mut g = multi(4);
+    put(&mut g, 2, "Dissipation Field");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, 2, &[bear]);
+    advance(&mut g, |g| !g.items.is_empty());
+    slip_out(&mut g, bear);
+    assert!(!g.players[0].hand.contains(&bear));
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hercules, Olympian Hero");
+    g.objects[h.0 as usize].counters = 2; // 5/5
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(obj(h)));
+    resolve_one(&mut g, first);
+    assert_eq!(g.items.len(), 1, "his trigger");
+    slip_out(&mut g, h);
+    assert_eq!(g.obj(h).counters, 3, "only Slip Out the Back's");
+}
+
+#[test]
+fn fiendlash_uses_the_last_power_of_a_creature_that_phased_out() {
+    let mut g = multi(4);
+    let dragon = put(&mut g, 0, "Shivan Dragon"); // 5/5
+    put_on(&mut g, 0, "Fiendlash", dragon);
+    put_on(&mut g, 0, "Loxodon Warhammer", dragon); // +3/+0, lifelink
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(obj(dragon)));
+    resolve_one(&mut g, |_| Action::Target(Target::Player(2)));
+    // The Equipment phases out with it, but it had 5 + 2 + 3 + 1 power, and lifelink.
+    assert_eq!(change(&mut g, |g| slip_out(g, dragon)), [11, 0, -11, 0]);
+}
