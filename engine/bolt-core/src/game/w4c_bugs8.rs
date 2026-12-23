@@ -292,6 +292,12 @@ impl Game {
             .collect()
     }
 
+    /// Whether the Aura card `aura` could enter under `p`'s control now, attached to something (lane
+    /// cmdr2: Winter offers only cards that can enter).
+    pub(super) fn w4c_bugs8_can_enter(&self, aura: ObjId, p: PlayerId) -> bool {
+        !self.w4c_bugs8_hosts(&Return::default(), aura, p).is_empty()
+    }
+
     /// `target_ok` for a player, without hexproof: an Aura that isn't cast doesn't target.
     fn w4c_bugs8_can_enchant_player(&self, f: &Filter, p: PlayerId, q: PlayerId) -> bool {
         Game::controller_ok(f.controller, p, q)
