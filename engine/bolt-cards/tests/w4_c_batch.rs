@@ -771,3 +771,39 @@ fn hooks_on_activating_and_resolving_merfolk_looter_is_unchanged() {
         assert_eq!(g.players[0].graveyard.len(), 1);
     }
 }
+
+/// CR 608.2h: a source that has left the battlefield is taken as it last existed there: a Pirate you
+/// controlled was yours, whoever owns it.
+#[test]
+fn malcolm_counts_a_sacrificed_pirate_as_whose_it_last_was() {
+    for n in [2, 4] {
+        for stolen in [true, false] {
+            let mut g = multi(n);
+            // Every player has a Malcolm: only who last controlled the Firebrand gets a Treasure.
+            for p in 0..n {
+                put(&mut g, p, "Malcolm, Keen-Eyed Navigator");
+            }
+            let owner = if stolen { n / 2 } else { 0 };
+            let firebrand = put(&mut g, owner, "Fanatical Firebrand");
+            g.objects[firebrand.0 as usize].controller = 0;
+            let ability = *g
+                .legal_actions()
+                .iter()
+                .find(|a| matches!(**a, Action::Activate(x, _) if x == firebrand))
+                .expect("the Firebrand's ability");
+            act(&mut g, ability);
+            run(&mut g, pick(vec![Target::Player(n - 1)]));
+            assert_eq!(g.obj(firebrand).zone, Zone::Graveyard);
+            let mut want = vec![40; n];
+            want[n - 1] = 39;
+            assert_eq!(life(&g), want, "{n} seats, stolen {stolen}");
+            for p in 0..n {
+                assert_eq!(
+                    tokens(&g, p, "Treasure").len(),
+                    usize::from(p == 0),
+                    "{n} seats, stolen {stolen}: seat {p}"
+                );
+            }
+        }
+    }
+}
