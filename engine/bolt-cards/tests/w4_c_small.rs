@@ -1159,6 +1159,54 @@ fn narci_sees_your_final_chapters_and_the_saga_sacrificed() {
     assert_eq!(hands(&g), vec![0; 4]);
 }
 
+/// The Saga is destroyed with its final chapter ability on the stack: that still resolves, X is the
+/// Saga's mana value as it last existed, and nothing was sacrificed.
+#[test]
+fn narci_uses_the_last_known_mana_value_of_a_saga_that_is_gone() {
+    for copy in [false, true] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Narci, Fable Singer");
+        let saga = hand(&mut g, 0, "The Elder Dragon War");
+        act(&mut g, Action::Cast(saga));
+        assert_eq!(to_ask(&mut g), Ask::ReadAhead(saga));
+        if copy {
+            // The Saga is a copy: the card itself is a Naturalize, with mana value 2.
+            g.objects[saga.0 as usize].printed_def = Some(cid("Naturalize"));
+        }
+        act(&mut g, Action::Mode(3));
+        zap(&mut g, "Naturalize", saga, first);
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard);
+        if copy {
+            assert_eq!(g.def_of(saga).name, "Naturalize");
+        }
+        assert_eq!(tokens(&g, 0, "Dragon").len(), 1);
+        assert_eq!(life(&g), vec![44, 36, 36, 36], "copy: {copy}");
+        assert_eq!(hands(&g), vec![0; 4]);
+    }
+}
+
+/// No ruling covers a copy of a final chapter ability. By the Comprehensive Rules (November 6, 2026) it
+/// is one too, so Narci triggers for both:
+/// - 715.2e: "A Saga's final chapter ability is the chapter ability which has its final chapter number
+///   in its chapter symbol."
+/// - 707.10b: "A copy of an ability has the same source as the original ability. If the ability refers
+///   to its source by name, the copy refers to that same object and not to any other object with the
+///   same name. The copy is considered to be the same ability by effects that count how many times that
+///   ability has resolved during the turn."
+#[test]
+fn narci_triggers_for_a_copied_final_chapter_ability_too() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Narci, Fable Singer");
+    let engine = put(&mut g, 0, "Lithoform Engine");
+    let saga = read_ahead(&mut g, "The Elder Dragon War", 3);
+    act(&mut g, Action::Activate(engine, 0));
+    act(&mut g, Action::Target(obj(saga)));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Dragon").len(), 2);
+    assert_eq!(life(&g), vec![48, 32, 32, 32]);
+    assert_eq!(hands(&g)[0], 1); // sacrificed once
+}
+
 #[test]
 fn narci_does_not_draw_for_a_creature_sacrificed() {
     let mut g = game_n(4);

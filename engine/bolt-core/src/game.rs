@@ -9212,6 +9212,9 @@ impl Game {
         if self.w4cs.on && dies {
             self.w4cs_died(id, last_controller); // Sauron, Lord of the Rings (game/w4c_small.rs)
         }
+        if self.w4cs.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4cs_saga_left(id); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         if self.grpd.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.grpd12_left_battlefield(id); // Super Shredder, Zenos yae Galvus (game/gr_pd12.rs)
         }
@@ -42853,7 +42856,7 @@ impl Game {
             }
             dies.extend(self.legend_rule_losers());
             // The Sagas sacrificed below (game/w4c_small.rs).
-            let mut finished: Vec<ObjId> = Vec::new();
+            let mut narci_sagas: Vec<ObjId> = Vec::new();
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
@@ -42868,7 +42871,7 @@ impl Game {
                     if !pending_chapter && !resolving {
                         dies.push(id);
                         if self.w4cs.on {
-                            finished.push(id);
+                            narci_sagas.push(id);
                         }
                     }
                 }
@@ -43023,7 +43026,9 @@ impl Game {
             for id in dies {
                 let last_controller = self.obj(id).controller;
                 self.move_to(id, Zone::Graveyard);
-                if finished.contains(&id) {
+                // Remove this call, `narci_sagas` and `last_controller` once lane bugs10 is merged: it
+                // announces a finished Saga's sacrifice for every card (else Narci triggers twice).
+                if narci_sagas.contains(&id) {
                     self.w4cs_sacrificed(id, last_controller); // Narci, Fable Singer (game/w4c_small.rs)
                 }
             }

@@ -26,8 +26,12 @@
 //!   the Saga onto the battlefield.
 //! - A doubled "enters" (Yarok) doesn't double it: the chapter is chosen, and triggers, once.
 //! - The window for a guessed card offers only a plain free cast: X is 0, no alternative costs.
-//! - Permanents that leave one after another in one event: a trigger whose source left first is missed,
-//!   as with the engine's other "whenever a creature dies" triggers.
+//!
+//! Live fault, being fixed elsewhere (lane bugs, with a snapshot of the group that leaves), not a cap:
+//! permanents leaving at the same time leave one after another, so a trigger whose source went first
+//! misses the rest (CR 603.10a). Nothing here needs that order. To read the snapshot, once it's there:
+//! [`Game::w4cs_died`] and [`Game::w4cs_sacrificed`] (whose sources, controllers and types are looked
+//! up after the move), and `w4cs_sacrifice_next`, which moves a group.
 //!
 //! If the guesser leaves the game mid-guess, a number is revealed and nothing else happens; a card
 //! wasn't guessed wrong, so it can't be cast (and The Seventh Doctor investigates).
@@ -104,7 +108,7 @@ pub enum W4cSmallEffect {
 pub enum W4cSmallWhen {
     /// "Whenever a commander an opponent controls dies", whoever owns it.
     OpponentsCommanderDies,
-    /// "Whenever you sacrifice an enchantment", a finished Saga (CR 714.4) too.
+    /// "Whenever you sacrifice an enchantment", a finished Saga (CR 715.4) too.
     YouSacrificeEnchantment,
     /// "Whenever the final chapter ability of a Saga you control resolves"; the trigger's amount is
     /// that Saga's mana value.
@@ -174,6 +178,9 @@ pub struct W4cSmallState {
     window: Option<(ObjId, u32, PlayerId, Option<usize>)>,
     /// The Sagas chosen so far to remove a lore counter from.
     lore: Vec<ObjId>,
+    /// Sagas that left with an ability still to resolve: (Saga, the zcc it had, its final chapter
+    /// abilities, its mana value).
+    sagas_left: Vec<(ObjId, u32, Vec<usize>, i32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -597,7 +604,7 @@ impl Game {
     // ---------------------------------------------------------------- read ahead
 
     /// `id`, a Saga that just entered, has read ahead (its own, or from a permanent its controller
-    /// has): its first lore counters wait for the choice (CR 702.155a, 714.3a). With one chapter
+    /// has): its first lore counters wait for the choice (CR 702.155a, 715.3a). With one chapter
     /// there is nothing to choose.
     pub(super) fn w4cs_reads_ahead(&mut self, id: ObjId) -> bool {
         let p = self.obj(id).controller;
@@ -705,28 +712,61 @@ impl Game {
         }
     }
 
-    /// `item` resolved: if it was the final chapter ability of a Saga (CR 714.2d). The Saga may be
-    /// gone, or have come back transformed: then its front face is what the ability was from, and the
-    /// ability's controller controlled it.
+    /// The final chapter abilities of a Saga with the characteristics `d` (CR 715.2e), and its mana
+    /// value.
+    fn w4cs_final_chapters(d: &CardDef) -> (Vec<usize>, i32) {
+        let chapters = || {
+            d.triggers.iter().enumerate().filter_map(|(i, t)| match t.when {
+                When::Chapter(n) => Some((i, n)),
+                _ => None,
+            })
+        };
+        let last = chapters().map(|c| c.1).max();
+        let finals = chapters().filter(|c| Some(c.1) == last).map(|c| c.0);
+        (finals.collect(), d.cost.mana_value() as i32)
+    }
+
+    /// `id` has just left the battlefield. A Saga with an ability still to resolve is remembered as it
+    /// last existed (CR 608.2h): a copy is its own card again from here on.
+    pub(super) fn w4cs_saga_left(&mut self, id: ObjId) {
+        if !self.is_saga(id) {
+            return;
+        }
+        let resolving = self.resolving.as_ref().map(|r| &r.item);
+        let mut waiting = self.items.iter().chain(&self.triggered).chain(resolving);
+        if waiting.any(|i| i.source == id && matches!(i.kind, StackKind::Trigger(_))) {
+            let (finals, mana_value) = Game::w4cs_final_chapters(self.def_of(id));
+            let was = self.obj(id).zcc - 1;
+            self.w4cs.sagas_left.retain(|e| e.0 != id);
+            self.w4cs.sagas_left.push((id, was, finals, mana_value));
+        }
+    }
+
+    /// `item` resolved: if it was the final chapter ability of a Saga, or a copy of one (CR 707.10b:
+    /// the same source), Narci's trigger. A Saga that's gone counts as it last existed, for the
+    /// ability's controller.
     pub(super) fn w4cs_chapter_resolved(&mut self, item: &StackItem) {
         let StackKind::Trigger(i) = item.kind else {
             return;
         };
-        let front = &self.defs[self.obj(item.source).def];
-        let last = [self.def_of(item.source), front].into_iter().any(|d| {
-            let chapter = |t: &crate::effect::Trigger| match t.when {
-                When::Chapter(n) => Some(n),
-                _ => None,
-            };
-            let this = d.triggers.get(i).and_then(chapter);
-            this.is_some() && this == d.triggers.iter().filter_map(chapter).max()
-        });
-        if !last {
+        let source = item.source;
+        let here = self.w4cs_source_here(item);
+        // An entry that was still waiting as the Saga left has the zcc of the card it became.
+        let left = |e: &&(ObjId, u32, Vec<usize>, i32)| {
+            e.0 == source && item.source_zcc.is_none_or(|z| z == e.1 || z == e.1 + 1)
+        };
+        let (finals, mana_value) = if here {
+            Game::w4cs_final_chapters(self.def_of(source))
+        } else if let Some(e) = self.w4cs.sagas_left.iter().find(left) {
+            (e.2.clone(), e.3)
+        } else {
+            Game::w4cs_final_chapters(&self.defs[self.obj(source).def])
+        };
+        if !finals.contains(&i) {
             return;
         }
-        let mana_value = front.cost.mana_value() as i32;
-        let p = if self.w4cs_source_here(item) {
-            self.obj(item.source).controller
+        let p = if here {
+            self.obj(source).controller
         } else {
             item.controller
         };
