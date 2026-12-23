@@ -103,14 +103,17 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
-pub use game::w4c_nfill1::{W4cNfill1Ask, W4cNfill1Effect, W4cNfill1Ext};
-pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
-pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
-pub use game::w4c_singles::{W4cSinglesAsk, W4cSinglesEffect, W4cSinglesExt, W4cSinglesKind};
+pub use game::w4c_cond::{
+    W4cCond, W4cCondAsk, W4cCondCard, W4cCondCount, W4cCondEffect, W4cCondExt, W4cCondWho,
+};
 pub use game::w4c_control::{
     W4cControlAsk, W4cControlAt, W4cControlCheck, W4cControlDo, W4cControlEffect, W4cControlExt,
     W4cControlIf, W4cControlTo, W4cControlUntil, W4cControlWhat,
 };
+pub use game::w4c_nfill1::{W4cNfill1Ask, W4cNfill1Effect, W4cNfill1Ext};
+pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
+pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
+pub use game::w4c_singles::{W4cSinglesAsk, W4cSinglesEffect, W4cSinglesExt, W4cSinglesKind};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

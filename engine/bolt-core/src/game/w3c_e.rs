@@ -189,6 +189,8 @@ pub enum W3cEWhile {
     TappedSubtypes(u8, &'static [&'static str]),
     /// You control a permanent of one of these colors (WUBRG).
     YouControlColor([bool; 5]),
+    /// Push 4 core lane cond's tests (game/w4c_cond.rs).
+    W4cCond(&'static super::w4c_cond::W4cCond),
 }
 
 /// A way to cast (or play) cards from a graveyard or from exile.
@@ -963,6 +965,7 @@ impl Game {
         };
         once && self.players[p].life >= r.way.life
             && match r.way.while_ {
+                W3cEWhile::W4cCond(c) => self.w4c_cond_holds(c, p, r.src.map_or(ObjId(0), |s| s.0)),
                 W3cEWhile::Always => true,
                 W3cEWhile::TappedSubtypes(n, subs) => {
                     self.permanents(p)

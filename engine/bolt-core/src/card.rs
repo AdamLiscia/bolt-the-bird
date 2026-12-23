@@ -2036,6 +2036,8 @@ pub struct ManaExt {
     pub w4c_nfill1: crate::game::w4c_nfill1::W4cNfill1Ext,
     /// Push 4 core lane control's pieces, read in game/w4c_control.rs.
     pub w4c_control: Box<crate::game::w4c_control::W4cControlExt>,
+    /// Push 4 core lane cond's pieces (game/w4c_cond.rs).
+    pub w4c_cond: crate::game::w4c_cond::W4cCondExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
