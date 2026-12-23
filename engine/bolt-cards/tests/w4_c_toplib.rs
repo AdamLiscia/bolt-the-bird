@@ -1070,6 +1070,50 @@ fn strata_scythe_forgets_its_card_when_it_leaves() {
 }
 
 #[test]
+fn predict_tells_another_seat_nothing_about_your_library() {
+    let mut g = game_n(4);
+    for name in ["Murder", "Duress"] {
+        hand(&mut g, 0, name);
+    }
+    for name in ["Sol Ring", "Wurmcoil Engine", "Ornithopter"] {
+        library(&mut g, 0, name);
+    }
+    predict(&mut g, 0);
+    let sorted_names = |g: &Game| {
+        let mut v = names_offered(g);
+        v.sort();
+        v
+    };
+    let names = sorted_names(&g);
+    let hand_of = |g: &Game| {
+        let cards = g.players[0].hand.iter();
+        let mut v: Vec<String> = cards.map(|&c| g.def_of(c).name.clone()).collect();
+        v.sort();
+        v
+    };
+    let mut hands = 0;
+    for seed in 0..20 {
+        let mut h = g.clone();
+        h.determinize(1, seed);
+        // Hand and library together are the same cards. A name missing or there twice would tell
+        // which of the two it's really in.
+        assert_eq!(sorted_names(&h), names, "seed {seed}");
+        hands += usize::from(hand_of(&h) != hand_of(&g));
+    }
+    assert!(hands > 0, "another hand was imagined");
+}
+
+#[test]
+fn predict_doesnt_name_an_opponents_foretold_card() {
+    let mut g = game_n(4);
+    let c = g.add_card(2, cid("Wurmcoil Engine"), Zone::Exile);
+    let zcc = g.obj(c).zcc;
+    g.foretold.push((c, zcc));
+    predict(&mut g, 2);
+    assert!(!names_offered(&g).contains(&"Wurmcoil Engine".to_string()));
+}
+
+#[test]
 fn predict_says_nothing_about_an_opponents_library() {
     // The same names whatever is in the library of the opponent it targets.
     let names = |cards: &[&str]| {
