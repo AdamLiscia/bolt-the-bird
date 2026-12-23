@@ -1061,6 +1061,7 @@ impl Game {
         if finish {
             v.push(Action::FinishAttacks);
         }
+        self.want2_attack_requirements(p, &mut v); // Tomik, Crawlspace (game/w4c_want2.rs)
         if self.w3cf.on {
             self.w3cf_encore_attacks(p, &mut v); // encore (game/w3c_f.rs)
         }

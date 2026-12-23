@@ -1,7 +1,9 @@
 # Push 4 core, lane want2 (branch core-w4-want2): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
-# Five new cards and one new token; no card that was live before plays differently.
+# Five new cards and one new token; one card that was live before plays differently (Crawlspace, below).
 Ajani Resolute	want2 card
 Ajani Unrelenting	want2 card
 Liliana the Faultless	want2 card
 Tomik, Orzhov Lawmage	want2 card
 Gideon, Ally of Zendikar	want2 card (new pool row, then the token row knight_ally_2_2_white)
+# A creature that must attack comes first for a limited place (CR 508.1d; tests in w4_c_want2.rs):
+Crawlspace	want2: a creature that needn't attack can't take the second place while one that must (Juggernaut, a goaded creature) has no other free attack; the attack can't end without it

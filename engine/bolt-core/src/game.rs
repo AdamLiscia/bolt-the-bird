@@ -10705,6 +10705,7 @@ impl Game {
                 {
                     v.push(Action::FinishAttacks);
                 }
+                self.want2_attack_requirements(p, &mut v); // Tomik, Crawlspace (game/w4c_want2.rs)
                 if self.w3cf.on {
                     self.w3cf_encore_attacks(p, &mut v); // encore (game/w3c_f.rs)
                 }
@@ -18382,6 +18383,7 @@ impl Game {
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
                     && self.attack_tax_payable(p, self.attacking_planeswalker)
+                    && !self.want2_attack_refused(c) // Crawlspace (game/w4c_want2.rs)
             }
             _ => self.legal_actions().contains(&action),
         }
