@@ -1631,6 +1631,33 @@ fn arlinn_the_packs_hope() {
 }
 
 #[test]
+fn arlinn_the_packs_hope_and_the_back_of_a_modal_double_faced_card() {
+    // A creature spell cast as its back face has flash too (CR 712.8c); an artifact doesn't.
+    for n in [2, 4] {
+        for plus in [true, false] {
+            let mut g = multi(n);
+            let c = cast_new(&mut g, 0, "Arlinn, the Pack's Hope", first);
+            if plus {
+                act(&mut g, Action::Loyalty(c, 0));
+                settle(&mut g);
+            }
+            on_seat_ones_turn(&mut g, &[]);
+            let spider = hand(&mut g, 0, "Peter Parker // Amazing Spider-Man");
+            let lantern = hand(&mut g, 0, "Tergrid, God of Fright // Tergrid's Lantern");
+            let l = g.legal_actions();
+            assert_eq!(l.contains(&Action::CastModal(spider, 1)), plus);
+            assert!(!l.contains(&Action::CastModal(lantern, 1)));
+            if plus {
+                act(&mut g, Action::CastModal(spider, 1));
+                settle(&mut g);
+                assert_eq!(g.def_of(spider).name, "Amazing Spider-Man");
+                assert_eq!((g.power(spider), g.toughness(spider)), (5, 5)); // and one counter
+            }
+        }
+    }
+}
+
+#[test]
 fn arlinn_the_packs_hopes_wolves() {
     for n in [2, 4] {
         let mut g = multi(n);

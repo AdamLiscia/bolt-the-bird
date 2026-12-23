@@ -448,7 +448,10 @@ impl Game {
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
             && !b.aura
             && b.cost.x == 0
-            && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
+            && (timing_ok
+                || b.keywords.has(Keywords::FLASH)
+                || b.types.instant
+                || (b.types.creature && self.w4c_ones2_arlinn(p) > 0)) // Arlinn (game/w4c_ones2.rs)
             && !self.cant_cast_now(p)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
             && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
