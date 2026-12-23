@@ -152,6 +152,24 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{6}");
             },
         ),
+        // Disguise as lane PC's (pg_lp_pc): morph's face-down cast, with ward {2} face down.
+        "Nervous Gardener" => s(
+            &[
+                "Disguise {G}",
+                "When this creature is turned face up, search your library for a land card with a basic land type, reveal it, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                d.morph = ManaCost::parse("{G}");
+                d.lp_pc.disguise = true;
+                let what = SearchFor::LandTypes { types: [true; 5], basic: false };
+                on(d, When::TurnedFaceUp, vec![], vec![search(what, SearchTo::Hand)]);
+            },
+        ),
+        // The Odd Acorn Gang's grant (blc_b), with Rummaging Goblin's ability (w2_l6).
+        "Hollowhead Sliver" => s(&["Sliver creatures you control have \"{T}, Discard a card: Draw a card.\""], |d, _| {
+            let a = Activated { tap: true, discard_any_card: true, ability: Ability::new(vec![], vec![draw(1)]), ..Activated::default() };
+            d.subtype_you_control_has = Some(("Sliver", vec![a]));
+        }),
         _ => None,
     }
 }
@@ -167,4 +185,6 @@ pub const W3_L3_SCRIPTED: &[&str] = &[
     "Crystal Quarry",
     "Faith of the Devoted",
     "Hulkbuster Armor",
+    "Nervous Gardener",
+    "Hollowhead Sliver",
 ];

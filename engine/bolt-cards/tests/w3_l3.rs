@@ -201,7 +201,52 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_l3_card_is_supported() {
-    // PARKS
+    // Caps: Appa airbends up to twelve targets ("any number", as Morningtide's Light). Octopus
+    // Umbra's granted attack trigger is the Aura's, controlled by the Aura's controller (as Bear
+    // Umbra). Crystal Quarry's {5} ability is activated at priority (as Cascading Cataracts).
+    // Parked (each needs a bolt-core piece or a new token): Isshin (attack-trigger doubling only
+    // counts a chosen Siege mode), Galactus (no must-attack-the-opponent-with-most-life unless
+    // Silver Surfer), Selective Obliteration (no each-player-chooses-a-color exile), Encroaching
+    // Mycosynth (no your-nonland-permanents-and-cards-are-artifacts), Heartfire Hero (no valiant
+    // trigger), Tibalt's Trickery (no random mill-then-cascade-like free cast), Valley Questcaller
+    // (no multi-subtype lord or one-or-more-of-these-subtypes-enter trigger), Cheeky House-Mouse
+    // (no "can't be blocked by power 3 or greater this turn"), Archghoul of Thraben (no look-top,
+    // Zombie to hand else may graveyard), Demonic Embrace (no cast from graveyard paying 3 life and
+    // discarding), Mirrodin Besieged (no "fifteen artifact cards: target opponent loses the game"),
+    // Tori D'Avenant (no color-split attack rider), Enduring Renewal (no draw replacement or hand
+    // revealed), Murderous Rider (no dies-put-it-on-the-bottom), Staff of the Storyteller (no
+    // "whenever you create one or more creature tokens"), Mire in Misery (no each-opponent
+    // sacrifices a creature or enchantment), Yennett (no reveal-top cast-free-if-odd else draw),
+    // Stolen Strategy (no exile each opponent's top card castable with any-color mana), Nezumi
+    // Graverobber (flip cards), Kalemne (no +1/+1 per experience counter, no cast-MV-5 experience
+    // trigger), Descendants' Fury (no sacrifice-one-of-them reveal-until-shared-type), Occult
+    // Epiphany (no tokens per card type discarded), Druid of Purification (no each-player-chooses
+    // destroy), Impulsive Pilferer (no encore), Prize Pig (no "that many" ribbon counters with
+    // remove-and-untap), The First Tyrannic War (no {X}-cost counters rider on the put-in), Don't
+    // Blink (no enter-from-exile replacement), Tales of the Ancestors (no draw-to-the-most-cards),
+    // Estrid's Invocation (no copy-an-enchantment with a granted blink), Ethereal Valkyrie (no
+    // foretell-a-card-from-hand effect), Nev (no counters-of-any-kind trample scope, no first
+    // X-spell trigger), Brooding Saurian (CreaturesToOwners is creatures only, not all nontoken
+    // permanents), The Flesh Is Weak (no counters-make-artifacts or nonartifact -1/-1 statics),
+    // Kruphix's Insight (no up-to-three enchantments pick), Nanogene Conversion (no mass
+    // copy-until-end-of-turn), Mairsil (no cage counters), Clockspinning (no choose-a-counter
+    // remove-or-add with buyback), Experiment Twelve (TurnedFaceUp is self only), The Girl in the
+    // Fireplace (no time travel), Koloth (no static goad of all Tribbles), Hancock (no Zombie-or-Mutant
+    // scope or per-counter-on-source scale), Magmatic Insight (no discard-a-land additional cost),
+    // Ultimate Nullification (no sacrifice-a-legendary-creature cost, no exile-all-graveyards),
+    // Conspiracy Theorist (no exile-a-discarded-nonland-card-castable-this-turn), Overencumbered
+    // (no enchant opponent), Grell Philosopher (no gain an opponent's artifact's activated
+    // abilities), Colfenor's Urn (no exiled-with-this return), Ghost Ark (no "becomes crewed"
+    // granting unearth), Enter the God-Eternals (no gain life equal to the damage dealt), Plasma
+    // Caster (no coin flip on a blocker), Confession Dial (no granted escape), Rampaging
+    // Aetherhood (no pay-any-amount of energy for counters), Shredder (no attacking copy per other
+    // opponent, no half-life loss).
+    // Token parks: Mardu Strike Leader ("a 2/1 black Warrior creature token"), Spoils of Blood
+    // ("an X/X black Horror creature token", X the creatures that died this turn; also needs the
+    // count), Boomer Scrapper and Mister Gutsy (a "Junk" colorless artifact token with "{T},
+    // Sacrifice this token: Exile the top card of your library. You may play that card this turn.
+    // Activate only as a sorcery."; Boomer also needs no token-leaves trigger check, Gutsy no
+    // Aura-or-Equipment cast trigger and X Junk on death).
     for name in bolt_cards::scripts::W3_L3_SCRIPTED {
         supported(name);
     }
@@ -373,4 +418,40 @@ fn hulkbuster_armor_makes_a_flying_nine_nine() {
     run(&mut g, pick(vec![Target::Object(bears)]));
     assert_eq!((g.power(bears), g.toughness(bears)), (9, 9));
     assert!(g.keywords(bears).has(Keywords::FLYING));
+}
+
+#[test]
+fn nervous_gardener_turned_up_finds_a_land() {
+    let mut g = game2();
+    for _ in 0..3 {
+        g.add_card(0, cid("Forest"), Zone::Library);
+    }
+    let m = hand(&mut g, 0, "Nervous Gardener");
+    act(&mut g, Action::CastAlternative(m));
+    settle(&mut g);
+    assert!(g.obj(m).face_down);
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        l.iter()
+            .copied()
+            .find(|a| matches!(a, Action::Pick(x) if g.def_of(*x).name == "Forest"))
+            .unwrap_or(l[0])
+    });
+    assert!(!g.obj(m).face_down);
+    assert_eq!(hand_len(&g, 0), before + 1);
+}
+
+#[test]
+fn hollowhead_sliver_gives_slivers_a_loot() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hollowhead Sliver");
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::ActivateWith(h, 0, c));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), before);
+    assert!(g.obj(h).tapped);
 }
