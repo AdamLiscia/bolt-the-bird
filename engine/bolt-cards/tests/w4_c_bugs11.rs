@@ -6,7 +6,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{Action, CommanderOptions, Decision, Event, Game, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj};
 
 fn cid(name: &str) -> usize {
@@ -1311,16 +1311,17 @@ fn maliks_secret_choice_is_over_when_a_chooser_leaves() {
             p == leaver && matches!(d, Decision::SecretlyChooseCreature { .. })
         });
         assert!(g.mpmd.vote.is_some(), "open");
-        let before = g.events.len();
         g.concede(leaver);
         assert!(g.mpmd.vote.is_none(), "player {leaver} left");
-        let revealed = |e: &bolt_core::Event| matches!(e, bolt_core::Event::SecretChoiceRevealed { .. });
-        assert!(!g.events[before.min(g.events.len())..].iter().any(revealed));
         assert!(!matches!(
             g.decision,
             Some(Decision::SecretlyChooseCreature { .. })
         ));
         assert!(!g.is_over());
+        // What happened as they left is told with the next action.
+        let a = one_answer(&g, &[], &mut Vec::new());
+        let revealed = |e: &Event| matches!(e, Event::SecretChoiceRevealed { .. });
+        assert!(!act(&mut g, a).iter().any(revealed));
         settle(&mut g, &[]);
         if leaver == 0 {
             assert_eq!(named(&g, 2, "Grizzly Bears"), 3);
