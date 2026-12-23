@@ -1367,3 +1367,24 @@ fn delirium_does_not_count_a_token_just_destroyed() {
         }
     }
 }
+
+/// Soaring Thought-Thief: "As long as an opponent has eight or more cards in their graveyard, Rogues you
+/// control get +1/+0." A token is no card, though it's there until the next state-based check.
+#[test]
+fn cards_in_a_graveyard_do_not_count_a_token_just_put_there() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let t = put(&mut g, 0, "Soaring Thought-Thief");
+        for _ in 0..7 {
+            graveyard(&mut g, q, "Plains");
+        }
+        let treasure = g.defs.iter().position(|d| d.token && d.name == "Treasure");
+        let x = g.add_card(q, treasure.expect("a Treasure token"), Zone::Battlefield);
+        g.move_card(x, Zone::Graveyard);
+        assert!(g.players[q].graveyard.contains(&x));
+        assert_eq!(pt(&g, t), (1, 3), "seven cards");
+        graveyard(&mut g, q, "Plains");
+        assert_eq!(pt(&g, t), (2, 3));
+    }
+}

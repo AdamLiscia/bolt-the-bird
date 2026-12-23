@@ -514,7 +514,11 @@ impl Game {
                 .filter(|&x| self.colors_of(x)[c as usize])
                 .count(),
             W4cCondCount::LibraryCards => self.players[q].library.len(),
-            W4cCondCount::GraveyardCards => self.players[q].graveyard.len(),
+            // A token put there is no card (CR 111.6); it stays until the next state-based check (CR 111.7).
+            W4cCondCount::GraveyardCards => {
+                let there = self.players[q].graveyard.iter();
+                there.filter(|&&c| !self.is_token(c)).count()
+            }
             // Battle and kindred are card types too (CR 205.2a); the older count leaves them out.
             W4cCondCount::GraveyardCardTypes => self.w4c_cond2_graveyard_types(q).count_ones() as usize,
             W4cCondCount::HandCards => self.players[q].hand.len(),
