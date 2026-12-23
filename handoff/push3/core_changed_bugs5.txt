@@ -152,12 +152,12 @@ Combat Celebrant	exerted (or not) as attackers are declared, not as a trigger re
 Arena of Glory	exerted, it misses only the exerting player's next untap step
 # "Whenever an opponent searches their library": every search, and only one that happened. A player who can't
 # search (Stranglehold, Leonin Arbiter unpaid) doesn't, and with "you may search ... then shuffle" doesn't shuffle.
-Archivist of Oghma\ttriggers for every search of an opponent's own library, not for one that couldn't happen
-Wan Shi Tong, Librarian\ttriggers for every search of an opponent's own library, not for one that couldn't happen
-Leonin Arbiter\tunpaid, a "you may search" doesn't shuffle; more searches ask for the {2}
-Stranglehold\ta "you may search" that can't happen doesn't shuffle; more searches are stopped
-Aven Mindcensor\tmore searches are kept to the top four cards
-Opposition Agent\tmore searches are controlled
+Archivist of Oghma	triggers for every search of an opponent's own library, not for one that couldn't happen
+Wan Shi Tong, Librarian	triggers for every search of an opponent's own library, not for one that couldn't happen
+Leonin Arbiter	unpaid, a "you may search" doesn't shuffle; more searches ask for the {2}
+Stranglehold	a "you may search" that can't happen doesn't shuffle; more searches are stopped
+Aven Mindcensor	more searches are kept to the top four cards
+Opposition Agent	more searches are controlled
 Doubling Chant	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Intuition	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
 Praetor's Grasp	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
@@ -168,3 +168,40 @@ Finale of Devastation	asks whether the library is searched too
 Invasion of Arcavios // Invocation of the Founders	asks whether the library is searched too
 Invasion of Ikoria // Zilortha, Apex of Ikoria	asks whether the library is searched too
 Sanctum of All	its library search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+# "May search": declining (No) and searching but finding nothing (Yes) are two answers; declining neither shuffles nor counts as a search.
+Arcum Dagsson	declining its search is its own answer: no shuffle, no search
+Assassin's Trophy	declining its search is its own answer: no shuffle, no search
+Avengers Disassembled	declining its search is its own answer: no shuffle, no search
+Boseiju, Who Endures	declining its search is its own answer: no shuffle, no search
+Burning-Rune Demon	declining its search is its own answer: no shuffle, no search
+Changeling Wayfinder	declining its search is its own answer: no shuffle, no search
+Claim Jumper	declining its search is its own answer: no shuffle, no search
+Demolition Field	declining its search is its own answer: no shuffle, no search
+Doubling Chant	declining its search is its own answer: no shuffle, no search
+Erode	declining its search is its own answer: no shuffle, no search
+Farhaven Elf	declining its search is its own answer: no shuffle, no search
+Ghost Quarter	declining its search is its own answer: no shuffle, no search
+Goblin Engineer	declining its search is its own answer: no shuffle, no search
+Knight of the White Orchid	declining its search is its own answer: no shuffle, no search
+Krosan Tusker	declining its search is its own answer: no shuffle, no search
+Light-Paws, Emperor's Voice	declining its search is its own answer: no shuffle, no search
+Mycosynth Wellspring	declining its search is its own answer: no shuffle, no search
+Path to Exile	declining its search is its own answer: no shuffle, no search
+Pattern of Rebirth	declining its search is its own answer: no shuffle, no search
+Pilgrim's Eye	declining its search is its own answer: no shuffle, no search
+Price of Freedom	declining its search is its own answer: no shuffle, no search
+Ratcatcher	declining its search is its own answer: no shuffle, no search
+Remembrance	declining its search is its own answer: no shuffle, no search
+Sandworm	declining its search is its own answer: no shuffle, no search
+Sovereigns of Lost Alara	declining its search is its own answer: no shuffle, no search
+Space Marine Scout	declining its search is its own answer: no shuffle, no search
+Strixhaven Skycoach	declining its search is its own answer: no shuffle, no search
+Sundering Eruption // Volcanic Fissure	declining its search is its own answer: no shuffle, no search
+Sylvan Ranger	declining its search is its own answer: no shuffle, no search
+Veteran Explorer	declining its search is its own answer: no shuffle, no search
+Viridian Emissary	declining its search is its own answer: no shuffle, no search
+Volatile Fault	declining its search is its own answer: no shuffle, no search
+Wave of Vitriol	declining its search is its own answer: no shuffle, no search
+Weird Harvest	declining its search is its own answer: no shuffle, no search
+White Orchid Phantom	declining its search is its own answer: no shuffle, no search
+Woodland Bellower	declining its search is its own answer: no shuffle, no search

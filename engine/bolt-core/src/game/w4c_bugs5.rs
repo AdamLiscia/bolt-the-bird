@@ -1,6 +1,48 @@
 //! Push 4, core lane bugs5: rules faults in live cards. Tests: bolt-cards/tests/w4_c_bugs5.rs.
 use super::*;
 
+/// Cards whose "[a player] may search their library" is one question with the search itself: declining
+/// and finding nothing are two answers there (`No` and `Yes`). A card scripted with `may(...)` around
+/// its search asks that first and isn't listed. Demolition Field's own search is such a one.
+const MAY_SEARCH: &[&str] = &[
+    "Arcum Dagsson",
+    "Assassin's Trophy",
+    "Avengers Disassembled",
+    "Boseiju, Who Endures",
+    "Burning-Rune Demon",
+    "Changeling Wayfinder",
+    "Claim Jumper",
+    "Demolition Field",
+    "Doubling Chant",
+    "Erode",
+    "Farhaven Elf",
+    "Ghost Quarter",
+    "Goblin Engineer",
+    "Knight of the White Orchid",
+    "Krosan Tusker",
+    "Light-Paws, Emperor's Voice",
+    "Mycosynth Wellspring",
+    "Path to Exile",
+    "Pattern of Rebirth",
+    "Pilgrim's Eye",
+    "Price of Freedom",
+    "Ratcatcher",
+    "Remembrance",
+    "Sandworm",
+    "Sovereigns of Lost Alara",
+    "Space Marine Scout",
+    "Strixhaven Skycoach",
+    "Sundering Eruption // Volcanic Fissure",
+    "Sylvan Ranger",
+    "Veteran Explorer",
+    "Viridian Emissary",
+    "Volatile Fault",
+    "Wave of Vitriol",
+    "Weird Harvest",
+    "White Orchid Phantom",
+    "Woodland Bellower",
+];
+
 /// The lane's state (`Game::w4b5`).
 #[derive(Clone, Debug, Default)]
 pub struct W4cB5State {
@@ -29,8 +71,10 @@ pub struct LibrarySearch {
     /// `Game::lppd_search_key`: the same search asked again has the same one.
     pub key: lp_pd::SearchKey,
     /// They can't search (Stranglehold, Leonin Arbiter unpaid) and didn't have to: "then shuffle"
-    /// is skipped with the search.
+    /// is skipped with the search. Or they declined to.
     pub skip_shuffle: bool,
+    /// "May search", not answered yet: `No` declines, `Yes` searches and finds nothing.
+    pub may: bool,
 }
 
 /// A permanent `player` exerted (CR 701.43a). `Object::skip_untap` is set too; `other`: it was set
@@ -285,13 +329,15 @@ impl Game {
         }
         let key = self.lppd_search_key(p);
         let locked = self.lppd.arbiter_refused == Some(key);
+        let may = self.w4b5_may_search(p);
         self.w4b5.search = Some(LibrarySearch {
             player: p,
             key,
-            skip_shuffle: locked && (self.w4b5_may_was_asked() || self.w4b5.library_too),
+            skip_shuffle: locked && (may || self.w4b5_may_was_asked() || self.w4b5.library_too),
+            may: may && !locked,
         });
         self.w4b5.library_too = false;
-        if !locked {
+        if !locked && !may {
             self.w4b5_searches(p);
         }
     }
@@ -308,6 +354,7 @@ impl Game {
                 player: p,
                 key: self.lppd_search_key(p),
                 skip_shuffle: true,
+                may: false,
             });
         }
     }
@@ -383,6 +430,59 @@ impl Game {
         if none {
             self.w4b5_search_finished(p);
             self.w4b5.library_too = false;
+        }
+    }
+
+    /// The resolving card's search is one `p` may decline in the same question ([`MAY_SEARCH`]).
+    pub(super) fn w4b5_may_search(&self, p: PlayerId) -> bool {
+        let Some(item) = self.resolving.as_ref().map(|r| &r.item) else {
+            return false;
+        };
+        let name = self.def_of(item.source).name.as_str();
+        let listed = |n: &&str| *n == name || n.split(" // ").next() == Some(name);
+        MAY_SEARCH.iter().any(listed) && !(name == "Demolition Field" && p == item.controller)
+    }
+
+    /// The answers to a "may search" also hold `Yes`: search, and find nothing.
+    pub(super) fn w4b5_search_legal(&self, v: &mut Vec<Action>) {
+        let (Pending::Decide(p), Some(d)) = (self.pending, self.decision.as_ref()) else {
+            return;
+        };
+        if self.w4b5.search.is_some_and(|s| s.may)
+            && self.w4b5_same_search(p)
+            && self.lppd_searched_library(p, d) == Some(p)
+            && !v.contains(&Action::Yes)
+        {
+            v.push(Action::Yes);
+        }
+    }
+
+    /// `p` answers a "may search" with `a`: whether they search is settled. The answer the search
+    /// itself gets.
+    pub(super) fn w4b5_search_answer(&mut self, p: PlayerId, a: Action) -> Action {
+        let search = self.decision.as_ref().map(|d| self.lppd_searched_library(p, d));
+        if search != Some(Some(p)) || !self.w4b5_same_search(p) {
+            return a;
+        }
+        let Some(s) = self.w4b5.search.as_mut().filter(|s| s.may) else {
+            return a;
+        };
+        match a {
+            Action::No => {
+                s.may = false;
+                s.skip_shuffle = true;
+                a
+            }
+            Action::Yes | Action::Pick(_) => {
+                s.may = false;
+                self.w4b5_searches(p);
+                if a == Action::Yes {
+                    Action::No // it finds nothing
+                } else {
+                    a
+                }
+            }
+            _ => a, // a card cast while searching (Panglacial Wurm)
         }
     }
 }

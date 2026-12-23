@@ -10618,6 +10618,9 @@ impl Game {
         if self.lppd.arbiter_refused.is_some() {
             self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
         }
+        if self.w4b5.search.is_some() {
+            self.w4b5_search_legal(&mut v); // "you may search" (game/w4c_bugs5.rs)
+        }
         if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
             self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
         }
@@ -24554,6 +24557,7 @@ impl Game {
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
+        let a = self.w4b5_search_answer(p, a); // "you may search" (game/w4c_bugs5.rs)
         let d = self.decision.take().expect("a decision");
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).

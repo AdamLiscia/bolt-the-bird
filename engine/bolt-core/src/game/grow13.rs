@@ -216,6 +216,12 @@ impl Game {
         };
         let more = match k.kind {
             G13PickKind::ChooseType | G13PickKind::PayLife => true,
+            // "You may search" is asked even with nothing to find (game/w4c_bugs5.rs).
+            G13PickKind::LibraryToHand | G13PickKind::LibraryToBattlefield
+                if k.chosen.is_empty() && self.w4b5_may_search(k.player) =>
+            {
+                true
+            }
             _ => (k.chosen.len() as u8) < k.max && !self.g13_offer(k).is_empty(),
         };
         if more {
