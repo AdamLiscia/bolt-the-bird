@@ -580,3 +580,86 @@ fn two_player_games_record_no_player() {
         assert_eq!(life(&g), vec![40, 36]);
     }
 }
+
+// ---- Cards exiled with a permanent that was sacrificed as a cost: Izzet Chemister ----
+
+#[test]
+fn every_lane_defender_card_is_supported() {
+    for name in bolt_cards::scripts::W4_C_DEFENDER_SCRIPTED {
+        supported(name);
+    }
+}
+
+/// Izzet Chemister's first ability, exiling `card`; it's untapped again before and not resolved yet.
+fn exile_with(g: &mut Game, chemister: ObjId, card: ObjId) {
+    g.objects[chemister.0 as usize].tapped = false;
+    act(g, Action::Activate(chemister, 0));
+    act(g, Action::Target(at(card)));
+}
+
+/// Its second ability: whether anything can be cast as it resolves. Stops there if so.
+fn sacrifice_opens_a_window(g: &mut Game, chemister: ObjId) -> bool {
+    g.objects[chemister.0 as usize].tapped = false;
+    act(g, Action::Activate(chemister, 1));
+    assert_eq!(zone(g, chemister), Zone::Graveyard, "sacrificed as a cost");
+    while !g.items.is_empty() {
+        if matches!(g.pending, Pending::FreeCast(_)) {
+            return true;
+        }
+        act(g, Action::PassPriority);
+    }
+    matches!(g.pending, Pending::FreeCast(_))
+}
+
+#[test]
+fn izzet_chemister_casts_what_it_exiled_after_its_sacrifice() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let chemister = put(&mut g, 0, "Izzet Chemister");
+        let strike = graveyard(&mut g, 0, "Lightning Strike");
+        let divination = graveyard(&mut g, 0, "Divination");
+        for card in [strike, divination] {
+            exile_with(&mut g, chemister, card);
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Exile);
+        }
+        let cards = g.players[0].hand.len();
+        assert!(sacrifice_opens_a_window(&mut g, chemister), "{n} seats");
+        act(&mut g, Action::Cast(strike));
+        act(&mut g, Action::Target(Target::Player(n - 1)));
+        act(&mut g, Action::Cast(divination));
+        settle(&mut g);
+        assert_eq!(life(&g)[n - 1], 37);
+        assert_eq!(g.players[0].hand.len(), cards + 2);
+        let lands = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+        assert_eq!(lands, 4, "only the abilities were paid for");
+    }
+}
+
+#[test]
+fn a_blinked_izzet_chemister_is_a_new_object() {
+    // CR 400.7: blinked with its ability on the stack, the card is exiled with the old one.
+    let mut g = multi(4);
+    let chemister = put(&mut g, 0, "Izzet Chemister");
+    let strike = graveyard(&mut g, 0, "Lightning Strike");
+    exile_with(&mut g, chemister, strike);
+    respond(&mut g, "Cloudshift", chemister);
+    settle(&mut g);
+    assert_eq!(zone(&g, strike), Zone::Exile);
+    let now = (chemister, g.obj(chemister).zcc);
+    assert!(g.exiled_with.iter().all(|e| (e.0, e.1) != now));
+    assert!(!sacrifice_opens_a_window(&mut g, chemister));
+    assert_eq!(zone(&g, strike), Zone::Exile);
+
+    // Blinked after the card was exiled: the same.
+    let mut g = multi(4);
+    let chemister = put(&mut g, 0, "Izzet Chemister");
+    let strike = graveyard(&mut g, 0, "Lightning Strike");
+    let divination = graveyard(&mut g, 0, "Divination");
+    exile_with(&mut g, chemister, strike);
+    settle(&mut g);
+    exile_with(&mut g, chemister, divination);
+    respond(&mut g, "Cloudshift", chemister);
+    settle(&mut g);
+    assert!(!sacrifice_opens_a_window(&mut g, chemister));
+}
