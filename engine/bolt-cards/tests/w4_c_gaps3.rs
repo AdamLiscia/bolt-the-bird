@@ -13,8 +13,8 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, LpPbWhy, ObjId, Pending, Step, Target, W4cGaps3Why,
-    Zone,
+    Action, CommanderOptions, Decision, Event, Game, Keywords, LpPbWhy, ObjId, Pending, PlayerId,
+    SecretChoice, Step, Target, W4cGaps3Why, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -714,6 +714,95 @@ fn emissary_of_grudges_chooses_again_when_it_comes_back() {
     act(&mut g, player(3));
     settle(&mut g);
     assert_eq!((life(&g)[0], life(&g)[3]), (before[0], before[3] - 3));
+}
+
+fn revealed(events: &[Event]) -> Vec<(PlayerId, SecretChoice)> {
+    events
+        .iter()
+        .filter_map(|e| match *e {
+            Event::SecretChoiceRevealed { player, choice, .. } => Some((player, choice)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The opponents the search of `viewer` has for the Emissary, over many seeds.
+fn guesses(g: &Game, e: ObjId, viewer: usize) -> Vec<PlayerId> {
+    let zcc = g.obj(e).zcc;
+    let mut v: Vec<PlayerId> = (0..40)
+        .filter_map(|seed| {
+            let mut h = g.clone();
+            h.determinize(viewer, seed);
+            h.mppb.chosen.iter().find(|c| (c.0, c.1) == (e, zcc)).map(|c| c.2)
+        })
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// "Reveal the player you chose: ..." is the cost (CR 602.1a): public as it's activated, before anyone
+/// can respond, and until then a secret from the others' search too.
+#[test]
+fn emissary_of_grudges_reveals_the_player_as_a_cost() {
+    let (mut g, e) = emissary(4, 2);
+    assert_eq!(guesses(&g, e, 0), [2], "you know");
+    assert_eq!(guesses(&g, e, 1), [1, 2, 3], "still secret");
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    priority_to(&mut g, 2);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, player(0));
+    priority_to(&mut g, 0);
+    let mut events = act(&mut g, Action::Activate(e, 0));
+    events.extend(act(&mut g, object(bolt)));
+    assert_eq!(g.items.len(), 2, "on the stack");
+    assert_eq!(revealed(&events), [(0, SecretChoice::Player(2))]);
+    assert_eq!(guesses(&g, e, 1), [2]);
+    let mut later = Vec::new();
+    while !new_target(&g) {
+        later.extend(act(&mut g, Action::PassPriority));
+    }
+    assert!(revealed(&later).is_empty(), "once");
+}
+
+/// CR 113.7a: the ability is independent of its source. The Emissary killed in response, the player
+/// revealed still counts.
+#[test]
+fn emissary_of_grudges_ability_outlasts_it() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let (mut g, e) = emissary(seats, q);
+        let before = life(&g);
+        let murder = hand(&mut g, 0, "Murder");
+        bolt_answered(&mut g, e, q, player(0));
+        priority_to(&mut g, 0);
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, object(e));
+        advance(&mut g, new_target);
+        assert_eq!(zone(&g, e), Zone::Graveyard);
+        act(&mut g, player(q));
+        settle(&mut g);
+        assert_eq!(
+            (life(&g)[0], life(&g)[q]),
+            (before[0], before[q] - 3),
+            "{seats} seats"
+        );
+    }
+}
+
+/// A new controller chose nobody, so they can't reveal anybody (CR 118.3).
+#[test]
+fn emissary_of_grudges_works_only_for_the_player_who_chose() {
+    let (mut g, e) = emissary(4, 2);
+    turn_of(&mut g, 4, 1);
+    let magic = hand(&mut g, 1, "Control Magic");
+    cast_with(&mut g, magic, pick(vec![Target::Object(e)]));
+    assert_eq!(g.obj(e).controller, 1);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    priority_to(&mut g, 2);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, player(1));
+    priority_to(&mut g, 1);
+    assert!(!can(&g, Action::Activate(e, 0)));
 }
 
 // ----- Summons of Saruman -----
