@@ -13,6 +13,12 @@ use bolt_core::{
     W4cP1Who, W4cP1Whose, W4cP2Effect, W4cP2Gives, W4cP2To, W4cP2Until, W4cP2Who,
 };
 
+/// "target player or planeswalker"
+const PLAYER_OR_PLANESWALKER: Filter = Filter {
+    creatures: false,
+    ..Filter::ANY
+};
+
 /// "[Cost]: [effect]", an ability to give.
 fn gives_activated(cost: &str, targets: Vec<Filter>, effects: Vec<Effect>) -> Activated {
     Activated {
