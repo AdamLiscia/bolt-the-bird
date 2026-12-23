@@ -19,8 +19,15 @@ const OWN: u8 = 9;
 const LOYALTY: u8 = 13;
 /// A defense counter (CR 310.4): on a battle it's `Object::defense`, elsewhere a named kind.
 pub const W4C_FILL9_DEFENSE: u8 = 100;
-/// The first number for a kind that another card's text names.
-const FOREIGN: u8 = 200;
+/// The first number for a kind that another card's text names. (Up to 255: more than the pool's cards
+/// name.)
+const FOREIGN: u8 = 120;
+/// What a defense counter's kind is offered as.
+const OFFERED_DEFENSE: u8 = 95;
+/// What the other kinds numbered 100 and up are offered as, in the order of the list: numbers below
+/// 100 that no lane uses. (The nets' encoding divides an answer's number by 10: none may be larger
+/// than those it has seen.)
+const OFFERED: [std::ops::RangeInclusive<u8>; 2] = [96..=98, 60..=89];
 
 /// A card's static text in this lane.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -126,6 +133,24 @@ fn same(a: &W4cFill9Kind, b: &W4cFill9Kind) -> bool {
     }
 }
 
+/// The `Mode` each of `kinds` is offered as: its number if that's below 100, else a free one. More than
+/// `OFFERED` holds keep their own numbers, so none is left out.
+fn offered(kinds: &[W4cFill9Kind]) -> Vec<u8> {
+    let mut free = OFFERED.into_iter().flatten();
+    let number = |k: &W4cFill9Kind| match k.0 {
+        W4C_FILL9_DEFENSE => OFFERED_DEFENSE,
+        k if k < 100 => k,
+        k => free.next().unwrap_or(k),
+    };
+    kinds.iter().map(number).collect()
+}
+
+/// The kind that `Mode(m)` means among `kinds`.
+fn meant(kinds: &[W4cFill9Kind], m: u8) -> Option<&W4cFill9Kind> {
+    let i = offered(kinds).into_iter().position(|n| n == m)?;
+    kinds.get(i)
+}
+
 impl Game {
     /// Turns the lane's hooks on for a game with a card that uses it (`Game::note_def_gates`).
     pub(super) fn w4c_fill9_note(&mut self, def: usize) {
@@ -213,7 +238,7 @@ impl Game {
                 self.w4cf9.names.push(name.clone());
                 self.w4cf9.names.len() - 1
             });
-            return self.w3ch_put(p, x, FOREIGN.saturating_add(i.min(55) as u8), 1);
+            return self.w3ch_put(p, x, FOREIGN + i.min(usize::from(u8::MAX - FOREIGN)) as u8, 1);
         }
         if *k == W4C_FILL9_DEFENSE && self.obj(x).defense > 0 {
             if self.obj(x).zone == Zone::Battlefield && !self.cant_have_counters(x) {
@@ -293,7 +318,9 @@ impl Game {
 
     /// The kinds of counters on `from` that can be put on `to` (CR 122.5: the others can't be moved).
     fn w4c_fill9_movable(&self, from: ObjId, to: ObjId) -> Vec<W4cFill9Kind> {
-        if self.cant_have_counters(to) {
+        // Either may be gone: its owner left the game while this was asked (CR 800.4a).
+        let here = |x: ObjId| self.obj(x).zone == Zone::Battlefield;
+        if !here(from) || !here(to) || self.cant_have_counters(to) {
             return Vec::new();
         }
         let mut v = self.w4c_fill9_kinds(from);
@@ -387,16 +414,32 @@ impl Game {
         }
     }
 
-    /// `LpPbWhy::W4cFill9`'s answers.
+    /// The kinds on the permanent chosen, none if its owner left the game since (CR 800.4a).
+    fn w4c_fill9_kinds_here(&self, at: ObjId) -> Vec<W4cFill9Kind> {
+        if self.obj(at).zone == Zone::Battlefield {
+            self.w4c_fill9_kinds(at)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// `LpPbWhy::W4cFill9`'s answers. `No` alone: there's nothing left to choose.
     pub(super) fn w4c_fill9_legal(&self) -> Vec<Action> {
-        let modes = |kinds: Vec<W4cFill9Kind>| kinds.into_iter().map(|k| Action::Mode(k.0));
-        match self.w4cf9.pick.as_ref() {
-            Some(W4cFill9Pick::On { from, .. }) => from.iter().map(|&x| Action::Pick(x)).collect(),
-            Some(W4cFill9Pick::Kind { at, .. }) => modes(self.w4c_fill9_kinds(*at)).collect(),
+        let modes = |kinds: Vec<W4cFill9Kind>| offered(&kinds).into_iter().map(Action::Mode);
+        let v: Vec<Action> = match self.w4cf9.pick.as_ref() {
+            Some(W4cFill9Pick::On { from, .. }) => {
+                let here = from.iter().filter(|&&x| self.obj(x).zone == Zone::Battlefield);
+                here.map(|&x| Action::Pick(x)).collect()
+            }
+            Some(W4cFill9Pick::Kind { at, .. }) => modes(self.w4c_fill9_kinds_here(*at)).collect(),
             Some(W4cFill9Pick::ForEach { left, .. }) => {
                 let mut v = vec![Action::Mode(0)];
-                if let Some((_, (k, _))) = left.first().filter(|e| e.1 .0 != 0) {
-                    v.push(Action::Mode(*k));
+                if let Some((x, kind)) = left.first().filter(|e| e.1 .0 != 0) {
+                    // Its number among all the kinds on that permanent, so that two there differ.
+                    let on = self.w4c_fill9_kinds_here(*x);
+                    let at = on.iter().position(|k| k == kind);
+                    let n = at.map_or_else(|| offered(std::slice::from_ref(kind))[0], |i| offered(&on)[i]);
+                    v.push(Action::Mode(n));
                 }
                 v.push(Action::No);
                 v
@@ -405,8 +448,12 @@ impl Game {
                 let kinds = modes(self.w4c_fill9_movable(*from, *to));
                 kinds.chain([Action::No]).collect()
             }
-            None => vec![Action::No],
+            None => Vec::new(),
+        };
+        if v.is_empty() {
+            return vec![Action::No];
         }
+        v
     }
 
     pub(super) fn w4c_fill9_decide(&mut self, a: Action) {
@@ -415,8 +462,8 @@ impl Game {
                 self.w4c_fill9_chosen_on(player, x, to);
             }
             (Some(W4cFill9Pick::Kind { player, at, to }), Action::Mode(m)) => {
-                let kinds = self.w4c_fill9_kinds(at);
-                if let Some(k) = kinds.iter().find(|k| k.0 == m) {
+                let kinds = self.w4c_fill9_kinds_here(at);
+                if let Some(k) = meant(&kinds, m) {
                     self.w4c_fill9_spread(player, at, k, to);
                 }
             }
@@ -449,9 +496,9 @@ impl Game {
             }
             (Some(W4cFill9Pick::Move { player, from, to }), Action::Mode(m)) => {
                 let kinds = self.w4c_fill9_movable(from, to);
-                if let Some(k) = kinds.iter().find(|k| k.0 == m) {
+                if let Some(k) = meant(&kinds, m) {
                     // Moved: removed from one and put on the other (CR 122.5).
-                    if self.w3ch_remove(from, m, 1) == 0 && m == LOYALTY {
+                    if self.w3ch_remove(from, k.0, 1) == 0 && k.0 == LOYALTY {
                         self.obj_mut(from).loyalty -= 1; // one `w3ch_counters` doesn't list
                     }
                     self.w4c_fill9_put(player, to, k);

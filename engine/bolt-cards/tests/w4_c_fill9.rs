@@ -334,6 +334,10 @@ const TABLES: [(usize, usize); 2] = [(2, 1), (4, 2)];
 const PLUS: u8 = 0;
 const OWN: u8 = 9;
 const SHIELD: u8 = 12;
+/// What defense counters and the first kind another card names are offered as: numbers from 100 up are
+/// the engine's own.
+const OFFERED_DEFENSE: u8 = 95;
+const OFFERED_NAMED: u8 = 96;
 
 fn code(k: Keywords) -> u8 {
     W3cHKinds::Keyword(k).code().unwrap()
@@ -434,6 +438,25 @@ fn gwafa_bribes_and_the_creatures_controller_draws() {
         want[q] = 1;
         assert_eq!(hands(&g), want);
         assert!(g.obj(gwafa).tapped);
+    }
+}
+
+/// "Its controller draws a card": not its owner.
+#[test]
+fn the_controller_of_a_borrowed_creature_draws() {
+    // (seats, owner, controller)
+    for (n, owner, q) in [(2, 0, 1), (4, 3, 2), (4, 0, 2)] {
+        let mut g = multi(n);
+        let gwafa = put(&mut g, 0, "Gwafa Hazid, Profiteer");
+        let bear = put(&mut g, owner, "Grizzly Bears");
+        g.objects[bear.0 as usize].controller = q;
+        act(&mut g, Action::Activate(gwafa, 0));
+        act(&mut g, Action::Target(obj(bear)));
+        settle(&mut g);
+        assert_eq!(count(&g, bear, W4C_COUNTERS2_BRIBERY), 1);
+        let mut want = vec![0; n];
+        want[q] = 1;
+        assert_eq!(hands(&g), want);
     }
 }
 
@@ -612,8 +635,8 @@ fn courier_keeps_two_named_kinds_apart() {
 
         // The one it got is a charge counter: a card that has one already gets no second.
         turn_of(&mut g, 3 + n as u32, 0);
-        let charge = all[1].0;
-        assert_eq!(courier(&mut g, q, bridge, Some(ring), charge), 2);
+        assert!(all[1].0 >= 100, "the engine's own number");
+        assert_eq!(courier(&mut g, q, bridge, Some(ring), OFFERED_NAMED), 2);
         assert_eq!((kinds(&g, bridge), g.w3ch_counters(bridge).len()), (1, 1));
     }
 }
@@ -629,6 +652,77 @@ fn courier_can_choose_a_battles_defense_counter() {
         assert_eq!(courier(&mut g, q, memnite, None, 0), 0);
         assert_eq!(g.w3ch_counters(memnite), vec![(W4C_FILL9_DEFENSE, 1)]);
         assert_eq!(g.obj(siege).defense, 4);
+    }
+}
+
+/// Every number offered stays below 100, and each means its own kind.
+#[test]
+fn courier_offers_kinds_by_numbers_below_a_hundred() {
+    for (n, q) in TABLES {
+        for (pick, want) in [(SHIELD, SHIELD), (OFFERED_DEFENSE, W4C_FILL9_DEFENSE)] {
+            let mut g = multi(n);
+            let bird = put(&mut g, 0, "Aven Courier");
+            let memnite = put(&mut g, 0, "Memnite");
+            let siege = put(&mut g, 0, "Invasion of Theros // Ephara, Ever-Sheltering");
+            g.objects[siege.0 as usize].defense = 4;
+            shield(&mut g, siege);
+            let mut kinds = Vec::new();
+            attack(&mut g, &[(bird, q)], |g| match asked(g) {
+                Some((ask, src)) => {
+                    assert_eq!((ask, src), (Ask::KindOf, siege));
+                    kinds = g.legal_actions();
+                    Action::Mode(pick)
+                }
+                None => Action::Target(obj(memnite)),
+            });
+            assert_eq!(kinds, [SHIELD, OFFERED_DEFENSE].map(Action::Mode));
+            assert_eq!(g.w3ch_counters(memnite), vec![(want, 1)]);
+        }
+    }
+}
+
+/// Seat 0 is asked about a creature it borrowed, and the owner concedes: it's gone (CR 800.4a), and the
+/// game goes on.
+#[test]
+fn the_owner_of_the_creature_asked_about_concedes() {
+    for wait_for in [Ask::CounterOn, Ask::KindOf] {
+        let mut g = multi(4);
+        let bird = put(&mut g, 0, "Aven Courier");
+        let memnite = put(&mut g, 0, "Memnite");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        plus(&mut g, bear, 1);
+        let lent = put(&mut g, 2, "Runeclaw Bear");
+        g.objects[lent.0 as usize].controller = 0;
+        plus(&mut g, lent, 1);
+        shield(&mut g, lent);
+        to_attackers(&mut g);
+        act(&mut g, Action::AttackPlayer(bird, 1));
+        act(&mut g, Action::FinishAttacks);
+        let mut guard = 0;
+        while asked(&g).map(|a| a.0) != Some(wait_for) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.decision);
+            let a = match g.pending {
+                Pending::ChooseTarget(_) => Action::Target(obj(memnite)),
+                Pending::Decide(_) => {
+                    assert_eq!(picks(&g), vec![bear, lent]);
+                    Action::Pick(lent)
+                }
+                _ => Action::PassPriority,
+            };
+            act(&mut g, a);
+        }
+        g.concede(2);
+        assert_ne!(g.obj(lent).zone, Zone::Battlefield);
+        let (want, got) = if wait_for == Ask::CounterOn {
+            (Action::Pick(bear), vec![(PLUS, 1)])
+        } else {
+            (Action::No, vec![])
+        };
+        assert_eq!(g.legal_actions(), vec![want]);
+        run(&mut g, first);
+        assert_eq!(g.w3ch_counters(memnite), got);
+        turn_of(&mut g, 4, 1); // the game goes on
     }
 }
 
@@ -771,6 +865,21 @@ fn safeguard_outside_your_main_phase_has_no_addendum() {
     }
 }
 
+/// Your turn, but not a main phase.
+#[test]
+fn safeguard_in_your_own_combat_has_no_addendum() {
+    for (n, q) in TABLES {
+        let (mut g, [a, b, c], _) = guarded(n, q);
+        drive(&mut g, Step::BeginCombat, first);
+        assert_eq!((g.active, g.pending), (0, Pending::Priority(0)));
+        cast(&mut g, "Contractual Safeguard", |g| {
+            panic!("asked {:?}", g.decision)
+        });
+        let got = [a, b, c].map(|x| (count(&g, x, PLUS), count(&g, x, SHIELD)));
+        assert_eq!(got, [(1, 0), (1, 0), (1, 0)]);
+    }
+}
+
 /// A copy wasn't cast, so it has no addendum (CR 707.10).
 #[test]
 fn a_copy_of_safeguard_only_spreads() {
@@ -889,6 +998,8 @@ fn toolkit_sacrificed_in_response_moves_nothing_and_draws() {
     }
 }
 
+/// Two flying and two deathtouch counters too. Keyword counters aren't counted before lane kwcounters
+/// (core-w4-kwcounters), so that half is tested on core-w4-kwcounters2, which has both.
 #[test]
 fn toolkit_with_doubling_season_enters_with_twice_as_many() {
     for (n, _) in TABLES {
