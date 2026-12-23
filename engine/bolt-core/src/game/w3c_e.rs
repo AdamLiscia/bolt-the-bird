@@ -225,6 +225,11 @@ pub struct W3cEWay {
     /// The permanent gains "If this permanent would leave the battlefield, exile it instead of
     /// putting it anywhere else."
     pub exile_if_leaves: bool,
+    /// Cards push 4, core lane castcost: sacrifice this many creatures (game/w4c_castcost.rs).
+    pub w4c_sacrifice: u8,
+    /// Cards push 4, core lane castcost: the card's own additional cost names objects, so this is
+    /// listed as a way though it costs nothing itself.
+    pub w4c_own_cost: bool,
 }
 
 impl W3cEWay {
@@ -276,6 +281,8 @@ impl W3cEWay {
         escape: false,
         enters_tapped: false,
         exile_if_leaves: false,
+        w4c_sacrifice: 0,
+        w4c_own_cost: false,
     };
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
@@ -1267,6 +1274,17 @@ impl Game {
             .chain(&self.w3ce.casting)
             .find(|u| u.card == c && u.zcc == zcc)
             .map(|u| &u.from.way)
+    }
+
+    /// The creatures `c`'s way has its caster sacrifice (game/w4c_castcost.rs).
+    pub(super) fn w3ce_way_sacrifice(&self, c: ObjId) -> u8 {
+        self.w3ce_way_of(c).map_or(0, |w| w.w4c_sacrifice)
+    }
+
+    /// Whether `c`'s way is itself an alternative cost, or has one (game/w4c_castcost.rs).
+    pub(super) fn w3ce_way_alternative(&self, c: ObjId) -> bool {
+        self.w3ce_way_of(c)
+            .is_some_and(|w| w.alternative || w.life_for_mana || w.mana.is_some())
     }
 
     /// What `c`'s way has its caster pay rather than its mana cost.

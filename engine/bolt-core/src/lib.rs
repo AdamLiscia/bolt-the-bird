@@ -109,6 +109,11 @@ pub use game::w4c_p1::{
     W4cP1Whose,
 };
 pub use game::w4c_phases::{W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase};
+pub use game::w4c_addcost::{
+    W4cAddcostAsk, W4cAddcostEffect, W4cAddcostExt, W4cAdditional, W4cCards, W4cCount, W4cObjects, W4cPay,
+    W4cPermanents, W4cSpells,
+};
+pub use game::w4c_castcost::W4cCastcostExt;
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
