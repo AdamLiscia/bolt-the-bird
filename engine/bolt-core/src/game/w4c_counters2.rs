@@ -453,6 +453,16 @@ impl Game {
         }
     }
 
+    /// An effect that sets the flags itself is about to put a counter of each of the keywords `k` on `id`.
+    pub(super) fn w4c_counters2_keywords_again(&mut self, fallback: PlayerId, id: ObjId, k: Keywords) {
+        let by = self.counter_putter(fallback);
+        for (i, (word, _)) in Keywords::ALL.iter().enumerate() {
+            if k.has(*word) {
+                self.w4c_counters2_put_again(by, id, KEYWORD + i as u8, 1);
+            }
+        }
+    }
+
     /// `by` is about to put `n` -1/-1 counters on `id` in a way that reports nothing, or only a total
     /// over several creatures: they can cancel +1/+1 counters, so the numbers alone don't show it.
     pub(super) fn w4c_counters2_minus(&mut self, by: PlayerId, id: ObjId, n: i32) {

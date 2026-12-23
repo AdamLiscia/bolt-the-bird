@@ -26668,6 +26668,9 @@ impl Game {
             (Decision::KeywordCounterChoice { token }, Action::Mode(m)) => {
                 let k = [Keywords::REACH, Keywords::VIGILANCE, Keywords::TRAMPLE][m.min(2) as usize];
                 if self.obj(token).zone == Zone::Battlefield {
+                    if self.w4cc2.on {
+                        self.w4c_counters2_keywords_again(p, token, k); // a second one (game/w4c_counters2.rs)
+                    }
                     let o = self.obj_mut(token);
                     o.keyword_counters = o.keyword_counters.with(k);
                     let controller = self.obj(token).controller;
@@ -31349,6 +31352,10 @@ impl Game {
             }
             Effect::KeywordCounterSelf(k) => {
                 if self.obj(src).zone == Zone::Battlefield {
+                    if self.w4cc2.on {
+                        self.w4c_counters2_keywords_again(item.controller, src, k);
+                        // a second one (game/w4c_counters2.rs)
+                    }
                     let o = self.obj_mut(src);
                     o.keyword_counters = o.keyword_counters.with(k);
                     self.counters_placed(item.controller, 1);
@@ -33564,6 +33571,10 @@ impl Game {
             Effect::KeywordCounter { slot, keywords } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
+                        if self.w4cc2.on {
+                            self.w4c_counters2_keywords_again(item.controller, id, keywords);
+                            // a second one (game/w4c_counters2.rs)
+                        }
                         let o = self.obj_mut(id);
                         o.keyword_counters = o.keyword_counters.with(keywords);
                         self.counters_placed(item.controller, 1);

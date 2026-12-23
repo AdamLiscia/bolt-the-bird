@@ -770,6 +770,42 @@ fn captain_marvel_copies_the_kind_and_the_number() {
     assert_eq!(asks, 1);
 }
 
+/// A keyword counter of a kind it already has, put by an ability on itself and by one with a target.
+#[test]
+fn captain_marvel_copies_a_second_keyword_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mondrak = put(&mut g, 0, "Mondrak, Glory Dominus");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[mondrak.0 as usize].keyword_counters = Keywords::INDESTRUCTIBLE;
+        g.objects[bear.0 as usize].keyword_counters = Keywords::TRAMPLE;
+        for _ in 0..2 {
+            put(&mut g, 0, "Ornithopter");
+        }
+        let cap = put(&mut g, 0, MARVEL);
+        let fodder = named(&g, 0, "Ornithopter");
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::ActivateWith(x, _, v) if x == mondrak && fodder.contains(&v)));
+        act(&mut g, way.expect("Mondrak's ability"));
+        let mut asks = 0;
+        run(&mut g, |g| {
+            asks += usize::from(asked(g) == Some(W4cCounters2Ask::PutSame));
+            let l = g.legal_actions();
+            let other = fodder.iter().map(|&x| Action::Pick(x)).find(|a| l.contains(a));
+            other.unwrap_or_else(|| yes_or_first(g))
+        });
+        assert_eq!(asks, 1);
+        assert_eq!(counter_words(&g, cap), Keywords::INDESTRUCTIBLE);
+        untap_basics(&mut g);
+        let rex = hand(&mut g, 0, "Titanoth Rex");
+        act(&mut g, Action::Activate(rex, 0));
+        run(&mut g, answers(vec![Action::Target(obj(bear)), Action::Yes]));
+        assert!(counter_words(&g, cap).has(Keywords::TRAMPLE));
+    }
+}
+
 #[test]
 fn moving_proliferating_and_entering_put_counters() {
     let mut g = game2();
