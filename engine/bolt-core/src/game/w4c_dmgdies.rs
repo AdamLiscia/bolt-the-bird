@@ -433,7 +433,7 @@ impl Game {
             // One that is just moving is in the new zone's list already.
             .filter(|&x| self.obj(x).zone == Zone::Battlefield)
             .filter(|&x| {
-                let lane = |t: &Trigger| matches!(t.when, When::LaneW4cDd(_));
+                let lane = |t: &crate::Trigger| matches!(t.when, When::LaneW4cDd(_));
                 self.def_of(x).triggers.iter().any(lane)
                     && !self.lost_abilities(x)
                     // The lane's one Room has its trigger on the left door.
