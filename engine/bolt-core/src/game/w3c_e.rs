@@ -1101,6 +1101,13 @@ impl Game {
         v
     }
 
+    /// On the copy of the game where only some cards' casts are looked at: just those.
+    pub(super) fn w3ce_trial_only(&self, candidates: &mut Vec<(ObjId, bool)>) {
+        if let Some(t) = &self.w3ce.trial {
+            candidates.retain(|e| t.cards.contains(&e.0));
+        }
+    }
+
     /// This lane's changes to the casts offered with priority.
     pub(super) fn w3ce_priority(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
         self.w3ce_way_actions(p, sorcery_timing, v);
@@ -1155,7 +1162,18 @@ impl Game {
         cards: &[ObjId],
         limit: FreeLimit,
     ) -> Vec<(ObjId, [bool; 3])> {
-        let mut g = self.clone();
+        self.clone().w3ce_faces_on(p, way, cards, limit)
+    }
+
+    /// `w3ce_faces`, on a copy of the game already made.
+    pub(super) fn w3ce_faces_on(
+        self,
+        p: PlayerId,
+        way: W3cEWay,
+        cards: &[ObjId],
+        limit: FreeLimit,
+    ) -> Vec<(ObjId, [bool; 3])> {
+        let mut g = self;
         g.w3ce.on = true;
         g.w3ce.trial = Some(Trial {
             way,

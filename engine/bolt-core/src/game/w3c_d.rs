@@ -753,7 +753,7 @@ impl Game {
 
     /// `Game::lifted_for_pricing` for a card with a lane D reduction and none of the older ones: the
     /// game with it on the stack, as it is when its cost is locked in (CR 601.2a, 601.2f).
-    pub(super) fn w3cd_lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
+    pub(super) fn w3cd_lifted_for_pricing(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<Game> {
         if !self.w3cd.on
             || self.obj(c).zone == Zone::Stack
             || self.def_of(c).mana_ext.w3c_d.reduction.is_none()
@@ -762,7 +762,7 @@ impl Game {
         }
         let mut h = self.clone();
         let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
-        let citadel = self.citadel_top(p, c);
+        let citadel = self.citadel_top(p, c, mode);
         let o = h.obj_mut(c);
         o.from_hand = zone == Zone::Hand;
         o.from_command = zone == Zone::Command;
