@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core lane want1's effects: game/w4c_want1.rs.
+    LaneW4cWant1(crate::game::w4c_want1::W4cWant1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4209,6 +4211,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Noncreature spells (Chandra, Chill of Compliance; push 4 core, lane want1).
+    W4cWant1NoncreatureSpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -4785,6 +4789,8 @@ pub enum SearchFor {
     /// Lane PA (Map the Frontier, Prishe's Wanderings): a basic land card or a card with this
     /// subtype.
     LpPaBasicLandOr(&'static str),
+    /// A planeswalker card (Loyal Tutor; push 4 core, lane want1).
+    W4cWant1Planeswalker,
     /// Lane PA (Into the North): a snow land card.
     LpPaSnowLand,
     /// Lane PA (Secret Salvage): a card with the same name as this card.
@@ -6628,6 +6634,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever you activate a loyalty ability, if you removed two or more loyalty counters to
+    /// activate it" (Way of the Mind Sculptor; push 4 core lane want1, game/w4c_want1.rs).
+    W4cWant1RemovedTwoLoyaltyToActivate,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

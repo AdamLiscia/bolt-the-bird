@@ -43,6 +43,9 @@ impl Game {
             }
             (RestrictedManaUse::DragonSpellOrAbility, PayFor::Ability(s)) => self.has_subtype(s, "Dragon"),
             (RestrictedManaUse::G13BlackCreatureSpell, PayFor::Spell(c)) => self.def_of(c).types.creature,
+            // An Omen or Adventure half is an instant or sorcery spell.
+            (RestrictedManaUse::W4cWant1NoncreatureSpell, PayFor::OmenSpell(_)) => true,
+            (RestrictedManaUse::W4cWant1NoncreatureSpell, PayFor::Spell(c)) => !self.def_of(c).types.creature,
             (RestrictedManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)

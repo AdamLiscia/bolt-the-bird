@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane want1: Empower Jace X, Jaces at instant speed, Chandra (game/w4c_want1.rs).
+pub mod w4c_want1;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Empower Jace (push 4 core lane want1, game/w4c_want1.rs): `Pick` the Jace token that gets the
+    /// loyalty counters.
+    W4cWant1Jace,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3579,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane want1's state (game/w4c_want1.rs).
+    pub w4cw1: w4c_want1::W4cWant1State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4130,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cw1: w4c_want1::W4cWant1State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -13139,7 +13147,10 @@ impl Game {
     fn can_behold(&self, p: PlayerId, c: ObjId) -> bool {
         let sub = self.def_of(c).mana_ext.behold_subtype.unwrap_or("Dragon");
         let reveal_only = self.def_of(c).lp_pd.behold_reveal_only; // Thunderherd Migration
-        (!reveal_only && self.permanents(p).any(|x| self.has_subtype(x, sub)))
+        (!reveal_only
+            && self
+                .permanents(p)
+                .any(|x| self.has_subtype(x, sub) && self.w4cw1_beheld_ok(c, x)))
             || self.players[p]
                 .hand
                 .iter()
@@ -15119,6 +15130,7 @@ impl Game {
         let mut v = Vec::new();
         // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
         if !sorcery_timing
+            && !self.w4cw1_jaces_any_time(p) // Jace's Machinations (game/w4c_want1.rs)
             && !self
                 .permanents(p)
                 .any(|x| self.def_of(x).loyalty_at_instant_speed && !self.lost_abilities(x))
@@ -15140,11 +15152,15 @@ impl Game {
             {
                 continue;
             }
-            let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
+            let any_time = (self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id))
+                || self.w4cw1_any_time(p, id);
             if !sorcery_timing && !any_time {
                 continue;
             }
             for (n, (cost, ability)) in self.loyalty_list(id).into_iter().enumerate() {
+                if !self.w4cw1_may_activate(p, id, n) {
+                    continue; // Jace, Reality Sculptor's "Activate only if" (game/w4c_want1.rs)
+                }
                 // A −X ability (Liliana, Defiant Necromancer: "mana value X"): legal if some X its
                 // `ChooseLoyaltyX` would accept is payable and has a target.
                 let usable = if cost == crate::card::LOYALTY_MINUS_X {
@@ -15245,6 +15261,7 @@ impl Game {
         o.loyalty_turn = turn;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, cost);
+        self.w4cw1_loyalty_paid(controller, cost); // Way of the Mind Sculptor (game/w4c_want1.rs)
     }
 
     /// The largest X a `Decision::ChooseLoyaltyX` for `id` can offer: its loyalty (at most 60).
@@ -19303,6 +19320,7 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
+                    self.w4cw1_attackers_declared(); // Jace, Reality Sculptor (game/w4c_want1.rs)
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
                     }
@@ -22774,6 +22792,7 @@ impl Game {
                     SearchFor::LpPaBasicLandOr(sub) => {
                         (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
                     }
+                    SearchFor::W4cWant1Planeswalker => d.types.planeswalker,
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
@@ -26216,6 +26235,7 @@ impl Game {
                 let card = cards.remove(0);
                 if choice == Action::Yes {
                     self.move_to(card, Zone::Graveyard);
+                    self.w4cw1_surveiled(card); // Chandra, Chill of Compliance (game/w4c_want1.rs)
                 } else {
                     self.w3ck.surveil_kept.push(card); // game/w3c_k.rs
                 }
@@ -35656,6 +35676,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cWant1(e) => self.w4cw1_effect(item, legal, e), // game/w4c_want1.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40631,6 +40652,7 @@ impl Game {
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
+        self.w4cw1_turn_began(active); // Jace, Reality Sculptor (game/w4c_want1.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
         }
