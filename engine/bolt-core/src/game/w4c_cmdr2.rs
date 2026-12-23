@@ -237,7 +237,9 @@ impl Game {
             W4cCmdr2Effect::NextFaces => self.w4c_cmdr2_next_faces(src),
             W4cCmdr2Effect::NextVillain => self.lppb_villain_next(src),
             W4cCmdr2Effect::DrawIfRingBearer { tempted } => {
-                let mine = self.obj(src).controller == p && self.is_ring_bearer(src);
+                // Not one who left and came back: that's a new object (CR 400.7).
+                let same = item.source_zcc.is_none_or(|z| z == self.obj(src).zcc);
+                let mine = same && self.obj(src).controller == p && self.is_ring_bearer(src);
                 if mine && self.ring_tempted[p] >= tempted {
                     self.draw(p);
                 }
