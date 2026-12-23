@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane count2: effects that take a count (game/w4c_count2.rs).
+    LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5570,6 +5572,9 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// [enters-x] Lane count2: the source entered with this X or more, for its "when this enters" ability
+    /// (ravenous; game/w4c_count2.rs).
+    W4cCount2XAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
