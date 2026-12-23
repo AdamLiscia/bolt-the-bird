@@ -31,3 +31,12 @@ Seen by reading, NOT fixed here (no test shows them yet):
 - `copy_target_spell` in zones.rs (Lithoform Engine's {4}) and filters such as `spell_instant_or_sorcery` still ask the
   card: an Adventure half can be copied as a "permanent spell" and can't be targeted as an instant or sorcery. Likewise
   `copied_or_cast_instant_sorcery`: copying an Adventure half triggers no magecraft.
+
+With bugs58 (cccd7972): both stay; either can land first.
+- bugs58 makes `types_of` and `has_subtype` answer for the half that was cast while the card is on the stack, and changed the
+  same `if` at CR 707.10f to `types_of(source).is_permanent() && w4b36_types(source, w4b48_mode(&r.item)).is_permanent()`.
+- The two conditions agree in every case. `w3ck_cast_types`, used here, falls back to `types_of` for Rooms, split cards and
+  ordinary spells, and bugs58 leaves it as it was.
+- The merge conflicts at that `if`: take bugs58's. bugs69 is built on it.
+- Fixed in bugs58: "target instant or sorcery spell", Lithoform Engine's {4} copying a half, magecraft while the spell is on the
+  stack. Fixed in bugs69: the rest of "Seen by reading" above (prototyped and face-down copies).
