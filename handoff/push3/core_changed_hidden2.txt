@@ -2,3 +2,4 @@
 # The only card that keeps an opponent in `mppb.chosen`; only with more than two players.
 Stalking Leonin	the search of a seat that did not choose guesses the secretly chosen opponent, evenly, until it is revealed; it knew it before
 Stalking Leonin	the chosen player is revealed as the ability is activated (a cost, CR 602.1a), not as it resolves
+Stalking Leonin	its ability still exiles the attacker of the player revealed once the Leonin has left (CR 113.7a); it did nothing before

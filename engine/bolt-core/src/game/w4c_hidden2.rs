@@ -30,7 +30,8 @@ impl Game {
     }
 
     /// "Reveal the player you chose" in the cost of `item`, just paid for (CR 602.1a): public from now.
-    pub(super) fn w4c_hidden2_reveal_cost(&mut self, item: &StackItem) {
+    /// The ability keeps that player (`StackItem::about`), whatever becomes of its source (CR 113.7a).
+    pub(super) fn w4c_hidden2_reveal_cost(&mut self, item: &mut StackItem) {
         let source = item.source;
         let zcc = self.obj(source).zcc;
         let known = self.mppb.chosen.iter().find(|c| (c.0, c.1) == (source, zcc));
@@ -49,6 +50,7 @@ impl Game {
         for s in &mut self.mppb.secrets {
             s.revealed |= s.source == source && s.zcc == zcc;
         }
+        item.about = Some(q);
         self.mpmd_reveal_one(source, item.controller, SecretChoice::Player(q));
     }
 

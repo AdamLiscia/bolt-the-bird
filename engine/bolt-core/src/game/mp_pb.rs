@@ -177,7 +177,8 @@ impl Game {
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
                 // "Reveal the player you chose" was its cost (game/w4c_hidden2.rs).
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    if self.mppb_leonin_chose(src, x) {
+                    // Two players: always (the only opponent).
+                    if self.n_players() <= 2 || item.about == Some(self.obj(x).controller) {
                         self.run_effect(item, legal, Effect::Exile(slot));
                     }
                 }
@@ -256,19 +257,6 @@ impl Game {
         for _ in 0..mine {
             self.draw(p);
         }
-    }
-
-    /// Stalking Leonin, more than two players: whether `x` is controlled by the opponent chosen
-    /// as `leonin` entered. Two players: always (the only opponent).
-    pub(super) fn mppb_leonin_chose(&self, leonin: ObjId, x: ObjId) -> bool {
-        if self.n_players() <= 2 {
-            return true;
-        }
-        let zcc = self.obj(leonin).zcc;
-        self.mppb
-            .chosen
-            .iter()
-            .any(|&(l, z, q)| l == leonin && z == zcc && self.obj(x).controller == q)
     }
 
     /// The lane PB target words (`Filter::mppb_*`) for `x`, in a slot of `item`'s ability. Two
