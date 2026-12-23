@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:35. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:44. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -265,9 +265,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | copy3 | 049d8756 | not compiled; contains copy2 868ec13a and bugs21 |
 | copy4 | ec8748e1 | not compiled; contains copy3 |
 | copy5 | a5a8959d | not compiled; reviewed; contains copy4 |
-| count2 | b8138e13 | not compiled |
+| count2 | b8138e13 | HOLD for the next train (a pinned card stays known after a shuffle); not compiled |
 | count3 | b0691030 | not compiled |
-| count4 | 6e7f2a6e | not compiled; contains count2 b8138e13 |
+| count4 | 6e7f2a6e | HOLD for the next train (a pinned card stays known after a shuffle); not compiled; contains count2 b8138e13 |
 | scope | 63ba822b | not compiled; contains p5 feb7d7f8 |
 | scope2 | 5af03b60 | not compiled; contains p5 and scope |
 | seetypes | 622b43a2 | not compiled |
@@ -315,12 +315,12 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last2 | 71070dba | not compiled |
 | last6 | d5324dd7 | not compiled; reviewed, no faults; needs the new trig3 |
 | copy6 | 214b1a72 | not compiled; reviewed; contains copy5 and facedown (that one not reviewed) |
-| count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
+| count5 | 68dce35a | HOLD for the next train (a pinned card stays known after a shuffle); not compiled; contains count4 6e7f2a6e |
 | ruxa | 4d2ad3f4 | not compiled; reviewed; merge late, see be) |
 | dblcount | da195c3f | not compiled; reviewed, no faults |
 | lastpower | 6d3c9185 | HOLD: one more fix; only with lastknown |
 | last7 | 9ed0a202 | not compiled |
-| rest2 | f9f20207 | not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
+| rest2 | f9f20207 | HOLD for the next train (a pinned card stays known after a shuffle); not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
 | oldbugs | 8df73777 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 9e0ecfbb | COMPILES, clippy and fmt clean; replaces 8b1aba65 (leak); mutate: same question |
@@ -336,6 +336,6 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
 | ready4 | aa8d1e15 | not compiled; reviewed, no faults |
 | mdfcback | 32015054 | not compiled; reviewed; changes one check in pg_grow_r3_pd.rs |
-| untaplands | f2816f4b | not compiled; reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
+| untaplands | f2816f4b | HOLD for the next train (a pinned card stays known after a shuffle); not compiled; reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
 | entercopy2 | e38bcc14 | not compiled; reviewed; contains entercopy |
 | landtypes1 | 6dc737fe | COMPILES, clippy and fmt clean; the small version for tonight, with the speed fix |
