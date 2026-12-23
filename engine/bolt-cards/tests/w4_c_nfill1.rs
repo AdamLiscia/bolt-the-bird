@@ -1306,3 +1306,56 @@ fn jason_bright_sees_a_lord_sacrificed_together_with_a_zombie() {
     assert_eq!(zone(&g, crawler), Zone::Graveyard);
     assert_eq!(hands(&g)[0], before + 2);
 }
+
+/// CR 608.2c: the modes of a spell are followed in order, so the Equipment has left before the Zombie
+/// that carried it dies.
+#[test]
+fn jason_bright_sees_the_modes_of_a_spell_one_after_another() {
+    supported("Casualties of War");
+    // "Destroy target creature" alone, then after "destroy target artifact".
+    for (modes, drawn) in [(0b10, 1), (0b11, 0)] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Jason Bright, Glowing Prophet");
+        let crawler = put(&mut g, 0, "Gravecrawler");
+        let axe = put(&mut g, 0, "Bonesplitter");
+        let zcc = g.obj(crawler).zcc;
+        g.objects[axe.0 as usize].attached_to = Some((crawler, zcc));
+        let before = hands(&g)[0];
+        let war = hand(&mut g, 0, "Casualties of War");
+        act(&mut g, Action::CastModal(war, modes - 1)); // each set of modes is one
+        if modes == 0b11 {
+            act(&mut g, Action::Target(obj(axe)));
+        }
+        act(&mut g, Action::Target(obj(crawler)));
+        settle(&mut g);
+        assert_eq!(zone(&g, crawler), Zone::Graveyard);
+        assert_eq!(zone(&g, axe) == Zone::Graveyard, modes == 0b11);
+        assert_eq!(hands(&g)[0], before + drawn);
+    }
+}
+
+/// CR 608.2e: each player chooses in turn, then all of them sacrifice at once.
+#[test]
+fn jason_bright_sees_each_player_sacrifice_at_once() {
+    supported("Fleshbag Marauder");
+    // The player with Jason sacrifices next after the lord's, or last.
+    for q in [1, 3] {
+        let mut g = game_n(4);
+        let lord = put(&mut g, 0, "Lord of the Undead"); // every other Zombie, anyone's
+        put(&mut g, 2, "Grizzly Bears");
+        put(&mut g, q, "Jason Bright, Glowing Prophet");
+        let crawler = put(&mut g, q, "Gravecrawler");
+        assert_eq!(g.power(crawler), 3);
+        let before = hands(&g);
+        cast(&mut g, "Fleshbag Marauder", |g| {
+            let l = g.legal_actions();
+            let mut want = [lord, crawler].map(Action::Pick).into_iter();
+            want.find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert_eq!(zone(&g, lord), Zone::Graveyard);
+        assert_eq!(zone(&g, crawler), Zone::Graveyard);
+        for p in 0..4 {
+            assert_eq!(hands(&g)[p], before[p] + usize::from(p == q), "seat {p}");
+        }
+    }
+}
