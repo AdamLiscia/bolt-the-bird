@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_staysblocked;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -992,11 +993,17 @@ pub struct Combat {
     /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
     /// (CR 509.1h).
     pub gone_blockers: Vec<ObjId>,
+    /// Attackers whose blocker was removed from combat with its `blocks` entry (regenerated, phased
+    /// out, under a new controller): they stay blocked (CR 509.1h).
+    pub stay_blocked: Vec<ObjId>,
     /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
     /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
     pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
+    /// Planeswalkers and battles of `at_planeswalker` that were removed from combat: what attacks them
+    /// attacks nothing (CR 506.4c; game/w4c_staysblocked.rs).
+    pub not_attacked: Vec<ObjId>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
     /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
     pub unblocked_damage: Vec<ObjId>,
@@ -1009,7 +1016,7 @@ pub struct Combat {
 
 impl Combat {
     pub fn is_blocked(&self, attacker: ObjId) -> bool {
-        self.blocks.iter().any(|&(_, a)| a == attacker)
+        self.blocks.iter().any(|&(_, a)| a == attacker) || self.stay_blocked.contains(&attacker)
     }
 
     pub fn blockers_of(&self, attacker: ObjId) -> impl Iterator<Item = ObjId> + '_ {
@@ -6384,6 +6391,8 @@ impl Game {
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
+                    c.w4bugs_removed(y);
+                    c.w4sb_not_attacked(y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
                 }
             }
@@ -9074,6 +9083,8 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                c.stay_blocked.retain(|&a| a != id); // back as a new object, it isn't blocked
+                c.w4sb_not_attacked(id); // nor attacked
                 if c.is_blocking(id) {
                     c.gone_blockers.push(id);
                 }
@@ -37158,6 +37169,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
+                        c.w4bugs_removed(id);
+                        c.w4sb_not_attacked(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
@@ -40333,6 +40346,7 @@ impl Game {
         o.deathtouched = false;
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|&a| a != id);
+            c.w4bugs_removed(id);
             c.blocks.retain(|b| b.0 != id && b.1 != id);
         }
         true
@@ -40901,6 +40915,9 @@ impl Game {
         if self.w4cl.on && step == Step::Untap && self.w4c_control_untap_asks() {
             return; // Rubinia Soulsinger (game/w4c_control.rs)
         }
+        if self.w4cl.on {
+            self.w4c_control_combat_left(step); // Tahngarth (game/w4c_control.rs)
+        }
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
@@ -41171,9 +41188,6 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
-                }
-                if self.w4cl.on {
-                    self.w4c_control_combat_ends(); // Tahngarth (game/w4c_control.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);
@@ -41756,7 +41770,9 @@ impl Game {
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     // CR 506.4c: if the planeswalker left combat, the attacker deals no damage.
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), power))
                     }
                     Some(_) => {}
@@ -41781,7 +41797,9 @@ impl Game {
             }
             if left > 0 && k.has(Keywords::TRAMPLE) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), left))
                     }
                     Some(_) => {}
@@ -43018,6 +43036,7 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            self.w4sb_leave_combat(); // what stopped being a creature (game/w4c_staysblocked.rs)
             self.work();
             if self.w4cl.on {
                 self.w4c_control_watch(); // game/w4c_control.rs

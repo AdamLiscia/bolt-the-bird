@@ -11,7 +11,8 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+    Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, Step, Target,
+    Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -1277,5 +1278,303 @@ fn ashioks_last_ability_offers_only_face_up_cards() {
         advance(&mut g, |g| g.pending == Pending::FreeCast(0));
         assert!(can(&g, Action::Cast(face_up)));
         assert!(!can(&g, Action::Cast(foretold)));
+    }
+}
+
+/// Passes until seat `p` has priority, in this same step.
+fn priority_to(g: &mut Game, p: usize) {
+    let now = g.step;
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.step, now);
+}
+
+/// Combat is played out to the second main phase.
+fn finish_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+fn activate(g: &mut Game, x: ObjId, n: usize, target: Option<ObjId>) {
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(y, m) if *y == x && *m == n))
+        .expect("the ability");
+    act(g, a);
+    run(g, pick(target.map(obj).into_iter().collect()));
+}
+
+/// A test card for `p` in zone `to`: `base`'s definition changed by `f`, added to the pool's.
+fn custom(g: &mut Game, p: usize, base: &str, to: Zone, f: impl Fn(&mut CardDef)) -> ObjId {
+    let mut defs = (*g.defs).clone();
+    let mut d = defs[cid(base)].clone();
+    d.name = "Test Card".into();
+    f(&mut d);
+    defs.push(d);
+    let k = defs.len() - 1;
+    g.defs = std::sync::Arc::new(defs);
+    let c = g.add_card(p, k, to);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+// ---------------------------------------------------------------- a blocker leaves combat
+//
+// CR 509.1h: "A creature remains blocked even if all the creatures blocking it are removed from
+// combat." CR 506.4: a permanent is removed from combat if its controller changes, if it phases
+// out, or if an effect removes it (regeneration, CR 701.15). `Combat::is_blocked` reads the list of
+// blocks, so whatever drops the pair makes the attacker unblocked.
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_changes_controller() {
+    // Beguiler of Wills: "{T}: Gain control of target creature with power less than or equal to the
+    // number of creatures you control."
+    supported("Beguiler of Wills");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let beguiler = put(&mut g, 0, "Beguiler of Wills");
+        let wall = put(&mut g, attacked(n), "Aegis Turtle"); // 0/5
+        to_blocked(&mut g, &[bears], &[(wall, bears)]);
+        activate(&mut g, beguiler, 0, Some(wall));
+        assert_eq!(g.obj(wall).controller, 0);
+        finish_combat(&mut g);
+        assert_eq!(damage(&g, wall), 0, "{n} seats: the Turtle left combat");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+#[test]
+fn a_double_striker_stays_blocked_when_kharn_changes_sides() {
+    // "If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your
+    // choice gains control of it." The first hit moves him; the second has nobody to hit.
+    supported("Khârn the Betrayer");
+    supported("Raging Redcap");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let redcap = put(&mut g, 0, "Raging Redcap"); // 1/2 double strike
+        let kharn = put(&mut g, attacked(n), "Khârn the Betrayer");
+        to_blocked(&mut g, &[redcap], &[(kharn, redcap)]);
+        finish_combat(&mut g);
+        assert_ne!(g.obj(kharn).controller, attacked(n), "{n} seats: betrayed");
+        assert!(alive(&g, redcap), "{n} seats: Khârn left combat before he hit");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Redcap is still blocked");
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_phases_out() {
+    // March of Swirling Mist: "Up to X target creatures phase out."
+    supported("March of Swirling Mist");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let wall = put(&mut g, attacked(n), "Aegis Turtle");
+        to_blocked(&mut g, &[bears], &[(wall, bears)]);
+        let march = hand(&mut g, 0, "March of Swirling Mist");
+        act(&mut g, Action::CastX(march, 1));
+        run(&mut g, pick(vec![obj(wall)]));
+        assert!(!g.battlefield.contains(&wall), "phased out");
+        finish_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_regenerates() {
+    // Twisted Abomination: "{B}: Regenerate this creature."
+    supported("Twisted Abomination");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let zombie = put(&mut g, q, "Twisted Abomination"); // 5/3
+        to_blocked(&mut g, &[bears], &[(zombie, bears)]);
+        priority_to(&mut g, q);
+        activate(&mut g, zombie, 0, None);
+        priority_to(&mut g, 0);
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, pick(vec![obj(zombie)]));
+        assert!(alive(&g, zombie) && g.obj(zombie).tapped, "regenerated");
+        finish_combat(&mut g);
+        assert!(alive(&g, bears), "{n} seats: the Abomination left combat");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+/// Takes blocker `x`, seat `q`'s, off the battlefield (Cloudshift brings it back) or phases it out.
+fn take_away(g: &mut Game, q: usize, x: ObjId, how: &str) {
+    if how == "Viscera Seer" {
+        // "Sacrifice a creature: Scry 1."
+        supported(how);
+        let seer = put(g, q, how);
+        priority_to(g, q);
+        act(g, Action::ActivateWith(seer, 0, x));
+        settle(g);
+    } else {
+        respond(g, q, how, None, x);
+    }
+    let there = match how {
+        "Cloudshift" => alive(g, x),
+        _ => !g.battlefield.contains(&x),
+    };
+    assert!(there, "{how}");
+    let c = g.combat.as_ref().expect("in combat");
+    assert!(!c.is_blocking(x), "{how}: no longer blocking (CR 506.4)");
+}
+
+const GONE: [&str; 5] = [
+    "Cloudshift",
+    "Murder",
+    "Unsummon",
+    "Viscera Seer",
+    "Slip Out the Back",
+];
+
+#[test]
+fn an_attacker_stays_blocked_without_its_only_blocker() {
+    // CR 510.1c: "If no creatures are currently blocking it (if, for example, they were destroyed or
+    // removed from combat), it assigns no combat damage." CR 702.19e: with trample it "assigns all
+    // its damage to the player". Each in both damage steps with double strike (CR 510.4).
+    let double = Keywords::DOUBLE_STRIKE;
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for (with, lost) in [
+                (Keywords::NONE, 0),
+                (Keywords::FIRST_STRIKE, 0),
+                (double, 0),
+                (Keywords::TRAMPLE, 4),
+                (double.with(Keywords::TRAMPLE), 8),
+            ] {
+                let mut g = multi(n);
+                let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                g.objects[bear.0 as usize].keyword_counters = with;
+                let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+                to_blocked(&mut g, &[bear], &[(crab, bear)]);
+                take_away(&mut g, q, crab, how);
+                assert!(g.combat.as_ref().expect("in combat").is_blocked(bear), "{how}");
+                finish_combat(&mut g);
+                let mut want = vec![40; n];
+                want[q] -= lost;
+                assert_eq!(life(&g), want, "{how}, {with:?}");
+                assert_eq!((damage(&g, bear), damage(&g, crab)), (0, 0), "{how}, {with:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_of_two_blockers_gone_leaves_the_other_to_take_the_damage() {
+    // CR 510.1c: "If exactly one creature is blocking it, it assigns all its combat damage to that
+    // creature." With trample, lethal damage to it and the rest to the player (CR 702.19b).
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for first_goes in [true, false] {
+                for trample in [false, true] {
+                    let mut g = multi(n);
+                    let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                    if trample {
+                        g.objects[bear.0 as usize].keyword_counters = Keywords::TRAMPLE;
+                    }
+                    let goes = put(&mut g, q, "Fortress Crab");
+                    let stays = put(&mut g, q, "Raging Redcap"); // 1/2 double strike
+                    let mut blocks = vec![(goes, bear), (stays, bear)];
+                    if !first_goes {
+                        blocks.reverse();
+                    }
+                    to_blocked(&mut g, &[bear], &blocks);
+                    take_away(&mut g, q, goes, how);
+                    finish_combat(&mut g);
+                    assert_eq!(damage(&g, bear), 2, "{how}: only the Redcap's two hits");
+                    assert!(!alive(&g, stays), "{how}");
+                    let mut want = vec![40; n];
+                    want[q] -= if trample { 2 } else { 0 };
+                    assert_eq!(life(&g), want, "{how}, first {first_goes}, trample {trample}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_double_striker_stays_blocked_when_its_blocker_goes_between_the_damage_steps() {
+    // CR 509.1h, 510.4.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for trample in [false, true] {
+                let mut g = multi(n);
+                let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                let k = if trample {
+                    Keywords::TRAMPLE
+                } else {
+                    Keywords::NONE
+                };
+                g.objects[bear.0 as usize].keyword_counters = k.with(Keywords::DOUBLE_STRIKE);
+                let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+                to_blocked(&mut g, &[bear], &[(crab, bear)]);
+                assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+                assert_eq!((damage(&g, crab), life(&g)), (4, vec![40; n]));
+                take_away(&mut g, q, crab, how);
+                finish_combat(&mut g);
+                assert_eq!(damage(&g, bear), 0);
+                let mut want = vec![40; n];
+                want[q] -= if trample { 4 } else { 0 };
+                assert_eq!(life(&g), want, "{how}, trample {trample}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_an_effect_removes_its_blocker_from_combat() {
+    supported("Labyrinth of Skophos");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for untap in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let crab = put(&mut g, q, "Fortress Crab");
+            to_blocked(&mut g, &[bears], &[(crab, bears)]);
+            // Labyrinth of Skophos: "Remove target attacking or blocking creature from combat." "Remove
+            // from combat and untap" on a test card: the live ones take only attackers.
+            let by = if untap {
+                custom(&mut g, q, "Reconnaissance", Zone::Battlefield, |d| {
+                    d.activated[0].ability.targets = vec![Filter::CREATURE];
+                })
+            } else {
+                put(&mut g, q, "Labyrinth of Skophos")
+            };
+            priority_to(&mut g, q);
+            activate(&mut g, by, 0, Some(crab));
+            assert!(!g.combat.as_ref().expect("in combat").is_blocking(crab));
+            finish_combat(&mut g);
+            assert_eq!(life(&g), vec![40; n], "untap: {untap}");
+            assert_eq!((damage(&g, bears), damage(&g, crab)), (0, 0));
+        }
+    }
+}
+
+#[test]
+fn an_attacker_that_left_after_its_blocker_is_no_longer_blocked() {
+    // CR 400.7: back on the battlefield it's a new object, which nothing blocked.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let crab = put(&mut g, q, "Fortress Crab");
+        to_blocked(&mut g, &[bears], &[(crab, bears)]);
+        take_away(&mut g, q, crab, "Slip Out the Back");
+        priority_to(&mut g, 0);
+        in_response(&mut g, "Cloudshift", bears);
+        let c = g.combat.as_ref().expect("in combat");
+        assert!(!c.attackers.contains(&bears) && !c.is_blocked(bears));
+        finish_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n]);
     }
 }

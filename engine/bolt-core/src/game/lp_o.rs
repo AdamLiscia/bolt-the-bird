@@ -135,6 +135,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
+                        c.w4bugs_removed(id);
+                        c.w4sb_not_attacked(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }

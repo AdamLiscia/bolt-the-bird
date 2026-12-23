@@ -182,3 +182,13 @@ impl Game {
         }
     }
 }
+
+impl Combat {
+    /// `x` is about to be removed from combat with its `blocks` entries: what it was blocking stays
+    /// blocked (CR 509.1h).
+    pub(super) fn w4bugs_removed(&mut self, x: ObjId) {
+        let blocked: Vec<ObjId> = self.blocks.iter().filter(|b| b.0 == x).map(|b| b.1).collect();
+        self.stay_blocked.extend(blocked);
+        self.stay_blocked.retain(|&a| a != x);
+    }
+}

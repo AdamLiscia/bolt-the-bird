@@ -1,0 +1,7 @@
+Merge note, core-w4-control
+
+Done here: staysblocked da0ec7bf (with bugs-blocked 3f63843d inside it) is merged into this lane, and
+`w4c_control_out_of_combat` (engine/bolt-core/src/game/w4c_control.rs) calls `w4bugs_removed(x)` and
+`w4sb_not_attacked(x)` before `c.blocks.retain(...)`. A later merge must keep both lines there. Tests:
+`a_stolen_blocker_is_out_of_combat` and `an_attacked_planeswalker_that_changes_controller`
+(engine/bolt-cards/tests/w4_c_control.rs), 2 and 4 seats.
