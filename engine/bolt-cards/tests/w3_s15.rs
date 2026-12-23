@@ -288,6 +288,26 @@ fn every_lane_w3_s15_card_is_supported() {
     // Heated Argument: [needs:other] fixed damage to a target's controller: only damage scaled by a subtype, or tied to destroying the target.
     // Burrog Barrage: [needs:branch] a conditional pump before the rest of a spell: StopUnlessCondition would skip the damage too.
     // Tenured Concocter: [needs:branch] a "you gained life this turn" static condition: it exists only for triggers and spells.
+    // Mondo Gecko: [needs:choice] a color choice with hexproof from that color: no "becomes the color of your choice and gains hexproof from that color".
+    // North Wind Avatar: [needs:other] cards from outside the game: no sideboard in the engine.
+    // Turtles Forever: [needs:other] cards from outside the game: no sideboard in the engine; and no search for exactly four with an opponent choosing two.
+    // Party Dude: [needs:keyword-trigger] "one or more of your opponents are attacked" trigger; and ArtifactToOpponentsGraveyardFromBattlefield goes by owner, not controller.
+    // Splinter, Radical Rat: [needs:other] a trigger doubler for a subtype: none for "a Ninja creature you control".
+    // Lord Dregg, Insect Invader: [needs:keyword-trigger][needs:token=1/1 B Insect Warrior, flying] the disappear condition: "a permanent left the battlefield under your control this turn" only makes Rat King's token and counter; and the token Insect Warrior, black, creature, 1/1, flying.
+    // Novel Nunchaku: [needs:other] the attached creature to fight a target: FightBetween takes two target slots.
+    // Karai, Future of the Foot: [needs:cost] sneak on a permanent spell: sneak covers instants and sorceries only.
+    // Foot Ninjas: [needs:cost] sneak on a permanent spell: sneak covers instants and sorceries only.
+    // Uneasy Alliance: [needs:other][needs:token=1/1 B Ninja] "exile enchanted creature" after the Aura is sacrificed as a cost: ExileEnchanted needs the Aura on the battlefield; and the token Ninja, black, creature, 1/1.
+    // Path to Redemption: [needs:other] "exile enchanted creature" after the Aura is sacrificed as a cost: ExileEnchanted needs the Aura on the battlefield.
+    // Mutant Chain Reaction: [needs:token=Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."] the Mutagen token.
+    // Meek Attack: [needs:other] a creature card from hand by total power and toughness: no such limit on putting a card onto the battlefield.
+    // Grub, Storied Matriarch // Grub, Notorious Auntie: [needs:copy][needs:counters] a token copy of the blighted creature: nothing carries the creature blighted by "you may blight 1" to the copy.
+    // Selfless Safewright: [needs:choice] choose a creature type, then a grant until end of turn: ChooseTypeThen has only Kindred Charge's and Orcrist's results.
+    // Swat Away: [needs:other] top or bottom of library for a slot that may be a spell or a creature: Tuck and TuckSpell each take one kind.
+    // Gutsplitter Gang: [needs:branch][needs:counters] a "may blight, else" branch: MayBlightThen only runs the "if you do".
+    // Pummeler for Hire: [needs:count] life equal to the greatest power among a subtype: only draws and pumps read the greatest power.
+    // Hovel Hurler: [needs:counters][needs:choice] counter-kind choice: the engine picks which kind of counter "Remove a counter" takes.
+    // Sozin's Comet: [needs:keyword-trigger] firebending mana: nothing adds mana that lasts until end of combat (an attack trigger's AddMana empties with the step).
     for name in bolt_cards::scripts::W3_S15_SCRIPTED {
         supported(name);
     }
@@ -441,4 +461,120 @@ fn silverquill_charm_drains_each_of_three_opponents() {
     act(&mut g, Action::CastModal(c, 2));
     settle(&mut g);
     assert_eq!(life(&g), vec![43, 37, 37, 37]);
+}
+
+#[test]
+fn vibrant_outburst_damages_and_taps_even_the_same_creature() {
+    let mut g = game2();
+    let wurm = put(&mut g, 1, "Fire Elemental");
+    let v = hand(&mut g, 0, "Vibrant Outburst");
+    act(&mut g, Action::Cast(v));
+    act(&mut g, Action::Target(Target::Object(wurm)));
+    assert_eq!(object_targets(&g), vec![wurm], "another target word");
+    act(&mut g, Action::Target(Target::Object(wurm)));
+    settle(&mut g);
+    assert!(g.obj(wurm).tapped);
+    assert_eq!(g.obj(wurm).damage, 3);
+    // No second target.
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Vibrant Outburst");
+    act(&mut g, Action::Cast(v));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.players[1].life, 37);
+    assert!(!g.obj(bear).tapped);
+}
+
+#[test]
+fn stone_docent_gains_and_surveils_from_the_graveyard_at_sorcery_speed() {
+    let mut g = game2();
+    let d = graveyard(&mut g, 0, "Stone Docent");
+    act(&mut g, Action::Activate(d, 0));
+    assert_eq!(g.obj(d).zone, Zone::Exile);
+    let mut surveiled = false;
+    run(&mut g, |g| {
+        surveiled |= matches!(g.decision, Some(Decision::Surveil { .. }));
+        first(g)
+    });
+    assert!(surveiled);
+    assert_eq!(g.players[0].life, 42);
+    let d2 = graveyard(&mut g, 0, "Stone Docent");
+    assert!(can(&g, Action::Activate(d2, 0)));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(!can(&g, Action::Activate(d2, 0)), "a spell is on the stack");
+}
+
+#[test]
+fn armaggon_destroys_up_to_three() {
+    let mut g = game2();
+    let bears: Vec<ObjId> = (0..4).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    let a = hand(&mut g, 0, "Armaggon, Future Shark");
+    act(&mut g, Action::Cast(a));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(can(&g, Action::No), "up to three");
+    for &b in &bears[..3] {
+        assert!(can(&g, Action::Target(Target::Object(b))));
+        act(&mut g, Action::Target(Target::Object(b)));
+    }
+    settle(&mut g);
+    for &b in &bears[..3] {
+        assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(bears[3]).zone, Zone::Battlefield);
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+}
+
+#[test]
+fn improvised_arsenal_copies_itself_and_counts_artifacts() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 0, "Improvised Arsenal");
+    put(&mut g, 1, "Mind Stone");
+    act(&mut g, Action::Activate(a, 1));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(
+        (g.power(bear), g.toughness(bear)),
+        (3, 2),
+        "one artifact of yours"
+    );
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    let copy = tokens(&g, 0, "Improvised Arsenal");
+    assert_eq!(copy.len(), 1);
+    assert_eq!(g.power(bear), 4, "two artifacts, one attached");
+    act(&mut g, Action::Activate(copy[0], 1));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(bear), 6, "two for each");
+}
+
+#[test]
+fn featherbrained_filcher_leaves_a_food_however_it_leaves() {
+    for zone in [Zone::Graveyard, Zone::Exile, Zone::Hand] {
+        let mut g = game2();
+        let f = put(&mut g, 0, "Featherbrained Filcher");
+        g.move_card(f, zone);
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    }
+}
+
+#[test]
+fn donatello_grows_for_your_artifacts_only() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Donatello, Way with Machines");
+    let m = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, m, first);
+    assert_eq!((g.power(d), g.toughness(d)), (2, 3));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.power(d), 2, "not an artifact");
+    turn_of(&mut g, 4, 1);
+    let m = hand(&mut g, 1, "Mind Stone");
+    cast_with(&mut g, m, first);
+    assert_eq!(g.power(d), 2, "an opponent's");
 }

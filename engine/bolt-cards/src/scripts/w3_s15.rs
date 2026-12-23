@@ -90,6 +90,49 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // ---- batch 2 ----
+        // Two "target" words, so one creature may be both.
+        "Vibrant Outburst" => s(
+            &["Vibrant Outburst deals 3 damage to any target. Tap up to one target creature."],
+            |d, _| {
+                let effects = vec![damage(3, Recipient::Target(0)), Effect::Tap(1)];
+                let mut a = Ability::new(vec![Filter::ANY, CREATURE], effects);
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        "Stone Docent" => s(
+            &["{W}, Exile this card from your graveyard: You gain 2 life. Surveil 1. Activate only as a sorcery."],
+            |d, _| {
+                let effects = vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::Surveil { n: 1 }];
+                renew(d, "{W}", vec![], effects);
+            },
+        ),
+        "Armaggon, Future Shark" => s(&["When Armaggon enters, destroy up to three target creatures."], |d, _| {
+            let ability = up_to(vec![CREATURE; 3], (0..3).map(Effect::Destroy).collect());
+            d.triggers.push(Trigger { when: When::Enters, ability });
+        }),
+        "Improvised Arsenal" => s(
+            &[
+                "Equipped creature gets +1/+0 for each artifact you control.",
+                "{4}{R}: Create a token that's a copy of this Equipment.",
+                "Equip {R}",
+            ],
+            |d, _| {
+                attached(d, false, 1, 0, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerArtifactYouControl);
+                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
+                activated(d, "{4}{R}", false, vec![], vec![copy]);
+                equip(d, "{R}");
+            },
+        ),
+        "Featherbrained Filcher" => s(&["When this creature leaves the battlefield, create a Food token."], |d, t| {
+            on(d, When::LeavesBattlefield, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+        }),
+        "Donatello, Way with Machines" => s(
+            &["Whenever an artifact you control enters, put a +1/+1 counter on Donatello."],
+            |d, _| on(d, When::ArtifactYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]),
+        ),
         _ => None,
     }
 }
@@ -101,4 +144,10 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Charging Strifeknight",
     "Essenceknit Scholar",
     "Silverquill Charm",
+    "Vibrant Outburst",
+    "Stone Docent",
+    "Armaggon, Future Shark",
+    "Improvised Arsenal",
+    "Featherbrained Filcher",
+    "Donatello, Way with Machines",
 ];
