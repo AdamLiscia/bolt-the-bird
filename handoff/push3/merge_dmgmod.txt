@@ -1,0 +1,35 @@
+Merge note for core-w4-dmgmod (base a3fa55aa), after the review of 9c7221c3.
+
+core-w4-bugs3 (8f9263af) has to be in before or together with this lane: under Everlasting Torment deathtouch kills only with
+its `w4bugs3_deathtouched` (CR 704.5h). After that merge:
+- tests/w4_c_dmgmod.rs: take the `#[ignore]` off `deathtouch_still_kills_under_everlasting_torment`.
+- Delete `w4c_dmgmod_withered` (game/w4c_dmgmod.rs) and its call at the end of `lpr_wither_damage` (game/lp_r.rs): bugs3 calls
+  She-Hulk and Wrathful Red Dragon there itself. With both, they trigger twice, and
+  `a_dragon_dealt_damage_under_everlasting_torment_triggers_once` fails. The branch in `lpr_wither` stays.
+- Nothing else: bugs3's infect damage goes into `Object::damage_by`, and the two helpers below read that.
+
+One place each, for every game: `Game::w4c_dealt_damage_this_turn` ("was dealt damage this turn") and
+`Game::w4c_before_damage`/`w4c_excess_damage` (excess damage). A lane that reads `Object::damage` for either should call these.
+
+core-w4-bugs53: it changed `w4c_dmgmod_withered` so that only `lppa_dealt_damage` is left, for Rith. Rith no longer depends on
+that (`lppa_note_excess`, called by `deal_damage`): delete the function and its call here too.
+
+core-w4-lastknown (adebf6e8): the shape of `LastSource` is unchanged. Where both changed the same function:
+- `w4c_dmgmod_leaving`, `w4c_dmgmod_waits`, `w4c_dmgmod_left`: take lastknown's side (`w4lk_leaving`, `w4lk_last`), which does the
+  same and more; delete these three.
+- `w4c_dmgmod_source`: keep this lane's text and put `self.w4lk_from(source).copied()` where it calls `w4c_dmgmod_left`. The
+  emblem's part must stay in front of it.
+- For an emblem's trigger `w4lk_last` still gives the planeswalker's keywords, colors and controller: lastknown's to settle
+  (`w4c_dmgmod_from_emblem` tells).
+- The unit tests that set `g.resolving` and call `deal_damage` go through `w4lk_last`; they should pass unchanged.
+
+core-w4-dmgchange, prevent, prevent2 and the lanes with them: they add arms to the same enums and matches; keep both sides.
+dmgchange's new field `LastSource::any_counter` should be `false` for an emblem in `w4c_dmgmod_source`, and its line
+`s.any_counter = ...combat_counters...` goes into the branch for combat damage there.
+
+Limits:
+- Order of replacements (CR 616.1): not asked, since damage is dealt in one go. Panther Habit takes the order with the most counters,
+  ahead of every other prevention except a shield counter, which still comes first. When damage can't be prevented the usual
+  order stays, for the damage and the counters alike.
+- Rith counts creatures, not planeswalkers, as before.
+- Two sources of one combat damage step, one with wither, and Vorinclex: the second is measured against the doubled counters.

@@ -12,11 +12,18 @@
 //! Order (CR 616.1): the affected player, or the affected permanent's controller, orders the
 //! replacements. Like the rest of `Game::deal_damage`, the order is fixed, not asked: the one that
 //! gives the affected player the least damage. Every doubling, then every "plus N", then "at least
-//! N" (Ojer Axonil), then prevention: "prevent and put counters" first (it prevents it all), "prevent
-//! all", "prevent all but N", and last Gisela's half and the "next N damage" shields.
+//! N" (Ojer Axonil), then prevention: "prevent all", "prevent all but N", and last Gisela's half and
+//! the "next N damage" shields. "Prevent and put that many counters" is best for its controller where
+//! it gives the most counters: before any other prevention, and after every "plus N" and then every
+//! doubling (`Game::w4c_dmgmod_into_counters`). A question isn't possible here: damage is dealt in one
+//! go. Only a shield counter still comes before it.
 //!
 //! The source of an ability may have left the battlefield; its last known information is used (CR
 //! 608.2h, 609.7), see [`LastSource`].
+//!
+//! Two questions about damage already dealt live here too, for every game: whether a creature was
+//! dealt damage this turn, and how much of it was excess. Both count the damage dealt, not the damage
+//! marked: wither marks none (CR 702.80a).
 
 use super::*;
 
@@ -156,6 +163,15 @@ pub struct DoubledPlayer {
     pub until: u32,
 }
 
+/// A creature as some damage was about to be dealt to it, for [`Game::w4c_excess_damage`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BeforeDamage {
+    /// What would have been lethal (CR 120.6, 702.2c).
+    lethal: i32,
+    /// `Game::w4c_damage_taken` until then.
+    taken: i32,
+}
+
 /// This piece's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cDmgmodState {
@@ -213,14 +229,26 @@ impl Game {
             zcc: self.obj(id).zcc + 1,
             ..self.w4c_dmgmod_now(id)
         };
-        // Keep the objects that haven't moved again, one entry each.
-        if self.w4c_dmgmod.last.len() >= 64 {
-            let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
-            last.retain(|e| self.obj(e.id).zcc == e.zcc);
-            self.w4c_dmgmod.last = last;
-        }
-        self.w4c_dmgmod.last.retain(|e| e.id != id);
-        self.w4c_dmgmod.last.push(entry);
+        // Keep the objects that haven't moved again, one entry each, and those with an ability that
+        // waits or resolves: that one deals damage as the object it came from (CR 608.2h).
+        let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
+        let many = last.len() >= 64;
+        last.retain(|e| {
+            let still = e.id != id && (!many || self.obj(e.id).zcc == e.zcc);
+            still || self.w4c_dmgmod_waits(e)
+        });
+        last.push(entry);
+        self.w4c_dmgmod.last = last;
+    }
+
+    /// Whether an ability of the object `e` waits, is being put on the stack, is on it or resolves.
+    fn w4c_dmgmod_waits(&self, e: &LastSource) -> bool {
+        self.items
+            .iter()
+            .chain(&self.triggered)
+            .chain(self.resolving.as_ref().map(|r| &r.item))
+            .chain(self.choosing.as_ref().map(|c| &c.item))
+            .any(|i| i.source == e.id && i.source_zcc.is_none_or(|z| z.abs_diff(e.zcc) <= 1))
     }
 
     fn w4c_dmgmod_now(&self, id: ObjId) -> LastSource {
@@ -256,7 +284,7 @@ impl Game {
             return cost.mana_value() + cost.x as u32 * i.x as u32;
         }
         let left = match d.mana_ext.prototype {
-            Some((cost, ..)) if o.prototyped => cost.mana_value(), // CR 718.3b
+            Some((cost, ..)) if o.prototyped => cost.mana_value(), // CR 719.3b
             _ => d.cost.mana_value(),
         };
         match half {
@@ -273,21 +301,87 @@ impl Game {
     }
 
     /// The source of some damage: as it is now, or as it last was on the battlefield if it has left.
-    /// A copy of a spell is controlled by whoever controls the copy, not the card it copies.
+    /// A copy of a spell is controlled by whoever controls the copy, not the card it copies. An emblem
+    /// has no color, type or mana cost (CR 114.3), whatever card made it.
     fn w4c_dmgmod_source(&self, source: ObjId) -> LastSource {
-        let o = self.obj(source);
-        let mut s = match self.w4c_dmgmod.last.iter().find(|e| e.id == source) {
-            Some(e) if e.zcc == o.zcc && o.zone != Zone::Battlefield => *e,
-            _ => self.w4c_dmgmod_now(source),
-        };
         if self.in_combat_damage {
+            let mut s = self.w4c_dmgmod_now(source);
             s.plus_counter = self.w4c_dmgmod.combat_plus.contains(&source);
-        } else if let Some(r) = &self.resolving {
-            if r.item.source == source && r.item.kind == StackKind::SpellCopy {
-                s.controller = r.item.controller;
-            }
+            return s;
+        }
+        let item = self
+            .resolving
+            .as_ref()
+            .map(|r| &r.item)
+            .filter(|i| i.source == source);
+        if let Some(i) = item.filter(|i| self.w4c_dmgmod_from_emblem(i)) {
+            return LastSource {
+                controller: i.controller,
+                colors: [false; 5],
+                artifact: false,
+                creature: false,
+                plus_counter: false,
+                mana_value: 0,
+                ..self.w4c_dmgmod_now(source)
+            };
+        }
+        let mut s = self
+            .w4c_dmgmod_left(source, item)
+            .unwrap_or_else(|| self.w4c_dmgmod_now(source));
+        if let Some(i) = item.filter(|i| i.kind == StackKind::SpellCopy) {
+            s.controller = i.controller;
         }
         s
+    }
+
+    /// Whether `item` is the triggered ability of an emblem. Its `source` is the card that made it.
+    fn w4c_dmgmod_from_emblem(&self, item: &StackItem) -> bool {
+        let StackKind::Trigger(n) = item.kind else {
+            return false;
+        };
+        self.emblems.iter().any(|&(_, kind, card)| {
+            let trigger = match kind {
+                EmblemKind::OnAnySpellCast { trigger }
+                | EmblemKind::Triggered { trigger, .. }
+                | EmblemKind::OnYourColorSpellCast { trigger, .. } => Some(trigger),
+                _ => None,
+            };
+            card == item.source && trigger == Some(n)
+        })
+    }
+
+    /// `source` as it last was on the battlefield, if what deals the damage has left it. For an
+    /// ability of its own that resolves (`item`) that's the object the ability came from, whatever the
+    /// card has become since (CR 400.7).
+    fn w4c_dmgmod_left(&self, source: ObjId, item: Option<&StackItem>) -> Option<LastSource> {
+        let o = self.obj(source);
+        let there = o.zone == Zone::Battlefield;
+        let of = |zcc: u32| {
+            self.w4c_dmgmod
+                .last
+                .iter()
+                .find(|e| e.id == source && e.zcc == zcc)
+                .copied()
+        };
+        let ability = item.filter(|i| !matches!(i.kind, StackKind::Spell | StackKind::SpellCopy));
+        if let Some(z) = ability.and_then(|i| i.source_zcc) {
+            // On the battlefield as the ability was put on the stack, and gone since.
+            if let Some(e) = of(z + 1) {
+                return Some(e);
+            }
+            if !there || o.zcc != z {
+                // Gone already then: sacrificed as a cost, or it triggered as it died.
+                if let Some(e) = of(z) {
+                    return Some(e);
+                }
+                // A token that ceased to exist, or a commander put into the command zone, before its
+                // trigger was put on the stack.
+                if z > 0 && o.zcc == z && matches!(o.zone, Zone::Gone | Zone::Command) {
+                    return of(z - 1);
+                }
+            }
+        }
+        of(o.zcc).filter(|_| !there)
     }
 
     fn w4c_dmgmod_applies(&self, x: ObjId, m: &DmgMod, s: &LastSource, target: Target) -> bool {
@@ -300,6 +394,8 @@ impl Game {
             return false;
         }
         let c = self.obj(x).controller;
+        // What `x` was before it left and came back is another object (CR 400.7).
+        let this = s.id == x && s.zcc == self.obj(x).zcc;
         let attached = self
             .obj(x)
             .attached_to
@@ -308,11 +404,11 @@ impl Game {
         let from = match m.source {
             DmgSource::Any => true,
             DmgSource::Yours => s.controller == c,
-            DmgSource::AnotherYours => s.controller == c && s.id != x,
+            DmgSource::AnotherYours => s.controller == c && !this,
             DmgSource::YoursOfColorOrArtifact(k) => s.controller == c && (s.artifact || s.colors[k as usize]),
             DmgSource::YourCreatureWithPlusCounter => s.controller == c && s.creature && s.plus_counter,
             DmgSource::YoursWithOddManaValue => s.controller == c && s.mana_value % 2 == 1,
-            DmgSource::This => s.id == x,
+            DmgSource::This => this,
             DmgSource::Attached => attached == Some(s.id),
             DmgSource::CreatureOtherThanAttached => s.creature && attached != Some(s.id),
         };
@@ -396,9 +492,48 @@ impl Game {
         self.w4c_dmgmod_raised(amount, n)
     }
 
+    /// "Prevent that damage and put that many +1/+1 counters on it", for damage that can be prevented:
+    /// whether it applied, so that no damage is dealt. Its controller may apply it at any point among
+    /// the replacements (CR 616.1); this is the one that gives the most counters.
+    pub(super) fn w4c_dmgmod_into_counters(&mut self, source: ObjId, target: Target, amount: i32) -> bool {
+        let Target::Object(id) = target else {
+            return false;
+        };
+        if amount <= 0
+            || !self
+                .w4c_dmgmod_changes(source, target)
+                .contains(&DmgChange::PreventAddCounters)
+        {
+            return false;
+        }
+        let n = if self.lppa.watch.is_empty() {
+            amount
+        } else {
+            self.lppa_plus_two(source, target, amount) // Torbran (game/lp_pa.rs)
+        };
+        let n = self.w4c_dmgmod_plus(source, target, n);
+        let n = n.saturating_mul(self.damage_doubling(source, target));
+        let n = self.w4c_dmgmod_times(source, target, n);
+        let gisela = self
+            .opponents_permanents(self.obj(id).controller)
+            .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
+            .count();
+        let n = n.saturating_mul(1 << gisela.min(10));
+        self.w4c_dmgmod_put_counters(id, n);
+        self.lpns_damage_prevented(target, n);
+        true
+    }
+
+    /// The counters are the static ability's, not those of the spell that's resolving.
+    fn w4c_dmgmod_put_counters(&mut self, id: ObjId, n: i32) {
+        let resolving = self.resolving.take();
+        self.add_counters(id, n);
+        self.resolving = resolving;
+    }
+
     /// What's left of `amount` damage after this piece's prevention; `None` if all of it is
     /// prevented. Unpreventable damage is dealt in full, but the counters are still put on (CR
-    /// 615.12).
+    /// 615.12); the others are `w4c_dmgmod_into_counters`'s.
     pub(super) fn w4c_dmgmod_prevent(
         &mut self,
         source: ObjId,
@@ -410,28 +545,16 @@ impl Game {
             return Some(amount);
         }
         let changes = self.w4c_dmgmod_changes(source, target);
-        let mut counters = changes
-            .iter()
-            .filter(|&&c| c == DmgChange::PreventAddCounters)
-            .count();
-        if !unpreventable {
-            counters = counters.min(1); // the first one prevents it all: nothing left for a second
-        }
-        if let (Target::Object(id), true) = (target, counters > 0) {
-            // The counters are the static ability's, not those of the spell that's resolving.
-            let resolving = self.resolving.take();
-            for _ in 0..counters {
-                self.add_counters(id, amount);
-            }
-            self.resolving = resolving;
-        }
         if unpreventable {
+            if let Target::Object(id) = target {
+                let each = changes.iter().filter(|&&c| c == DmgChange::PreventAddCounters);
+                for _ in 0..each.count() {
+                    self.w4c_dmgmod_put_counters(id, amount);
+                }
+            }
             return Some(amount);
         }
-        let silenced = self.w4c_dmgmod.deals_none.iter().any(|e| {
-            self.w4c_dmgmod_lasts(e) && self.w4c_dmgmod_same_source(source, e.creature.1, e.creature.0)
-        });
-        if counters > 0 || silenced || changes.contains(&DmgChange::PreventAll) {
+        if self.w4c_dmgmod_silenced(source) || changes.contains(&DmgChange::PreventAll) {
             self.lpns_damage_prevented(target, amount);
             return None;
         }
@@ -448,11 +571,27 @@ impl Game {
         self.obj(s).zone == Zone::Battlefield && self.obj(s).zcc == z
     }
 
-    /// `source` is the creature `id` that had zone-change count `zcc`, there still or just gone (an
-    /// ability of its may still deal damage).
-    fn w4c_dmgmod_same_source(&self, source: ObjId, zcc: u32, id: ObjId) -> bool {
-        let o = self.obj(source);
-        source == id && (o.zcc == zcc || (o.zcc == zcc + 1 && o.zone != Zone::Battlefield))
+    /// `x` phases out: what lasts "for as long as" it remains on the battlefield ends now, and doesn't
+    /// come back with it (CR 702.26f).
+    pub(super) fn w4c_dmgmod_phased_out(&mut self, x: ObjId) {
+        self.w4c_dmgmod.hexproof.retain(|e| e.source.0 != x);
+        self.w4c_dmgmod.deals_none.retain(|e| e.source.0 != x);
+    }
+
+    /// Whether all damage by `source` is prevented: it's a creature a
+    /// [`W4cDmgmodEffect::PreventFromWhileSource`] names, there still or gone (an ability of its may
+    /// still deal damage).
+    fn w4c_dmgmod_silenced(&self, source: ObjId) -> bool {
+        let named = |e: &&WhileSource| e.creature.0 == source && self.w4c_dmgmod_lasts(e);
+        if !self.w4c_dmgmod.deals_none.iter().any(|e| named(&e)) {
+            return false;
+        }
+        let zcc = self.w4c_dmgmod_source(source).zcc;
+        self.w4c_dmgmod
+            .deals_none
+            .iter()
+            .filter(named)
+            .any(|e| zcc == e.creature.1 || zcc == e.creature.1 + 1)
     }
 
     /// This combat damage step's damage is about to be dealt.
@@ -543,6 +682,37 @@ impl Game {
         }
     }
 
+    /// All damage dealt to `id` this turn, as the object it is now, whether it was marked or not and
+    /// whether it's still marked (`Object::damage_by`).
+    pub(super) fn w4c_damage_taken(&self, id: ObjId) -> i32 {
+        let o = self.obj(id);
+        if o.damage_by.0 != self.turn {
+            return 0;
+        }
+        let before = o.w4c_damage_before_entering;
+        let all: i32 = o.damage_by.1.iter().sum();
+        all - if before.0 == self.turn { before.1 } else { 0 }
+    }
+
+    /// Whether the creature `id` "was dealt damage this turn".
+    pub(super) fn w4c_dealt_damage_this_turn(&self, id: ObjId) -> bool {
+        self.obj(id).damage > 0 || self.w4c_damage_taken(id) > 0
+    }
+
+    /// The creature `id` before some damage, all of it from sources with or all without deathtouch.
+    pub(super) fn w4c_before_damage(&self, id: ObjId, deathtouch: bool) -> BeforeDamage {
+        BeforeDamage {
+            lethal: self.lethal_damage(id, deathtouch),
+            taken: self.w4c_damage_taken(id),
+        }
+    }
+
+    /// The excess damage dealt to the creature `id` since `before` (CR 120.10): what it was dealt,
+    /// after every replacement and prevention, beyond what was lethal.
+    pub(super) fn w4c_excess_damage(&self, id: ObjId, before: BeforeDamage) -> i32 {
+        (self.w4c_damage_taken(id) - before.taken - before.lethal).max(0)
+    }
+
     /// Whether creature `a` assigns combat damage equal to its toughness (CR 510.1a).
     pub(super) fn w4c_dmgmod_by_toughness(&self, a: ObjId) -> bool {
         let c = self.obj(a).controller;
@@ -609,7 +779,9 @@ impl Game {
     fn w4c_dmgmod_link(&self, item: &StackItem, legal: &[bool], slot: u8) -> Option<WhileSource> {
         let id = Game::slot_object(item, legal, slot)?;
         let s = self.obj(item.source);
-        let there = s.zone == Zone::Battlefield && item.source_zcc.is_none_or(|z| z == s.zcc);
+        let there = s.zone == Zone::Battlefield
+            && item.source_zcc.is_none_or(|z| z == s.zcc)
+            && !self.phased_out_now(item.source);
         (there && self.obj(id).zone == Zone::Battlefield).then(|| WhileSource {
             creature: (id, self.obj(id).zcc),
             source: (item.source, s.zcc),
@@ -1378,6 +1550,215 @@ mod tests {
         }
         assert_eq!(g.w4c_dmgmod.unpreventable_turn, None);
         assert_eq!(hit(&mut g, bear, 1, 1), 0, "over");
+    }
+
+    /// `f` while trigger 0 of `source` resolves, put on the stack as the object it was with `zcc`.
+    fn resolving<R>(g: &mut Game, source: ObjId, p: PlayerId, zcc: u32, f: impl FnOnce(&mut Game) -> R) -> R {
+        g.resolving = Some(Resolving {
+            item: StackItem {
+                kind: StackKind::Trigger(0),
+                source_zcc: Some(zcc),
+                ..Game::casting(source, p)
+            },
+            legal: Vec::new(),
+            remaining: Default::default(),
+            acts: true,
+        });
+        let r = f(g);
+        g.resolving = None;
+        r
+    }
+
+    #[test]
+    fn an_ability_deals_damage_as_the_object_it_came_from() {
+        let mut g = board();
+        put(&mut g, 0, COUNTER_DOUBLER);
+        put(&mut g, 1, OPP_PLUS);
+        // Player 1 controls player 0's red creature with a counter; it leaves and comes back.
+        let red = put(&mut g, 0, RED);
+        g.obj_mut(red).controller = 1;
+        let old = g.obj(red).zcc;
+        let blink = |g: &mut Game| {
+            g.items.push(StackItem {
+                kind: StackKind::Trigger(0),
+                source_zcc: Some(old),
+                ..Game::casting(red, 1)
+            });
+            for to in [Zone::Exile, Zone::Battlefield, Zone::Exile, Zone::Battlefield] {
+                g.move_to(red, to);
+            }
+            g.items.clear();
+        };
+        blink(&mut g);
+        assert_eq!(g.obj(red).controller, 0);
+        assert_eq!(
+            resolving(&mut g, red, 1, old, |g| hit(g, red, 0, 2)),
+            3,
+            "player 1's source, though the card came back twice under player 0"
+        );
+        let now = g.obj(red).zcc;
+        assert_eq!(
+            resolving(&mut g, red, 0, now, |g| hit(g, red, 0, 2)),
+            2,
+            "the new object"
+        );
+        // A counter it had, and one only the new object has.
+        for had in [true, false] {
+            let bear = put(&mut g, 0, BEAR);
+            g.obj_mut(bear).counters = i32::from(had);
+            let old = g.obj(bear).zcc;
+            g.move_to(bear, Zone::Exile);
+            g.move_to(bear, Zone::Battlefield);
+            g.obj_mut(bear).counters = i32::from(!had);
+            // The last departure is remembered without anything waiting.
+            let dealt = resolving(&mut g, bear, 0, old, |g| hit(g, bear, 1, 2));
+            assert_eq!(dealt, if had { 4 } else { 2 });
+            let now = g.obj(bear).zcc;
+            let dealt = resolving(&mut g, bear, 0, now, |g| hit(g, bear, 1, 2));
+            assert_eq!(dealt, if had { 2 } else { 4 });
+        }
+    }
+
+    #[test]
+    fn a_dead_tokens_trigger_deals_damage_as_the_token() {
+        let mut g = board();
+        put(&mut g, 0, COUNTER_DOUBLER);
+        let token = put(&mut g, 0, TOKEN);
+        g.obj_mut(token).counters = 1;
+        g.move_to(token, Zone::Graveyard);
+        g.move_to(token, Zone::Gone); // before its trigger is put on the stack
+        let zcc = g.obj(token).zcc;
+        assert_eq!(resolving(&mut g, token, 0, zcc, |g| hit(g, token, 1, 2)), 4);
+    }
+
+    #[test]
+    fn another_source_isnt_the_object_it_became() {
+        let mut g = board();
+        let plus = put(&mut g, 0, PLUS);
+        let old = g.obj(plus).zcc;
+        assert_eq!(
+            resolving(&mut g, plus, 0, old, |g| hit(g, plus, 1, 2)),
+            2,
+            "itself"
+        );
+        g.move_to(plus, Zone::Exile);
+        g.move_to(plus, Zone::Battlefield);
+        assert_eq!(
+            resolving(&mut g, plus, 0, old, |g| hit(g, plus, 1, 2)),
+            3,
+            "the one that left is another source than the one there now"
+        );
+    }
+
+    #[test]
+    fn a_silenced_creature_that_came_back_is_silent_only_as_what_it_was() {
+        let mut g = board();
+        let saga = put(&mut g, 0, DOUBLER);
+        let bear = put(&mut g, 1, BEAR);
+        let old = g.obj(bear).zcc;
+        let item = StackItem {
+            kind: StackKind::Trigger(0),
+            targets: vec![Chosen::Object(bear, old)],
+            ..Game::casting(saga, 0)
+        };
+        g.w4c_dmgmod_effect(&item, &[true], W4cDmgmodEffect::PreventFromWhileSource(0));
+        g.move_to(bear, Zone::Exile);
+        g.move_to(bear, Zone::Battlefield);
+        assert_eq!(resolving(&mut g, bear, 1, old, |g| hit(g, bear, 0, 2)), 0);
+        assert_eq!(hit(&mut g, bear, 0, 2), 2, "the new object");
+    }
+
+    #[test]
+    fn what_lasts_while_the_source_remains_ends_as_it_phases_out() {
+        let mut g = board();
+        let saga = put(&mut g, 0, DOUBLER);
+        let (bear, dino) = (put(&mut g, 1, BEAR), put(&mut g, 0, DINO));
+        let item = |g: &Game, x: ObjId| StackItem {
+            kind: StackKind::Trigger(0),
+            targets: vec![Chosen::Object(x, g.obj(x).zcc)],
+            source_zcc: Some(g.obj(saga).zcc),
+            ..Game::casting(saga, 0)
+        };
+        let (on_bear, on_dino) = (item(&g, bear), item(&g, dino));
+        let start = |g: &mut Game| {
+            g.w4c_dmgmod_effect(&on_bear, &[true], W4cDmgmodEffect::PreventFromWhileSource(0));
+            g.w4c_dmgmod_effect(&on_dino, &[true], W4cDmgmodEffect::HexproofWhileSource(0));
+        };
+        start(&mut g);
+        assert_eq!(hit(&mut g, bear, 0, 2), 0);
+        assert!(g.keywords(dino).has(Keywords::HEXPROOF));
+        g.phase_out(saga, 0);
+        let over = |g: &mut Game| {
+            assert_eq!(hit(g, bear, 0, 2), 2);
+            assert!(!g.keywords(dino).has(Keywords::HEXPROOF));
+        };
+        over(&mut g);
+        start(&mut g);
+        over(&mut g); // resolving while it's phased out: it never starts (CR 611.2b)
+        g.phased_out.clear();
+        g.battlefield.push(saga);
+        over(&mut g); // phased in: they don't come back
+        start(&mut g);
+        assert_eq!(hit(&mut g, bear, 0, 2), 0, "a new one works");
+    }
+
+    #[test]
+    fn the_most_counters_whatever_else_would_change_or_prevent_the_damage() {
+        let mut g = board();
+        let bear = put(&mut g, 0, BEAR);
+        put(&mut g, 0, DOUBLER);
+        put(&mut g, 0, PLUS);
+        let dino = put(&mut g, 1, DINO);
+        let habit = put(&mut g, 1, HABIT);
+        attach(&mut g, habit, dino);
+        assert_eq!(mark(&mut g, bear, dino, 3), 0);
+        assert_eq!(g.obj(dino).counters, 8, "(3 + 1) * 2, not 3 * 2 + 1");
+        put(&mut g, 1, ALTISAUR); // "prevent all but 1" of it
+        assert_eq!(mark(&mut g, bear, dino, 3), 0);
+        assert_eq!(g.obj(dino).counters, 16);
+        g.combat_damage_prevented_turn = Some(g.turn); // an existing one: as Spore Frog's
+        assert_eq!(combat(&mut g, |g| mark(g, bear, dino, 3)), 0);
+        assert_eq!(
+            g.obj(dino).counters,
+            22,
+            "3 * 2: combat damage gets no plus 1 here"
+        );
+        assert_eq!(
+            combat(&mut g, |g| hit(g, bear, 1, 3)),
+            0,
+            "still prevented elsewhere"
+        );
+    }
+
+    #[test]
+    fn damage_dealt_this_turn_counts_as_wither_and_not_for_another_object() {
+        let mut g = board();
+        let (bear, dino) = (put(&mut g, 0, BEAR), put(&mut g, 1, DINO)); // 3/6
+        g.turn = 3;
+        assert!(!g.w4c_dealt_damage_this_turn(dino));
+        put(&mut g, 1, TORMENT);
+        let before = g.w4c_before_damage(dino, false);
+        assert_eq!(mark(&mut g, bear, dino, 2), 0);
+        assert!(g.w4c_dealt_damage_this_turn(dino));
+        assert_eq!(g.w4c_excess_damage(dino, before), 0);
+        g.deal_damage(bear, Target::Object(dino), 6);
+        assert_eq!(g.w4c_damage_taken(dino), 8);
+        assert_eq!(g.w4c_excess_damage(dino, before), 2, "8 damage, 6 of it lethal");
+        let before = g.w4c_before_damage(dino, true);
+        assert_eq!(before.lethal, 0, "toughness -2");
+        g.move_to(dino, Zone::Exile);
+        g.move_to(dino, Zone::Battlefield);
+        assert!(!g.w4c_dealt_damage_this_turn(dino), "a new object");
+        let before = g.w4c_before_damage(dino, true);
+        g.deal_damage(bear, Target::Object(dino), 3);
+        assert_eq!(g.w4c_damage_taken(dino), 3);
+        assert_eq!(
+            g.w4c_excess_damage(dino, before),
+            2,
+            "1 is lethal from deathtouch"
+        );
+        g.turn = 4;
+        assert!(!g.w4c_dealt_damage_this_turn(dino), "another turn");
     }
 
     #[test]

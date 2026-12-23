@@ -493,16 +493,9 @@ impl Game {
                     return;
                 };
                 // CR 120.4a: excess is damage beyond lethal (1 from a deathtouch source).
-                let before = self.obj(b).damage;
-                let left = (self.toughness(b) - before).max(0);
-                let lethal = if self.keywords(a).has(Keywords::DEATHTOUCH) {
-                    left.min(1)
-                } else {
-                    left
-                };
+                let before = self.w4c_before_damage(b, self.keywords(a).has(Keywords::DEATHTOUCH));
                 self.run_effect(item, legal, Effect::FightBetween { a: 0, b: 1 });
-                let dealt = self.obj(b).damage - before;
-                if dealt > lethal {
+                if self.w4c_excess_damage(b, before) > 0 {
                     self.run_effect(item, legal, Effect::Reflexive(n as usize));
                 }
             }

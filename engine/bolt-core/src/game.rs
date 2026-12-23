@@ -567,6 +567,9 @@ pub struct Object {
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
     pub damage_by: (u32, Seats<i32>),
+    /// How much of `damage_by` was dealt before it entered the battlefield, to another object: (the
+    /// turn it entered, the total) (`Game::w4c_damage_taken`, game/w4c_dmgmod.rs).
+    pub w4c_damage_before_entering: (u32, i32),
     /// Put onto the battlefield by Kodama of the East Tree's ability (so its entering doesn't
     /// trigger that ability again); cleared as it leaves.
     pub put_by_kodama: bool,
@@ -4517,6 +4520,7 @@ impl Game {
             slime: 0,
             last_slime: 0,
             damage_by: (0, [0; MAX_SEATS]),
+            w4c_damage_before_entering: (0, 0),
             put_by_kodama: false,
             last_toughness: 0,
             chosen_number: None,
@@ -6326,6 +6330,9 @@ impl Game {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
+                if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_phased_out(y); // game/w4c_dmgmod.rs
+                }
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
@@ -8926,6 +8933,14 @@ impl Game {
             o.eot_creature = None;
         }
         o.tapped = false;
+        if to == Zone::Battlefield {
+            let dealt: i32 = if o.damage_by.0 == turn {
+                o.damage_by.1.iter().sum()
+            } else {
+                0
+            };
+            o.w4c_damage_before_entering = (turn, dealt);
+        }
         o.damage = 0;
         o.deathtouched = false;
         o.counters = 0;
@@ -11216,7 +11231,7 @@ impl Game {
                     && f.creature_max_power.is_none_or(|m| self.power(id) <= m)
                     && (!f.lppa_one_one || (self.power(id) == 1 && self.toughness(id) == 1))
                     && (!f.in_combat || in_combat)
-                    && (!f.was_dealt_damage || o.damage > 0);
+                    && (!f.was_dealt_damage || self.w4c_dealt_damage_this_turn(id));
                 // CR 115.4: "any target" (a player, creature or planeswalker filter) includes battles.
                 let any_target = f.players && f.creatures && f.planeswalkers;
                 let kind_ok = creature_ok
@@ -34714,11 +34729,11 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let x = item.x as i32;
                     // CR 120.10: excess damage is damage beyond what was lethal.
-                    let lethal = (self.toughness(id) - self.obj(id).damage).max(0);
-                    let excess = (x - lethal).max(0);
+                    let before = self.w4c_before_damage(id, self.keywords(src).has(Keywords::DEATHTOUCH));
                     if x > 0 {
                         self.deal_damage(src, Target::Object(id), x);
                     }
+                    let excess = self.w4c_excess_damage(id, before);
                     for _ in 0..excess {
                         self.create_token(item.controller, def);
                     }
@@ -42217,6 +42232,9 @@ impl Game {
                 return self.lpns_damage_prevented(target, amount); // Inkshield
             }
         }
+        if self.w4c_dmgmod.on && !unpreventable && self.w4c_dmgmod_into_counters(source, target, amount) {
+            return; // Panther Habit (game/w4c_dmgmod.rs)
+        }
         if !unpreventable {
             if self.grpd.on && (self.grpd_damage_prevented(source) || self.grpd12_damage_prevented_to(target))
             {
@@ -42478,6 +42496,12 @@ impl Game {
         }
         let k = self.keywords(source);
         let infect = self.has_infect(source);
+        let before = match target {
+            Target::Object(id) if amount > 0 && !self.lppa.watch.is_empty() && self.types_of(id).creature => {
+                Some((id, self.w4c_before_damage(id, k.has(Keywords::DEATHTOUCH))))
+            }
+            _ => None,
+        };
         match target {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;
@@ -42701,6 +42725,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if let Some((id, before)) = before {
+            self.lppa_note_excess(id, before); // Rith (game/lp_pa.rs)
         }
         if amount > 0 && !self.in_combat_damage {
             self.fire_deals_damage_amount(source, amount);
