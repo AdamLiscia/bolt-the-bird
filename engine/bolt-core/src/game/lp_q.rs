@@ -72,7 +72,7 @@ impl Game {
                 self.players[p].pool.extend(std::iter::repeat_n(m, n as usize));
             }
             LpQEffect::SearchCreatureMvKindCounters => {
-                let n = self.obj(src).kind_counters.max(0) as u32;
+                let n = self.w4b67_kind_counters(src, Some(item)).max(0) as u32;
                 let d = Decision::Search {
                     what: SearchFor::CreatureMvExactly(n),
                     to: SearchTo::Battlefield { tapped: false },

@@ -176,7 +176,7 @@ impl Game {
                     self.lppd_add_kind_counter(src, p);
                 }
                 if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
-                    let n = self.obj(src).kind_counters;
+                    let n = self.w4b67_kind_counters(src, Some(item));
                     if n > 0 {
                         self.deal_damage(src, Target::Player(q), n);
                     }
@@ -289,7 +289,7 @@ impl Game {
                 }
             }
             LpPdEffect::DamageYouPerCounter => {
-                let n = self.obj(src).kind_counters;
+                let n = self.w4b67_kind_counters(src, Some(item));
                 if n > 0 {
                     self.deal_damage(src, Target::Player(p), n);
                 }

@@ -15,4 +15,25 @@ impl Game {
         let (c, zcc) = self.obj(id).attached_to.filter(|_| a.tap_attached)?;
         (self.obj(c).zcc == zcc).then_some(c)
     }
+
+    /// The counters of its own kind on `src`, for an effect of `item` (its own ability; `None` when
+    /// the caller has no entry). Counters cease to exist as it leaves the battlefield (CR 122.2), so
+    /// once the object the ability came from is gone, those it last had there (CR 608.2h), and never
+    /// those of the new object it came back as (CR 400.7).
+    pub(super) fn w4b67_kind_counters(&self, src: ObjId, item: Option<&StackItem>) -> i32 {
+        let o = self.obj(src);
+        let (last, was) = o.last_kind_counters;
+        match item.and_then(|i| i.source_zcc) {
+            Some(z) if z != o.zcc || o.zone != Zone::Battlefield => {
+                // On the stack before it left, or (a dies trigger, a sacrifice cost) just after.
+                if z == was || z == was + 1 {
+                    last
+                } else {
+                    o.kind_counters
+                }
+            }
+            None if o.zone != Zone::Battlefield => last,
+            _ => o.kind_counters,
+        }
+    }
 }

@@ -195,7 +195,7 @@ impl Game {
                 .map(|c| self.toughness(c).max(0) as u32)
                 .max()
                 .unwrap_or(0),
-            OneTypeMana::PerKindCounter => self.obj(src).kind_counters.max(0) as u32,
+            OneTypeMana::PerKindCounter => self.w4b67_kind_counters(src, None).max(0) as u32,
         }
     }
 

@@ -1250,9 +1250,6 @@ impl Game {
         };
         self.w3ch.last.retain(|e| e.id != id);
         self.w3ch.last.push(l);
-        if self.def_of(id).lp_pb.w3c_h.on {
-            self.obj_mut(id).kind_counters = 0; // CR 122.2: they cease to exist
-        }
     }
 
     /// `id` left the battlefield (`Game::zone_triggers_once`), last controlled by `was`.

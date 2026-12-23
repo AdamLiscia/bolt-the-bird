@@ -462,6 +462,9 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// Those it had as it last left the battlefield, and the `zcc` it had there (CR 608.2h;
+    /// game/w4c_bugs67.rs).
+    pub last_kind_counters: (i32, u32),
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4470,6 +4473,7 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            last_kind_counters: (0, 0),
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -8921,6 +8925,7 @@ impl Game {
             o.skip_untap = false;
             o.time_counters = 0;
             o.quest = 0;
+            o.last_kind_counters = (std::mem::take(&mut o.kind_counters), o.zcc - 1); // CR 122.2, 400.7
             o.finality = false;
             o.eot_creature = None;
         }
@@ -32723,7 +32728,7 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    let x = self.obj(src).kind_counters.clamp(0, 255) as u8;
+                    let x = self.w4b67_kind_counters(src, Some(item)).clamp(0, 255) as u8;
                     let player = item.controller;
                     self.ask(q, Decision::LetDrawOrMill { player, x });
                 }
@@ -32812,11 +32817,7 @@ impl Game {
                 }
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
-                let n = if self.obj(src).zone == Zone::Battlefield {
-                    self.obj(src).kind_counters
-                } else {
-                    0
-                };
+                let n = self.w4b67_kind_counters(src, Some(item));
                 if let Some(c) = item.extra.filter(|&c| self.obj(c).zone == Zone::Stack) {
                     if n > 0 {
                         let zcc = self.obj(c).zcc + 1;
@@ -39256,7 +39257,7 @@ impl Game {
                     self.draw_half_library_lose_half_life(q);
                 }
             }
-            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(src),
+            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(item),
             Effect::SearchCreatureBySacrificedMvPlusCounter { plus } => {
                 if let Some(v) = item.extra {
                     let mv = self.def_of(v).cost.mana_value() + plus as u32;
@@ -39282,13 +39283,13 @@ impl Game {
                 self.exile_defending_hand_draw_that_many(src, item.controller)
             }
             Effect::YouLoseLifePerKindCounter => {
-                let n = self.obj(src).kind_counters.max(0);
+                let n = self.w4b67_kind_counters(src, Some(item)).max(0);
                 if n > 0 {
                     self.lose_life(item.controller, n);
                 }
             }
             Effect::YouDrawPerKindCounter => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4b67_kind_counters(src, Some(item)).max(0) {
                     self.draw(item.controller);
                 }
             }
@@ -39445,7 +39446,7 @@ impl Game {
             Effect::DiscardThenMayCastFreeIfKindCounters(n) => {
                 let p = item.controller;
                 if !self.players[p].hand.is_empty() {
-                    let free = self.obj(src).kind_counters >= n as i32;
+                    let free = self.w4b67_kind_counters(src, Some(item)) >= n as i32;
                     self.ask(p, Decision::DiscardMayCastFree { free });
                 }
             }
@@ -39726,7 +39727,7 @@ impl Game {
             Some(Condition::ControlNoSubtype(sub)) => {
                 !self.permanents(controller).any(|x| self.has_subtype(x, sub))
             }
-            Some(Condition::SourceKindCountersAtLeast(n)) => self.obj(source).kind_counters >= *n,
+            Some(Condition::SourceKindCountersAtLeast(n)) => self.w4b67_kind_counters(source, None) >= *n,
             Some(Condition::InstantsSorceriesCastThisTurnAtLeast(n)) => {
                 self.instants_sorceries_cast[controller] >= *n as u32
             }

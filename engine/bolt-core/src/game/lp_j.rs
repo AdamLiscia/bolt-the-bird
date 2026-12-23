@@ -41,7 +41,7 @@ impl Game {
                 }
             }
             LpJEffect::CreateTokensPerKindCounter { def } => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4b67_kind_counters(src, Some(item)).max(0) {
                     self.create_token(p, def);
                 }
             }

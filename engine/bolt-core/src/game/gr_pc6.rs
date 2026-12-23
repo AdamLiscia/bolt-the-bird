@@ -65,7 +65,7 @@ impl Game {
                 } else {
                     let o = self.obj(src);
                     let (plus, stun, _) = o.last_counters;
-                    plus.abs() + stun.max(0) + o.kind_counters.max(0)
+                    plus.abs() + stun.max(0) + self.w4b67_kind_counters(src, Some(item)).max(0)
                 };
                 for _ in 0..n {
                     self.create_token(p, def);

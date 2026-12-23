@@ -741,11 +741,11 @@ impl Game {
                     + o.last_soul.max(0)
                     + o.last_revival.max(0)
                     + o.last_slime.max(0)
-                    + o.kind_counters.max(0)
+                    + o.last_kind_counters.0.max(0)
             }
+            W3cAStat::KindCounters => o.last_kind_counters.0.max(0), // game/w4c_bugs67.rs
             // `move_to` leaves these alone, so they're as they last were.
-            W3cAStat::KindCounters
-            | W3cAStat::LoyaltyCounters
+            W3cAStat::LoyaltyCounters
             | W3cAStat::ManaValue
             | W3cAStat::Colors
             | W3cAStat::ColorsIfMulticolored

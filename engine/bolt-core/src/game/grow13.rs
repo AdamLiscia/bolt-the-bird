@@ -478,9 +478,8 @@ impl Game {
                 }
             }
             G13Effect::DestroyMvEqualCounters => {
-                // Sacrificed as the cost: its charge counters as it last existed (kept on the card
-                // until it enters the battlefield again).
-                let n = self.obj(src).kind_counters.max(0) as u32;
+                // Sacrificed as the cost: its charge counters as it last existed (CR 608.2h).
+                let n = self.w4b67_kind_counters(src, Some(item)).max(0) as u32;
                 let doomed: Vec<ObjId> = self
                     .battlefield
                     .iter()
