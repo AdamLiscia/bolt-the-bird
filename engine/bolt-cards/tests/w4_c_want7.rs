@@ -407,6 +407,8 @@ fn adagias_two_copies_of_an_aura_are_attached_one_by_one() {
         // Both are legendary with one name: one of them stays (CR 704.5j).
         settle(&mut g);
         assert_eq!(tokens(&g, 0, "Hydra's Growth").len(), 1);
+        let counters = g.obj(theirs).counters + g.obj(bears).counters;
+        assert_eq!(counters, 3, "all three entered, one is gone since");
     }
 }
 
@@ -632,6 +634,50 @@ fn hydras_growth_adds_a_counter_and_doubles_them_in_your_upkeep() {
         turn_of(&mut g, 3 + n as u32, 0);
         assert_eq!(g.obj(bears).counters, 6);
         assert_eq!(g.obj(mine).counters, 0);
+    }
+}
+
+#[test]
+fn hydras_growth_still_works_once_its_gone() {
+    for n in [2, 4] {
+        // It leaves with its enters trigger on the stack.
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let growth = hand(&mut g, 0, "Hydra's Growth");
+        act(&mut g, Action::Cast(growth));
+        act(&mut g, Action::Target(obj(bears)));
+        while zone(&g, growth) != Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.items.len(), 1, "its trigger");
+        let gone = hand(&mut g, 0, "Disenchant");
+        act(&mut g, Action::Cast(gone));
+        run(&mut g, pick(vec![obj(growth)]));
+        assert_eq!(zone(&g, growth), Zone::Graveyard);
+        assert_eq!(g.obj(bears).counters, 1, "{n} seats: CR 608.2h");
+
+        // The same with its upkeep trigger, and with the creature gone too.
+        for dies in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let growth = hand(&mut g, 0, "Hydra's Growth");
+            cast_with(&mut g, growth, pick(vec![obj(bears)]));
+            g.objects[bears.0 as usize].counters = 3;
+            advance(&mut g, |g| {
+                (g.active, g.step, g.pending) == (0, Step::Upkeep, Pending::Priority(0))
+                    && !g.items.is_empty()
+            });
+            let (spell, at) = if dies {
+                ("Murder", bears)
+            } else {
+                ("Disenchant", growth)
+            };
+            let c = hand(&mut g, 0, spell);
+            act(&mut g, Action::Cast(c));
+            run(&mut g, pick(vec![obj(at)]));
+            assert_eq!(zone(&g, growth), Zone::Graveyard);
+            assert_eq!(g.obj(bears).counters, if dies { 0 } else { 6 }, "{n} seats");
+        }
     }
 }
 

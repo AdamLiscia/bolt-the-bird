@@ -8767,6 +8767,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4c7.on {
+                self.w4c7_leaving(id); // Hydra's Growth (game/w4c_want7.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {

@@ -36,6 +36,9 @@ pub enum W4cWant7Effect {
     AuraCopyNeedsHost,
     /// After it: for each Aura among the tokens, their controller chooses what it enchants (CR 303.4f).
     AttachAuraCopies,
+    /// "Put a +1/+1 counter on enchanted creature" or, `double`, "double the number of +1/+1 counters
+    /// on enchanted creature" (CR 701.10e): the one it last enchanted, once the Aura is gone (CR 608.2h).
+    CountersOnEnchanted { double: bool },
 }
 
 /// A card's pieces ([`crate::card::ManaExt::w4c_want7`]).
@@ -76,6 +79,8 @@ pub struct W4cWant7State {
     /// A copy of a permanent spell about to enter as a token, and the X copied with it. Used in every
     /// game, whatever `on` says.
     copy_x: Option<(ObjId, u8)>,
+    /// What this lane's Auras were attached to as they last left the battlefield: (Aura, (host, zcc)).
+    last_host: Vec<(ObjId, (ObjId, u32))>,
 }
 
 const ALL_COLORS: [bool; 5] = [true; 5];
@@ -148,6 +153,27 @@ impl Game {
                 }
             }
             W4cWant7Effect::AttachAuraCopies => self.w4c7_next_aura_copy(p),
+            W4cWant7Effect::CountersOnEnchanted { double } => {
+                let host = if self.obj(src).zone == Zone::Battlefield {
+                    self.obj(src).attached_to
+                } else {
+                    let last = self.w4c7.last_host.iter().find(|e| e.0 == src);
+                    last.map(|e| e.1)
+                };
+                let Some((x, zcc)) = host else { return };
+                if self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+                    let n = if double { self.obj(x).counters } else { 1 };
+                    self.add_counters(x, n);
+                }
+            }
+        }
+    }
+
+    /// `id` is about to leave the battlefield: what it's attached to is remembered.
+    pub(super) fn w4c7_leaving(&mut self, id: ObjId) {
+        self.w4c7.last_host.retain(|e| e.0 != id);
+        if let (true, Some(host)) = (self.w4c7_ext(id).on, self.obj(id).attached_to) {
+            self.w4c7.last_host.push((id, host));
         }
     }
 

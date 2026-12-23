@@ -116,10 +116,10 @@ pub(super) fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
-                on(d, When::Enters, vec![], vec![Effect::CountersOnAttached(1)]);
-                // To double them is to put that many more on it (CR 701.10e).
-                let double = W3cAEffect::Run(N::It(Stat::PlusCounters), Do::Counters(On::Host)).effect();
-                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![double]);
+                ext(d);
+                let grow = |double| vec![lane(Fx::CountersOnEnchanted { double })];
+                on(d, When::Enters, vec![], grow(false));
+                on(d, When::Upkeep { your_turn_only: true }, vec![], grow(true));
             },
         ),
         "Iron Spider, Stark Upgrade" => s(
