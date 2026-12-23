@@ -89,7 +89,9 @@ impl Game {
                 }
             }
             LpClEffect::LoyaltyCountersAmount => {
-                self.bugs79_put_loyalty(item.controller, src, item.amount); // game/w4c_bugs79.rs
+                if self.still_same_source(item) {
+                    self.bugs79_put_loyalty(item.controller, src, item.amount); // game/w4c_bugs79.rs
+                }
             }
         }
     }

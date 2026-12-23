@@ -34770,9 +34770,10 @@ impl Game {
                 }
             }
             Effect::LoyaltySelf(n) => {
-                if n > 0 {
+                let same = self.still_same_source(item); // CR 400.7
+                if same && n > 0 {
                     self.bugs79_put_loyalty(item.controller, src, n); // game/w4c_bugs79.rs
-                } else if self.obj(src).zone == Zone::Battlefield {
+                } else if same && self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).loyalty += n;
                 }
             }

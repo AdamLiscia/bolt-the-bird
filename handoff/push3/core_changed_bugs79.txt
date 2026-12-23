@@ -23,3 +23,12 @@ Ajani, the Greathearted	bugs79: the other planeswalkers' loyalty counters with L
 Garruk, Cursed Huntsman	bugs79: his Wolves' loyalty counters with Lae'zel or Vorinclex
 Semester's End	bugs79: the additional loyalty counter with Lae'zel, Vorinclex or Doubling Season
 Spark Double	bugs79: as a planeswalker, its loyalty with Lae'zel, Vorinclex or Doubling Season
+# d) "Put a loyalty counter on [this planeswalker]" does nothing if it left and came back meanwhile (a new object, CR 400.7).
+Lolth, Spider Queen	bugs79: a trigger from before it left and came back puts no counter on the new one
+Tezzeret, Cruel Captain	bugs79: a trigger from before it left and came back puts no counter on the new one
+Teferi, Temporal Pilgrim	bugs79: a trigger from before it left and came back puts no counter on the new one
+Ral, Crackling Wit	bugs79: a trigger from before it left and came back puts no counter on the new one
+Nissa of Shadowed Boughs	bugs79: a trigger from before it left and came back puts no counter on the new one
+Kaito, Cunning Infiltrator	bugs79: a trigger from before it left and came back puts no counter on the new one
+Ajani Resolute	bugs79: a trigger from before it left and came back puts no counter on the new one
+The Aetherspark	bugs79: a trigger from before it left and came back puts no counter on the new one
