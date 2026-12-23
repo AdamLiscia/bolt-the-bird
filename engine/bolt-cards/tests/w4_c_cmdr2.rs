@@ -1204,6 +1204,104 @@ fn ob_nixilis_leaves_an_emblem_that_turns_creatures_into_life_and_cards() {
     }
 }
 
+// ---- Yuma, Proud Protector ----
+
+#[test]
+fn yuma_costs_one_less_for_each_land_card_in_your_graveyard() {
+    for n in [2, 4] {
+        for (lands, cost) in [(0, 8), (2, 6), (5, 3), (7, 3)] {
+            let mut g = multi(n);
+            for _ in 0..lands {
+                graveyard(&mut g, 0, "Plains");
+            }
+            graveyard(&mut g, 0, "Runeclaw Bear"); // no land
+            graveyard(&mut g, n - 1, "Plains"); // not yours
+            let before = untapped_lands(&g);
+            let yuma = hand(&mut g, 0, "Yuma, Proud Protector");
+            cast_with(&mut g, yuma, no_or_first);
+            assert_eq!(g.obj(yuma).zone, Zone::Battlefield);
+            assert_eq!(before - untapped_lands(&g), cost, "{n} seats, {lands} lands");
+        }
+        // From the command zone, with two lands: the full tax the second time (CR 903.8, 601.2f).
+        let mut g = multi(n);
+        let yuma = commander(&mut g, "Yuma, Proud Protector");
+        for _ in 0..2 {
+            graveyard(&mut g, 0, "Plains");
+        }
+        for tax in [0, 2] {
+            untap_basics(&mut g);
+            let before = untapped_lands(&g);
+            act(&mut g, Action::Cast(yuma));
+            run(&mut g, no_or_first);
+            assert_eq!(g.obj(yuma).zone, Zone::Battlefield);
+            assert_eq!(before - untapped_lands(&g), 6 + tax, "{n} seats");
+            g.move_card(yuma, Zone::Command);
+        }
+    }
+}
+
+#[test]
+fn yuma_may_sacrifice_a_land_to_draw_as_he_enters_and_attacks() {
+    for n in [2, 4] {
+        for yes in [true, false] {
+            let mut g = multi(n);
+            let island = named(&g, 0, "Island")[0];
+            let forest = named(&g, 0, "Forest")[0];
+            let answer = |land: ObjId| {
+                move |g: &Game| {
+                    if yes && can(g, Action::Pick(land)) {
+                        Action::Pick(land)
+                    } else {
+                        no_or_first(g)
+                    }
+                }
+            };
+            let yuma = cast(&mut g, "Yuma, Proud Protector", answer(island));
+            let k = usize::from(yes);
+            assert_eq!(g.players[0].hand.len(), k, "{n} seats");
+            assert_eq!(g.obj(island).zone == Zone::Graveyard, yes);
+            g.objects[yuma.0 as usize].since_turn = 0;
+            attack(&mut g, &[(yuma, n - 1)], answer(forest));
+            assert_eq!(g.players[0].hand.len(), 2 * k, "{n} seats");
+            assert_eq!(g.obj(forest).zone == Zone::Graveyard, yes);
+            assert!(tokens(&g, 0, "Plant Warrior").is_empty(), "no Desert");
+        }
+    }
+}
+
+#[test]
+fn yuma_makes_a_plant_for_each_desert_card_put_into_your_graveyard() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Yuma, Proud Protector");
+        let plants = |g: &Game| tokens(g, 0, "Plant Warrior").len();
+        // From the battlefield, a hand and a library; not into an opponent's graveyard.
+        let desert = put(&mut g, 0, "Desert");
+        g.move_card(desert, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(plants(&g), 1, "{n} seats");
+        let p = tokens(&g, 0, "Plant Warrior")[0];
+        assert_eq!((g.power(p), g.toughness(p)), (4, 2));
+        assert!(g.keywords(p).has(Keywords::REACH));
+        assert_eq!(g.colors_of(p), [false, false, false, false, true]);
+        let desert = hand(&mut g, 0, "Desert");
+        g.move_card(desert, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(plants(&g), 2);
+        let desert = top(&mut g, 0, "Desert");
+        g.move_card(desert, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(plants(&g), 3);
+        let theirs = hand(&mut g, n - 1, "Desert");
+        g.move_card(theirs, Zone::Graveyard);
+        let plain = hand(&mut g, 0, "Plains");
+        g.move_card(plain, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(plants(&g), 3);
+        assert!(tokens(&g, n - 1, "Plant Warrior").is_empty());
+    }
+}
+
 // ---- from the command zone ----
 
 #[test]
