@@ -301,7 +301,7 @@ impl Game {
             }
             GrowPcEffect::EachPlayerSearchTwoBasics(k) => {
                 // Each player still in the game once, in turn order (CR 101.4).
-                let Some(q) = self.apnap().nth(k as usize) else {
+                let Some(q) = self.w4c_bugs11b_seat(self.active, k as usize) else {
                     return;
                 };
                 self.ask(

@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4, lane bugs11: rules that were right for two players only: game/w4c_bugs11.rs.
 pub mod w4c_bugs11;
+mod w4c_bugs11b;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -22654,7 +22655,9 @@ impl Game {
 
     fn ask(&mut self, p: PlayerId, d: Decision) {
         if self.has_left(p) {
-            return; // CR 800.4a: a player who left makes no choices; the effect goes on without
+            // CR 800.4a: a player who left makes no choices; the effect goes on without, and the
+            // players after them still choose (game/w4c_bugs11b.rs).
+            return self.w4c_bugs11b_passed_over(p, d);
         }
         self.w4c_bugs11_chain_pauses();
         if self.lpjn_stashes(p, &d) {
@@ -25343,8 +25346,9 @@ impl Game {
                 }
                 paid.push((player, x));
                 // Each player in turn, starting with the controller.
-                if paid.len() < self.live_players() {
-                    self.ask_pay_any_amount(self.next_seat(player), def, paid);
+                // The first to pay, or anyone else, may have left since.
+                if let Some(next) = self.w4c_bugs11_next(paid[0].0, player) {
+                    self.ask_pay_any_amount(next, def, paid);
                     return;
                 }
                 // Join forces (game/lp_pb.rs): each player draws the total paid.
@@ -25479,9 +25483,9 @@ impl Game {
                 self.sacrificed(c, p);
             }
             (Decision::SacrificeLandToCopy { .. }, a) => self.sacrifice_land_to_copy(p, a),
-            (Decision::ExhumePick { me, mut chosen, left }, Action::Pick(c)) => {
+            (Decision::ExhumePick { me, mut chosen, .. }, Action::Pick(c)) => {
                 chosen.push(c);
-                self.exhume(me, chosen, left.saturating_sub(1));
+                self.exhume(me, chosen, self.w4c_bugs11b_still_to_go(me, p));
             }
             (Decision::SacrificeNontokenEnchantment, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -28594,7 +28598,9 @@ impl Game {
     /// Asks `p` to pay or lose life (losing it at once with nothing to give up), then `next`.
     fn lose_unless_ask(&mut self, p: PlayerId, life: i32, sacrifice: bool, next: Option<PlayerId>) {
         if self.lose_unless_options(p, sacrifice).is_empty() {
-            self.lose_life(p, life);
+            if !self.has_left(p) {
+                self.lose_life(p, life);
+            }
             if let Some(q) = next {
                 let after = self.apnap_after(q);
                 self.lose_unless_ask(q, life, sacrifice, after);
@@ -39803,6 +39809,9 @@ impl Game {
     }
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
+        if self.has_left(p) {
+            return; // e.g. they left after their part of a round of choices (CR 800.4a)
+        }
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.
         if self.mirrormind_crown_creature(p).is_some() {
             self.mirrormind_used[p] = self.turn;
@@ -40615,6 +40624,11 @@ impl Game {
         self.lpo_skip_extra_turns(); // Trouble in Pairs (game/lp_o.rs)
         if self.grpd.on {
             self.grpd_skip_extra_turns(); // Gerrard's Hourglass Pendant (game/gr_pd.rs)
+        }
+        if self.n_players() > 2 {
+            // One given by a spell whose controller left as it resolved (CR 800.4k).
+            let gone: [bool; MAX_SEATS] = std::array::from_fn(|q| q < self.n_players() && self.has_left(q));
+            self.extra_turns.retain(|&q| !gone[q]);
         }
         self.in_extra_turn = !self.extra_turns.is_empty();
         let extra_from = self.extra_turns.len();

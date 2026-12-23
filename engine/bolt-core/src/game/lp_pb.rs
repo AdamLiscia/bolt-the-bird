@@ -157,7 +157,8 @@ pub struct LpPbNumbers {
 impl Game {
     /// You, then each opponent in turn order.
     fn lppb_each_player(&self, p: PlayerId) -> Vec<PlayerId> {
-        std::iter::once(p).chain(self.opponents(p)).collect()
+        let all = std::iter::once(p).chain(self.opponents(p));
+        all.filter(|&q| !self.has_left(q)).collect()
     }
 
     pub(super) fn lppb_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPbEffect) {
@@ -1883,7 +1884,7 @@ impl Game {
     }
 
     /// Sycorax Commander: the next opponent faces the villainous choice.
-    fn lppb_villain_next(&mut self, src: ObjId) {
+    pub(super) fn lppb_villain_next(&mut self, src: ObjId) {
         while !self.lppb.villains.is_empty() {
             let q = self.lppb.villains.remove(0);
             if !self.players[q].lost {
@@ -1901,7 +1902,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };

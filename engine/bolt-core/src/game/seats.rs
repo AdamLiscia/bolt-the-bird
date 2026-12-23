@@ -246,7 +246,13 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
-                self.decision = None;
+                if let Some(d) = self.decision.take() {
+                    // The players after them still choose (game/w4c_bugs11b.rs).
+                    self.w4c_bugs11b_passed_over(q, d);
+                    if self.pending.player() != Some(q) {
+                        return; // someone else is asked now, or the game is over
+                    }
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

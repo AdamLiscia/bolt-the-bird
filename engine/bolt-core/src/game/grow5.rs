@@ -494,7 +494,7 @@ impl Game {
     }
 
     /// Show and Tell: on to the next player with a card they could put, else everything enters.
-    fn g5_show_advance(&mut self) {
+    pub(super) fn g5_show_advance(&mut self) {
         loop {
             let next = self
                 .lppb
@@ -897,7 +897,7 @@ impl Game {
     }
 
     /// The next player of a round (Archangel of Strife, Patriarch's Bidding), else the end.
-    fn g5_round_advance(&mut self) {
+    pub(super) fn g5_round_advance(&mut self) {
         let next = self
             .lppb
             .g5

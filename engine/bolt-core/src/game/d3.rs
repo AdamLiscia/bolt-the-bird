@@ -213,7 +213,9 @@ impl Game {
         let mut left = left;
         while left > 0 {
             // `left` players still to choose: `me` first, then in turn order.
-            let p = (0..self.live_players() - left as usize).fold(me, |q, _| self.next_seat(q));
+            // (`me` isn't one of the living players once they've left.)
+            let from = self.live_players() + usize::from(self.has_left(me)) - left as usize;
+            let p = (0..from).fold(me, |q, _| self.next_seat(q));
             if !self.exhume_actions(p).is_empty() {
                 self.ask(p, Decision::ExhumePick { me, chosen, left });
                 return;

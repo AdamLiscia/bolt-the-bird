@@ -1673,6 +1673,9 @@ impl Game {
                 let who = std::mem::take(&mut self.tempt_who);
                 if let Some(spell) = self.w3cc_spell(item, legal, W3cSpell::Extra) {
                     for q in who {
+                        if self.has_left(q) {
+                            continue;
+                        }
                         self.pending_copies.push(StackItem {
                             kind: StackKind::SpellCopy,
                             controller: q,
