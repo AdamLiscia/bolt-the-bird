@@ -1808,6 +1808,7 @@ impl Game {
         let mut rest = Vec::new();
         let mut hit = None;
         while let Some(&c) = self.players[q].library.last() {
+            self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
             self.move_to(c, Zone::Exile);
             if !self.def_of(c).types.land && self.def_of(c).name != name {
                 hit = Some(c);

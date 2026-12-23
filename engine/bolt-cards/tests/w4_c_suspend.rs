@@ -1955,6 +1955,60 @@ fn the_war_doctor_counts_each_event_once() {
     }
 }
 
+#[test]
+fn the_war_doctor_counts_each_card_dazzling_sphinx_exiles() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let sphinx = put(&mut g, 0, "Dazzling Sphinx");
+        library_top(&mut g, 1, "Divination");
+        library_top(&mut g, 1, "Plains");
+        library_top(&mut g, 1, "Runeclaw Bear");
+        attack(&mut g, &[(sphinx, 1)]);
+        advance(&mut g, |g| g.step == Step::CombatDamage && !g.items.is_empty());
+        settle(&mut g);
+        assert_eq!(time(&g, doctor), 3, "until an instant or sorcery");
+    }
+}
+
+#[test]
+fn the_war_doctor_counts_each_card_transforming_flourish_exiles() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let bear = put(&mut g, 1, "Runeclaw Bear");
+        library_top(&mut g, 1, "Divination");
+        library_top(&mut g, 1, "Plains");
+        library_top(&mut g, 1, "Plains");
+        let flourish = hand(&mut g, 0, "Transforming Flourish");
+        cast_with(&mut g, flourish, |g| {
+            let want = [Action::Target(Target::Object(bear)), Action::No];
+            want.into_iter().find(|&a| can(g, a)).unwrap_or(first(g))
+        });
+        assert_eq!(zone(&g, bear), Zone::Graveyard);
+        assert_eq!(time(&g, doctor), 3, "until a nonland card");
+    }
+}
+
+#[test]
+fn the_war_doctor_counts_each_card_tibalts_trickery_exiles() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        library_top(&mut g, 0, "Runeclaw Bear");
+        let lands = [0; 5].map(|_| library_top(&mut g, 0, "Plains"));
+        let spell = hand(&mut g, 0, "Divination");
+        let trickery = hand(&mut g, 0, "Tibalt's Trickery");
+        act(&mut g, Action::Cast(spell));
+        cast_with(&mut g, trickery, pick(vec![Target::Object(spell)]));
+        assert_eq!(zone(&g, spell), Zone::Graveyard);
+        // One to three are milled, at random; the other lands and the Bear are exiled.
+        let milled = lands.iter().filter(|&&x| zone(&g, x) == Zone::Graveyard).count();
+        assert!((1..=3).contains(&milled));
+        assert_eq!(usize::from(time(&g, doctor)), 5 - milled + 1);
+    }
+}
+
 /// Casts Clever Concealment on exactly these permanents of player 0.
 fn conceal(g: &mut Game, targets: &[ObjId]) {
     let spell = hand(g, 0, "Clever Concealment");
@@ -1980,6 +2034,20 @@ fn the_war_doctor_sees_others_phase_out_together_and_not_himself() {
         conceal(&mut g, &[doctor]);
         assert!(g.phased_out_now(doctor));
         assert_eq!(time(&g, doctor), 1, "not himself");
+        // Together with another: no trigger, whichever goes first (his ruling).
+        for doctor_first in [false, true] {
+            let mut g = multi(n);
+            let doctor = put(&mut g, 0, "The War Doctor");
+            let bear = put(&mut g, 0, "Runeclaw Bear");
+            let both = if doctor_first {
+                [doctor, bear]
+            } else {
+                [bear, doctor]
+            };
+            conceal(&mut g, &both);
+            assert!(both.iter().all(|&x| g.phased_out_now(x)));
+            assert_eq!(time(&g, doctor), 0, "Doctor first: {doctor_first}");
+        }
         // His own exile isn't another card's.
         let mut g = multi(n);
         let doctor = put(&mut g, 0, "The War Doctor");

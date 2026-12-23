@@ -1783,6 +1783,7 @@ impl Game {
                 let mut exiled = Vec::new();
                 for q in self.w3ce_players(item, legal, who) {
                     while !self.players[q].library.is_empty() {
+                        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                         let Some(c) = self.w3ce_exile_top(q) else {
                             continue; // a commander
                         };

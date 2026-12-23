@@ -677,6 +677,7 @@ impl Game {
                         return; // it wasn't destroyed
                     }
                     while let Some(&x) = self.players[q].library.last() {
+                        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                         self.move_to(x, Zone::Exile);
                         if !self.def_of(x).types.land {
                             self.w3cf_may_cast_free(q, x);

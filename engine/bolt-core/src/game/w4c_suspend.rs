@@ -642,8 +642,21 @@ impl Game {
         }
     }
 
-    /// The permanent `id` phased out.
+    /// The permanent `id` phased out. The War Doctor doesn't trigger for others that phase out at the
+    /// same time as him (his ruling): those that went just before him in this event are taken back, and
+    /// for those after him he is already gone.
     pub(super) fn w4c_suspend_phased_out(&mut self, id: ObjId) {
+        if let Some(k) = self.w4c_suspend_ext(id).phased_out {
+            let this = (id, k, self.w4csuspend.event);
+            if self.w4csuspend.heard.contains(&this) {
+                let own = |t: &StackItem| t.source == id && t.kind == StackKind::Trigger(k);
+                let last = self.triggered.iter().rposition(own);
+                if let Some(i) = last {
+                    self.triggered.remove(i);
+                }
+                self.w4csuspend.heard.retain(|e| *e != this);
+            }
+        }
         self.w4c_suspend_fire_about(&[id], |e| e.phased_out);
     }
 
