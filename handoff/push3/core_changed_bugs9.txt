@@ -209,3 +209,50 @@ Osseous Exhale	bugs9: changeling cards in every zone have every creature type
 Piercing Exhale	bugs9: changeling cards in every zone have every creature type
 Kaalia of the Vast	bugs9: changeling cards in every zone have every creature type
 Scion of the Ur-Dragon	bugs9: changeling cards in every zone have every creature type
+
+# 10. GROUP F, the last commit on its own: static abilities (lords and counts) see every creature type of a changeling
+Vanquisher's Banner	bugs9 group F: a static ability counts a changeling as its type
+Door of Destinies	bugs9 group F: a static ability counts a changeling as its type
+Obelisk of Urd	bugs9 group F: a static ability counts a changeling as its type
+Patchwork Banner	bugs9 group F: a static ability counts a changeling as its type
+Radiant Destiny	bugs9 group F: a static ability counts a changeling as its type
+Renewed Solidarity	bugs9 group F: a static ability counts a changeling as its type
+Chronicle of Victory	bugs9 group F: a static ability counts a changeling as its type
+Etchings of the Chosen	bugs9 group F: a static ability counts a changeling as its type
+Rally the Ranks	bugs9 group F: a static ability counts a changeling as its type
+Banner of Kinship	bugs9 group F: a static ability counts a changeling as its type
+Cover of Darkness	bugs9 group F: a static ability counts a changeling as its type
+Steely Resolve	bugs9 group F: a static ability counts a changeling as its type
+Blade Sliver	bugs9 group F: a static ability counts a changeling as its type
+Bonesplitter Sliver	bugs9 group F: a static ability counts a changeling as its type
+Crystalline Sliver	bugs9 group F: a static ability counts a changeling as its type
+Might Sliver	bugs9 group F: a static ability counts a changeling as its type
+Sinew Sliver	bugs9 group F: a static ability counts a changeling as its type
+Two-Headed Sliver	bugs9 group F: a static ability counts a changeling as its type
+Winged Sliver	bugs9 group F: a static ability counts a changeling as its type
+Marrow-Gnawer	bugs9 group F: a static ability counts a changeling as its type
+Mobilization	bugs9 group F: a static ability counts a changeling as its type
+Deranged Hermit	bugs9 group F: a static ability counts a changeling as its type
+Mikaeus, the Unhallowed	bugs9 group F: a static ability counts a changeling as its type
+Crown of Skemfar	bugs9 group F: a static ability counts a changeling as its type
+Jagged-Scar Archers	bugs9 group F: a static ability counts a changeling as its type
+Boneclub Berserker	bugs9 group F: a static ability counts a changeling as its type
+Rolling Hamsphere	bugs9 group F: a static ability counts a changeling as its type
+Wintermoor Commander	bugs9 group F: a static ability counts a changeling as its type
+Pack Rat	bugs9 group F: a static ability counts a changeling as its type
+Minn, Wily Illusionist	bugs9 group F: a static ability counts a changeling as its type
+Drover of the Mighty	bugs9 group F: a static ability counts a changeling as its type
+Kargan Dragonrider	bugs9 group F: a static ability counts a changeling as its type
+Dáin's Company	bugs9 group F: a static ability counts a changeling as its type
+Bolg's Company	bugs9 group F: a static ability counts a changeling as its type
+Svyelun of Sea and Sky	bugs9 group F: a static ability counts a changeling as its type
+Kindred Discovery	bugs9 group F: a static ability counts a changeling as its type
+Morophon, the Boundless	bugs9 group F: a static ability counts a changeling as its type
+Katilda, Dawnhart Martyr // Katilda's Rising Dawn	bugs9 group F: a static ability counts a changeling as its type
+Borderland Behemoth	bugs9 group F: a static ability counts a changeling as its type
+Academy Instructor	bugs9 group F: a static ability counts a changeling as its type
+Abomination of Llanowar	bugs9 group F: a static ability counts a changeling as its type
+Soulless One	bugs9 group F: a static ability counts a changeling as its type
+Coat of Arms	bugs9 group F: creatures under your Maskwood Nexus share every creature type
+Shared Animosity	bugs9 group F: creatures under your Maskwood Nexus share every creature type
+# Every other lord of a printed type: only with Maskwood Nexus or Stalactite Dagger (both listed in 6)

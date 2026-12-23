@@ -1433,3 +1433,100 @@ fn a_changeling_spell_is_a_hero_spell_for_nick_fury() {
         assert_eq!(paid(&g), 4, "not a Hero spell");
     }
 }
+
+// ---- Static abilities of permanents (CR 604.1, 702.73a) ----
+
+#[test]
+fn a_lord_of_a_chosen_type_pumps_a_changeling() {
+    for (name, more) in [("Vanquisher's Banner", 1), ("Obelisk of Urd", 2)] {
+        for n in [2, 4] {
+            let mut g = multi(n);
+            let own = put(&mut g, 0, "Changeling Outcast");
+            let theirs = put(&mut g, 1, "Changeling Outcast");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let plain = (g.power(own), g.power(bears));
+            let x = put(&mut g, 0, name);
+            g.objects[x.0 as usize].chosen_type = Some("Elf".to_string());
+            assert_eq!(g.power(own), plain.0 + more, "{name}");
+            assert_eq!((g.power(theirs), g.power(bears)), plain, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_changeling_is_a_sliver_and_counts_as_an_elf() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let own = put(&mut g, 0, "Changeling Outcast");
+        let plain = g.power(own);
+        put(&mut g, 1, "Blade Sliver"); // all Slivers get +1/+0
+        assert_eq!(g.power(own), plain + 1);
+        let archers = put(&mut g, 0, "Jagged-Scar Archers"); // the Elves you control
+        assert_eq!(g.power(archers), 2, "itself and the changeling");
+        let drover = put(&mut g, 0, "Drover of the Mighty"); // +2/+2 with a Dinosaur
+        assert_eq!(g.power(drover), 3);
+    }
+}
+
+#[test]
+fn a_changeling_is_a_human_for_mikaeus() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let own = put(&mut g, 0, "Changeling Outcast");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let plain = (g.power(own), g.power(bears));
+        put(&mut g, 0, "Mikaeus, the Unhallowed"); // other non-Human creatures get +1/+1
+        assert_eq!((g.power(own), g.power(bears)), (plain.0, plain.1 + 1));
+    }
+}
+
+#[test]
+fn a_lord_pumps_every_creature_under_your_maskwood_nexus() {
+    for (seat, more) in [(0, 1), (2, 0)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Goblin Chieftain"); // other Goblins you control get +1/+1
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let plain = g.power(bears);
+        put(&mut g, seat, "Maskwood Nexus");
+        assert_eq!(g.power(bears), plain + more, "seat {seat}'s Nexus");
+    }
+}
+
+#[test]
+fn a_changeling_still_isnt_a_gate_or_treasure_for_a_static_count() {
+    let mut g = multi(2);
+    changelings(&mut g, 0);
+    put(&mut g, 0, "Maskwood Nexus");
+    let ram = put(&mut g, 0, "Gatebreaker Ram");
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist");
+    assert_eq!((g.power(ram), g.power(evin)), (2, g.def_of(evin).power));
+}
+
+#[test]
+fn power_that_counts_a_type_counts_changelings() {
+    let mut g = multi(2);
+    let abomination = put(&mut g, 0, "Abomination of Llanowar"); // Elves, and Elf cards in your graveyard
+    let behemoth = put(&mut g, 0, "Borderland Behemoth"); // +4/+4 for each other Giant
+    let plain = (g.power(abomination), g.power(behemoth));
+    put(&mut g, 0, "Changeling Outcast");
+    assert_eq!(
+        (g.power(abomination), g.power(behemoth)),
+        (plain.0 + 1, plain.1 + 4)
+    );
+    graveyard(&mut g, 0, "Changeling Outcast");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(abomination), plain.0 + 2);
+}
+
+#[test]
+fn creatures_under_maskwood_nexus_share_a_type_for_coat_of_arms() {
+    for (seat, more) in [(0, 1), (2, 0)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Coat of Arms");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Savannah Lions");
+        let plain = g.power(bears);
+        put(&mut g, seat, "Maskwood Nexus");
+        assert_eq!(g.power(bears), plain + more, "seat {seat}'s Nexus");
+    }
+}

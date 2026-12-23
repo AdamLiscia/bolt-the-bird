@@ -151,7 +151,7 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield {
             return self.w4c_bugs9_card(id, t);
         }
-        self.has_base_subtype(id, t) || self.def_of(id).changeling || self.obj(id).copy_changeling
+        self.w4c_bugs9_static(id, t)
     }
 
     /// The creatures `p` controls with the least toughness among them (bolster's choices).

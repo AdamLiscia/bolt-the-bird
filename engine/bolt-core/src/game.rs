@@ -4356,6 +4356,7 @@ impl Game {
     /// means no object has that card's abilities. Gates are never cleared.
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
+        self.w4c_bugs9_note(def); // game/w4c_bugs9.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
@@ -5394,7 +5395,7 @@ impl Game {
                             // Kodama of the West Tree (lane H, game/lp_h.rs)
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
-                            Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            Scope::LpJSubtypeCreatures(sub) => creature && self.w4c_bugs9_static(id, sub),
                             // Firion, Halvar (lane F, game/lp_f.rs)
                             Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
                             // Kindred Boon (lane A, game/lp_a.rs)
@@ -5416,7 +5417,7 @@ impl Game {
                                     && so
                                         .chosen_type
                                         .as_deref()
-                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                                        .is_some_and(|t| self.w4c_bugs9_static(id, t))
                             }
                             Scope::YourCreaturesOfChosenColor => {
                                 mine && creature
@@ -5470,7 +5471,7 @@ impl Game {
                             Scope::YourTappedCreatures => mine && creature && o.tapped,
                             Scope::YourUntappedCreatures => mine && creature && !o.tapped,
                             Scope::OtherYourNonHumanCreatures => {
-                                mine && creature && src != id && !self.has_base_subtype(id, "Human")
+                                mine && creature && src != id && !self.w4c_bugs9_static(id, "Human")
                             }
                             Scope::OtherYourColorlessCreatures => {
                                 mine && creature && src != id && self.colors_of(id) == [false; 5]
@@ -5498,7 +5499,7 @@ impl Game {
                                     && so
                                         .chosen_type
                                         .as_deref()
-                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                                        .is_some_and(|t| self.w4c_bugs9_static(id, t))
                             }
                         };
                         if !applies {
@@ -5588,10 +5589,10 @@ impl Game {
                             // Printed subtypes: reading the layered ones here would recurse (CR 613.8).
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
-                                .any(|x| self.has_base_subtype(x, sub)),
+                                .any(|x| self.w4c_bugs9_static(x, sub)),
                             Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
                                 self.permanents(so.controller)
-                                    .filter(|&x| self.has_base_subtype(x, sub))
+                                    .filter(|&x| self.w4c_bugs9_static(x, sub))
                                     .count()
                                     >= n as usize
                             }
@@ -5674,7 +5675,7 @@ impl Game {
                         if let Some(Scale::PerYouControlSubtype(sub)) = s.scale {
                             let n = self
                                 .permanents(so.controller)
-                                .filter(|&x| self.has_base_subtype(x, sub))
+                                .filter(|&x| self.w4c_bugs9_static(x, sub))
                                 .count() as i32;
                             s.power *= n;
                             s.toughness *= n;

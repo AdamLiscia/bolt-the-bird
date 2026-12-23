@@ -174,6 +174,9 @@ pub(super) const W4C_BUGS9_ANY: &str = "any creature type";
 pub(super) enum W4cBugs9As {
     /// A permanent, or a card in any other zone.
     Card,
+    /// A permanent, asked by a static ability: without the subtypes other statics give it, so
+    /// statics don't read each other in a loop.
+    Static,
     /// A permanent put into a graveyard from the battlefield, as it last existed there (CR 603.10a).
     LastExisted,
     /// A spell cast, or being cast, by a player in a mode (`OMEN_MODE`: its Omen or Adventure).
@@ -185,6 +188,8 @@ pub(super) enum W4cBugs9As {
 pub struct W4cBugs9State {
     /// The cast starting now has had its chance to conspire.
     pub conspire_settled: bool,
+    /// Some object has been a Maskwood Nexus or Stalactite Dagger (`Game::note_def_gates`).
+    pub every_type_seen: bool,
     /// What was every creature type when it was last put into a graveyard from the battlefield.
     pub died_every: Vec<ObjId>,
     /// Lands (with their zone-change counts) whose last "becomes a creature" made them Elementals
@@ -315,6 +320,10 @@ impl Game {
         let (o, d) = (self.obj(c), self.def_of(c));
         let (changeling, creature, player) = match what {
             W4cBugs9As::Card if o.zone == Zone::Battlefield => return self.has_subtype(c, sub),
+            W4cBugs9As::Static => {
+                return self.has_base_subtype(c, sub)
+                    || (w4c_bugs9_creature_type(sub) && self.w4c_bugs9_static_every(c));
+            }
             W4cBugs9As::LastExisted => {
                 if o.last_subtypes.contains(&sub) {
                     return true;
@@ -405,5 +414,31 @@ impl Game {
         }
         let mut types = types.iter().filter(|s| w4c_bugs9_creature_type(s));
         types.any(|s| self.w4c_bugs9_card(c, s))
+    }
+
+    /// An object is now card `def` (`Game::note_def_gates`).
+    pub(super) fn w4c_bugs9_note(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.w4c_bugs9.every_type_seen |= std::iter::once(d)
+            .chain(d.back.as_deref())
+            .any(|f| f.your_creatures_every_creature_type || f.attached_all_creature_types);
+    }
+
+    /// `w4c_bugs9_is` for a permanent, asked by a static ability.
+    pub(super) fn w4c_bugs9_static(&self, id: ObjId, sub: &str) -> bool {
+        self.w4c_bugs9_is(id, W4cBugs9As::Static, sub)
+    }
+
+    /// Whether `id` is every creature type by changeling, Maskwood Nexus or Stalactite Dagger, asked
+    /// by a static ability. Not once an effect made it only another type (Oko, Noggle the Mind;
+    /// CR 205.1b) or it's bestowed (CR 702.103b).
+    pub(super) fn w4c_bugs9_static_every(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        (self.def_of(id).changeling
+            || o.copy_changeling
+            || (self.w4c_bugs9.every_type_seen && self.maskwood_every_type(id)))
+            && !o.bestowed
+            && !self.type_changes(id).any(|c| c.creature_form.is_some())
+            && self.attached_creature_type(id).is_none()
     }
 }
