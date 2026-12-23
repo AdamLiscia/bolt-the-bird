@@ -4514,6 +4514,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_mass::script(name))
         .or_else(|| w4_c_cond::script(name))
         .or_else(|| w4_c_parked::script(name))
+        .or_else(|| w4_c_parked2::script(name))
         .or_else(|| w4_c_count2::script(name))
         .or_else(|| w4_c_casttrig::script(name))
         .or_else(|| w4_c_p910::script(name))
@@ -4994,6 +4995,8 @@ mod w4_c_cond;
 pub use w4_c_cond::W4_C_COND_SCRIPTED;
 mod w4_c_parked;
 pub use w4_c_parked::W4_C_PARKED_SCRIPTED;
+mod w4_c_parked2;
+pub use w4_c_parked2::W4_C_PARKED2_SCRIPTED;
 mod w4_c_count2;
 pub use w4_c_count2::W4_C_COUNT2_SCRIPTED;
 mod w4_c_casttrig;
@@ -8896,6 +8899,7 @@ mod one_script_per_card {
             ("w4_c_mass", W4_C_MASS_SCRIPTED),
             ("w4_c_cond", W4_C_COND_SCRIPTED),
             ("w4_c_parked", W4_C_PARKED_SCRIPTED),
+            ("w4_c_parked2", W4_C_PARKED2_SCRIPTED),
             ("w4_c_count2", W4_C_COUNT2_SCRIPTED),
             ("w4_c_casttrig", W4_C_CASTTRIG_SCRIPTED),
             ("w4_c_p910", W4_C_P910_SCRIPTED),

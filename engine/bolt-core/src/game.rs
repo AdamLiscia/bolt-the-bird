@@ -198,6 +198,8 @@ pub mod w4c_restrict;
 pub mod w4c_mass;
 // Push 4 core, lane count2: more counts (game/w4c_count2.rs).
 pub mod w4c_count2;
+// Push 4 core, lane parked2: X basic lands onto the battlefield tapped (game/w4c_parked2.rs).
+pub mod w4c_parked2;
 // Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
 pub mod w4c_casttrig;
 // Cards push 4, core lane p910: triggers on players' actions and tests on attackers (game/w4c_p910.rs).
@@ -36087,6 +36089,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
+            Effect::LaneW4cParked2(e) => self.w4c_parked2_effect(item, e), // game/w4c_parked2.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),

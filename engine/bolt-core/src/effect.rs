@@ -4201,6 +4201,8 @@ pub enum Effect {
     LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
     /// Push 4 core, lane count2: effects that take a count (game/w4c_count2.rs).
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
+    /// Push 4 core, lane parked2's effect (game/w4c_parked2.rs).
+    LaneW4cParked2(crate::game::w4c_parked2::W4cParked2Effect),
     /// Push 4 core, lane casttrig's effects: game/w4c_casttrig.rs.
     LaneW4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigEffect),
 }
