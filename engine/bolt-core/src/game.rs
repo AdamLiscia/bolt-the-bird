@@ -41369,7 +41369,9 @@ impl Game {
             o.flashback_eot = false;
             o.harmonize_eot = false;
         }
-        for id in self.battlefield.clone() {
+        // CR 514.2: "all damage marked on permanents (including phased-out permanents)".
+        let phased_out: Vec<ObjId> = self.phased_out.iter().map(|e| e.0).collect();
+        for id in self.battlefield.iter().copied().chain(phased_out).collect::<Vec<_>>() {
             let o = self.obj_mut(id);
             o.damage = 0;
             o.deathtouched = false;
