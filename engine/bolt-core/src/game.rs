@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
+// Push 4 core, lane consult: the names Demonic Consultation offers (game/w4c_consult.rs).
+pub mod w4c_consult;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
@@ -1909,8 +1911,8 @@ pub enum Decision {
     /// `Pick` an artifact or creature you control to sacrifice, or `No` (the rest then doesn't
     /// happen; Midgar's Reactor Raid).
     MaySacrificeArtifactOrCreature { source: ObjId },
-    /// Choose a card name (Demonic Consultation): `Pick(c)` names the card `c` in your library (one
-    /// option per name), `No` names a card that isn't in your library.
+    /// Choose a card name (Demonic Consultation): `Pick(c)` names the card `c` stands for, one in your
+    /// library (one option per name; game/w4c_consult.rs), `No` names a card that isn't in your library.
     NameCardInLibrary { source: ObjId },
     /// Gemstone Caverns, asked of the non-starting player before the first turn: with `exile`
     /// false, `Yes` begins the game with `card` on the battlefield with a luck counter, `No` keeps
@@ -3638,6 +3640,8 @@ pub struct Game {
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cCState,
+    /// Push 4 core, lane consult's state (game/w4c_consult.rs).
+    pub w4c_consult: w4c_consult::W4cConsultState,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4153,6 +4157,7 @@ impl Game {
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
+            w4c_consult: w4c_consult::W4cConsultState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -23840,17 +23845,9 @@ impl Game {
                 v
             }
             Decision::NameCardInLibrary { .. } => {
-                let mut seen: Vec<&str> = Vec::new();
-                let mut v = Vec::new();
-                for &c in &self.players[p].library {
-                    let n = self.def_of(c).name.as_str();
-                    if !seen.contains(&n) {
-                        seen.push(n);
-                        v.push(Action::Pick(c));
-                    }
-                }
-                v.push(Action::No);
-                v
+                // Stand-ins, not the library's own cards (game/w4c_consult.rs).
+                let names = self.w4c_consult_names(p).into_iter();
+                names.map(Action::Pick).chain([Action::No]).collect()
             }
             Decision::SacrificeOfSubtype { sub, .. } => self
                 .permanents(p)
@@ -33658,6 +33655,7 @@ impl Game {
                 }
             }
             Effect::DemonicConsultation => {
+                self.w4c_consult_prepare(item.controller); // game/w4c_consult.rs
                 self.ask(item.controller, Decision::NameCardInLibrary { source: src });
             }
             Effect::ReanimateUnderOwner(slot) => {
