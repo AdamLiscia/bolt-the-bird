@@ -25939,6 +25939,9 @@ impl Game {
                             self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
+                            if self.w4zc2.on && self.obj(c).zone == Zone::Library {
+                                self.move_to(c, Zone::Exile); // Durnan looks before he exiles it
+                            }
                             // Until the end of your next turn (CR 611.2c).
                             let until = if self.active == p {
                                 self.turn + 2
