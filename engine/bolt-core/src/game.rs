@@ -26999,7 +26999,7 @@ impl Game {
             }
             (Decision::PayUpkeep { source, .. }, _) => {
                 if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
-                    self.move_to(source, Zone::Graveyard);
+                    self.w4cb10_sacrifice(source);
                 }
                 if !self.lppd.kataki_left.is_empty() {
                     self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
