@@ -1,0 +1,157 @@
+# Live cards whose behaviour changes in core-w3-p ee7941e1 (exact names)
+
+# Amass (8)
+Moria Scavenger
+Orcish Bowmasters
+Dreadhorde Invasion
+Barad-dûr
+Lazotep Chancellor
+Treason of Isengard
+Corsairs of Umbar
+Lazotep Plating
+
+# Escape (4)
+From the Catacombs
+Woe Strider
+Uro, Titan of Nature's Wrath
+Bloodbraid Challenger
+
+# Delve (4)
+Dig Through Time
+Treasure Cruise
+Temporal Trespass
+Teval, Arbiter of Virtue
+
+# Sacrifice N (10)
+Peregrin Took
+Tamiyo's Journal
+Pippin, Warden of Isengard
+Savvy Hunter
+Piper of the Swarm
+Rat King, Verminister
+Magda, Brazen Outlaw
+Samwise Gamgee
+Jolene, the Plunder Queen
+Sekki, Seasons' Guide
+
+# Copies that used to keep their targets
+Pyromatics
+Make Disappear
+Cut Your Losses
+Thousand-Year Storm
+
+# Own copies
+Grapeshot
+Flusterstorm
+Brain Freeze
+Hunting Pack
+Elemental Eruption
+Haze of Rage
+Chatterstorm
+Sprouting Vines
+Mind's Desire
+Radstorm
+Empty the Warrens
+Stormscale Scion
+Sage of the Skies
+Malicious Affliction
+Plumb the Forbidden
+Sevinne's Reclamation
+Rally the Galadhrim
+
+# Copies of other spells or abilities
+Prismari, the Inspiration
+Ral, Crackling Wit
+Echoes of Eternity
+Lithoform Engine
+See Double
+Wandering Archaic // Explore the Vastlands
+Rings of Brighthearth
+Illusionist's Bracers
+Bonus Round
+Ral, Storm Conduit
+Invasion of Arcavios // Invocation of the Founders
+Jin-Gitaxias, Progress Tyrant
+Chain of Vapor
+Expansion // Explosion
+Flare of Duplication
+Twincast
+Psychic Rebuttal
+Sigil Tracer
+Narset's Reversal
+Gandalf the Grey
+Archmage of Echoes
+Finale of Promise
+Silverquill, the Disputant
+Rimefire Torque
+Hive Mind
+Strionic Resonator
+Weaver of Harmony
+Dualcaster Mage
+Naru Meha, Master Wizard
+Reflections of Littjara
+Mirrorpool
+Nivix Guildmage
+Flamehold Grappler
+Swarm Intelligence
+Galvanic Iteration
+Reverberate
+Taigam, Master Opportunist
+
+# Equip commander (1)
+Commander's Plate
+
+# Ability targeting (17)
+Deflecting Swat
+Not of This World
+Voidslime
+Lithoform Engine
+Siren Stormtamer
+Spellskite
+Redirect Lightning
+Tishana's Tidebinder
+Brokers Confluence
+Verdant Command
+Disallow
+Stifle
+Tale's End
+Strionic Resonator
+Weaver of Harmony
+Ertai Resurrected
+Willbender
+
+# Convoke (27)
+Calamity of Cinders
+Impervious Greatwurm
+Bennie Bracks, Zoologist
+Clever Concealment
+Chord of Calling
+Unexpected Assistance
+Disruptor of Currents
+Lofty Dreams
+Hoarding Broodlord
+City on Fire
+Bloodline Bidding
+Omni-Changeling
+Obelisk of Urd
+Everything Comes to Dust
+Winnowing
+Dazzling Theater // Prop Room
+Wildfire Awakener
+Chief Engineer
+Hour of Reckoning
+Harmonized Crescendo
+Sprout Swarm
+Nissa's Expedition
+Scatter the Seeds
+Devouring Light
+Conclave Tribunal
+March of the Multitudes
+Markov Baron
+
+# Remove a counter (5)
+Glen Elendra Guardian
+Reaping Willow
+Flitterwing Nuisance
+Reconnaissance Partition
+Tekuthal, Inquiry Dominus
