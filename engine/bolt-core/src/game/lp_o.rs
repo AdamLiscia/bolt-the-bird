@@ -601,18 +601,21 @@ impl Game {
         if self.in_combat_damage && self.lpo.prevent_combat.contains(&(who, turn)) {
             return true;
         }
-        if self.obj(source).controller == who {
+        if self.w4lk_controller(source) == who {
             return false;
         }
         let Some(&(_, card, _)) = self.lpo.comeuppance.iter().find(|e| e.0 == who && e.2 == turn) else {
             return false;
         };
+        if self.w4lk_from(source).is_some_and(|e| e.deals.types.creature) {
+            return true; // that creature is gone: nothing to deal it to
+        }
         // "Comeuppance deals that much damage to that creature" / "to the source's controller":
         // dealt now, as part of the prevention, and not as combat damage.
         let to = if self.types_of(source).creature && self.obj(source).zone == Zone::Battlefield {
             Target::Object(source)
         } else {
-            Target::Player(self.obj(source).controller)
+            Target::Player(self.w4lk_controller(source))
         };
         let combat = std::mem::replace(&mut self.in_combat_damage, false);
         self.deal_damage(card, to, amount);
@@ -636,8 +639,8 @@ impl Game {
     /// "Whenever you're dealt damage" triggers (Darien, King of Kjeldor).
     pub(super) fn lpo_player_dealt_damage(&mut self, source: ObjId, p: PlayerId, amount: i32) {
         let turn = self.turn;
-        if self.types_of(source).creature {
-            let zcc = self.obj(source).zcc;
+        if self.w4lk_types(source).creature {
+            let zcc = self.w4lk_zcc(source);
             self.lpo.dealt_damage_to.retain(|e| e.3 == turn);
             self.lpo.dealt_damage_to.push((source, zcc, p, turn));
         }

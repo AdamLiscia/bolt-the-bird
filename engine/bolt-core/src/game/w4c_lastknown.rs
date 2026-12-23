@@ -1,0 +1,862 @@
+//! Core lane lastknown (cards push 4): a source of damage that has left the battlefield deals it as
+//! it last existed there (CR 608.2h, 113.7a): under its last controller, and with the lifelink,
+//! deathtouch, infect, wither, colors and types it had then (CR 702.15c, 702.2e, 702.90d, 702.80b),
+//! whether printed, copied, given by something else or lost.
+//!
+//! The memory is lane dmgmod's ([`LastSource`], `Game::w4c_dmgmod.last`), kept in every game now and
+//! with [`LastDeals`] added. It's written once, as a permanent leaves (`Game::w4lk_leaving`).
+//! `Game::deal_damage` looks its source up (`Game::w4lk_last`) and, only if it's one that left, holds
+//! what it was in [`W4cLastknownState::dealing`] until that damage is dealt. Whatever asks about the
+//! source of damage asks the `w4lk_*` functions below, which read the card itself otherwise.
+//!
+//! A source that never was on the battlefield (a spell, an ability that works in a graveyard or a
+//! hand) is never looked up: it's read as it is.
+
+use super::w4c_dmgmod::LastSource;
+use super::*;
+
+/// The part of [`LastSource`] this lane adds: what dealing damage asks of its source besides its
+/// controller and colors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastDeals {
+    pub types: Types,
+    pub keywords: Keywords,
+    pub infect: bool,
+    pub wither: bool,
+    /// "Damage dealt by this can't be prevented" (Malignus).
+    pub unpreventable: bool,
+    /// It had lost all abilities.
+    pub lost: bool,
+    /// The turn it came under its controller's control or entered (`Object::since_turn`).
+    pub since_turn: u32,
+    /// It was cast (`Object::was_cast`).
+    pub cast: bool,
+    /// Which of [`W4cLastknownState::subtypes`] it had, as bits.
+    pub subtypes: u32,
+}
+
+/// This lane's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct W4cLastknownState {
+    /// The source of the damage being dealt now, as it last was, if it has left the battlefield.
+    /// Always `None` between two damage events.
+    pub dealing: Option<LastSource>,
+    /// The subtypes a card in this game may ask about a source of damage ("protection from
+    /// Humans"): usually none.
+    pub subtypes: Vec<&'static str>,
+}
+
+/// Past this many remembered objects, the ones nothing can ask about any more are dropped.
+const KEEP: usize = 64;
+
+/// Whose ability a stack entry is, for its source's last known information.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Own {
+    /// Not a permanent's: a spell, or an ability that works in another zone.
+    No,
+    /// A permanent's.
+    Yes,
+    /// A permanent's trigger that can go on the stack after its source has left and moved on.
+    Late,
+    /// A permanent's trigger about itself leaving.
+    Leaves,
+}
+
+fn own_trigger(when: Option<When>) -> Own {
+    match when {
+        Some(
+            When::BeginCombatYourTurnFromGraveyard
+            | When::CreatureYouControlDiesFromGraveyard
+            | When::PutIntoGraveyardFromAnywhere
+            | When::YouProliferateFromGraveyard
+            | When::LpAYourUpkeepInGraveyard
+            | When::GrPcGraveyardAnotherCreatureToYourGraveyard
+            | When::GrPcGraveyardLandYouControlEnters
+            | When::YouCycleThis,
+        ) => Own::No,
+        Some(When::Dies | When::LeavesBattlefield | When::ThisPutIntoGraveyardFromBattlefield) => Own::Leaves,
+        Some(When::DealtDamage | When::ThisOrAnotherYouControlDiesWithSubtype(_)) => Own::Late,
+        _ => Own::Yes,
+    }
+}
+
+impl Game {
+    /// An object is now card `def` (through `Game::note_def_gates`): the subtypes either face may ask
+    /// about a source of damage.
+    pub(super) fn w4lk_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let mut asked: Vec<&'static str> = Vec::new();
+        for f in std::iter::once(d).chain(d.back.as_deref()) {
+            asked.extend(f.protection_from_planeswalkers_and);
+            asked.extend(f.protection_from_subtype);
+            asked.extend(f.lp_dk.grants_protection_from_subtype);
+            asked.extend(f.triggers.iter().filter_map(|t| match t.when {
+                When::SubtypeDealsDamageToYou(s) | When::YourSubtypeDealDamageToPlayer(s) => Some(s),
+                _ => None,
+            }));
+        }
+        for s in asked {
+            let known = &mut self.w4c_lastknown.subtypes;
+            if known.len() < 32 && !known.contains(&s) {
+                known.push(s);
+            }
+        }
+    }
+
+    // ---- remembering ----
+
+    fn w4lk_deals(&self, id: ObjId) -> LastDeals {
+        let (d, lost) = (self.def_of(id), self.lost_abilities(id));
+        let mut subtypes = 0;
+        for (i, s) in self.w4c_lastknown.subtypes.iter().enumerate() {
+            subtypes |= u32::from(self.has_subtype(id, s)) << i;
+        }
+        LastDeals {
+            types: self.types_of(id),
+            keywords: self.keywords(id),
+            infect: self.has_infect(id),
+            // Not `lpr_wither`: "as though its source had wither" is asked as the damage is dealt.
+            wither: d.lp_r.wither && !lost,
+            unpreventable: d.damage_cant_be_prevented && !lost,
+            lost,
+            since_turn: self.obj(id).since_turn,
+            cast: self.obj(id).was_cast,
+            subtypes,
+        }
+    }
+
+    /// What `id` is now, as the object it will be once it has left (`zcc`).
+    fn w4lk_as_left(&self, id: ObjId, zcc: u32) -> LastSource {
+        LastSource {
+            zcc,
+            deals: self.w4lk_deals(id),
+            ..self.w4c_dmgmod_now(id)
+        }
+    }
+
+    /// `id` is about to leave the battlefield: remembers what it is.
+    pub(super) fn w4lk_leaving(&mut self, id: ObjId) {
+        let entry = self.w4lk_as_left(id, self.obj(id).zcc + 1);
+        let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
+        // An earlier life of the same card only while an ability of it waits.
+        last.retain(|e| e.id != id || self.w4lk_waiting(e));
+        if last.len() >= KEEP {
+            last.retain(|e| {
+                self.w4lk_waiting(e) || (self.w4lk_just_left(e) && *e != self.w4lk_as_left(e.id, e.zcc))
+            });
+        }
+        last.push(entry);
+        self.w4c_dmgmod.last = last;
+    }
+
+    /// What each permanent of `set` is while all of them are still there, for permanents that leave
+    /// at the same time. Nothing for a single one: `w4lk_leaving` sees the same.
+    pub(super) fn w4lk_together(&self, set: &[ObjId]) -> Vec<LastSource> {
+        if set.len() < 2 {
+            return Vec::new();
+        }
+        set.iter()
+            .map(|&x| self.w4lk_as_left(x, self.obj(x).zcc + 1))
+            .collect()
+    }
+
+    /// They have left: each is remembered as it was while all of them were there.
+    pub(super) fn w4lk_left_together(&mut self, set: Vec<LastSource>) {
+        for e in set {
+            let last = &mut self.w4c_dmgmod.last;
+            // Not there: this one stayed after all.
+            if let Some(kept) = last.iter_mut().find(|k| (k.id, k.zcc) == (e.id, e.zcc)) {
+                *kept = e;
+            }
+        }
+    }
+
+    /// Whether `e` is still that object, only gone from the battlefield. A token that ceased to
+    /// exist, or a commander put into the command zone from where it went, has moved once more.
+    fn w4lk_just_left(&self, e: &LastSource) -> bool {
+        let o = self.obj(e.id);
+        match o.zone {
+            Zone::Battlefield => false,
+            Zone::Gone | Zone::Command => o.zcc == e.zcc || o.zcc == e.zcc + 1,
+            _ => o.zcc == e.zcc,
+        }
+    }
+
+    /// Whether an ability that waits is, or may be, one of the object `e` remembers, or targets it.
+    fn w4lk_waiting(&self, e: &LastSource) -> bool {
+        let near = |z: u32| z.abs_diff(e.zcc) <= 1;
+        self.items
+            .iter()
+            .chain(&self.triggered)
+            .chain(self.resolving.as_ref().map(|r| &r.item))
+            .chain(self.choosing.as_ref().map(|c| &c.item))
+            .any(|i| {
+                (i.source == e.id && i.source_zcc.is_none_or(near))
+                    || i.targets
+                        .iter()
+                        .any(|t| matches!(*t, Chosen::Object(x, z) if x == e.id && near(z)))
+            })
+    }
+
+    // ---- looking up ----
+
+    fn w4lk_own(&self, item: &StackItem) -> Own {
+        match item.kind {
+            StackKind::Activated(n) => {
+                let was = self
+                    .activated_snapshots
+                    .iter()
+                    .rev()
+                    .find(|e| e.0 == item.source && e.1 == n)
+                    .map(|e| e.2.from_graveyard);
+                if was.unwrap_or_else(|| self.activated_of(item.source, n).from_graveyard) {
+                    Own::No
+                } else {
+                    Own::Yes
+                }
+            }
+            StackKind::Trigger(n) => own_trigger(self.def_of(item.source).triggers.get(n).map(|t| t.when)),
+            StackKind::Loyalty(_) => Own::Yes,
+            _ => Own::No,
+        }
+    }
+
+    /// `source` as it last existed on the battlefield, if the object that would deal damage now is
+    /// one that has left it. For the source of the ability that's resolving, and for a target of it,
+    /// that's the object it was as the ability went on the stack or chose it, whatever its card has
+    /// become since (CR 400.7); for anything else, the last one, if it hasn't become a new object.
+    pub(super) fn w4lk_last(&self, source: ObjId) -> Option<LastSource> {
+        let last = &self.w4c_dmgmod.last;
+        if !last.iter().any(|e| e.id == source) {
+            return None;
+        }
+        let o = self.obj(source);
+        let there = o.zone == Zone::Battlefield;
+        let of = |zcc: u32| last.iter().rev().find(|e| e.id == source && e.zcc == zcc);
+        let latest = || last.iter().rev().find(|e| e.id == source);
+        let just_left = || latest().filter(|e| self.w4lk_just_left(e));
+        let Some(item) = self.resolving.as_ref().map(|r| &r.item) else {
+            return just_left().copied();
+        };
+        if item.source == source {
+            let own = self.w4lk_own(item);
+            if own == Own::No {
+                return None;
+            }
+            let Some(z) = item.source_zcc else {
+                return just_left().copied();
+            };
+            if own == Own::Leaves {
+                return last.iter().rev().find(|e| e.id == source && e.zcc <= z).copied();
+            }
+            // On the battlefield as the ability went on the stack, and gone since.
+            if let Some(e) = of(z + 1) {
+                return Some(*e);
+            }
+            if there && o.zcc == z {
+                return None;
+            }
+            // Gone already: sacrificed as a cost, or dead before its trigger went on the stack.
+            if let Some(e) = of(z) {
+                return Some(*e);
+            }
+            let moved_on = o.zone == Zone::Gone || (own == Own::Late && o.zone == Zone::Command);
+            return just_left().filter(|_| moved_on && o.zcc == z).copied();
+        }
+        let slot = item.targets.iter().enumerate().find_map(|(i, t)| match *t {
+            Chosen::Object(x, z) if x == source => Some((i, z)),
+            _ => None,
+        });
+        if let Some((i, z)) = slot {
+            if let Some(e) = of(z + 1) {
+                return Some(*e);
+            }
+            if there && o.zcc == z {
+                return None;
+            }
+            if let Some(e) = of(z) {
+                // A card targeted in a graveyard is that card, not the permanent it was.
+                let card = self
+                    .ability_of(item)
+                    .targets
+                    .get(i)
+                    .is_some_and(|f| f.graveyard.is_some() && !f.triggering);
+                return (!card).then_some(*e);
+            }
+        }
+        just_left().copied()
+    }
+
+    // ---- dealing ----
+
+    /// `source` deals `amount` damage to `target` (CR 120), as it is or as it last was.
+    pub(super) fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+        let last = self.w4lk_last(source);
+        // Damage can be dealt while other damage is (Comeuppance).
+        let outer = std::mem::replace(&mut self.w4c_lastknown.dealing, last);
+        self.deal_damage_now(source, target, amount);
+        self.w4c_lastknown.dealing = outer;
+    }
+
+    /// The source of the damage being dealt, as it last was, if it has left.
+    pub(super) fn w4lk_from(&self, source: ObjId) -> Option<&LastSource> {
+        self.w4c_lastknown.dealing.as_ref().filter(|e| e.id == source)
+    }
+
+    /// Whether the source of the damage being dealt is on the battlefield now.
+    pub(super) fn w4lk_there(&self, source: ObjId) -> bool {
+        self.obj(source).zone == Zone::Battlefield && self.w4lk_from(source).is_none()
+    }
+
+    pub(super) fn w4lk_zcc(&self, source: ObjId) -> u32 {
+        self.w4lk_from(source).map_or(self.obj(source).zcc, |e| e.zcc)
+    }
+
+    pub(super) fn w4lk_controller(&self, source: ObjId) -> PlayerId {
+        self.w4lk_from(source)
+            .map_or(self.obj(source).controller, |e| e.controller)
+    }
+
+    pub(super) fn w4lk_colors(&self, source: ObjId) -> [bool; 5] {
+        match self.w4lk_from(source) {
+            Some(e) => e.colors,
+            None => self.colors_of(source),
+        }
+    }
+
+    pub(super) fn w4lk_types(&self, source: ObjId) -> Types {
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.types,
+            None => self.types_of(source),
+        }
+    }
+
+    pub(super) fn w4lk_has_subtype(&self, source: ObjId, sub: &str) -> bool {
+        let Some(e) = self.w4lk_from(source) else {
+            return self.has_subtype(source, sub);
+        };
+        match self.w4c_lastknown.subtypes.iter().position(|s| *s == sub) {
+            Some(i) => e.deals.subtypes & (1 << i) != 0,
+            None => self.has_subtype(source, sub),
+        }
+    }
+
+    pub(super) fn w4lk_keywords(&self, source: ObjId) -> Keywords {
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.keywords,
+            None => self.keywords(source),
+        }
+    }
+
+    pub(super) fn w4lk_infect(&self, source: ObjId) -> bool {
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.infect,
+            None => self.has_infect(source),
+        }
+    }
+
+    pub(super) fn w4lk_unpreventable(&self, source: ObjId) -> bool {
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.unpreventable,
+            None => self.def_of(source).damage_cant_be_prevented,
+        }
+    }
+
+    /// Whether the source is a creature on the battlefield, or was one as it left.
+    pub(super) fn w4lk_creature(&self, source: ObjId) -> bool {
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.types.creature,
+            None => self.types_of(source).creature && self.obj(source).zone == Zone::Battlefield,
+        }
+    }
+
+    /// Whether that creature entered this turn.
+    pub(super) fn w4lk_new_creature(&self, source: ObjId) -> bool {
+        let since = self
+            .w4lk_from(source)
+            .map_or(self.obj(source).since_turn, |e| e.deals.since_turn);
+        since == self.turn && self.w4lk_creature(source)
+    }
+
+    /// Whether the source is a spell, or a permanent that was cast this turn (or was one as it left):
+    /// what Emrakul, the World Anew has protection from.
+    pub(super) fn w4lk_spell_or_cast_now(&self, source: ObjId) -> bool {
+        let s = self.obj(source);
+        let (spell, cast, since) = match self.w4lk_from(source) {
+            Some(e) => (false, e.deals.cast, e.deals.since_turn),
+            None => (
+                s.zone == Zone::Stack,
+                s.zone == Zone::Battlefield && s.was_cast,
+                s.since_turn,
+            ),
+        };
+        spell || (cast && since == self.turn && self.turn > 0)
+    }
+
+    /// `fire_source` for a trigger of the source of the damage being dealt. One that has left is
+    /// still its last controller's.
+    pub(super) fn w4lk_fire_source(&mut self, source: ObjId, when: When) {
+        let Some(e) = self.w4lk_from(source).copied() else {
+            return self.fire_source(source, when);
+        };
+        if e.deals.lost || self.obj(source).zone == Zone::Battlefield {
+            return; // it had no abilities; or its card is a new permanent, which dealt nothing
+        }
+        let before = self.triggered.len();
+        self.fire_source(source, when);
+        for t in &mut self.triggered[before..] {
+            t.controller = e.controller;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::{Color, Trigger};
+
+    const PLAINS: usize = 0;
+    const BEAR: usize = 1; // 2/2
+    const LINKER: usize = 2; // 2/2 lifelink
+    const WITHERER: usize = 3; // 2/2 wither
+    const HUMANLESS: usize = 4; // 0/9, protection from Humans
+    const TOKEN: usize = 5; // a 2/2 token
+    const TRIGGERS: usize = 6; // 2/2: attacks, dies, from the graveyard
+    const MALIGNUS: usize = 7; // its damage can't be prevented
+    const LORD: usize = 8; // 2/2: your creatures have lifelink, itself too
+    const DOUBLER: usize = 9; // your sources' damage tripled
+
+    fn defs() -> Arc<Vec<CardDef>> {
+        let none = Keywords::NONE;
+        let mut witherer = CardDef::creature("Witherer", "{1}{B}", 2, 2, none);
+        witherer.lp_r.wither = true;
+        let mut humanless = CardDef::creature("Humanless", "{1}{W}", 0, 9, none);
+        humanless.protection_from_subtype = Some("Human");
+        let mut token = CardDef::creature("Token", "", 2, 2, none);
+        token.token = true;
+        let mut triggers = CardDef::creature("Triggers", "{1}{R}", 2, 2, none);
+        for when in [When::Attacks, When::Dies, When::PutIntoGraveyardFromAnywhere] {
+            triggers.triggers.push(Trigger {
+                when,
+                ability: Ability::new(vec![], vec![]),
+            });
+        }
+        let mut malignus = CardDef::creature("Malignus", "{3}{R}", 4, 4, none);
+        malignus.damage_cant_be_prevented = true;
+        let mut lord = CardDef::creature("Lord", "{2}{B}", 2, 2, none);
+        lord.statics.push(Static {
+            scope: Scope::YourCreatures,
+            keywords: Keywords::LIFELINK,
+            your_turn_only: false,
+            condition: None,
+            subtype: None,
+            lose_abilities: false,
+            base_pt: None,
+            protection: [false; 5],
+            scale: None,
+            power: 0,
+            toughness: 0,
+            set_colors: None,
+            becomes_land: false,
+        });
+        let mut doubler = CardDef::creature("Doubler", "{5}{R}", 0, 9, none);
+        doubler.triples_your_damage = true;
+        Arc::new(vec![
+            CardDef::basic_land("Plains", Color::White),
+            CardDef::creature("Bear", "{1}{W}", 2, 2, none),
+            CardDef::creature("Linker", "{1}{W}", 2, 2, Keywords::LIFELINK),
+            witherer,
+            humanless,
+            token,
+            triggers,
+            malignus,
+            lord,
+            doubler,
+        ])
+    }
+
+    fn board() -> Game {
+        let mut g = Game::empty(defs(), 1, 0);
+        for p in 0..2 {
+            for _ in 0..10 {
+                g.add_card(p, PLAINS, Zone::Library);
+            }
+        }
+        g
+    }
+
+    fn put(g: &mut Game, p: PlayerId, def: usize) -> ObjId {
+        g.add_card(p, def, Zone::Battlefield)
+    }
+
+    fn until_eot(g: &mut Game, id: ObjId, keywords: Keywords) {
+        let zcc = g.obj(id).zcc;
+        g.until_eot.push(Modifier {
+            obj: id,
+            zcc,
+            power: 0,
+            toughness: 0,
+            keywords,
+            dies: None,
+        });
+    }
+
+    /// `n` damage from `source` to player `p`: how much life each player gained or lost.
+    fn hit(g: &mut Game, source: ObjId, p: PlayerId, n: i32) -> [i32; 2] {
+        let before = [g.players[0].life, g.players[1].life];
+        g.deal_damage(source, Target::Player(p), n);
+        assert_eq!(g.w4c_lastknown.dealing, None, "only while it's dealt");
+        [g.players[0].life - before[0], g.players[1].life - before[1]]
+    }
+
+    /// The same as trigger `n` of `source`, put on the stack at zone-change count `zcc`, does it.
+    fn hit_by(g: &mut Game, source: ObjId, n: usize, zcc: u32) -> [i32; 2] {
+        let item = StackItem {
+            kind: StackKind::Trigger(n),
+            source_zcc: Some(zcc),
+            ..Game::casting(source, 0)
+        };
+        resolving(g, item, source)
+    }
+
+    fn resolving(g: &mut Game, item: StackItem, source: ObjId) -> [i32; 2] {
+        g.resolving = Some(Resolving {
+            legal: vec![true; item.targets.len()],
+            item,
+            remaining: VecDeque::new(),
+            acts: true,
+        });
+        let r = hit(g, source, 1, 2);
+        g.resolving = None;
+        r
+    }
+
+    #[test]
+    fn given_lifelink_and_the_last_controller_are_kept() {
+        let mut g = board();
+        let bear = put(&mut g, 0, BEAR);
+        assert_eq!(hit(&mut g, bear, 1, 2), [0, -2]);
+        until_eot(&mut g, bear, Keywords::LIFELINK);
+        g.move_to(bear, Zone::Graveyard);
+        assert!(!g.keywords(bear).has(Keywords::LIFELINK));
+        assert_eq!(hit(&mut g, bear, 1, 2), [2, -2]);
+        // Player 1's, controlled by player 0.
+        let stolen = put(&mut g, 1, LINKER);
+        g.obj_mut(stolen).controller = 0;
+        g.move_to(stolen, Zone::Graveyard);
+        assert_eq!(g.obj(stolen).controller, 1);
+        assert_eq!(hit(&mut g, stolen, 1, 2), [2, -2], "not its owner");
+        put(&mut g, 0, DOUBLER);
+        assert_eq!(hit(&mut g, stolen, 1, 2), [6, -6], "a source player 0 controls");
+    }
+
+    #[test]
+    fn a_lord_that_leaves_gave_itself_lifelink_too() {
+        let mut g = board();
+        let lord = put(&mut g, 0, LORD);
+        g.move_to(lord, Zone::Exile);
+        assert_eq!(hit(&mut g, lord, 1, 2), [2, -2]);
+    }
+
+    #[test]
+    fn what_leaves_together_is_remembered_with_all_of_it_there() {
+        for lord_first in [true, false] {
+            let mut g = board();
+            let (a, b) = match lord_first {
+                true => (put(&mut g, 0, LORD), put(&mut g, 0, BEAR)),
+                false => {
+                    let b = put(&mut g, 0, BEAR);
+                    (put(&mut g, 0, LORD), b)
+                }
+            };
+            let theirs = put(&mut g, 1, BEAR);
+            let mut set = vec![a, b, theirs];
+            set.sort_unstable();
+            g.w4bugs18_exile_all(set);
+            assert_eq!(hit(&mut g, a, 1, 2), [2, -2], "lord first: {lord_first}");
+            assert_eq!(hit(&mut g, b, 1, 2), [2, -2], "lord first: {lord_first}");
+            assert_eq!(hit(&mut g, theirs, 0, 2), [-2, 0]);
+        }
+    }
+
+    #[test]
+    fn a_copy_and_lost_abilities() {
+        let mut g = board();
+        // A Bear that's a copy of Linker: a Bear again once it left.
+        let copy = put(&mut g, 0, BEAR);
+        let o = g.obj_mut(copy);
+        (o.def, o.printed_def) = (LINKER, Some(BEAR));
+        g.move_to(copy, Zone::Graveyard);
+        assert_eq!(g.def_of(copy).name, "Bear");
+        assert_eq!(hit(&mut g, copy, 1, 2), [2, -2]);
+        // Linker without its abilities: it has them again in the graveyard.
+        let blank = put(&mut g, 0, LINKER);
+        let (zcc, turn) = (g.obj(blank).zcc, g.turn);
+        g.obj_mut(blank).type_changes.push(TypeChange {
+            zcc,
+            turn,
+            lose_abilities: true,
+            ..TypeChange::default()
+        });
+        assert!(g.lost_abilities(blank));
+        g.move_to(blank, Zone::Graveyard);
+        assert!(g.keywords(blank).has(Keywords::LIFELINK));
+        assert_eq!(hit(&mut g, blank, 1, 2), [0, -2]);
+    }
+
+    #[test]
+    fn deathtouch_infect_and_wither() {
+        let mut g = board();
+        let wall = put(&mut g, 1, DOUBLER); // 0/9
+        let touch = put(&mut g, 0, BEAR);
+        until_eot(&mut g, touch, Keywords::DEATHTOUCH);
+        g.move_to(touch, Zone::Graveyard);
+        g.deal_damage(touch, Target::Object(wall), 1);
+        assert!(g.obj(wall).deathtouched);
+        let toxic = put(&mut g, 0, BEAR);
+        let (zcc, turn) = (g.obj(toxic).zcc, g.turn);
+        g.infect_until_eot.push((toxic, zcc, turn));
+        g.move_to(toxic, Zone::Graveyard);
+        assert!(!g.has_infect(toxic));
+        assert_eq!(hit(&mut g, toxic, 1, 2), [0, 0]);
+        assert_eq!(g.players[1].poison, 2);
+        // Wither a copy had.
+        let copy = put(&mut g, 0, BEAR);
+        let o = g.obj_mut(copy);
+        (o.def, o.printed_def) = (WITHERER, Some(BEAR));
+        g.move_to(copy, Zone::Graveyard);
+        let marked = g.obj(wall).damage;
+        g.deal_damage(copy, Target::Object(wall), 3);
+        assert_eq!((g.obj(wall).damage, g.obj(wall).counters), (marked, -3));
+    }
+
+    #[test]
+    fn a_token_that_ceased_to_exist() {
+        let mut g = board();
+        let t = put(&mut g, 0, TOKEN);
+        until_eot(&mut g, t, Keywords::LIFELINK);
+        g.move_to(t, Zone::Graveyard);
+        g.move_to(t, Zone::Gone);
+        assert_eq!(hit(&mut g, t, 1, 2), [2, -2]);
+        let zcc = g.obj(t).zcc;
+        assert_eq!(
+            hit_by(&mut g, t, 0, zcc),
+            [2, -2],
+            "its trigger, put on the stack since"
+        );
+        assert_eq!(hit_by(&mut g, t, 0, zcc - 1), [2, -2]);
+        assert_eq!(hit_by(&mut g, t, 0, zcc - 2), [2, -2]);
+    }
+
+    #[test]
+    fn colors_and_subtypes_for_protection() {
+        let mut g = board();
+        let wall = put(&mut g, 1, HUMANLESS);
+        assert_eq!(g.w4c_lastknown.subtypes, ["Human"]);
+        let (human, bear) = (put(&mut g, 0, BEAR), put(&mut g, 0, BEAR));
+        g.obj_mut(human).extra_subtypes.push("Human");
+        for x in [human, bear] {
+            g.move_to(x, Zone::Graveyard);
+        }
+        assert!(!g.has_subtype(human, "Human"));
+        g.deal_damage(human, Target::Object(wall), 2);
+        assert_eq!(g.obj(wall).damage, 0, "protection from Humans");
+        g.deal_damage(bear, Target::Object(wall), 2);
+        assert_eq!(g.obj(wall).damage, 2);
+        // A white creature that had become red.
+        let (zcc, turn) = (g.obj(wall).zcc, g.turn);
+        g.protection_grants
+            .push((wall, zcc, [false, false, false, true, false], turn));
+        let red = put(&mut g, 0, BEAR);
+        let zcc = g.obj(red).zcc;
+        g.obj_mut(red).type_changes.push(TypeChange {
+            zcc,
+            turn,
+            colors: Some([false, false, false, true, false]),
+            ..TypeChange::default()
+        });
+        g.move_to(red, Zone::Graveyard);
+        g.deal_damage(red, Target::Object(wall), 2);
+        assert_eq!(g.obj(wall).damage, 2, "protection from red");
+    }
+
+    /// CR 608.2h, 702.16e: a white card that was a copy of a red one and has left is a red source,
+    /// for its loyalty ability too. Blocking and targeting still ask about the card.
+    #[test]
+    fn protection_from_what_a_copy_was() {
+        for loyalty in [false, true] {
+            let mut g = board();
+            let turn = g.turn;
+            let mut wall = |colors| {
+                let w = put(&mut g, 1, DOUBLER); // 0/9
+                let zcc = g.obj(w).zcc;
+                g.protection_grants.push((w, zcc, colors, turn));
+                w
+            };
+            let from_red = wall([false, false, false, true, false]);
+            let from_white = wall([true, false, false, false, false]);
+            let copy = put(&mut g, 0, BEAR);
+            let o = g.obj_mut(copy);
+            (o.def, o.printed_def) = (TRIGGERS, Some(BEAR));
+            let zcc = g.obj(copy).zcc;
+            assert_eq!(g.colors_of(copy), [false, false, false, true, false]);
+            g.move_to(copy, Zone::Graveyard);
+            g.triggered.clear();
+            assert_eq!(g.colors_of(copy), [true, false, false, false, false]);
+            if loyalty {
+                g.resolving = Some(Resolving {
+                    legal: vec![],
+                    item: StackItem {
+                        kind: StackKind::Loyalty(0),
+                        source_zcc: Some(zcc),
+                        ..Game::casting(copy, 0)
+                    },
+                    remaining: VecDeque::new(),
+                    acts: true,
+                });
+            }
+            for w in [from_red, from_white] {
+                g.deal_damage(copy, Target::Object(w), 2);
+            }
+            assert_eq!(g.obj(from_red).damage, 0, "prevented; loyalty: {loyalty}");
+            assert_eq!(g.obj(from_white).damage, 2, "dealt; loyalty: {loyalty}");
+            // Asked about as a target or a blocker: the card as it is now, as before.
+            assert!(!g.protected_from(from_red, copy) && g.protected_from(from_white, copy));
+        }
+    }
+
+    /// Emrakul, the World Anew: protection from permanents that were cast this turn.
+    #[test]
+    fn protection_from_a_permanent_cast_this_turn() {
+        let mut g = board();
+        g.turn = 3;
+        let (cast, old) = (put(&mut g, 0, BEAR), put(&mut g, 0, BEAR));
+        for x in [cast, old] {
+            g.obj_mut(x).was_cast = true;
+        }
+        g.obj_mut(cast).since_turn = 3;
+        g.obj_mut(old).since_turn = 2;
+        assert!(g.w4lk_spell_or_cast_now(cast) && !g.w4lk_spell_or_cast_now(old));
+        for (x, kept) in [(cast, true), (old, false)] {
+            g.move_to(x, Zone::Graveyard);
+            assert!(!g.w4lk_spell_or_cast_now(x), "a card in a graveyard");
+            g.w4c_lastknown.dealing = g.w4lk_last(x);
+            assert_eq!(g.w4lk_spell_or_cast_now(x), kept);
+            g.w4c_lastknown.dealing = None;
+        }
+    }
+
+    #[test]
+    fn damage_that_cant_be_prevented() {
+        let mut g = board();
+        let m = put(&mut g, 0, MALIGNUS);
+        g.move_to(m, Zone::Graveyard);
+        g.damage_to_player_prevented_turn[1] = Some(g.turn);
+        let bear = put(&mut g, 0, BEAR);
+        g.move_to(bear, Zone::Graveyard);
+        assert_eq!(hit(&mut g, bear, 1, 2), [0, 0]);
+        assert_eq!(hit(&mut g, m, 1, 2), [0, -2]);
+    }
+
+    /// A card that left and came back is a new object (CR 400.7): each ability uses the object it
+    /// came from.
+    #[test]
+    fn back_as_a_new_object() {
+        let mut g = board();
+        let t = put(&mut g, 0, TRIGGERS);
+        let first = g.obj(t).zcc;
+        until_eot(&mut g, t, Keywords::LIFELINK);
+        // An ability of it that waits, so that both lives are remembered.
+        g.items.push(StackItem {
+            kind: StackKind::Trigger(0),
+            source_zcc: Some(first),
+            ..Game::casting(t, 0)
+        });
+        g.move_to(t, Zone::Graveyard);
+        g.triggered.clear();
+        g.move_to(t, Zone::Battlefield);
+        let second = g.obj(t).zcc;
+        assert_eq!(hit(&mut g, t, 1, 2), [0, -2], "the new one");
+        assert_eq!(hit_by(&mut g, t, 0, second), [0, -2], "its ability");
+        assert_eq!(hit_by(&mut g, t, 0, first), [2, -2], "the old one's");
+        assert_eq!(hit_by(&mut g, t, 1, first + 1), [2, -2], "its dies trigger");
+        assert_eq!(hit_by(&mut g, t, 1, second), [2, -2], "put on the stack since");
+        // The other way round: lifelink the new one has isn't the old one's.
+        g.obj_mut(t).controller = 1;
+        g.move_to(t, Zone::Graveyard);
+        g.triggered.clear();
+        assert_eq!(hit_by(&mut g, t, 0, first), [2, -2]);
+        assert_eq!(hit_by(&mut g, t, 0, second), [0, -2]);
+        g.move_to(t, Zone::Battlefield);
+        until_eot(&mut g, t, Keywords::LIFELINK);
+        assert_eq!(hit_by(&mut g, t, 0, second), [0, -2], "gone, whatever it is now");
+        // A target of the ability is the object it was as it was chosen.
+        let other = put(&mut g, 0, BEAR);
+        let item = |zcc| StackItem {
+            targets: vec![Chosen::Object(t, zcc)],
+            ..Game::casting(other, 0)
+        };
+        assert_eq!(resolving(&mut g, item(first), t), [2, -2]);
+        assert_eq!(resolving(&mut g, item(second), t), [0, -2]);
+    }
+
+    /// A source that's no permanent's: a spell, a card in a graveyard with an ability that works
+    /// there, one that was never on the battlefield.
+    #[test]
+    fn a_source_that_never_was_there_is_read_as_it_is() {
+        let mut g = board();
+        let card = g.add_card(0, LINKER, Zone::Graveyard);
+        assert_eq!(g.w4lk_last(card), None);
+        assert_eq!(hit(&mut g, card, 1, 2), [2, -2]);
+        let t = put(&mut g, 0, TRIGGERS);
+        until_eot(&mut g, t, Keywords::LIFELINK);
+        g.move_to(t, Zone::Graveyard);
+        g.triggered.clear();
+        let zcc = g.obj(t).zcc;
+        assert_eq!(hit_by(&mut g, t, 2, zcc), [0, -2], "from the graveyard");
+        assert_eq!(hit_by(&mut g, t, 1, zcc), [2, -2], "from the battlefield");
+        g.move_to(t, Zone::Stack);
+        let spell = StackItem {
+            source_zcc: Some(g.obj(t).zcc),
+            ..Game::casting(t, 0)
+        };
+        assert_eq!(resolving(&mut g, spell, t), [0, -2], "cast from there");
+    }
+
+    #[test]
+    fn copies_and_imagined_games_remember_it_too() {
+        let mut g = board();
+        let stolen = put(&mut g, 1, LINKER);
+        g.obj_mut(stolen).controller = 0;
+        g.move_to(stolen, Zone::Graveyard);
+        for seed in 0..5 {
+            let mut copy = g.clone();
+            copy.determinize(1, seed);
+            assert_eq!(copy.w4c_dmgmod.last, g.w4c_dmgmod.last);
+            assert_eq!(hit(&mut copy, stolen, 1, 2), [2, -2]);
+        }
+    }
+
+    #[test]
+    fn the_memory_stays_small() {
+        let mut g = board();
+        let kept = put(&mut g, 0, BEAR);
+        until_eot(&mut g, kept, Keywords::LIFELINK);
+        g.move_to(kept, Zone::Graveyard);
+        for _ in 0..300 {
+            let t = put(&mut g, 0, TOKEN);
+            g.move_to(t, Zone::Graveyard);
+            g.move_to(t, Zone::Gone);
+            assert!(g.w4c_dmgmod.last.len() <= KEEP);
+        }
+        assert_eq!(hit(&mut g, kept, 1, 2), [2, -2]);
+        // One card that goes back and forth.
+        for _ in 0..10 {
+            g.move_to(kept, Zone::Battlefield);
+            g.move_to(kept, Zone::Graveyard);
+        }
+        assert_eq!(g.w4c_dmgmod.last.iter().filter(|e| e.id == kept).count(), 1);
+    }
+}

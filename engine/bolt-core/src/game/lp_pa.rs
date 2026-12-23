@@ -3154,7 +3154,7 @@ impl Game {
     #[cold]
     #[inline(never)]
     pub(super) fn lppa_damage_dealt(&mut self, source: ObjId, target: Target) {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let hurt = match target {
             Target::Player(q) => q,
             Target::Object(x) => self.obj(x).controller,
@@ -3744,12 +3744,12 @@ impl Game {
     /// Torbran, Thane of Red Fell: plus 2 for each Torbran the red source's controller controls,
     /// when it deals damage to that player's opponent or a permanent an opponent controls.
     pub(super) fn lppa_plus_two(&self, source: ObjId, target: Target, amount: i32) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let victim = match target {
             Target::Player(q) => q,
             Target::Object(x) => self.obj(x).controller,
         };
-        if victim == c || !self.colors_of(source)[3] {
+        if victim == c || !self.w4lk_colors(source)[3] {
             return amount;
         }
         let n = self
@@ -3766,7 +3766,7 @@ impl Game {
         let watched = self.lppa_watched();
         match target {
             Target::Player(q) => {
-                self.obj(source).controller != q
+                self.w4lk_controller(source) != q
                     && watched.iter().any(|&x| {
                         self.obj(x).controller == q && self.def_of(x).lp_pa.prevent_damage_to_you_from_others
                     })

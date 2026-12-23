@@ -132,6 +132,7 @@ impl Game {
                 .map(|&x| (x, self.power(x), self.toughness(x)))
                 .collect(),
         };
+        let known = self.w4lk_together(&set); // game/w4c_lastknown.rs
         let together = earlier.iter().any(|&x| self.w4bugs18_matters(x)).then(|| {
             let mut g = self.w4bugs18_copy();
             g.w4cmass_leave_how(set.clone(), how);
@@ -156,6 +157,7 @@ impl Game {
                 (o.last_power, o.last_toughness) = (power, toughness);
             }
         }
+        self.w4lk_left_together(known);
         self.w4bugs18_gone(set)
     }
 

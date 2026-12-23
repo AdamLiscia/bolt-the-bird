@@ -386,7 +386,7 @@ impl Game {
         !self.lppc.protected_from.is_empty()
             && self.obj(id).zone == Zone::Battlefield
             && self.types_of(id).planeswalker
-            && self.lpl_player_protected(self.obj(id).controller, self.obj(source).controller)
+            && self.lpl_player_protected(self.obj(id).controller, self.w4lk_controller(source))
     }
 
     /// Eon Frolicker, as a state-based action (CR 704.5m, 702.16d): an Aura attached to a player

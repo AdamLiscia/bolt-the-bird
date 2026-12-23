@@ -176,6 +176,8 @@ pub mod oa;
 pub mod w4c_mass;
 // Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
 pub mod w4c_dmgmod;
+// Core lane lastknown (cards push 4): damage from a source that has left (game/w4c_lastknown.rs).
+pub mod w4c_lastknown;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3660,8 +3662,10 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
     pub w4cmass: w4c_mass::W4cMassState,
-    /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards.
+    /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards, except `last`.
     pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
+    /// Core lane lastknown: the source of the damage being dealt, if it left (game/w4c_lastknown.rs).
+    pub w4c_lastknown: w4c_lastknown::W4cLastknownState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4186,6 +4190,7 @@ impl Game {
             oa: oa::OaState::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
+            w4c_lastknown: w4c_lastknown::W4cLastknownState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4344,7 +4349,7 @@ impl Game {
 
     /// Olivia's Attendants: `source` dealt `amount` damage (one event, or a combat damage step).
     fn fire_deals_damage_amount(&mut self, source: ObjId, amount: i32) {
-        if self.obj(source).zone != Zone::Battlefield {
+        if !self.w4lk_there(source) {
             return;
         }
         let before = self.triggered.len();
@@ -4392,6 +4397,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
+        self.w4lk_note_def(def); // game/w4c_lastknown.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -5970,10 +5976,7 @@ impl Game {
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
         {
-            let s = self.obj(source);
-            if s.zone == Zone::Stack
-                || (s.zone == Zone::Battlefield && s.was_cast && s.since_turn == self.turn && self.turn > 0)
-            {
+            if self.w4lk_spell_or_cast_now(source) {
                 return true;
             }
         }
@@ -5993,7 +5996,7 @@ impl Game {
         if let Some(sub) = self.def_of(id).protection_from_planeswalkers_and {
             if self.obj(id).zone == Zone::Battlefield
                 && !self.lost_abilities(id)
-                && (self.types_of(source).planeswalker || self.has_subtype(source, sub))
+                && (self.w4lk_types(source).planeswalker || self.w4lk_has_subtype(source, sub))
             {
                 return true;
             }
@@ -6001,7 +6004,7 @@ impl Game {
         if let Some(sub) = self.def_of(id).protection_from_subtype {
             if self.obj(id).zone == Zone::Battlefield
                 && !self.lost_abilities(id)
-                && self.has_subtype(source, sub)
+                && self.w4lk_has_subtype(source, sub)
             {
                 return true; // Yawgmoth: protection from Humans
             }
@@ -6021,11 +6024,11 @@ impl Game {
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
         }
-        if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
+        if self.w4lk_colors(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
         }
         let p = self.protection_but(id, spare.then_some(source));
-        self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
+        self.w4lk_colors(source).iter().zip(p).any(|(c, pr)| *c && pr)
     }
 
     /// Whether `id` has protection from colorless this turn (`Game::colorless_protection_grants`).
@@ -6048,7 +6051,7 @@ impl Game {
         if mask == 0 {
             return false;
         }
-        let t = self.types_of(source);
+        let t = self.w4lk_types(source);
         let kinds = [
             t.artifact,
             t.creature,
@@ -8761,6 +8764,10 @@ impl Game {
                 to = Zone::Exile;
             }
         }
+        // With its own static abilities still on: before they're dropped below.
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4lk_leaving(id); // game/w4c_lastknown.rs
+        }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -8783,9 +8790,6 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
-        }
-        if self.w4c_dmgmod.on && from == Zone::Battlefield && to != Zone::Battlefield {
-            self.w4c_dmgmod_leaving(id); // game/w4c_dmgmod.rs
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -28578,7 +28582,7 @@ impl Game {
     /// Whether a permanent `p` controls gives `p` and their creatures protection from `source`'s
     /// card type (Serra's Emissary).
     fn protects_from_chosen_type(&self, p: PlayerId, source: ObjId) -> bool {
-        let t = self.types_of(source);
+        let t = self.w4lk_types(source);
         let kinds = [
             t.artifact,
             t.creature,
@@ -42079,7 +42083,7 @@ impl Game {
                 if let When::YourSubtypeDealDamageToPlayer(sub) = w {
                     if sources
                         .iter()
-                        .any(|&s| self.obj(s).controller == p && self.has_subtype(s, sub))
+                        .any(|&s| self.w4lk_controller(s) == p && self.w4lk_has_subtype(s, sub))
                     {
                         // "[This] explores": a first filter `triggering` means the source.
                         let refers = self.def_of(any).triggers[n]
@@ -42148,11 +42152,8 @@ impl Game {
     /// Twinflame Tyrant: 2 per copy its controller has when damage goes to an opponent or a
     /// permanent they control.
     fn damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
-        let o = self.obj(source);
-        let new_creature =
-            o.zone == Zone::Battlefield && o.since_turn == self.turn && self.types_of(source).creature;
-        let neriv = if new_creature {
+        let c = self.w4lk_controller(source);
+        let neriv = if self.w4lk_new_creature(source) {
             let n = self
                 .permanents(c)
                 .filter(|&x| self.def_of(x).doubles_damage_of_new_creatures && !self.lost_abilities(x))
@@ -42161,7 +42162,7 @@ impl Game {
         } else {
             1
         };
-        let violence = if self.types_of(source).creature && o.zone == Zone::Battlefield {
+        let violence = if self.w4lk_creature(source) {
             let n = self
                 .permanents(c)
                 .filter(|&x| self.def_of(x).doubles_your_creatures_damage && !self.lost_abilities(x))
@@ -42184,7 +42185,7 @@ impl Game {
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let to_opponent = match target {
             Target::Player(p) => p != c,
             Target::Object(id) => self.obj(id).controller != c,
@@ -42199,7 +42200,8 @@ impl Game {
         1 << n.min(10)
     }
 
-    fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+    /// `deal_damage` (game/w4c_lastknown.rs), with `W4cLastknownState::dealing` set.
+    fn deal_damage_now(&mut self, source: ObjId, target: Target, amount: i32) {
         // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
         // prevention and the rest apply to the new recipient.
         let target = if amount > 0 {
@@ -42214,7 +42216,7 @@ impl Game {
             }
         }
         // Malignus; Questing Beast ("combat damage ... by creatures you control can't be prevented").
-        let unpreventable = self.def_of(source).damage_cant_be_prevented
+        let unpreventable = self.w4lk_unpreventable(source)
             || (self.in_combat_damage
                 && self.types_of(source).creature
                 && self
@@ -42226,8 +42228,8 @@ impl Game {
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
-                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
-                || (self.grpd.on && self.grpd_player_protected(q, self.obj(source).controller))
+                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.w4lk_controller(source)))
+                || (self.grpd.on && self.grpd_player_protected(q, self.w4lk_controller(source)))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
@@ -42440,14 +42442,14 @@ impl Game {
                 }
             }
         }
-        if amount > 0 && self.obj(source).zone == Zone::Battlefield {
+        if amount > 0 && self.w4lk_there(source) {
             self.obj_mut(source).dealt_damage = true;
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a
             // permanent or player" (slot 0, if `triggering`, is that permanent or player).
             let before = self.triggered.len();
-            let by = self.obj(source).controller;
+            let by = self.w4lk_controller(source);
             self.fire(by, When::AnotherSourceYouControlDealsExactlyOne, Some(source));
             let chosen = match target {
                 Target::Player(p) => Chosen::Player(p),
@@ -42497,7 +42499,7 @@ impl Game {
         if let Target::Player(p) = target {
             let toxic = self.toxic_of(source); // printed and granted (lane T)
             if toxic > 0 && amount > 0 && self.in_combat_damage {
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
                 self.gain_poison(p, toxic, Some(source));
                 self.counters_placed(by, toxic);
@@ -42506,20 +42508,20 @@ impl Game {
                 }
             }
         }
-        let k = self.keywords(source);
-        let infect = self.has_infect(source);
+        let k = self.w4lk_keywords(source);
+        let infect = self.w4lk_infect(source);
         match target {
             Target::Player(p) if infect => {
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
                 self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
-                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
+                let amount = self.vorinclex_scale(self.w4lk_controller(source), amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 self.counters_placed(by, amount);
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
@@ -42544,14 +42546,14 @@ impl Game {
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
-                let controller = self.obj(source).controller;
+                let controller = self.w4lk_controller(source);
                 if amount >= 5 {
                     self.fire(controller, When::YourSourceDealsFiveOrMoreToPlayer, None);
                     // Dragonborn Champion
                 }
                 if amount >= 6 && controller != p {
                     let before = self.triggered.len();
-                    self.fire_source(source, When::DealsSixOrMoreToOpponent); // Deus of Calamity
+                    self.w4lk_fire_source(source, When::DealsSixOrMoreToOpponent); // Deus of Calamity
                     if self.n_players() > 2 {
                         for t in &mut self.triggered[before..] {
                             t.about = Some(p); // "that player" (game/mp_pc.rs)
@@ -42570,7 +42572,7 @@ impl Game {
                     }
                 }
                 if amount > 0 {
-                    if self.types_of(source).creature {
+                    if self.w4lk_types(source).creature {
                         let before = self.triggered.len();
                         self.fire(p, When::CreatureDealsDamageToYou, None);
                         self.fill_triggering(before, source); // "destroy it"
@@ -42592,7 +42594,7 @@ impl Game {
                         let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                         for (n, w) in whens.into_iter().enumerate() {
                             if let When::SubtypeDealsDamageToYou(sub) = w {
-                                if self.has_subtype(source, sub) {
+                                if self.w4lk_has_subtype(source, sub) {
                                     self.triggered.push(StackItem {
                                         kind: StackKind::Trigger(n),
                                         ..Game::casting(any, p)
@@ -42604,7 +42606,7 @@ impl Game {
                     self.fill_triggering(before, source);
                     if controller != p {
                         let b = self.triggered.len();
-                        self.fire_source(source, When::DealsDamageToOpponent);
+                        self.w4lk_fire_source(source, When::DealsDamageToOpponent);
                         if self.n_players() > 2 {
                             for t in &mut self.triggered[b..] {
                                 t.about = Some(p); // "that player"
@@ -42638,7 +42640,7 @@ impl Game {
                         self.fire_opponents_of(p, When::OpponentDealtNoncombatDamage, None);
                     }
                     // "Whenever enchanted creature deals damage to an opponent" (the Aura's).
-                    let zcc = self.obj(source).zcc;
+                    let zcc = self.w4lk_zcc(source);
                     let auras: Vec<ObjId> = self
                         .battlefield
                         .iter()
@@ -42656,7 +42658,7 @@ impl Game {
                     // Helm of the Ghastlord: the creature's granted ability (by its colors), so
                     // the creature's controller controls the trigger.
                     if controller != p {
-                        let colors = self.colors_of(source);
+                        let colors = self.w4lk_colors(source);
                         let helms: Vec<ObjId> = self
                             .battlefield
                             .iter()
@@ -42703,7 +42705,7 @@ impl Game {
             Target::Object(id) => {
                 if amount > 0 {
                     // Grothama: damage dealt to it this turn by each player's sources.
-                    let (by, turn) = (self.obj(source).controller, self.turn);
+                    let (by, turn) = (self.w4lk_controller(source), self.turn);
                     let o = self.obj_mut(id);
                     if o.damage_by.0 != turn {
                         o.damage_by = (turn, [0; MAX_SEATS]);
@@ -42740,11 +42742,7 @@ impl Game {
                 self.lpq_damage_dealt(source, id); // Predator Ooze (game/lp_q.rs)
             }
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).
-            if amount > 0
-                && !self.in_combat_damage
-                && self.types_of(id).creature
-                && self.obj(source).zone == Zone::Battlefield
-            {
+            if amount > 0 && !self.in_combat_damage && self.types_of(id).creature && self.w4lk_there(source) {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
         }
@@ -42758,7 +42756,7 @@ impl Game {
             amount,
         });
         if k.has(Keywords::LIFELINK) {
-            let c = self.obj(source).controller;
+            let c = self.w4lk_controller(source);
             self.gain_life(c, amount);
         }
     }

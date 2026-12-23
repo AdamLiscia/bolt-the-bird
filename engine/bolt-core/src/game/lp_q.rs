@@ -176,7 +176,7 @@ impl Game {
     /// Predator Ooze: `source` dealt damage to `victim`.
     pub(super) fn lpq_damage_dealt(&mut self, source: ObjId, victim: ObjId) {
         if !self.def_of(source).lp_q.tracks_creatures_damaged
-            || self.obj(source).zone != Zone::Battlefield
+            || !self.w4lk_there(source)
             || !self.types_of(victim).creature
         {
             return;

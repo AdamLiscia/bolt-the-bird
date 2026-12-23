@@ -468,6 +468,7 @@ impl Game {
                 (x, self.power(x), self.toughness(x), self.lost_abilities(x), name)
             })
             .collect();
+        let known = self.w4lk_together(&set); // game/w4c_lastknown.rs
         let mut gone: Vec<ObjId> = Vec::new();
         for (x, power, toughness, lost_abilities, name) in last {
             if self.obj(x).zone != Zone::Battlefield {
@@ -505,6 +506,7 @@ impl Game {
                 gone.push(x);
             }
         }
+        self.w4lk_left_together(known);
     }
 
     /// One permanent of a mass move leaves.

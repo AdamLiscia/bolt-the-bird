@@ -132,7 +132,7 @@ impl Game {
                     .def_of(a)
                     .lp_dk
                     .grants_protection_from_subtype
-                    .is_some_and(|sub| !self.lost_abilities(a) && self.has_subtype(source, sub))
+                    .is_some_and(|sub| !self.lost_abilities(a) && self.w4lk_has_subtype(source, sub))
         })
     }
 

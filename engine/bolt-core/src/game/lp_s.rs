@@ -86,7 +86,7 @@ impl Game {
     /// enchanted creature deals none, and Surge of Salvation's black and/or red sources deal none to
     /// that player's creatures this turn. The caller has checked that it can be prevented.
     pub(super) fn lps_prevents_damage(&self, source: ObjId, target: Target) -> bool {
-        if self.lps_auras_on(source, |z| z.enchanted_deals_no_damage) {
+        if self.w4lk_from(source).is_none() && self.lps_auras_on(source, |z| z.enchanted_deals_no_damage) {
             return true;
         }
         if self.lps.black_red_prevented.is_empty() {
@@ -95,7 +95,7 @@ impl Game {
         let Target::Object(id) = target else {
             return false;
         };
-        let c = self.colors_of(source);
+        let c = self.w4lk_colors(source);
         let p = self.obj(id).controller;
         (c[2] || c[3])
             && self.obj(id).zone == Zone::Battlefield

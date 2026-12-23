@@ -174,10 +174,10 @@ impl Game {
     /// Obscuring Haze: damage `source` would deal is prevented (a creature controlled by an
     /// opponent of a player who cast it this turn).
     pub(super) fn grpd_damage_prevented(&self, source: ObjId) -> bool {
-        if self.grpd.haze.is_empty() || !self.types_of(source).creature {
+        if self.grpd.haze.is_empty() || !self.w4lk_types(source).creature {
             return false;
         }
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let turn = self.turn;
         self.grpd
             .haze

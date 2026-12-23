@@ -126,7 +126,7 @@ pub enum W4cDmgmodEffect {
 }
 
 /// What a permanent was as it left the battlefield, for damage its abilities deal afterwards.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastSource {
     pub id: ObjId,
     /// Its zone-change count once it had left.
@@ -137,6 +137,8 @@ pub struct LastSource {
     pub creature: bool,
     pub plus_counter: bool,
     pub mana_value: u32,
+    /// What else dealing damage asks (game/w4c_lastknown.rs); empty for a source that hasn't left.
+    pub deals: w4c_lastknown::LastDeals,
 }
 
 /// A creature affected for as long as `source` remains on the battlefield (both with their zcc).
@@ -164,6 +166,7 @@ pub struct W4cDmgmodState {
     pub doubled: Vec<DoubledPlayer>,
     pub hexproof: Vec<WhileSource>,
     pub deals_none: Vec<WhileSource>,
+    /// Every permanent that left, in every game: written and read by game/w4c_lastknown.rs.
     pub last: Vec<LastSource>,
     /// The creatures with a +1/+1 counter as this combat damage step's damage began to be dealt: it's
     /// all dealt at once (CR 510.2), so counters it adds or removes don't matter yet.
@@ -207,23 +210,7 @@ impl Game {
             .filter(move |&x| f(&self.def_of(x).zones.w4c_dmgmod) && !self.lost_abilities(x))
     }
 
-    /// `id` is about to leave the battlefield: remembers what it is.
-    pub(super) fn w4c_dmgmod_leaving(&mut self, id: ObjId) {
-        let entry = LastSource {
-            zcc: self.obj(id).zcc + 1,
-            ..self.w4c_dmgmod_now(id)
-        };
-        // Keep the objects that haven't moved again, one entry each.
-        if self.w4c_dmgmod.last.len() >= 64 {
-            let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
-            last.retain(|e| self.obj(e.id).zcc == e.zcc);
-            self.w4c_dmgmod.last = last;
-        }
-        self.w4c_dmgmod.last.retain(|e| e.id != id);
-        self.w4c_dmgmod.last.push(entry);
-    }
-
-    fn w4c_dmgmod_now(&self, id: ObjId) -> LastSource {
+    pub(super) fn w4c_dmgmod_now(&self, id: ObjId) -> LastSource {
         let t = self.types_of(id);
         LastSource {
             id,
@@ -234,6 +221,7 @@ impl Game {
             creature: t.creature,
             plus_counter: self.obj(id).counters > 0,
             mana_value: self.w4c_dmgmod_mana_value(id),
+            deals: w4c_lastknown::LastDeals::default(),
         }
     }
 
@@ -275,10 +263,9 @@ impl Game {
     /// The source of some damage: as it is now, or as it last was on the battlefield if it has left.
     /// A copy of a spell is controlled by whoever controls the copy, not the card it copies.
     fn w4c_dmgmod_source(&self, source: ObjId) -> LastSource {
-        let o = self.obj(source);
-        let mut s = match self.w4c_dmgmod.last.iter().find(|e| e.id == source) {
-            Some(e) if e.zcc == o.zcc && o.zone != Zone::Battlefield => *e,
-            _ => self.w4c_dmgmod_now(source),
+        let mut s = match self.w4lk_from(source) {
+            Some(e) => *e, // game/w4c_lastknown.rs
+            None => self.w4c_dmgmod_now(source),
         };
         if self.in_combat_damage {
             s.plus_counter = self.w4c_dmgmod.combat_plus.contains(&source);

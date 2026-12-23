@@ -356,7 +356,7 @@ impl Game {
         if mask == 0 {
             return false;
         }
-        let t = self.types_of(source);
+        let t = self.w4lk_types(source);
         let kinds = [
             t.artifact,
             t.creature,

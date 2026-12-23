@@ -284,7 +284,10 @@ impl Game {
         if self.w4c_dmgmod.on && self.w4c_dmgmod_withers() {
             return true; // Everlasting Torment (game/w4c_dmgmod.rs)
         }
-        self.def_of(source).lp_r.wither && !self.lost_abilities(source)
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.wither, // as it last was (game/w4c_lastknown.rs)
+            None => self.def_of(source).lp_r.wither && !self.lost_abilities(source),
+        }
     }
 
     /// Wither (CR 702.80): `amount` damage from `source` to the creature `id` is dealt as that many
@@ -293,7 +296,7 @@ impl Game {
         if amount <= 0 {
             return;
         }
-        let by = self.obj(source).controller;
+        let by = self.w4lk_controller(source);
         let n = self.vorinclex_scale(by, amount); // lane T: Vorinclex
         let n = self.minus_counters_for(id, n); // Vizier of Remedies
         self.obj_mut(id).counters -= n;
