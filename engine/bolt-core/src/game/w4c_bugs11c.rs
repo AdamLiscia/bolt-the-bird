@@ -50,6 +50,14 @@ impl Game {
         }
         self.g5_pick_next();
     }
+
+    /// Whether `id` would enter under the control of a player who has left the game: it stays where
+    /// it is (CR 800.4b). Never in a two-player game.
+    pub(super) fn w4c_bugs11c_nobodys(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone != Zone::Stack // a spell resolving; theirs left the stack with them (CR 800.4a)
+            && (self.has_left(self.enter_under.unwrap_or(o.controller)) || self.has_left(o.owner))
+    }
 }
 
 #[cfg(test)]
