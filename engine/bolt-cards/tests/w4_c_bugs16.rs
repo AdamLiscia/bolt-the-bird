@@ -333,3 +333,246 @@ fn truth_or_consequences_everyone_left_votes_when_a_player_leaves() {
         assert!(g.mpmd.vote.is_none());
     }
 }
+
+// ---- Costs that tap other permanents don't target them ----
+
+/// Puts Lightning Greaves ("Equipped creature has haste and shroud") on `c`.
+fn greaves(g: &mut Game, p: usize, c: ObjId) {
+    let e = put(g, p, "Lightning Greaves");
+    let zcc = g.obj(c).zcc;
+    g.objects[e.0 as usize].attached_to = Some((c, zcc));
+    assert!(g.keywords(c).has(Keywords::SHROUD));
+}
+
+/// CR 118.3, 702.18a: shroud stops spells and abilities from targeting; paying a cost with the
+/// creature doesn't target it.
+#[test]
+fn a_creature_with_shroud_taps_for_springleaf_drum() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let drum = put(&mut g, 0, "Springleaf Drum");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        greaves(&mut g, 0, bear);
+        let ways: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::ActivateWith(d, _, _) if *d == drum))
+            .collect();
+        assert_eq!(ways.len(), 1, "{n} seats: {ways:?}");
+        assert!(matches!(ways[0], Action::ActivateWith(_, _, c) if c == bear));
+        act(&mut g, ways[0]);
+        settle(&mut g);
+        assert!(g.obj(bear).tapped && g.obj(drum).tapped && !g.obj(theirs).tapped);
+        // It still can't be targeted.
+        let shock = hand(&mut g, 0, "Shock");
+        act(&mut g, Action::Cast(shock));
+        let targets = object_targets(&g);
+        assert!(targets.contains(&theirs) && !targets.contains(&bear));
+    }
+}
+
+/// The same with several permanents to tap: Heritage Druid's three Elves.
+#[test]
+fn an_elf_with_shroud_is_one_of_heritage_druids_three() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let druid = put(&mut g, 0, "Heritage Druid");
+        let mystic = put(&mut g, 0, "Elvish Mystic");
+        let llanowar = put(&mut g, 0, "Llanowar Elves");
+        greaves(&mut g, 0, mystic);
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::ActivateWith(d, _, c) if *d == druid && *c == mystic))
+            .expect("three untapped Elves");
+        act(&mut g, way);
+        settle(&mut g);
+        for x in [druid, mystic, llanowar] {
+            assert!(g.obj(x).tapped, "{}", g.def_of(x).name);
+        }
+    }
+}
+
+// ---- "Double the number of +1/+1 counters" ----
+
+fn counters(g: &mut Game, c: ObjId, plus: i32, stun: i32) {
+    let o = &mut g.objects[c.0 as usize];
+    o.counters = plus;
+    o.stun = stun.try_into().unwrap();
+}
+
+/// CR 122.1, 701.10e: only the kind of counter named is doubled.
+#[test]
+fn doubling_plus_counters_leaves_stun_counters_alone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        counters(&mut g, bear, 2, 1);
+        counters(&mut g, theirs, 1, 3);
+        let s = hand(&mut g, 0, "Solidarity of Heroes");
+        act(&mut g, Action::CastModal(s, 1));
+        run(&mut g, pick(vec![Target::Object(bear), Target::Object(theirs)]));
+        assert_eq!((g.obj(bear).counters, g.obj(bear).stun), (4, 1), "{n} seats");
+        assert_eq!((g.obj(theirs).counters, g.obj(theirs).stun), (2, 3), "{n} seats");
+        // Biogenic Upgrade: all three on one creature, then doubled.
+        let u = hand(&mut g, 0, "Biogenic Upgrade");
+        act(&mut g, Action::Cast(u));
+        act(&mut g, Action::Target(Target::Object(bear)));
+        act(&mut g, Action::No);
+        settle(&mut g);
+        assert_eq!((g.obj(bear).counters, g.obj(bear).stun), (14, 1), "{n} seats");
+    }
+}
+
+/// -1/-1 counters aren't +1/+1 counters.
+#[test]
+fn doubling_plus_counters_adds_nothing_to_minus_counters() {
+    let mut g = game2();
+    let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+    counters(&mut g, dreadmaw, -2, 0);
+    let s = hand(&mut g, 0, "Solidarity of Heroes");
+    act(&mut g, Action::CastModal(s, 0));
+    run(&mut g, pick(vec![Target::Object(dreadmaw)]));
+    assert_eq!(g.obj(dreadmaw).counters, -2);
+}
+
+/// "Double the number of each kind of counter": charge counters too.
+#[test]
+fn zimone_doubles_every_kind_of_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let z = put(&mut g, 0, "Zimone, Paradox Sculptor");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let chalice = put(&mut g, 0, "Everflowing Chalice");
+        counters(&mut g, bear, 2, 1);
+        g.objects[chalice.0 as usize].kind_counters = 3;
+        act(&mut g, Action::Activate(z, 0));
+        act(&mut g, Action::Target(Target::Object(bear)));
+        act(&mut g, Action::Target(Target::Object(chalice)));
+        settle(&mut g);
+        assert_eq!((g.obj(bear).counters, g.obj(bear).stun), (4, 2), "{n} seats");
+        assert_eq!(g.obj(chalice).kind_counters, 6, "{n} seats");
+    }
+}
+
+// ---- Damage equal to a creature's power ----
+
+/// Seat 0 casts Grizzly Bears beside `card`, whose trigger targets the last seat; in response the
+/// Bears, with three +1/+1 counters, are blinked (the second trigger targets the last seat too).
+/// Gives the damage dealt, as (source, amount).
+fn blinked_in_response(n: usize, card: &str) -> (ObjId, ObjId, Vec<(ObjId, i32)>) {
+    let mut g = multi(n);
+    let there = Target::Player(n - 1);
+    let from = put(&mut g, 0, card);
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bear));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Target(there));
+    assert_eq!((g.items.len(), g.pending), (1, Pending::Priority(0)));
+    counters(&mut g, bear, 3, 0);
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(blink));
+    let mut events = act(&mut g, Action::Target(Target::Object(bear)));
+    let mut guard = 0;
+    while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 200, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => Action::Target(there), // the second trigger's
+        };
+        events.extend(act(&mut g, a));
+    }
+    let dealt = events
+        .iter()
+        .filter_map(|e| match *e {
+            Event::Damage {
+                source,
+                target,
+                amount,
+            } if target == there => Some((source, amount)),
+            _ => None,
+        })
+        .collect();
+    (from, bear, dealt)
+}
+
+/// CR 400.7, 608.2h: the creature that entered first is gone, so its last known power counts, not
+/// the power of the new object it became.
+#[test]
+fn warstorm_surge_uses_the_last_known_power_of_a_blinked_creature() {
+    for n in [2, 4] {
+        let (_, bear, dealt) = blinked_in_response(n, "Warstorm Surge");
+        assert_eq!(dealt, [(bear, 2), (bear, 5)], "{n} seats");
+    }
+}
+
+/// The same, and "this creature deals damage": Terror of the Peaks is the source.
+#[test]
+fn terror_of_the_peaks_deals_the_damage_itself() {
+    for n in [2, 4] {
+        let (terror, _, dealt) = blinked_in_response(n, "Terror of the Peaks");
+        assert_eq!(dealt, [(terror, 2), (terror, 5)], "{n} seats");
+    }
+}
+
+/// "This creature deals damage equal to its power to target player or planeswalker."
+#[test]
+fn leafkin_avenger_deals_its_power_to_a_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let there = Target::Player(n - 1);
+        let leafkin = put(&mut g, 0, "Leafkin Avenger");
+        act(&mut g, Action::Activate(leafkin, 1));
+        act(&mut g, Action::Target(there));
+        settle(&mut g);
+        assert_eq!(life(&g)[n - 1], 36, "{n} seats");
+        // Blinked in response, it deals its last known power (CR 608.2h).
+        let mut g = multi(n);
+        let leafkin = put(&mut g, 0, "Leafkin Avenger");
+        counters(&mut g, leafkin, 2, 0);
+        for _ in 0..5 {
+            put(&mut g, 0, "Plains"); // one is left for Cloudshift
+        }
+        act(&mut g, Action::Activate(leafkin, 1));
+        act(&mut g, Action::Target(there));
+        let blink = hand(&mut g, 0, "Cloudshift");
+        act(&mut g, Action::Cast(blink));
+        run(&mut g, pick(vec![Target::Object(leafkin)]));
+        assert_eq!(g.obj(leafkin).counters, 0, "a new object");
+        assert_eq!(life(&g)[n - 1], 34, "{n} seats");
+    }
+}
+
+// ---- Lands with different names ----
+
+/// CR 708.2: a face-down land has no name, so Yedora's Forests don't count for Field of the Dead.
+#[test]
+fn a_face_down_land_has_no_name_for_field_of_the_dead() {
+    for n in [2, 4] {
+        for seventh in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Yedora, Grave Gardener");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            if seventh {
+                put(&mut g, 0, "Command Tower");
+            }
+            let shock = hand(&mut g, 0, "Shock");
+            act(&mut g, Action::Cast(shock));
+            act(&mut g, Action::Target(Target::Object(bear)));
+            run(&mut g, yes_or_first);
+            assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+            assert!(g.obj(bear).face_down && g.types_of(bear).land);
+            // The five basics and the Field itself: six names, and the seventh if there is one.
+            let field = hand(&mut g, 0, "Field of the Dead");
+            act(&mut g, Action::PlayLand(field));
+            settle(&mut g);
+            let made = g.permanents(0).filter(|&x| g.is_token(x)).count();
+            assert_eq!(made, seventh as usize, "{n} seats, a seventh name: {seventh}");
+        }
+    }
+}
