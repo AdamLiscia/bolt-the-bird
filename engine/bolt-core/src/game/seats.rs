@@ -124,6 +124,7 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                self.w4b64_passed(q, to); // game/w4c_bugs64.rs
             }
         }
     }
@@ -309,17 +310,8 @@ impl Game {
     /// extra turns they would take (CR 800.4?).
     fn remove_left_players(&mut self, who: &[PlayerId]) {
         let gone = |q: PlayerId| who.contains(&q);
-        let turn = self.turn;
-        // Control effects end: others' permanents go back to their owners.
-        for x in self.battlefield.clone() {
-            let o = self.obj(x);
-            if gone(o.controller) && !gone(o.owner) {
-                let owner = o.owner;
-                let o = self.obj_mut(x);
-                o.controller = owner;
-                o.since_turn = turn; // CR 302.6
-            }
-        }
+        // Control effects end: what they gave goes back to who had it before (game/w4c_bugs64.rs).
+        self.w4b64_effects_end();
         // Their spells and abilities on the stack, and triggers waiting to go there.
         let theirs: Vec<StackItem> = self
             .items
@@ -364,6 +356,8 @@ impl Game {
         for x in owned {
             self.move_to(x, Zone::Left);
         }
+        // What they still control is exiled: what entered under their control.
+        self.w4b64_exile_rest();
         if let Some(c) = self.combat.as_mut() {
             if !c.attacked.is_empty() {
                 // multi_combat: creatures attacking a player who left are removed from combat.

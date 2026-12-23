@@ -1301,6 +1301,7 @@ impl Game {
             return false;
         }
         // CR 613.7: the newest control effect wins; an older one ending later mustn't undo it.
+        self.w4b64_forget(x); // game/w4c_bugs64.rs
         self.control_until_eot.retain(|e| e.0 != x);
         self.control_while.retain(|e| e.0 != x);
         self.control_until_your_next_turn.retain(|e| e.0 != x);
@@ -1490,6 +1491,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.controller = q;
                         o.since_turn = turn;
+                        self.w4b64_default(id, q); // it enters under their control (game/w4c_bugs64.rs)
                     }
                 }
             }

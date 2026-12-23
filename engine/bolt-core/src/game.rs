@@ -28,6 +28,7 @@ mod w4c_bugs;
 pub mod w4c_bugs11;
 mod w4c_bugs11b;
 mod w4c_bugs11c;
+mod w4c_bugs64;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3479,6 +3480,8 @@ pub struct Game {
     /// Control until the end of a player's next turn: (permanent, zcc, controller before, the
     /// player, the turn it began). Ends at the end of a later turn of that player.
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
+    /// Push 4 core, lane bugs64: who controls what by default (game/w4c_bugs64.rs).
+    pub w4b64: w4c_bugs64::W4cBugs64State,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: Seats<(u32, u32)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
@@ -4096,6 +4099,7 @@ impl Game {
             modes_chosen_ever: Vec::new(),
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
+            w4b64: w4c_bugs64::W4cBugs64State::default(),
             discarded_turn: [(0, 0); MAX_SEATS],
             creature_walker_spells_locked_until: 0,
             creature_entries: Vec::new(),
@@ -8818,7 +8822,12 @@ impl Game {
             let o = self.obj(c);
             // The Aura's own ability does the sacrificing (Sigarda looks at its controller, not at
             // a spell that's resolving).
-            if o.zcc == z && o.zone == Zone::Battlefield && !self.cant_be_sacrificed_by(c, last_controller) {
+            // Nor does it do anything once its controller has left the game (CR 800.4d; lane bugs64).
+            if o.zcc == z
+                && o.zone == Zone::Battlefield
+                && !self.has_left(last_controller)
+                && !self.cant_be_sacrificed_by(c, last_controller)
+            {
                 self.move_to(c, Zone::Graveyard);
             }
         }
@@ -8991,6 +9000,7 @@ impl Game {
             self.players[owner].library = lib;
         }
         self.events.push(Event::Moved { card: id, from, to });
+        self.w4b64_moved(id, from, to); // game/w4c_bugs64.rs
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
             let entry = (v, self.obj(v).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "cards exiled with Valgavoth"
@@ -20181,6 +20191,7 @@ impl Game {
             self.evoked.push((card, zcc));
         }
         self.obj_mut(card).controller = p;
+        self.w4b64_default(card, p); // game/w4c_bugs64.rs
         self.obj_mut(card).kicked = mode.kicked;
         self.obj_mut(card).x = mode.x;
         let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
@@ -41377,6 +41388,7 @@ impl Game {
                 let o = self.obj_mut(id);
                 o.controller = before;
                 o.since_turn = turn;
+                self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
             }
         }
         for (id, zcc, before) in std::mem::take(&mut self.control_until_eot) {
@@ -41385,6 +41397,7 @@ impl Game {
                 let o = self.obj_mut(id);
                 o.controller = before;
                 o.since_turn = turn;
+                self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
             }
         }
         self.combat_damage_prevented.clear();
@@ -42717,6 +42730,7 @@ impl Game {
         if self.grpc.on {
             self.grpc7_state_triggers(); // Endrek Sahr (game/gr_pc7.rs)
         }
+        self.w4b64_watch(); // game/w4c_bugs64.rs
         self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
         if self.grpd.on {
             self.grpd_unattach_watch(); // Grafted Exoskeleton (game/gr_pd.rs)
@@ -42740,6 +42754,7 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;
+                    self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
                 }
             }
             self.control_while_shielded = keep;
@@ -42763,6 +42778,7 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;
+                    self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
                 }
             }
             self.control_while = keep;

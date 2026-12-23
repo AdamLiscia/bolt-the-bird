@@ -2324,6 +2324,7 @@ impl Game {
                 let o = self.obj_mut(id);
                 o.controller = before;
                 o.since_turn = turn;
+                self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
             }
         }
         self.lppa.control_while_on_battlefield = keep;

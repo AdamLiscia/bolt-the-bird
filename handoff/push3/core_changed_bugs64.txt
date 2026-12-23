@@ -1,0 +1,9 @@
+# Push 4 core, lane bugs64 (branch core-w4-bugs64): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Only games of three or more players in which one leaves and another goes on. CR 800.4a: what entered under the leaver's control and
+# another player owns is exiled (it went back to its owner). What an effect gave them goes back to who had it before: another player
+# whose effect is still on it, else who controls it by default (it always went to its owner). CR 800.4c: exiled when an effect ends and
+# the default controller has left. CR 800.4d: no sacrifice for an Animate Dead whose controller has left. CR 702.26n: phased out too.
+@text	[Oo]nto the battlefield[^.\n]*under your control|enters? under [^.\n]*control	bugs64: another player's card that entered under the control of a player who leaves is exiled
+@text	[Gg]ains? control of|[Ee]xchange control|[Yy]ou control enchanted	bugs64: when a player leaves, what an effect gave them goes back to who had it before
+@text	(?:[Cc]ast|[Pp]lay)[^.\n]*(?:opponent|exiled|from among|from exile|those cards|that card)	bugs64: another player's card cast or played by a player who leaves is exiled
+@text	[Pp]hases? out	bugs64: phased-out permanents when a player leaves
