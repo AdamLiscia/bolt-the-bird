@@ -253,6 +253,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| on(d, When::Enters, vec![CREATURE], vec![lane(LpPaEffect::GainControlWhileSourceOnBattlefield(0))]),
         ),
         "Step Through" => s(&["Return two target creatures to their owners' hands.", "Wizardcycling {2}"], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             spell(d, vec![CREATURE, CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
             typecycling(d, "{2}", "Wizard");
         }),

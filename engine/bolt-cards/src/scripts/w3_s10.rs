@@ -399,6 +399,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever this Spacecraft attacks, defending player mills four cards.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let other = Filter { not_subtype: Some("Spacecraft"), ..CREATURE };
                 let ability = up_to(vec![other; 2], vec![Effect::Bounce(0), Effect::Bounce(1)]);
                 d.triggers.push(Trigger { when: When::Enters, ability });

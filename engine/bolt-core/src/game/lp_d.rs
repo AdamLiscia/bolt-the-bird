@@ -29,7 +29,7 @@ impl Game {
         let src = item.source;
         match e {
             LpDEffect::AddManaPerKindCounter(color) => {
-                let n = self.obj(src).kind_counters.max(0) as usize;
+                let n = self.w4bugs2_kind_counters(item).max(0) as usize;
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
@@ -215,9 +215,7 @@ impl Game {
                         .permanents(q)
                         .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() == x)
                         .collect();
-                    for c in all {
-                        self.destroy(c);
-                    }
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
         }

@@ -395,16 +395,13 @@ impl Game {
                     .filter(|e| e.0 == src && e.1 == zcc)
                     .flat_map(|e| e.2.clone())
                     .collect();
-                let all: Vec<ObjId> = self.battlefield.clone();
-                for x in all {
+                let mut all: Vec<ObjId> = self.battlefield.clone();
+                all.retain(|&x| {
                     let t = self.types_of(x);
                     let spared = t.creature && kin.iter().any(|k| self.has_subtype(x, k));
-                    if ((t.creature && !spared) || t.artifact || t.enchantment)
-                        && self.obj(x).zone == Zone::Battlefield
-                    {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                    (t.creature && !spared) || t.artifact || t.enchantment
+                });
+                self.w4bugs18_exile_all(all);
                 self.grpc.convoked.retain(|e| e.0 != src);
             }
             GrowPcEffect::Winnowing => {
@@ -493,16 +490,9 @@ impl Game {
                     return;
                 };
                 // CR 120.4a: excess is damage beyond lethal (1 from a deathtouch source).
-                let before = self.obj(b).damage;
-                let left = (self.toughness(b) - before).max(0);
-                let lethal = if self.keywords(a).has(Keywords::DEATHTOUCH) {
-                    left.min(1)
-                } else {
-                    left
-                };
+                let before = self.w4c_before_damage(b, self.keywords(a).has(Keywords::DEATHTOUCH));
                 self.run_effect(item, legal, Effect::FightBetween { a: 0, b: 1 });
-                let dealt = self.obj(b).damage - before;
-                if dealt > lethal {
+                if self.w4c_excess_damage(b, before) > 0 {
                     self.run_effect(item, legal, Effect::Reflexive(n as usize));
                 }
             }

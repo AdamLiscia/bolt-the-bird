@@ -58,6 +58,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // "X target": X slots of one filter (one target word, so no creature twice), exactly X filled.
         "Dregs of Sorrow" => s(&["Destroy X target nonblack creatures. Draw X cards."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let nonblack = Filter { not_color: Some(2), ..CREATURE };
             let mut effects: Vec<Effect> = (0..20).map(Effect::Destroy).collect();
             effects.push(Effect::DrawX);

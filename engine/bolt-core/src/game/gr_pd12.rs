@@ -10,6 +10,7 @@
 //! reasons, one player at a time.
 
 use super::gr_pd::GrPdAsk;
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 use crate::effect::GrowPdEffect;
 
@@ -912,13 +913,13 @@ impl Game {
     fn grpd12_teferi_shuffle(&mut self, q: PlayerId) {
         let mine: Vec<ObjId> = self.permanents(q).filter(|&x| !self.types_of(x).land).collect();
         let mut owners: Vec<PlayerId> = Vec::new();
-        for x in mine {
+        for &x in &mine {
             let owner = self.obj(x).owner;
-            self.move_to(x, Zone::Library);
             if !owners.contains(&owner) {
                 owners.push(owner);
             }
         }
+        self.w4bugs18_leave_together(mine, W4Bugs18Leave::Shuffled { tokens_cease: false });
         for o in owners {
             self.shuffle_library(o);
         }

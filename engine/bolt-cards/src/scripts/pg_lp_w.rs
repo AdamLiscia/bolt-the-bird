@@ -179,6 +179,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Pest Infestation" => s(
             &["Destroy up to X target artifacts and/or enchantments. Create twice X 1/1 black and green Pest creature tokens with \"When this token dies, you gain 1 life.\""],
             |d, t| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 // "Up to X" (as Kozilek's Command): twelve slots, no more than X of them filled.
                 const UP_TO: u8 = 12;
                 let what = Filter { up_to_x: true, ..ARTIFACT_OR_ENCHANTMENT };

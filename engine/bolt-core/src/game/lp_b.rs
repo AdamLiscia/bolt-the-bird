@@ -82,7 +82,8 @@ impl Game {
                 }
             }
             LpBEffect::AttachedDealsDamageEachOpponent(n) => {
-                if let Some(c) = self.lpb_attached_creature(src) {
+                // The creature that had the ability as it triggered, there still or not (CR 113.7a).
+                if let Some(c) = item.extra {
                     for q in self.opponents(p) {
                         self.deal_damage(c, Target::Player(q), n);
                     }
@@ -165,6 +166,25 @@ impl Game {
                     self.sacrificed(c, p);
                 }
             }
+        }
+    }
+
+    /// Black Mage's Rod: "has 'Whenever you cast a noncreature spell, this creature deals 1 damage to
+    /// each opponent.'" is the creature's ability, kept on the Equipment: each such trigger since
+    /// `before` is about the creature it's on now, and there's none while it's on no creature.
+    pub(super) fn lpb_attached_triggered(&mut self, before: usize) {
+        let new = self.triggered.split_off(before);
+        for mut t in new {
+            let effects = &self.ability_of(&t).effects;
+            let attached =
+                |e: &Effect| matches!(e, Effect::LaneLpB(LpBEffect::AttachedDealsDamageEachOpponent(_)));
+            if effects.iter().any(attached) {
+                t.extra = self.lpb_attached_creature(t.source);
+                if t.extra.is_none() {
+                    continue;
+                }
+            }
+            self.triggered.push(t);
         }
     }
 

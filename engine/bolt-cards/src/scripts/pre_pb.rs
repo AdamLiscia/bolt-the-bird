@@ -123,6 +123,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Sylvan Reclamation" => s(
             &["Exile up to two target artifacts and/or enchantments.", "Basic landcycling {2}"],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.spell = Some(up_to(vec![ARTIFACT_OR_ENCHANTMENT; 2], vec![Effect::Exile(0), Effect::Exile(1)]));
                 basic_landcycling(d);
             },

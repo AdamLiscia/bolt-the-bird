@@ -61,13 +61,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land && self.def_of(x).cost.mana_value() <= 2)
                     .collect();
-                let mut destroyed = 0;
-                for x in doomed {
-                    self.destroy(x);
-                    if self.obj(x).zone != Zone::Battlefield {
-                        destroyed += 1;
-                    }
-                }
+                let destroyed = self.w4bugs18_destroy_all(doomed, true).len();
                 for _ in 0..destroyed {
                     let either = ManaSource::of(&[crate::Color::Black, crate::Color::Green]);
                     self.players[p].pool.push(either);

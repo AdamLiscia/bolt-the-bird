@@ -57,9 +57,7 @@ impl Game {
                     .filter(|&x| self.types_of(x).enchantment)
                     .map(|x| (x, self.obj(x).zcc))
                     .collect();
-                for &(x, _) in &doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed.iter().map(|e| e.0).collect(), true);
                 if !threshold {
                     return;
                 }
@@ -156,9 +154,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land)
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpHEffect::TwoCountersPerRemovedAtNextEndStep => {
                 if item.amount > 0 && self.obj(src).zone == Zone::Battlefield {

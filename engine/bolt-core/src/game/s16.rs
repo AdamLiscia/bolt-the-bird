@@ -127,9 +127,7 @@ impl Game {
                     .map(|e| e.2)
                     .filter(|&t| self.obj(t).zone == Zone::Battlefield)
                     .collect();
-                for t in others {
-                    self.move_to(t, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(others);
                 let s = &mut self.s16.artisans_tokens;
                 s.retain(|e| e.0 != src || e.1 != zcc);
                 s.extend(made.into_iter().map(|t| (src, zcc, t)));

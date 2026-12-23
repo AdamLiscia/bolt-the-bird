@@ -48,14 +48,20 @@ impl Game {
         match e {
             LpAEffect::SerenityExile => {
                 let src_zcc = self.obj(src).zcc;
-                for slot in 0..item.targets.len().min(3) as u8 {
-                    let Some(x) = Game::slot_object(item, legal, slot) else {
-                        continue;
-                    };
-                    if !matches!(self.obj(x).zone, Zone::Battlefield | Zone::Graveyard) {
-                        continue;
+                let hit: Vec<ObjId> = (0..item.targets.len().min(3) as u8)
+                    .filter_map(|slot| Game::slot_object(item, legal, slot))
+                    .filter(|&x| matches!(self.obj(x).zone, Zone::Battlefield | Zone::Graveyard))
+                    .collect();
+                let cards: Vec<ObjId> = hit
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.obj(x).zone == Zone::Graveyard)
+                    .collect();
+                self.w4bugs18_exile_all(hit.clone());
+                for x in hit {
+                    if cards.contains(&x) {
+                        self.move_to(x, Zone::Exile);
                     }
-                    self.move_to(x, Zone::Exile);
                     if self.obj(x).zone == Zone::Exile {
                         let zcc = self.obj(x).zcc;
                         self.lpa.serenity.push((src, src_zcc, x, zcc));

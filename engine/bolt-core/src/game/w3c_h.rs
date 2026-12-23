@@ -959,9 +959,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.is_token(x))
                     .collect();
-                for x in all {
-                    self.move_to(x, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
             }
             W3cHEffect::ShuffleHandAndGraveyardThenDraw(n) => {
                 let q = &self.players[p];

@@ -72,7 +72,7 @@ impl Game {
                 self.players[p].pool.extend(std::iter::repeat_n(m, n as usize));
             }
             LpQEffect::SearchCreatureMvKindCounters => {
-                let n = self.obj(src).kind_counters.max(0) as u32;
+                let n = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let d = Decision::Search {
                     what: SearchFor::CreatureMvExactly(n),
                     to: SearchTo::Battlefield { tapped: false },
@@ -176,7 +176,7 @@ impl Game {
     /// Predator Ooze: `source` dealt damage to `victim`.
     pub(super) fn lpq_damage_dealt(&mut self, source: ObjId, victim: ObjId) {
         if !self.def_of(source).lp_q.tracks_creatures_damaged
-            || self.obj(source).zone != Zone::Battlefield
+            || !self.w4lk_there(source)
             || !self.types_of(victim).creature
         {
             return;

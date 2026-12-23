@@ -1,0 +1,8 @@
+Unsparing Boltcaster	damage dealt as -1/-1 counters (wither) counts as "was dealt damage this turn", also after regeneration
+Qutrub Forayer	damage dealt as -1/-1 counters (wither) counts as "was dealt damage this turn", also after regeneration
+Mirrodin Avenged	damage dealt as -1/-1 counters (wither) counts as "was dealt damage this turn", also after regeneration
+You Are Already Dead	damage dealt as -1/-1 counters (wither) counts as "was dealt damage this turn", also after regeneration
+Bitter Downfall	a creature that left and came back this turn wasn't dealt damage before it entered
+Rith, Liberated Primeval	excess damage from the damage dealt: wither too, and all but 1 of a deathtouch source's
+Rhino's Rampage	excess damage from the damage dealt: wither too, and Zilortha's lethal damage by power
+Goblin Negotiation	excess damage from the damage dealt: after doubling and prevention, not X
