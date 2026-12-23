@@ -2427,7 +2427,7 @@ fn vrondiss_may_ping_itself_when_you_roll() {
             });
             assert_eq!(asked, 1 + usize::from(ping), "the roll, then the damage");
             assert_eq!(g.obj(v).damage, i32::from(ping));
-            assert_eq!(g.obj(theirs).damage, 0);
+            assert_eq!((g.obj(theirs).zone, g.obj(theirs).damage), (Zone::Battlefield, 0));
             assert_eq!(tokens(&g, 0, "Dragon Spirit").len(), usize::from(spirit));
         }
     }
@@ -2462,6 +2462,97 @@ fn the_dragon_spirit_goes_once_it_deals_damage() {
         assert_eq!(g.obj(bears).zone, Zone::Graveyard);
         assert!(tokens(&g, 0, "Dragon Spirit").is_empty());
         assert_eq!(life(&g)[q], 40);
+    }
+}
+
+/// Its trigger sacrifices it: that's a sacrifice for other abilities too, once.
+#[test]
+fn the_dragon_spirit_is_sacrificed() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        put(&mut g, 0, "Mayhem Devil");
+        let t = put_token(&mut g, 0, "dragon_spirit_5_4_red_green");
+        attack_with(&mut g, &[t], q, first);
+        let mut shots = 0;
+        fight(&mut g, |g| {
+            let at = Action::Target(Target::Player(q));
+            if g.legal_actions().contains(&at) {
+                shots += 1;
+                return at;
+            }
+            first(g)
+        });
+        assert!(tokens(&g, 0, "Dragon Spirit").is_empty());
+        assert_eq!(
+            (shots, life(&g)[q]),
+            (1, 34),
+            "{seats} seats: 5 from it, 1 from the Devil"
+        );
+    }
+}
+
+/// A player can't sacrifice what they don't control (CR 701.21a): the token changed hands in response.
+#[test]
+fn the_dragon_spirit_is_not_sacrificed_by_another_player() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let t = put_token(&mut g, 0, "dragon_spirit_5_4_red_green");
+        attack_with(&mut g, &[t], q, first);
+        advance(&mut g, |g| !g.items.is_empty());
+        g.objects[t.0 as usize].controller = q;
+        settle(&mut g);
+        assert_eq!(tokens(&g, q, "Dragon Spirit"), [t], "{seats} seats");
+    }
+}
+
+#[test]
+fn the_dragon_spirit_goes_after_noncombat_damage_too() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let t = put_token(&mut g, 0, "dragon_spirit_5_4_red_green");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let rebuke = hand(&mut g, 0, "Rocky Rebuke");
+        cast_with(&mut g, rebuke, pick(vec![obj(t), obj(bears)]));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert!(tokens(&g, 0, "Dragon Spirit").is_empty(), "{seats} seats");
+    }
+}
+
+/// Damage that destroys Vrondiss is still dealt to it.
+#[test]
+fn vrondiss_makes_a_dragon_spirit_as_it_dies() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let v = put(&mut g, q, "Vrondiss, Rage of Ancients");
+        g.objects[v.0 as usize].damage = 1;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, |g| {
+            let l = g.legal_actions();
+            let want = [Action::Target(obj(v)), Action::Yes];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert_eq!(g.obj(v).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, q, "Dragon Spirit").len(), 1, "{seats} seats");
+    }
+}
+
+/// "One or more dice": two dice rolled together ask once.
+#[test]
+fn vrondiss_asks_once_for_two_dice() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let v = put(&mut g, 0, "Vrondiss, Rage of Ancients");
+        let wild = hand(&mut g, 0, "Wild Endeavor");
+        let mut asked = 0;
+        cast_with(&mut g, wild, |g| {
+            if matches!(g.decision, Some(bolt_core::Decision::May)) {
+                asked += 1;
+                return Action::No;
+            }
+            first(g)
+        });
+        assert_eq!(g.obj(wild).zone, Zone::Graveyard);
+        assert_eq!((asked, g.obj(v).damage), (1, 0), "{seats} seats");
     }
 }
 
