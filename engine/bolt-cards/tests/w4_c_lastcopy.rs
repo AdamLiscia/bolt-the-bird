@@ -936,3 +936,74 @@ fn nothing_stands_in_for_a_creature_no_ability_will_copy() {
         }
     }
 }
+
+#[test]
+fn a_player_who_leaves_is_copied_from_all_the_same() {
+    // CR 800.4a: what the player owned leaves the game with them.
+    let mut g = table(4);
+    put(&mut g, 0, "Kambal, Profiteering Mayor");
+    let land = named(&g, 1, "Forest")[0];
+    let within = hand(&mut g, 0, "Beast Within");
+    act(&mut g, Action::Cast(within));
+    let waits = |g: &Game| {
+        zone(g, land) == Zone::Graveyard && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    };
+    until(&mut g, waits, pick(vec![at(land)]));
+    assert_eq!(tokens(&g, 1, "Beast").len(), 1);
+    g.concede(1);
+    settle(&mut g);
+    let t = tokens(&g, 0, "Beast");
+    assert_eq!(t.len(), 1, "Kambal");
+    assert_eq!(pt(&g, t[0]), (3, 3));
+    sound(&g);
+
+    let mut g = table(4);
+    put(&mut g, 0, "Faerie Artisans");
+    priority_to(&mut g, 1);
+    let c = enters(&mut g, 1, "Spectral Sailor", 0, first);
+    g.concede(1);
+    assert_eq!(zone(&g, c), Zone::Left);
+    settle(&mut g);
+    let t = tokens(&g, 0, "Spectral Sailor");
+    assert_eq!(t.len(), 1, "Faerie Artisans");
+    assert!(g.types_of(t[0]).artifact && g.types_of(t[0]).creature);
+    sound(&g);
+}
+
+#[test]
+fn a_phased_out_creature_is_copied_too() {
+    // Treated as though it doesn't exist (CR 702.26b), but no target of these abilities.
+    for card in [
+        "Necroduality",
+        "Flameshadow Conjuring",
+        "Riku of Two Reflections",
+        "Bramble Sovereign",
+    ] {
+        let mut g = table(4);
+        put(&mut g, 0, card);
+        let c = enters(&mut g, 0, "Diregraf Ghoul", 0, first);
+        respond(&mut g, "Slip Out the Back", c);
+        assert!(g.phased_out_now(c), "{card}");
+        let t = tokens(&g, 0, "Diregraf Ghoul");
+        assert_eq!(t.len(), 1, "{card}");
+        assert!(!g.phased_out_now(t[0]));
+        assert_eq!(pt(&g, t[0]), (2, 2), "{card}: without the counter");
+        sound(&g);
+    }
+}
+
+#[test]
+fn mirror_march_flips_with_krarks_thumb_for_a_creature_that_died() {
+    let mut copies = 0;
+    for seed in 0..12 {
+        let mut g = game_seeded(4, 9, seed);
+        put(&mut g, 0, "Mirror March");
+        put(&mut g, 0, "Krark's Thumb");
+        let c = enters(&mut g, 0, "Grizzly Bears", 0, first);
+        respond(&mut g, "Murder", c);
+        assert!(!g.w3cg.last.is_empty(), "seed {seed}: a coin flip like any other");
+        copies += tokens(&g, 0, "Grizzly Bears").len();
+        sound(&g);
+    }
+    assert!(copies > 0, "no flip won in twelve games");
+}
