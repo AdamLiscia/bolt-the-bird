@@ -111,3 +111,8 @@ U.S.S. Enterprise-C, Time-Tossed	untilnext: controlled by another player as it g
 Lembas	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
 Fire Nation Warship	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
 @text	Wicked Role	untilnext: a stolen Wicked Role drains its last controller's opponents (any number of seats)
+
+# 5. A player who left (3 or more seats): what they made lasts until their turn would have begun, also when somebody else's extra turn comes before that
+Jace, the Perfected Mind	untilnext: at 3 or more seats, if its controller left and another player takes an extra turn: the -3/-0 doesn't end early
+@text	(venture into the dungeon|take the initiative|you have the initiative|enters the dungeon)	untilnext: at 3 or more seats, if the player left and another one takes an extra turn: Fungi Cavern's -4/-0 doesn't end early
+Single Combat	untilnext: at 3 or more seats, if its caster left and another player takes an extra turn: the ban doesn't end early

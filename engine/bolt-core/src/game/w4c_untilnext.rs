@@ -20,6 +20,9 @@ pub struct W4cUntilnextState {
     pub locks: Seats<bool>,
     /// The number of each player's last turn before the current or latest one (0: none).
     pub last_turn: Seats<u32>,
+    /// During extra turns, and until the turn after them begins: whose turn the last one in the normal
+    /// order was, and whether the order was reversed then (`Game::normal_next` is counted from it).
+    pub normal_from: Option<(PlayerId, bool)>,
 }
 
 impl Game {

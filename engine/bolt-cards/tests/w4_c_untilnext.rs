@@ -395,6 +395,69 @@ fn single_combat_of_a_player_who_left_ends_when_their_turn_would_have_begun() {
     assert!(can(&g, Action::Cast(angels[1])), "past the seat that left");
 }
 
+/// Seat 0 cast Single Combat and left. It lasts through each of `turns` (from turn 4 on: whose they are)
+/// and is over in the turn after them, seat 1's. `during` runs in each turn.
+fn lasts_for_the_player_who_left(turns: &[usize], during: impl Fn(&mut Game, u32)) {
+    let (mut g, angels) = single_combat(4);
+    g.concede(0);
+    for (k, &q) in turns.iter().enumerate() {
+        let turn = 4 + k as u32;
+        turn_of(&mut g, turn, q);
+        assert!(!can(&g, Action::Cast(angels[q])), "turn {turn}, seat {q}'s");
+        during(&mut g, turn);
+    }
+    turn_of(&mut g, 4 + turns.len() as u32, 1);
+    assert!(can(&g, Action::Cast(angels[1])), "past the seat that left");
+}
+
+#[test]
+fn another_players_extra_turn_passes_no_seat_that_left() {
+    // CR 800.4m, 500.7: after seat 3's extra turn the order goes on from seat 1, to seat 2.
+    lasts_for_the_player_who_left(&[1, 3, 2, 3], |g, turn| {
+        if turn == 4 {
+            g.extra_turns.push(3);
+        }
+    });
+}
+
+#[test]
+fn two_extra_turns_in_a_row_pass_no_seat_that_left() {
+    lasts_for_the_player_who_left(&[1, 3, 2, 2, 3], |g, turn| {
+        if turn == 4 {
+            g.extra_turns.extend([2, 3]); // seat 3's first
+        }
+    });
+    // The second one is given during the first.
+    lasts_for_the_player_who_left(&[1, 2, 3, 2, 3], |g, turn| match turn {
+        4 => g.extra_turns.push(2),
+        5 => g.extra_turns.push(3),
+        _ => {}
+    });
+}
+
+#[test]
+fn a_skipped_extra_turn_passes_no_seat_that_left() {
+    // Seat 3 takes one, and seat 2's is skipped.
+    lasts_for_the_player_who_left(&[1, 3, 2, 3], |g, turn| match turn {
+        4 => g.extra_turns.push(3),
+        5 => {
+            put(g, 3, "Gerrard's Hourglass Pendant");
+            g.extra_turns.push(2);
+        }
+        _ => {}
+    });
+}
+
+#[test]
+fn an_extra_turn_after_the_last_seat_ends_it_in_time() {
+    // Seat 3's normal turn, then seat 2's extra one: seat 0's turn would have begun after that.
+    lasts_for_the_player_who_left(&[1, 2, 3, 2], |g, turn| {
+        if turn == 6 {
+            g.extra_turns.push(2);
+        }
+    });
+}
+
 // ---- 3. Echo: "since the beginning of your last upkeep" (CR 702.30a) ----
 
 /// Whether seat 0 is asked for a cost in its upkeep.
