@@ -187,6 +187,32 @@ fn elven_passage_untaps_the_land_for_an_elf_you_behold() {
     }
 }
 
+/// "Untap that land" is a permanent becoming untapped: Mesmeric Orb mills for the land's controller.
+#[test]
+fn elven_passage_untapping_a_land_is_seen_by_mesmeric_orb() {
+    for n in [2, 4] {
+        for (answer, milled) in [(Action::Yes, 1), (Action::No, 0)] {
+            let mut g = game_n(n);
+            let passage = put(&mut g, 0, "Elven Passage");
+            put(&mut g, 0, "Llanowar Elves");
+            put(&mut g, far(n), "Mesmeric Orb");
+            let forest = g.add_card(0, cid("Forest"), Zone::Library);
+            let before: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
+            act(&mut g, Action::Activate(passage, 0));
+            settle(&mut g, &[Action::Pick(forest), answer]);
+            assert_eq!(g.obj(forest).tapped, answer == Action::No);
+            for p in 0..n {
+                let gone = if p == 0 { 1 + milled } else { 0 }; // the Forest, and a card for the Orb
+                assert_eq!(
+                    g.players[p].library.len(),
+                    before[p] - gone,
+                    "{n} seats, seat {p}"
+                );
+            }
+        }
+    }
+}
+
 // ---- Thranduil's Company ----
 
 #[test]
@@ -311,6 +337,55 @@ fn a_land_the_tablet_milled_leaves_muldrothas_permission_unused() {
     assert!(!can(&g, Action::PlayLand(third)));
 }
 
+/// The same for the lands whose way in is a replacement: Scorched Ruins and Lake of the Dead.
+#[test]
+fn a_land_with_a_replacement_the_tablet_milled_leaves_muldrothas_permission_unused() {
+    for n in [2, 4] {
+        for name in ["Scorched Ruins", "Lake of the Dead"] {
+            let (mut g, land) = tablet(n, name);
+            puts(&mut g, 0, "Swamp", 2); // to sacrifice
+            put(&mut g, 0, "Muldrotha, the Gravetide");
+            put(&mut g, 0, "Azusa, Lost but Seeking");
+            let other = graveyard(&mut g, 0, "Island");
+            act(&mut g, Action::PlayLand(land));
+            settle(&mut g, &[]);
+            assert_eq!(g.obj(land).zone, Zone::Battlefield, "{n} seats, {name}");
+            assert!(can(&g, Action::PlayLand(other)), "{n} seats, {name}");
+            act(&mut g, Action::PlayLand(other));
+            let third = graveyard(&mut g, 0, "Swamp");
+            assert!(!can(&g, Action::PlayLand(third)), "Muldrotha's one land");
+        }
+    }
+}
+
+/// With Serra Paragon, the milled land doesn't use up her play, and doesn't get what a land played with
+/// her has ("When this permanent is put into a graveyard from the battlefield, exile it and you gain 2
+/// life.").
+#[test]
+fn a_land_the_tablet_milled_leaves_serra_paragons_permission_unused() {
+    for n in [2, 4] {
+        let (mut g, forest) = tablet(n, "Forest");
+        put(&mut g, 0, "Serra Paragon");
+        put(&mut g, 0, "Azusa, Lost but Seeking");
+        let other = graveyard(&mut g, 0, "Island");
+        act(&mut g, Action::PlayLand(forest));
+        assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+        assert!(can(&g, Action::PlayLand(other)), "{n} seats: hers is unused");
+        act(&mut g, Action::PlayLand(other));
+        let third = graveyard(&mut g, 0, "Swamp");
+        assert!(!can(&g, Action::PlayLand(third)), "once each turn");
+
+        let life = g.players[0].life;
+        for (c, zone, gained) in [(forest, Zone::Graveyard, 0), (other, Zone::Exile, 2)] {
+            g.move_card(c, Zone::Graveyard);
+            act(&mut g, Action::PassPriority);
+            settle(&mut g, &[]);
+            assert_eq!(g.obj(c).zone, zone, "{n} seats");
+            assert_eq!(g.players[0].life, life + gained, "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn tablet_of_discovery_makes_two_red_for_instants_and_sorceries() {
     for n in [2, 4] {
@@ -412,12 +487,21 @@ fn exotic_orchard_sees_the_colors_of_the_grey_havens() {
 
 #[test]
 fn the_grey_havens_scries_as_it_enters() {
-    let mut g = game_n(2);
-    let land = hand(&mut g, 0, "The Grey Havens");
-    act(&mut g, Action::PlayLand(land));
-    let asked = settle(&mut g, &[]);
-    assert!(!g.obj(land).tapped);
-    assert!(!asked.is_empty());
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let land = hand(&mut g, 0, "The Grey Havens");
+        let top = *g.players[0].library.last().expect("a card");
+        act(&mut g, Action::PlayLand(land));
+        assert!(!g.obj(land).tapped);
+        let asked = settle(&mut g, &[]);
+        assert_eq!(asked.len(), 1, "{n} seats: {asked:?}");
+        let (p, d) = &asked[0];
+        assert_eq!(*p, 0);
+        let Decision::Scry { cards, .. } = d else {
+            panic!("{d:?}")
+        };
+        assert_eq!(*cards, vec![top], "one card, the top one");
+    }
 }
 
 // ---- Jhoira's Familiar ----
@@ -684,5 +768,42 @@ fn innkeepers_talent_doubles_the_counters_you_put() {
         let second = put(&mut g, 0, "Innkeeper's Talent");
         g.objects[second.0 as usize].class_level = 3;
         assert_eq!(g.vorinclex_scale(0, 1), 4);
+    }
+}
+
+/// Real counters, one kind after another: a player's, a charge counter on your artifact, stun counters on
+/// an opponent's creature, a Saga's lore counter.
+#[test]
+fn innkeepers_talent_doubles_every_kind_of_counter() {
+    for n in [2, 4] {
+        for (level, k) in [(2, 1), (3, 2)] {
+            let (mut g, _) = talent(n, level);
+            let hub = hand(&mut g, 0, "Aether Hub");
+            act(&mut g, Action::PlayLand(hub));
+            settle(&mut g, &[]);
+            assert_eq!(g.players[0].energy, k, "{n} seats, level {level}: energy");
+
+            let relic = put(&mut g, 0, "Coalition Relic");
+            act(&mut g, Action::Activate(relic, 0));
+            settle(&mut g, &[]);
+            assert_eq!(
+                g.obj(relic).kind_counters,
+                k as i32,
+                "{n} seats, level {level}: charge"
+            );
+
+            let theirs = put(&mut g, far(n), "Grizzly Bears");
+            puts(&mut g, 0, "Forest", 6);
+            let sweep = hand(&mut g, 0, "Riverwheel Sweep");
+            act(&mut g, Action::Cast(sweep));
+            settle(&mut g, &[Action::Target(Target::Object(theirs))]);
+            assert_eq!(g.obj(theirs).stun, 3 * k as i32, "{n} seats, level {level}: stun");
+
+            puts(&mut g, 0, "Plains", 3);
+            let saga = hand(&mut g, 0, "Of Herbs and Stewed Rabbit");
+            act(&mut g, Action::Cast(saga));
+            settle(&mut g, &[]);
+            assert_eq!(u32::from(g.obj(saga).lore), k, "{n} seats, level {level}: lore");
+        }
     }
 }
