@@ -26,6 +26,18 @@ pub struct T9State {
     pub stashed: Option<(PlayerId, Decision)>,
     /// While above 0, draws aren't queued (effects that read the drawn cards right away).
     pub no_defer: u32,
+    /// Lane bugs2: beside `deferred`, what has already replaced each queued draw.
+    pub w4bugs2_marks: VecDeque<W4Bugs2DrawMark>,
+}
+
+/// Lane bugs2: the replacement effects that already applied to one queued draw, so they don't
+/// apply to it again when it happens (CR 614.5).
+#[derive(Clone, Debug, Default)]
+pub struct W4Bugs2DrawMark {
+    /// Alhammarret's Archive or Teferi's Ageless Insight (`Game::draw_replacing`).
+    pub doubled: bool,
+    /// The players whose Notion Thief did (`lp_c.thief_chain`).
+    pub thief_chain: Vec<PlayerId>,
 }
 
 impl Game {
@@ -65,8 +77,26 @@ impl Game {
         if self.t9.deferred.is_empty() && !self.t9_draw_needs_choice(p) {
             return false;
         }
-        self.t9.deferred.push_back(p);
+        let mark = W4Bugs2DrawMark {
+            doubled: self.draw_replacing,
+            thief_chain: self.lp_c.thief_chain.clone(),
+        };
+        if mark.doubled {
+            // The two draws one became happen before the draws that waited behind it (CR 121.2).
+            self.t9.deferred.push_front(p);
+            self.t9.w4bugs2_marks.push_front(mark);
+        } else {
+            self.t9.deferred.push_back(p);
+            self.t9.w4bugs2_marks.push_back(mark);
+        }
         true
+    }
+
+    /// Lane bugs2: the draw that's about to happen, or that a decision is pending for, has been
+    /// replaced by what `mark` says. The default when it's done.
+    pub(super) fn w4bugs2_mark_draw(&mut self, mark: W4Bugs2DrawMark) {
+        self.draw_replacing = mark.doubled;
+        self.lp_c.thief_chain = mark.thief_chain;
     }
 
     /// `Game::ask`'s hook: while draws are queued, a decision other than a draw replacement waits
@@ -93,9 +123,13 @@ impl Game {
             return false;
         }
         while let Some(p) = self.t9.deferred.pop_front() {
+            // Kept while a decision about this draw is pending (`after_draw_replacement` ends it).
+            let mark = self.t9.w4bugs2_marks.pop_front().unwrap_or_default();
+            self.w4bugs2_mark_draw(mark);
             if self.draws_with_dredge(vec![(p, 1)], false) {
                 return true;
             }
+            self.w4bugs2_mark_draw(W4Bugs2DrawMark::default());
             if self.is_over() {
                 return true;
             }

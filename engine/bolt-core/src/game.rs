@@ -22052,9 +22052,19 @@ impl Game {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     ) {
+        self.w4bugs2_mark_draw(t9::W4Bugs2DrawMark::default()); // that draw is done (game/t9.rs)
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);
+        if self.resolving.is_some() && self.t9.w4bugs2_marks.front().is_some_and(|m| m.doubled) {
+            // It became two draws, which wait (Alhammarret's Archive): the rest comes after them.
+            for (p, n) in std::mem::take(&mut draws) {
+                for _ in 0..n {
+                    self.t9.deferred.push_back(p);
+                    self.t9.w4bugs2_marks.push_back(t9::W4Bugs2DrawMark::default());
+                }
+            }
+        }
         if self.draws_with_dredge(draws, draw_step) {
             return;
         }
