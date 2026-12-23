@@ -1,223 +1,228 @@
-Push 3 core retint (lane T, Adam's go "Fix the token colors"), branch core-w3-r.
-Format: card | old token | new token | what differs. P/T and abilities are unchanged everywhere
-(the audit compared colour, P/T, types; none differed except colour).
-How: 50 shared token defs in scripts::token_defs get their printed colour via scripts::RETINT,
-each only because EVERY card using it prints that colour; 9 cards move to another token
-(4 newly grown: bird_1_1_blue_flying, insect_1_1_black_flying, thopter_1_1_blue_artifact_flying,
-elf_warrior_1_1_green_white). Cards in FDN, TDM and BLC are in this list too: their tokens change.
+Push 3 core retint (Adam's go "Fix the token colors"), branch core-w3-r.
+Format: card | sets it is in (assets/<SET>_oracle.json; "CMD (grown)" = CMD_oracle_ext.json) | old token | new token | what differs.
+P/T, types and abilities match the print everywhere; only colours differ.
+How it works: 49 shared token defs in scripts::token_defs take their printed colour from scripts::RETINT.
+Each def is recoloured only because EVERY card that uses it prints that colour. token_defs is shared by every set's engine, so all the services below change.
+6 cards move to another token. Two of those keys are newly grown: bird_1_1_blue_flying and insect_1_1_black_flying.
+205 card lines. Per set: BLC 34, CMD 156, CMD (grown) 49, FDN 20, PG 53, TDM 49, TRC 3.
 
-Abdel Adrian, Gorion's Ward | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Abzan Monument | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Adeline, Resplendent Cathar | t.human (colorless) | t.human retinted white | colour only: colorless -> white
-Adorned Crocodile | t.zombie_druid (colorless) | t.zombie_druid retinted black | colour only: colorless -> black
-Aether Channeler | t.bird (colorless) | t.bird retinted white | colour only: colorless -> white
-Ainok Strike Leader | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Ajani's Chosen | t.cat_2 | grown cat_2_2_white | colour only: white, was colorless
-Alandra, Sky Dreamer | t.drake (colorless) | t.drake retinted blue | colour only: colorless -> blue
-Alela, Artful Provocateur | t.faerie (colorless) | t.faerie retinted blue | colour only: colorless -> blue
-Alrund's Epiphany | t.bird | grown bird_1_1_blue_flying | colour only: blue, was colorless (t.bird is now white)
-Anafenza, Unyielding Lineage | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Arachnogenesis | t.spider (colorless) | t.spider retinted green | colour only: colorless -> green
-Arahbo, the First Fang | t.cat (colorless) | t.cat retinted white | colour only: colorless -> white
-Arasta of the Endless Web | t.spider (colorless) | t.spider retinted green | colour only: colorless -> green
-Archon of Sun's Grace | t.pegasus (colorless) | t.pegasus retinted white | colour only: colorless -> white
-Artifact Mutation | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Aura Mutation | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Avenger of the Fallen | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Bard's Company | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Bastion of Remembrance | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Beast Within | t.beast_3 (colorless) | t.beast_3 retinted green | colour only: colorless -> green
-Beetleback Chief | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Beledros Witherbloom | t.pest (colorless) | t.pest retinted black and green | colour only: colorless -> black and green
-Bestial Menace | t.elephant_3 (colorless) | t.elephant_3 retinted green | colour only: colorless -> green
-Bitterbloom Bearer | t.faerie | t.faerie_ub | colour only: blue and black, was blue after the retint (colorless before)
-Bone-Cairn Butcher | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Boss's Chauffeur | t.citizen (colorless) | t.citizen retinted white and green | colour only: colorless -> white and green
-Brightcap Badger // Fungus Frolic | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Broodmate Dragon | t.dragon (colorless) | t.dragon retinted red | colour only: colorless -> red
-Cabaretti Charm | t.citizen (colorless) | t.citizen retinted white and green | colour only: colorless -> white and green
-Cadira, Caller of the Small | t.rabbit (colorless) | t.rabbit retinted white | colour only: colorless -> white
-Call the Coppercoats | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Camellia, the Seedmiser | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Castle Ardenvale | t.human (colorless) | t.human retinted white | colour only: colorless -> white
-Cat Collector | t.cat (colorless) | t.cat retinted white | colour only: colorless -> white
-Chasm Skulker | t.squid (colorless) | t.squid retinted blue | colour only: colorless -> blue
-Chatter of the Squirrel | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Chatterfang, Squirrel General | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Chatterstorm | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Chitterspitter | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Cori-Steel Cutter | t.monk (colorless) | t.monk retinted white | colour only: colorless -> white
-Cosmogrand Zenith | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Dalkovan Encampment | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Dalkovan Packbeasts | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Darien, King of Kjeldor | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Death Mutation | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Deep Forest Hermit | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Deranged Hermit | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Descendant of Storms | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Dragon Trainer | t.dragon (colorless) | t.dragon retinted red | colour only: colorless -> red
-Dragonback Assault | t.dragon (colorless) | t.dragon retinted red | colour only: colorless -> red
-Dragonback Lancer | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Drake Hatcher | t.drake (colorless) | t.drake retinted blue | colour only: colorless -> blue
-Drake Haven | t.drake (colorless) | t.drake retinted blue | colour only: colorless -> blue
-Dusyut Earthcarver | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Elder Gargaroth | t.beast_3 (colorless) | t.beast_3 retinted green | colour only: colorless -> green
-Elsha, Threefold Master | t.monk (colorless) | t.monk retinted white | colour only: colorless -> white
-Elspeth Tirel | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Elspeth, Storm Slayer | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Elspeth, Sun's Champion | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Essence Anchor | t.zombie_druid (colorless) | t.zombie_druid retinted black | colour only: colorless -> black
-Eumidian Hatchery | t.insect | grown insect_1_1_black_flying | colour only: black, was colorless (t.insect is now black and green)
-Ezuri's Predation | t.phyrexian_beast (colorless) | t.phyrexian_beast retinted green | colour only: colorless -> green
-Faebloom Trick | t.faerie (colorless) | t.faerie retinted blue | colour only: colorless -> blue
-Faramir, Prince of Ithilien | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Fists of Ironwood | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Forbidden Orchard | t.spirit_1 | t.spirit_colorless | colour only: stays colorless (spirit_1 is now white)
-Fortress Kin-Guard | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Freyalise, Llanowar's Fury | t.elf_druid (colorless) | t.elf_druid retinted green | colour only: colorless -> green
-Frontline Rush | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Garruk, Cursed Huntsman | t.garruk_wolf (colorless) | t.garruk_wolf retinted black and green | colour only: colorless -> black and green
-Garruk, Primal Hunter | t.beast_3 (colorless) | t.beast_3 retinted green | colour only: colorless -> green
-Generous Gift | t.elephant_3 (colorless) | t.elephant_3 retinted green | colour only: colorless -> green
-Ghave, Guru of Spores | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Ghostly Dancers | t.spirit_3_1 (colorless) | t.spirit_3_1 retinted white | colour only: colorless -> white
-Goblin Negotiation | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Goblin Surprise | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Grand Crescendo | t.citizen (colorless) | t.citizen retinted white and green | colour only: colorless -> white and green
-Great Arashin City | t.spirit_1 (colorless) | t.spirit_1 retinted white | colour only: colorless -> white
-Great Gilded Boat | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Greensleeves, Maro-Sorcerer | t.badger (colorless) | t.badger retinted green | colour only: colorless -> green
-Guarded Heir | t.knight (colorless) | t.knight retinted white | colour only: colorless -> white
-Hare Apparent | t.rabbit (colorless) | t.rabbit retinted white | colour only: colorless -> white
-Herd Baloth | t.beast_4 (colorless) | t.beast_4 retinted green | colour only: colorless -> green
-Hero of Bladehold | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Heroic Reinforcements | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Hoofprints of the Stag | t.elemental_4 (colorless) | t.elemental_4 retinted white | colour only: colorless -> white
-Horn of Gondor | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Incubation // Incongruity | t.frog_lizard (colorless) | t.frog_lizard retinted green | colour only: colorless -> green
-Infestation Sage | t.insect (colorless) | t.insect retinted black and green | colour only: colorless -> black and green
-Inspirited Vanguard | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Jacked Rabbit | t.rabbit (colorless) | t.rabbit retinted white | colour only: colorless -> white
-Jade Mage | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Jeskai Monument | t.bird (colorless) | t.bird retinted white | colour only: colorless -> white
-Jeskai Revelation | t.monk (colorless) | t.monk retinted white | colour only: colorless -> white
-Kaito, Cunning Infiltrator | t.ninja (colorless) | t.ninja retinted blue | colour only: colorless -> blue
-Keeper of the Accord | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Kin-Tree Nurturer | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Kiora, the Rising Tide | t.scion (colorless) | t.scion retinted blue | colour only: colorless -> blue
-Koma, Cosmos Serpent | t.komas_coil (colorless) | t.komas_coil retinted blue | colour only: colorless -> blue
-Koma, World-Eater | t.komas_coil (colorless) | t.komas_coil retinted blue | colour only: colorless -> blue
-Krenko, Mob Boss | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Krumar Initiate | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Liege of the Hollows | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Magnus the Red | t.spawn_3 (colorless) | t.spawn_3 retinted red | colour only: colorless -> red
-Mammoth Bellow | t.elephant (colorless) | t.elephant retinted green | colour only: colorless -> green
-March of the World Ooze | t.elephant_3 (colorless) | t.elephant_3 retinted green | colour only: colorless -> green
-Mardu Monument | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Martial Coup | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Master of Ceremonies | t.citizen (colorless) | t.citizen retinted white and green | colour only: colorless -> white and green
-Memorial to Glory | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Mischievous Mystic | t.faerie (colorless) | t.faerie retinted blue | colour only: colorless -> blue
-Monastery Mentor | t.monk (colorless) | t.monk retinted white | colour only: colorless -> white
-Murmuration | t.storm_crow (colorless) | t.storm_crow retinted blue | colour only: colorless -> blue
-Mycoloth | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Necrogenesis | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Nested Shambler | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Nightblade Brigade | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Ocelot Pride | t.cat (colorless) | t.cat retinted white | colour only: colorless -> white
-Omen of the Sun | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Perch Protection | t.bird_2 (colorless) | t.bird_2 retinted blue | colour only: colorless -> blue
-Pest Infestation | t.pest (colorless) | t.pest retinted black and green | colour only: colorless -> black and green
-Prava of the Steel Legion | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Prideful Parent | t.cat (colorless) | t.cat retinted white | colour only: colorless -> white
-Primeval Bounty | t.beast_3 (colorless) | t.beast_3 retinted green | colour only: colorless -> green
-Prince Imrahil the Fair | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Prosperous Partnership | t.citizen (colorless) | t.citizen retinted white and green | colour only: colorless -> white and green
-Quartzwood Crasher | t.dinosaur_beast (colorless) | t.dinosaur_beast retinted green | colour only: colorless -> green
-Quina, Qu Gourmet | t.frog (colorless) | t.frog retinted green | colour only: colorless -> green
-Rally the Monastery | t.monk (colorless) | t.monk retinted white | colour only: colorless -> white
-Rampaging Baloths | t.beast_4 (colorless) | t.beast_4 retinted green | colour only: colorless -> green
-Rapid Hybridization | t.frog_lizard (colorless) | t.frog_lizard retinted green | colour only: colorless -> green
-Ravenform | t.bird | grown bird_1_1_blue_flying | colour only: blue, was colorless (t.bird is now white)
-Reigning Victor | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Resolute Reinforcements | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Revival of the Ancestors | t.spirit_1 (colorless) | t.spirit_1 retinted white | colour only: colorless -> white
-Rhys the Redeemed | t.elf_warrior | grown elf_warrior_1_1_green_white | colour only: green and white, was green
-Riling Dawnbreaker | t.soldier_2 (colorless) | t.soldier_2 retinted white | colour only: colorless -> white
-Rite of the Dragoncaller | t.dragon_5 (colorless) | t.dragon_5 retinted red | colour only: colorless -> red
-Rith, Liberated Primeval | t.dragon (colorless) | t.dragon retinted red | colour only: colorless -> red
-Roar of Endless Song | t.elephant (colorless) | t.elephant retinted green | colour only: colorless -> green
-Rootcast Apprenticeship | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Salt Road Skirmish | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Sandskitter Outrider | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Sarkhan Unbroken | t.dragon (colorless) | t.dragon retinted red | colour only: colorless -> red
-Scatter the Seeds | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Scouring Swarm | t.insect | grown insect_1_1_black_flying | colour only: black, was colorless (t.insect is now black and green)
-Scurry Oak | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Scute Swarm | t.insect_green (colorless) | t.insect_green retinted green | colour only: colorless -> green
-Searslicer Goblin | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Season of the Burrow | t.rabbit (colorless) | t.rabbit retinted white | colour only: colorless -> white
-Sedgemoor Witch | t.pest (colorless) | t.pest retinted black and green | colour only: colorless -> black and green
-Selesnya Guildmage | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Severance Priest | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Sharding Sphinx | t.thopter | grown thopter_1_1_blue_artifact_flying | colour only: blue, was colorless (t.thopter stays colorless)
-Shock Brigade | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Siege-Gang Commander | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Siege-Gang Lieutenant | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Sinkhole Surveyor | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Skyclave Apparition | t.illusion (colorless) | t.illusion retinted blue | colour only: colorless -> blue
-Skyknight Vanguard | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Spider Spawning | t.spider (colorless) | t.spider retinted green | colour only: colorless -> green
-Sporemound | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Springheart Nantuko | t.insect_green (colorless) | t.insect_green retinted green | colour only: colorless -> green
-Sprout Swarm | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Squirrel Nest | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Squirrel Sanctuary | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Stadium Headliner | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Stolen by the Fae | t.faerie (colorless) | t.faerie retinted blue | colour only: colorless -> blue
-Strix Serenade | t.bird_2 (colorless) | t.bird_2 retinted blue | colour only: colorless -> blue
-Stroke of Midnight | t.human (colorless) | t.human retinted white | colour only: colorless -> white
-Sultai Monument | t.zombie_druid (colorless) | t.zombie_druid retinted black | colour only: colorless -> black
-Swan Song | t.bird_2 (colorless) | t.bird_2 retinted blue | colour only: colorless -> blue
-Swarmyard Massacre | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Symbiotic Wurm | t.insect_green (colorless) | t.insect_green retinted green | colour only: colorless -> green
-Talrand, Sky Summoner | t.drake (colorless) | t.drake retinted blue | colour only: colorless -> blue
-Tana, the Bloodsower | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Teeming Dragonstorm | t.soldier_2 (colorless) | t.soldier_2 retinted white | colour only: colorless -> white
-Tempt with Bunnies | t.rabbit (colorless) | t.rabbit retinted white | colour only: colorless -> white
-Temur Monument | t.elephant (colorless) | t.elephant retinted green | colour only: colorless -> green
-Tend the Pests | t.pest (colorless) | t.pest retinted black and green | colour only: colorless -> black and green
-Tendershoot Dryad | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Terastodon | t.elephant_3 (colorless) | t.elephant_3 retinted green | colour only: colorless -> green
-Teval, the Balanced Scale | t.zombie_druid (colorless) | t.zombie_druid retinted black | colour only: colorless -> black
-The Queen of Dale | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-The Sibsig Ceremony | t.zombie_druid (colorless) | t.zombie_druid retinted black | colour only: colorless -> black
-The Unbeatable Squirrel Girl | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Trading Post | t.goat (colorless) | t.goat retinted white | colour only: colorless -> white
-Ulvenwald Mysteries | t.human_soldier (colorless) | t.human_soldier retinted white | colour only: colorless -> white
-Undercellar Myconid | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Underfoot Underdogs | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Venerated Stormsinger | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Verdant Command | t.squirrel (colorless) | t.squirrel retinted green | colour only: colorless -> green
-Verdant Force | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Vitu-Ghazi, the City-Tree | t.saproling (colorless) | t.saproling retinted green | colour only: colorless -> green
-Vivien, Monsters' Advocate | t.beast_3 (colorless) | t.beast_3 retinted green | colour only: colorless -> green
-Voice of Victory | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-War Effort | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Warden of the Grove | t.spirit_endure (colorless) | t.spirit_endure retinted white | colour only: colorless -> white
-Will of the Mardu | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Windcrag Siege | t.goblin (colorless) | t.goblin retinted red | colour only: colorless -> red
-Wingblade Disciple | t.bird (colorless) | t.bird retinted white | colour only: colorless -> white
-Woe Strider | t.goat (colorless) | t.goat retinted white | colour only: colorless -> white
-Worldspine Wurm | t.wurm_5 (colorless) | t.wurm_5 retinted green | colour only: colorless -> green
-Worthy Knight | t.human (colorless) | t.human retinted white | colour only: colorless -> white
-Xenagos, the Reveler | t.satyr (colorless) | t.satyr retinted red and green | colour only: colorless -> red and green
-Yes Man, Personal Securitron | t.soldier (colorless) | t.soldier retinted white | colour only: colorless -> white
-Zurgo's Vanguard | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
-Zurgo, Thunder's Decree | t.warrior (colorless) | t.warrior retinted red | colour only: colorless -> red
+Abdel Adrian, Gorion's Ward | CMD, PG | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Abzan Monument | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Adeline, Resplendent Cathar | CMD, PG | t.human (colorless) | t.human (now white) | colour only: colorless -> white
+Adorned Crocodile | CMD, TDM | t.zombie_druid (colorless) | t.zombie_druid (now black) | colour only: colorless -> black
+Aether Channeler | BLC, CMD | t.bird (colorless) | t.bird (now white) | colour only: colorless -> white
+Ainok Strike Leader | CMD (grown) | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Ajani's Chosen | CMD (grown) | t.cat_2 (colorless) | grown cat_2_2_white (existing) | colour only: white, was colorless
+Alandra, Sky Dreamer | CMD (grown) | t.drake (colorless) | t.drake (now blue) | colour only: colorless -> blue
+Alela, Artful Provocateur | CMD, PG | t.faerie (colorless) | t.faerie (now blue) | colour only: colorless -> blue
+Alrund's Epiphany | CMD (grown) | t.bird (colorless) | grown bird_1_1_blue_flying (new) | colour only: blue, was colorless (t.bird turns white)
+Anafenza, Unyielding Lineage | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Arachnogenesis | CMD, PG | t.spider (colorless) | t.spider (now green) | colour only: colorless -> green
+Arahbo, the First Fang | CMD, FDN | t.cat (colorless) | t.cat (now white) | colour only: colorless -> white
+Arasta of the Endless Web | BLC, CMD | t.spider (colorless) | t.spider (now green) | colour only: colorless -> green
+Archon of Sun's Grace | CMD, PG | t.pegasus (colorless) | t.pegasus (now white) | colour only: colorless -> white
+Artifact Mutation | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Aura Mutation | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Avenger of the Fallen | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Bard's Company | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Bastion of Remembrance | BLC, CMD | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Beast Within | BLC, CMD, TRC | t.beast_3 (colorless) | t.beast_3 (now green) | colour only: colorless -> green
+Beetleback Chief | CMD (grown) | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Beledros Witherbloom | BLC, CMD | t.pest (colorless) | t.pest (now black and green) | colour only: colorless -> black and green
+Bestial Menace | CMD (grown) | t.elephant_3 (colorless) | t.elephant_3 (now green) | colour only: colorless -> green
+Bitterbloom Bearer | CMD, PG | t.faerie (colorless) | t.faerie_ub (existing base token) | colour only: blue and black, was colorless
+Bone-Cairn Butcher | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Boss's Chauffeur | BLC, CMD | t.citizen (colorless) | t.citizen (now white and green) | colour only: colorless -> white and green
+Brightcap Badger // Fungus Frolic | BLC, CMD | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Broodmate Dragon | CMD (grown) | t.dragon (colorless) | t.dragon (now red) | colour only: colorless -> red
+Cabaretti Charm | CMD (grown) | t.citizen (colorless) | t.citizen (now white and green) | colour only: colorless -> white and green
+Cadira, Caller of the Small | CMD, PG | t.rabbit (colorless) | t.rabbit (now white) | colour only: colorless -> white
+Call the Coppercoats | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Camellia, the Seedmiser | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Castle Ardenvale | BLC, CMD | t.human (colorless) | t.human (now white) | colour only: colorless -> white
+Cat Collector | CMD, FDN | t.cat (colorless) | t.cat (now white) | colour only: colorless -> white
+Chasm Skulker | BLC, CMD | t.squid (colorless) | t.squid (now blue) | colour only: colorless -> blue
+Chatter of the Squirrel | CMD (grown) | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Chatterfang, Squirrel General | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Chatterstorm | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Chitterspitter | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Cori-Steel Cutter | CMD, TDM | t.monk (colorless) | t.monk (now white) | colour only: colorless -> white
+Cosmogrand Zenith | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Dalkovan Encampment | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Dalkovan Packbeasts | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Darien, King of Kjeldor | CMD, PG | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Death Mutation | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Deep Forest Hermit | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Deranged Hermit | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Descendant of Storms | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Dragon Trainer | CMD, FDN | t.dragon (colorless) | t.dragon (now red) | colour only: colorless -> red
+Dragonback Assault | CMD, TDM | t.dragon (colorless) | t.dragon (now red) | colour only: colorless -> red
+Dragonback Lancer | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Drake Hatcher | CMD, FDN | t.drake (colorless) | t.drake (now blue) | colour only: colorless -> blue
+Drake Haven | CMD, PG | t.drake (colorless) | t.drake (now blue) | colour only: colorless -> blue
+Dusyut Earthcarver | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Elder Gargaroth | CMD, PG | t.beast_3 (colorless) | t.beast_3 (now green) | colour only: colorless -> green
+Elsha, Threefold Master | CMD (grown) | t.monk (colorless) | t.monk (now white) | colour only: colorless -> white
+Elspeth Tirel | CMD, PG | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Elspeth, Storm Slayer | CMD, TDM | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Elspeth, Sun's Champion | BLC, CMD | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Essence Anchor | CMD, TDM | t.zombie_druid (colorless) | t.zombie_druid (now black) | colour only: colorless -> black
+Eumidian Hatchery | CMD (grown) | t.insect (colorless) | grown insect_1_1_black_flying (new) | colour only: black, was colorless
+Ezuri's Predation | CMD, PG | t.phyrexian_beast (colorless) | t.phyrexian_beast (now green) | colour only: colorless -> green
+Faebloom Trick | CMD, FDN | t.faerie (colorless) | t.faerie (now blue) | colour only: colorless -> blue
+Faramir, Prince of Ithilien | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Fists of Ironwood | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Forbidden Orchard | CMD, PG | t.spirit_1 (colorless) | t.spirit_colorless (existing base token) | colour only: none: stays colorless while t.spirit_1 turns white
+Fortress Kin-Guard | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Freyalise, Llanowar's Fury | CMD, PG | t.elf_druid (colorless) | t.elf_druid (now green) | colour only: colorless -> green
+Frontline Rush | CMD, TDM | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Garruk, Cursed Huntsman | BLC, CMD | t.garruk_wolf (colorless) | t.garruk_wolf (now black and green) | colour only: colorless -> black and green
+Garruk, Primal Hunter | CMD, PG | t.beast_3 (colorless) | t.beast_3 (now green) | colour only: colorless -> green
+Generous Gift | BLC, CMD | t.elephant_3 (colorless) | t.elephant_3 (now green) | colour only: colorless -> green
+Ghave, Guru of Spores | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Ghostly Dancers | CMD, PG | t.spirit_3_1 (colorless) | t.spirit_3_1 (now white) | colour only: colorless -> white
+Goblin Negotiation | CMD, FDN | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Goblin Surprise | CMD, FDN | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Grand Crescendo | CMD, PG, TRC | t.citizen (colorless) | t.citizen (now white and green) | colour only: colorless -> white and green
+Great Arashin City | CMD, TDM | t.spirit_1 (colorless) | t.spirit_1 (now white) | colour only: colorless -> white
+Great Gilded Boat | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Greensleeves, Maro-Sorcerer | CMD, PG | t.badger (colorless) | t.badger (now green) | colour only: colorless -> green
+Guarded Heir | CMD, FDN | t.knight (colorless) | t.knight (now white) | colour only: colorless -> white
+Hare Apparent | CMD, FDN | t.rabbit (colorless) | t.rabbit (now white) | colour only: colorless -> white
+Herd Baloth | CMD, PG | t.beast_4 (colorless) | t.beast_4 (now green) | colour only: colorless -> green
+Hero of Bladehold | CMD (grown) | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Heroic Reinforcements | CMD, FDN | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Hoofprints of the Stag | BLC, CMD | t.elemental_4 (colorless) | t.elemental_4 (now white) | colour only: colorless -> white
+Horn of Gondor | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Incubation // Incongruity | CMD (grown) | t.frog_lizard (colorless) | t.frog_lizard (now green) | colour only: colorless -> green
+Inspirited Vanguard | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Jacked Rabbit | BLC, CMD | t.rabbit (colorless) | t.rabbit (now white) | colour only: colorless -> white
+Jade Mage | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Jeskai Monument | CMD, TDM | t.bird (colorless) | t.bird (now white) | colour only: colorless -> white
+Jeskai Revelation | CMD, TDM | t.monk (colorless) | t.monk (now white) | colour only: colorless -> white
+Kaito, Cunning Infiltrator | CMD, FDN | t.ninja (colorless) | t.ninja (now blue) | colour only: colorless -> blue
+Keeper of the Accord | CMD, PG | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Kin-Tree Nurturer | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Kiora, the Rising Tide | CMD, FDN | t.scion (colorless) | t.scion (now blue) | colour only: colorless -> blue
+Koma, Cosmos Serpent | CMD, PG | t.komas_coil (colorless) | t.komas_coil (now blue) | colour only: colorless -> blue
+Koma, World-Eater | CMD, FDN | t.komas_coil (colorless) | t.komas_coil (now blue) | colour only: colorless -> blue
+Krenko, Mob Boss | CMD, FDN | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Krumar Initiate | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Liege of the Hollows | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Magnus the Red | CMD, PG | t.spawn_3 (colorless) | t.spawn_3 (now red) | colour only: colorless -> red
+Mammoth Bellow | CMD, TDM | t.elephant (colorless) | t.elephant (now green) | colour only: colorless -> green
+March of the World Ooze | CMD (grown) | t.elephant_3 (colorless) | t.elephant_3 (now green) | colour only: colorless -> green
+Mardu Monument | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Martial Coup | BLC, CMD | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Master of Ceremonies | CMD (grown) | t.citizen (colorless) | t.citizen (now white and green) | colour only: colorless -> white and green
+Memorial to Glory | CMD (grown) | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Mischievous Mystic | CMD, FDN | t.faerie (colorless) | t.faerie (now blue) | colour only: colorless -> blue
+Monastery Mentor | CMD (grown) | t.monk (colorless) | t.monk (now white) | colour only: colorless -> white
+Murmuration | BLC, CMD | t.storm_crow (colorless) | t.storm_crow (now blue) | colour only: colorless -> blue
+Mycoloth | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Necrogenesis | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Nested Shambler | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Nightblade Brigade | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Ocelot Pride | CMD, PG | t.cat (colorless) | t.cat (now white) | colour only: colorless -> white
+Omen of the Sun | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Perch Protection | BLC, CMD | t.bird_2 (colorless) | t.bird_2 (now blue) | colour only: colorless -> blue
+Pest Infestation | CMD, PG | t.pest (colorless) | t.pest (now black and green) | colour only: colorless -> black and green
+Prava of the Steel Legion | CMD (grown) | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Prideful Parent | CMD, FDN | t.cat (colorless) | t.cat (now white) | colour only: colorless -> white
+Primeval Bounty | BLC, CMD | t.beast_3 (colorless) | t.beast_3 (now green) | colour only: colorless -> green
+Prince Imrahil the Fair | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Prosperous Partnership | CMD (grown) | t.citizen (colorless) | t.citizen (now white and green) | colour only: colorless -> white and green
+Quartzwood Crasher | CMD, PG | t.dinosaur_beast (colorless) | t.dinosaur_beast (now green) | colour only: colorless -> green
+Quina, Qu Gourmet | CMD, PG | t.frog (colorless) | t.frog (now green) | colour only: colorless -> green
+Rally the Monastery | CMD, TDM | t.monk (colorless) | t.monk (now white) | colour only: colorless -> white
+Rampaging Baloths | BLC, CMD | t.beast_4 (colorless) | t.beast_4 (now green) | colour only: colorless -> green
+Rapid Hybridization | BLC, CMD | t.frog_lizard (colorless) | t.frog_lizard (now green) | colour only: colorless -> green
+Ravenform | CMD (grown) | t.bird (colorless) | grown bird_1_1_blue_flying (new) | colour only: blue, was colorless (t.bird turns white)
+Reigning Victor | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Resolute Reinforcements | CMD, FDN | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Revival of the Ancestors | CMD, TDM | t.spirit_1 (colorless) | t.spirit_1 (now white) | colour only: colorless -> white
+Riling Dawnbreaker | CMD, TDM | t.soldier_2 (colorless) | t.soldier_2 (now white) | colour only: colorless -> white
+Rite of the Dragoncaller | CMD, FDN | t.dragon_5 (colorless) | t.dragon_5 (now red) | colour only: colorless -> red
+Rith, Liberated Primeval | CMD (grown) | t.dragon (colorless) | t.dragon (now red) | colour only: colorless -> red
+Roar of Endless Song | CMD, TDM | t.elephant (colorless) | t.elephant (now green) | colour only: colorless -> green
+Rootcast Apprenticeship | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Salt Road Skirmish | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Sandskitter Outrider | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Sarkhan Unbroken | CMD (grown) | t.dragon (colorless) | t.dragon (now red) | colour only: colorless -> red
+Scatter the Seeds | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Scurry Oak | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Scute Swarm | CMD, PG, TRC | t.insect_green (colorless) | t.insect_green (now green) | colour only: colorless -> green
+Searslicer Goblin | CMD, FDN | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Season of the Burrow | CMD, PG | t.rabbit (colorless) | t.rabbit (now white) | colour only: colorless -> white
+Sedgemoor Witch | CMD, PG | t.pest (colorless) | t.pest (now black and green) | colour only: colorless -> black and green
+Selesnya Guildmage | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Severance Priest | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Shock Brigade | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Siege-Gang Commander | BLC, CMD | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Siege-Gang Lieutenant | CMD (grown) | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Sinkhole Surveyor | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Skyclave Apparition | BLC, CMD | t.illusion (colorless) | t.illusion (now blue) | colour only: colorless -> blue
+Skyknight Vanguard | CMD (grown) | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Spider Spawning | CMD (grown) | t.spider (colorless) | t.spider (now green) | colour only: colorless -> green
+Sporemound | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Springheart Nantuko | CMD, PG | t.insect_green (colorless) | t.insect_green (now green) | colour only: colorless -> green
+Sprout Swarm | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Squirrel Nest | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Squirrel Sanctuary | CMD (grown) | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Stadium Headliner | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Stolen by the Fae | BLC, CMD | t.faerie (colorless) | t.faerie (now blue) | colour only: colorless -> blue
+Strix Serenade | CMD, PG | t.bird_2 (colorless) | t.bird_2 (now blue) | colour only: colorless -> blue
+Stroke of Midnight | CMD, FDN | t.human (colorless) | t.human (now white) | colour only: colorless -> white
+Sultai Monument | CMD, TDM | t.zombie_druid (colorless) | t.zombie_druid (now black) | colour only: colorless -> black
+Swan Song | CMD, PG | t.bird_2 (colorless) | t.bird_2 (now blue) | colour only: colorless -> blue
+Swarmyard Massacre | BLC, CMD | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Symbiotic Wurm | CMD (grown) | t.insect_green (colorless) | t.insect_green (now green) | colour only: colorless -> green
+Talrand, Sky Summoner | CMD (grown) | t.drake (colorless) | t.drake (now blue) | colour only: colorless -> blue
+Tana, the Bloodsower | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Teeming Dragonstorm | CMD, TDM | t.soldier_2 (colorless) | t.soldier_2 (now white) | colour only: colorless -> white
+Tempt with Bunnies | BLC, CMD | t.rabbit (colorless) | t.rabbit (now white) | colour only: colorless -> white
+Temur Monument | CMD, TDM | t.elephant (colorless) | t.elephant (now green) | colour only: colorless -> green
+Tend the Pests | CMD, PG | t.pest (colorless) | t.pest (now black and green) | colour only: colorless -> black and green
+Tendershoot Dryad | BLC, CMD | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Terastodon | CMD, PG | t.elephant_3 (colorless) | t.elephant_3 (now green) | colour only: colorless -> green
+Teval, the Balanced Scale | CMD, PG | t.zombie_druid (colorless) | t.zombie_druid (now black) | colour only: colorless -> black
+The Queen of Dale | CMD (grown) | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+The Sibsig Ceremony | CMD, TDM | t.zombie_druid (colorless) | t.zombie_druid (now black) | colour only: colorless -> black
+The Unbeatable Squirrel Girl | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Trading Post | CMD (grown) | t.goat (colorless) | t.goat (now white) | colour only: colorless -> white
+Ulvenwald Mysteries | CMD, PG | t.human_soldier (colorless) | t.human_soldier (now white) | colour only: colorless -> white
+Undercellar Myconid | CMD, PG | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Underfoot Underdogs | CMD, TDM | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Venerated Stormsinger | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Verdant Command | CMD, PG | t.squirrel (colorless) | t.squirrel (now green) | colour only: colorless -> green
+Verdant Force | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Vitu-Ghazi, the City-Tree | CMD (grown) | t.saproling (colorless) | t.saproling (now green) | colour only: colorless -> green
+Vivien, Monsters' Advocate | CMD, PG | t.beast_3 (colorless) | t.beast_3 (now green) | colour only: colorless -> green
+Voice of Victory | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+War Effort | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Warden of the Grove | CMD, TDM | t.spirit_endure (colorless) | t.spirit_endure (now white) | colour only: colorless -> white
+Will of the Mardu | CMD (grown) | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Windcrag Siege | CMD, TDM | t.goblin (colorless) | t.goblin (now red) | colour only: colorless -> red
+Wingblade Disciple | CMD, TDM | t.bird (colorless) | t.bird (now white) | colour only: colorless -> white
+Woe Strider | BLC, CMD | t.goat (colorless) | t.goat (now white) | colour only: colorless -> white
+Worldspine Wurm | CMD, PG | t.wurm_5 (colorless) | t.wurm_5 (now green) | colour only: colorless -> green
+Worthy Knight | CMD (grown) | t.human (colorless) | t.human (now white) | colour only: colorless -> white
+Xenagos, the Reveler | CMD, PG | t.satyr (colorless) | t.satyr (now red and green) | colour only: colorless -> red and green
+Yes Man, Personal Securitron | CMD, PG | t.soldier (colorless) | t.soldier (now white) | colour only: colorless -> white
+Zurgo's Vanguard | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
+Zurgo, Thunder's Decree | CMD, TDM | t.warrior (colorless) | t.warrior (now red) | colour only: colorless -> red
 
-NOT DONE (needs a second shared token; base sets FDN/BLC can't use grown tokens):
-Ajani, Caller of the Pride (FDN) | t.cat_2 (colorless) | unchanged | prints a white 2/2 Cat
-Jolrael, Mwonvuli Recluse (BLC) | t.cat_2 (colorless) | unchanged | prints a green 2/2 Cat
-Esika's Chariot (BLC) | t.cat_2 (colorless) | unchanged | prints green 2/2 Cats
-Checked and left alone: Minn, Wily Illusionist's grown illusion_minn (0/1 with its own +1/+0 static: plays as the printed 1/1).
+NOT DONE. A base-oracle card (CMD_oracle.json, FDN, TDM, BLC, PG, TRC) cannot use a grown token:
+- The set loads without an extension, and the lib test grown_cards_are_numbered_after_the_tokens... guards that.
+- A new base token def would renumber every grown card, which f3 ruled out.
+So these keep their colorless or wrong-coloured shared def:
+Ajani, Caller of the Pride | CMD, FDN | t.cat_2 (colorless) | unchanged | prints a white 2/2 Cat
+Jolrael, Mwonvuli Recluse | BLC, CMD | t.cat_2 (colorless) | unchanged | prints a green 2/2 Cat; a grown cat_2_2_green panics on load for a base card
+Esika's Chariot | BLC, CMD | t.cat_2 (colorless) | unchanged | prints green 2/2 Cats; same reason
+  -> t.cat_2 stays colorless: its remaining users print white (Ajani) and green (Jolrael, Esika), so the every-user rule fails.
+Infestation Sage | CMD, FDN | t.insect (colorless) | unchanged | prints a black and green Insect
+Scouring Swarm | CMD, PG | t.insect (colorless) | unchanged | prints a black Insect; base card, can't take insect_1_1_black_flying
+  -> t.insect stays colorless (Sage prints BG, Swarm prints B).
+Sharding Sphinx | CMD, PG | t.thopter (colorless) | unchanged | prints a blue Thopter; base card; the other 14 thopter users print colorless
+Rhys the Redeemed | CMD, PG | t.elf_warrior (green) | unchanged | prints green and white; base card; the other users print green
+Checked and left alone: Minn, Wily Illusionist's grown illusion_minn. It is a 0/1 with a +1/+0 static (counting itself), so it plays as the printed 1/1.

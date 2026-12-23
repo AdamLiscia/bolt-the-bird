@@ -1096,12 +1096,11 @@ pub fn token_defs() -> Vec<CardDef> {
 
 /// Push 3 retint: (token number among `token_defs`, its name, the printed colours WUBRG).
 const RETINT: &[(usize, &str, [bool; 5])] = &[
-    (0, "Insect", [false, false, true, false, true]), // insect: Infestation Sage's black and green
     (1, "Knight", [true, false, false, false, false]), // knight: white
-    (2, "Cat", [true, false, false, false, false]),   // cat: white
+    (2, "Cat", [true, false, false, false, false]),    // cat: white
     (3, "Dragon", [false, false, false, true, false]), // dragon: red 4/4
     (4, "Soldier", [true, false, false, false, false]), // soldier: white
-    (6, "Human", [true, false, false, false, false]), // human: white
+    (6, "Human", [true, false, false, false, false]),  // human: white
     (7, "Rabbit", [true, false, false, false, false]), // rabbit: white
     (10, "Faerie", [false, true, false, false, false]), // faerie: blue
     (11, "Goblin", [false, false, false, true, false]), // goblin: red
@@ -1110,14 +1109,14 @@ const RETINT: &[(usize, &str, [bool; 5])] = &[
     (15, "Koma's Coil", [false, true, false, false, false]), // komas_coil: blue
     (16, "Drake", [false, true, false, false, false]), // drake: blue
     (21, "Ninja", [false, true, false, false, false]), // ninja: blue
-    (23, "Warrior", [false, false, false, true, false]), // warrior (mobilize): red
+    (23, "Warrior", [false, false, false, true, false]), // warrior: red (mobilize too)
     (24, "Spirit", [true, false, false, false, false]), // spirit_endure: white
-    (25, "Bird", [true, false, false, false, false]), // bird: white 1/1 flier
+    (25, "Bird", [true, false, false, false, false]),  // bird: white 1/1 flier
     (26, "Zombie Druid", [false, false, true, false, false]), // zombie_druid: black
     (27, "Elephant", [false, false, false, false, true]), // elephant: green 5/5
     (28, "Soldier", [true, false, false, false, false]), // soldier_2: white 2/2
     (29, "Spirit", [true, false, false, false, false]), // spirit_1: white
-    (30, "Monk", [true, false, false, false, false]), // monk: white
+    (30, "Monk", [true, false, false, false, false]),  // monk: white
     (32, "Beast", [false, false, false, false, true]), // beast_3: green
     (33, "Human Soldier", [true, false, false, false, false]), // human_soldier: white
     (35, "Elephant", [false, false, false, false, true]), // elephant_3: green
@@ -1130,22 +1129,22 @@ const RETINT: &[(usize, &str, [bool; 5])] = &[
     (43, "Citizen", [true, false, false, false, true]), // citizen: green and white
     (45, "Illusion", [false, true, false, false, false]), // illusion: blue
     (46, "Saproling", [false, false, false, false, true]), // saproling: green
-    (47, "Wolf", [false, false, true, false, true]),  // garruk_wolf: black and green
-    (48, "Pest", [false, false, true, false, true]),  // pest: black and green
+    (47, "Wolf", [false, false, true, false, true]),   // garruk_wolf: black and green
+    (48, "Pest", [false, false, true, false, true]),   // pest: black and green
     (50, "Elemental", [true, false, false, false, false]), // elemental_4: white
     (51, "Dinosaur Beast", [false, false, false, false, true]), // dinosaur_beast: green
     (53, "Insect", [false, false, false, false, true]), // insect_green: green
     (54, "Badger", [false, false, false, false, true]), // badger: green
-    (56, "Bird", [false, true, false, false, false]), // bird_2: blue
-    (59, "Wurm", [false, false, false, false, true]), // wurm_5: green
-    (60, "Satyr", [false, false, false, true, true]), // satyr: red and green
+    (56, "Bird", [false, true, false, false, false]),  // bird_2: blue
+    (59, "Wurm", [false, false, false, false, true]),  // wurm_5: green
+    (60, "Satyr", [false, false, false, true, true]),  // satyr: red and green
     (61, "Pegasus", [true, false, false, false, false]), // pegasus: white
     (62, "Spirit", [true, false, false, false, false]), // spirit_3_1: white
     (63, "Phyrexian Beast", [false, false, false, false, true]), // phyrexian_beast: green
     (67, "Spawn", [false, false, false, true, false]), // spawn_3: red
     (68, "Elf Druid", [false, false, false, false, true]), // elf_druid: green
-    (69, "Frog", [false, false, false, false, true]), // frog: green
-    (76, "Goat", [true, false, false, false, false]), // goat: white
+    (69, "Frog", [false, false, false, false, true]),  // frog: green
+    (76, "Goat", [true, false, false, false, false]),  // goat: white
 ];
 
 /// The Wicked Role (CR 111.10j): an Aura token, "Enchanted creature gets +1/+1. When this Aura is put
@@ -1970,9 +1969,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "plant_1_1_green", // Grismold: "a 1/1 green Plant creature token"
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
-    "insect_1_1_black_flying", // Eumidian Hatchery, Scouring Swarm: "1/1 black Insect creature token with flying"
-    "thopter_1_1_blue_artifact_flying", // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying"
-    "elf_warrior_1_1_green_white", // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token"
+    "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3334,7 +3331,7 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, true, false, false, false],
         )),
-        // Eumidian Hatchery, Scouring Swarm: "1/1 black Insect creature token with flying".
+        // Eumidian Hatchery: "1/1 black Insect creature token with flying".
         "insect_1_1_black_flying" => Some(token(
             "Insect",
             "Insect",
@@ -3342,28 +3339,6 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::FLYING,
             [false, false, true, false, false],
-        )),
-        // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying".
-        "thopter_1_1_blue_artifact_flying" => {
-            let mut t = token(
-                "Thopter",
-                "Thopter",
-                1,
-                1,
-                Keywords::FLYING,
-                [false, true, false, false, false],
-            );
-            t.types.artifact = true;
-            Some(t)
-        }
-        // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token".
-        "elf_warrior_1_1_green_white" => Some(token(
-            "Elf Warrior",
-            "Elf Warrior",
-            1,
-            1,
-            Keywords::NONE,
-            [true, false, false, false, true],
         )),
         _ => None,
     }

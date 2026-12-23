@@ -2384,7 +2384,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Sharding Sphinx" => s(
             &["Whenever an artifact creature you control deals combat damage to a player, you may create a 1/1 blue Thopter artifact creature token with flying."],
             |d, t| {
-                let thopter = Effect::CreateToken { who: Who::You, def: t.grown("thopter_1_1_blue_artifact_flying"), n: 1 };
+                let thopter = Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 };
                 may(d, When::YourArtifactCreatureDealsCombatDamageToPlayer, vec![], vec![thopter]);
             },
         ),
