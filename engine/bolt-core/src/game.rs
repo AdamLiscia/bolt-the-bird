@@ -12095,7 +12095,11 @@ impl Game {
             if def.types.land || mdfc_land {
                 // CR 305.2: one land per turn, at sorcery timing. Ragavan's "cast" permission
                 // doesn't let a land be played.
-                let cast_only = self.obj(c).zone == Zone::Exile && self.obj(c).playable_cast_only;
+                let cast_only = match self.obj(c).zone {
+                    Zone::Exile => self.obj(c).playable_cast_only,
+                    Zone::Library => !self.w4permit_top_lands(p), // game/w4c_permit.rs
+                    _ => false,
+                };
                 if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }

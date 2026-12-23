@@ -473,6 +473,15 @@ impl Game {
                 .any(|x| self.def_of(x).mana_ext.w4c_permit.top_noncreature_flash && !self.lost_abilities(x))
     }
 
+    /// Whether `p` may play lands from the top of their library, a spell card's land back too. "You may
+    /// cast ... spells from the top of your library" isn't enough: a land is played, not cast (CR 116.2a).
+    pub(super) fn w4permit_top_lands(&self, p: PlayerId) -> bool {
+        self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
+            let d = self.def_of(x);
+            d.lands_from_top || d.citadel || self.top_cards_after_a_spell(p, x)
+        })
+    }
+
     pub(super) fn w4permit_while(&self, while_: W4cPermitWhile, p: PlayerId) -> bool {
         match while_ {
             W4cPermitWhile::YourTurnSacrificedNontoken => {

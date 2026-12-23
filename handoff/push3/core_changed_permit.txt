@@ -1,0 +1,11 @@
+# Push 4 core, lane permit (core-w4-permit): live cards whose behaviour changes on purpose.
+# Casting spells from the top of a library no longer lets a spell card's land back be played from there.
+Elven Chorus	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Eladamri, Korvecdal	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Errant and Giada	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Garruk's Horde	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Mystic Forge	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Realmwalker	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Thundermane Dragon	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Vivien, Monsters' Advocate	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
+Vizier of the Menagerie	permit: with a modal card on top of the library whose back is a land, only its spell may be cast; the land isn't offered (CR 116.2a)
