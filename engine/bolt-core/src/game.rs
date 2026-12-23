@@ -201,7 +201,7 @@ pub mod w4c_p910;
 pub mod w4c_atktrig;
 // Push 4, lane p4: the top cards of a library (game/w4c_p4.rs).
 pub mod w4c_p4;
-// Push 4 core, lane set2: two small effects (game/w4c_set2.rs).
+// Push 4 core, lane set2: small effects and a Class's end step trigger (game/w4c_set2.rs).
 pub mod w4c_set2;
 // Push 4 core, lane phases: phasing, additional phases, group untaps (game/w4c_phases.rs).
 pub mod w4c_phases;
@@ -3690,6 +3690,8 @@ pub struct Game {
     pub w4p4: w4c_p4::W4cP4State,
     /// Push 4 core lane phases' state: game/w4c_phases.rs.
     pub w4cphases: w4c_phases::W4cPhasesState,
+    /// Push 4 core, lane set2: game/w4c_set2.rs.
+    pub w4set2: w4c_set2::W4cSet2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4211,6 +4213,7 @@ impl Game {
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
             w4p4: w4c_p4::W4cP4State::default(),
             w4cphases: w4c_phases::W4cPhasesState::default(),
+            w4set2: w4c_set2::W4cSet2State::default(),
         }
     }
 
@@ -4428,6 +4431,7 @@ impl Game {
         self.w4cacttrig_note_def(def); // game/w4c_acttrig.rs
         self.w4p4_note_def(def); // game/w4c_p4.rs
         self.w4c_phases_note_def(def); // game/w4c_phases.rs
+        self.w4set2_note_def(def); // game/w4c_set2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -10535,6 +10539,10 @@ impl Game {
                 .collect();
             let now = self.obj(id).zcc;
             for (card, n, controller) in granted {
+                let controller = match controller {
+                    w4c_set2::LAST_CONTROLLER => last_controller, // Time Lord Regeneration
+                    p => p,
+                };
                 self.triggered.push(StackItem {
                     source: card,
                     controller,
@@ -41574,6 +41582,9 @@ impl Game {
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
+                if self.w4set2.on {
+                    self.w4set2_end_step(a); // Artificer Class (game/w4c_set2.rs)
+                }
                 self.fire(
                     a,
                     When::EndStep {

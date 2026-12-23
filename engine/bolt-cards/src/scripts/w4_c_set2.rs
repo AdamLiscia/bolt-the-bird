@@ -1,6 +1,13 @@
 //! Cards push 4, lane set2: cards built from pieces lanes p4 (the top cards of a library) and p910 (event
 //! triggers) made, with core lanes A, D and H. Card text: assets/CMD_oracle_ext.json. Tests:
 //! tests/w4_c_set2.rs.
+//!
+//! Known limits, both in older code that live cards share:
+//! - Jar of Eyeballs: `W3cHFrom::Source` (game/w3c_h.rs) doesn't check that the source is still the same
+//!   object, so a Jar that left and came back with its trigger on the stack gets the counters; it should
+//!   get none (CR 400.7).
+//! - Lattice Library: `enters_with_x_kind_counters` (game.rs) ignores Doubling Season and the like (and
+//!   "can't have counters"), so with X = 3 it enters with 3 study counters, not 6 (CR 122.6).
 
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount, W3cAStat, W3cAWhat, W3cAWho};
@@ -104,9 +111,10 @@ pub fn script(name: &str) -> Option<Script> {
                 // and remembers how many there were.
                 d.lp_pb.w3c_h.on = true;
                 d.mana_ext.enters_with_x_kind_counters = true;
-                let fractal = Effect::LaneW4cSet2(W4cSet2Effect::TokenWithOwnCounters { def: t.grown("fractal") });
+                let fractal = Effect::CreateToken { who: Who::You, def: t.grown("fractal"), n: 1 };
+                let grow = Effect::LaneW4cSet2(W4cSet2Effect::OwnCountersOnCreated);
                 for when in [When::Enters, When::W4cP910(W4cP910When::YouCastFirstXSpellEachTurn)] {
-                    on(d, when, vec![], vec![fractal]);
+                    on(d, when, vec![], vec![fractal, grow]);
                 }
             },
         ),
@@ -154,7 +162,9 @@ pub fn script(name: &str) -> Option<Script> {
                 // The card data splits subtypes at spaces, so a Time Lord is a "Time" and a "Lord"; no
                 // other creature type has the word "Time".
                 let time_lord = Filter { subtype: Some("Time"), ..YOUR_CREATURE };
-                spell(d, vec![time_lord], vec![Effect::GrantDiesTrigger { slot: 0, trigger: 0 }]);
+                // The creature's own trigger: whoever controlled it last digs in their library.
+                let grant = W4cSet2Effect::GrantDiesTriggerToCreature { slot: 0, trigger: 0 };
+                spell(d, vec![time_lord], vec![Effect::LaneW4cSet2(grant)]);
                 const FOUND: M = M::All(&[M::Creature, M::Subtype("Time")]);
                 let dig = look!(How::Reveal, From::Until(FOUND, N::Fixed(1)), Take::new(Many::All, FOUND, To::Battlefield), Rest::BottomRandom);
                 on(d, When::Never, vec![], vec![dig]);
@@ -182,8 +192,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::ClassBecomesLevel(2), vec![], vec![dig]);
                 let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
                 let yours = ARTIFACT.controlled_by(Controller::You);
-                let end = When::EndStep { your_turn_only: true };
-                conditional(d, end, Condition::ClassLevelAtLeast(3), vec![yours], vec![copy]);
+                // Not an intervening "if": it still resolves if the Class is gone by then (CR 113.7a).
+                on(d, When::W4cSet2EndStepAtLevel(3), vec![yours], vec![copy]);
             },
         ),
         _ => None,

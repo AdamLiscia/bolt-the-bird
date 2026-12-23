@@ -16,6 +16,7 @@ const WAND: usize = 1; // {0}: destroy target creature; its controller creates a
 const BEAR: usize = 2;
 const STATUE: usize = 3; // indestructible
 const OX: usize = 4;
+const CROWN: usize = 5; // Mirrormind Crown
 
 fn defs() -> Arc<Vec<CardDef>> {
     let k = Keywords::NONE;
@@ -25,12 +26,15 @@ fn defs() -> Arc<Vec<CardDef>> {
         ability: Ability::new(vec![Filter::CREATURE], vec![e]),
         ..Activated::default()
     });
+    let mut crown = CardDef::creature("Crown", "{W}", 0, 9, k);
+    crown.first_tokens_copy_equipped = true;
     Arc::new(vec![
         CardDef::basic_land("Plains", Color::White),
         wand,
         CardDef::creature("Bear", "{W}", 2, 2, k),
         CardDef::creature("Statue", "{W}", 1, 1, Keywords::INDESTRUCTIBLE),
         CardDef::creature("Ox", "{W}", 2, 4, k),
+        crown,
     ])
 }
 
@@ -84,4 +88,26 @@ fn an_indestructible_creatures_controller_gets_the_token_too() {
     let s = g.add_card(1, STATUE, Zone::Battlefield);
     zap(&mut g, w, s);
     assert_eq!((g.obj(s).zone, oxen(&g)), (Zone::Battlefield, [0, 1]));
+}
+
+#[test]
+fn its_controller_is_asked_about_their_mirrormind_crown() {
+    for (answer, statues, ox) in [(Action::Yes, 2, 0), (Action::No, 1, 1)] {
+        let (mut g, w) = game();
+        let bear = g.add_card(1, BEAR, Zone::Battlefield);
+        let statue = g.add_card(1, STATUE, Zone::Battlefield);
+        let crown = g.add_card(1, CROWN, Zone::Battlefield);
+        let z = g.obj(statue).zcc;
+        g.objects[crown.0 as usize].attached_to = Some((statue, z));
+        act(&mut g, Action::Activate(w, 0));
+        act(&mut g, Action::Target(Target::Object(bear)));
+        while g.pending != Pending::Decide(1) {
+            assert!(!g.items.is_empty(), "never asked");
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        act(&mut g, answer);
+        let n = g.permanents(1).filter(|&x| g.def_of(x).name == "Statue").count();
+        assert_eq!((n, oxen(&g)), (statues, [0, ox]));
+    }
 }
