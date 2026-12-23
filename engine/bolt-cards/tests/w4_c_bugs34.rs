@@ -455,6 +455,87 @@ fn a_printed_vensers_emblem_is_as_before() {
     }
 }
 
+// ---- item 3: a waiting trigger with a number of its own, its source its own card again ----
+
+/// CR 603.10a and 113.7a: the drain is the Guildmage's ability, resolved long ago; the copy that made it
+/// dies in the same wipe as the card it triggers on.
+#[test]
+fn a_copied_guildmages_drain_happens_though_the_copy_died_too() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        put(&mut g, q, "Grizzly Bears"); // before the copy: it's put into the graveyard first
+        let guildmage = put(&mut g, 0, "Duskmantle Guildmage");
+        let copy = cast(&mut g, "Spark Double", vec![Action::Pick(guildmage)]);
+        act(&mut g, Action::Activate(copy, 0));
+        settle(&mut g);
+        wrath(&mut g, vec![]);
+        assert_eq!(zone(&g, copy), Zone::Graveyard);
+        let mut lives = vec![40; n];
+        lives[q] = 39;
+        assert_eq!(life(&g), lives);
+    }
+}
+
+/// `x`, enchanted with Security Bypass, tramples over a creature with deathtouch: it dies as its
+/// "deals combat damage to a player" triggers, and still connives (CR 701.50b).
+fn connives_as_it_dies(g: &mut Game, x: ObjId) {
+    let q = far(g);
+    let aura = put(g, 0, "Security Bypass");
+    attach(g, aura, x);
+    let blocker = put(g, q, "Vampire Nighthawk");
+    attack(g, &[x], first);
+    advance(g, |g| g.pending == Pending::DeclareBlockers(q));
+    act(g, Action::Block { blocker, attacker: x });
+    let (cards, life) = (library_len(g, 0), g.players[q].life);
+    advance(g, |g| g.step == Step::Main2);
+    assert_eq!(zone(g, x), Zone::Graveyard);
+    assert!(g.players[q].life < life, "it trampled over");
+    assert_eq!(library_len(g, 0), cards - 1, "it connived");
+}
+
+#[test]
+fn a_dying_copys_granted_trigger_happens() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+        // The card itself, as before.
+        connives_as_it_dies(&mut g, dreadmaw);
+
+        let mut g = multi(n);
+        let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
+        let copy = cast(&mut g, "Spark Double", vec![Action::Pick(dreadmaw)]);
+        g.objects[copy.0 as usize].since_turn = 0;
+        connives_as_it_dies(&mut g, copy);
+    }
+}
+
+#[test]
+fn a_dying_back_faces_granted_trigger_happens() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let hulk = put(&mut g, 0, "Jennifer Walters // The Sensational She-Hulk");
+        g.objects[hulk.0 as usize].transformed = true;
+        assert!(g.keywords(hulk).has(Keywords::TRAMPLE));
+        connives_as_it_dies(&mut g, hulk);
+    }
+}
+
+#[test]
+fn a_dying_melded_permanents_granted_trigger_happens() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Titania, Voice of Gaea");
+        put(&mut g, 0, "Argoth, Sanctum of Nature");
+        for _ in 0..4 {
+            graveyard(&mut g, 0, "Forest");
+        }
+        turn_of(&mut g, 3 + n as u32, 0);
+        let melded = named(&g, 0, "Titania, Gaea Incarnate")[0];
+        connives_as_it_dies(&mut g, melded);
+    }
+}
+
 // ---- item 2: an ability's own source as its new target ----
 
 /// Seat 0's `name` enters with its ability aimed at `at`; the last opponent's Deflecting Swat is
