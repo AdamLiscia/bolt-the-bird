@@ -1,0 +1,19 @@
+# Push 4 core, lane tokens: live cards whose token changes. Details: handoff/push4/core_changed_cards_retint2.txt, 3 and 4.
+# A: a shared token takes its printed colour; same number
+Awaken the Woods	its token is now green (was colorless)
+Nissa, Vastwood Seer // Nissa, Sage Animist	its token is now green (was colorless)
+Staff of Titania	its token is now green (was colorless)
+Wrenn and Seven	its token is now green (was colorless)
+# A2: coloured in FDN or BLC only; same number
+Ajani, Caller of the Pride	FDN: its Cat tokens are now white (were colorless)
+Infestation Sage	FDN: its Insect token is now black and green (was colorless)
+Esika's Chariot	BLC: its Cat tokens are now green (were colorless)
+Jolrael, Mwonvuli Recluse	BLC: its Cat tokens are now green (were colorless)
+# B: CMD; the first four make a token with another number
+Ajani, Caller of the Pride	CMD: another token number, and white (was colorless)
+Rhys the Redeemed	CMD: another token number, and green and white (was green)
+Scouring Swarm	CMD: another token number, and black (was colorless)
+Sharding Sphinx	CMD: another token number, and blue (was colorless)
+Esika's Chariot	CMD: its token is now green (was colorless)
+Jolrael, Mwonvuli Recluse	CMD: its token is now green (was colorless)
+Infestation Sage	CMD: its Insect token is now black and green (was colorless)
