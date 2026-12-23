@@ -4036,6 +4036,7 @@ impl Game {
                 });
             }
         }
+        self.w4b19_returned(); // at the same time (game/w4c_bugs19.rs)
     }
 
     /// Banishing Knack, Retraction Helix: the granted "{T}: Return target nonland permanent to its

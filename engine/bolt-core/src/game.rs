@@ -10394,10 +10394,17 @@ impl Game {
                 .map(|&(_, _, card)| card)
                 .collect();
             self.links.retain(|&(src, z, _)| !(src == id && z == left_zcc));
+            let any = !back.is_empty();
+            if any {
+                self.w4b19_new_event(); // all it exiled comes back at once, now (game/w4c_bugs19.rs)
+            }
             for card in back {
                 if self.obj(card).zone == Zone::Exile {
                     self.move_to(card, Zone::Battlefield);
                 }
+            }
+            if any {
+                self.w4b19_event_over();
             }
         }
         if from == Zone::Battlefield {
@@ -41217,6 +41224,7 @@ impl Game {
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
+                self.w4b19_returned(); // each ability's cards at the same time (game/w4c_bugs19.rs)
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
                 }
@@ -41254,10 +41262,12 @@ impl Game {
                         o.return_at_upkeep.is_some_and(|(q, zcc)| q == a && zcc == o.zcc)
                     })
                     .collect();
+                self.w4b19_new_event(); // they return together (game/w4c_bugs19.rs)
                 for c in back {
                     self.obj_mut(c).return_at_upkeep = None;
                     self.move_to(c, Zone::Battlefield);
                 }
+                self.w4b19_event_over();
                 // Paradox Haze: "At the beginning of enchanted player's first upkeep each turn, that
                 // player gets an additional upkeep step after this step."
                 let (t, n) = self.upkeeps_this_turn;

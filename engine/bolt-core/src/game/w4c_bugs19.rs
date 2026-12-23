@@ -11,6 +11,8 @@
 //!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Warp World (creatures and
 //!   lands, enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
 //! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`];
+//! - outside a resolving effect, a group is put between [`Game::w4b19_new_event`] and
+//!   [`Game::w4b19_event_over`].
 
 use super::*;
 
@@ -23,6 +25,10 @@ pub struct W4Bugs19State {
     running: bool,
     /// The last effect, for one that only is a part of it with the next ("return two target cards").
     last: Option<Effect>,
+    /// How long the lists of delayed returns were as this resolution began.
+    waiting: [usize; 5],
+    /// What one spell or ability exiled to return later, as those objects: they return together.
+    later: Vec<Vec<(ObjId, u32)>>,
 }
 
 impl W4Bugs19State {
@@ -37,17 +43,30 @@ impl Game {
         let next = self.resolving.as_ref().and_then(|r| r.remaining.front().copied());
         if !self.w4b19.running {
             self.w4b19.from = self.entered_pending.len();
+            self.w4b19.waiting = self.w4b19_waiting().map(|w| w.len());
         } else if !w4b19_one_event(self.w4b19.last, next) {
             self.w4b19_event_over();
         }
         self.w4b19.last = next;
         self.w4b19.running = next.is_some();
+        if next.is_none() {
+            self.w4b19_note_later();
+        }
     }
 
     /// Priority comes next: nothing is entering any more.
     pub(super) fn w4b19_done(&mut self) {
         self.w4b19.from = 0;
         self.w4b19.running = false;
+    }
+
+    /// What enters from here on enters at another time than what did before.
+    pub(super) fn w4b19_new_event(&mut self) {
+        if self.w4b19.running {
+            self.w4b19_event_over();
+        } else {
+            self.w4b19.from = self.entered_pending.len();
+        }
     }
 
     /// Everything that entered since the last event did so at the same time.
@@ -79,6 +98,51 @@ impl Game {
             }
         }
         slots
+    }
+
+    // ---- returns at a later time ----
+
+    /// The cards waiting in each list of delayed returns.
+    fn w4b19_waiting(&self) -> [Vec<(ObjId, u32)>; 5] {
+        [
+            self.delayed_returns.iter().map(|e| (e.0, e.1)).collect(),
+            self.delayed_returns_yours.iter().map(|e| (e.0, e.1)).collect(),
+            self.delayed_returns_tapped.iter().map(|e| (e.0, e.1)).collect(),
+            self.delayed_returns_plus_counter
+                .iter()
+                .map(|e| (e.0, e.1))
+                .collect(),
+            self.lppa.legion.iter().map(|e| (e.0, e.1)).collect(),
+        ]
+    }
+
+    /// A spell or ability has resolved: what it exiled to return later returns together.
+    fn w4b19_note_later(&mut self) {
+        let was = self.w4b19.waiting;
+        let mut new = Vec::new();
+        for (cards, was) in self.w4b19_waiting().iter().zip(was) {
+            new.extend_from_slice(cards.get(was..).unwrap_or(&[]));
+        }
+        if new.len() > 1 {
+            self.w4b19.later.push(new);
+        }
+    }
+
+    /// Delayed returns were just carried out, one card at a time: the cards of each spell or
+    /// ability that came back entered at the same time.
+    pub(super) fn w4b19_returned(&mut self) {
+        for group in std::mem::take(&mut self.w4b19.later) {
+            if group.iter().any(|&(c, zcc)| self.obj(c).zcc == zcc) {
+                self.w4b19.later.push(group); // still waiting
+                continue;
+            }
+            let back: Vec<ObjId> = group
+                .iter()
+                .filter(|&&(c, zcc)| self.obj(c).zcc == zcc + 1)
+                .map(|e| e.0)
+                .collect();
+            self.w4cmass_see_each_other(&back);
+        }
     }
 }
 
