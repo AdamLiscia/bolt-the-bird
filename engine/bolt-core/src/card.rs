@@ -601,6 +601,10 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
+    pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
+    /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
+    pub w3c_h: W3cHCost,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1500,6 +1504,53 @@ pub struct CardDef {
     pub mp_mb: MpMbExt,
 }
 
+/// A card's core lane C pieces (see [`GrowPcExt::w3c_c`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W3cCExt {
+    pub enter: Option<W3cEnter>,
+    /// Equipment: equipped creature has protection from instants and from sorceries.
+    pub equipped_protected_from_spells: bool,
+}
+
+/// "You may have this enter as a copy of [a permanent], except ..." (CR 707.5, 614.12): asked as
+/// `Decision::EnterAsCopy` before a resolving spell enters, so it enters as the copy; a permanent
+/// that enters another way is asked before anything else can happen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cEnter {
+    /// It may copy one of these kinds of permanent (`any`: any permanent; an enchantment: not an
+    /// Aura, which would enter with nothing to enchant).
+    pub creature: bool,
+    pub artifact: bool,
+    pub land: bool,
+    pub enchantment: bool,
+    pub any: bool,
+    /// `Some(true)`: one you control; `Some(false)`: one an opponent controls.
+    pub yours: Option<bool>,
+    pub min_power: Option<i32>,
+    /// Instead: a creature card in your graveyard put there from the battlefield this turn.
+    pub died_this_turn: bool,
+    pub rider: crate::effect::W3cRider,
+    pub extra: crate::effect::W3cEnterExtra,
+}
+
+impl W3cEnter {
+    /// A copy of any creature on the battlefield, except `rider`.
+    pub fn creature(rider: fn(&mut CardDef)) -> W3cEnter {
+        W3cEnter {
+            creature: true,
+            artifact: false,
+            land: false,
+            enchantment: false,
+            any: false,
+            yours: None,
+            min_power: None,
+            died_this_turn: false,
+            rider: crate::effect::W3cRider(rider),
+            extra: crate::effect::W3cEnterExtra::None,
+        }
+    }
+}
+
 /// A card's multiplayer lane MB pieces (see [`CardDef::mp_mb`]). A two-player game never reads
 /// them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1535,11 +1586,17 @@ pub struct SubsystemExt {
     /// The trigger is on this card's own `triggers`; `Game::fire_subsystems` makes it trigger once
     /// for each commander creature its controller owns and controls (with none, not at all).
     pub commanders_have_trigger: Option<usize>,
+    /// Push 3 core, lane A's pieces (`*` power and toughness, counted enters-with counters), read
+    /// in game/w3c_a.rs.
+    pub w3c_a: Box<crate::game::w3c_a::W3cAExt>,
 }
 
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
+    /// `CardDef` itself, because bolt-cards builds that struct field by field.
+    pub w3c_f: W3cFExt,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,
@@ -1970,6 +2027,9 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
+    /// bolt-cards builds `CardDef` itself field by field.
+    pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core, lane enters: counters it enters with (game/w4c_enters.rs).
     pub w4c_enters: crate::game::w4c_enters::W4cEntersExt,
 }
@@ -3364,6 +3424,8 @@ pub struct ZonesExt {
     /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
     /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
     pub lpn_creatures_you_control_have: Vec<Activated>,
+    /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
+    pub w3c_e: crate::game::w3c_e::W3cEExt,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
@@ -4315,6 +4377,10 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Push 3 core lane G's pieces (coins, dice, random picks), read in game/w3c_g.rs.
+    pub w3c_g: crate::game::w3c_g::W3cGExt,
+    /// Core lane H: counter operations (game/w3c_h.rs).
+    pub w3c_h: W3cHExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4769,6 +4835,8 @@ pub struct GrowPcExt {
     pub life_or_generic: Option<(u8, u8)>,
     /// Subtlety: its target is a creature spell or a planeswalker spell.
     pub target_creature_or_planeswalker_spell: bool,
+    /// Push 3, core lane C's pieces (copy effects), read in game/w3c_c.rs.
+    pub w3c_c: W3cCExt,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
@@ -4803,4 +4871,125 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in
+/// game/w3c_f.rs. Any card with one in a game turns on the per-game `W3cFState::on` gate the hooks
+/// sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W3cFExt {
+    /// Squad (CR 702.157): `ManaExt::multikicker` is the squad cost, not a kicker, and the
+    /// `When::W3cFSquadEnters` trigger makes the copies.
+    pub squad: bool,
+    /// "Other legendary creatures you control have exploit." (Colonel Autumn; CR 702.110)
+    pub legends_exploit: bool,
+    /// "Creature tokens you control have training." (Elder Arthur Maxson; CR 702.149)
+    pub tokens_train: bool,
+    /// "If a creature you control would connive, instead you draw a card, then that creature
+    /// connives." (Leader, Super-Genius)
+    pub connive_draws: bool,
+    /// An Aura or Equipment whose creature connives as it deals combat damage to a player.
+    pub hit_connives: HitConnives,
+    /// "As long as enchanted creature is attacking alone, it can't be blocked." (Security Bypass)
+    pub attached_unblockable_alone: bool,
+    /// "[Quality] offering" (CR 702.48).
+    pub offering: Option<Offering>,
+    /// "Creatures attacking your opponents have double strike." (Blast-Furnace Hellkite)
+    pub attackers_double_strike: bool,
+    /// "Creature spells you cast have demonstrate." (Silverquill Lecturer)
+    pub creatures_demonstrate: bool,
+    /// "The first spell you cast from anywhere other than your hand each turn has demonstrate." (The
+    /// Twelfth Doctor)
+    pub first_elsewhere_demonstrates: bool,
+    /// Gives encore (CR 702.141) to creature cards in its controller's graveyard.
+    pub grants_encore: Option<EncoreGrant>,
+    /// "The \"legend rule\" doesn't apply to Slivers you control." (Sliver Gravemother)
+    pub sliver_legends: bool,
+}
+
+/// What an Aura or Equipment does as its creature deals combat damage to a player
+/// ([`W3cFExt::hit_connives`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HitConnives {
+    #[default]
+    None,
+    /// "Enchanted creature has 'Whenever this creature deals combat damage to a player, it
+    /// connives.'" (Security Bypass): the creature's trigger, its controller's.
+    CreatureHas,
+    /// "Whenever equipped creature deals combat damage to a player, it connives X, where X is the
+    /// amount of damage it dealt to that player." (Mask of the Schemer): the Equipment's trigger.
+    ByAmount,
+}
+
+/// Which creature cards have encore, and its cost ([`W3cFExt::grants_encore`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncoreGrant {
+    /// "Each outlaw creature card in your graveyard has encore {X}, where X is its mana value."
+    Outlaws,
+    /// "Each Sliver creature card in your graveyard has encore {X}, where X is its mana value."
+    Slivers,
+    /// "Each artifact creature card in your graveyard has encore. Its encore cost is equal to its
+    /// mana cost."
+    Artifacts,
+}
+
+/// What an offering card may have sacrificed ([`W3cFExt::offering`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offering {
+    /// "Artifact offering"
+    Artifact,
+    /// "[Subtype] offering"
+    Subtype(&'static str),
+}
+
+/// Core lane H: the counters and energy an activated ability's cost asks for (CR 118.3, 122.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct W3cHCost {
+    /// "Remove N [kind] counters from this".
+    pub remove: Option<(crate::effect::W3cHKinds, u8)>,
+    /// "Remove X [kind] counters from this": X from what's there (`Action::ActivateX`).
+    pub remove_x: Option<crate::effect::W3cHKinds>,
+    /// "Remove all [kind] counters from this"; X is how many.
+    pub remove_all: Option<crate::effect::W3cHKinds>,
+    /// "Remove a counter from another creature you control": the creature, then the kind.
+    pub from_another_creature: bool,
+    /// "Remove a counter from a permanent you control", as above.
+    pub from_any_permanent: bool,
+    /// "Pay X {E}" (`Action::ActivateX`).
+    pub energy_x: bool,
+    /// "Costs {1} less to activate for each [kind] counter on this".
+    pub less_per: Option<crate::effect::W3cHKinds>,
+}
+
+impl W3cHCost {
+    /// Whether the counter comes off a permanent the player names (`Action::ActivateWith`).
+    pub fn from_chosen(&self) -> bool {
+        self.from_another_creature || self.from_any_permanent
+    }
+
+    /// Whether X is chosen from counters or energy.
+    pub fn takes_x(&self) -> bool {
+        self.remove_x.is_some() || self.remove_all.is_some() || self.energy_x
+    }
+}
+
+/// Core lane H's static text on a card (game/w3c_h.rs).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W3cHExt {
+    /// Turns the lane's hooks on; every card using the lane sets it.
+    pub on: bool,
+    /// "Enters with N [kind] counters on it."
+    pub enters_with: Option<(crate::effect::W3cHKinds, u8)>,
+    /// "Enters with a [kind] counter on it if you cast it from your hand."
+    pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
+    /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
+    pub enters_plus_unless_cast_from_hand: u8,
+    /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
+    /// it for each counter removed this way."
+    pub enters_taking_all_counters: bool,
+    /// "Can't be blocked as long as defending player has a rad counter."
+    pub unblockable_if_defender_has_rad: bool,
+    /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
+    /// this creature."
+    pub phantom: bool,
 }
