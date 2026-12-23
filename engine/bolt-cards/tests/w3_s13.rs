@@ -210,6 +210,25 @@ fn attach(g: &mut Game, gear: ObjId, to: ObjId) {
     g.objects[gear.0 as usize].attached_to = Some((to, zcc));
 }
 
+/// Takes `a` when it's legal, else the first legal action.
+fn pick_action(a: Action) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&a) {
+            a
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// Plays out this turn, cleanup included, to seat 1's next main phase.
+fn to_seat_one(g: &mut Game) {
+    advance(g, |g| {
+        g.active == 1 && g.step == Step::Main1 && g.pending == Pending::Priority(1)
+    });
+}
+
 /// Untapped lands `p` controls.
 fn untapped(g: &Game, p: usize) -> usize {
     g.permanents(p)
@@ -249,6 +268,20 @@ fn every_lane_w3_s13_card_is_supported() {
     // Dose of Dawnglow: needs conditional mandatory blight — no "blight N if it isn't your main phase" on a spell
     // Retched Wretch: needs dies trigger on a -1/-1 counter — no return with loss of all abilities
     // Pitiless Fists: needs enchanted creature fights a target — Fight and FightBetween take the source or a target slot, not the attached creature
+    // Foraging Wickermaw: needs becomes the colour of the mana added — no colour change linked to a mana ability
+    // Fated Firepower: needs damage plus counters replacement — no "that much plus X" for your sources against opponents
+    // Aang's Iceberg: needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
+    // Yue, the Moon Spirit: needs waterbend cost on an activated ability — only ward-waterbend (The Unagi) exists
+    // The Last Agni Kai: needs excess damage of a fight as an amount — also needs unspent red mana kept until end of turn
+    // Aang, at the Crossroads // Aang, Destined Savior: needs delayed trigger at the beginning of the next upkeep — only "your next upkeep" exists
+    // Iroh, Tea Master: needs target opponent gains control of your target permanent — also needs a counter count by permanents opponents control that you own
+    // Zuko, Conflicted: needs return under an opponent's control — exile and return only goes to the owner
+    // Southern Air Temple: needs X +1/+1 counters on each creature you control — PerSubtypeYouControl has no CountersAll case
+    // Honest Work: needs Aura that renames the creature and gives it a mana ability — no name change or granted {T}: Add {C}
+    // The Spirit Oasis: needs subtype-enters trigger for noncreature permanents, tokens included — AnotherYouControlEntersWithSubtype sees only creatures, the other form only nontokens
+    // Fire Navy Trebuchet: needs token "Ballistic Boulder", 2/1 colorless Construct artifact creature with flying — ungrown (tapped and attacking, sacrificed at end step)
+    // Tundra Tank: needs firebending — mana that lasts until end of combat (the pool empties each step)
+    // Fire Sages: needs firebending — mana that lasts until end of combat (the pool empties each step)
     for name in bolt_cards::scripts::W3_S13_SCRIPTED {
         supported(name);
     }
@@ -403,4 +436,86 @@ fn dream_seizer_blights_to_make_opponents_discard() {
         assert_eq!(stat(&g, b), if yes { (1, 1) } else { (2, 2) });
         assert_eq!(hand_len(&g, 1), h - usize::from(yes));
     }
+}
+
+#[test]
+fn dream_seizer_makes_all_three_opponents_discard() {
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    for p in 0..4 {
+        hand(&mut g, p, "Shock");
+    }
+    let c = hand(&mut g, 0, "Dream Seizer");
+    let h: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    cast_with(&mut g, c, pick_action(Action::Pick(b)));
+    let now: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(
+        now,
+        [h[0] - 1, h[1] - 1, h[2] - 1, h[3] - 1],
+        "seat 0 only cast it"
+    );
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+}
+
+#[test]
+fn feed_the_flames_exiles_what_it_kills() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Feed the Flames");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Exile);
+    let big = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Feed the Flames");
+    cast_with(&mut g, c, pick(vec![Target::Object(big)]));
+    assert_eq!(g.obj(big).zone, Zone::Battlefield, "5 damage doesn't kill it");
+    let shock = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, shock, pick(vec![Target::Object(big)]));
+    assert_eq!(g.obj(big).zone, Zone::Exile, "it still would die this turn");
+}
+
+#[test]
+fn gilt_leafs_embrace_protects_for_the_turn_and_pumps() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Gilt-Leaf's Embrace");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(stat(&g, b), (4, 2));
+    let both = Keywords::TRAMPLE.with(Keywords::INDESTRUCTIBLE);
+    assert!(g.keywords(b).has(both));
+    to_seat_one(&mut g);
+    assert_eq!(stat(&g, b), (4, 2));
+    assert!(!g.keywords(b).has(Keywords::TRAMPLE) && !g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+    let own = hand(&mut g, 0, "Gilt-Leaf's Embrace");
+    act(&mut g, Action::PassPriority);
+    assert!(g.legal_actions().contains(&Action::Cast(own)), "flash");
+}
+
+#[test]
+fn feisty_spikeling_has_first_strike_on_your_turn() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Feisty Spikeling");
+    assert!(g.has_subtype(c, "Elf"));
+    assert!(g.keywords(c).has(Keywords::FIRST_STRIKE));
+    to_seat_one(&mut g);
+    assert!(!g.keywords(c).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn earth_kingdom_jailer_jails_mana_value_three_or_more() {
+    let mut g = game2();
+    let small = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let honden = put(&mut g, 1, "Honden of Cleansing Fire");
+    let mine = put(&mut g, 0, "Serra Angel");
+    let c = hand(&mut g, 0, "Earth Kingdom Jailer");
+    let mut offered = Vec::new();
+    cast_with(&mut g, c, |g| {
+        offered = object_targets(g);
+        target(honden)
+    });
+    assert!(!offered.contains(&small) && !offered.contains(&ring) && !offered.contains(&mine));
+    assert_eq!(g.obj(honden).zone, Zone::Exile);
+    let kill = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, kill, pick(vec![Target::Object(c)]));
+    assert_eq!(g.obj(honden).zone, Zone::Battlefield);
 }

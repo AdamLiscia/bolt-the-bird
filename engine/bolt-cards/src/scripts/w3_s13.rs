@@ -48,6 +48,23 @@ d.activated[n].from_hand_discard = true;
         "Dream Seizer" => s(&["When this creature enters, you may blight 1. If you do, each opponent discards a card."], |d, _| {
 on(d, When::Enters, vec![], vec![Effect::MayBlightThen(1), Effect::Discard { who: Who::EachOpponent, n: 1 }]);
 }),
+        "Feed the Flames" => s(&["Feed the Flames deals 5 damage to target creature. If that creature would die this turn, exile it instead."], |d, _| {
+spell(d, vec![CREATURE], vec![damage(5, Recipient::Target(0)), Effect::ExileIfDiesThisTurn(0)]);
+}),
+        "Gilt-Leaf's Embrace" => s(&["Enchant creature", "When this Aura enters, enchanted creature gains trample and indestructible until end of turn.", "Enchanted creature gets +2/+0."], |d, _| {
+d.aura = true;
+d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+on(d, When::Enters, vec![], vec![Effect::GrantAttached(Keywords::TRAMPLE.with(Keywords::INDESTRUCTIBLE))]);
+attached(d, false, 2, 0, Keywords::NONE);
+}),
+        "Feisty Spikeling" => s(&["Changeling", "During your turn, this creature has first strike."], |d, _| {
+d.changeling = true;
+static_on(d, Scope::This, true, Keywords::FIRST_STRIKE);
+}),
+        "Earth Kingdom Jailer" => s(&["When this creature enters, exile up to one target artifact, creature, or enchantment an opponent controls with mana value 3 or greater until this creature leaves the battlefield."], |d, _| {
+let target = Filter { min_mana_value: Some(3), ..ART_ENCH.controlled_by(Controller::Opponent) };
+d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![target], vec![Effect::ExileUntilSourceLeaves(0)]) });
+}),
         _ => None,
     }
 }
@@ -60,4 +77,8 @@ pub const W3_S13_SCRIPTED: &[&str] = &[
     "Sun-Dappled Celebrant",
     "Stratosoarer",
     "Dream Seizer",
+    "Feed the Flames",
+    "Gilt-Leaf's Embrace",
+    "Feisty Spikeling",
+    "Earth Kingdom Jailer",
 ];
