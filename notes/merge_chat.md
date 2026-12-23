@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:17. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:20. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -233,10 +233,10 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | Lane | Hash | State |
 |---|---|---|
 | dmgmod | 66b7c847 | not compiled; merge with bugs3, see handoff/push3/merge_dmgmod.txt |
-| prevent | a306c427 | not compiled; not reviewed; contains dmgmod 66b7c847 |
+| prevent | a306c427 | HOLD: review faults are being fixed |
 | castx | 131f14cb | not compiled |
 | cycle | 81042a14 | not compiled |
-| defender | fbfdcac9 | HOLD: review faults are being fixed |
+| defender | 26ba8eee | not compiled |
 | p5 | feb7d7f8 | not compiled; one line on top of b32dfcbf, which passed its full run |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
@@ -245,16 +245,16 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | search | ebcf2936 | not compiled |
 | gyreturn | 2e533921 | not compiled; new question W4cGyreturnAttacks needs a screen text |
 | p11b | 204f8533 | see its check message |
-| prevent2 | cb2f391e | not compiled; not reviewed; contains prevent |
+| prevent2 | cb2f391e | HOLD: review faults are being fixed |
 | castx2 | fd5e18f8 | not compiled |
-| defender2 | 2eb04284 | HOLD: review faults are being fixed |
+| defender2 | f7cbc311 | not compiled; contains defender |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | 55b5631e | not compiled; contains dmgmod 66b7c847 |
 | trig3 | afd3dc90 | not compiled; contains dmgtrig2 |
 | copy2 | 868ec13a | not compiled |
-| copy3 | 93e001a5 | not compiled; contains copy2 868ec13a and bugs21 34b466e1 |
-| copy4 | 970d0bca | not compiled |
-| copy5 | 337de553 | not compiled; being reviewed |
+| copy3 | 049d8756 | not compiled; contains copy2 868ec13a and bugs21 |
+| copy4 | ec8748e1 | not compiled; contains copy3 |
+| copy5 | fb1a5115 | not compiled; being reviewed; contains copy4 |
 | count2 | b8138e13 | not compiled |
 | count3 | b0691030 | not compiled |
 | count4 | 6e7f2a6e | not compiled; contains count2 b8138e13 |
@@ -263,7 +263,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | seetypes | e08a6639 | not compiled |
 | everyone | f469b1e3 | not compiled |
 | monarch | daa4befb | not compiled |
-| tokpieces | c2e84f67 | not compiled |
+| tokpieces | c2e84f67 | HOLD: one review fault is being fixed |
 | counters | 45732156 | not compiled |
 | become | 5f383ea4 | not compiled |
 | becomes2 | b990a9f2 | not compiled |
@@ -294,7 +294,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready1 | 78391413 | not compiled |
 | ready2 | 0ef9036d | not compiled |
 | ready3 | 7d83b0f8 | not compiled |
-| costs2 | 1c537f9a | not compiled |
+| costs2 | 1c537f9a | HOLD: review faults are being fixed |
 | sunburst | 3c156fcb | not compiled |
 | picks | 79177e33 | not compiled |
 | last1 | 3af979fb | not compiled |
@@ -304,24 +304,26 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
 | last6 | d5324dd7 | not compiled; not reviewed |
-| copy6 | 61728b59 | not compiled; being reviewed |
+| copy6 | 30414d13 | not compiled; being reviewed; contains copy5 |
 | count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
 | lastpower | 80e313a8 | HOLD: only together with lastknown, see handoff/push3/merge_lastpower.txt |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | f9f20207 | not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
-| oldbugs | 978bdda5 | not compiled |
+| oldbugs | 8df73777 | not compiled |
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
 | staysblocked | d022220a | HOLD: three review faults are being fixed |
-| rest3 | 4ce20c72 | HOLD: the new gypick, gyreturn and types2 are being merged in |
+| rest3 | 7e037e3e | not compiled; contains gypick, gyreturn, types2; not reviewed |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | fca3a0e6 | HOLD: compiles; formatting and review still running; see its merge_landtypes.txt |
 | umbra | f6dcbae5 | compiles; reviewed, one small known limit |
-| oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
+| oldbugs2 | 54d7978c | not compiled |
 | entercopy | 8d7dab20 | not compiled; reviewed, only one card missing in its list |
-| changeling | b1d862e2 | HOLD: three review faults are being fixed |
+| changeling | 138e4edc | not compiled; contains seetypes and bugs9 |
 | consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
-| ready4 | 3eaaca24 | not compiled; not reviewed; contains dmgmod 66b7c847 |
+| ready4 | aa8d1e15 | not compiled; not reviewed |
+| mdfcback | d3d9fbc8 | not compiled; being reviewed; changes one check in pg_grow_r3_pd.rs |
+| untaplands | 596344e2 | not compiled; being reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
