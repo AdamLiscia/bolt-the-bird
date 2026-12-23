@@ -18,3 +18,23 @@ Dawnhand Dissident	kwcounters2: keyword, finality, decayed and corpse counters o
 Kyler, Sigardian Emissary	kwcounters2: named kinds (feather, bribery and so on) count too
 Parting Thoughts	kwcounters2: named kinds (feather, bribery and so on) count too
 Savanti Romero, Time's Exile	kwcounters2: named kinds (feather, bribery and so on) count too
+Rishkar, Peema Renegade	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Red XIII, Proud Warrior	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Kodama of the West Tree	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Orochi Merge-Keeper	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Damning Verdict	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Delta Bloodflies	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Formation Breaker	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Yathan Tombguard	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Synchronized Charge	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Thundering Raiju	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Volrath, the Shapestealer	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Mirror-Style Master	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Ray Fillet, Wave Warrior	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Invigorating Hot Spring	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Baxter, Fly in the Ointment	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Chocobo Knights	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Tyrant Guard	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Venus, Torn Between Worlds	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+Araña, Heart of the Spider	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it
+SP//dr, Piloted by Peni	kwcounters2: a creature whose only counters are quest, own-kind (charge, level and so on), slime, time, shield, lore, corpse or named ones has a counter on it

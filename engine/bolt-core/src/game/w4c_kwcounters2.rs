@@ -54,6 +54,21 @@ impl Game {
         marks + named.map(|k| self.w4c_counters2_named(x, k)).sum::<i32>()
     }
 
+    /// Whether `x` has a quest, own-kind, slime, time, shield, lore, corpse, defense or named counter:
+    /// `Game::has_counter`'s other kinds. (Its card's own types: statics ask this.)
+    pub(super) fn w4c_kwcounters2_other(&self, x: ObjId) -> bool {
+        let o = self.obj(x);
+        o.quest > 0
+            || o.kind_counters > 0
+            || o.slime > 0
+            || o.time_counters > 0
+            || o.shield_counters > 0
+            || o.lore > 0
+            || o.corpse_counter
+            || (o.defense > 0 && self.def_of(x).types.battle)
+            || (self.w4cc2.on && !self.w4c_counters2_named_kinds(x).is_empty())
+    }
+
     /// The kind of counter a cost that removes any takes from `x` if there's nothing to choose, and
     /// the first one offered if there is: of +1/+1 or -1/-1, its own kind, stun and revival the one
     /// with the most, then any other, and loyalty last.

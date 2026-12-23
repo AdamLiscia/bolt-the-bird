@@ -7268,6 +7268,7 @@ impl Game {
         }
     }
 
+    /// Whether `id` has a counter on it, of any kind (game/w4c_kwcounters2.rs).
     pub fn has_counter(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         o.counters != 0
@@ -7281,6 +7282,7 @@ impl Game {
             || o.keyword_counters != Keywords::NONE
             || o.finality
             || o.decayed
+            || self.w4c_kwcounters2_other(id)
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
