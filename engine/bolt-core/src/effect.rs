@@ -4191,6 +4191,8 @@ pub enum Effect {
     LaneW4cCmdr4(crate::game::w4c_cmdr4::W4cCmdr4Effect),
     /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5598,6 +5600,9 @@ pub enum Condition {
     W4cCastcostReplicated,
     /// Cards push 4, core lane castcost: a card is exiled with the source (Redemptor Dreadnought).
     W4cCastcostCardExiledWith,
+    /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
+    /// itself included).
+    W4cP2SourceIsntToken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6671,6 +6676,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
+    /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
+    W4cP2YouCastSharingTypeOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

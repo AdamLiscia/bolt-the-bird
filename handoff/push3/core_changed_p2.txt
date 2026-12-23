@@ -1,0 +1,15 @@
+# Lane p2, two repairs of 12-23. Card name TAB what changes.
+# 1. Cascade (Effect::Cascade in game.rs) compares with the mana value of the spell that was cast, not of
+#    its card: one half of a split card or a Room (CR 202.3d, 709.3b), an Adventure or Omen (CR 716.3b), the
+#    chosen X (CR 202.3e), also once the spell has left the stack (CR 608.2h). A spell without a second half
+#    and without X cascades as before.
+# 2. plain_mana (game/w4c_p2.rs) only matters for cards of lane p2 that give mana abilities, so no live card.
+Let the Galaxy Burn	its cascade counts the chosen X
+Wildsear, Scouring Maw	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Wild-Magic Sorcerer	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Rain of Riches	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Yidris, Maelstrom Wielder	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Zhulodok, Void Gorger	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Imoti, Celebrant of Bounty	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Quandrix, the Proof	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
+Maelstrom Nexus	a split half, Room half, Adventure, Omen or X spell it gives cascade to counts as it was cast
