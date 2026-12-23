@@ -84,6 +84,9 @@ pub enum W3cECards {
     HistoricPermanent,
     /// A card with a cycling ability.
     Cycling,
+    /// A sorcery card, a planeswalker card (lane skipslots).
+    Sorcery,
+    Planeswalker,
     /// A creature card put into the graveyard this turn from anywhere but the battlefield.
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
@@ -728,11 +731,18 @@ impl Game {
                 t.is_permanent() && (t.artifact || t.legendary || self.has_subtype(c, "Saga"))
             }
             W3cECards::Cycling => d.activated.iter().any(|a| a.from_hand_discard),
+            W3cECards::Sorcery => t.sorcery,
+            W3cECards::Planeswalker => t.planeswalker,
             W3cECards::CreatureNotFromBattlefieldThisTurn => {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
         }
+    }
+
+    /// `w3ce_matches` for a card in any zone (game/w4c_skipslots.rs).
+    pub(super) fn w3ce_card_is(&self, cards: W3cECards, c: ObjId) -> bool {
+        self.w3ce_matches(cards, c)
     }
 
     /// `Filter::w3ce`: a graveyard card that's one of `cards`.

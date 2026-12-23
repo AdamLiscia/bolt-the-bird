@@ -1136,6 +1136,10 @@ impl Game {
                     self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                // Fang-Druid Summoner (game/w4c_skipslots.rs).
+                LpPbWhy::SearchLibraryToo if self.w4cs_searching(source) => {
+                    self.w4cs_search_answer(player, a == Action::Yes)
+                }
                 LpPbWhy::SearchLibraryToo => {
                     let subs = self.lppb.search_subs.take().unwrap_or(&[]);
                     let library = a == Action::Yes;

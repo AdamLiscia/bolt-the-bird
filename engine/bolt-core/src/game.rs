@@ -188,6 +188,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane targets: target lists (game/w4c_targets.rs).
 pub mod w4c_targets;
+// Push 4 core, lane skipslots: effects of several "up to one target" words (game/w4c_skipslots.rs).
+pub mod w4c_skipslots;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3646,6 +3648,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
     pub w4ct: w4c_targets::W4cTargetsState,
+    /// Push 4 core lane skipslots' state: game/w4c_skipslots.rs.
+    pub w4cs: w4c_skipslots::W4cSkipslotsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4160,6 +4164,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4ct: w4c_targets::W4cTargetsState::default(),
+            w4cs: w4c_skipslots::W4cSkipslotsState::default(),
         }
     }
 
@@ -35689,6 +35694,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
+            Effect::LaneW4cSkipslots(e) => self.w4cs_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

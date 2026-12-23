@@ -4188,6 +4188,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane targets' effects: game/w4c_targets.rs.
     LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
+    /// Push 4 core, lane skipslots' effects: game/w4c_skipslots.rs.
+    LaneW4cSkipslots(crate::game::w4c_skipslots::W4cSkipslotsEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
