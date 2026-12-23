@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:05. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:06. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -252,9 +252,9 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | copy3 | 1675feac | HOLD: fixes from a review are being written |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
 | copy5 | 930f67b6 | HOLD: fixes from a review are being written |
-| count2 | da2bb453 | compiles |
+| count2 | da2bb453 | HOLD: two wrong tests and three faults are being fixed |
 | count3 | b0691030 | not compiled |
-| count4 | 366db82f | not compiled |
+| count4 | 366db82f | HOLD: review faults are being fixed |
 | scope | ce517340 | not compiled |
 | scope2 | b2428f7f | HOLD: five review faults are being fixed |
 | seetypes | e08a6639 | not compiled |
@@ -302,7 +302,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last2 | 71070dba | not compiled |
 | last6 | ef1452a2 | not compiled |
 | copy6 | 536c79da | HOLD: fixes from a review are being written |
-| count5 | a1210be8 | not compiled |
+| count5 | a1210be8 | HOLD: review faults are being fixed |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
 | lastpower | b7ca0cd6 | not compiled |
