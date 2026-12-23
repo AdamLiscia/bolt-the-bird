@@ -216,7 +216,12 @@ fn mode_then(m: u8, want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_l12_card_is_supported() {
     // Parked: see the report (each needs a bolt-core piece or a new token).
-    for name in bolt_cards::scripts::W3_L12_SCRIPTED {
+    let list = bolt_cards::scripts::W3_L12_SCRIPTED;
+    assert!(
+        list.contains(&"Knight of Autumn") && list.contains(&"Demon of Wailing Agonies"),
+        "this lane's own list"
+    );
+    for name in list {
         supported(name);
     }
 }
@@ -345,4 +350,59 @@ fn cryptothrall_gives_other_artifact_creatures_hexproof() {
     assert!(g.keywords(o).has(Keywords::HEXPROOF));
     assert!(!g.keywords(c).has(Keywords::HEXPROOF));
     assert!(!g.keywords(b).has(Keywords::HEXPROOF));
+}
+
+/// Player 0 attacks with `attackers` and plays on to its second main phase (no blocks; first
+/// legal answer to anything else).
+fn attack_through(g: &mut Game, attackers: &[ObjId]) {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.step == Step::Main2);
+}
+
+#[test]
+fn nantuko_vigilante_destroys_when_turned_face_up() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let v = hand(&mut g, 0, "Nantuko Vigilante");
+    act(&mut g, Action::CastAlternative(v));
+    settle(&mut g);
+    assert!(g.obj(v).face_down);
+    act(&mut g, Action::Activate(v, 0));
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert!(!g.obj(v).face_down);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+}
+
+#[test]
+fn graham_obrien_makes_food_for_a_commander_cast() {
+    let mut g = game2();
+    put(&mut g, 0, "Graham O'Brien");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bear, first);
+    assert!(tokens(&g, 0, "Food").is_empty(), "cast from hand");
+    let bello = g.commanders[0].expect("a commander");
+    cast_with(&mut g, bello, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+}
+
+#[test]
+fn demon_of_wailing_agonies_needs_your_commander() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Demon of Wailing Agonies");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    assert_eq!(g.power(d), 4);
+    attack_through(&mut g, &[d]);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield, "no commander, no trigger");
+    let mut g = game2();
+    let d = put(&mut g, 0, "Demon of Wailing Agonies");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let bello = g.commanders[0].expect("a commander");
+    cast_with(&mut g, bello, first);
+    assert_eq!(g.power(d), 6);
+    attack_through(&mut g, &[d]);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
 }

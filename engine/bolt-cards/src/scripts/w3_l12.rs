@@ -133,6 +133,33 @@ pub fn script(name: &str) -> Option<Script> {
         "Cryptothrall" => s(&["Protector — Other artifact creatures you control have hexproof."], |d, _| {
             static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::HEXPROOF);
         }),
+        // Morph and the face-up trigger as Rattleclaw Mystic (pg_c); Kor Sanctifiers' target.
+        "Nantuko Vigilante" => s(&["Morph {1}{G}", "When this creature is turned face up, destroy target artifact or enchantment."], |d, _| {
+            d.morph = ManaCost::parse("{1}{G}");
+            on(d, When::TurnedFaceUp, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+        }),
+        // The trigger as Vega, the Watcher (w2_l2); "Doctor's companion" is a deck-building rule
+        // (CR 702.124m), as Nardole's (pg_p3_mana).
+        "Graham O'Brien" => s(
+            &["Paradox — Whenever you cast a spell from anywhere other than your hand, create a Food token.", "Doctor's companion"],
+            |d, t| {
+                on(d, When::LpPbYouCastNotFromHand, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+            },
+        ),
+        // Lieutenant as pg_lp_u's (the granted trigger checked as it triggers and resolves); the
+        // sacrifice as nl_na's.
+        "Demon of Wailing Agonies" => s(
+            &["Lieutenant — As long as you control your commander, this creature gets +2/+2 and has \"Whenever this creature deals combat damage to a player, that player sacrifices a creature of their choice.\""],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 2;
+                st.toughness = 2;
+                st.condition = Some(StaticCondition::LpJControlCommander);
+                let sac = Effect::SacrificeCreatures { who: Who::DefendingPlayer, n: 1 };
+                conditional(d, When::DealsCombatDamageToPlayer, Condition::ControlCommander, vec![], vec![sac]);
+            },
+        ),
         _ => None,
     }
 }
@@ -149,4 +176,7 @@ pub const W3_L12_SCRIPTED: &[&str] = &[
     "Shalai and Hallar",
     "Mold Shambler",
     "Cryptothrall",
+    "Nantuko Vigilante",
+    "Graham O'Brien",
+    "Demon of Wailing Agonies",
 ];
