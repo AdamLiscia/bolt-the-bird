@@ -84,7 +84,7 @@ type PayKey = (usize, [bool; 5], i32);
 
 /// Each way creatures of `colors` can each pay {1} or one mana of their colors of `cost`: (what's
 /// left, what they paid). Their own colors first, so that the generic mana left can be anything.
-fn convoke_ways(cost: &ManaCost, colors: &[[bool; 5]]) -> Vec<(ManaCost, ManaCost)> {
+pub(super) fn convoke_ways(cost: &ManaCost, colors: &[[bool; 5]]) -> Vec<(ManaCost, ManaCost)> {
     let mut ways = vec![(*cost, ManaCost::default())];
     for of in colors {
         let mut next: Vec<(ManaCost, ManaCost)> = Vec::new();

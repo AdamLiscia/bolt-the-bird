@@ -60,3 +60,6 @@ Bloomvine Regent	bugs3 14: one search, one shuffle
 Troop of Ponies	bugs3 14: one search, one shuffle
 Axgard Armory	bugs3 14: one search, one shuffle
 Krosan Verge	bugs3 14: one search, one shuffle
+# 17b: mana that paid for a Signet or a Devotee isn't spent on the spell
+Painful Truths	bugs3 17b: mana that paid for a Signet or a Devotee isn't spent on the spell
+Bring to Light	bugs3 17b: mana that paid for a Signet or a Devotee isn't spent on the spell

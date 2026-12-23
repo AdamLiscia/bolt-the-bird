@@ -14217,8 +14217,9 @@ impl Game {
                 for &f in &used {
                     self.become_tapped(f);
                 }
-                let units = paid.iter().map(|&i| all[i].1).collect();
-                self.spent_mana_now.0.push((bill, units));
+                // (Not the mana that paid for the Signets themselves: game/w4c_bugs3.rs)
+                let spent = self.w4bugs3_paid_mana_spent((p, spell), cost, (&used, bill), &all, &paid);
+                self.spent_mana_now.0.push(spent);
                 if self.grpd.on {
                     self.grpd_palace_spent(&used, spell); // Opal Palace (game/gr_pd.rs)
                 }
@@ -14345,7 +14346,13 @@ impl Game {
                 }
             }
         }
-        self.spent_mana_now.0.push((*cost, painless));
+        // (A Devotee's own {1} isn't spent on the spell: game/w4c_bugs3.rs)
+        let ids: Vec<Option<ObjId>> = paid
+            .iter()
+            .map(|&i| i.checked_sub(pool.len()).map(|k| sources[k].0))
+            .collect();
+        let spent = self.w4bugs3_direct_spent((p, spell), &with_life, cost, &ids, painless);
+        self.spent_mana_now.0.push(spent);
         for land in pained {
             if self.def_of(land).mana_ext.colored_life_cost {
                 self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
