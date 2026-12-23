@@ -3,8 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::effect::S13Effect;
-use bolt_core::LpPaEffect;
+use bolt_core::{LpHEffect, LpPaEffect, S13Effect};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -117,6 +116,92 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![OPP_CREATURE], effects);
             },
         ),
+        // Two slots with one filter are never the same object ("another target creature").
+        "Clash of Titans" => s(&["Target creature fights another target creature."], |d, _| {
+            spell(d, vec![CREATURE, CREATURE], vec![Effect::FightBetween { a: 0, b: 1 }]);
+        }),
+        // "X target": a slot per possible target, exactly X of them filled (as Entreat the Dead).
+        "Distorting Wake" => s(&["Return X target nonland permanents to their owners' hands."], |d, _| {
+            let nonland = Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                nonland_permanents: true,
+                controller: Controller::Any,
+                ..Filter::ANY
+            };
+            let mut a = up_to(vec![nonland; 20], (0..20).map(Effect::Bounce).collect());
+            a.targets_exactly_x = true;
+            d.spell = Some(a);
+        }),
+        // As Pathrazer of Ulamog and Perennial Behemoth.
+        "Hexmark Destroyer" => s(
+            &[
+                "Multi-threat Eliminator — This creature can't be blocked except by six or more creatures.",
+                "Unearth {4}{B}{B}",
+            ],
+            |d, _| {
+                d.mana_ext.min_blockers = 6;
+                let n = activated(d, "{4}{B}{B}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Chittering Dispatcher" => s(
+            &[
+                "Devoid",
+                "Myriad",
+                "When this creature leaves the battlefield, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"",
+            ],
+            |d, t| {
+                d.colors = [false; 5]; // devoid (CR 702.114a)
+                d.mana_ext.myriad = 1;
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::CreateToken { who: Who::You, def: t.eldrazi_spawn, n: 1 }]);
+            },
+        ),
+        // The cost as The Cabbage Merchant's; no {T}, so summoning sick Kithkin can pay it.
+        "Cloudgoat Ranger" => s(
+            &[
+                "When this creature enters, create three 1/1 white Kithkin Soldier creature tokens.",
+                "Tap three untapped Kithkin you control: This creature gets +2/+0 and gains flying until end of turn.",
+            ],
+            |d, t| {
+                let soldiers = Effect::CreateToken { who: Who::You, def: t.grown("kithkin_soldier_1_1_white"), n: 3 };
+                on(d, When::Enters, vec![], vec![soldiers]);
+                let kithkin = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    subtype: Some("Kithkin"),
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                let effects = vec![
+                    Effect::PumpSelf { power: 2, toughness: 0 },
+                    Effect::GrantSelf { keywords: Keywords::FLYING },
+                ];
+                let n = activated(d, "", false, vec![], effects);
+                d.activated[n].tap_named_permanent = Some(kithkin);
+                d.activated[n].tap_named_count = 3;
+                d.activated[n].tap_named_includes_source = true;
+            },
+        ),
+        // Graft as Plaxcaster Frogling's.
+        "Aquastrand Spider" => s(
+            &["Graft 2", "{G}: Target creature with a +1/+1 counter on it gains reach until end of turn."],
+            |d, _| {
+                d.enters_counters = Some((2, Condition::Always));
+                let it = Filter { triggering: true, ..CREATURE };
+                for when in [When::AnotherCreatureYouControlEnters, When::CreatureOpponentControlsEnters] {
+                    let mut a = Ability::new(vec![it], vec![Effect::LaneS13(S13Effect::MoveOnePlusCounterFromSourceTo(0))]).optional();
+                    a.condition = Some(Condition::SourceHasCounters);
+                    d.triggers.push(Trigger { when, ability: a });
+                }
+                let with_counter = Filter { plus_counter: true, ..CREATURE };
+                activated(d, "{G}", false, vec![with_counter], vec![Effect::Grant { slot: 0, keywords: Keywords::REACH }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -134,4 +219,10 @@ pub const W3_D10_SCRIPTED: &[&str] = &[
     "Artistic Refusal",
     "Red Death, Shipwrecker",
     "Act of Aggression",
+    "Clash of Titans",
+    "Distorting Wake",
+    "Hexmark Destroyer",
+    "Chittering Dispatcher",
+    "Cloudgoat Ranger",
+    "Aquastrand Spider",
 ];

@@ -245,6 +245,18 @@ fn next_turn(g: &mut Game) {
 fn every_lane_w3_d10_card_is_supported() {
     // Parked (each needs a bolt-core piece or an ungrown token):
     // Sam, Loyal Attendant: needs target-player choice for Partner with (no hard-wired "you"); also no cost reduction for Foods' activated abilities
+    // Banish to Another Universe: no affinity for historic permanents (Reduction has only their total mana value)
+    // Battle Mammoth: no "a permanent you control becomes the target" trigger (creatures only)
+    // The Curse of Fenric: no per-player up-to-one destroy with a token for each; no become-a-named-Horror effect
+    // The Twelfth Doctor: no demonstrate, no "whenever you copy a spell" trigger
+    // Brotherhood Outcast: no plain shield counter effect (only Shield Broker's, with control)
+    // Squad Commander: no token per creature in your party; no full-party trigger condition; token "1/1 white Kor Warrior"
+    // James, Wandering Dad // Follow Him: no colorless mana that only pays for abilities; no investigate X times
+    // Glorious Protector: no exile of any number of non-Angel creatures until it leaves (Abdel Adrian's takes any nonland permanent and makes tokens)
+    // Scion of Opulence: no this-or-another-nontoken-Vampire dies trigger; no player-chosen "sacrifice two artifacts" cost
+    // Sawhorn Nemesis: no damage doubling for a chosen player
+    // Narci, Fable Singer: no "you sacrifice an enchantment" trigger; no final-chapter-resolves trigger
+    // Unbreathing Horde: no "prevent that damage and remove one +1/+1 counter" (only one per damage); no Zombies-plus-graveyard entry count
     for name in bolt_cards::scripts::W3_D10_SCRIPTED {
         supported(name);
     }
@@ -543,4 +555,190 @@ fn act_of_aggression_borrows_a_creature_and_takes_phyrexian_mana() {
     assert_eq!(g.players[1].life, 36);
     next_turn(&mut g);
     assert_eq!(g.obj(angel).controller, 1, "only until end of turn");
+}
+
+#[test]
+fn clash_of_titans_makes_two_different_creatures_fight() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Clash of Titans");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(on(angel)));
+    let offered = object_targets(&g);
+    assert!(!offered.contains(&angel), "another target creature");
+    assert!(offered.contains(&bear) && offered.contains(&mine));
+    act(&mut g, Action::Target(on(bear)));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!((g.obj(angel).zone, g.obj(angel).damage), (Zone::Battlefield, 2));
+    assert_eq!(g.obj(mine).damage, 0);
+}
+
+#[test]
+fn distorting_wake_bounces_exactly_x_nonland_permanents() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Distorting Wake");
+    let before = hand_len(&g, 1);
+    // Only three nonland permanents: a cast for four is taken back, and not offered again.
+    act(&mut g, Action::CastX(c, 4));
+    for x in [ring, bear, mine] {
+        act(&mut g, Action::Target(on(x)));
+    }
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    assert!(!g.legal_actions().contains(&Action::CastX(c, 4)));
+    act(&mut g, Action::CastX(c, 2));
+    let land = named(&g, 1, "Plains")[0];
+    assert!(!object_targets(&g).contains(&land));
+    act(&mut g, Action::Target(on(ring)));
+    assert!(!g.legal_actions().contains(&Action::No), "exactly two");
+    assert!(!object_targets(&g).contains(&ring));
+    act(&mut g, Action::Target(on(bear)));
+    assert!(object_targets(&g).is_empty(), "no third target");
+    settle(&mut g);
+    assert_eq!((g.obj(ring).zone, g.obj(bear).zone), (Zone::Hand, Zone::Hand));
+    assert_eq!(hand_len(&g, 1), before + 2);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+}
+
+#[test]
+fn hexmark_destroyer_needs_six_blockers() {
+    for n in [5, 6] {
+        let mut g = game2();
+        let h = put(&mut g, 0, "Hexmark Destroyer");
+        let bears: Vec<ObjId> = (0..n).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+        declare(&mut g, &[h], 1);
+        while !matches!(g.pending, Pending::DeclareBlockers(_)) && g.step != Step::Main2 {
+            act(&mut g, Action::PassPriority);
+        }
+        let block = |b: ObjId| Action::Block {
+            blocker: b,
+            attacker: h,
+        };
+        if n == 5 {
+            assert!(!g.legal_actions().contains(&block(bears[0])));
+            continue;
+        }
+        for &b in &bears {
+            assert!(
+                b == bears[0] || !g.legal_actions().contains(&Action::FinishBlocks),
+                "six or none"
+            );
+            act(&mut g, block(b));
+        }
+        act(&mut g, Action::FinishBlocks);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[1].life, 40);
+        assert_eq!(g.obj(h).zone, Zone::Graveyard, "12 damage to a 6/6");
+    }
+}
+
+#[test]
+fn hexmark_destroyer_unearths_and_is_exiled_at_the_end_step() {
+    let mut g = game2();
+    let h = graveyard(&mut g, 0, "Hexmark Destroyer");
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(h).zone, Zone::Battlefield);
+    declare(&mut g, &[h], 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(h, 0)));
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, 34, "haste");
+    next_turn(&mut g);
+    assert_eq!(g.obj(h).zone, Zone::Exile);
+}
+
+#[test]
+fn chittering_dispatcher_is_colorless_and_leaves_a_spawn_behind() {
+    let mut g = game2();
+    let a = hand(&mut g, 0, "Chittering Dispatcher");
+    cast_with(&mut g, a, first);
+    assert_eq!(g.def_of(a).colors, [false; 5], "devoid");
+    assert!(tokens(&g, 0, "Eldrazi Spawn").is_empty());
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, pick(vec![on(a)]));
+    let spawn = tokens(&g, 0, "Eldrazi Spawn");
+    assert_eq!(spawn.len(), 1);
+    assert_eq!((g.power(spawn[0]), g.toughness(spawn[0])), (0, 1));
+    // Leaving any other way counts too.
+    let mut g = game2();
+    let b = put(&mut g, 0, "Chittering Dispatcher");
+    let repulse = hand(&mut g, 0, "Repulse");
+    cast_with(&mut g, repulse, pick(vec![on(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 1);
+}
+
+#[test]
+fn chittering_dispatcher_has_myriad() {
+    let mut g = multi(3);
+    let c = put(&mut g, 0, "Chittering Dispatcher");
+    declare(&mut g, &[c], 1);
+    run(&mut g, yes_or_first);
+    assert_eq!(tokens(&g, 0, "Chittering Dispatcher").len(), 1);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), vec![40, 38, 38]);
+    assert!(
+        tokens(&g, 0, "Chittering Dispatcher").is_empty(),
+        "exiled at end of combat"
+    );
+    assert_eq!(
+        tokens(&g, 0, "Eldrazi Spawn").len(),
+        1,
+        "the copy left the battlefield"
+    );
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn cloudgoat_ranger_brings_three_kithkin_that_let_it_fly() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Cloudgoat Ranger");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, c, first);
+    let k = tokens(&g, 0, "Kithkin Soldier");
+    assert_eq!(k.len(), 3);
+    assert_eq!((g.power(k[0]), g.toughness(k[0])), (1, 1));
+    assert_eq!(g.def_of(k[0]).colors, [true, false, false, false, false]);
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::ActivateWith(c, 0, bear)) && !l.contains(&Action::ActivateWith(c, 0, c)));
+    act(&mut g, Action::ActivateWith(c, 0, k[0]));
+    settle(&mut g);
+    assert!(k.iter().all(|&x| g.obj(x).tapped) && !g.obj(bear).tapped);
+    assert_eq!((g.power(c), g.toughness(c)), (5, 3));
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == c)));
+    next_turn(&mut g);
+    assert_eq!(g.power(c), 3);
+    assert!(!g.keywords(c).has(Keywords::FLYING));
+}
+
+#[test]
+fn aquastrand_spider_grafts_and_gives_reach_to_creatures_with_counters() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Aquastrand Spider");
+    cast_with(&mut g, s, first);
+    assert_eq!((g.obj(s).counters, g.power(s)), (2, 2));
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bear, yes_or_first);
+    assert_eq!(
+        (g.obj(bear).counters, g.obj(s).counters),
+        (1, 1),
+        "graft moved one"
+    );
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elves, no_or_first);
+    assert_eq!((g.obj(elves).counters, g.obj(s).counters), (0, 1), "you may");
+    act(&mut g, Action::Activate(s, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bear) && offered.contains(&s) && !offered.contains(&elves));
+    run(&mut g, pick(vec![on(bear)]));
+    assert!(g.keywords(bear).has(Keywords::REACH) && !g.keywords(s).has(Keywords::REACH));
 }
