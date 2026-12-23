@@ -362,6 +362,10 @@ fn every_lane_w3_s10_card_is_supported() {
     // Xande, Dark Mage: [needs:count] scale of noncreature, nonland cards in your graveyard — no such Scale
     // Self-Destruct: [needs:other] power damage to any target that stops if the dealing creature is gone — Bite can't hit a player, DamageEqualSlotPower deals it anyway
     // Crystal Fragments // Summon: Alexander: [needs:other] preventing all damage to your creatures this turn and tapping all creatures of your opponents — neither effect exists
+    // Ultros, Obnoxious Octopus: [needs:branch] noncreature-cast trigger with a mana-spent condition — ManaSpentToCastAtLeast works only with every-spell triggers
+    // Galuf's Final Act: [needs:counters] granting a dies trigger that puts its power in counters on a target — no effect grants one
+    // Cloud of Darkness: [needs:count] -X/-X for the permanent cards in your graveyard on one target — only the all-creatures version exists
+    // Ultimecia, Time Sorceress // Ultimecia, Omnipotent: [needs:choice] surveil order choice
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1561,4 +1565,125 @@ fn haste_magic_on_an_opponents_turn_lasts_through_the_table_of_four() {
         !g.legal_actions().contains(&Action::Cast(top)),
         "your end step has passed"
     );
+}
+#[test]
+fn ultima_destroys_artifacts_and_creatures_and_ends_the_turn() {
+    let mut g = game2();
+    let gone = [
+        put(&mut g, 0, "Colossal Dreadmaw"),
+        put(&mut g, 1, "Sol Ring"),
+        put(&mut g, 1, "Grizzly Bears"),
+    ];
+    let stays = put(&mut g, 1, "Glorious Anthem");
+    let colossus = put(&mut g, 0, "Darksteel Colossus");
+    let u = hand(&mut g, 0, "Ultima");
+    act(&mut g, Action::Cast(u));
+    let turn = g.turn;
+    while g.turn == turn {
+        assert!(
+            g.obj(u).zone == Zone::Stack || !matches!(g.step, Step::Main2 | Step::End),
+            "no more of this turn"
+        );
+        step(&mut g);
+    }
+    assert!(gone.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+    assert_eq!(
+        (g.obj(stays).zone, g.obj(colossus).zone),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    assert_eq!(g.obj(u).zone, Zone::Exile);
+}
+
+#[test]
+fn thunder_magic_deals_more_for_more_mana() {
+    for (mode, dmg) in [(0u8, 2), (1, 4), (2, 8)] {
+        let mut g = game_with(2, 2);
+        let x = put(&mut g, 1, "Darksteel Colossus");
+        let t = hand(&mut g, 0, "Thunder Magic");
+        act(&mut g, Action::CastModal(t, mode));
+        run(&mut g, only(vec![obj(x)]));
+        assert_eq!(g.obj(x).damage, dmg);
+        let used = g.permanents(0).filter(|&l| g.obj(l).tapped).count();
+        assert_eq!(used, [1, 4, 7][mode as usize]);
+    }
+    let mut g = game_with(2, 1);
+    put(&mut g, 1, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Thunder Magic");
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(t, 2)),
+        "seven mana"
+    );
+}
+
+#[test]
+fn instant_ramen_draws_at_instant_speed_and_feeds() {
+    let mut g = game2();
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    let l = lib(&g, 0);
+    let r = hand(&mut g, 0, "Instant Ramen");
+    cast_with(&mut g, r, first);
+    assert_eq!(lib(&g, 0), l - 1);
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!((life(&g)[0], g.obj(r).zone), (43, Zone::Graveyard));
+}
+
+#[test]
+fn crossroads_village_taps_for_the_chosen_color() {
+    let mut g = game_with(2, 0);
+    let v = hand(&mut g, 0, "Crossroads Village");
+    act(&mut g, Action::PlayLand(v));
+    let mut n = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let l = g.legal_actions();
+        assert_eq!(l.len(), 5, "a color");
+        act(&mut g, l[1]); // blue
+        n += 1;
+    }
+    assert_eq!(n, 1);
+    assert!(g.obj(v).tapped);
+    turn_of(&mut g, 5, 0);
+    let (blue, red) = (hand(&mut g, 0, "Opt"), hand(&mut g, 0, "Shock"));
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Cast(blue)) && !l.contains(&Action::Cast(red)));
+}
+
+#[test]
+fn vector_enters_tapped_for_black_or_red() {
+    let mut g = game_with(2, 0);
+    let v = hand(&mut g, 0, "Vector, Imperial Capital");
+    act(&mut g, Action::PlayLand(v));
+    assert!(g.obj(v).tapped);
+    turn_of(&mut g, 5, 0);
+    let (blue, red) = (hand(&mut g, 0, "Opt"), hand(&mut g, 0, "Shock"));
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Cast(blue)) && l.contains(&Action::Cast(red)));
+}
+
+#[test]
+fn summon_primal_garuda_blasts_a_tapped_creature_then_lifts_another() {
+    let mut g = game2();
+    let x = put(&mut g, 1, "Serra Angel");
+    put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[x.0 as usize].tapped = true;
+    let s = hand(&mut g, 0, "Summon: Primal Garuda");
+    act(&mut g, Action::Cast(s));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![x], "tapped, an opponent's");
+    settle(&mut g);
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    assert!(g.keywords(s).has(Keywords::FLYING) && g.types_of(s).creature);
+    for _ in 0..2 {
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        assert_eq!(object_targets(&g), vec![b], "another creature");
+        settle(&mut g);
+        assert_eq!(pt(&g, b), (3, 2));
+        assert!(g.keywords(b).has(Keywords::FLYING));
+    }
+    assert_eq!(g.obj(s).zone, Zone::Graveyard, "sacrificed after III");
 }

@@ -553,6 +553,62 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], effects);
             },
         ),
+        // The spell itself is on the stack as the turn ends, so it's exiled too (CR 724.1b).
+        "Ultima" => s(&["Destroy all artifacts and creatures. End the turn."], |d, _| {
+            let all = Effect::DestroyAllMatching { artifacts: true, enchantments: false, creature_mv: (0, 255) };
+            spell(d, vec![], vec![all, Effect::ExileSourceSpell, Effect::EndTheTurn]);
+        }),
+        "Thunder Magic" => s(
+            &[
+                "Tiered",
+                "• Thunder — {0} — Thunder Magic deals 2 damage to target creature.",
+                "• Thundara — {3} — Thunder Magic deals 4 damage to target creature.",
+                "• Thundaga — {5}{R} — Thunder Magic deals 8 damage to target creature.",
+            ],
+            |d, _| {
+                let hit = |n| Ability::new(vec![CREATURE], vec![damage(n, Recipient::Target(0))]);
+                modes(d, vec![hit(2), hit(4), hit(8)]);
+                d.mode_costs = ["{0}", "{3}", "{5}{R}"].map(|c| ManaCost::parse(c).expect("a mana cost")).to_vec();
+            },
+        ),
+        "Instant Ramen" => s(
+            &["When this artifact enters, draw a card.", "{2}, {T}, Sacrifice this artifact: You gain 3 life."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                let n = activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Crossroads Village" => s(
+            &["This land enters tapped. As it enters, choose a color.", "{T}: Add one mana of the chosen color."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.choose_color = true;
+                d.mana_of_chosen_color = true;
+            },
+        ),
+        "Vector, Imperial Capital" => s(&["This land enters tapped.", "{T}: Add {B} or {R}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Black, Color::Red]));
+        }),
+        "Summon: Primal Garuda" => s(
+            &[
+                "I — Aerial Blast — This creature deals 4 damage to target tapped creature an opponent controls.",
+                "II, III — Slipstream — Another target creature you control gets +1/+0 and gains flying until end of turn.",
+            ],
+            |d, _| {
+                let tapped = Filter { tapped_only: true, ..OPP_CREATURE };
+                chapter(d, 1, Ability::new(vec![tapped], vec![damage(4, Recipient::Target(0))]));
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                for n in [2, 3] {
+                    let effects = vec![
+                        Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                        Effect::Grant { slot: 0, keywords: Keywords::FLYING },
+                    ];
+                    chapter(d, n, Ability::new(vec![another], effects));
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -618,4 +674,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Gigantoad",
     "Qutrub Forayer",
     "Haste Magic",
+    "Ultima",
+    "Thunder Magic",
+    "Instant Ramen",
+    "Crossroads Village",
+    "Vector, Imperial Capital",
+    "Summon: Primal Garuda",
 ];
