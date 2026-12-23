@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane castx: X in a permanent's own enters triggers (CR 107.3m): game/w4c_castx.rs.
+mod w4c_castx;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3638,6 +3640,9 @@ pub struct Game {
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cCState,
+    /// The token a copy of a permanent spell is becoming, the copy's X, and whether it was kicked
+    /// (game/w4c_castx.rs).
+    castx_copy: Option<(ObjId, u8, bool)>,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4153,6 +4158,7 @@ impl Game {
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
+            castx_copy: None,
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -9048,9 +9054,7 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
-        }
-        if self.w3cc.watch {
-            self.w3cc_keep_choices(id); // game/w3c_c.rs
+            self.castx_copy_enters(id); // game/w4c_castx.rs
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
@@ -10428,6 +10432,9 @@ impl Game {
             // Lane PB: "When this enters" abilities that exist only with more than two players.
             let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
             if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
+                // CR 107.3m: an enters ability has the X its permanent was cast with.
+                let enters = when == When::Enters || mp_enters;
+                let x = if enters { self.castx_entered_x(id) } else { 0 };
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
@@ -10439,7 +10446,7 @@ impl Game {
                     mode: None,
                     amount: 0,
                     alt: false,
-                    x: 0,
+                    x,
                     division: Vec::new(),
                     source_zcc: None,
                     about: None,
@@ -21888,7 +21895,7 @@ impl Game {
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
-            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
+            && !(self.castx_condition_holds(self.ability_of(&item), &item)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
@@ -21951,10 +21958,13 @@ impl Game {
             if self.w3cf.on {
                 self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
             }
+            // It keeps the choices made for the spell (game/w4c_castx.rs).
+            self.castx_copy_resolves(id, &r.item);
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
             self.lpjn.not_created = false;
+            self.castx_copy_entered(id, r.item.controller);
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
@@ -24740,9 +24750,11 @@ impl Game {
                     .map(|(n, _)| n)
                     .collect();
                 let controller = self.obj(card).controller;
+                let x = self.castx_entered_x(card); // CR 107.3m
                 for n in enters {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
+                        x,
                         ..Game::casting(card, controller)
                     });
                 }
@@ -36595,7 +36607,7 @@ impl Game {
                 }
             }
             Effect::StopUnlessCondition => {
-                if !self.condition_holds(self.ability_of(item), item.controller, src) {
+                if !self.castx_condition_holds(self.ability_of(item), item) {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
@@ -40261,9 +40273,7 @@ impl Game {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
-            if !self.condition_holds(&ability, item.controller, item.source)
-                || !self.mppa_condition_ok(&ability, &item)
-            {
+            if !self.castx_condition_holds(&ability, &item) || !self.mppa_condition_ok(&ability, &item) {
                 continue;
             }
             if item.mode.is_none() && !ability.modes.is_empty() {

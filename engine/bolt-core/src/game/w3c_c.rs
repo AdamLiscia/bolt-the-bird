@@ -154,8 +154,6 @@ pub struct W3cCState {
     /// The spells cast this turn, and the zone the one being cast comes from.
     casts: Vec<Cast>,
     cast_from: Option<Zone>,
-    /// A resolving copy of a permanent spell about to enter: its kicker and X.
-    choices: Option<(ObjId, bool, u8)>,
     /// The objects that are this lane's copies of permanent spells, on the stack.
     spell_copies: Vec<ObjId>,
 }
@@ -673,6 +671,7 @@ impl Game {
         let o = self.obj_mut(id);
         o.w3cc.form = form;
         (o.kicked, o.x) = (kicked, x);
+        self.castx_copy_choices(card, id); // evoke, prowl, offspring (game/w4c_castx.rs)
         self.w3cc.on = true;
         self.w3cc.spell_copies.push(id);
         id
@@ -683,12 +682,8 @@ impl Game {
         if !self.w3cc.spell_copies.contains(&from) {
             return;
         }
-        let o = self.obj(from);
-        let (form, kicked, x) = (o.w3cc.form, o.kicked, o.x);
-        let o = self.obj_mut(id);
-        o.w3cc.form = form;
-        // CR 707.10: the choices made for the spell, once entering has reset them.
-        self.w3cc.choices = Some((id, kicked, x));
+        // (The choices made for the spell: game/w4c_castx.rs.)
+        self.obj_mut(id).w3cc.form = self.obj(from).w3cc.form;
     }
 
     /// Copies of permanent spells that have left the stack cease to exist (CR 707.10a).
@@ -1247,15 +1242,6 @@ impl Game {
     }
 
     /// `When::W3cC` triggers for `id`'s move. `last` controlled it as it left.
-    /// `id`, a resolving copy of a permanent spell, has its kicker and X before anything about
-    /// entering reads them.
-    pub(super) fn w3cc_keep_choices(&mut self, id: ObjId) {
-        if let Some((_, kicked, x)) = self.w3cc.choices.take_if(|c| c.0 == id) {
-            let o = self.obj_mut(id);
-            (o.kicked, o.x) = (kicked, x);
-        }
-    }
-
     pub(super) fn w3cc_zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last: PlayerId) {
         if to == Zone::Battlefield && from != Zone::Battlefield {
             let c = self.obj(id).controller;
@@ -1525,9 +1511,11 @@ impl Game {
                 .filter(|(_, t)| t.when == When::Enters || (multi && t.when == When::MpPbEnters))
                 .map(|(n, _)| n)
                 .collect();
+            let x = self.castx_entered_x(card); // CR 107.3m
             for n in enters {
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
+                    x,
                     ..Game::casting(card, c)
                 });
             }

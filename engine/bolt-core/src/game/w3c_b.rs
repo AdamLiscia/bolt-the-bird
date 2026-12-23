@@ -161,7 +161,7 @@ impl Game {
                     condition: Some(c.clone()),
                     ..Ability::default()
                 };
-                self.condition_holds(&ability, p, item.source)
+                self.castx_condition_holds(&ability, item)
             }
             W3cBCond::Not(c) => !self.w3cb_holds(item, legal, c),
             W3cBCond::YouAreMonarch => self.monarch.is_some_and(|(q, _)| q == p),
