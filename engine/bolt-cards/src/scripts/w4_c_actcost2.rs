@@ -443,7 +443,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{3}{W}, {T}, Exile two creature cards from your graveyard, Sacrifice this artifact: An opponent chooses one of the exiled cards. You put that card on the bottom of your library and return the other to the battlefield tapped. You become the monarch.",
             ],
             |d, _| {
-                on(d, When::Enters, vec![], vec![Effect::Surveil(1)]);
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 1 }]);
                 const PARTS: &[Part] =
                     &[Part { n: 2, more: 0, ways: &[(Verb::ExileFromGraveyard, What::CREATURE)] }];
                 let effects = vec![op(Op::OpponentSendsOneToBottom), Effect::BecomeMonarch];
