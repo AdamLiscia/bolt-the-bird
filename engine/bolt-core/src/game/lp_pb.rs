@@ -672,31 +672,8 @@ impl Game {
                 }
             }
             LpPbEffect::GrowMelee => {
-                // CR 702.121a: opponents attacked (directly: a planeswalker or battle is not its
-                // controller or protector attacked).
-                let mut attacked: Vec<PlayerId> = Vec::new();
-                if let Some(c) = self.combat.as_ref() {
-                    for &a in &c.attackers {
-                        if self.obj(a).controller != p || c.at_planeswalker.iter().any(|e| e.0 == a) {
-                            continue;
-                        }
-                        let q = self.defending_player(a);
-                        if q != p && !attacked.contains(&q) {
-                            attacked.push(q);
-                        }
-                    }
-                }
-                let n = attacked.len() as i32;
-                if n > 0 && self.obj(src).zone == Zone::Battlefield {
-                    let zcc = self.obj(src).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: src,
-                        zcc,
-                        power: n,
-                        toughness: n,
-                        keywords: Keywords::NONE,
-                        dies: None,
-                    });
+                if self.still_same_source(item) {
+                    self.w4c_bugs20_melee(p, src); // game/w4c_bugs20.rs
                 }
             }
             LpPbEffect::GrowUntapCreaturesExtraCombatIfFirst => {
@@ -1222,6 +1199,8 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
+                LpPbWhy::W4cL2Pick(_) => self.w4cl2_decide(a), // game/w4c_later2.rs
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_decide(a), // game/w4c_atktrig.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1362,6 +1341,8 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
+                LpPbWhy::W4cL2Pick(_) => self.w4cl2_legal(),
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -2672,7 +2653,7 @@ impl Game {
     /// ability's controller, else `id`'s controller (as `counters_placed`).
     pub(super) fn lppb_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let p = self.resolving.as_ref().map_or(owner, |r| r.item.controller);
+        let p = self.counter_putter(owner);
         if p != owner {
             return;
         }

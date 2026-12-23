@@ -223,6 +223,7 @@ impl Game {
     pub(super) fn flash_all(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|x| self.def_of(x).grants_flash)
             || (!self.lppa.flash_turns.is_empty() && self.lppa.flash_turns.contains(&(p, self.turn)))
+            || (self.w4c_delay.on && self.w4c_delay_flash(p))
     }
 
     /// pool-grow (Necklace of Girion): `land` entered under `p`'s control; if it's a Forest, `p`'s
@@ -4116,9 +4117,7 @@ impl Game {
     /// Generous Patron: counters were put on creature `id`; "you" is the resolving item's controller.
     pub(super) fn lppa_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let Some(p) = self.resolving.as_ref().map(|r| r.item.controller) else {
-            return;
-        };
+        let p = self.counter_putter(owner);
         if p == owner {
             return;
         }

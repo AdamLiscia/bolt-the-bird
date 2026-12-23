@@ -176,6 +176,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane delay: delayed triggers about a creature, player and amount (game/w4c_delay.rs).
+pub mod w4c_delay;
 // Push 4 core, lane bugs10: every sacrifice is announced (game/w4c_bugs10.rs).
 pub mod w4c_bugs10;
 // Push 4 core, lane bugs6: what is sacrificed at once sees each other (game/w4c_bugs6.rs).
@@ -200,6 +202,14 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane p1: dying and leaving as it last was (game/w4c_p1.rs).
 pub mod w4c_p1;
+// Push 4 core, lane targets: target lists (game/w4c_targets.rs).
+pub mod w4c_targets;
+// Push 4 core, lane later2: cards on lane delay's delayed triggers (game/w4c_later2.rs).
+pub mod w4c_later2;
+// Cards push 4, core lane atktrig: attack triggers that know attacker and defender.
+pub mod w4c_atktrig;
+// Push 4 core, lane bugs20: who was attacked this combat (game/w4c_bugs20.rs).
+pub mod w4c_bugs20;
 use crate::effect::Dungeon;
 use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -660,6 +670,9 @@ pub struct TypeChange {
     pub creature_form: Option<&'static str>,
     /// With `creature_form`: an artifact, and no longer a creature (game/w4c_p1.rs).
     pub w4cp1_only_artifact: bool,
+    /// "Becomes a [subtype] artifact creature" (Vronos's -7; with `artifact` and `creature`): this
+    /// is its only creature type, and its other card types and subtypes stay (CR 205.1b).
+    pub w4cl2_only_creature_type: Option<&'static str>,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2719,6 +2732,11 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Push 4 core, lane p1 (game/w4c_p1.rs): which question is in the `W4cP1Ask`.
     W4cP1Pick(w4c_p1::W4cP1Ask),
+    /// Push 4 core, lane later2 (game/w4c_later2.rs): `W4cL2State::pick`.
+    W4cL2Pick(w4c_later2::W4cL2Kind),
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs): `Pick`, `Yes` or `No`, the question named by
+    /// `W4cAtktrigPick`.
+    W4cAtktrig(w4c_atktrig::W4cAtktrigPick),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3696,6 +3714,16 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     pub w4p1: w4c_p1::W4cP1State,
+    /// Push 4 core lane delay's state: game/w4c_delay.rs.
+    pub w4c_delay: w4c_delay::W4cDelayState,
+    /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
+    pub w4ct: w4c_targets::W4cTargetsState,
+    /// Push 4 core lane later2: the choice waiting for a player's answer (game/w4c_later2.rs).
+    pub w4cl2: w4c_later2::W4cL2State,
+    /// Push 4 core, lane atktrig: game/w4c_atktrig.rs.
+    pub w4cat: w4c_atktrig::W4cAtktrigState,
+    /// Push 4 core lane bugs20: who was attacked this combat (game/w4c_bugs20.rs).
+    pub w4c_bugs20: w4c_bugs20::W4cBugs20State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4205,6 +4233,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_delay: w4c_delay::W4cDelayState::default(),
             w4cb10: w4c_bugs10::W4cB10State::default(),
             w4cb6: w4c_bugs6::W4cB6State::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
@@ -4216,6 +4245,10 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
+            w4ct: w4c_targets::W4cTargetsState::default(),
+            w4cl2: w4c_later2::W4cL2State::default(),
+            w4cat: w4c_atktrig::W4cAtktrigState::default(),
+            w4c_bugs20: w4c_bugs20::W4cBugs20State::default(),
         }
     }
 
@@ -4272,6 +4305,9 @@ impl Game {
             }
         } else if !unblocked.is_empty() {
             self.fire(self.defender(), When::OpponentCreaturesAttackYouUnblocked, None);
+        }
+        if self.w4cat.on {
+            self.w4cat_unblocked(); // Cybermat, Stinkdrinker Bandit (game/w4c_atktrig.rs)
         }
     }
 
@@ -4422,8 +4458,11 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
+        self.w4c_delay_note_def(def); // game/w4c_delay.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
+        self.w4ct_note_def(def); // game/w4c_targets.rs
+        self.w4cat_note_def(def); // game/w4c_atktrig.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5350,6 +5389,10 @@ impl Game {
             }
         }
         if creature_type {
+            let only = self.type_changes(id).filter_map(|c| c.w4cl2_only_creature_type);
+            if let Some(only) = only.last() {
+                return s == only; // Vronos's Construct (game/w4c_later2.rs)
+            }
             if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
                 return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
             }
@@ -5947,6 +5990,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.w4cat.menace_against.is_empty() {
+            k
+        } else {
+            self.w4cat_keywords(id, k)
+        }; // Triarch Stalker (game/w4c_atktrig.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -7680,6 +7728,11 @@ impl Game {
 
     /// The amount a divided ability divides: fixed, or the lands its controller controls.
     fn divide_total(&self, item: &StackItem) -> u8 {
+        if self.w4ct.on {
+            if let Some(n) = self.w4ct_divide(item) {
+                return n; // Fire Covenant's X (game/w4c_targets.rs)
+            }
+        }
         if self.grpc.on
             && self.def_of(item.source).gr_pc.divide_x_doubled_at_six
             && item.kind == StackKind::Spell
@@ -8871,6 +8924,12 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4c_delay.on {
+                self.w4c_delay_leaving(id); // game/w4c_delay.rs
+            }
+            if self.w4cat.on && to != Zone::Battlefield {
+                self.w4cat_leaving(id); // game/w4c_atktrig.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9344,6 +9403,10 @@ impl Game {
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
+        }
+        if self.w4c_delay.on && dies {
+            self.w4c_delay_died(id, last_controller); // game/w4c_delay.rs
+            self.w4cl2_died(id, last_controller); // Tiana (game/w4c_later2.rs)
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
@@ -9960,6 +10023,9 @@ impl Game {
                                           // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
+            if self.w4cat.on {
+                self.w4cat_entered(id); // Janice Rand (game/w4c_atktrig.rs)
+            }
         }
         if to == Zone::Battlefield {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
@@ -10089,6 +10155,9 @@ impl Game {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
+            if self.w4ct.on {
+                self.w4ct_entered(id); // its X and kicks (game/w4c_targets.rs)
+            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
@@ -10726,6 +10795,9 @@ impl Game {
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
                 }
+                if self.w4cat.on && self.draws_this_turn[p] == 1 && p != self.active {
+                    self.w4cat_first_draw(p); // Zurzoth (game/w4c_atktrig.rs)
+                }
                 self.fire(p, When::YouDraw, None);
                 let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
@@ -11046,6 +11118,9 @@ impl Game {
                         )
                     });
                 }
+                if self.w4ct.on {
+                    self.w4ct_options(c, &mut options); // target lists (game/w4c_targets.rs)
+                }
                 let can_stop = self.w3cd_target_options(c, &mut options, can_stop); // game/w3c_d.rs
                 let mut v: Vec<Action> = options.into_iter().map(Action::Target).collect();
                 if can_stop {
@@ -11351,6 +11426,9 @@ impl Game {
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
+                if f.w4c.exiled_with_source {
+                    return self.w4ct_exiled_ok(id); // Bronzebeak Foragers (game/w4c_targets.rs)
+                }
                 if o.zone != Zone::Battlefield {
                     return false;
                 }
@@ -11566,6 +11644,7 @@ impl Game {
                 .take(it.targets.len())
                 .filter(|t| !t.triggering)
                 .count();
+            let real = real - self.w4ct_skipped(it); // game/w4c_targets.rs
             if real != 1 {
                 return false;
             }
@@ -11591,6 +11670,7 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4ct_exiled(f)) // game/w4c_targets.rs
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11649,6 +11729,7 @@ impl Game {
             .filter(|&t| self.slot_ok(it, &f, t))
             .filter(|&t| !it.targets.contains(&chosen(t)))
             .filter(|&t| t != Target::Object(it.source))
+            .filter(|&t| self.w4ct_new_target_ok(it, slot, t)) // game/w4c_targets.rs
             .collect()
     }
 
@@ -11748,6 +11829,10 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if (f.w4c.exiled_with_source || f.w4c.creature_or_planeswalker_card) && !self.w4ct_card_ok(item, f, x)
+        {
+            return false; // Bronzebeak Foragers, Yawgmoth's Vile Offering (game/w4c_targets.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -11993,6 +12078,9 @@ impl Game {
     }
 
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
+        if self.w4ct.on && !self.w4ct_can_choose(item, ability) {
+            return false; // "another target" (game/w4c_targets.rs)
+        }
         let required = ability.min_targets.unwrap_or(ability.targets.len());
         // A "target" word with N slots (the same filter repeated) needs N different objects (CR
         // 115.3), so casting never leaves a target with no legal choice.
@@ -17960,6 +18048,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.w4cat.on && self.w4cat_cant_block(blocker, attacker) {
+            return false; // skulk (game/w4c_atktrig.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -19397,6 +19488,8 @@ impl Game {
                 }
             }
             (Pending::ChooseTarget(_), Action::Target(target)) => self.choose_target(target),
+            // "Up to one target A ... up to one target B": on to B (game/w4c_targets.rs).
+            (Pending::ChooseTarget(_), Action::No) if self.w4ct.on && self.w4ct_next_word() => {}
             (Pending::ChooseTarget(_), Action::No) => {
                 if !self.lppa_next_target_word() {
                     self.finish_choosing(); // (Filigree Vector: the next word first, game/lp_pa.rs)
@@ -19442,6 +19535,7 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
+                    self.w4c_bugs20_attackers_declared(); // melee (game/w4c_bugs20.rs)
                     self.fire(self.active, When::YouAttack, None);
                     if self.grpc.on {
                         // Ainok Strike Leader (game/gr_pc7.rs).
@@ -19515,6 +19609,9 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
+                    if self.w4cat.on {
+                        self.w4cat_attacks_declared(); // game/w4c_atktrig.rs
+                    }
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
                     }
@@ -19583,7 +19680,13 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                if self.w4c_delay.on {
+                    self.w4c_delay_permanents_attack_triggers(); // game/w4c_delay.rs
+                }
                 self.attack_triggers_again(before);
+                if self.w4c_delay.on {
+                    self.w4c_delay_attackers_declared(); // game/w4c_delay.rs
+                }
                 self.passes = 0;
                 self.give_priority(self.active);
             }
@@ -19626,6 +19729,9 @@ impl Game {
                     if !seen.contains(&b) {
                         seen.push(b);
                         self.fire_source(b, When::Blocks);
+                        if self.w4c_delay.on {
+                            self.w4cl2_blocks(b); // Brimaz, King of Oreskos (game/w4c_later2.rs)
+                        }
                         if self.lppb.g13.block_seen {
                             self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
                         }
@@ -20849,6 +20955,9 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        if self.w4c_delay.on {
+            self.w4c_delay_spell_cast(&item); // the next spell (game/w4c_delay.rs)
+        }
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
@@ -22508,7 +22617,7 @@ impl Game {
         if n <= 0 {
             return;
         }
-        let p = self.resolving.as_ref().map_or(fallback, |r| r.item.controller);
+        let p = self.counter_putter(fallback);
         let before = self.triggered.len();
         self.fire(p, When::YouPutCounters, None);
         for t in &mut self.triggered[before..] {
@@ -22941,6 +23050,7 @@ impl Game {
                     SearchFor::CreatureMvExactly(mv) => d.types.creature && d.cost.mana_value() == mv,
                     SearchFor::ArtifactManaValue(mv) => d.types.artifact && d.cost.mana_value() == mv,
                     SearchFor::Artifact => d.types.artifact,
+                    SearchFor::W4cL2ArtifactOrCreature => d.types.artifact || d.types.creature,
                     SearchFor::CreatureOrLand => d.types.creature || d.types.land,
                     SearchFor::ArtifactWithManaAbilityOrBasicLand => {
                         (d.types.basic && d.types.land) || (d.types.artifact && Game::has_mana_ability(d))
@@ -35838,10 +35948,14 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW4cDelay(e) => self.w4c_delay_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
+            Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
+            Effect::LaneW4cL2(e) => self.w4cl2_effect(item, legal, e), // game/w4c_later2.rs
+            Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39756,6 +39870,8 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cAtktrigNoMonarch) => self.monarch.is_none(), // lane atktrig
+            Some(Condition::W4cAtktrigYouOwnIt) => self.obj(source).owner == controller,
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -39968,6 +40084,8 @@ impl Game {
             def
         };
         let def = self.w4b17_token_instead(p, def); // Academy Manufactor (game/w4c_bugs17.rs)
+                                                    // Ghalta and Mavren's X/X, that size as it enters (game/w4c_later2.rs).
+        let xx = self.w4cl2.token_xx.take().filter(|x| x.0 == def).map(|x| x.1);
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -39977,6 +40095,9 @@ impl Game {
             let id = self.add_card(p, def, Zone::Battlefield);
             self.last_created.push(id);
             self.obj_mut(id).since_turn = self.turn;
+            if xx.is_some() {
+                self.obj_mut(id).copy_base_pt = xx;
+            }
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         // Academy Manufactor, Chatterfang, Peregrin Took, Quina, Xorn (game/w4c_bugs17.rs).
@@ -40376,7 +40497,13 @@ impl Game {
             if item.mode.is_none() {
                 self.events.push(Event::Triggered { source: item.source });
             }
-            if item.targets.len() >= ability.targets.len() {
+            // "Up to" with fewer chosen as it was set up: the slots left are for more of "those", which
+            // nobody chooses now (CR 603.7c; Vronos).
+            let have = item.targets.len();
+            let all_there = have > 0
+                && ability.min_targets.is_some_and(|m| m <= have)
+                && ability.targets.iter().skip(have).all(|f| f.triggering);
+            if all_there || have >= ability.targets.len() {
                 // A granted "when this dies" trigger comes with the creature that died as its first
                 // target; an ability with no slot for it (Jaxis's and blitz's "draw a card") drops it.
                 let mut item = item;
@@ -40729,6 +40856,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4c_delay.on {
+            self.w4c_delay_turn_began(active); // game/w4c_delay.rs
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -41229,6 +41359,9 @@ impl Game {
                 if self.w4p1.on {
                     self.w4cp1_end_step(); // game/w4c_p1.rs
                 }
+                if self.w4c_delay.on {
+                    self.w4c_delay_end_step(); // game/w4c_delay.rs
+                }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
@@ -41389,6 +41522,9 @@ impl Game {
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
                 self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
+                if self.w4c_delay.on {
+                    self.w4c_delay_main_phase(); // game/w4c_delay.rs
+                }
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
                     None => self.give_priority(a),
@@ -41397,6 +41533,9 @@ impl Game {
             Step::Main2 => {
                 self.next_main_mana(a);
                 self.fire(a, When::PostcombatMainYourTurn, None); // Tymna the Weaver
+                if self.w4c_delay.on {
+                    self.w4c_delay_main_phase(); // game/w4c_delay.rs
+                }
                 self.give_priority(a);
             }
         }
@@ -42053,6 +42192,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.w4c_delay.on {
+            self.w4c_delay_combat_damage(events_before); // game/w4c_delay.rs
         }
         self.state_based_actions();
     }
@@ -43083,6 +43225,9 @@ impl Game {
             finished.retain(|e| self.obj(e.0).zone != Zone::Battlefield);
             if !finished.is_empty() {
                 self.w4cb10_announce(finished);
+            }
+            if self.w4ct.on {
+                self.w4ct_control_ends(); // The Super Hero Civil War (game/w4c_targets.rs)
             }
         }
     }

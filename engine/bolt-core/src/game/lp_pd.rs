@@ -1638,6 +1638,8 @@ impl Game {
             C::InstantOrAuraSpell => on_stack && (ty.instant || self.has_subtype(x, "Aura")),
             C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
             C::W3cFSpellWithX => on_stack && self.def_of(x).cost.x > 0,
+            C::W4cL2TappedUnlessEnchantment => ty.enchantment || self.obj(x).tapped,
+            C::W4cAtktrigHistoric => self.lppc_historic(x),
             C::LegendarySpell => !on_stack || ty.legendary,
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
             C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,
