@@ -620,22 +620,21 @@ impl Game {
         let Some(&filter) = self.ability_of(&item).targets.first() else {
             return;
         };
-        let options: Vec<Target> = self
+        let options: Vec<(Target, Option<usize>)> = self
             .candidates(&filter, item.controller)
             .into_iter()
             .filter(|&t| self.slot_ok(&item, &filter, t))
+            .flat_map(|t| self.w4cb43_random_targets(i, &filter, t)) // game/w4c_bugs43.rs
             .collect();
         if options.is_empty() {
             return;
         }
-        let t = options[self.rng.below(options.len())];
+        let (t, entry) = options[self.rng.below(options.len())];
         let chosen = match t {
             Target::Player(q) => Chosen::Player(q),
             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
         };
-        if chosen != item.targets[0] {
-            self.items[i].targets[0] = chosen;
-            self.w4cb26_retargeted_topmost(i, 0); // game/w4c_bugs26.rs
+        if self.w4cb43_retarget(i, 0, chosen, entry) {
             let changed = self.items[i].clone();
             self.ward_check(&changed); // it became the target (CR 702.21a)
         }

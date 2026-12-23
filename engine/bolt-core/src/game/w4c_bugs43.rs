@@ -13,6 +13,9 @@
 //! Those two lists hold the latest activation of each number. If an older one of that number is still on
 //! the stack and was another ability (Mirage Mirror has been something else since), it gets a number of its
 //! own there, from the same kept abilities.
+//!
+//! And Grip of Chaos: "reselect its target at random. (Select from among all legal targets.)" See
+//! `w4cb43_random_targets`.
 
 use super::*;
 use crate::effect::{GrowPdEffect, LpPaEffect, SubsystemEffect, T8Effect, W3cHEffect};
@@ -129,5 +132,66 @@ impl Game {
         item.source_zcc?; // not on the stack yet
         let mut all = self.loyalty_snapshots.iter().rev();
         all.find(|e| e.0 == item.source && e.1 == n).map(|e| &e.2)
+    }
+
+    // ---- Grip of Chaos ----
+
+    /// What `t`, legal for `items[i]` with its slot filter `f`, stands for as its random new target: with
+    /// abilities among its targets, each entry of `items` that `t` names is one of its own. Never `items[i]`
+    /// itself (CR 115.5: "A spell or ability on the stack is an illegal target for itself").
+    pub(super) fn w4cb43_random_targets(
+        &self,
+        i: usize,
+        f: &Filter,
+        t: Target,
+    ) -> Vec<(Target, Option<usize>)> {
+        let item = &self.items[i];
+        let Target::Object(x) = t else {
+            return vec![(t, None)];
+        };
+        if f.abilities && !self.w3cp_abilities_of(x).is_empty() {
+            let mut g = self.clone();
+            let mut fits = |n: usize| {
+                g.w3cp.viewed = Some((x, n));
+                g.slot_ok(item, f, t)
+            };
+            let all = self.w3cp_ability_options(f, item.controller, x).into_iter();
+            return all.filter(|&n| n != i && fits(n)).map(|n| (t, Some(n))).collect();
+        }
+        if x == item.source && matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
+            return Vec::new();
+        }
+        vec![(t, None)]
+    }
+
+    /// The target in `slot` of `items[i]` becomes `chosen`, the entry `n` of `items` if there's one. False:
+    /// it had that one already.
+    pub(super) fn w4cb43_retarget(
+        &mut self,
+        i: usize,
+        slot: usize,
+        chosen: Chosen,
+        n: Option<usize>,
+    ) -> bool {
+        let item = &self.items[i];
+        if chosen == item.targets[slot] {
+            let had = match chosen {
+                Chosen::Object(x, _) => self.w4cb26_in_slot(item, slot as u8, x),
+                Chosen::Player(_) => None,
+            };
+            if n.is_none() || n == had {
+                return false;
+            }
+        }
+        let abilities = self
+            .ability_of(item)
+            .targets
+            .get(slot)
+            .is_some_and(|f| f.abilities);
+        self.items[i].targets[slot] = chosen;
+        if abilities {
+            self.w4cb26_record(i, slot, n); // game/w4c_bugs26.rs
+        }
+        true
     }
 }

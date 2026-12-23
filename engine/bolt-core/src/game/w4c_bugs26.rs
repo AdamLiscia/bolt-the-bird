@@ -139,7 +139,7 @@ impl Game {
     }
 
     /// `items[item]` now targets `items[n]` with `slot`.
-    fn w4cb26_record(&mut self, item: usize, slot: usize, n: Option<usize>) {
+    pub(super) fn w4cb26_record(&mut self, item: usize, slot: usize, n: Option<usize>) {
         let n = n.filter(|&n| !is_spell(&self.items[n]));
         let k = n.and_then(|n| self.w3cp_note_ability(n)).unwrap_or(NO_PICK);
         let d = &mut self.items[item].division;
@@ -162,13 +162,6 @@ impl Game {
         }
         self.w4cb26_record(item, slot, options.first().copied());
         false
-    }
-
-    /// The target was changed at random (Grip of Chaos): the topmost ability of that source.
-    pub(super) fn w4cb26_retargeted_topmost(&mut self, item: usize, slot: usize) {
-        if let Some((_, options)) = self.w4cb26_changed(item, slot) {
-            self.w4cb26_record(item, slot, options.first().copied());
-        }
     }
 
     /// The answer to `w4cb26_retargeted`'s question.
