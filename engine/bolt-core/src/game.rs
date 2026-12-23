@@ -3336,6 +3336,8 @@ pub struct Game {
     /// Lane bugs2: the clone spell that's entering, once what it copies was chosen
     /// (`Game::w4bugs2_what_to_copy`, game/w4c_bugs2.rs).
     pub w4bugs2_copy: Option<w4c_bugs2::W4Bugs2Copy>,
+    /// Lane bugs2: clones that entered without being cast (`Game::w4bugs2_holds`, game/w4c_bugs2.rs).
+    pub w4bugs2_clones: w4c_bugs2::W4Bugs2Clones,
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
@@ -4063,6 +4065,7 @@ impl Game {
             triggered_once_turn: Vec::new(),
             w4bugs2_once_again: Vec::new(),
             w4bugs2_copy: None,
+            w4bugs2_clones: w4c_bugs2::W4Bugs2Clones::default(),
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
@@ -9088,6 +9091,10 @@ impl Game {
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
+            return;
+        }
+        // A clone that wasn't cast waits for what it copies (game/w4c_bugs2.rs).
+        if to == Zone::Battlefield && self.w4bugs2_holds(id, from, last_controller) {
             return;
         }
         let before = self.triggered.len();
@@ -21997,6 +22004,10 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4bugs2_ask_held() {
+                continue; // the last effect put a clone onto the battlefield (game/w4c_bugs2.rs)
+            }
+            self.w4bugs2_clones.entered_from = self.entered_pending.len();
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -22712,6 +22723,9 @@ impl Game {
         if self.lpjn_stashes(p, &d) {
             return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
         }
+        if self.w4bugs2_stashes(p, &d) {
+            return; // asked once what a clone copies is chosen (game/w4c_bugs2.rs)
+        }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
         }
@@ -23155,6 +23169,9 @@ impl Game {
             }
             Decision::EnterAsCopy { card } if self.w3cc_enter_of(*card).is_some() => {
                 self.w3cc_enter_actions(*card) // game/w3c_c.rs
+            }
+            Decision::EnterAsCopy { card } if self.w4bugs2_held_answers(*card).is_some() => {
+                self.w4bugs2_held_answers(*card).expect("held") // it wasn't cast (game/w4c_bugs2.rs)
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
@@ -24742,6 +24759,9 @@ impl Game {
             };
             if self.obj(card).zone == Zone::Stack {
                 return self.w4bugs2_what_to_copy(card, a, extra); // a spell, about to enter
+            }
+            if self.w4bugs2_is_held(card) {
+                return self.w4bugs2_held_answered(card, a, extra); // it entered some other way
             }
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
@@ -40398,6 +40418,9 @@ impl Game {
         }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
+        }
+        if self.w4bugs2_ask_held_before_priority(p) {
+            return; // a clone that wasn't cast (game/w4c_bugs2.rs)
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)

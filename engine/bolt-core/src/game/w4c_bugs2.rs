@@ -22,6 +22,31 @@ pub struct W4Bugs2Copy {
     pub warped: bool,
 }
 
+/// Lane bugs2: clones that entered without being cast, until what they copy is chosen.
+#[derive(Clone, Debug, Default)]
+pub struct W4Bugs2Clones {
+    pub held: Vec<W4Bugs2Held>,
+    /// Questions that wait for theirs.
+    pub stashed: Vec<(PlayerId, Decision)>,
+    /// Asked before this player gets priority.
+    pub then: Option<PlayerId>,
+    /// `zone_triggers` runs for one that was asked about.
+    pub releasing: bool,
+    /// Where `Game::entered_pending` began as the effect that's running did.
+    pub entered_from: usize,
+}
+
+/// Lane bugs2: one of them: `zone_triggers`' arguments, "tapped", and what it could copy.
+#[derive(Clone, Debug)]
+pub struct W4Bugs2Held {
+    pub card: ObjId,
+    pub zcc: u32,
+    pub from: Zone,
+    pub last: PlayerId,
+    pub tapped: bool,
+    pub of: Vec<(ObjId, u32)>,
+}
+
 impl Game {
     /// The source's own-kind counters for an effect of `item` that reads them: those of the object
     /// the item came from, as it last existed if it has left and come back as a new one since (CR
@@ -276,12 +301,7 @@ impl Game {
             .w4bugs2_copy
             .as_ref()
             .is_some_and(|c| c.card == source && c.zcc == o.zcc);
-        let d = self.def_of(source);
-        let clone = d.enter_as_copy
-            || d.lp_p.enters_as_copy_of_graveyard_creature
-            || d.gr_pd.enter_as_copy_of_died_this_turn
-            || d.zones.enters_as_copy_of_exiled_graveyard_creature;
-        if asked || o.zone != Zone::Stack || !clone {
+        if asked || o.zone != Zone::Stack || !self.w4bugs2_is_clone(source) {
             return false;
         }
         self.obj_mut(source).controller = p; // "a creature you control": whoever it enters under
@@ -299,9 +319,11 @@ impl Game {
     /// `Decision::EnterAsCopy` answered for the spell `card`: it becomes the copy, exceptions
     /// included, while it's still on the stack, and then enters. `extra`: The Mimeoplasm's counters.
     pub(super) fn w4bugs2_what_to_copy(&mut self, card: ObjId, a: Action, extra: i32) {
+        // On the stack it becomes a new object as it enters (CR 400.7); a held one already is.
+        let bump = u32::from(self.obj(card).zone == Zone::Stack);
         let mut copy = W4Bugs2Copy {
             card,
-            zcc: self.obj(card).zcc,
+            zcc: self.obj(card).zcc + bump - 1,
             kind_counters: 0,
             loyalty: 0,
             warped: false,
@@ -311,7 +333,7 @@ impl Game {
             self.become_copy(card, def);
             // What the exceptions note is about the permanent it's about to become, whose `zcc` is
             // one higher (it's a new object, CR 400.7).
-            self.obj_mut(card).zcc += 1;
+            self.obj_mut(card).zcc += bump;
             self.obj_mut(card).copy_exceptions = true;
             let zcc = self.obj(card).zcc;
             let kinds = self.obj(card).kind_counters;
@@ -360,20 +382,202 @@ impl Game {
             if plus > 0 {
                 self.spell_enters_with_counters.push((card, zcc, plus));
             }
-            self.obj_mut(card).zcc -= 1;
+            self.obj_mut(card).zcc -= bump;
             // How the clone was cast (its granted warp) says nothing about the copied card's own
             // dash, blitz or prototype.
-            if let Some(r) = self.resolving.as_mut().filter(|r| r.item.alt) {
+            if let Some(r) = self.resolving.as_mut().filter(|r| bump == 1 && r.item.alt) {
                 r.item.alt = false;
                 copy.warped = self.lppb.g5.warp_casts.contains(&card);
                 self.lppb.g5.warp_casts.retain(|&c| c != card);
             }
         }
         self.w4bugs2_copy = Some(copy);
-        self.continue_resolving();
+        if bump == 1 {
+            self.continue_resolving();
+        }
     }
 
-    /// The clone spell `card` has entered: what its copy exceptions add besides +1/+1 counters.
+    /// A card with "you may have this enter as a copy of", asked about here (lane C's have their own
+    /// way, `W3cEnter`, and lands theirs).
+    fn w4bugs2_is_clone(&self, id: ObjId) -> bool {
+        let d = self.def_of(id);
+        d.enter_as_copy
+            || d.lp_p.enters_as_copy_of_graveyard_creature
+            || d.gr_pd.enter_as_copy_of_died_this_turn
+            || d.zones.enters_as_copy_of_exiled_graveyard_creature
+    }
+
+    /// `zone_triggers`' hook: the clone `id` entered without being cast (returned, put onto the
+    /// battlefield, a token, a copy of a clone spell). What it copies is chosen before it enters
+    /// (CR 614.12a), so everything about it entering waits for the answer: its counters, whether
+    /// it's tapped, and what triggers. Returns true if it waits.
+    pub(super) fn w4bugs2_holds(&mut self, id: ObjId, from: Zone, last: PlayerId) -> bool {
+        if self.w4bugs2_clones.releasing || matches!(from, Zone::Stack | Zone::Battlefield) {
+            return false;
+        }
+        if self.obj(id).zone != Zone::Battlefield
+            || self.obj(id).printed_def.is_some()
+            || !self.w4bugs2_is_clone(id)
+        {
+            return false;
+        }
+        self.obj_mut(id).mana_spent = 0; // Mockingbird: no mana was spent to cast it
+        let two = self.s13_is_mimeoplasm(id);
+        if two {
+            self.s13.mimeoplasm_first = None;
+        }
+        let of = self.w4bugs2_could_copy(id);
+        if of.len() < 1 + usize::from(two) {
+            return false;
+        }
+        let tapped = self.grpd.enter_tapped.contains(&id);
+        self.w4bugs2_clones.held.push(W4Bugs2Held {
+            card: id,
+            zcc: self.obj(id).zcc,
+            from,
+            last,
+            tapped,
+            of,
+        });
+        true
+    }
+
+    /// What the clone `id`, entering now, could copy. Not what enters at the same time: that wasn't
+    /// on the battlefield as the choice was made.
+    fn w4bugs2_could_copy(&mut self, id: ObjId) -> Vec<(ObjId, u32)> {
+        let p = self.obj(id).controller;
+        let pending = self.decision.replace(Decision::EnterAsCopy { card: id });
+        let answers = self.decision_answers(p);
+        self.decision = pending;
+        let c = &self.w4bugs2_clones;
+        let with_it = match self.resolving {
+            Some(_) => self.entered_pending.get(c.entered_from..).unwrap_or(&[]),
+            None => &[],
+        };
+        answers
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Pick(x) => Some((x, self.obj(x).zcc)),
+                _ => None,
+            })
+            .filter(|x| !with_it.contains(x) && !c.held.iter().any(|h| h.card == x.0))
+            .collect()
+    }
+
+    /// `card` is the clone that's asked about.
+    pub(super) fn w4bugs2_is_held(&self, card: ObjId) -> bool {
+        self.w4bugs2_clones.held.first().is_some_and(|h| h.card == card)
+    }
+
+    /// `Decision::EnterAsCopy`'s answers for a held clone: what it could copy as it entered. `None`:
+    /// not one, or The Mimeoplasm (two cards of the graveyards, game/s13.rs).
+    pub(super) fn w4bugs2_held_answers(&self, card: ObjId) -> Option<Vec<Action>> {
+        let h = self.w4bugs2_clones.held.first().filter(|h| h.card == card)?;
+        if self.s13_is_mimeoplasm(card) {
+            return None;
+        }
+        let still = h.of.iter().filter(|x| self.obj(x.0).zcc == x.1);
+        let mut v: Vec<Action> = still.map(|x| Action::Pick(x.0)).collect();
+        v.push(Action::No);
+        Some(v)
+    }
+
+    /// Asks what the first held clone copies. False if none is waiting.
+    pub(super) fn w4bugs2_ask_held(&mut self) -> bool {
+        while let Some(h) = self.w4bugs2_clones.held.first() {
+            let (card, zcc) = (h.card, h.zcc);
+            if self.obj(card).zone != Zone::Battlefield || self.obj(card).zcc != zcc {
+                self.w4bugs2_clones.held.remove(0);
+                continue;
+            }
+            let p = self.obj(card).controller;
+            let any = match self.w4bugs2_held_answers(card) {
+                Some(v) => v.len() > 1,
+                None => self.s13_graveyard_creature_cards(p).len() >= 2,
+            };
+            if any && !self.has_left(p) {
+                self.ask(p, Decision::EnterAsCopy { card });
+                return true;
+            }
+            self.w4bugs2_release();
+        }
+        false
+    }
+
+    /// `give_priority`'s hook: a clone that entered outside a resolution, or as a spell copy resolved.
+    pub(super) fn w4bugs2_ask_held_before_priority(&mut self, p: PlayerId) -> bool {
+        if self.w4bugs2_clones.held.is_empty() || self.decision.is_some() || self.is_over() {
+            return false;
+        }
+        self.w4bugs2_clones.then = Some(p);
+        if !self.w4bugs2_ask_held() || self.decision.is_none() {
+            self.w4bugs2_clones.then = None;
+            return false;
+        }
+        true
+    }
+
+    /// `ask`'s hook: another question of the effect that put a clone onto the battlefield waits for
+    /// the clone's. True if it does.
+    pub(super) fn w4bugs2_stashes(&mut self, p: PlayerId, d: &Decision) -> bool {
+        if self.w4bugs2_clones.held.is_empty()
+            || matches!(
+                d,
+                Decision::EnterAsCopy { .. } | Decision::LpJnTokensInstead { .. }
+            )
+            || !self.w4bugs2_ask_held()
+        {
+            return false;
+        }
+        self.w4bugs2_clones.stashed.push((p, d.clone()));
+        true
+    }
+
+    /// `Decision::EnterAsCopy` answered for a held clone: it's the copy, then it has entered.
+    pub(super) fn w4bugs2_held_answered(&mut self, card: ObjId, a: Action, extra: i32) {
+        if matches!(a, Action::Pick(_)) {
+            self.w4bugs2_what_to_copy(card, a, extra);
+        }
+        self.w4bugs2_release();
+        if self.w4bugs2_ask_held() {
+            return;
+        }
+        if !self.w4bugs2_clones.stashed.is_empty() {
+            let (q, d) = self.w4bugs2_clones.stashed.remove(0);
+            return self.ask(q, d);
+        }
+        if let Some(q) = self.w4bugs2_clones.then.take() {
+            if self.end_turn {
+                self.end_the_turn();
+            } else {
+                self.give_priority(q);
+            }
+        } else if self.resolving.is_some() {
+            self.continue_resolving();
+        } else {
+            self.give_priority(self.active);
+        }
+    }
+
+    /// The first held clone, as what it is now, enters: the rest of `zone_triggers`.
+    fn w4bugs2_release(&mut self) {
+        let h = self.w4bugs2_clones.held.remove(0);
+        // Jinnie Fay was already asked about it, if it's a token.
+        let not_created = std::mem::replace(&mut self.lpjn.not_created, true);
+        self.w4bugs2_clones.releasing = true;
+        if h.tapped {
+            self.grpd.enter_tapped.push(h.card);
+        }
+        self.zone_triggers(h.card, h.from, Zone::Battlefield, h.last);
+        if h.tapped {
+            self.grpd.enter_tapped.retain(|&x| x != h.card);
+        }
+        self.w4bugs2_clones.releasing = false;
+        self.lpjn.not_created = not_created;
+        self.w4bugs2_copy_entered(h.card);
+    }
+
+    /// The clone `card` has entered: what its copy exceptions add besides +1/+1 counters.
     pub(super) fn w4bugs2_copy_entered(&mut self, card: ObjId) {
         let Some(c) = self.w4bugs2_copy.take_if(|c| c.card == card) else {
             return;

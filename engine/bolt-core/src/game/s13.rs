@@ -394,7 +394,7 @@ impl Game {
     }
 
     /// Creature cards in every graveyard, you first.
-    fn s13_graveyard_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
+    pub(super) fn s13_graveyard_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
         std::iter::once(p)
             .chain(self.opponents(p))
             .flat_map(|q| self.players[q].graveyard.iter().copied())

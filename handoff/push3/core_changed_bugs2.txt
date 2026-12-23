@@ -166,6 +166,8 @@ Momo, Friendly Flier	bugs2-5: changeling spells are of every type
 # 7 (own commit): what a clone copies is chosen while it's still a spell, and it enters as that.
 # In a recorded game the first difference must be where a clone spell resolves: the question "enters as a copy of" now comes
 # before the clone enters (it used to come just after). A difference before the first such spot is a real fault.
+# A clone that wasn't cast (returned, blinked, a token, a copy of the spell) is now asked about too: there the first difference is
+# that question, right after the effect that put it onto the battlefield, where nothing was asked before.
 Naga Fleshcrafter	bugs2-7: the clone enters as the copy
 Clever Impersonator	bugs2-7: the clone enters as the copy
 Phyrexian Metamorph	bugs2-7: the clone enters as the copy
