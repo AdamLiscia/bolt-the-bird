@@ -808,3 +808,82 @@ fn with_great_power_takes_your_damage() {
     assert_eq!(lost(&mut g, 0, |g| bolt(g, 0, Target::Player(0))), 0);
     assert_eq!(g.obj(angel).damage, 3);
 }
+
+// ---- The order of prevention and the rest (CR 616.1), at 2 and 4 seats ----
+
+#[test]
+fn preventing_one_comes_before_tripling() {
+    for n in [2, 4] {
+        for name in ["Heart-Shaped Herb", "Thunderstaff"] {
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            put(&mut g, 1, "Fiery Emancipation"); // seat 1's damage is tripled
+            let two = [0, 1].map(|_| put(&mut g, 1, "Grizzly Bears"));
+            turn_of(&mut g, 4, 1);
+            let spell = lost(&mut g, 0, |g| bolt(g, 1, Target::Player(0)));
+            let want = if name == "Thunderstaff" { 9 } else { 6 };
+            assert_eq!(spell, want, "{name}, {n} seats");
+            let combat = lost(&mut g, 0, |g| fight(g, 0, &two, &[], first));
+            assert_eq!(combat, 6, "{name}, {n} seats: (2 - 1) * 3 from each");
+        }
+    }
+}
+
+#[test]
+fn angel_of_salvations_shields_come_before_tripling() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 6);
+        put(&mut g, 0, "Fiery Emancipation");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = hand(&mut g, 0, "Angel of Salvation");
+        act(&mut g, Action::Cast(angel));
+        let mut left = vec![obj(bears), Target::Player(0)].into_iter();
+        run(&mut g, |g| match g.pending {
+            Pending::Divide(_) => Action::Amount(4),
+            Pending::ChooseTarget(_) => left.next().map_or(Action::No, Action::Target),
+            _ => first(g),
+        });
+        bolt(&mut g, 0, obj(bears));
+        assert_eq!(g.obj(bears).damage, 0, "{n} seats: 3 of the 4 used");
+        let you = |g: &mut Game| lost(g, 0, |g| bolt(g, 0, Target::Player(0)));
+        assert_eq!(you(&mut g), 6, "(3 - 1) * 3");
+        assert_eq!(you(&mut g), 9, "used up");
+    }
+}
+
+#[test]
+fn heroic_sacrifice_ends_when_the_creature_is_a_land() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let card = hand(&mut g, 0, "Heroic Sacrifice");
+        cast_with(&mut g, card, only(vec![obj(angel)]));
+        assert_eq!(lost(&mut g, 0, |g| bolt(g, 0, Target::Player(0))), 0);
+        assert_eq!(g.obj(angel).damage, 3);
+        // "Enchanted permanent is a colorless Forest land" (CR 614.9).
+        let song = put(&mut g, 1, "Song of the Dryads");
+        let zcc = g.obj(angel).zcc;
+        g.objects[song.0 as usize].attached_to = Some((angel, zcc));
+        let n_lost = lost(&mut g, 0, |g| bolt(g, 0, Target::Player(0)));
+        assert_eq!(n_lost, 3, "{n} seats");
+        assert_eq!(g.obj(angel).damage, 3);
+    }
+}
+
+#[test]
+fn gatta_and_luzzus_counters_come_before_other_prevention() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let blocker = put(&mut g, 1, "Grizzly Bears");
+        let vines = hand(&mut g, 0, "Hindervines"); // prevents all this combat damage
+        cast_with(&mut g, vines, first);
+        let gatta = hand(&mut g, 0, "Gatta and Luzzu");
+        cast_with(&mut g, gatta, only(vec![obj(bears)]));
+        // As Spore Frog, which is looked at before everything else.
+        g.combat_damage_prevented_turn = Some(g.turn);
+        fight(&mut g, 1, &[bears], &[(blocker, bears)], first);
+        assert_eq!((g.obj(bears).damage, g.obj(bears).counters), (0, 2), "{n} seats");
+        assert_eq!((g.obj(blocker).damage, g.obj(blocker).counters), (0, 0));
+    }
+}

@@ -42251,14 +42251,16 @@ impl Game {
     }
 
     fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+        // The second pass of the same damage: redirected already, and "prevent N of it" is done (below).
+        let again = std::mem::take(&mut self.w4c_prevent2.again);
         // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
         // prevention and the rest apply to the new recipient.
-        let target = if amount > 0 {
+        let target = if amount > 0 && !again {
             self.lpo_redirect(self.lp_e_redirect(target)) // lane O: Gideon's Sacrifice
         } else {
             target
         };
-        let target = if self.w4c_prevent2.on && amount > 0 {
+        let target = if self.w4c_prevent2.on && amount > 0 && !again {
             self.w4c_prevent2_redirect(target) // Heroic Sacrifice (game/w4c_prevent2.rs)
         } else {
             target
@@ -42282,13 +42284,15 @@ impl Game {
         let unpreventable = unpreventable || self.w4c_dmgmod.unpreventable_turn == Some(self.turn); // Stomp
                                                                                                     // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
 
-        // CR 616.1: a prevention that gives the affected player life comes before the ones below, which
-        // give nothing (game/w4c_prevent.rs).
+        // CR 616.1: a prevention that gives the affected player life, or their creature counters, comes
+        // before the ones below, which give nothing (game/w4c_prevent.rs, game/w4c_prevent2.rs).
         let life_first = self.w4c_prevent.on
             && !unpreventable
             && amount > 0
             && self.w4c_prevent_life_first(source, target);
-        let not_these = unpreventable || life_first;
+        let counters_first =
+            self.w4c_prevent2.on && !unpreventable && amount > 0 && self.w4c_prevent2_counters_first(target);
+        let not_these = unpreventable || life_first || counters_first;
         if let (false, Target::Player(q), true) = (not_these, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
@@ -42424,6 +42428,7 @@ impl Game {
         {
             self.w4c_prevent2_unpreventable_hit(id); // Unbreathing Horde (game/w4c_prevent2.rs)
         }
+        let unraised = amount;
         let amount = amount * self.damage_doubling(source, target);
         let amount = if self.w4c_dmgmod.on {
             self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs
@@ -42466,6 +42471,10 @@ impl Game {
         if life_first && self.w4c_prevent_prevents(source, target, amount, false) {
             return; // Chant of Vitu-Ghazi (game/w4c_prevent.rs)
         }
+        if counters_first && self.w4c_prevent2_prevent(source, target, amount, false).is_none() {
+            return; // Gatta and Luzzu (game/w4c_prevent2.rs)
+        }
+        let raised = amount;
         let amount = if self.w4c_dmgmod.on {
             match self.w4c_dmgmod_prevent(source, target, amount, unpreventable) {
                 Some(left) => left,
@@ -42485,8 +42494,30 @@ impl Game {
         } else {
             amount
         };
+        // "Prevent N of that damage" and "the next N damage" on damage that's raised: the prevention
+        // first, as the affected player would choose (CR 616.1), then the raising of what's left.
+        let amount = if self.w4c_prevent2.on && !unpreventable && !again && amount > 0 {
+            if amount == raised && raised > unraised {
+                let left = self.w4c_prevent2_fixed(source, target, unraised);
+                if left <= 0 {
+                    return;
+                }
+                if left < unraised {
+                    self.w4c_prevent2.again = true;
+                    return self.deal_damage(source, target, left);
+                }
+                amount
+            } else {
+                match self.w4c_prevent2_prevent_some(source, target, amount) {
+                    0 => return,
+                    left => left,
+                }
+            }
+        } else {
+            amount
+        };
         let before_prevention = amount;
-        let amount = if unpreventable {
+        let amount = if unpreventable || again {
             amount
         } else {
             self.prevent_damage_replacements(target, amount)

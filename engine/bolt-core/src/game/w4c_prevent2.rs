@@ -18,7 +18,14 @@
 //!
 //! Order (CR 616.1): fixed rather than asked, as in dmgmod and prevent. Redirection comes first, so
 //! everything else applies to the new recipient; this piece's prevention comes after prevent's and
-//! before Gisela's half and the "next N" shields.
+//! before Gisela's half and the "next N" shields. In a game with this piece, "prevent N of it", Gisela's
+//! half and the "next N" shields come before the changes that raise the damage, which is never worse for
+//! the affected player ([`Game::w4c_prevent2_fixed`]); counters for the damage come before preventions
+//! that give nothing.
+//!
+//! Known limit: when several sources deal damage at the same time and a "next N" shield doesn't cover it
+//! all, the player should choose which damage it prevents (CR 615.7). Here, as for every older shield of
+//! that kind, it's used in the order the damage is dealt.
 
 use super::w4c_dmgmod::{DmgChange, DmgRecipient, DmgSource};
 use super::*;
@@ -110,6 +117,8 @@ pub struct W4cPrevent2State {
     /// (permanent, whose opponents, turn).
     protected: Vec<(Exact, PlayerId, u32)>,
     next_hits: Vec<NextHit>,
+    /// `Game::deal_damage` is called again for what's left of the same damage.
+    pub again: bool,
     /// The creature last sacrificed to `Effect::MaySacrificeAnother`, where it went.
     pub sacrificed: Option<Exact>,
     /// The card entering with this many additional +1/+1 counters.
@@ -167,10 +176,14 @@ impl Game {
     // ---- redirection ----
 
     /// Where damage to `target` is dealt instead, after this piece's redirections: each applies at most
-    /// once to one event (CR 614.5), oldest first.
+    /// once to one event (CR 614.5), oldest first, and does nothing if the chosen creature isn't a creature
+    /// or planeswalker any more (CR 614.9).
     pub(super) fn w4c_prevent2_redirect(&self, target: Target) -> Target {
         let mut left: Vec<Redirect> = self.w4c_prevent2.redirects.clone();
-        left.retain(|r| r.turn == self.turn && self.w4c_prevent2_there(r.to));
+        left.retain(|r| {
+            let t = self.types_of(r.to.0);
+            r.turn == self.turn && self.w4c_prevent2_there(r.to) && (t.creature || t.planeswalker)
+        });
         let mut t = target;
         loop {
             let next = left.iter().position(|r| match t {
@@ -242,7 +255,42 @@ impl Game {
         })
     }
 
-    /// What's left of `amount` damage after this piece's prevention; `None` if all of it is prevented.
+    /// Whether a shield that puts counters on `target` for the damage applies. It comes before every
+    /// prevention that gives nothing, as its controller would choose (CR 616.1).
+    pub(super) fn w4c_prevent2_counters_first(&self, target: Target) -> bool {
+        let Target::Object(id) = target else {
+            return false;
+        };
+        let it = self.w4c_prevent2_exact(id);
+        let mut shields = self.w4c_prevent2.shields.iter();
+        shields.any(|s| s.0 == it && s.1 && s.2 == self.turn)
+    }
+
+    /// What's left of `amount` damage after "prevent N of that damage".
+    pub(super) fn w4c_prevent2_prevent_some(&mut self, source: ObjId, target: Target, amount: i32) -> i32 {
+        let some = self.w4c_prevent2_some(source, target).min(amount);
+        if some > 0 {
+            self.lpns_damage_prevented(target, some);
+        }
+        amount - some
+    }
+
+    /// What's left of `amount` damage, not raised yet, after every prevention of a part of it: "prevent N
+    /// of that damage", then Gisela's half and the "next N" shields.
+    pub(super) fn w4c_prevent2_fixed(&mut self, source: ObjId, target: Target, amount: i32) -> i32 {
+        let before = self.w4c_prevent2_prevent_some(source, target, amount);
+        if before <= 0 {
+            return 0;
+        }
+        let left = self.prevent_damage_replacements(target, before).max(0);
+        if left < before {
+            self.lpns_damage_prevented(target, before - left);
+        }
+        left
+    }
+
+    /// `amount` damage after this piece's preventions of all of it; `None` if one applies. "Prevent N of
+    /// that damage" is [`Game::w4c_prevent2_prevent_some`].
     pub(super) fn w4c_prevent2_prevent(
         &mut self,
         source: ObjId,
@@ -286,11 +334,7 @@ impl Game {
             self.lpns_damage_prevented(target, amount);
             return None;
         }
-        let some = self.w4c_prevent2_some(source, target).min(amount);
-        if some > 0 {
-            self.lpns_damage_prevented(target, some);
-        }
-        (amount > some).then_some(amount - some)
+        Some(amount)
     }
 
     // ---- protection ----
