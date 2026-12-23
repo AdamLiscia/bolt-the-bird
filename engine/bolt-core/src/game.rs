@@ -8078,6 +8078,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4ctc.on {
+            self.w4ctc_entered_together(cards); // Nakia (game/w4c_trigcond.rs)
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -10471,12 +10474,18 @@ impl Game {
         // collected from the copied card; they'd now point at the wrong abilities, so they're dropped.
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
+            if self.w4ctc.on {
+                self.w4ctc_copy_left(id); // a copy of Hawkeye (game/w4c_trigcond.rs)
+            }
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
             self.w3cc_left_triggers();
+            if self.w4ctc.on {
+                self.w4ctc_copy_left_triggers();
+            }
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -40671,6 +40680,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4ctc.on {
+            self.w4ctc_turn_began(active); // Don't Move ends (game/w4c_trigcond.rs)
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
