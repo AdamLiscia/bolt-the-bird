@@ -935,8 +935,7 @@ impl Game {
         if self.obj(src).zone != Zone::Battlefield || t == src {
             return;
         }
-        let of = self.obj(t).def;
-        self.become_copy(src, of);
+        self.w3cc_become_copy_of(src, t);
         self.obj_mut(src).copy_exceptions = keep_own;
     }
 
@@ -1544,13 +1543,12 @@ impl Game {
     /// Mirrorform: each nonland permanent `p` controls becomes a copy of `t` (for good; `t` itself,
     /// if it's one of them, is unchanged).
     pub(super) fn nonland_permanents_become_copy(&mut self, p: PlayerId, t: ObjId) {
-        let def = self.obj(t).def;
         let mine: Vec<ObjId> = self
             .permanents(p)
             .filter(|&x| x != t && !self.types_of(x).land)
             .collect();
         for id in mine {
-            self.become_copy(id, def);
+            self.w3cc_become_copy_of(id, t);
         }
     }
 

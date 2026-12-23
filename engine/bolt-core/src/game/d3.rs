@@ -136,6 +136,8 @@ impl Game {
         let (p, def) = (self.obj(id).controller, self.obj(id).def);
         let (power, toughness) = (self.power(id), self.toughness(id));
         let copy = self.obj(id).copy_token || !self.defs[def].token;
+        // A face-down creature: a 2/2 with no name, as it last was (CR 608.2h; game/w3c_c.rs).
+        let hidden = self.w3cc_hidden(id).then(|| self.w3cc_hidden_form(id));
         self.destroy(id);
         if self.obj(id).zone != Zone::Graveyard {
             return; // it didn't die (indestructible, regenerated, or moved elsewhere)
@@ -148,6 +150,9 @@ impl Game {
                 let o = self.obj_mut(t);
                 o.copy_token = copy;
                 o.copy_base_pt = Some((half(power), half(toughness)));
+                if let Some(form) = hidden {
+                    self.w3cc_hide(t, form);
+                }
                 self.move_to(t, Zone::Battlefield);
                 self.last_created.push(t);
             }

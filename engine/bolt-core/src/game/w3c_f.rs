@@ -1367,6 +1367,7 @@ impl Game {
             let token = self.add_card(p, def, Zone::Hand);
             let copy_token = !self.defs[def].token;
             self.obj_mut(token).copy_token = copy_token;
+            self.w3cc_hide_copy(c, token); // game/w3c_c.rs
             self.w3cf_enter_attacking(p, token, q, at);
             if self.obj(token).zone == Zone::Battlefield {
                 self.obj_mut(token).exile_end_combat = true;

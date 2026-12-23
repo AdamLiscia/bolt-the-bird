@@ -317,6 +317,9 @@ pub struct Object {
     pub def: usize,
     pub owner: PlayerId,
     pub controller: PlayerId,
+    /// Whose control it entered the battlefield under: who has it with no effect giving it to somebody
+    /// else (CR 800.4a). Its owner until it has entered.
+    pub entered_under: PlayerId,
     pub zone: Zone,
     pub tapped: bool,
     /// Damage marked this turn (CR 120.3e). Removed in cleanup (CR 514.2).
@@ -994,6 +997,9 @@ pub struct Combat {
     pub attacked: Vec<(ObjId, PlayerId)>,
     /// Multiplayer: defending players still to declare blockers, in turn order (CR 509.1).
     pub blockers_left: Vec<PlayerId>,
+    /// Blockers turned face up as something that isn't a creature: removed from combat (CR 506.4). Their
+    /// `blocks` stay, since what they blocked stays blocked (CR 509.1h; game/w4c_facedown.rs).
+    pub turned_noncreature: Vec<ObjId>,
 }
 
 impl Combat {
@@ -1004,12 +1010,12 @@ impl Combat {
     pub fn blockers_of(&self, attacker: ObjId) -> impl Iterator<Item = ObjId> + '_ {
         self.blocks
             .iter()
-            .filter(move |&&(_, a)| a == attacker)
+            .filter(move |&&(b, a)| a == attacker && !self.turned_noncreature.contains(&b))
             .map(|&(b, _)| b)
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
-        self.blocks.iter().any(|&(b, _)| b == blocker)
+        self.blocks.iter().any(|&(b, _)| b == blocker) && !self.turned_noncreature.contains(&blocker)
     }
 }
 
@@ -2733,8 +2739,10 @@ pub struct Modifier {
 /// What a face-down card someone can't see could be, for [`Game::determinize`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaceDownSlot {
-    /// Cast or turned face down with morph: a card with morph.
+    /// Cast face down with morph: a card with morph.
     Morph,
+    /// Cast face down with disguise, which its ward shows (CR 702.168a): a card with disguise.
+    Disguise,
     /// Foretold: a card with foretell.
     Foretell,
     /// Manifested, or exiled face down: any card.
@@ -2747,7 +2755,8 @@ pub enum FaceDownSlot {
 impl FaceDownSlot {
     pub fn admits(self, d: &CardDef) -> bool {
         match self {
-            FaceDownSlot::Morph => d.morph.is_some(),
+            FaceDownSlot::Morph => d.morph.is_some() && !d.lp_pc.disguise,
+            FaceDownSlot::Disguise => d.morph.is_some() && d.lp_pc.disguise,
             FaceDownSlot::Foretell => d.mana_ext.foretell.is_some(),
             FaceDownSlot::Any => true,
             FaceDownSlot::ForetellOrNonland => d.mana_ext.foretell.is_some() || !d.types.land,
@@ -4415,6 +4424,7 @@ impl Game {
             def,
             owner,
             controller: owner,
+            entered_under: owner,
             zone,
             tapped: false,
             damage: 0,
@@ -6268,6 +6278,9 @@ impl Game {
         for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature) {
             let id = self.add_card(p, def, Zone::Hand);
             self.obj_mut(id).copy_token = !self.defs[def].token;
+            if here {
+                self.w3cc_inherit(src, id); // it may have copied a face-down creature (game/w3c_c.rs)
+            }
             self.move_to(id, Zone::Battlefield);
             if self.obj(id).zone == Zone::Battlefield {
                 let z = self.obj(id).zcc;
@@ -8467,10 +8480,13 @@ impl Game {
             let id = o.id;
             let slot = match o.zone {
                 Zone::Battlefield | Zone::Stack if o.face_down && o.controller != viewer => {
-                    if self.defs[o.def].morph.is_some() {
-                        FaceDownSlot::Morph
-                    } else {
+                    let d = &self.defs[o.def];
+                    if d.morph.is_none() {
                         FaceDownSlot::Any
+                    } else if d.lp_pc.disguise {
+                        FaceDownSlot::Disguise
+                    } else {
+                        FaceDownSlot::Morph
                     }
                 }
                 Zone::Exile if o.face_down => {
@@ -8483,12 +8499,11 @@ impl Game {
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
-            let slot = if self.w4cfd.on {
-                self.w4cfd_slot(id, slot)
-            } else {
-                slot
-            }; // game/w4c_facedown.rs
-            out.push((id, slot));
+            if !self.w4cfd.on {
+                out.push((id, slot));
+            } else if let Some(slot) = self.w4cfd_slot(id, slot) {
+                out.push((id, slot)); // game/w4c_facedown.rs
+            }
         }
         out
     }
@@ -8780,6 +8795,10 @@ impl Game {
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
+        }
+        if to == Zone::Battlefield {
+            let o = self.obj_mut(id);
+            o.entered_under = o.controller; // it's exiled if that player leaves the game (game/seats.rs)
         }
         // Undying as a keyword (printed, or granted by a static like Mikaeus's), as it last existed
         // on the battlefield; a card scripted with its own undying trigger keeps only that one.
@@ -11536,18 +11555,22 @@ impl Game {
 
     /// Manifest `card` (CR 701.40a): put it onto the battlefield face down as a 2/2 creature.
     fn manifest(&mut self, p: PlayerId, card: ObjId) {
+        self.enter_face_down(p, card);
+        self.w4cfd_mark(card); // a manifested permanent (game/w4c_facedown.rs)
+    }
+
+    /// Put `card` onto the battlefield under `p`'s control face down as a 2/2 creature (CR 708.2a).
+    fn enter_face_down(&mut self, p: PlayerId, card: ObjId) {
         self.obj_mut(card).face_down = true;
         self.move_to_under(card, p);
         if self.obj(card).zone != Zone::Battlefield {
             self.obj_mut(card).face_down = false;
         }
-        if self.w4cfd.on {
-            self.w4cfd_note_manifest(card); // game/w4c_facedown.rs
-        }
     }
 
     /// `id` was just turned face up: its "when this creature is turned face up" triggers (CR 708.8).
     fn turned_face_up(&mut self, id: ObjId) {
+        self.w4cfd_leave_combat(id); // as something that isn't a creature (game/w4c_facedown.rs)
         if self.obj(id).zone != Zone::Battlefield || self.lost_abilities(id) {
             return;
         }
@@ -16206,16 +16229,14 @@ impl Game {
         }
         v.extend(self.room_unlock_actions(p));
         v.extend(self.g13_land_actions(p)); // Emrakul's granted "{T}: Add {C}{C}" (game/grow13.rs)
-                                            // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
+
+        // A face-down permanent may be turned face up for its morph cost, a manifested creature card
+        // for its mana cost (CR 702.37e, 701.40b; game/w4c_facedown.rs).
         for id in self.permanents(p).collect::<Vec<_>>() {
-            let o = self.obj(id);
-            if o.face_down
-                && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
-                && !self.lppa.forests.contains(&id)
-            {
+            if self.obj(id).face_down && !self.lppa.forests.contains(&id) {
                 // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
-                let cost = self.defs[o.def].morph.unwrap_or(self.defs[o.def].cost);
-                if cost.x == 0 && self.can_pay_for(p, &cost, None, PayFor::Ability(id)) {
+                let cost = self.w4cfd_turn_up_cost(id).map(|c| c.0);
+                if cost.is_some_and(|c| c.x == 0 && self.can_pay_for(p, &c, None, PayFor::Ability(id))) {
                     v.push(Action::Activate(id, 0));
                 }
             }
@@ -16236,9 +16257,9 @@ impl Game {
         if self.obj(id).face_down {
             // CR 701.40b: turning a manifested creature card face up for its mana cost is a special
             // action; it doesn't use the stack.
-            let d = &self.defs[self.obj(id).def];
-            let cost = d.morph.unwrap_or(d.cost);
-            let morph = d.morph.is_some();
+            let Some((cost, morph)) = self.w4cfd_turn_up_cost(id) else {
+                return self.give_priority(p); // not offered
+            };
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
             self.obj_mut(id).face_down = false;
             self.resync_static_source(id);
@@ -20477,6 +20498,7 @@ impl Game {
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
             && self.def_of(card).morph.is_none()
+            && !self.obj(card).face_down // morph, disguise: {3} and nothing else (CR 702.37c); `def_of` is the blank 2/2 by now
             && self.def_of(card).mana_ext.prototype.is_none()
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
@@ -24778,10 +24800,15 @@ impl Game {
                 None => return,
             };
             if let Action::Pick(of) = a {
-                let def = self.obj(of).def;
                 let printed = self.obj(card).def;
+                // A copy of a face-down creature is a 2/2 and nothing of its card (game/w3c_c.rs).
+                let def = if self.w3cc_hidden(of) {
+                    printed
+                } else {
+                    self.obj(of).def
+                };
                 let eot = self.defs[printed].copy_until_eot_haste;
-                self.become_copy(card, def);
+                self.w3cc_become_copy_of(card, of);
                 self.obj_mut(card).copy_exceptions = true;
                 if self.grpc.on {
                     self.grpc11_copied(card, printed); // Flesh Duplicate, Imposter Mech
@@ -30466,12 +30493,11 @@ impl Game {
             }
             Effect::OthersBecomeCopyOfTarget(slot) => {
                 if let Some(t) = Game::slot_object(item, legal, slot) {
-                    let def = self.obj(t).def;
                     let others: Vec<ObjId> = self.creatures(item.controller).filter(|&x| x != t).collect();
                     for id in others {
                         let (zcc, before) = (self.obj(id).zcc, self.obj(id).def);
                         self.copy_until_eot.push((id, zcc, before));
-                        self.become_copy(id, def);
+                        self.w3cc_become_copy_of(id, t);
                     }
                 }
             }
@@ -31612,9 +31638,9 @@ impl Game {
             Effect::BecomeCopyOfSlotUntilEot(n) => {
                 if let Some(card) = Game::slot_object(item, legal, n) {
                     if self.obj(src).zone == Zone::Battlefield {
-                        let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+                        let (zcc, before) = (self.obj(src).zcc, self.obj(src).def);
                         self.copy_until_eot.push((src, zcc, before));
-                        self.become_copy(src, of);
+                        self.w3cc_become_copy_of(src, card);
                     }
                 }
             }
@@ -41662,6 +41688,7 @@ impl Game {
         for &(b, a) in &combat.blocks {
             let power = self.combat_damage_amount(b); // power, or toughness (Solid Footing)
             if power > 0
+                && combat.is_blocking(b)
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
                 && self.deals_damage_now(b, first_strike_step)

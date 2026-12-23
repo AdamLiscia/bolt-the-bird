@@ -111,6 +111,7 @@ impl Game {
                         let id = self.add_card(p, def, Zone::Hand);
                         self.obj_mut(id).copy_token = true;
                         self.obj_mut(id).also_artifact = true;
+                        self.w3cc_hide_copy(c, id); // game/w3c_c.rs
                         self.move_to(id, Zone::Battlefield);
                         self.obj_mut(id).also_artifact = true;
                         id

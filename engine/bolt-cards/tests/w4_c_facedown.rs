@@ -620,6 +620,13 @@ fn deathmist_raptor_returns_face_up_face_down_or_not() {
             assert_eq!(pt(&g, r), (2, 2));
             assert!(!g.keywords(r).has(Keywords::DEATHTOUCH));
             assert!(!can(&g, for_mana(r, 0)));
+            // Everyone saw which card it is: the search keeps it.
+            assert!(g.hidden_face_down(1).is_empty());
+            for seed in 0..6 {
+                let mut h = g.clone();
+                h.determinize(1, seed);
+                assert_eq!(h.obj(r).def, g.obj(r).def);
+            }
             turn_up(&mut g, r);
             assert_eq!(pt(&g, r), (4, 4));
         }
@@ -952,6 +959,112 @@ fn showstopping_surprise_turns_it_up_first() {
 }
 
 #[test]
+fn showstopping_surprise_on_what_turns_up_as_a_vehicle_deals_nothing() {
+    let mut g = game2();
+    let copter = scroll(&mut g, "Smuggler's Copter"); // 3/3, not a creature
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Showstopping Surprise");
+    cast_with(&mut g, s, pick(obj_target(copter)));
+    assert!(!g.obj(copter).face_down && !g.types_of(copter).creature);
+    assert_eq!((g.obj(bears).zone, g.obj(bears).damage), (Zone::Battlefield, 0));
+}
+
+#[test]
+fn kaust_turning_an_attacking_vehicle_up_takes_it_out_of_combat() {
+    // CR 506.4: it stops being a creature.
+    let mut g = game2();
+    let kaust = put(&mut g, 0, "Kaust, Eyes of the Glade");
+    let copter = scroll(&mut g, "Smuggler's Copter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 5, 0);
+    let before = cards(&g, 0);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(copter));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    act(&mut g, Action::Activate(kaust, 0));
+    run(&mut g, pick(obj_target(copter)));
+    assert!(!g.obj(copter).face_down && !g.types_of(copter).creature);
+    assert_eq!(g.combat.as_ref().unwrap().attackers, vec![bears]);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), vec![40, 38], "the Bears alone");
+    assert_eq!(cards(&g, 0), before, "no combat damage from what was turned up");
+}
+
+#[test]
+fn a_blocker_turned_up_as_an_enchantment_leaves_combat_and_the_attacker_stays_blocked() {
+    // CR 506.4, 509.1h.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let identity = face_down(&mut g, 0, "True Identity");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let other = put(&mut g, 1, "Grizzly Bears");
+        turn_of(&mut g, 4, 1);
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+        for a in [bears, other] {
+            act(
+                &mut g,
+                if n > 2 {
+                    Action::AttackPlayer(a, 0)
+                } else {
+                    Action::Attack(a)
+                },
+            );
+        }
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(0));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: identity,
+                attacker: bears,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        let before = g.players[0].life;
+        turn_up(&mut g, identity);
+        assert!(g.types_of(identity).enchantment && !g.types_of(identity).creature);
+        let combat = g.combat.as_ref().unwrap();
+        assert!(!combat.is_blocking(identity) && combat.is_blocked(bears));
+        assert_eq!(combat.blockers_of(bears).count(), 0);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[0].life, before - 2, "the other Bears alone");
+        assert_eq!(
+            (g.obj(identity).zone, g.obj(identity).damage),
+            (Zone::Battlefield, 0)
+        );
+        assert_eq!((g.obj(bears).zone, g.obj(bears).damage), (Zone::Battlefield, 0));
+    }
+}
+
+#[test]
+fn an_attacker_turned_up_as_an_enchantment_leaves_combat() {
+    let mut g = game2();
+    let identity = face_down(&mut g, 0, "True Identity");
+    turn_of(&mut g, 5, 0);
+    let before = life(&g);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(identity));
+    act(&mut g, Action::FinishAttacks);
+    turn_up(&mut g, identity);
+    assert!(g.combat.as_ref().unwrap().attackers.is_empty());
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), before);
+    // One that's still a creature goes on attacking.
+    let mut g = game2();
+    let hydra = face_down(&mut g, 0, "Hooded Hydra");
+    turn_of(&mut g, 5, 0);
+    let before = g.players[1].life;
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(hydra));
+    act(&mut g, Action::FinishAttacks);
+    turn_up(&mut g, hydra);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, before - 5);
+}
+
+#[test]
 fn temur_war_shaman() {
     for fight in [true, false] {
         let mut g = game2();
@@ -1207,7 +1320,7 @@ fn zimone_turning_a_hydra_up_counts() {
 }
 
 /// Plays the face-down cards that were live before this lane and writes down every offer and result.
-/// `bystander` sits in exile throughout.
+/// `bystander` sits in exile throughout. Also whether the hooks were on before anything was manifested.
 fn live_cards(bystander: &str) -> (bool, Vec<String>) {
     let mut g = game2();
     g.add_card(1, cid(bystander), Zone::Exile);
@@ -1251,7 +1364,8 @@ fn live_cards(bystander: &str) -> (bool, Vec<String>) {
         let next = g.turn + 2;
         turn_of(&mut g, next, 0);
     }
-    // Zimone's manifests, as they were: a disguise card has its ward and only its disguise cost.
+    let on = g.w4cfd.on;
+    // Zimone's manifests: any card to the others, so no ward, and a creature card has its mana cost.
     put(&mut g, 0, "Zimone, Mystery Unraveler");
     for name in ["Hunted Bonebrute", "Savannah Lions", "Walking Ballista"] {
         let c = on_top(&mut g, 0, name);
@@ -1259,32 +1373,41 @@ fn live_cards(bystander: &str) -> (bool, Vec<String>) {
         act(&mut g, Action::PlayLand(land));
         run(&mut g, choose(vec![Action::Pick(c)]));
         note(&g);
+        assert!(g.hidden_face_down(1).contains(&(c, FaceDownSlot::Any)), "{name}");
         let offered: Vec<Action> = g
             .legal_actions()
             .into_iter()
             .filter(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateX { id: x, .. } if x == c))
             .collect();
-        let expected = if name == "Walking Ballista" {
-            vec![]
-        } else {
-            vec![Action::Activate(c, 0)]
-        };
-        assert_eq!(offered, expected, "{name}");
-        if name == "Hunted Bonebrute" {
-            assert!(warded(&mut g, c));
-            note(&g);
+        match name {
+            "Hunted Bonebrute" => {
+                // Its disguise cost or its mana cost (CR 701.40c), and no ward.
+                assert_eq!(offered, vec![Action::Activate(c, 0), for_mana(c, 0)]);
+                assert!(!warded(&mut g, c));
+                note(&g);
+            }
+            "Savannah Lions" => assert_eq!(offered, vec![Action::Activate(c, 0)]),
+            _ => {
+                assert!(offered.len() > 3, "{offered:?}");
+                for (x, a) in offered.iter().enumerate() {
+                    assert_eq!(*a, for_mana(c, x as u8));
+                }
+            }
         }
         let next = g.turn + 2;
         turn_of(&mut g, next, 0);
     }
-    (g.w4cfd.on, log)
+    (on, log)
 }
 
 #[test]
-fn live_face_down_cards_are_unchanged() {
+fn live_face_down_cards_are_the_same_beside_a_card_of_this_lane() {
     let (off, before) = live_cards("Sol Ring");
     let (on, after) = live_cards("Scroll of Fate");
-    assert!(!off && on, "the hooks run only with a card of this lane");
+    assert!(
+        !off && on,
+        "the hooks run only with a card of this lane or a manifest"
+    );
     assert_eq!(before.len(), after.len());
     for (a, b) in before.iter().zip(&after) {
         assert_eq!(a, b);
@@ -1358,9 +1481,10 @@ enum How {
     Whisperwood,
     Temur,
     Mastery,
+    Zimone,
 }
 
-const HOWS: [How; 7] = [
+const HOWS: [How; 8] = [
     How::Amalgam,
     How::Orochi,
     How::Scroll,
@@ -1368,6 +1492,7 @@ const HOWS: [How; 7] = [
     How::Whisperwood,
     How::Temur,
     How::Mastery,
+    How::Zimone,
 ];
 
 /// Player 0 manifests `name` that way (in a four-player game), then the game goes on through each other
@@ -1442,6 +1567,11 @@ fn hidden_game(how: How, name: &str, watch: bool) -> (Vec<String>, Game, ObjId) 
         How::Mastery => {
             let s = put(&mut g, 0, "Mastery of the Unseen");
             act(&mut g, Action::Activate(s, 0));
+        }
+        How::Zimone => {
+            put(&mut g, 0, "Zimone, Mystery Unraveler");
+            let land = hand(&mut g, 0, "Plains");
+            act(&mut g, Action::PlayLand(land));
         }
     }
     play_on(&mut g, &there);
@@ -1552,16 +1682,22 @@ fn a_determinized_world_forgets_what_was_manifested() {
 }
 
 #[test]
-fn a_card_cast_face_down_is_some_morph_card() {
-    // Not manifested, so everyone knows it has a morph or disguise cost, and nothing more.
+fn a_card_cast_face_down_is_some_morph_or_some_disguise_card() {
+    // Not manifested, so everyone knows it has a morph cost or, by its ward, a disguise cost.
     let mut g = multi(4);
-    for name in ["Den Protector", "Experiment Twelve", "Hooded Hydra"] {
+    for (name, slot) in [
+        ("Den Protector", FaceDownSlot::Morph),
+        ("Experiment Twelve", FaceDownSlot::Disguise),
+        ("Hooded Hydra", FaceDownSlot::Morph),
+        ("Hunted Bonebrute", FaceDownSlot::Disguise),
+    ] {
+        let d = &set("CMD").unwrap().defs[cid(name)];
+        for other in [FaceDownSlot::Morph, FaceDownSlot::Disguise] {
+            assert_eq!(other.admits(d), other == slot, "{name}");
+        }
         let c = face_down(&mut g, 0, name);
         for viewer in 1..4 {
-            assert!(
-                g.hidden_face_down(viewer).contains(&(c, FaceDownSlot::Morph)),
-                "{name}"
-            );
+            assert!(g.hidden_face_down(viewer).contains(&(c, slot)), "{name}");
         }
         assert!(g.hidden_face_down(0).is_empty());
     }
@@ -1578,7 +1714,241 @@ fn a_manifest_bounced_and_recast_is_not_manifested() {
     assert_eq!((g.obj(c).zone, g.obj(c).face_down), (Zone::Hand, false));
     act(&mut g, Action::CastAlternative(c));
     settle(&mut g);
-    assert_eq!(g.hidden_face_down(1), vec![(c, FaceDownSlot::Morph)]);
+    assert_eq!(g.hidden_face_down(1), vec![(c, FaceDownSlot::Disguise)]);
     assert!(!can(&g, for_mana(c, 0)));
     assert!(warded(&mut g, c));
+}
+
+// ---------------------------------------------------------------- costs, copies, leaving the game
+
+fn untapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn a_face_down_cast_costs_three_mana_and_no_life() {
+    for n in [2, 4] {
+        for name in [
+            "Sagu Mauler",
+            "Hooded Hydra",
+            "Den Protector",
+            "Experiment Twelve",
+            "Hunted Bonebrute",
+            "True Identity",
+        ] {
+            let mut g = multi(n);
+            let before = untapped_lands(&g, 0);
+            face_down(&mut g, 0, name);
+            assert_eq!(life(&g), vec![40; n], "{name}");
+            assert_eq!(before - untapped_lands(&g, 0), 3, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_face_down_permanent_that_lost_its_abilities_has_no_morph_cost() {
+    // CR 702.37e: it wouldn't have one face up.
+    let mut g = game2();
+    let mauler = face_down(&mut g, 0, "Sagu Mauler");
+    assert!(can(&g, Action::Activate(mauler, 0)));
+    let k = hand(&mut g, 0, "Kenrith's Transformation");
+    cast_with(&mut g, k, pick(obj_target(mauler)));
+    assert!(!can(&g, Action::Activate(mauler, 0)) && !can(&g, for_mana(mauler, 0)));
+    // Manifested, a creature card still has its mana cost (CR 701.40b), and no megamorph counter.
+    let den = scroll(&mut g, "Den Protector");
+    assert!(can(&g, Action::Activate(den, 0)) && can(&g, for_mana(den, 0)));
+    let k = hand(&mut g, 0, "Kenrith's Transformation");
+    cast_with(&mut g, k, pick(obj_target(den)));
+    assert!(!can(&g, for_mana(den, 0)), "it's the only cost now");
+    let before = untapped_lands(&g, 0);
+    turn_up(&mut g, den);
+    assert_eq!(before - untapped_lands(&g, 0), 2, "{{1}}{{G}}, not {{3}}{{G}}");
+    assert_eq!((g.obj(den).counters, pt(&g, den)), (0, (3, 3)));
+    assert!(g.items.is_empty() && g.triggered.is_empty());
+}
+
+#[test]
+fn a_cloaked_disguise_card_has_cloaks_ward_once() {
+    let mut g = game2();
+    let note = put(&mut g, 0, "Ransom Note");
+    let c = on_top(&mut g, 0, "Experiment Twelve");
+    act(&mut g, Action::Activate(note, 0));
+    settle(&mut g);
+    assert_eq!(face_downs(&g, 0), vec![c]);
+    assert!(g.hidden_face_down(1).contains(&(c, FaceDownSlot::Any)));
+    assert!(can(&g, Action::Activate(c, 0)) && can(&g, for_mana(c, 0)));
+    let bait = hand(&mut g, 0, "Mind Stone");
+    let m = hand(&mut g, 1, "Murder");
+    act(&mut g, Action::Cast(bait));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(obj(c)));
+    let mut asked = 0;
+    run(&mut g, |g: &Game| {
+        if matches!(g.decision, Some(Decision::PayWard { .. })) {
+            asked += 1;
+            return Action::Yes;
+        }
+        first(g)
+    });
+    assert_eq!((asked, g.obj(c).zone), (1, Zone::Graveyard));
+}
+
+/// `x` is a 2/2 with no name, text or color, face up, and its number isn't that of the card `hidden`.
+fn blank(g: &Game, x: ObjId, hidden: &str, size: (i32, i32)) {
+    let d = g.def_of(x);
+    assert_eq!((d.name.as_str(), pt(g, x)), ("", size), "{hidden}");
+    assert_eq!(d.triggers.len() + d.activated.len() + d.statics.len(), 0);
+    assert_eq!(g.colors_of(x), [false; 5]);
+    assert!(g.types_of(x).creature && !g.obj(x).face_down);
+    assert_ne!(g.obj(x).def, cid(hidden), "the copy says what the card is");
+    assert!(!can(g, Action::Activate(x, 0)));
+}
+
+fn made(g: &Game, p: usize) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.is_token(x)).collect()
+}
+
+#[test]
+fn a_token_copy_of_a_face_down_creature_is_a_blank_two_two() {
+    // CR 707.2, 708.2.
+    for (spell, how) in [("Cackling Counterpart", 1), ("Clone Legion", 2)] {
+        for name in ["Fire Elemental", "Den Protector", "Experiment Twelve"] {
+            let mut g = game2();
+            let c = scroll(&mut g, name);
+            let s = hand(&mut g, 0, spell);
+            let target = if how == 1 {
+                Target::Object(c)
+            } else {
+                Target::Player(0)
+            };
+            cast_with(&mut g, s, pick(vec![target]));
+            let t = made(&g, 0);
+            assert_eq!(t.len(), 1, "{spell} {name}");
+            blank(&g, t[0], name, (2, 2));
+            assert!(g.obj(c).face_down);
+            g.check_invariants().unwrap();
+        }
+    }
+}
+
+#[test]
+fn saw_in_half_on_a_face_down_creature() {
+    let mut g = game2();
+    let c = scroll(&mut g, "Fire Elemental");
+    let s = hand(&mut g, 0, "Saw in Half");
+    cast_with(&mut g, s, pick(obj_target(c)));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    let t = made(&g, 0);
+    assert_eq!(t.len(), 2);
+    for x in t {
+        blank(&g, x, "Fire Elemental", (1, 1));
+    }
+}
+
+#[test]
+fn a_clone_entering_as_a_face_down_creature_is_blank_until_it_leaves() {
+    for name in ["Fire Elemental", "Den Protector"] {
+        let mut g = game2();
+        let c = scroll(&mut g, name);
+        let image = hand(&mut g, 0, "Phantasmal Image");
+        cast_with(&mut g, image, choose(vec![Action::Pick(c)]));
+        blank(&g, image, name, (2, 2));
+        assert!(g.has_subtype(image, "Illusion"), "its own exception");
+        assert_eq!(g.obj(image).def, cid("Phantasmal Image"));
+        murder(&mut g, image);
+        assert_eq!(g.def_of(image).name, "Phantasmal Image");
+        assert!(g.obj(c).face_down);
+        g.check_invariants().unwrap();
+    }
+}
+
+#[test]
+fn becoming_a_copy_of_a_face_down_creature() {
+    // Until end of turn, and it's itself again after.
+    let mut g = game2();
+    let c = scroll(&mut g, "Fire Elemental");
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    act(&mut g, Action::Activate(mirror, 0));
+    run(&mut g, pick(obj_target(c)));
+    blank(&g, mirror, "Fire Elemental", (2, 2));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
+    assert!(!g.types_of(mirror).creature);
+    g.check_invariants().unwrap();
+    // For good, and a copy of that copy is one too.
+    let mut g = game2();
+    let c = scroll(&mut g, "Fire Elemental");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let form = hand(&mut g, 0, "Mirrorform");
+    cast_with(&mut g, form, pick(obj_target(c)));
+    blank(&g, bears, "Fire Elemental", (2, 2));
+    turn_of(&mut g, 5, 0);
+    blank(&g, bears, "Fire Elemental", (2, 2));
+    let s = hand(&mut g, 0, "Cackling Counterpart");
+    cast_with(&mut g, s, pick(obj_target(bears)));
+    let t = made(&g, 0);
+    assert_eq!(t.len(), 1);
+    blank(&g, t[0], "Fire Elemental", (2, 2));
+    // The original turned face up changes no copy (CR 707.2b).
+    turn_up(&mut g, c);
+    settle(&mut g);
+    blank(&g, bears, "Fire Elemental", (2, 2));
+    g.check_invariants().unwrap();
+}
+
+#[test]
+fn a_player_leaving_with_others_cards() {
+    // CR 800.4a: what entered under their control is exiled; what they only took goes back.
+    let mut g = multi(4);
+    put(&mut g, 0, "Thieving Amalgam");
+    let own = scroll(&mut g, "Savannah Lions");
+    let dead = graveyard(&mut g, 2, "Fire Elemental");
+    let r = hand(&mut g, 0, "Reanimate");
+    cast_with(&mut g, r, pick(obj_target(dead)));
+    let taken = put(&mut g, 3, "Grizzly Bears");
+    g.objects[taken.0 as usize].controller = 0;
+    let secret = on_top(&mut g, 1, "Den Protector");
+    advance(&mut g, |g| {
+        g.obj(secret).zone == Zone::Battlefield && g.items.is_empty()
+    });
+    assert_eq!((g.obj(secret).controller, g.obj(secret).owner), (0, 1));
+    assert!(g.obj(secret).face_down);
+    assert_eq!((g.obj(dead).controller, g.obj(dead).zone), (0, Zone::Battlefield));
+    g.concede(0);
+    for (c, owner) in [(secret, 1), (dead, 2)] {
+        assert_eq!((g.obj(c).zone, g.obj(c).owner), (Zone::Exile, owner));
+        assert!(g.exile.contains(&c) && !g.obj(c).face_down, "revealed");
+    }
+    assert_eq!(
+        (g.obj(taken).zone, g.obj(taken).controller),
+        (Zone::Battlefield, 3)
+    );
+    assert_eq!(g.obj(own).zone, Zone::Left);
+    g.check_invariants().unwrap();
+}
+
+#[test]
+fn a_stolen_manifest_goes_back_to_who_manifested_it_while_they_play() {
+    for first_out in [2, 0] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Thieving Amalgam");
+        let secret = on_top(&mut g, 1, "Den Protector");
+        advance(&mut g, |g| {
+            g.obj(secret).zone == Zone::Battlefield && g.items.is_empty()
+        });
+        g.objects[secret.0 as usize].controller = 2; // seat 2 took it
+        g.concede(first_out);
+        let o = g.obj(secret);
+        if first_out == 2 {
+            assert_eq!((o.zone, o.controller, o.face_down), (Zone::Battlefield, 0, true));
+        } else {
+            assert_eq!((o.zone, o.controller, o.face_down), (Zone::Battlefield, 2, true));
+            g.concede(2);
+            assert_eq!(g.obj(secret).zone, Zone::Exile, "nobody has it");
+        }
+        g.check_invariants().unwrap();
+    }
 }

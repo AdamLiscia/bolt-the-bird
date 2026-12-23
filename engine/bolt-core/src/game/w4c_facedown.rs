@@ -11,17 +11,19 @@
 //!
 //! **Hidden information.** Nothing here names a face-down card. A trigger about a face-down permanent
 //! carries no reference to it (`StackItem::extra` would pin its identity in `Game::determinize`); the
-//! triggers that do refer to a permanent refer to one just turned face up. A permanent this lane
-//! manifested may be any card, so `Game::hidden_face_down` says `FaceDownSlot::Any` for it, even if it has
-//! morph, and it has no disguise ward (CR 702.168a: only if it was cast face down).
+//! triggers that do refer to a permanent refer to one just turned face up. A manifested or cloaked
+//! permanent may be any card, so `Game::hidden_face_down` says `FaceDownSlot::Any` for it, even if it has
+//! morph, and it has no disguise ward (CR 702.168a: only if it was cast face down). What a card everyone
+//! saw go onto the battlefield face down is (Deathmist Raptor), everyone knows.
 //!
-//! **Turning up what was manifested** (CR 701.40b, 701.40f): a creature card for its mana cost, one with
-//! morph for either cost. `Action::Activate(id, 0)` stays as it was (the morph cost if it has one, else the
-//! mana cost); `Action::ActivateX { n: 0, x }` is the mana cost of a creature card with morph or with
-//! {X} in its cost (CR 107.3d: X is chosen by the player; it's 0 afterwards).
+//! **Turning up what was manifested** (CR 701.40b, 701.40c, 701.58b-d): a creature card for its mana cost,
+//! one with morph for either cost. `Action::Activate(id, 0)` is the morph cost if it has one, else the
+//! mana cost; `Action::ActivateX { n: 0, x }` is the mana cost of a creature card with morph or with
+//! {X} in its cost (CR 107.3d: X is chosen by the player; it's 0 afterwards). A permanent that lost its
+//! abilities would have no morph cost face up, so only its mana cost is left (CR 702.37e).
 //!
-//! Every hook is behind [`W4cFacedownState::on`], set only by a card with a piece of this lane, so any
-//! other game runs as before.
+//! Every hook is behind [`W4cFacedownState::on`], set by a card with a piece of this lane or by the first
+//! manifest, so a game without face-down permanents runs as before.
 
 use super::*;
 
@@ -108,12 +110,14 @@ pub enum W4cFacedownEffect {
     GrantOnDeath { trigger: usize },
 }
 
-/// Lane facedown's state. Untouched (and `on` false) in a game without its cards.
+/// Lane facedown's state. Untouched (and `on` false) in a game without its cards or a manifest.
 #[derive(Clone, Debug, Default)]
 pub struct W4cFacedownState {
     pub on: bool,
-    /// The permanents this lane's cards manifested, as (object, zone-change count).
+    /// The manifested and cloaked permanents, as (object, zone-change count).
     manifested: Vec<(ObjId, u32)>,
+    /// The cards everyone saw enter face down, from a graveyard: (object, zone-change count).
+    seen: Vec<(ObjId, u32)>,
     /// The permanents turned face up this turn: (object, zone-change count, turn).
     turned_up: Vec<(ObjId, u32, u32)>,
     /// "Triggers only once each turn": (source, zone-change count, turn) that have.
@@ -141,11 +145,14 @@ impl Game {
         self.obj(id).face_down && self.w4cfd.manifested.contains(&(id, zcc))
     }
 
-    fn w4cfd_mark(&mut self, id: ObjId) {
+    /// `id` was just manifested or cloaked (`manifest`): noted if it's there, and the hooks are on.
+    pub(super) fn w4cfd_mark(&mut self, id: ObjId) {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield || !o.face_down {
             return;
         }
+        self.w4cfd.on = true;
+        let o = self.obj(id);
         let entry = (id, o.zcc);
         let objects = &self.objects;
         self.w4cfd.manifested.retain(|&(x, z)| {
@@ -155,29 +162,16 @@ impl Game {
         self.w4cfd.manifested.push(entry);
     }
 
-    /// `card` was just manifested (`manifest`): noted if this lane's manifest dread did it.
-    pub(super) fn w4cfd_note_manifest(&mut self, card: ObjId) {
-        const DREAD: Effect = Effect::LaneW4cFacedown(W4cFacedownEffect::ManifestDread);
-        let ours = self
-            .resolving
-            .as_ref()
-            .is_some_and(|r| self.ability_of(&r.item).effects.contains(&DREAD));
-        if ours {
-            self.w4cfd_mark(card);
-        }
-    }
-
-    fn w4cfd_manifest(&mut self, p: PlayerId, card: ObjId) {
-        self.manifest(p, card);
-        self.w4cfd_mark(card);
-    }
-
-    /// `hidden_face_down`: what a manifested permanent may be is any card, whatever it is.
-    pub(super) fn w4cfd_slot(&self, id: ObjId, slot: FaceDownSlot) -> FaceDownSlot {
-        if self.w4cfd_manifested(id) {
-            FaceDownSlot::Any
+    /// `hidden_face_down`: a manifested permanent may be any card, whatever it is; one everyone saw enter
+    /// isn't hidden.
+    pub(super) fn w4cfd_slot(&self, id: ObjId, slot: FaceDownSlot) -> Option<FaceDownSlot> {
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield && self.w4cfd.seen.contains(&(id, o.zcc)) {
+            None
+        } else if self.w4cfd_manifested(id) {
+            Some(FaceDownSlot::Any)
         } else {
-            slot
+            Some(slot)
         }
     }
 
@@ -188,21 +182,29 @@ impl Game {
 
     // ---------------------------------------------------------------- turning face up
 
-    /// The other ways to turn face up what this lane manifested, after `legal_actions`' own.
+    /// What `Action::Activate(id, 0)` pays to turn the face-down `id` face up, and whether that's its
+    /// morph cost: the morph cost if it would have one face up (CR 702.37e), else a manifested creature
+    /// card's mana cost without {X} (CR 701.40b).
+    pub(super) fn w4cfd_turn_up_cost(&self, id: ObjId) -> Option<(ManaCost, bool)> {
+        let d = &self.defs[self.obj(id).def];
+        if let Some(cost) = d.morph.filter(|_| !self.lost_abilities(id)) {
+            return Some((cost, true));
+        }
+        (self.w4cfd_has_mana_cost(id) && d.cost.x == 0).then_some((d.cost, false))
+    }
+
+    /// Whether `id` is manifested and a creature card with a mana cost (none: CR 118.6, Dryad Arbor).
+    fn w4cfd_has_mana_cost(&self, id: ObjId) -> bool {
+        let d = &self.defs[self.obj(id).def];
+        self.w4cfd_manifested(id) && d.types.creature && !d.types.land && !d.zones.no_mana_cost
+    }
+
+    /// The other ways to turn a manifested permanent face up, after `Activate(id, 0)`.
     pub(super) fn w4cfd_turn_up_options(&self, p: PlayerId, v: &mut Vec<Action>) {
-        for id in self.permanents(p).filter(|&x| self.w4cfd_manifested(x)) {
+        for id in self.permanents(p).filter(|&x| self.w4cfd_has_mana_cost(x)) {
             let d = &self.defs[self.obj(id).def];
-            if !d.types.creature {
-                continue;
-            }
-            if d.types.land || d.zones.no_mana_cost {
-                // No mana cost to pay (CR 118.6; Dryad Arbor).
-                if d.morph.is_none() {
-                    v.retain(|&a| a != Action::Activate(id, 0));
-                }
-                continue;
-            }
-            if d.cost.x == 0 && d.morph.is_none() {
+            let morph = d.morph.is_some() && !self.lost_abilities(id);
+            if d.cost.x == 0 && !morph {
                 continue; // `Activate(id, 0)`
             }
             let max = if d.cost.x > 0 { self.cast_x_max(p) } else { 0 };
@@ -253,6 +255,24 @@ impl Game {
         if n > 0 {
             self.add_counters(id, n);
         }
+    }
+
+    /// `id` was just turned face up. If it isn't a creature now, it's no longer attacking or blocking (CR
+    /// 506.4); an attacker it blocked stays blocked (CR 509.1h).
+    pub(super) fn w4cfd_leave_combat(&mut self, id: ObjId) {
+        let fighting = |c: &Combat| c.attackers.contains(&id) || c.is_blocking(id);
+        if !self.combat.as_ref().is_some_and(fighting) || self.types_of(id).creature {
+            return;
+        }
+        let c = self.combat.as_mut().expect("in combat");
+        if c.is_blocking(id) {
+            c.turned_noncreature.push(id);
+        }
+        c.attackers.retain(|&a| a != id);
+        c.blocks.retain(|b| b.1 != id);
+        c.at_planeswalker.retain(|e| e.0 != id);
+        c.attacked.retain(|e| e.0 != id);
+        c.unblocked_damage.retain(|&a| a != id);
     }
 
     /// `p` turned `id` face up: the triggers of everything else about it.
@@ -457,7 +477,7 @@ impl Game {
                     W4cFacedownWho::DamagedPlayer => self.damaged_player(item),
                 };
                 if let Some(&c) = self.players[q].library.last() {
-                    self.w4cfd_manifest(p, c);
+                    self.manifest(p, c);
                 }
             }
             W4cFacedownEffect::ManifestFromHand => {
@@ -469,7 +489,7 @@ impl Game {
                 let cards: Vec<ObjId> = self.players[p].library.iter().rev().take(2).copied().collect();
                 match cards.len() {
                     0 => {}
-                    1 => self.w4cfd_manifest(p, cards[0]),
+                    1 => self.manifest(p, cards[0]),
                     _ => self.ask(p, Decision::ManifestDread { cards }),
                 }
             }
@@ -534,6 +554,9 @@ impl Game {
                 let Some(x) = Game::slot_object(item, legal, n) else {
                     return;
                 };
+                if !self.types_of(x).creature {
+                    return; // turned face up as something else: it has no power (CR 208.3)
+                }
                 let power = self.power(x);
                 if power <= 0 {
                     return;
@@ -584,10 +607,21 @@ impl Game {
 
     pub(super) fn w4cfd_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
-            (Decision::W4cFacedownFromHand, Action::Pick(c)) => self.w4cfd_manifest(p, c),
+            (Decision::W4cFacedownFromHand, Action::Pick(c)) => self.manifest(p, c),
             (Decision::W4cFacedownReturn { card }, Action::Mode(0)) => self.move_to_under(card, p),
-            // Face down, but not manifested: only its morph cost turns it face up.
-            (Decision::W4cFacedownReturn { card }, Action::Mode(_)) => self.manifest(p, card),
+            // Face down, but not manifested: only its morph cost turns it face up. Everyone saw it.
+            (Decision::W4cFacedownReturn { card }, Action::Mode(_)) => {
+                self.enter_face_down(p, card);
+                let (o, objects) = (self.obj(card), &self.objects);
+                let entry = (card, o.zcc);
+                let there = o.zone == Zone::Battlefield;
+                self.w4cfd
+                    .seen
+                    .retain(|&(x, z)| x != card && objects[x.0 as usize].zcc == z);
+                if there {
+                    self.w4cfd.seen.push(entry);
+                }
+            }
             _ => {}
         }
     }

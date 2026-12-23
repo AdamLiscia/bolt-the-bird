@@ -297,20 +297,27 @@ impl Game {
 
     /// CR 800.4a, for players who just left a game that goes on: their objects leave the game,
     /// control effects giving them others' permanents end, their spells and abilities on the stack
-    /// (and waiting to go there) cease to exist, anything of others they still control is exiled.
+    /// (and waiting to go there) cease to exist, anything of others they still control is exiled: what
+    /// entered under their control, such as a card of another player's they manifested.
     /// Then what pointed at them moves on: the attack target, the monarch and the initiative
     /// (CR 724.4, 725.4: to the active player, or the next in turn order if that's who left),
     /// extra turns they would take (CR 800.4?).
     fn remove_left_players(&mut self, who: &[PlayerId]) {
         let gone = |q: PlayerId| who.contains(&q);
         let turn = self.turn;
-        // Control effects end: others' permanents go back to their owners.
+        // Control effects end: others' permanents go back to who had them, the player they entered
+        // under. With that player gone too, nobody has them: exiled below.
+        let mut left_over: Vec<ObjId> = Vec::new();
         for x in self.battlefield.clone() {
             let o = self.obj(x);
             if gone(o.controller) && !gone(o.owner) {
-                let owner = o.owner;
+                let back = o.entered_under;
+                if self.has_left(back) {
+                    left_over.push(x);
+                    continue;
+                }
                 let o = self.obj_mut(x);
-                o.controller = owner;
+                o.controller = back;
                 o.since_turn = turn; // CR 302.6
             }
         }
@@ -357,6 +364,11 @@ impl Game {
             .collect();
         for x in owned {
             self.move_to(x, Zone::Left);
+        }
+        for x in left_over {
+            if self.obj(x).zone == Zone::Battlefield {
+                self.move_to(x, Zone::Exile);
+            }
         }
         if let Some(c) = self.combat.as_mut() {
             if !c.attacked.is_empty() {

@@ -227,6 +227,10 @@ impl Game {
     /// battlefield. Exceptions other lanes keep as flags are folded in.
     fn w3cc_copiable(&self, id: ObjId, lki: bool) -> Copiable {
         let o = self.obj(id);
+        if self.w3cc_hidden(id) {
+            // CR 708.2: a 2/2 with no name. Its card stays hidden: the copy's own is a known one.
+            return (self.w3cc_known_def(), Some(self.def_of(id).clone()));
+        }
         if o.zone != Zone::Battlefield && !(o.zone == Zone::Gone && o.copy_token) {
             // A card anywhere else is its card, except as the permanent it last was.
             if let (true, Some((zcc, def, form))) = (lki, o.w3cc.last) {
@@ -236,9 +240,6 @@ impl Game {
                 }
             }
             return (o.def, None);
-        }
-        if o.face_down {
-            return (o.def, Some(self.def_of(id).clone())); // CR 708.2: a 2/2 with no name
         }
         let mut d = match self.w3cc_ungained(o.w3cc.form) {
             0 => None,
@@ -354,13 +355,56 @@ impl Game {
         }
     }
 
-    /// `to`, just made a copy of `from`'s card by another lane's effect, has `from`'s exceptions
-    /// too (CR 707.9b).
-    pub(super) fn w3cc_inherit(&mut self, from: ObjId, to: ObjId) {
-        let form = self.w3cc_ungained(self.obj(from).w3cc.form);
-        if form == 0 || self.obj(to).def != self.obj(from).def {
-            return;
+    /// Whether `id` is a face-down permanent or spell: its copiable values are those of a 2/2 creature
+    /// with no name (CR 708.2; Yedora's Forests: a Forest land).
+    pub(super) fn w3cc_hidden(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.face_down && matches!(o.zone, Zone::Battlefield | Zone::Stack)
+    }
+
+    /// The form of a copy of the face-down `id`.
+    pub(super) fn w3cc_hidden_form(&mut self, id: ObjId) -> u32 {
+        self.w3cc_intern(self.def_of(id).clone())
+    }
+
+    /// The definition a new object that's a copy of a face-down one gets under its form: everybody
+    /// can look at that number, so it's the card whose effect makes the copy, else any token's.
+    fn w3cc_known_def(&self) -> usize {
+        let source = self.resolving.as_ref().map(|r| r.item.source);
+        match source.filter(|&s| !self.obj(s).face_down) {
+            Some(s) => self.obj(s).def,
+            None => self.defs.iter().position(|d| d.token).unwrap_or(0),
         }
+    }
+
+    /// Another lane's effect makes the permanent `id` a copy of the object `of`: of its card, or of a
+    /// face-down 2/2, which keeps `id`'s own definition under its form.
+    pub(super) fn w3cc_become_copy_of(&mut self, id: ObjId, of: ObjId) {
+        if !self.w3cc_hidden(of) {
+            return self.become_copy(id, self.obj(of).def);
+        }
+        let form = self.w3cc_hidden_form(of);
+        self.become_copy(id, self.obj(id).def);
+        self.w3cc_set_form(id, form);
+    }
+
+    /// `to`, a token about to enter as another lane's copy of `from`'s card, is a copy of a face-down
+    /// 2/2 if `from` is one.
+    pub(super) fn w3cc_hide_copy(&mut self, from: ObjId, to: ObjId) {
+        if self.w3cc_hidden(from) {
+            let form = self.w3cc_hidden_form(from);
+            self.w3cc_hide(to, form);
+        }
+    }
+
+    pub(super) fn w3cc_hide(&mut self, to: ObjId, form: u32) {
+        let def = self.w3cc_known_def();
+        let o = self.obj_mut(to);
+        (o.def, o.copy_token) = (def, true);
+        self.w3cc_set_form(to, form);
+    }
+
+    fn w3cc_set_form(&mut self, to: ObjId, form: u32) {
         self.obj_mut(to).w3cc.form = form;
         if let Some(l) = self.w3cc.layers.iter_mut().rev().find(|l| l.id == to) {
             l.form = form;
@@ -368,6 +412,22 @@ impl Game {
         if self.obj(to).zone == Zone::Battlefield {
             self.resync_static_source(to);
         }
+    }
+
+    /// `to`, just made a copy of `from`'s card by another lane's effect, has `from`'s exceptions
+    /// too (CR 707.9b).
+    pub(super) fn w3cc_inherit(&mut self, from: ObjId, to: ObjId) {
+        if self.w3cc_hidden(from) {
+            if self.obj(to).zone != Zone::Battlefield {
+                self.w3cc_hide_copy(from, to);
+            }
+            return; // on the battlefield it has its form already
+        }
+        let form = self.w3cc_ungained(self.obj(from).w3cc.form);
+        if form == 0 || self.obj(to).def != self.obj(from).def {
+            return;
+        }
+        self.w3cc_set_form(to, form);
     }
 
     /// Another lane's effect, which has no target, is about to make permanents copies of `of`.
@@ -947,7 +1007,10 @@ impl Game {
                 Some(Ends::Untapped(of, self.obj(of).zcc))
             }
         };
-        let (def, form) = self.w3cc_copy_of(of, lki, true, rider, None);
+        let (mut def, form) = self.w3cc_copy_of(of, lki, true, rider, None);
+        if self.w3cc_hidden(of) {
+            def = self.obj(id).def; // as in `w3cc_become_copy_of`
+        }
         self.w3cc_apply(id, def, form, ends);
     }
 
@@ -1471,7 +1534,10 @@ impl Game {
         let as_spell = self.obj(card).zone == Zone::Stack;
         let own = self.obj(card).def;
         if let Some(of) = of {
-            let (def, form) = self.w3cc_copy_of(of, false, true, Some(e.rider), None);
+            let (mut def, form) = self.w3cc_copy_of(of, false, true, Some(e.rider), None);
+            if self.w3cc_hidden(of) {
+                def = own; // as in `w3cc_become_copy_of`
+            }
             self.w3cc.on = true;
             if as_spell {
                 self.note_def_gates(def);
@@ -1507,7 +1573,7 @@ impl Game {
                         t.targets = vec![Chosen::Object(card, zcc)];
                     }
                 }
-            } else if of.is_some() && self.obj(card).def != own {
+            } else if of.is_some() && (self.obj(card).def != own || self.obj(card).w3cc.form > 0) {
                 // It went somewhere else instead: it's its own card there.
                 let o = self.obj_mut(card);
                 (o.def, o.printed_def, o.w3cc.form) = (own, None, 0);

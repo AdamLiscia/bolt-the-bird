@@ -1089,9 +1089,9 @@ impl Game {
             LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(slot) => {
                 if let Some(card) = Game::slot_object(item, legal, slot) {
                     if self.obj(src).zone == Zone::Battlefield && self.obj(card).zone == Zone::Battlefield {
-                        let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+                        let (zcc, before) = (self.obj(src).zcc, self.obj(src).def);
                         self.copy_until_eot.push((src, zcc, before));
-                        self.become_copy(src, of);
+                        self.w3cc_become_copy_of(src, card);
                         self.obj_mut(src).copy_exceptions = true; // its name, and legendary
                     }
                 }
@@ -3406,13 +3406,12 @@ impl Game {
         if self.obj(chosen).zone != Zone::Battlefield {
             return;
         }
-        let of = self.obj(chosen).def;
         let others: Vec<ObjId> = self
             .permanents(p)
             .filter(|&x| x != chosen && self.is_token(x))
             .collect();
         for id in others {
-            self.become_copy(id, of);
+            self.w3cc_become_copy_of(id, chosen);
             self.obj_mut(id).copy_exceptions = false; // the newer copy effect wins (CR 707.2)
         }
     }
