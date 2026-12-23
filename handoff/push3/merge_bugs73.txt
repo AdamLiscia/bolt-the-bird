@@ -1,0 +1,23 @@
+Merge note, core-w4-bugs73 (contains core-w4-bugsjoin 71d6aca1, core-w4-p1c 106c1c2e and core-w4-later2 6744ef23)
+
+1. A lane that numbers the abilities it keeps in `Game::trigger_snapshots` itself needs its counter in `w4bugs73_numbers`
+   (game/w4c_bugs73.rs), else a number can be given twice.
+2. A lane whose triggers put themselves back after a copy has left (lane p1: `w4cp1_leaving`) belongs in
+   `w4bugs73_kept_by_its_lane`, else they trigger twice. Every other lane needs nothing: `move_to` keeps a copy's and a back
+   face's waiting triggers now.
+2a. Lane dmgdies (eb73bc26), by its author's note, read against this code:
+   - `kept` in `W4cDdState` (game/w4c_dmgdies.rs) becomes `pub(super)`; `w4bugs73_numbers` returns `[&mut usize; 4]` with
+     `&mut self.w4dd.kept` as the fourth.
+   - `w4bugs73_kept_by_its_lane` ends in `matches!(t.when, When::LaneW4cP1(_) | When::LaneW4cDd(_))`. The lane does not go
+     into `by_lane` in `w4bugs73_drop_own`.
+   - game/lp_x.rs `lpx_left_battlefield`, in this order: `let w4cdd = self.w4cdd_melded(id);`, `self.w4bugs73_keep_own(id);`,
+     `self.w4bugs73_drop_own(id);`, `self.w4cdd_put_back(w4cdd);`, `self.lpx_split(id, to);`. In another order
+     `w4bugs73_drop_own` drops a melded watcher's lane triggers (they have a `source_zcc` but no snapshot yet).
+   - game.rs: `w4cdd_token_created` after the `w4bugs2_holds(..) { return; }` block; `w4cdd_effect_begins` before
+     `w4bugs18_one_instruction`.
+3. A lane needs no look-back of its own for "dies" or "leaves" if its effects move permanents with
+   `Game::w4bugs18_leave_together`.
+4. Conflicts were resolved by keeping both sides. In `create_token` (game.rs) Academy Manufactor's line comes before
+   later2's `token_xx`; in the end step both are `if` blocks of their own.
+5. Not changed: a modal trigger of a copy or a back face is still dropped as it leaves (`Decision::ChooseMode` reads the
+   modes off the card); delayed triggers that each move one permanent; the legend rule (core-w4-legend).

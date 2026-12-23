@@ -3,6 +3,7 @@
 //! `LpPcEffect` (or a hook behind the per-game `LpPcState::chaos_game` gate), so every other card
 //! plays as before.
 
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 use crate::effect::LpPcEffect;
 
@@ -41,6 +42,7 @@ impl Game {
         let a = self.active;
         let players: Vec<PlayerId> = std::iter::once(a).chain(self.opponents(a)).collect();
         let mut counts = Vec::new();
+        let mut all: Vec<ObjId> = Vec::new();
         for &p in &players {
             let mine: Vec<ObjId> = self
                 .battlefield
@@ -49,16 +51,10 @@ impl Game {
                 .filter(|&x| self.obj(x).owner == p)
                 .collect();
             counts.push((p, mine.len()));
-            for x in mine {
-                if self.obj(x).zone != Zone::Battlefield {
-                    continue;
-                }
-                self.move_to(x, Zone::Library);
-                if self.obj(x).zone == Zone::Library && (self.is_token(x) || self.obj(x).card_copy) {
-                    self.move_to(x, Zone::Gone);
-                }
-            }
+            all.extend(mine);
         }
+        // Everyone's at the same time (CR 101.4).
+        self.w4bugs18_leave_together(all, W4Bugs18Leave::Shuffled { tokens_cease: true });
         let mut warp = Warp::default();
         let mut first = Vec::new();
         for (p, n) in counts {
@@ -162,6 +158,7 @@ impl Game {
         let a = self.active;
         let players: Vec<PlayerId> = std::iter::once(a).chain(self.opponents(a)).collect();
         let mut reveal = Vec::new();
+        let mut all: Vec<ObjId> = Vec::new();
         for &p in &players {
             let mine: Vec<ObjId> = self
                 .battlefield
@@ -169,23 +166,14 @@ impl Game {
                 .copied()
                 .filter(|&x| self.obj(x).owner == p && self.types_of(x).creature)
                 .collect();
-            let mut nontoken = false;
-            for x in mine {
-                if self.obj(x).zone != Zone::Battlefield {
-                    continue;
-                }
-                let token = self.is_token(x) || self.obj(x).card_copy;
-                self.move_to(x, Zone::Library);
-                if self.obj(x).zone == Zone::Library {
-                    if token {
-                        self.move_to(x, Zone::Gone);
-                    } else {
-                        nontoken = true;
-                    }
-                }
-            }
+            all.extend(mine);
+        }
+        // Everyone's at the same time (CR 101.4). A token isn't in the library any more after this.
+        let gone = self.w4bugs18_leave_together(all, W4Bugs18Leave::Shuffled { tokens_cease: true });
+        for &p in &players {
             self.shuffle_library(p);
-            if nontoken {
+            let shuffled_in = |&x: &ObjId| self.obj(x).owner == p && self.obj(x).zone == Zone::Library;
+            if gone.iter().any(shuffled_in) {
                 reveal.push(p);
             }
         }
@@ -298,11 +286,7 @@ impl Game {
             .filter(|&x| !self.is_token(x))
             .collect();
         let mut cards = Vec::new();
-        for x in all {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue;
-            }
-            self.move_to(x, Zone::Exile);
+        for x in self.w4bugs18_exile_all(all) {
             if self.obj(x).zone == Zone::Exile {
                 cards.push(x);
             }

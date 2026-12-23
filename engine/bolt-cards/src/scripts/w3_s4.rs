@@ -104,8 +104,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::Dies, vec![], vec![Effect::ExileTopChooseOneToPlay { n: 1, this_turn: false }]);
-                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: true, extra_subtype: None };
-                renew(d, "{2}{R}", vec![], vec![copy]);
+                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
+                renew(d, "{2}{R}", vec![], vec![copy, Effect::SacrificeCreatedAtEnd]);
             },
         ),
         "Genesis Device" => s(

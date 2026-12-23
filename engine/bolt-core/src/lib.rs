@@ -36,6 +36,7 @@ pub use card::LpXExt;
 pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
+pub use card::W4cAtktrigExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
@@ -84,6 +85,7 @@ pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
 pub use effect::W3cFEffect;
+pub use effect::W4cBugs17Effect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
@@ -94,6 +96,11 @@ pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Ef
 pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
+pub use effect::{
+    W4cAtktrigAfter, W4cAtktrigAttackers, W4cAtktrigCount, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho,
+    W4cAtktrigWhose, W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum,
+    W4cMassTest, W4cMassWho,
+};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -102,6 +109,15 @@ pub use game::w3c_d::{
 pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
+};
+pub use game::w4c_delay::{W4cDelayBy, W4cDelayEffect, W4cDelayExt, W4cDelayTo, W4cDelayUntil, W4cDelayWhen};
+pub use game::w4c_later2::W4cL2Effect;
+pub use game::w4c_p1::{
+    W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
+    W4cP1Whose,
+};
+pub use game::w4c_targets::{
+    W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
 };
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};

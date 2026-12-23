@@ -42,10 +42,10 @@ impl Game {
                 self.def_of(c).types.creature && self.has_subtype(c, "Dragon")
             }
             (RestrictedManaUse::DragonSpellOrAbility, PayFor::Ability(s)) => self.has_subtype(s, "Dragon"),
-            (RestrictedManaUse::G13BlackCreatureSpell, PayFor::Spell(c)) => self.def_of(c).types.creature,
+            (RestrictedManaUse::G13BlackCreatureSpell, PayFor::Spell(c)) => self.is_creature_spell(c),
             (RestrictedManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
                 let d = self.def_of(c);
-                d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
+                self.is_creature_spell(c) && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
             _ => false,
         }

@@ -1,0 +1,46 @@
+# Core lane bugs12 (core-w4-bugs12): live behaviour that changes on purpose. Formats as in core_changed_cards.txt:
+# 'Card<TAB>cause' | '@text<TAB>regex on oracle text<TAB>cause' | '@needs<TAB>watcher;watcher<TAB>cause<TAB>card;card'.
+# How the lists were made: every script whose code uses the changed effect or card field. Not run against games.
+# 2 (printed scavenge) and 3 (ReturnToHandAtMost with "this way") change no live card.
+
+# 1: a creature tapped in the declare attackers step, but not by being declared, counts
+Verity Circle	bugs12-1: creatures tapped by something else while attackers are declared
+
+# 4: a declined dredge no longer lets the two draws double again. Only with a card that has or gives dredge.
+Alhammarret's Archive	bugs12-4: doubles a draw once when dredge is declined
+Teferi's Ageless Insight	bugs12-4: doubles a draw once when dredge is declined
+
+# 5: tokens that are copies come with the extra tokens too. Only with a card that creates token copies.
+Chatterfang, Squirrel General	bugs12-5: "those tokens plus" for token copies
+Peregrin Took	bugs12-5: "those tokens plus" for token copies
+Quina, Qu Gourmet	bugs12-5: "those tokens plus" for token copies
+Stridehangar Automaton	bugs12-5: "those tokens plus" for token copies
+Xorn	bugs12-5: "those tokens plus" for token copies
+
+# 7: the Aura goes to the graveyard when the permanent's controller, or its own, is no longer the one it says (CR 303.4c, 704.5m)
+Aquitect's Defenses	bugs12-7: leaves when control changes
+Breath of Fury	bugs12-7: leaves when control changes
+Brilliant Wings	bugs12-7: leaves when control changes
+Cartouche of Knowledge	bugs12-7: leaves when control changes
+Cartouche of Solidarity	bugs12-7: leaves when control changes
+Chains of Custody	bugs12-7: leaves when control changes
+Dimensional Exile	bugs12-7: leaves when control changes
+Emblem of the Warmind	bugs12-7: leaves when control changes
+Endless Evil	bugs12-7: leaves when control changes
+Faith Unbroken	bugs12-7: leaves when control changes
+Hardlight Containment	bugs12-7: leaves when control changes
+Kaya's Ghostform	bugs12-7: leaves when control changes
+Mantle of the Ancients	bugs12-7: leaves when control changes
+Mechanized Production	bugs12-7: leaves when control changes
+Necrogen Communion	bugs12-7: leaves when control changes
+Nurgle's Rot	bugs12-7: leaves when control changes
+Ossification	bugs12-7: leaves when control changes
+Saving Grace	bugs12-7: leaves when control changes
+Sheltered by Ghosts	bugs12-7: leaves when control changes
+Super State	bugs12-7: leaves when control changes
+
+# 8: each creature's counters are put on it at once, so a replacement or trigger applies once for each creature
+Blessing of Frost	bugs12-8: distributed counters are one placement for each creature
+
+# 10: also when an effect says you lose the game (an unpaid Pact, Nine Lives, Out of the Tombs), not only in the state-based check
+The Golden Throne	bugs12-10: applies to every way of losing the game

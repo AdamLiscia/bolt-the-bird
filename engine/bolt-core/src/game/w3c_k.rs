@@ -109,38 +109,14 @@ impl Game {
     }
 
     /// `id` was just sacrificed by `p` (already moved): `When::W3cKPlayerSacrificesAPermanent`
-    /// triggers of every permanent, then of `id` itself, as it last existed.
+    /// triggers of every permanent, then of `id` itself and what was sacrificed with it, as they last
+    /// existed.
     pub(super) fn w3ck_sacrificed(&mut self, id: ObjId, p: PlayerId) {
         let when = When::W3cKPlayerSacrificesAPermanent;
         for q in self.seats() {
             self.fire(q, when, None);
         }
-        let own: Vec<usize> = self
-            .def_of(id)
-            .triggers
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.when == when)
-            .map(|(n, _)| n)
-            .collect();
-        for n in own {
-            self.triggered.push(StackItem {
-                source: id,
-                controller: p,
-                kind: StackKind::Trigger(n),
-                targets: Vec::new(),
-                kicked: false,
-                flashback: false,
-                extra: None,
-                mode: None,
-                amount: 0,
-                alt: false,
-                x: 0,
-                division: Vec::new(),
-                source_zcc: None,
-                about: None,
-            });
-        }
+        self.w4cb6_fire(id, p, |w, _, _| w == when);
     }
 
     /// The players `hits` (attacker, amount, the player it hit) dealt combat damage to, in seat

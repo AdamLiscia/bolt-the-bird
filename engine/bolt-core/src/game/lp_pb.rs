@@ -598,9 +598,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
                     .collect();
-                for x in tapped {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(tapped, true);
             }
             LpPbEffect::GrowRevealTopLandTappedElseDraw => {
                 if let Some(&top) = self.players[p].library.last() {
@@ -674,31 +672,8 @@ impl Game {
                 }
             }
             LpPbEffect::GrowMelee => {
-                // CR 702.121a: opponents attacked (directly: a planeswalker or battle is not its
-                // controller or protector attacked).
-                let mut attacked: Vec<PlayerId> = Vec::new();
-                if let Some(c) = self.combat.as_ref() {
-                    for &a in &c.attackers {
-                        if self.obj(a).controller != p || c.at_planeswalker.iter().any(|e| e.0 == a) {
-                            continue;
-                        }
-                        let q = self.defending_player(a);
-                        if q != p && !attacked.contains(&q) {
-                            attacked.push(q);
-                        }
-                    }
-                }
-                let n = attacked.len() as i32;
-                if n > 0 && self.obj(src).zone == Zone::Battlefield {
-                    let zcc = self.obj(src).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: src,
-                        zcc,
-                        power: n,
-                        toughness: n,
-                        keywords: Keywords::NONE,
-                        dies: None,
-                    });
+                if self.still_same_source(item) {
+                    self.w4c_bugs20_melee(p, src); // game/w4c_bugs20.rs
                 }
             }
             LpPbEffect::GrowUntapCreaturesExtraCombatIfFirst => {
@@ -943,7 +918,7 @@ impl Game {
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
                 let a = self.active;
-                if self.creatures(a).next().is_some() {
+                if self.creatures(a).any(|c| !self.cant_be_sacrificed(c)) {
                     self.ask(
                         a,
                         Decision::LpPbAsk {
@@ -1220,8 +1195,12 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W4cP1Pick(_) => self.w4cp1_decide(source, player, a),
+                LpPbWhy::W4cL2Pick(_) => self.w4cl2_decide(a), // game/w4c_later2.rs
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_decide(a), // game/w4c_atktrig.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1242,9 +1221,7 @@ impl Game {
                             }
                         })
                         .collect();
-                    for x in doomed {
-                        self.destroy(x);
-                    }
+                    self.w4bugs18_destroy_all(doomed, true);
                 }
                 LpPbWhy::GrowTalentSacrifice => match a {
                     Action::Pick(c) => {
@@ -1259,12 +1236,8 @@ impl Game {
                                 },
                             );
                         } else {
-                            for c in std::mem::take(&mut self.lppb.talent) {
-                                if self.obj(c).zone == Zone::Battlefield {
-                                    self.move_to(c, Zone::Graveyard);
-                                    self.sacrificed(c, player);
-                                }
-                            }
+                            let picked = std::mem::take(&mut self.lppb.talent);
+                            self.w4cb6_sacrifice_there(picked);
                             let cards = self.grow_talent_creature_cards(player);
                             match cards.len() {
                                 0 => {}
@@ -1351,6 +1324,7 @@ impl Game {
                 | LpPbWhy::GrPdCourtDiscard => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
                     .map(Action::Pick)
                     .chain(std::iter::once(Action::No))
                     .collect(),
@@ -1363,8 +1337,12 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
+                LpPbWhy::W4cP1Pick(_) => self.w4cp1_legal(),
+                LpPbWhy::W4cL2Pick(_) => self.w4cl2_legal(),
+                LpPbWhy::W4cAtktrig(_) => self.w4cat_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1654,7 +1632,7 @@ impl Game {
             (LpPbManaUse::SubtypeSpellsOrAbilities(sub), PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.has_subtype(c, sub)
             }
-            (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.def_of(c).types.creature,
+            (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.is_creature_spell(c),
             // Gwenna, Eyes of Gaea: creature spells, or abilities of creature sources.
             (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.types_of(c).creature
@@ -1901,7 +1879,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };
@@ -2675,7 +2653,7 @@ impl Game {
     /// ability's controller, else `id`'s controller (as `counters_placed`).
     pub(super) fn lppb_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let p = self.resolving.as_ref().map_or(owner, |r| r.item.controller);
+        let p = self.counter_putter(owner);
         if p != owner {
             return;
         }

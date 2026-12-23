@@ -358,7 +358,15 @@ impl Game {
     /// too (CR 707.9b).
     pub(super) fn w3cc_inherit(&mut self, from: ObjId, to: ObjId) {
         let form = self.w3cc_ungained(self.obj(from).w3cc.form);
-        if form == 0 || self.obj(to).def != self.obj(from).def {
+        if self.obj(to).def != self.obj(from).def {
+            return;
+        }
+        if form == 0 {
+            // The size a token was created with ("an X/X ... token") is copied, too (CR 707.2).
+            let base = self.obj(from).copy_base_pt.filter(|_| self.is_token(from));
+            if self.is_token(to) && self.obj(to).copy_base_pt.is_none() {
+                self.obj_mut(to).copy_base_pt = base;
+            }
             return;
         }
         self.obj_mut(to).w3cc.form = form;
@@ -406,7 +414,7 @@ impl Game {
     // ---------------------------------------------------------------------------- token copies
 
     /// Token copies of `of` for `p` (doubled like any token), and `last_created` is all of them.
-    fn w3cc_token_copies(
+    pub(super) fn w3cc_token_copies(
         &mut self,
         p: PlayerId,
         of: ObjId,
@@ -853,10 +861,10 @@ impl Game {
             self.obj_mut(id).tapped = true;
         }
         if t.counters > 0 {
-            self.enter_add_counters(id, t.counters as i32);
+            self.w4b17_counters(id, t.counters as i32, true);
         }
         if t.then_counters > 0 {
-            self.add_counters(id, t.then_counters as i32);
+            self.w4b17_counters(id, t.then_counters as i32, false);
         }
         match t.haste {
             W3cHaste::No => {}
@@ -1177,7 +1185,7 @@ impl Game {
                     self.triggered.push(t);
                     continue;
                 };
-                let own = t.source == id && t.source_zcc.is_none();
+                let own = t.source == id && t.source_zcc.is_none() && !self.w4bugs73_kept_by_its_lane(id, n); // lane p1 puts its own back
                 let ability = self.def_of(id).triggers.get(n).map(|x| x.ability.clone());
                 match ability {
                     Some(a) if own && a.modes.is_empty() => {
@@ -1469,7 +1477,8 @@ impl Game {
             _ => None,
         };
         let as_spell = self.obj(card).zone == Zone::Stack;
-        let own = self.obj(card).def;
+        // Its card: a clone that chose to copy a card with a [`W3cEnter`] is asked again as that.
+        let own = self.obj(card).printed_def.unwrap_or(self.obj(card).def);
         if let Some(of) = of {
             let (def, form) = self.w3cc_copy_of(of, false, true, Some(e.rider), None);
             self.w3cc.on = true;
@@ -1796,8 +1805,16 @@ impl Game {
             W3cCEffect::Exile { what, stop } => {
                 self.w3cc.found.clear();
                 self.w3cc.found_from = None;
-                for id in self.w3cc_objs(item, legal, what) {
-                    let from = self.obj(id).zone;
+                let ids = self.w3cc_objs(item, legal, what);
+                let were: Vec<(Zone, PlayerId)> = ids
+                    .iter()
+                    .map(|&x| (self.obj(x).zone, self.obj(x).controller))
+                    .collect();
+                if what != W3cObjs::Extra {
+                    // The permanents, all at once (game/w4c_bugs18.rs); the cards below.
+                    self.w4bugs18_exile_all(ids.clone());
+                }
+                for (id, (from, whose)) in ids.into_iter().zip(were) {
                     if !matches!(from, Zone::Battlefield | Zone::Graveyard | Zone::Hand) {
                         continue;
                     }
@@ -1806,8 +1823,10 @@ impl Game {
                         continue;
                     }
                     let last = self.obj(id).w3cc.last;
-                    self.w3cc.found_from = Some(self.obj(id).controller);
-                    self.move_to(id, Zone::Exile);
+                    self.w3cc.found_from = Some(whose);
+                    if from != Zone::Battlefield {
+                        self.move_to(id, Zone::Exile);
+                    }
                     if self.obj(id).zone == Zone::Exile {
                         if from == Zone::Graveyard {
                             self.obj_mut(id).w3cc.last = last;

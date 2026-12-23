@@ -108,6 +108,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // "X target": a slot per possible target, exactly X of them filled (as Entreat the Dead).
         "Distorting Wake" => s(&["Return X target nonland permanents to their owners' hands."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let nonland = Filter {
                 players: false,
                 creatures: false,

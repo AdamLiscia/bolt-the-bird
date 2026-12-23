@@ -469,12 +469,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "When this land enters, sacrifice it. When you do, search your library for a basic Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle and you gain 1 life.",
             ], |d, _| {
             let what = SearchFor::LandTypes { types: [false, true, true, true, false], basic: true };
-            let effects = vec![
-                Effect::SacrificeSource,
+            let then = vec![
                 search(what, SearchTo::Battlefield { tapped: true }),
                 Effect::GainLife { who: Who::You, n: 1 },
             ];
-            on(d, When::Enters, vec![], effects);
+            on(d, When::Enters, vec![], vec![sacrifice_this_if_you_do(false, then)]);
         }),
         "Rivendell" => s(&[
                 "Rivendell enters tapped unless you control a legendary creature.",

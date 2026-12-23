@@ -133,7 +133,7 @@ impl Game {
                 self.create_token(p, def);
                 for t in self.last_created.clone() {
                     if x > 0 && self.obj(t).zone == Zone::Battlefield {
-                        self.add_counters(t, x);
+                        self.w4b17_counters(t, x, false);
                     }
                 }
             }
@@ -266,6 +266,9 @@ impl Game {
     /// Containment Priest: `id`, about to be put onto the battlefield, is a nontoken creature card
     /// that isn't a resolving spell (it wasn't cast), while a Priest is on the battlefield.
     pub(super) fn lpb_contained(&self, id: ObjId) -> bool {
+        if self.w4p1.on && self.w4cp1_will_be_only_artifact(id) {
+            return false; // game/w4c_p1.rs
+        }
         self.obj(id).zone != Zone::Stack
             && !self.is_token(id)
             && self.def_of(id).types.creature

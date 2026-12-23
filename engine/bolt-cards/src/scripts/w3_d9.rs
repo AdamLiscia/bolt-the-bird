@@ -151,6 +151,7 @@ pub fn script(name: &str) -> Option<Script> {
     d.activated[n].crew = 4;
 }),
 "Hoverguard Sweepers" => s(&["When this creature enters, you may return up to two target creatures to their owners' hands."], |d, _| {
+    d.mana_ext.w4c_bugs18.leaves_at_once = true;
     let bounce = vec![Effect::Bounce(0), Effect::Bounce(1)];
     d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![CREATURE; 2], bounce) });
 }),

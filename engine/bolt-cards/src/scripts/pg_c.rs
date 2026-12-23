@@ -357,6 +357,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Destroy up to two target artifacts and/or enchantments.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.pitch_not_your_turn = Some(4);
                 let mut a = up_to(vec![ARTIFACT_OR_ENCHANTMENT, ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0), Effect::Destroy(1)]);
                 a.min_targets = Some(0);
@@ -973,8 +974,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.red_spell_discount = 1;
                 static_on(d, Scope::YourCreatures, false, Keywords::HASTE);
-                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: true, extra_subtype: None };
-                activated(d, "{4}{R}{R}", true, vec![YOUR_CREATURE], vec![copy]);
+                let copy = Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None };
+                activated(d, "{4}{R}{R}", true, vec![YOUR_CREATURE], vec![copy, Effect::SacrificeCreatedAtEnd]);
             },
         ),
         "Cultivator Colossus" => s(
@@ -1388,7 +1389,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.keywords = d.keywords.with(Keywords::FLASH);
-                d.flash_cast_sacrificed = true; // at the next end step here
+                d.flash_cast_sacrificed = true; // at the next cleanup step
                 d.reanimating_aura = true;
                 on(d, When::Enters, vec![graveyard_cards(true, Controller::Any)], vec![Effect::ReanimateAttachSource(0)]);
             },
@@ -2774,8 +2775,9 @@ pub fn script(name: &str) -> Option<Script> {
             &["{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."],
             |d, _| {
                 // The haste lasts the turn; the token is sacrificed at that turn's end step.
+                let haste = Effect::LaneW4cBugs17(bolt_core::W4cBugs17Effect::CreatedWithUntilEndOfTurn(Keywords::HASTE));
                 let target = Filter { nonlegendary: true, ..YOUR_CREATURE };
-                let effects = vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }, Effect::GrantCreated(Keywords::HASTE), Effect::SacrificeCreatedAtEnd];
+                let effects = vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }, haste, Effect::SacrificeCreatedAtEnd];
                 activated(d, "", true, vec![target], effects);
             },
         ),

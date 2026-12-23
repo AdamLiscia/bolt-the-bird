@@ -127,9 +127,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.lpo_enchanted(c))
                     .collect();
-                for c in all {
-                    self.destroy_no_regen(c);
-                }
+                self.w4bugs18_destroy_all(all, false);
             }
             LpOEffect::RemoveFromCombat(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -329,6 +327,7 @@ impl Game {
             }
             (d.enchanted_cant_attack_you && self.obj(x).attached_to == Some((id, zcc)))
                 || d.named_cant_attack_you.is_some_and(|n| n == name)
+                || d.subtype_cant_attack_you.is_some_and(|s| self.has_subtype(id, s))
         })
     }
 

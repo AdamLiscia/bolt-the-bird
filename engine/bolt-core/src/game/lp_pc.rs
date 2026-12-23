@@ -134,8 +134,7 @@ impl Game {
         match e {
             LpPcEffect::ExileYourCreaturesReturnAtEnd => {
                 let mine: Vec<ObjId> = self.creatures(p).collect();
-                for c in mine {
-                    self.move_to(c, Zone::Exile);
+                for c in self.w4bugs18_exile_all(mine) {
                     let zcc = self.obj(c).zcc;
                     self.delayed_returns.push((c, zcc, 0));
                 }
@@ -211,8 +210,7 @@ impl Game {
                     );
                 } else {
                     if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
-                        self.move_to(src, Zone::Graveyard);
-                        self.sacrificed(src, p);
+                        self.lppc_sacrifice_self(src, p);
                     }
                     self.draw(p);
                 }
@@ -224,7 +222,8 @@ impl Game {
                 self.obj_mut(src).kind_counters += 1; // an age counter
                 self.counters_placed(p, 1);
                 let age = self.obj(src).kind_counters.clamp(0, 255) as usize;
-                if self.creatures(p).count() < age {
+                let creatures = self.creatures(p).filter(|&c| !self.cant_be_sacrificed(c)).count();
+                if creatures < age {
                     self.lppc_sacrifice_self(src, p);
                     return;
                 }
@@ -307,9 +306,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land && !self.lppc_has_fate(x))
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
                 self.lppc.fate.clear();
             }
             LpPcEffect::ExertSelfHasteRed => {
@@ -1104,6 +1101,9 @@ impl Game {
     }
 
     fn lppc_sacrifice_self(&mut self, src: ObjId, p: PlayerId) {
+        if self.cant_be_sacrificed(src) {
+            return;
+        }
         self.move_to(src, Zone::Graveyard);
         self.sacrificed(src, p);
     }

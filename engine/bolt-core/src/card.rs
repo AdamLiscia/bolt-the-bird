@@ -601,6 +601,9 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
+    /// as many as it has (`Action::ActivateX`).
+    pub w4c_mass_remove_x_kind_counters: bool,
     /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
@@ -2030,6 +2033,10 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Push 4 core lane bugs18 (game/w4c_bugs18.rs).
+    pub w4c_bugs18: crate::game::w4c_bugs18::W4cBugs18Ext,
+    /// Push 4 core lane delay (game/w4c_delay.rs).
+    pub w4c_delay: crate::game::w4c_delay::W4cDelayExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -3655,6 +3662,9 @@ pub struct LpOExt {
     /// "Creatures named [this] can't attack you or planeswalkers you control." (Rite of the
     /// Raging Storm: Lightning Rager)
     pub named_cant_attack_you: Option<&'static str>,
+    /// "[Subtype]s can't attack you or planeswalkers you control." (Combat Calligrapher; push 4 core,
+    /// lane later2)
+    pub subtype_cant_attack_you: Option<&'static str>,
     /// "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble
     /// in Pairs), in `Game::begin_next_turn`.
     pub opponents_skip_extra_turns: bool,
@@ -4375,10 +4385,15 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
+    /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
+    pub w4c_mass_fresh_kind_counters: bool,
     /// Push 3 core lane G's pieces (coins, dice, random picks), read in game/w3c_g.rs.
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
+    pub w4c_atktrig: W4cAtktrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4990,4 +5005,11 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// Push 4 core, lane atktrig's static text on a card (game/w4c_atktrig.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cAtktrigExt {
+    /// Skulk (CR 702.118): "This creature can't be blocked by creatures with greater power."
+    pub skulk: bool,
 }

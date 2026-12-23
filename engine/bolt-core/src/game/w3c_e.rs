@@ -691,7 +691,8 @@ impl Game {
             || d.back
                 .as_ref()
                 .is_some_and(|b| b.zones.w3c_e != W3cEExt::default())
-            || d.triggers.iter().any(|t| matches!(t.when, When::LaneW3cE(_)));
+            || d.triggers.iter().any(|t| matches!(t.when, When::LaneW3cE(_)))
+            || w4c_bugs12::has_scavenge(d);
     }
 
     /// Whether the card `c` is one of `cards`, by its printed characteristics.
@@ -1816,9 +1817,7 @@ impl Game {
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
                 let cards: Vec<ObjId> = all.iter().copied().filter(|&c| !self.is_token(c)).collect();
-                for c in all {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
                 self.w3ce_permit(p, &cards, play);
             }
             W3cEEffect::ExileTopTokenIfLand { def, play } => {

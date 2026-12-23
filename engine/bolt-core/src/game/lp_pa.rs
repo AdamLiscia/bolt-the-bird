@@ -223,6 +223,7 @@ impl Game {
     pub(super) fn flash_all(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|x| self.def_of(x).grants_flash)
             || (!self.lppa.flash_turns.is_empty() && self.lppa.flash_turns.contains(&(p, self.turn)))
+            || (self.w4c_delay.on && self.w4c_delay_flash(p))
     }
 
     /// pool-grow (Necklace of Girion): `land` entered under `p`'s control; if it's a Forest, `p`'s
@@ -462,14 +463,7 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        let mut n = 0;
-        for c in all {
-            self.destroy(c);
-            if self.obj(c).zone != Zone::Battlefield {
-                n += 1;
-            }
-        }
-        n
+        self.w4bugs18_destroy_all(all, true).len() as i32
     }
 
     /// Phyrexian Vindicator: damage that would be dealt to `id` is prevented; "When damage is
@@ -1317,7 +1311,7 @@ impl Game {
                 }
             }
             LpPaEffect::SacrificeCreatureIfYouDo => {
-                if self.creatures(p).any(|c| c != src) {
+                if self.creatures(p).any(|c| c != src && !self.cant_be_sacrificed(c)) {
                     self.lppa.forced_sacrifice = true;
                     self.ask(p, Decision::SacrificeAnother { source: src });
                     if self.decision.is_none() {
@@ -1518,9 +1512,7 @@ impl Game {
                         kind && self.def_of(c).cost.mana_value() <= x
                     })
                     .collect();
-                for c in doomed {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::DestroyAllCreaturesGainPerDestroyed => {
                 let n = self.lppa_destroy_all_creatures();
@@ -1667,8 +1659,8 @@ impl Game {
                 }
             }
             LpPaEffect::ExileYourCreaturesUntilNextCombat => {
-                for c in self.creatures(p).collect::<Vec<_>>() {
-                    self.move_to(c, Zone::Exile);
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                for c in self.w4bugs18_exile_all(mine) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.lppa.legion.push((c, zcc));
@@ -1737,7 +1729,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);
@@ -1802,11 +1794,7 @@ impl Game {
                         !t.artifact && !t.land && !self.has_subtype(x, "Phyrexian")
                     })
                     .collect();
-                for x in doomed {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.destroy(x);
-                    }
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
@@ -1880,8 +1868,7 @@ impl Game {
                     .filter(|&x| self.types_of(x).creature)
                     .collect();
                 let mut n = 0;
-                for x in all {
-                    self.move_to(x, Zone::Exile);
+                for x in self.w4bugs18_exile_all(all) {
                     if self.obj(x).zone == Zone::Exile || self.is_token(x) {
                         n += 1;
                     }
@@ -2457,7 +2444,7 @@ impl Game {
         self.create_token(p, def);
         for t in self.last_created.clone() {
             if n > 0 && self.obj(t).zone == Zone::Battlefield {
-                self.add_counters(t, n);
+                self.w4b17_counters(t, n, false);
             }
         }
     }
@@ -2927,14 +2914,9 @@ impl Game {
     }
 
     /// Pays Baba Lysaga's "Sacrifice up to three permanents": `victim` and the others picked.
-    pub(super) fn lppa_pay_sacrifices(&mut self, p: PlayerId, victim: Option<ObjId>) {
+    pub(super) fn lppa_pay_sacrifices(&mut self, victim: Option<ObjId>) {
         let extra = std::mem::take(&mut self.s16.cost_extra);
-        for c in victim.into_iter().chain(extra) {
-            if self.obj(c).zone == Zone::Battlefield {
-                self.move_to(c, Zone::Graveyard); // CR 701.21a
-                self.sacrificed(c, p);
-            }
-        }
+        self.w4cb6_sacrifice_there(victim.into_iter().chain(extra));
     }
 }
 
@@ -3353,12 +3335,7 @@ impl Game {
             .permanents(p)
             .filter(|&x| self.types_of(x).land && !self.cant_be_sacrificed(x))
             .collect();
-        for c in lands {
-            if self.obj(c).zone == Zone::Battlefield {
-                self.move_to(c, Zone::Graveyard); // CR 701.21a
-                self.sacrificed(c, p);
-            }
-        }
+        self.w4cb10_sacrifice_all(&lands);
     }
 
     /// Tomb of Urami: its tap damage is dealt only if its controller doesn't control an Ogre.
@@ -4058,7 +4035,7 @@ impl Game {
     /// triggers, unless `id` is being declared as an attacker.
     fn lppa_verity(&mut self, id: ObjId) {
         let q = self.obj(id).controller;
-        if !self.types_of(id).creature || (self.step == Step::DeclareAttackers && q == self.active) {
+        if !self.types_of(id).creature || self.w4b12.attack_tap {
             return;
         }
         for x in self.lppa_watched() {
@@ -4140,9 +4117,7 @@ impl Game {
     /// Generous Patron: counters were put on creature `id`; "you" is the resolving item's controller.
     pub(super) fn lppa_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let Some(p) = self.resolving.as_ref().map(|r| r.item.controller) else {
-            return;
-        };
+        let p = self.counter_putter(owner);
         if p == owner {
             return;
         }

@@ -271,12 +271,11 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // "When you do": the search follows the sacrifice in the one ability.
                 let what = SearchFor::LandTypes { types: [true, true, true, false, false], basic: true };
-                let effects = vec![
-                    Effect::SacrificeSource,
+                let then = vec![
                     search(what, SearchTo::Battlefield { tapped: true }),
                     Effect::GainLife { who: Who::You, n: 1 },
                 ];
-                on(d, When::Enters, vec![], effects);
+                on(d, When::Enters, vec![], vec![sacrifice_this_if_you_do(false, then)]);
             },
         ),
         "Victimize" => s(

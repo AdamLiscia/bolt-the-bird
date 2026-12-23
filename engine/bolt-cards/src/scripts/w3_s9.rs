@@ -120,7 +120,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "When this creature dies, you may exile it. When you do, return target creature card with mana value less than or equal to this creature's power from your graveyard to the battlefield.",
             ],
             |d, _| {
-                on(d, When::YouSacrifice, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                on(d, When::YouSacrificeAnother, vec![], vec![Effect::CountersSelf { n: 1 }]);
                 may(d, When::Dies, vec![], vec![Effect::ExileSourceFromGraveyardOrStop, Effect::Reflexive(2)]);
                 let card = Filter { mana_value_at_most_source_power: true, ..graveyard_cards(true, Controller::You) };
                 on(d, When::Never, vec![card], vec![Effect::Reanimate(0)]);

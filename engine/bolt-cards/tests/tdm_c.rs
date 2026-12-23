@@ -820,13 +820,13 @@ fn hollowmurk_siege_sultai_draws_on_the_first_counter_each_turn() {
         n - 1,
         "cast one, drew none: only once each turn"
     );
-    // A later turn: an endure Spirit's counters as it enters count too (CR 122.6).
+    // A later turn: endure's Spirit is a 1/1 without counters (CR 701.63a), so it draws nothing.
     main_phase_turn_5(&mut g);
     let kin = hand(&mut g, 0, "Fortress Kin-Guard"); // enters, endures 1
     let n = g.players[0].hand.len();
     play(&mut g, kin, false, &[], &[Action::No]); // endure: make a Spirit, not a counter
     assert_eq!(tokens(&g, 0, "Spirit").len(), 1);
-    assert_eq!(g.players[0].hand.len(), n - 1 + 1, "the Spirit's counter drew");
+    assert_eq!(g.players[0].hand.len(), n - 1, "no counter, no card");
 }
 
 #[test]

@@ -99,8 +99,12 @@ impl Game {
     }
 
     /// The player putting counters now: the controller of what's resolving, else `fallback` (the
-    /// permanent's controller, or a damage source's).
+    /// permanent's controller, or a damage source's). The counters a returned permanent enters with
+    /// are its own controller's (`W4cL2State::putter`).
     pub(super) fn counter_putter(&self, fallback: PlayerId) -> PlayerId {
+        if let Some(p) = self.w4cl2.putter {
+            return p;
+        }
         self.resolving.as_ref().map_or(fallback, |r| r.item.controller)
     }
 

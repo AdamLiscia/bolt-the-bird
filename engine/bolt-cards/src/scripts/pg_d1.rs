@@ -1639,36 +1639,33 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this land enters, sacrifice it. When you do, search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle and you gain 1 life."],
             |d, _| {
                 let what = SearchFor::LandTypes { types: land_types(&["Forest", "Plains", "Island"]), basic: true };
-                let effects = vec![
-                    Effect::SacrificeSource,
+                let then = vec![
                     search(what, SearchTo::Battlefield { tapped: true }),
                     Effect::GainLife { who: Who::You, n: 1 },
                 ];
-                on(d, When::Enters, vec![], effects);
+                on(d, When::Enters, vec![], vec![sacrifice_this_if_you_do(false, then)]);
             },
         ),
         "Riveteers Overlook" => s(
             &["When this land enters, sacrifice it. When you do, search your library for a basic Swamp, Mountain, or Forest card, put it onto the battlefield tapped, then shuffle and you gain 1 life."],
             |d, _| {
                 let what = SearchFor::LandTypes { types: land_types(&["Swamp", "Mountain", "Forest"]), basic: true };
-                let effects = vec![
-                    Effect::SacrificeSource,
+                let then = vec![
                     search(what, SearchTo::Battlefield { tapped: true }),
                     Effect::GainLife { who: Who::You, n: 1 },
                 ];
-                on(d, When::Enters, vec![], effects);
+                on(d, When::Enters, vec![], vec![sacrifice_this_if_you_do(false, then)]);
             },
         ),
         "Cabaretti Courtyard" => s(
             &["When this land enters, sacrifice it. When you do, search your library for a basic Mountain, Forest, or Plains card, put it onto the battlefield tapped, then shuffle and you gain 1 life."],
             |d, _| {
                 let what = SearchFor::LandTypes { types: land_types(&["Mountain", "Forest", "Plains"]), basic: true };
-                let effects = vec![
-                    Effect::SacrificeSource,
+                let then = vec![
                     search(what, SearchTo::Battlefield { tapped: true }),
                     Effect::GainLife { who: Who::You, n: 1 },
                 ];
-                on(d, When::Enters, vec![], effects);
+                on(d, When::Enters, vec![], vec![sacrifice_this_if_you_do(false, then)]);
             },
         ),
         // ---- Ghyrson Starn, Kelermorph ----

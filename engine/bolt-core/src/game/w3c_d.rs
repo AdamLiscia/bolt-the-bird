@@ -560,6 +560,9 @@ impl Game {
             x: d.cost.x > 0,
             colors: self.colors_of(c),
         };
+        if mode.alt && d.mana_ext.bestow {
+            s.types.creature = false; // an Aura spell (CR 702.103b)
+        }
         if mode.mode == Some(OMEN_MODE) {
             s.half = true;
             let o = d.omen.as_ref();

@@ -60,6 +60,9 @@ fn electroduplicate_copy_has_haste_and_dies_at_end_of_turn() {
     let copy = copies_of(&g, 0, "Serra Angel")[0];
     assert!(g.keywords(copy).has(Keywords::HASTE));
     pass_to(&mut g, Step::End);
+    // The token's own ability: a trigger, on the stack (CR 603.3).
+    assert_eq!(g.obj(copy).zone, Zone::Battlefield);
+    resolve_all(&mut g, &[]);
     assert_eq!(
         g.obj(copy).zone,
         Zone::Gone,

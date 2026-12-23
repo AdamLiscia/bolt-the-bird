@@ -601,6 +601,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Angel of the Ruins" => s(
             &["When this creature enters, exile up to two target artifacts and/or enchantments.", "Plainscycling {2}"],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.triggers.push(Trigger {
                     when: When::Enters,
                     ability: up_to(vec![ARTIFACT_OR_ENCHANTMENT; 2], vec![Effect::Exile(0), Effect::Exile(1)]),
@@ -627,6 +628,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Decimate" => s(&["Destroy target artifact, target creature, target enchantment, and target land."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let enchantment = Filter { players: false, creatures: false, planeswalkers: false, enchantments: true, ..Filter::ANY };
             let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
             spell(
