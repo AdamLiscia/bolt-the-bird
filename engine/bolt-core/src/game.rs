@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Cards push 4, core lane p910: triggers on players' actions and tests on attackers (game/w4c_p910.rs).
+pub mod w4c_p910;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3622,6 +3624,8 @@ pub struct Game {
     pub grpd: gr_pd::GrowPdState,
     /// Cards push 3, core lane F (keyword triggers): game/w3c_f.rs.
     pub w3cf: w3c_f::W3cFState,
+    /// Cards push 4, core lane p910: game/w4c_p910.rs.
+    pub w4cp910: w4c_p910::W4cP910State,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4146,6 +4150,7 @@ impl Game {
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
+            w4cp910: w4c_p910::W4cP910State::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4358,6 +4363,7 @@ impl Game {
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
+        self.w4cp910_note_def(def); // game/w4c_p910.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
@@ -5392,6 +5398,9 @@ impl Game {
                                 mine && creature && self.auras_attached_except(id, None) > 0
                             }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
+                            Scope::W4cP910YourCreaturesWithAnyCounter => {
+                                mine && creature && !self.w3ch_counters(id).is_empty()
+                            }
                             // Kodama of the West Tree (lane H, game/lp_h.rs)
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
@@ -7928,6 +7937,9 @@ impl Game {
             self.grpc_life_loss(p); // Valgavoth (game/gr_pc.rs)
         }
         self.players[p].life -= n;
+        if self.w4cp910.on {
+            self.w4cp910_lost_life(p, n); // Ob Nixilis (game/w4c_p910.rs)
+        }
         self.life_lost_this_turn[p] = true;
         self.events.push(Event::LifeLost { player: p, amount: n });
         let before = self.triggered.len();
@@ -8167,6 +8179,9 @@ impl Game {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
         }
         self.w3ck_sacrificed(id, p); // Mayhem Devil (game/w3c_k.rs)
+        if self.w4cp910.on {
+            self.w4cp910_sacrificed(id, p); // game/w4c_p910.rs
+        }
         if self.grpc.on {
             self.grpc7_sacrificed(id); // Zodiark (game/gr_pc7.rs)
         }
@@ -8756,6 +8771,9 @@ impl Game {
         // "Whenever a [subtype] is put into a graveyard from the battlefield" looks back in time (CR
         // 603.10a): the subtypes it had on the battlefield, statics included (Ygra's "other creatures
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
+        if self.w4cp910.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4cp910_leaving(id); // game/w4c_p910.rs
+        }
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
@@ -9067,6 +9085,9 @@ impl Game {
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
+        if self.w4cp910.on {
+            self.w4cp910_moved(id, from, to, last_controller); // game/w4c_p910.rs
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -9220,6 +9241,9 @@ impl Game {
                 self.w3cc_discarded(id, owner); // game/w3c_c.rs
             }
             self.fire_batched(owner, |w| w == When::YouDiscardOneOrMore);
+            if self.w4cp910.on {
+                self.w4cp910_discarded(id, owner); // Surly Badgersaur (game/w4c_p910.rs)
+            }
             if self.grpc.on {
                 self.grpc11_discarded(owner); // Rielle (game/gr_pc11.rs)
             }
@@ -9929,6 +9953,9 @@ impl Game {
             }
             if self.w3ce.on {
                 self.w3ce_entered(id, from); // game/w3c_e.rs
+            }
+            if self.w4cp910.on {
+                self.w4cp910_entered(id); // Baloth Prime (game/w4c_p910.rs)
             }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
@@ -11574,6 +11601,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
+        }
+        if f.w4c_p910_first_targets_graveyard && !self.w4cp910_first_targets_graveyard(item, x) {
+            return false; // Gaea's Blessing (game/w4c_p910.rs)
         }
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
@@ -14221,6 +14251,9 @@ impl Game {
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                            if self.w4cp910.on {
+                                self.w4cp910_tapped_for_mana(p, id); // Brass Infiniscope (game/w4c_p910.rs)
+                            }
                         }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
@@ -14330,6 +14363,9 @@ impl Game {
         }
         self.spent_mana_now.0.push((*cost, painless));
         for land in pained {
+            if self.w4cp910.on {
+                self.w4cp910_life_event(); // each tap is its own event (game/w4c_p910.rs)
+            }
             if self.def_of(land).mana_ext.colored_life_cost {
                 self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
             } else if self.def_of(land).mana_ext.colored_removes_kind_counter {
@@ -14392,6 +14428,9 @@ impl Game {
             }
             self.land_tapped_for_mana(p, id);
             if first_unit {
+                if self.w4cp910.on {
+                    self.w4cp910_tapped_for_mana(p, id); // Brass Infiniscope (game/w4c_p910.rs)
+                }
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
@@ -14640,6 +14679,9 @@ impl Game {
                 .pool
                 .extend(std::iter::repeat_n(colorless, monuments));
         }
+        if self.w4cp910.on {
+            self.w4cp910_life_event(); // each tap is its own event (game/w4c_p910.rs)
+        }
         if (self.def_of(id).pain_colored && c != 5)
             || (c < 5 && self.def_of(id).mana_ext.pain_colors[c as usize])
         {
@@ -14679,6 +14721,9 @@ impl Game {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
+        if self.w4cp910.on {
+            self.w4cp910_tapped_for_mana(p, id); // Brass Infiniscope (game/w4c_p910.rs)
+        }
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
@@ -15225,6 +15270,9 @@ impl Game {
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
         let controller = self.obj(id).controller;
+        if self.w4cp910.on {
+            self.w4cp910_activated(controller, id, None); // game/w4c_p910.rs
+        }
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
@@ -16443,6 +16491,9 @@ impl Game {
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
         if !self.is_mana_ability(id, n) {
             self.fire_you_activate(p, id);
+            if self.w4cp910.on {
+                self.w4cp910_activated(p, id, Some(n)); // Harsh Mentor (game/w4c_p910.rs)
+            }
         }
         let a = self.activated_of(id, n).clone();
         if n >= self.def_of(id).activated.len() {
@@ -19311,6 +19362,9 @@ impl Game {
                     if self.w3ch.on {
                         self.w3ch_attackers_declared(); // game/w3c_h.rs
                     }
+                    if self.w4cp910.on {
+                        self.w4cp910_attacks_declared(); // game/w4c_p910.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -19411,6 +19465,9 @@ impl Game {
                     if !seen.contains(&b) {
                         seen.push(b);
                         self.fire_source(b, When::Blocks);
+                        if self.w4cp910.on {
+                            self.w4cp910_blocks(b); // Wand of Orcus (game/w4c_p910.rs)
+                        }
                         if self.lppb.g13.block_seen {
                             self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
                         }
@@ -20884,6 +20941,9 @@ impl Game {
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
+        if self.w4cp910.on {
+            self.w4cp910_cast(&item); // game/w4c_p910.rs
+        }
         let instant_or_sorcery =
             self.w3ck_cast_types(card, cast_mode).instant || self.w3ck_cast_types(card, cast_mode).sorcery;
         let casts_this = self
@@ -21527,6 +21587,9 @@ impl Game {
         if !crime {
             return;
         }
+        if self.w4cp910.on {
+            self.w4cp910_crime(p); // Patrolling Peacemaker (game/w4c_p910.rs)
+        }
         self.fire(p, When::YouCommitCrime, None);
         self.lpp_crime(p); // Deepmuck Desperado (lane P)
         for g in self.players[p].graveyard.clone() {
@@ -21547,6 +21610,9 @@ impl Game {
     fn ward_check(&mut self, item: &StackItem) {
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
+        }
+        if self.w4cp910.on {
+            self.w4cp910_targeted(item); // Diffusion Sliver (game/w4c_p910.rs)
         }
         self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
         self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
@@ -21930,6 +21996,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4cp910.on {
+                self.w4cp910_flush(); // the last effect's event is over (game/w4c_p910.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -22348,6 +22417,9 @@ impl Game {
             }
         }
         self.fire_source(id, When::PlusCountersPutOnThis);
+        if self.w4cp910.on {
+            self.w4cp910_plus_counters(id, n); // Shang-Chi (game/w4c_p910.rs)
+        }
     }
 
     /// Liliana's −9: walk the permanent types in order, asking which one to keep of each.
@@ -29512,6 +29584,9 @@ impl Game {
                     if py > 0 {
                         self.deal_damage(y, Target::Object(x), py);
                     }
+                    if self.w4cp910.on {
+                        self.w4cp910_fought(x, y); // Foe-Razer Regent (game/w4c_p910.rs)
+                    }
                 }
             }
             Effect::GrantSelf { keywords } => {
@@ -30623,6 +30698,9 @@ impl Game {
                     let (pw, t) = (d.power, d.toughness);
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, pw, t, "Vehicle", Keywords::NONE));
+                    if self.w4cp910.on {
+                        self.w4cp910_crewed(src); // Mobilizer Mech (game/w4c_p910.rs)
+                    }
                 }
             }
             Effect::MilledLandsToBattlefieldTapped => {
@@ -31292,6 +31370,9 @@ impl Game {
                         let (pt, pc) = (self.power(t), self.power(c));
                         self.deal_damage(t, Target::Object(c), pt);
                         self.deal_damage(c, Target::Object(t), pc);
+                        if self.w4cp910.on {
+                            self.w4cp910_fought(t, c); // game/w4c_p910.rs
+                        }
                     }
                 }
             }
@@ -33560,6 +33641,9 @@ impl Game {
                         if b > 0 {
                             self.deal_damage(src, Target::Object(them), b);
                         }
+                        if self.w4cp910.on {
+                            self.w4cp910_fought(them, src); // game/w4c_p910.rs
+                        }
                     }
                 }
             }
@@ -34859,6 +34943,9 @@ impl Game {
                         if b > 0 {
                             self.deal_damage(them, Target::Object(me), b);
                         }
+                        if self.w4cp910.on {
+                            self.w4cp910_fought(me, them); // game/w4c_p910.rs
+                        }
                     }
                 }
             }
@@ -35656,6 +35743,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cP910(e) => self.w4cp910_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39619,6 +39707,7 @@ impl Game {
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
             Some(Condition::LpPbHarnessed) => self.lppb_harnessed(source), // lane PB
+            Some(Condition::W4cP910(c)) => self.w4cp910_condition(*c, controller), // game/w4c_p910.rs
             Some(Condition::GrowNoPermanentLeftThisTurn) => self.lppb.left_battlefield_turn != self.turn, // pool-grow
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
@@ -40995,6 +41084,9 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
+                if self.w4cp910.on {
+                    self.w4cp910_end_step(a); // game/w4c_p910.rs
+                }
                 if self.grpc.on {
                     self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
                 }
@@ -41477,6 +41569,9 @@ impl Game {
     }
 
     fn combat_damage(&mut self, first_strike_step: bool) {
+        if self.w4cp910.on {
+            self.w4cp910_flush(); // game/w4c_p910.rs
+        }
         let combat = self.combat.clone().expect("in combat");
         let mut assigned: Vec<(ObjId, Target, i32)> = Vec::new();
         for &a in &combat.attackers {
@@ -42681,6 +42776,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4cp910.on {
+            self.w4cp910_flush(); // game/w4c_p910.rs
+        }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
