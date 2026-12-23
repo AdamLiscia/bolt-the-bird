@@ -788,6 +788,15 @@ fn lilianas_ultimate_is_one_event() {
     assert_eq!(lost(&g, &before), [0, 3, 3, 3]);
 }
 
+#[test]
+fn make_an_examples_piles_are_one_event() {
+    // "Each opponent separates the creatures they control into two piles. For each opponent, you choose
+    // one of their piles. Each opponent sacrifices the creatures in their chosen pile." All go in the
+    // first pile, which is the one chosen.
+    let g = four_with(1..4, &["Mayhem Devil"]);
+    assert_eq!(cast_and_count(g, "Make an Example"), [0, 3, 3, 3]);
+}
+
 /// Seat 0 casts `name`; seat `at`'s Mayhem Devil goes, every other seat sacrifices what it's offered
 /// first, each having `bears` Bears too. Each Devil trigger hits seat 1. Returns the damage.
 fn each_player_sacrifices(n: usize, name: &str, at: usize, bears: usize) -> i32 {
