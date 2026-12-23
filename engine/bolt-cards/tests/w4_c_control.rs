@@ -1240,6 +1240,25 @@ fn after_combat(g: &mut Game) {
 }
 
 #[test]
+fn olivia_takes_an_attacker_out_of_combat() {
+    // CR 506.4: "A permanent is removed from combat ... if its controller ... changes". Olivia
+    // Voldaren: "{3}{B}{B}: Gain control of target Vampire for as long as you control Olivia
+    // Voldaren." (Taken over from lane bugs6, 24adee7c.)
+    for n in [2, 4] {
+        let q = n / 2; // seat 1 of 2, seat 2 of 4
+        let (mut g, v) = table(n, &[(0, "Vampire Interloper"), (q, "Olivia Voldaren")]);
+        attack_until(&mut g, &[v[0]], q, q);
+        assert!(in_combat(&g, v[0]));
+        act(&mut g, Action::Activate(v[1], 1));
+        run(&mut g, pick(vec![obj(v[0])]));
+        assert_eq!(who(&g, v[0]), q);
+        assert!(!in_combat(&g, v[0]), "{n} seats");
+        after_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n], "{n} seats: it isn't attacking any more");
+    }
+}
+
+#[test]
 fn a_stolen_attacker_deals_no_damage() {
     for (name, n) in [
         ("Act of Aggression", 2),
