@@ -52,6 +52,28 @@
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
+//!
+//! # Merging lane bugs5 (delete this section once done)
+//! Written from reading core-w4-bugs5 at 04a317fb, neither side compiled. Its `w4b5_searches`
+//! (game/w4c_bugs5.rs) is the one place that knows a player really searched their own library.
+//! - Add there, after its `fire_opponents_of`: `if self.w4cacttrig.on { self.fire_opponents_of(p,
+//!   When::W4cActtrig(W4cActtrigWhen::OpponentScriesSurveilsOrSearches), None); }`.
+//! - Where the two conflict over a search (`ask`, `finish_search`, the searches with nothing to ask,
+//!   the two "library and/or graveyard" effects), take bugs5's side whole.
+//! - Delete `w4cacttrig_searching`, all its calls, `W4cActtrigState::searching` with the lines that
+//!   clear it, and this lane's `if` in `lppd_searching`. The calls in d3.rs, grow5.rs, grow13.rs,
+//!   lp_g.rs and lp_h.rs merge without a conflict: left in, those searches trigger River Song twice.
+//! - Keep `w4cacttrig_shuffled` at the end of `shuffle_library`, after bugs5's early return: a
+//!   declined search doesn't shuffle, so Widespread Panic doesn't trigger.
+//! - Not a search, but it conflicts too: `Effect::Evolve`. Take bugs5's `w4b5_evolve`, and call
+//!   `w4cacttrig_evolved(src)` in it if the counters went up, or "evolves" is never seen there.
+//! - Caps: the first goes (the player says if the library is searched). The third goes for the cards
+//!   in bugs5's `MAY_SEARCH`. The second turns around: an unpaid search with nothing to find doesn't
+//!   count, but the {2} still isn't offered, so River Song can miss one the player would have paid for.
+//! - Tests (bolt-cards/tests/w4_c_acttrig.rs): with nothing to find, Sovereigns of Lost Alara,
+//!   Remembrance and Doubling Chant now offer `No` (decline) before `Yes` (search), so
+//!   `searches_once` must answer `Yes` there to keep its one trigger. Add: `No` gives no trigger and
+//!   no shuffle, and the same for Finale of Devastation with only the graveyard searched.
 
 use super::*;
 
@@ -151,7 +173,9 @@ pub struct W4cActtrigState {
     evolved: Vec<(ObjId, usize, u32)>,
     /// The turn each player last discarded a nonland card.
     discarded: [u32; MAX_SEATS],
-    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard.
+    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard. Once
+    /// `Effect::Explore` moves the card itself, drop this, or it would hide a real mill later in the
+    /// same resolution.
     explored: bool,
 }
 
