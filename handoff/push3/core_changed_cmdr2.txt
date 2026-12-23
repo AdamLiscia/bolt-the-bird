@@ -1,0 +1,8 @@
+# Core lane cmdr2 (core-w4-cmdr2): live behaviour that changes on purpose.
+Sycorax Commander	3+ seats: when the opponent facing the villainous choice concedes, those after them still face it (CR 701.55d). Two seats: as before.
+
+Merge notes:
+- game/w4c_cmdr2.rs, Yuma: "from anywhere" never looks back (CR 603.6c). With lanes bugs18/bugs73, `w4bugs18_watches`
+  (game/w4c_bugs18.rs) must answer false for `When::W4cCmdr2DesertToYourGraveyard`: their function gives a watcher that
+  left the triggers of what leaves with it, the opposite of what this ability does. Yuma's own `w4c_cmdr2_left` stays.
+- Davros's Dalek counts "lost life this turn" over all seats itself; when lane bugs102's function is there, use it.
