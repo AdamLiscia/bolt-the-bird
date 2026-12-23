@@ -1,0 +1,5 @@
+# Lane bugs21: live behaviour that changes on purpose. Format: CORE_CHANGED.md.
+
+# 1. "+P/+T until your next turn" ends as that player's next turn begins, not a fixed one or two turns on
+Jace, the Perfected Mind	bugs21: the -3/-0 lasts through every other player's turn (3 or more seats), and ends as your extra turn begins
+@text	(venture into the dungeon|take the initiative|you have the initiative|enters the dungeon)	bugs21: Fungi Cavern's -4/-0 lasts until your next turn at 3 or more seats, and ends as an extra turn begins

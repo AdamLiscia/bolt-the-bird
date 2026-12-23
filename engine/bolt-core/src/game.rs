@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs21: "until your next turn", emblems as sources: game/w4c_bugs21.rs.
+mod w4c_bugs21;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3079,9 +3081,9 @@ pub struct Game {
     /// Vow counters (Promise of Loyalty): (creature, its zcc, the player it can't attack, nor
     /// that player's planeswalkers).
     pub vows: Vec<(ObjId, u32, PlayerId)>,
-    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, the turn it ends at: the
-    /// controller's next turn in alternating turns) (Fungi Cavern).
-    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, u32)>,
+    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, "you": it ends as that
+    /// player's next turn begins, game/w4c_bugs21.rs) (Fungi Cavern).
+    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, PlayerId)>,
     /// Spells cast with escape: (card, the zone-change count it will have on the battlefield).
     pub escaped: Vec<(ObjId, u32)>,
     /// Phased-out permanents (out of `battlefield`, still zone Battlefield), each with the player
@@ -6666,7 +6668,7 @@ impl Game {
         let o = self.obj(id);
         self.next_turn_pt
             .iter()
-            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield && self.turn < e.4)
+            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield)
             .fold((0, 0), |(p, t), e| (p + e.2, t + e.3))
     }
 
@@ -37548,11 +37550,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
-                        // Your next turn: the next one in alternating turns.
-                        let ends = self.turn + if self.active == item.controller { 2 } else { 1 };
-                        let turn = self.turn;
-                        self.next_turn_pt.retain(|e| turn < e.4);
-                        self.next_turn_pt.push((id, zcc, power, toughness, ends));
+                        self.next_turn_pt
+                            .push((id, zcc, power, toughness, item.controller));
                     }
                 }
             }
@@ -40645,6 +40644,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.w4c_bugs21_turn_began(active); // "until your next turn" (game/w4c_bugs21.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
