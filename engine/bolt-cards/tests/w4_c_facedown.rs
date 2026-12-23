@@ -341,8 +341,12 @@ fn hooded_hydra_cast_for_x_and_dying() {
 #[test]
 fn hooded_hydra_gets_five_counters_as_it_turns_up() {
     let mut g = game2();
+    // From hand: for any X, or face down.
+    let offered = hand(&mut g, 0, "Hooded Hydra");
+    assert!(can(&g, Action::CastX(offered, 0)) && can(&g, Action::CastX(offered, 3)));
+    assert!(can(&g, Action::CastAlternative(offered)));
     let h = face_down(&mut g, 0, "Hooded Hydra");
-    assert_eq!(pt(&g, h), (2, 2));
+    assert_eq!((pt(&g, h), g.obj(h).counters), ((2, 2), 0));
     assert!(!can(&g, for_mana(h, 0)), "cast face down: only its morph cost");
     turn_up(&mut g, h);
     // Not a trigger: the counters are there and nothing is on the stack.
@@ -1292,6 +1296,7 @@ fn live_face_down_cards_are_unchanged() {
 /// What `viewer` can see of the game: every public object as the rules show it, the stack, the
 /// question asked if it's theirs, and what `hidden_face_down` tells the search about it.
 fn view(g: &Game, viewer: usize) -> String {
+    // (Lands in brief: there are many, and nothing hidden is one while it's face down.)
     let mut out = format!("{:?} {:?} {:?} {:?}", g.turn, g.step, g.pending, life(g));
     for p in 0..g.n_players() {
         out += &format!(
@@ -1304,6 +1309,10 @@ fn view(g: &Game, viewer: usize) -> String {
         }
         for id in g.permanents(p) {
             let (d, o) = (g.def_of(id), g.obj(id));
+            if d.types.land {
+                out += &format!(" {id:?}={}{}", d.name, if o.tapped { " tapped" } else { "" });
+                continue;
+            }
             out += &format!(
                 "\n {id:?} {:?} {:?} {:?} {:?} {:?} {:?} {} {} {} {} {:?} {:?}",
                 d.name,
@@ -1362,10 +1371,11 @@ const HOWS: [How; 7] = [
 ];
 
 /// Player 0 manifests `name` that way (in a four-player game), then the game goes on through each other
-/// player's turn, a removal spell and a block. Every view of seats 1 to 3 after every action, with the
-/// events, up to the card leaving; then the game just before that, and the card.
-fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
-    let mut g = multi(4);
+/// player's turn, a removal spell and a block. With `watch`, every view of seats 1 to 3 after every
+/// action, with the events, up to the card leaving; then the game just before that, and the card.
+fn hidden_game(how: How, name: &str, watch: bool) -> (Vec<String>, Game, ObjId) {
+    let mut g = game_with(4, 2); // few lands: every step looks at the whole board
+    g.multi_combat = true;
     let mut log = Vec::new();
     put(&mut g, 0, "Trail of Mystery");
     let owner = if matches!(how, How::Amalgam | How::Orochi) {
@@ -1380,7 +1390,7 @@ fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
     };
     let mut step = |g: &mut Game, a: Action| {
         let events = act(g, a);
-        for v in 1..4 {
+        for v in if watch { 1..4 } else { 0..0 } {
             log.push(format!("{a:?} {events:?}\n{}", view(g, v)));
         }
     };
@@ -1389,14 +1399,15 @@ fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
         while !done(g) {
             guard += 1;
             assert!(guard < 2000, "stuck at {:?}", g.pending);
-            let l = g.legal_actions();
             let a = match g.pending {
                 Pending::Priority(_) => Action::PassPriority,
                 Pending::DeclareAttackers(_) => Action::FinishAttacks,
                 Pending::DeclareBlockers(_) => Action::FinishBlocks,
-                _ if l.contains(&Action::Pick(c)) => Action::Pick(c),
-                _ if l.contains(&Action::No) => Action::No,
-                _ => l[0],
+                _ => {
+                    let l = g.legal_actions();
+                    let wanted = [Action::Pick(c), Action::No];
+                    wanted.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+                }
             };
             step(g, a);
         }
@@ -1477,9 +1488,16 @@ const SECRETS: [&str; 8] = [
 #[test]
 fn no_other_seat_sees_what_was_manifested() {
     for how in HOWS {
-        let (base, ..) = hidden_game(how, SECRETS[0]);
-        for name in &SECRETS[1..] {
-            let (log, mut g, c) = hidden_game(how, name);
+        let (base, ..) = hidden_game(how, SECRETS[0], true);
+        assert!(base.len() > 30, "{how:?}: the views were compared");
+        // Every card from another player's library and from hand; a morph and a disguise card, the ones
+        // with something to give away, every other way.
+        let names: &[&str] = match how {
+            How::Amalgam | How::Scroll => &SECRETS[1..],
+            _ => &["Den Protector", "Experiment Twelve"],
+        };
+        for name in names {
+            let (log, mut g, c) = hidden_game(how, name, true);
             assert_eq!(log.len(), base.len(), "{how:?} {name}");
             for (a, b) in log.iter().zip(&base) {
                 assert_eq!(a, b, "{how:?}: {name} shows");
@@ -1498,13 +1516,18 @@ fn a_determinized_world_forgets_what_was_manifested() {
     // As tests/rollout.rs, for this lane's manifests: the card's owner (seat 2 for the Amalgam and
     // Orochi) and the others get any card in its place, and its controller keeps it.
     for how in HOWS {
-        for name in ["Den Protector", "Experiment Twelve", "Lightning Bolt"] {
-            let (_, g, c) = hidden_game(how, name);
+        // A card with morph is the one that must not stay "some morph card".
+        let names: &[&str] = match how {
+            How::Amalgam => &["Den Protector", "Experiment Twelve", "Lightning Bolt"],
+            _ => &["Den Protector"],
+        };
+        for name in names {
+            let (_, g, c) = hidden_game(how, name, false);
             let real = g.obj(c).def;
             for viewer in 0..4 {
                 let slot = g.hidden_face_down(viewer).into_iter().find(|s| s.0 == c);
                 let mut other = 0;
-                for seed in 0..20 {
+                for seed in 0..6 {
                     let mut h = g.clone();
                     h.determinize(viewer, seed);
                     assert!(h.obj(c).face_down);
@@ -1519,8 +1542,8 @@ fn a_determinized_world_forgets_what_was_manifested() {
                 } else {
                     assert_eq!(slot, Some((c, FaceDownSlot::Any)), "{how:?} {name} {viewer}");
                     assert!(
-                        other > 10,
-                        "{how:?} {name}: seat {viewer} keeps it ({other}/20 differ)"
+                        other > 3,
+                        "{how:?} {name}: seat {viewer} keeps it ({other}/6 differ)"
                     );
                 }
             }

@@ -12676,6 +12676,14 @@ impl Game {
             if self.grpc.on {
                 v.extend(self.grpc11_pitch_modes(p, c)); // Disrupting Shoal (game/gr_pc11.rs)
             }
+            if def.morph.is_some() && def.alt_cost.is_none() && self.obj(c).zone == Zone::Hand {
+                // Face down for {3} too, whatever X its mana cost has (CR 702.37c; Hooded Hydra).
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                v.push((Action::CastAlternative(c), mode));
+            }
             return v;
         }
         if self.lppb_mayhem_ok(p, c) {
