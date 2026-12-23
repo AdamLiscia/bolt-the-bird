@@ -43,6 +43,8 @@ pub struct SecretVote {
     pub voters: Vec<PlayerId>,
     /// The choices so far, in order (never shown before the reveal).
     pub choices: Vec<(PlayerId, SecretChoice)>,
+    /// For each of `choices`, everything that voter could have chosen (game/w4c_hidden3.rs).
+    pub options: Vec<Vec<SecretChoice>>,
 }
 
 impl SecretVote {
@@ -76,6 +78,7 @@ impl Game {
             source,
             voters,
             choices: Vec::new(),
+            options: Vec::new(),
         });
     }
 
@@ -86,11 +89,16 @@ impl Game {
 
     /// `p` made their secret choice `c` (ignored when no choice is open).
     pub(super) fn mpmd_voted(&mut self, p: PlayerId, c: SecretChoice) {
+        if self.mpmd.vote.is_none() {
+            return;
+        }
+        let options = self.w4c_hidden3_options(p, c);
         if let Some(v) = self.mpmd.vote.as_mut() {
             if !v.voters.contains(&p) {
                 v.voters.push(p);
             }
             v.choices.push((p, c));
+            v.options.push(options);
         }
     }
 

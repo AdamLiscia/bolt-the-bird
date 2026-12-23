@@ -1,0 +1,8 @@
+# Push 4 core, lane hidden3: live behaviour that changes on purpose. The game itself plays the same.
+# On top of core_changed_hidden2.txt and core_changed_bugs16.txt.
+Círdan the Shipwright	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before
+Malik, Grim Manipulator	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before
+Mob Verdict	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before
+Prisoner's Dilemma	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before
+Truth or Consequences	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before
+Wheel of Misfortune	while its secret choices are being made, the search guesses the earlier ones of the other players, evenly; it knew them before

@@ -152,6 +152,8 @@ pub struct LpPbNumbers {
     pub left: Vec<PlayerId>,
     /// (player, number) so far.
     pub chosen: Vec<(PlayerId, u8)>,
+    /// The most the player asked last could choose (game/w4c_hidden3.rs).
+    pub asked_max: u8,
 }
 
 impl Game {
@@ -964,6 +966,7 @@ impl Game {
                     up_to: None,
                     left,
                     chosen: Vec::new(),
+                    asked_max: 0,
                 });
                 self.lppb_number_next();
             }
@@ -974,6 +977,7 @@ impl Game {
                     up_to: Some(n),
                     left,
                     chosen: Vec::new(),
+                    asked_max: 0,
                 });
                 self.lppb_number_next();
             }
@@ -1918,6 +1922,9 @@ impl Game {
                     (top.max(0) + 1).min(255) as u8
                 }
             };
+            if let Some(r) = self.lppb.numbers.as_mut() {
+                r.asked_max = max;
+            }
             self.ask(q, Decision::ChooseNumber { card, min: 0, max });
             return;
         }

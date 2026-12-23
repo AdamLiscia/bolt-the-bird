@@ -26,6 +26,8 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4 core, lane hidden2: a secretly chosen opponent, guessed by the search: game/w4c_hidden2.rs.
 pub mod w4c_hidden2;
+// Push 4 core, lane hidden3: the choices of an open secret vote, guessed too: game/w4c_hidden3.rs.
+mod w4c_hidden3;
 // Push 4, lane bugs16: helpers for rules fixes: game/w4c_bugs16.rs.
 mod w4c_bugs16;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
@@ -8433,6 +8435,7 @@ impl Game {
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
         self.w4c_hidden2_guess(viewer, &mut rng); // Stalking Leonin (game/w4c_hidden2.rs)
+        self.w4c_hidden3_guess(viewer, &mut rng); // an open secret vote (game/w4c_hidden3.rs)
         self.rng = Rng::new(rng.next_u64());
     }
 
