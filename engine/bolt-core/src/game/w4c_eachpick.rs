@@ -573,7 +573,7 @@ impl Game {
     }
 
     /// `q` creates an X/X token (`def` is printed 0/0).
-    fn w4c_eachpick_sized_token(&mut self, q: PlayerId, def: usize, x: i32) {
+    pub(super) fn w4c_eachpick_sized_token(&mut self, q: PlayerId, def: usize, x: i32) {
         self.create_token(q, def);
         for t in self.last_created.clone() {
             self.obj_mut(t).copy_base_pt = Some((x, x));

@@ -451,6 +451,7 @@ impl Game {
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;
+            self.w4c_gaps1_minus_put(id, n);
             n
         } else if k >= FINALITY {
             let o = self.obj_mut(id);

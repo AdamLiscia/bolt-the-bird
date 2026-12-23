@@ -190,6 +190,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Cards push 4, core lane oneoff2: more one-off pieces (game/w4c_oneoff2.rs).
 pub mod w4c_oneoff2;
+// Cards push 4, core lane gaps1: missing commanders (game/w4c_gaps1.rs).
+pub mod w4c_gaps1;
 // Cards push 4, core lane eachpick: each player chooses, in turn order (game/w4c_eachpick.rs).
 pub mod w4c_eachpick;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
@@ -2695,6 +2697,8 @@ pub enum LpPbWhy {
     W4cOneoff2Pick(w4c_oneoff2::W4cOneoff2Ask),
     /// Cards push 4, core lane eachpick: see [`w4c_eachpick::W4cEachpickAsk`].
     W4cEachpickPick(w4c_eachpick::W4cEachpickAsk),
+    /// Cards push 4, core lane gaps1: see [`w4c_gaps1::W4cGaps1Ask`].
+    W4cGaps1Pick(w4c_gaps1::W4cGaps1Ask),
     /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
     W4cMassOddOrEven,
     /// Push 4 core, lane batch's questions, one value each (game/w4c_batch.rs).
@@ -3662,6 +3666,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     pub w4c_oneoff2: w4c_oneoff2::W4cOneoff2State,
+    /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
+    pub w4c_gaps1: w4c_gaps1::W4cGaps1State,
     /// Cards push 4, core lane eachpick: game/w4c_eachpick.rs.
     pub w4c_eachpick: w4c_eachpick::W4cEachpickState,
     /// Push 4, lane bugs11: game/w4c_bugs11.rs.
@@ -4184,6 +4190,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_oneoff2: w4c_oneoff2::W4cOneoff2State::default(),
+            w4c_gaps1: w4c_gaps1::W4cGaps1State::default(),
             w4c_eachpick: w4c_eachpick::W4cEachpickState::default(),
             w4c_bugs11: w4c_bugs11::W4cBugs11State::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
@@ -4399,6 +4406,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_oneoff2_note_def(def); // game/w4c_oneoff2.rs
+        self.w4c_gaps1_note_def(def); // game/w4c_gaps1.rs
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
     }
 
@@ -5256,6 +5264,11 @@ impl Game {
         }
         if let Some(has) = self.lpo_spirit_detective(id, s) {
             return has; // Otherworldly Escort: "It's a Spirit Detective." (game/lp_o.rs)
+        }
+        if self.w4c_gaps1.on {
+            if let Some(has) = self.w4c_gaps1_borg(id, s) {
+                return has; // assimilated (game/w4c_gaps1.rs)
+            }
         }
         let o = self.obj(id);
         if let Some(only) = o.subtype_override {
@@ -7175,6 +7188,7 @@ impl Game {
         if k == 1 {
             let n = self.minus_counters_for(id, 1); // Vizier of Remedies
             self.obj_mut(id).counters -= n;
+            self.w4c_gaps1_minus_put(id, n);
             return n;
         }
         let o = self.obj_mut(id);
@@ -8220,6 +8234,9 @@ impl Game {
             self.fill_triggering(before, id);
         }
         if self.types_of(id).creature {
+            if self.w4c_gaps1.on {
+                self.w4c_gaps1_sacrificed_creature(p); // Dina (game/w4c_gaps1.rs)
+            }
             self.fire_opponents_of(p, When::OpponentSacrificesCreature, None); // Malik
                                                                                // Evin, Waterdeep Opportunist: once each turn, for any player's.
             let before = self.triggered.len();
@@ -8391,6 +8408,7 @@ impl Game {
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.w4c_eachpick_pinned()); // chosen or revealed (game/w4c_eachpick.rs)
+        pinned.extend(self.w4c_gaps1_pinned()); // revealed (game/w4c_gaps1.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -9099,6 +9117,12 @@ impl Game {
             return;
         }
         let before = self.triggered.len();
+        if self.w4c_gaps1.on {
+            self.w4c_gaps1_entering(id, to); // assimilated (game/w4c_gaps1.rs)
+            if to == Zone::Battlefield && from != Zone::Battlefield {
+                self.w4c_gaps1_entered(id);
+            }
+        }
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
         }
@@ -9979,6 +10003,7 @@ impl Game {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
                 self.obj_mut(id).counters -= n; // Vizier of Remedies, Melira
+                self.w4c_gaps1_minus_put(id, n);
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
@@ -10405,6 +10430,9 @@ impl Game {
             // Deep-Cavern Bat: cards exiled from a hand until this leaves go back to their owner's hand.
             self.return_hand_links(id);
         }
+        if dies && self.w4c_gaps1.on {
+            self.w4c_gaps1_died(id, last_controller); // Clavileño (game/w4c_gaps1.rs)
+        }
         if dies {
             // Granted "when this creature dies" triggers, from before it changed zones.
             let was = self.obj(id).zcc - 1;
@@ -10693,6 +10721,7 @@ impl Game {
                     .permanents(self.defender())
                     .filter(|&w| self.types_of(w).planeswalker)
                     .filter(|&w| !self.lpcl_cant_be_attacked(w)) // The Aetherspark (game/lp_cl.rs)
+                    .filter(|&w| !self.w4c_gaps1_barred(p, w)) // Jace (game/w4c_gaps1.rs)
                     .collect();
                 // CR 310: a battle can be attacked by anyone but its protector (a Siege's
                 // controller and its allies; 1v1, the battles you control).
@@ -15735,6 +15764,18 @@ impl Game {
                     v.extend(back.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
+                if a.w4c_gaps1_exile_artifact_mv_x {
+                    // Osgir (game/w4c_gaps1.rs): each artifact card, with X its mana value.
+                    for (c, x) in self.w4c_gaps1_exile_costs(p, id, a) {
+                        v.push(Action::ActivateX {
+                            id,
+                            n,
+                            victim: Some(c),
+                            x,
+                        });
+                    }
+                    continue;
+                }
                 if a.sacrifice_mv_x {
                     // Sidisi: each other creature you control, with X its mana value plus 1.
                     for c in self.creatures(p).filter(|&c| c != id).collect::<Vec<_>>() {
@@ -16618,6 +16659,7 @@ impl Game {
                 if self.obj(v).zone == Zone::Battlefield {
                     let n = self.minus_counters_for(v, a.blight as i32); // Vizier, Melira
                     self.obj_mut(v).counters -= n; // -1/-1 counters
+                    self.w4c_gaps1_minus_put(v, n);
                 }
             } else if a.lpq_remove_plus_counter_from_yours {
                 if self.obj(v).zone == Zone::Battlefield && self.obj(v).counters > 0 {
@@ -16629,7 +16671,7 @@ impl Game {
                 if self.obj(v).zone == Zone::Battlefield {
                     self.move_to(v, Zone::Hand); // Meloku: returned, after the mana
                 }
-            } else if a.exile_creature_card || a.exile_graveyard_card {
+            } else if a.exile_creature_card || a.exile_graveyard_card || a.w4c_gaps1_exile_artifact_mv_x {
                 if self.obj(v).zone == Zone::Graveyard {
                     self.move_to(v, Zone::Exile);
                 }
@@ -16677,6 +16719,7 @@ impl Game {
         if a.minus_counter_cost && self.obj(id).zone == Zone::Battlefield {
             let n = self.minus_counters_for(id, 1);
             self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
+            self.w4c_gaps1_minus_put(id, n);
             let controller = self.obj(id).controller;
             self.counters_placed(controller, 1);
         }
@@ -19379,6 +19422,9 @@ impl Game {
                     if self.w4cbatch.on {
                         self.w4cbatch_attackers_declared(); // game/w4c_batch.rs
                     }
+                    if self.w4c_gaps1.on {
+                        self.w4c_gaps1_attackers_declared(); // game/w4c_gaps1.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -19639,6 +19685,7 @@ impl Game {
                 || a.exile_self
                 || a.exile_creature_card
                 || a.exile_graveyard_card
+                || a.w4c_gaps1_exile_artifact_mv_x
                 || a.discard_cards > 0
                 || a.exile_creature_you_control
                 || a.from_hand_exile
@@ -20569,6 +20616,7 @@ impl Game {
             if self.obj(x).zone == Zone::Battlefield {
                 let n = self.minus_counters_for(x, n as i32); // Vizier of Remedies, Melira
                 self.obj_mut(x).counters -= n;
+                self.w4c_gaps1_minus_put(x, n);
             }
         }
         // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
@@ -20913,6 +20961,9 @@ impl Game {
         }
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
+        }
+        if self.w4c_gaps1.on {
+            self.w4c_gaps1_cast(&item); // Saheeli, Rootha (game/w4c_gaps1.rs)
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
@@ -21329,6 +21380,7 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
         }
+        self.w4c_gaps1_filter(&mut v); // Commander Spock (game/w4c_gaps1.rs)
         v
     }
 
@@ -21356,6 +21408,9 @@ impl Game {
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
+        }
+        if self.w4c_gaps1_window() {
+            self.free_casts_from_library = false; // it stays on top (game/w4c_gaps1.rs)
         }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         if !self.grpc.tinybones.is_empty() {
@@ -21386,6 +21441,9 @@ impl Game {
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
+        }
+        if self.w4c_gaps1_window_closed() {
+            return; // Commander Spock's ability goes on (game/w4c_gaps1.rs)
         }
         self.give_priority(self.active);
     }
@@ -21728,6 +21786,9 @@ impl Game {
                         source_zcc: None,
                         about: None,
                     });
+                }
+                if self.w4c_gaps1.on {
+                    self.w4c_gaps1_targeted(id, &item); // Auntie Ool (game/w4c_gaps1.rs)
                 }
                 if self.def_of(id).ward_discard {
                     self.triggered.push(StackItem {
@@ -26077,6 +26138,7 @@ impl Game {
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
                 let n = self.minus_counters_for(c, n as i32); // Vizier of Remedies, Melira
                 self.obj_mut(c).counters -= n; // -1/-1 counters
+                self.w4c_gaps1_minus_put(c, n);
             }
             (Decision::BlightCreature { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -31847,6 +31909,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         let n = self.minus_counters_for(id, 1); // Vizier of Remedies
                         self.obj_mut(id).counters -= n;
+                        self.w4c_gaps1_minus_put(id, n);
                         self.counters_placed(item.controller, n);
                     }
                 }
@@ -32036,6 +32099,7 @@ impl Game {
                         } else {
                             let n = self.minus_counters_for(id, -c); // Vizier of Remedies, Melira
                             self.obj_mut(id).counters -= n; // -1/-1 counters
+                            self.w4c_gaps1_minus_put(id, n);
                         }
                         if self.types_of(id).planeswalker {
                             let l = self.obj(id).loyalty;
@@ -35734,6 +35798,7 @@ impl Game {
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cOneoff2(e) => self.w4c_oneoff2_effect(item, legal, e), // game/w4c_oneoff2.rs
             Effect::LaneW4cEachpick(e) => self.w4c_eachpick_effect(item, legal, e), // game/w4c_eachpick.rs
+            Effect::LaneW4cGaps1(e) => self.w4c_gaps1_effect(item, legal, e), // game/w4c_gaps1.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
@@ -36013,6 +36078,7 @@ impl Game {
                         } else {
                             let n = self.minus_counters_for(src, 1); // Vizier of Remedies
                             self.obj_mut(src).counters -= n;
+                            self.w4c_gaps1_minus_put(src, n);
                             let owner = self.obj(src).owner;
                             self.counters_placed(owner, 1);
                         }
@@ -37699,6 +37765,7 @@ impl Game {
                     for id in ids {
                         let m = self.minus_counters_for(id, one); // Vizier of Remedies
                         self.obj_mut(id).counters -= m;
+                        self.w4c_gaps1_minus_put(id, m);
                     }
                     if n > 0 {
                         self.counters_placed(item.controller, n);
@@ -39678,6 +39745,7 @@ impl Game {
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W4cOneoff2If(c)) => self.w4c_oneoff2_condition(*c, controller, source),
+            Some(Condition::W4cGaps1If(c)) => self.w4c_gaps1_condition(*c, controller, source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -41112,6 +41180,9 @@ impl Game {
                 for c in unearthed {
                     self.move_to(c, Zone::Exile);
                 }
+                if self.w4c_gaps1.on {
+                    self.w4c_gaps1_end_step(); // Satya (game/w4c_gaps1.rs)
+                }
                 for (c, zcc) in std::mem::take(&mut self.return_to_hand_at_end) {
                     // From the battlefield, or from a graveyard (The Scarab God's dies trigger).
                     if self.obj(c).zcc == zcc
@@ -42531,6 +42602,7 @@ impl Game {
                 let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
+                self.w4c_gaps1_minus_put(id, amount);
                 let by = self.obj(source).controller;
                 self.counters_placed(by, amount);
                 if self.w3ch.on && amount > 0 {

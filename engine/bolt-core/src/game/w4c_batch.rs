@@ -552,7 +552,7 @@ impl Game {
     // ---- effects ----
 
     /// The damage `item`'s trigger is about.
-    fn w4cbatch_hits(&self, item: &StackItem) -> Vec<Hit> {
+    pub(super) fn w4cbatch_hits(&self, item: &StackItem) -> Vec<Hit> {
         self.w4cbatch
             .batches
             .iter()

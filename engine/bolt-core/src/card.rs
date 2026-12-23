@@ -319,6 +319,9 @@ pub struct Activated {
     /// `ActivateX` with that victim and X its mana value plus 1, the mana value its target needs
     /// (Sidisi; see `Filter::mana_value_is_x`).
     pub sacrifice_mv_x: bool,
+    /// "{X}, ..., Exile an artifact card with mana value X from your graveyard": activated as
+    /// `ActivateX` with that card, which is the ability's `extra` (lane gaps1: Osgir).
+    pub w4c_gaps1_exile_artifact_mv_x: bool,
     /// "Discard your hand" in the cost.
     pub discard_hand: bool,
     /// "Pay X life" in the cost of an ability with {X} (Krumar Initiate).

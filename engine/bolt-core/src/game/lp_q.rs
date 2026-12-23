@@ -159,6 +159,7 @@ impl Game {
         if minus {
             let m = self.minus_counters_for(id, amount); // Vizier of Remedies
             self.obj_mut(id).counters -= m;
+            self.w4c_gaps1_minus_put(id, m);
             self.counters_placed(controller, m);
             return true;
         }

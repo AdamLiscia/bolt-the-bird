@@ -499,6 +499,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         let n = self.minus_counters_for(id, n as i32); // Vizier of Remedies
                         self.obj_mut(id).counters -= n;
+                        self.w4c_gaps1_minus_put(id, n);
                         self.counters_placed(p, n);
                     }
                 }

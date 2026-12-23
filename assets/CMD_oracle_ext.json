@@ -171040,5 +171040,11 @@
  },
  {
   "token": "demon_x_black_flying"
+ },
+ {
+  "token": "wall_0_3_defender_reach"
+ },
+ {
+  "token": "elemental_x_blue_red_flying_haste"
  }
 ]

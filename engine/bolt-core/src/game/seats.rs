@@ -1021,6 +1021,7 @@ impl Game {
                     .permanents(q)
                     .filter(|&w| g.types_of(w).planeswalker)
                     .filter(|&w| !g.lpcl_cant_be_attacked(w))
+                    .filter(|&w| !g.w4c_gaps1_barred(p, w))
                     .collect();
                 let mut battles = g.battles_protected_by(p, q);
                 battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)

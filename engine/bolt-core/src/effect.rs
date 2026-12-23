@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2Effect),
     /// Cards push 4, core lane eachpick: "each player chooses" (game/w4c_eachpick.rs).
     LaneW4cEachpick(crate::game::w4c_eachpick::W4cEachpickEffect),
+    /// Cards push 4, core lane gaps1: missing commanders (game/w4c_gaps1.rs).
+    LaneW4cGaps1(crate::game::w4c_gaps1::W4cGaps1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5575,6 +5577,8 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     W4cOneoff2If(crate::game::w4c_oneoff2::W4cOneoff2Cond),
+    /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
+    W4cGaps1If(crate::game::w4c_gaps1::W4cGaps1If),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6643,6 +6647,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     W4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2When),
+    /// Cards push 4, core lane gaps1: game/w4c_gaps1.rs.
+    W4cGaps1(crate::game::w4c_gaps1::W4cGaps1When),
     /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
     /// relatives (game/w4c_batch.rs).
     W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),

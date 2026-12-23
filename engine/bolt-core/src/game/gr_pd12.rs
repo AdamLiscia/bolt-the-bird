@@ -381,6 +381,7 @@ impl Game {
                     for c in all {
                         let n = self.minus_counters_for(c, x); // Vizier of Remedies, Melira
                         self.obj_mut(c).counters -= n;
+                        self.w4c_gaps1_minus_put(c, n);
                     }
                 }
             }

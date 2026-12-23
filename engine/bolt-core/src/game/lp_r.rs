@@ -61,6 +61,7 @@ impl Game {
                 for id in ids {
                     let m = self.minus_counters_for(id, one); // Vizier of Remedies
                     self.obj_mut(id).counters -= m;
+                    self.w4c_gaps1_minus_put(id, m);
                 }
                 if n > 0 {
                     self.counters_placed(p, n);
@@ -296,6 +297,7 @@ impl Game {
         let n = self.vorinclex_scale(by, amount); // lane T: Vorinclex
         let n = self.minus_counters_for(id, n); // Vizier of Remedies
         self.obj_mut(id).counters -= n;
+        self.w4c_gaps1_minus_put(id, n);
         self.counters_placed(by, n);
         if self.w3ch.on && n > 0 {
             self.w3ch_put_on_creature(by, id); // game/w3c_h.rs

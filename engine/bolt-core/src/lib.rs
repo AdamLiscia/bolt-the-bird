@@ -111,6 +111,7 @@ pub use game::w4c_batch::{
     W4cBatchWhose,
 };
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
+pub use game::w4c_gaps1::{W4cGaps1Ask, W4cGaps1Effect, W4cGaps1If, W4cGaps1When};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
