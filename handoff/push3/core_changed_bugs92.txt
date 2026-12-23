@@ -1,0 +1,38 @@
+# Core lane bugs92 (core-w4-bugs92): live behaviour that changes on purpose (CR 603.2d), at every seat count.
+Roaming Throne	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Harmonic Prodigy	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Delney, Streetwise Lookout	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Wizard's Staff	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Echoes of Eternity	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Cloud, Midgar Mercenary	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Sanctum of All	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Naban, Dean of Iteration	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Veyran, Voice of Duality	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Yarok, the Desecrated	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Panharmonicon	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Elesh Norn, Mother of Machines	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Ancient Greenwarden	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Traveling Chocobo	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Twinflame Travelers	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Katara, the Fearless	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Starfield Vocalist	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Gandalf the White	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Teysa Karlov	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+The Masamune	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Windcrag Siege	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+Krang, the All-Powerful	no longer makes a delayed or a reflexive ("when you do") trigger trigger an additional time; abilities an object has are doubled as before.
+
+Cards whose reflexive trigger is no longer doubled when one of those applies: Skyfisher Spider; Cavalier of Night; Inti, Seneschal of the Sun; Ziatora, the Incinerator; The Ancient One; Felothar, Dawn of the Abzan; Yathan Roadwatcher; Awaken the Honored Dead; Kishla Trawlers; Shire Shirriff; Bloodthirsty Adversary; Guide of Souls; Overseer of Vault 76; Itzquinth, Firstborn of Gishath; Auron, Venerated Guardian; Dream Eater; The Balrog of Moria; Sutina, Speaker of the Tajuru; Lich's Relic; Tether Technician; Earthbender Ascension; Ty Lee, Artful Acrobat; Weapons Vendor; Passenger Ferry; Shriek, Treblemaker; Paramecia Coloniex; The Fire Nation Drill; Death to Our Enemies; Primal Witchstalker; Sandbender Scavengers; Warren Torchmaster; Terra, Herald of Hope; Go-Shintai of Ancient Wars, of Boundless Vigor, of Hidden Cruelty, of Lost Wisdom; Silverquill, the Disputant (casualty: the spell's ability).
+Cards whose delayed trigger is no longer doubled when one of those applies: Massacre Girl; Vizkopa Guildmage; Saffi Eriksdotter; Flitterwing Nuisance; Dalkovan Encampment; Thunder of Unity; Rediscover the Way; All-Out Assault; Flamehold Grappler; Ral, Storm Conduit; Rimefire Torque; Thunderclap Drake; Sword of Wealth and Power; Tzaangor Shaman; Summon: G.F. Cerberus; Ether; Grim Javelineer; Casey Jones, Vigilante; The Naked Time; Apple of Eden, Isu Relic; Codie, Vociferous Codex; Faramir, Prince of Ithilien; Duskmantle Guildmage; Sosuke, Son of Seshiro; Dragonhawk, Fate's Tempest; Breathkeeper Seraph; Clockwork Dragon; Scaled Nurturer; Gilanra, Caller of Wirewood; the encore creatures ("sacrifice them"); earthbend's return (Badgermole; Badgermole Cub; Ba Sing Se; Haru, Hidden Talent; Earth Village Ruffians; Earthbender Ascension; Rebellious Captives; The Cave of Two Lovers).
+Without a doubler these cards play as before.
+
+Still doubled: Phyrexian Vindicator ("When damage is prevented this way" is linked to its static ability, CR 607.2h); triggers granted to
+another object and emblems' triggers, as before (not looked at here).
+
+Merge notes:
+- A NEW place that creates a delayed or reflexive trigger must call `self.w4bugs92_apart(source, number)` just before its
+  `self.triggered.push`. `Effect::Reflexive` and `Effect::DelayedThisTurn` do it already.
+- A NEW doubler must skip `self.w4bugs92_is_apart(&item)`.
+- Lane ctype marks the same places with `w4cct_apart` (after the push; ours is before it): keep both. Its doubler and dmgchange's `again` need
+  the skip above. Lane acttrig stops the doubling of its own Territorial Aetherkite: keep both. Exert (Glorybringer, Clockwork Droid) stays
+  unmarked: linked abilities (CR 701.43d, 607.2h).
