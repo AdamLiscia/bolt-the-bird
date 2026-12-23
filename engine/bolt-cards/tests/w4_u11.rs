@@ -299,7 +299,6 @@ fn every_lane_w4_u11_card_is_supported() {
     // Vorpal Sword: [needs:other] an Equipment gaining "that player loses the game" until end of turn
     // Spiteful Banditry: [needs:count] an enters trigger dealing the permanent's own X to each creature — DamageX reads only a spell's or ability's X
     // Golgari Grave-Troll: [needs:counters] entering with a counter for each creature card in your graveyard — and removing a +1/+1 counter to regenerate
-    // Scheming Symmetry: [needs:choice] two different target players — LpPdSlot::Each may enforce it, not confirmed
     // Witch-king of Angmar: [needs:keyword-trigger] each opponent sacrificing a creature that dealt combat damage to you
     // Ulvenwald Tracker: [needs:other] two targets that must differ with different filters — lp_pd_pair has no "just different" relation
     // Caduceus, Staff of Hermes: [needs:branch] a life-total condition on a granted "prevent all damage"
@@ -558,6 +557,70 @@ fn claim_the_precious_destroys_and_the_ring_tempts_you() {
     assert_eq!(g.obj(b).zone, Zone::Graveyard);
     assert_eq!((g.ring_tempted[0], g.ring_tempted[1]), (1, 0));
     assert_eq!(g.ring_bearer(0), Some(mine));
+}
+
+/// Casts Scheming Symmetry at `chosen`: each of them finds their own Grizzly Bears, and nobody
+/// else's library changes.
+fn symmetry(n: usize, chosen: [usize; 2]) {
+    let mut g = multi(n);
+    let mut bears = Vec::new();
+    for p in 0..n {
+        let b = g.add_card(p, cid("Grizzly Bears"), Zone::Library);
+        // From the top to the bottom, so only the search can put it on top.
+        let library = &mut g.players[p].library;
+        library.retain(|&x| x != b);
+        library.insert(0, b);
+        bears.push(b);
+    }
+    let before: Vec<Vec<ObjId>> = (0..n).map(|p| g.players[p].library.clone()).collect();
+    let hands: Vec<usize> = (0..n).map(|p| hand_len(&g, p)).collect();
+    let c = hand(&mut g, 0, "Scheming Symmetry");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(chosen[0])));
+    assert!(
+        !can(&g, Action::Target(Target::Player(chosen[0]))),
+        "two different players"
+    );
+    assert!(!can(&g, Action::No), "two players, not one");
+    act(&mut g, Action::Target(Target::Player(chosen[1])));
+    let mut searched = Vec::new();
+    run(&mut g, |g| {
+        let Pending::Decide(p) = g.pending else {
+            panic!("{:?}", g.pending);
+        };
+        searched.push(p);
+        assert!(
+            (0..n).all(|q| can(g, Action::Pick(bears[q])) == (q == p)),
+            "their own library"
+        );
+        Action::Pick(bears[p])
+    });
+    assert_eq!(searched, chosen, "each of them searches");
+    for p in 0..n {
+        assert_eq!(hand_len(&g, p), hands[p], "seat {p}");
+        assert_eq!(lib(&g, p), before[p].len(), "seat {p}");
+        if chosen.contains(&p) {
+            assert_eq!(top(&g, p), bears[p], "seat {p}: on top after the shuffle");
+            assert_ne!(
+                g.players[p].library[..lib(&g, p) - 1],
+                before[p][1..],
+                "seat {p} shuffled"
+            );
+        } else {
+            assert_eq!(g.players[p].library, before[p], "seat {p} isn't affected");
+        }
+    }
+}
+
+#[test]
+fn scheming_symmetry_has_both_players_put_a_card_on_top() {
+    symmetry(2, [0, 1]);
+}
+
+#[test]
+fn scheming_symmetry_affects_only_the_two_chosen_players_at_four_seats() {
+    symmetry(4, [0, 2]);
+    symmetry(4, [2, 1]);
 }
 
 // ---- Creatures ----

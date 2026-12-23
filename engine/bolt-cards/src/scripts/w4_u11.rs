@@ -3,7 +3,7 @@
 
 #![allow(unused_imports)]
 use super::*;
-use bolt_core::{LpPaEffect, LpPbEffect};
+use bolt_core::{LpPaEffect, LpPbEffect, LpPdSlot};
 
 /// "target permanent": anyone's.
 const PERMANENT: Filter = Filter {
@@ -162,6 +162,15 @@ pub fn script(name: &str) -> Option<Script> {
         "Claim the Precious" => s(&["Destroy target creature. The Ring tempts you."], |d, _| {
             spell(d, vec![CREATURE], vec![Effect::Destroy(0), tempts()]);
         }),
+        // Two different players: per-player slots (`Game::lppd_slot_open`), as Gleaming Splendor's.
+        "Scheming Symmetry" => s(
+            &["Choose two target players. Each of them searches their library for a card, then shuffles and puts that card on top."],
+            |d, _| {
+                let player = Filter { lp_pd_slot: LpPdSlot::Each, ..Filter::PLAYER };
+                let find = |slot| Effect::SlotPlayerSearches { slot, what: SearchFor::Any, to: SearchTo::Top };
+                spell(d, vec![player, player], vec![find(0), find(1)]);
+            },
+        ),
         // ---- Creatures ----
         // The two slots of the second ability have the same filter, so they're two different
         // creatures (CR 115.3, `Game::same_word_slots`).
@@ -447,6 +456,7 @@ pub const W4_U11_SCRIPTED: &[&str] = &[
     "Fangs of Kalonia",
     "Malevolent Rumble",
     "Claim the Precious",
+    "Scheming Symmetry",
     "Ioreth of the Healing House",
     "Enduring Curiosity",
     "Felidar Guardian",
