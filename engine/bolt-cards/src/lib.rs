@@ -1381,6 +1381,7 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_TARGETS_SCRIPTED,
             scripts::W4_C_SKIPSLOTS_SCRIPTED,
             scripts::W4_C_RUXA_SCRIPTED,
         ];
