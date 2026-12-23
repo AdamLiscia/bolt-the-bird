@@ -11,8 +11,12 @@
 //!   (CR 101.4, 608.2e). A target is legal as it resolves only while no other target is controlled by
 //!   the same player (CR 608.2b).
 //! - Granted triggers ("it gains '...'", "enchanted creature has '...'") belong to that creature: its
-//!   controller controls them, they're about the object it was as they triggered (CR 400.7), and it has
-//!   none while it has lost its abilities. The stack shows the granting card as their source.
+//!   controller controls them, and they're about the object it was as they triggered (CR 400.7). The
+//!   stack shows the granting card as their source.
+//! - "Loses all abilities" takes such a trigger only if it's the later effect (CR 613.7): a creature
+//!   that had lost its abilities before it was given one still has that one. What made it lose them is
+//!   noted as the trigger is given ([`W4cRevealLosses`], as lane gaps1's Clavileno), for an Aura as it's
+//!   first seen on that creature (CR 613.7e). When the later loss ends, it has the trigger again.
 //!
 //! Hooks in game.rs run only in a game with a card that needs them ([`W4cRevealState::on`]).
 
@@ -54,9 +58,36 @@ pub enum W4cRevealEffect {
     WhenFoundItsManaValue { trigger: usize },
 }
 
-/// A permanent with a granted end-step trigger: it and its zone-change count, then the source and the
-/// index of the trigger.
-type W4cRevealGained = (ObjId, u32, ObjId, usize);
+/// What makes a permanent lose all its abilities at some time.
+#[derive(Clone, Debug, Default)]
+struct W4cRevealLosses {
+    /// Permanents whose effects do (an Aura on it, Dress Down, Tishana's Tidebinder, ...), with their
+    /// zone-change counts.
+    by: Vec<(ObjId, u32)>,
+    /// The turn each resolved effect that does ends with (`TypeChange::turn`). Those with the same one
+    /// end together, so counting them tells whether there's a new one.
+    effects: Vec<u32>,
+}
+
+/// A permanent with a granted end-step trigger.
+#[derive(Clone, Debug)]
+struct W4cRevealGained {
+    creature: ObjId,
+    zcc: u32,
+    source: ObjId,
+    trigger: usize,
+    /// What had taken its abilities already then.
+    older: W4cRevealLosses,
+}
+
+/// An Aura that gives the creature it's on a trigger ([`When::W4cRevealHostsUpkeep`]).
+#[derive(Clone, Debug)]
+struct W4cRevealHost {
+    /// The Aura and the creature, with their zone-change counts.
+    aura: (ObjId, u32),
+    host: (ObjId, u32),
+    older: W4cRevealLosses,
+}
 
 /// Lane reveal's state, in [`super::w4c_p4::W4cP4State`].
 #[derive(Clone, Debug, Default)]
@@ -66,6 +97,7 @@ pub struct W4cRevealState {
     /// The card types `PutOnBottomNotingTypes` saw, and whether it was kindred.
     noted: (Types, bool),
     gained: Vec<W4cRevealGained>,
+    hosts: Vec<W4cRevealHost>,
 }
 
 impl Game {
@@ -135,7 +167,14 @@ impl Game {
                 for c in self.w4p4_last_taken() {
                     if self.obj(c).zone == Zone::Battlefield {
                         let zcc = self.obj(c).zcc;
-                        self.w4p4.reveal.gained.push((c, zcc, item.source, trigger));
+                        let older = self.w4c_reveal_losses(c);
+                        self.w4p4.reveal.gained.push(W4cRevealGained {
+                            creature: c,
+                            zcc,
+                            source: item.source,
+                            trigger,
+                            older,
+                        });
                     }
                 }
             }
@@ -250,6 +289,80 @@ impl Game {
         })
     }
 
+    // ---- "loses all abilities" ----
+
+    /// What makes `id` lose all its abilities now.
+    fn w4c_reveal_losses(&self, id: ObjId) -> W4cRevealLosses {
+        let zcc = self.obj(id).zcc;
+        let (dressed, mooned) = (self.lpc_dressed_down(id), self.blood_mooned(id));
+        let toxic = self.toxic_land(id);
+        let on_battlefield = self.battlefield.iter().copied();
+        let mut by: Vec<(ObjId, u32)> = on_battlefield
+            .filter(|&x| {
+                let d = self.def_of(x);
+                (dressed && d.mana_ext.creatures_lose_all_abilities)
+                    || (mooned && x != id && d.nonbasic_lands_are_mountains)
+                    || (toxic && x != id && d.lp_pd.toxicrene)
+                    || (self.obj(x).attached_to == Some((id, zcc))
+                        && d.statics.iter().any(|s| s.lose_abilities))
+            })
+            .map(|x| (x, self.obj(x).zcc))
+            .collect();
+        if self.grpc.on && self.grpc11_tidebound(id) {
+            let bound = self.grpc.tidebound.iter();
+            by.extend(bound.filter(|e| (e.0, e.1) == (id, zcc)).map(|e| (e.2, e.3)));
+        }
+        let effects = self.type_changes(id).filter(|c| c.lose_abilities);
+        W4cRevealLosses {
+            by,
+            effects: effects.map(|c| c.turn).collect(),
+        }
+    }
+
+    /// Whether `id` has lost an ability it was given when `older` was all that took its abilities
+    /// (CR 613.7).
+    fn w4c_reveal_lost_since(&self, id: ObjId, older: &W4cRevealLosses) -> bool {
+        if !self.lost_abilities(id) {
+            return false;
+        }
+        let now = self.w4c_reveal_losses(id);
+        if now.by.is_empty() && now.effects.is_empty() {
+            return true; // something this lane doesn't know
+        }
+        let count = |v: &[u32], turn: u32| v.iter().filter(|&&t| t == turn).count();
+        now.by.iter().any(|x| !older.by.contains(x))
+            || now
+                .effects
+                .iter()
+                .any(|&t| count(&now.effects, t) > count(&older.effects, t))
+    }
+
+    /// Before a player gets priority: notes each Aura newly on a creature it gives a trigger. Only with
+    /// [`W4cRevealState::on`].
+    pub(super) fn w4c_reveal_note_hosts(&mut self) {
+        let gives = |g: &Game, x: ObjId| {
+            let triggers = &g.def_of(x).triggers;
+            triggers.iter().any(|t| t.when == When::W4cRevealHostsUpkeep)
+        };
+        let mut old = std::mem::take(&mut self.w4p4.reveal.hosts);
+        let mut hosts = Vec::new();
+        for &x in &self.battlefield {
+            let Some(host) = self.obj(x).attached_to.filter(|_| gives(self, x)) else {
+                continue;
+            };
+            let aura = (x, self.obj(x).zcc);
+            hosts.push(match old.iter().position(|e| (e.aura, e.host) == (aura, host)) {
+                Some(n) => old.swap_remove(n),
+                None => W4cRevealHost {
+                    aura,
+                    host,
+                    older: self.w4c_reveal_losses(host.0),
+                },
+            });
+        }
+        self.w4p4.reveal.hosts = hosts;
+    }
+
     // ---- hooks ----
 
     /// An object is now card `def`: turns the upkeep hook on for a card that needs it.
@@ -291,10 +404,14 @@ impl Game {
                         let Some((host, zcc)) = o.attached_to else {
                             continue;
                         };
+                        let aura = (x, o.zcc);
+                        let noted = self.w4p4.reveal.hosts.iter();
+                        let mut noted = noted.filter(|e| (e.aura, e.host) == (aura, (host, zcc)));
+                        let older = noted.next().map(|e| e.older.clone()).unwrap_or_default();
                         let h = self.obj(host);
                         let there = h.zone == Zone::Battlefield && h.zcc == zcc;
                         // The creature has the ability: its controller's upkeep, and their trigger.
-                        if there && h.controller == active && !self.lost_abilities(host) {
+                        if there && h.controller == active && !self.w4c_reveal_lost_since(host, &older) {
                             self.triggered.push(StackItem {
                                 controller: active,
                                 extra: Some(host),
@@ -312,14 +429,18 @@ impl Game {
     /// An end step begins: the triggers `ItGainsReturnAtYourEndStep` gave. Nothing without one.
     pub(super) fn w4c_reveal_end_step(&mut self) {
         let mut gained = std::mem::take(&mut self.w4p4.reveal.gained);
-        gained.retain(|&(c, zcc, ..)| self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc);
-        for &(c, zcc, source, trigger) in &gained {
-            if self.obj(c).controller == self.active && !self.lost_abilities(c) {
+        gained.retain(|e| {
+            let o = self.obj(e.creature);
+            o.zone == Zone::Battlefield && o.zcc == e.zcc
+        });
+        for e in &gained {
+            let its_controller = self.obj(e.creature).controller;
+            if its_controller == self.active && !self.w4c_reveal_lost_since(e.creature, &e.older) {
                 self.triggered.push(StackItem {
-                    kind: StackKind::Trigger(trigger),
-                    extra: Some(c),
-                    amount: zcc as i32,
-                    ..Game::casting(source, self.active)
+                    kind: StackKind::Trigger(e.trigger),
+                    extra: Some(e.creature),
+                    amount: e.zcc as i32,
+                    ..Game::casting(e.source, self.active)
                 });
             }
         }

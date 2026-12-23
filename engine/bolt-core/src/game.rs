@@ -40377,6 +40377,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4p4.reveal.on {
+            self.w4c_reveal_note_hosts(); // Shifting Shadow (game/w4c_reveal.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {

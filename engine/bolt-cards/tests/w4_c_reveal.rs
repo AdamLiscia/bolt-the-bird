@@ -472,6 +472,51 @@ fn shifting_shadows_trigger_is_about_the_creature_it_was() {
     assert_eq!(zone(&g, s), Zone::Graveyard);
 }
 
+#[test]
+fn shifting_shadow_stays_on_a_creature_that_lives_if_it_cant_enchant_the_next() {
+    // Indestructible, then protection from red (CR 701.3b): the Aura doesn't move.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let z = put(&mut g, 0, "Zetalpa, Primal Dawn");
+        let t = top(&mut g, 0, &["Sphinx of the Steel Wind"]);
+        let s = hand(&mut g, 0, "Shifting Shadow");
+        cast_with(&mut g, s, pick(vec![obj(z)]));
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert!(on_battlefield(&g, z, 0) && on_battlefield(&g, t[0], 0));
+        assert_eq!(zone(&g, s), Zone::Battlefield, "{n} seats");
+        assert_eq!(attached(&g, s), Some(z), "{n} seats");
+    }
+}
+
+#[test]
+fn shifting_shadows_trigger_is_lost_only_to_a_later_loss_of_abilities() {
+    // CR 613.7: an Aura and a resolved effect that take all abilities, before and after the Shadow.
+    for (n, host, turn) in [(2, 1, 4), (4, 2, 5)] {
+        for loss in ["Fresh Start", "Abigale, Eloquent First-Year"] {
+            for loss_first in [true, false] {
+                let mut g = multi(n);
+                let bear = put(&mut g, host, "Bear Cub");
+                let t = top(&mut g, host, &["Murder", "Elvish Warrior"]);
+                let s = hand(&mut g, 0, "Shifting Shadow");
+                let l = hand(&mut g, 0, loss);
+                for c in if loss_first { [l, s] } else { [s, l] } {
+                    cast_with(&mut g, c, pick(vec![obj(bear)]));
+                }
+                assert_eq!(attached(&g, s), Some(bear));
+                turn_of(&mut g, turn, host);
+                let why = format!("{n} seats, {loss}, first: {loss_first}");
+                if loss_first {
+                    assert_eq!(zone(&g, bear), Zone::Graveyard, "{why}");
+                    assert_eq!(attached(&g, s), Some(t[1]), "{why}");
+                } else {
+                    assert_eq!(zone(&g, bear), Zone::Battlefield, "{why}");
+                    assert_eq!(attached(&g, s), Some(bear), "{why}");
+                }
+            }
+        }
+    }
+}
+
 // ---- Curse of Unbinding ----
 
 #[test]
@@ -691,7 +736,10 @@ fn genesis_storm_reveals_once_and_once_per_commander_cast() {
 // ---- Aethermage's Touch ----
 
 fn touched(seats: usize) -> (Game, ObjId) {
-    let mut g = multi(seats);
+    touched_in(multi(seats))
+}
+
+fn touched_in(mut g: Game) -> (Game, ObjId) {
     let t = top(
         &mut g,
         0,
@@ -737,6 +785,106 @@ fn aethermages_touch_forgets_a_new_object_and_takes_no_for_an_answer() {
     let a = hand(&mut g, 0, "Aethermage's Touch");
     cast_with(&mut g, a, no_or_first);
     assert_eq!(bottom(&g, 0, 4), sorted(&t));
+}
+
+#[test]
+fn aethermages_touch_gives_its_trigger_under_an_older_dress_down() {
+    // CR 613.7: the creature lost its abilities first, then gained this one.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 1, "Dress Down");
+        let (mut g, goblin) = touched_in(g);
+        turn_of(&mut g, 4, 1);
+        assert!(g.players[0].hand.contains(&goblin), "{n} seats");
+    }
+}
+
+#[test]
+fn aethermages_touch_loses_its_trigger_to_a_later_dress_down_while_it_lasts() {
+    for n in [2, 4] {
+        let (mut g, goblin) = touched(n);
+        let d = hand(&mut g, 0, "Dress Down");
+        cast_with(&mut g, d, first);
+        turn_of(&mut g, 4, 1);
+        assert_eq!(zone(&g, d), Zone::Graveyard);
+        assert!(on_battlefield(&g, goblin, 0), "{n} seats: it had no abilities");
+        // Dress Down is gone: the next of your end steps returns it.
+        turn_of(&mut g, 4 + n as u32, 1);
+        assert!(g.players[0].hand.contains(&goblin), "{n} seats");
+    }
+}
+
+// ---- What each seat may know ----
+
+/// Passes until seat 0 must decide.
+fn until_asked(g: &mut Game) {
+    while !matches!(g.pending, Pending::Decide(_)) {
+        assert!(!g.items.is_empty(), "nothing was asked");
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(0), "only the player looking is asked");
+}
+
+/// Whether `c` could be another card, for all `viewer` knows.
+fn unknown_to(g: &Game, viewer: usize, c: ObjId) -> bool {
+    (0..20).any(|seed| {
+        let mut h = g.clone();
+        h.determinize(viewer, seed);
+        h.obj(c).def != g.obj(c).def
+    })
+}
+
+#[test]
+fn cards_looked_at_are_known_only_to_the_player_looking() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let t = top(&mut g, 0, &["Murder", "Island", "Shock"]);
+        let c = hand(&mut g, 0, "Telling Time");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g);
+        assert_eq!(sorted(&offered(&g)), sorted(&t));
+        for &x in &t {
+            assert!(!unknown_to(&g, 0, x), "{n} seats: seat 0 sees it");
+            assert!(
+                (1..n).all(|q| unknown_to(&g, q, x)),
+                "{n} seats: the others don't"
+            );
+        }
+
+        let mut g = multi(n);
+        let p = put(&mut g, 0, "Heroes' Podium");
+        let t = top(&mut g, 0, &["Murder", "Squee, the Immortal"]);
+        let podium = Action::ActivateX {
+            id: p,
+            n: 0,
+            victim: None,
+            x: 2,
+        };
+        act(&mut g, podium);
+        until_asked(&mut g);
+        assert_eq!(offered(&g), [t[1]]);
+        assert!(!unknown_to(&g, 0, t[1]), "{n} seats: seat 0 sees it");
+        assert!(
+            (1..n).all(|q| unknown_to(&g, q, t[1])),
+            "{n} seats: the others don't"
+        );
+    }
+}
+
+#[test]
+fn the_player_revealing_is_the_only_one_asked() {
+    for n in [2, 4] {
+        for name in ["Genesis Storm", "Aethermage's Touch", "Kruphix's Insight"] {
+            let mut g = multi(n);
+            let t = top(&mut g, 0, &["Bitterblossom", "Bear Cub", "Murder", "Shock"]);
+            let c = hand(&mut g, 0, name);
+            act(&mut g, Action::Cast(c));
+            until_asked(&mut g);
+            let want = if name == "Aethermage's Touch" { t[1] } else { t[0] };
+            assert_eq!(offered(&g), [want], "{n} seats, {name}");
+            assert!(g.legal_actions().contains(&Action::No), "{n} seats, {name}");
+        }
+    }
 }
 
 // ---- Telling Time ----
