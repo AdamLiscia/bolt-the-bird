@@ -202,6 +202,64 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{G}", false, vec![with_counter], vec![Effect::Grant { slot: 0, keywords: Keywords::REACH }]);
             },
         ),
+        // A Saga creature, as Summon: Bahamut. Two slots with one filter are never the same
+        // creature ("each of up to two target creatures").
+        "Summon: Ixion" => s(
+            &[
+                "I — Aerospark — Exile target creature an opponent controls until this Saga leaves the battlefield.",
+                "II, III — Put a +1/+1 counter on each of up to two target creatures you control. You gain 2 life.",
+            ],
+            |d, _| {
+                chapter(d, 1, Ability::new(vec![OPP_CREATURE], vec![Effect::ExileUntilSourceLeaves(0)]));
+                for n in [2, 3] {
+                    let effects = vec![
+                        Effect::Counters { slot: 0, n: 1 },
+                        Effect::Counters { slot: 1, n: 1 },
+                        Effect::GainLife { who: Who::You, n: 2 },
+                    ];
+                    chapter(d, n, up_to(vec![YOUR_CREATURE; 2], effects));
+                }
+            },
+        ),
+        // A Room (CR 709.5), as Secret Arcade // Dusty Parlor.
+        "Bottomless Pool // Locker Room" => s(
+            &[
+                "When you unlock this door, return up to one target creature to its owner's hand.",
+                "Split: Whenever one or more creatures you control deal combat damage to a player, draw a card.",
+            ],
+            |d, _| {
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let bounce = up_to(vec![CREATURE], vec![Effect::Bounce(0)]);
+                d.triggers.push(Trigger { when: When::UnlockThisDoor(0), ability: bounce });
+                conditional(
+                    d,
+                    When::YourCreaturesDealCombatDamageToPlayer,
+                    Condition::LpBDoorUnlocked(1),
+                    vec![],
+                    vec![draw(1)],
+                );
+            },
+        ),
+        // Oblivion Ring's two linked triggers; the return brings back every card it exiled.
+        "Admonition Angel" => s(
+            &[
+                "Landfall — Whenever a land you control enters, you may exile target nonland permanent other than this creature.",
+                "When this creature leaves the battlefield, return all cards exiled with it to the battlefield under their owners' control.",
+            ],
+            |d, _| {
+                let other_nonland = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    other: true,
+                    ..Filter::ANY
+                };
+                may(d, When::LandYouControlEnters, vec![other_nonland], vec![Effect::LaneLpH(LpHEffect::ORingExile(0))]);
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::LaneLpH(LpHEffect::ORingReturn)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -225,4 +283,7 @@ pub const W3_D10_SCRIPTED: &[&str] = &[
     "Chittering Dispatcher",
     "Cloudgoat Ranger",
     "Aquastrand Spider",
+    "Summon: Ixion",
+    "Bottomless Pool // Locker Room",
+    "Admonition Angel",
 ];

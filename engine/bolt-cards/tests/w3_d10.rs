@@ -244,7 +244,7 @@ fn next_turn(g: &mut Game) {
 #[test]
 fn every_lane_w3_d10_card_is_supported() {
     // Parked (each needs a bolt-core piece or an ungrown token):
-    // Sam, Loyal Attendant: needs target-player choice for Partner with (no hard-wired "you"); also no cost reduction for Foods' activated abilities
+    // Sam, Loyal Attendant: no cost reduction for the activated abilities of Foods you control
     // Banish to Another Universe: no affinity for historic permanents (Reduction has only their total mana value)
     // Battle Mammoth: no "a permanent you control becomes the target" trigger (creatures only)
     // The Curse of Fenric: no per-player up-to-one destroy with a token for each; no become-a-named-Horror effect
@@ -256,7 +256,74 @@ fn every_lane_w3_d10_card_is_supported() {
     // Scion of Opulence: no this-or-another-nontoken-Vampire dies trigger; no player-chosen "sacrifice two artifacts" cost
     // Sawhorn Nemesis: no damage doubling for a chosen player
     // Narci, Fable Singer: no "you sacrifice an enchantment" trigger; no final-chapter-resolves trigger
-    // Unbreathing Horde: no "prevent that damage and remove one +1/+1 counter" (only one per damage); no Zombies-plus-graveyard entry count
+    // Unbreathing Horde: no "prevent that damage and remove one +1/+1 counter" (Protean Hydra's removes one for each damage); no entry counters for other Zombies plus Zombie cards in your graveyard
+    // Exchange of Words: no exchange of text boxes
+    // Plargg, Dean of Chaos: no reveal until a nonlegendary, nonland card with mana value 3 or less that may be cast free; back face Augusta: no pump for tapped/untapped others
+    // Commander Sofia Daguerre: Junk token ("{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.")
+    // Cosima, God of the Voyage: no landfall ability that works while the source is exiled, no voyage counters
+    // The Fourth Doctor: no once-a-turn historic play from the top of the library
+    // The Night of the Doctor: no choice of keyword counter on a permanent as an effect resolves (tokens only)
+    // Mila, Crafty Companion: no opponent-attacks-your-planeswalkers trigger; no "a permanent you control becomes the target" trigger
+    // Time Lord Regeneration: no granted dies trigger that reveals until a Time Lord creature card
+    // Pavel Chekov, First Posting: no draw replacement that reveals until a land or nonland card
+    // Trove Warden: no exile of a graveyard card linked for a plain return of all of them (ORingExile takes permanents only)
+    // Journey to the Lost City: no d20 table over the cards just exiled
+    // Typhoid Mary, Fractured: no mode chosen at random
+    // Canoptek Spyder: no "another nontoken artifact creature or Vehicle you control enters" trigger
+    // The Pandorica: no phasing out for as long as the source stays tapped
+    // Champions of Minas Tirith: no begin-combat "pays {X} or can't attack you" (X the cards in their hand)
+    // Benevolent Hydra: "that many plus one" exists only for every creature you control, not only the others
+    // Karvanista, Loyal Lupari // Lupari Shield: no until-your-next-turn grant limited to a subtype (Humans)
+    // Moonlight Bargain: no pay-2-life-for-each-card look
+    // Tarmogoyf Nest: Tarmogoyf token; no granted land ability that makes it
+    // Wild Endeavor: no two-dice roll with a chosen result
+    // Landroval, Horizon Witness: no "two or more creatures attack a player" trigger counted per player (only "attack with N or more")
+    // Thantis, the Warweaver: no "all creatures attack each combat if able"
+    // Vanguard of the Restless: no pump per commander cast from the command zone; no Spirit-enters trigger from the graveyard
+    // Demonic Covenant: no "Demons attack a player" trigger, no shares-all-card-types mill check; token "5/5 black Demon with flying"
+    // Verrak, Warped Sengir: no ability-with-life-paid trigger that copies it
+    // Fealty to the Realm: no "the monarch controls enchanted creature"
+    // Taigam, Ojutai Master: no granted rebound
+    // Nazahn, Revered Bladesmith: no search that puts a card named Hammer of Nazahn onto the battlefield and any other Equipment into hand
+    // Roadkill Rodney: no squad; Mutagen token
+    // Twins of Discord: no "creatures of the chosen parity can't block this turn"; no bloodthirst for other colorless creatures
+    // Gwaihir, Greatest of the Eagles: no "gained 3 or more life this turn" condition; token "3/3 white Bird, flying, with the attack trigger"
+    // Bast, Panther Goddess: no "can't attack or block unless you control three or more creatures"
+    // This Is How It Ends: no owner-shuffles then villainous choice
+    // Unexplained Absence: no per-player exile up to one with its controller cloaking
+    // Queen Marchesa: no "an opponent is the monarch" condition; token "1/1 black Assassin with deathtouch and haste"
+    // Yuma, Proud Protector: no reduction per land card in your graveyard, no Desert-to-graveyard trigger; token "4/2 green Plant Warrior with reach"
+    // Screamer-Killer: no "you cast a creature spell with mana value 5 or greater" trigger (creature spells or mana value, not both)
+    // Craig Boone, Novac Guard: no reflexive damage by quest counters that the creature's controller may take instead
+    // Skeleton Crew: no creature-cards-leave-your-graveyard trigger, no "Skeleton or Pirate" lord; token "2/2 black Skeleton Pirate"
+    // Yusri, Fortune's Flame: no choose-a-number coin flips
+    // Cryptic Pursuit: no manifest on casting, no face-down-creature dies trigger
+    // Imposing Grandeur: no "each player may discard their hand and draw" by commander mana value
+    // The Thirteenth Doctor: no untap of each creature you control with a counter on it
+    // Ultimate Magic: Meteor: no cast-from-exile rider that picks a permanent for each opponent
+    // Emet-Selch of the Third Seat: no reduction for spells cast from your graveyard; no opponents-lose-life trigger limited to once a turn that casts a target card
+    // Day of the Moon: no choice of a creature card name with a goad by the names chosen
+    // Szarekh, the Silent King: no "artifact creature or Vehicle card" pick among the milled cards
+    // Sinister Gnarlbark: no mandatory blight (only "you may blight")
+    // Ohran Viper: no "deals combat damage to a creature: destroy it at end of combat" for the source itself (Sosuke's flag is Warriors)
+    // Custodi Lich: no "whenever you become the monarch" trigger
+    // Hazezon, Shaper of Sand: no desertwalk, no Desert plays from the graveyard; token "1/1 red, green, and white Sand Warrior"
+    // Perception Bobblehead: no look at X cards by subtype count with a free cast of mana value 3 or less
+    // Creeping Renaissance: no choice of a permanent type
+    // Wall of Stolen Identity: no copy-except (Wall, defender) with a tap-and-hold on the copied creature
+    // Vrestin, Menoptra Leader: no "each attacking Insect" counters; token "1/1 green and white Alien Insect with flying"
+    // Magus of the Vineyard: no "that player adds {G}{G}" (Blinkmoth Urn's effect is {C} per artifact)
+    // Tower Winder: no library and/or graveyard search for a named card to hand
+    // Imotekh the Stormlord: no artifact-cards-leave-your-graveyard trigger (any cards, or on your turn only)
+    // Tree of Redemption: no exchange with your own life total (Tree of Perdition's targets an opponent)
+    // Muddle, the Ever-Changing: no until-end-of-turn copy that keeps myriad
+    // Protection Magic: no plain shield counter effect (only Shield Broker's, with control)
+    // Sicarian Infiltrator: no squad
+    // Scurry of Gremlins: no energy per creature you control; token "1/1 red Gremlin"
+    // Davros, Dalek Creator: no villainous choice for each opponent who lost 3 or more life; token "3/3 black Dalek artifact creature with menace"
+    // Wilfred Mott: no look at X cards by the source's time counters
+    // Necron Overlord: no "tap X untapped artifacts" cost (tokens only)
+    // Foster: no reveal until a creature card with the rest into your graveyard
     for name in bolt_cards::scripts::W3_D10_SCRIPTED {
         supported(name);
     }
@@ -741,4 +808,156 @@ fn aquastrand_spider_grafts_and_gives_reach_to_creatures_with_counters() {
     assert!(offered.contains(&bear) && offered.contains(&s) && !offered.contains(&elves));
     run(&mut g, pick(vec![on(bear)]));
     assert!(g.keywords(bear).has(Keywords::REACH) && !g.keywords(s).has(Keywords::REACH));
+}
+
+/// `advance` with attack-free turns, answering targets and decisions with `f`.
+fn advance_with(g: &mut Game, done: impl Fn(&Game) -> bool, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn summon_ixion_exiles_until_it_leaves_then_grows_up_to_two() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Serra Angel");
+    let ixion = hand(&mut g, 0, "Summon: Ixion");
+    act(&mut g, Action::Cast(ixion));
+    run(&mut g, |g| {
+        let offered = object_targets(g);
+        assert!(offered.contains(&theirs) && !offered.contains(&mine));
+        Action::Target(on(theirs))
+    });
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    assert!(g.keywords(ixion).has(Keywords::FIRST_STRIKE));
+    assert_eq!((g.power(ixion), g.toughness(ixion)), (3, 3));
+    // Chapter II, both slots: the Bears and Ixion itself, never one creature twice.
+    let at = |t: u32| {
+        move |g: &Game| {
+            g.turn == t && g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)
+        }
+    };
+    let start = g.turn;
+    let mut picked: Vec<ObjId> = vec![];
+    advance_with(&mut g, at(start + 2), |g| {
+        let l = g.legal_actions();
+        if let Pending::ChooseTarget(_) = g.pending {
+            let offered = object_targets(g);
+            assert!(!offered.iter().any(|x| picked.contains(x)));
+            for x in [mine, ixion] {
+                if offered.contains(&x) {
+                    picked.push(x);
+                    return Action::Target(on(x));
+                }
+            }
+        }
+        l[0]
+    });
+    assert_eq!((g.obj(mine).counters, g.obj(ixion).counters), (1, 1));
+    assert_eq!(g.players[0].life, 42);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    // Chapter III with no targets still gains life; then the Saga is sacrificed and the Angel is back.
+    advance_with(&mut g, at(start + 4), |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(mine).counters, 1, "up to two: none");
+    assert_eq!(g.players[0].life, 44);
+    assert_eq!(g.obj(ixion).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).controller, 1);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}
+
+#[test]
+fn bottomless_pool_bounces_up_to_one_creature_when_unlocked() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Bottomless Pool // Locker Room");
+    cast_with(&mut g, room, pick(vec![on(bear)]));
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    // Its other door is locked: combat damage draws nothing.
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[mine], 1);
+    let before = hand_len(&g, 0);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(hand_len(&g, 0), before);
+}
+
+#[test]
+fn locker_room_draws_once_a_combat_and_the_pool_can_be_unlocked_later() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Serra Angel");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Bottomless Pool // Locker Room");
+    act(&mut g, Action::CastOmen(room));
+    settle(&mut g);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield, "the Pool is locked");
+    declare(&mut g, &[a, b], 1);
+    let before = hand_len(&g, 0);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, 36);
+    assert_eq!(hand_len(&g, 0), before + 1, "one or more creatures: one card");
+    act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK));
+    run(&mut g, pick(vec![on(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Hand);
+}
+
+#[test]
+fn admonition_angel_exiles_on_each_landfall_and_returns_everything() {
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Admonition Angel");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let other = put(&mut g, 1, "Llanowar Elves");
+    for want in [bear, ring] {
+        let land = hand(&mut g, 0, "Island");
+        act(&mut g, Action::PlayLand(land));
+        run(&mut g, |g| {
+            let offered = object_targets(g);
+            if offered.is_empty() {
+                return yes_or_first(g);
+            }
+            assert!(!offered.contains(&angel) && !offered.contains(&land));
+            Action::Target(on(want))
+        });
+        assert_eq!(g.obj(want).zone, Zone::Exile);
+        next_turn(&mut g);
+        next_turn(&mut g);
+    }
+    // You may: declined.
+    let land = hand(&mut g, 0, "Island");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else {
+            Action::Target(on(other))
+        }
+    });
+    assert_eq!(g.obj(other).zone, Zone::Battlefield);
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, pick(vec![on(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    for x in [bear, ring] {
+        assert_eq!((g.obj(x).zone, g.obj(x).controller), (Zone::Battlefield, 1));
+    }
 }
