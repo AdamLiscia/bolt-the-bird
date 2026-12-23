@@ -1495,3 +1495,32 @@ fn other_choices_go_on_without_the_cards_of_a_player_who_leaves() {
     assert_eq!([gone, stays].map(|c| zone(&g, c)), [Zone::Left, Zone::Exile]);
     assert_eq!(zone(&g, maw), Zone::Battlefield, "not countered");
 }
+
+/// CR 607.2a: Vault 13 returns only what it exiled itself. What Calix exiled until it leaves comes back
+/// when it does.
+#[test]
+fn vault_13_leaves_what_calix_exiled_to_calix() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let back = [0, q].map(|p| put(&mut g, p, "Serra Angel"));
+        let vault = cast(
+            &mut g,
+            "Vault 13: Dweller's Journey",
+            pick(back.iter().map(|&c| obj(c)).collect()),
+        );
+        let maw = put(&mut g, q, "Colossal Dreadmaw");
+        let calix = cast(&mut g, "Calix, Destiny's Hand", first);
+        act(&mut g, Action::Loyalty(calix, 1));
+        run(&mut g, pick(vec![obj(maw), obj(vault)]));
+        assert_eq!(zone(&g, maw), Zone::Exile);
+        let mut asks = 0;
+        turn_with(&mut g, 3 + 2 * n as u32, 0, |g| {
+            asks += u32::from(asked(g).is_some());
+            prefer(g, &back.map(Action::Pick))
+        });
+        assert_eq!(asks, 0, "just two cards: both return");
+        assert!(back.iter().all(|&c| zone(&g, c) == Zone::Battlefield));
+        assert_eq!(zone(&g, vault), Zone::Graveyard);
+        assert_eq!((zone(&g, maw), o(&g, maw).controller), (Zone::Battlefield, q));
+    }
+}
