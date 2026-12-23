@@ -8243,7 +8243,6 @@ Psychic Frog	u10	2026-12-23 11:12:51
 Sublime Epiphany	u4	2026-12-23 11:13:14
 Fertilid	u4	2026-12-23 11:13:14
 Fury	u4	2026-12-23 11:13:14
-Bone Miser	u4	2026-12-23 11:13:14
 Mindless Automaton	u4	2026-12-23 11:13:14
 Persistent Constrictor	u4	2026-12-23 11:13:14
 Merry, Warden of Isengard	u4	2026-12-23 11:13:14
@@ -8602,7 +8601,6 @@ Mire in Misery	p3	2026-12-23 11:35:34
 Dredge the Mire	p3	2026-12-23 11:35:34
 Damocles Base, Sword of Kang	p3	2026-12-23 11:35:34
 Terrapact Intimidator	p3	2026-12-23 11:35:34
-Palantír of Orthanc	p3	2026-12-23 11:35:34
 Snort	p3	2026-12-23 11:35:34
 Ruin Grinder	p3	2026-12-23 11:35:34
 Highcliff Felidar	p3	2026-12-23 11:35:34
@@ -9094,3 +9092,105 @@ Oviya, Automech Artisan	asl	2026-12-23 12:56:21
 Meek Attack	asl	2026-12-23 13:55:50
 Vault 101: Birthday Party	asl	2026-12-23 13:55:50
 Moira and Teshar	asl	2026-12-23 13:55:50
+Cloud Key	ctype	2026-12-23 14:27:59
+Selfless Safewright	ctype	2026-12-23 14:27:59
+Petrified Hamlet	ctype	2026-12-23 14:27:59
+Psychic Paper	ctype	2026-12-23 14:27:59
+Oona, Queen of the Fae	ctype	2026-12-23 14:27:59
+Split Decision	ctype	2026-12-23 14:27:59
+Magister of Worth	ctype	2026-12-23 14:27:59
+Trap the Trespassers	ctype	2026-12-23 14:27:59
+Elrond of the White Council	ctype	2026-12-23 14:27:59
+Isshin, Two Heavens as One	ctype	2026-12-23 14:27:59
+Annie Joins Up	ctype	2026-12-23 14:27:59
+Raff Capashen, Ship's Mage	casting	2026-12-23 14:28:03
+Quick Sliver	casting	2026-12-23 14:28:03
+Desert	casting	2026-12-23 14:28:03
+Leonin Shikari	casting	2026-12-23 14:28:03
+Daretti, Scrap Savant	casting	2026-12-23 14:28:03
+The Chain Veil	casting	2026-12-23 14:28:03
+Kaito, Dancing Shadow	casting	2026-12-23 14:28:03
+Doom's Time Platform	casting	2026-12-23 14:28:03
+Inspiring Refrain	casting	2026-12-23 14:28:03
+Suspended Sentence	casting	2026-12-23 14:28:03
+Hooded Hydra	facedown	2026-12-23 14:28:03
+Scroll of Fate	facedown	2026-12-23 14:28:03
+Trail of Mystery	facedown	2026-12-23 14:28:03
+Orochi Soul-Reaver	facedown	2026-12-23 14:28:03
+Ainok Survivalist	facedown	2026-12-23 14:28:03
+Deathmist Raptor	facedown	2026-12-23 14:28:03
+Experiment Twelve	facedown	2026-12-23 14:28:03
+Thieving Amalgam	facedown	2026-12-23 14:28:03
+Gemrazer	mutate	2026-12-23 14:28:03
+Sawtusk Demolisher	mutate	2026-12-23 14:28:03
+Pouncing Shoreshark	mutate	2026-12-23 14:28:03
+Auspicious Starrix	mutate	2026-12-23 14:28:03
+Grim Servant	search	2026-12-23 14:28:34
+Field of Ruin	search	2026-12-23 14:28:34
+Nissa's Pilgrimage	search	2026-12-23 14:28:34
+Goblin Recruiter	search	2026-12-23 14:28:34
+The Earth King	search	2026-12-23 14:28:34
+Unlucky Cabbage Merchant	search	2026-12-23 14:28:34
+Oreskos Explorer	search	2026-12-23 14:28:34
+Gate to the Afterlife	search	2026-12-23 14:28:34
+Dwarven Recruiter	search	2026-12-23 14:28:34
+Elixir of Immortality	search	2026-12-23 14:28:34
+Lim-Dûl's Vault	search	2026-12-23 14:28:34
+Memory Lapse	search	2026-12-23 14:28:34
+Oblation	search	2026-12-23 14:28:34
+Portent	search	2026-12-23 14:28:34
+Crystalline Crawler	sunburst	2026-12-23 14:28:34
+Coin of Mastery	sunburst	2026-12-23 14:28:34
+Lux Artillery	sunburst	2026-12-23 14:28:34
+Pentad Prism	sunburst	2026-12-23 14:28:34
+Solar Array	sunburst	2026-12-23 14:28:34
+Etched Oracle	sunburst	2026-12-23 14:28:34
+Stonecoil Serpent	sunburst	2026-12-23 14:28:35
+Basri's Lieutenant	sunburst	2026-12-23 14:28:35
+Eldritch Immunity	sunburst	2026-12-23 14:28:35
+Teysa, Envoy of Ghosts	sunburst	2026-12-23 14:28:35
+Stuffy Doll	dmgtrig	2026-12-23 14:28:35
+Spirit Link	dmgtrig	2026-12-23 14:28:35
+Fiendlash	dmgtrig	2026-12-23 14:28:35
+Marauding Raptor	dmgtrig	2026-12-23 14:28:35
+Shellshock	dmgtrig	2026-12-23 14:28:35
+Hercules, Olympian Hero	dmgtrig	2026-12-23 14:28:35
+Vampiric Link	dmgtrig	2026-12-23 14:28:35
+Scheming Symmetry	u11	2026-12-23 14:28:44
+Murkfiend Liege	phases	2026-12-23 14:28:52
+Full Throttle	phases	2026-12-23 14:28:52
+Sphinx of the Second Sun	phases	2026-12-23 14:28:52
+Goblin Welder	phases	2026-12-23 14:28:52
+Out of Time	phases	2026-12-23 14:28:52
+Godo, Bandit Warlord	phases	2026-12-23 14:28:52
+Vanishing	phases	2026-12-23 14:28:52
+Druid's Familiar	phases	2026-12-23 14:28:52
+Overmaster	phases	2026-12-23 14:28:52
+Magma Opus	phases	2026-12-23 14:28:52
+Oubliette	phases	2026-12-23 14:28:52
+Elemental Mastery	phases	2026-12-23 14:28:52
+Manaform Hellkite	phases	2026-12-23 14:28:52
+Strict Proctor	oneoff	2026-12-23 14:28:52
+Unholy Annex // Ritual Chamber	oneoff	2026-12-23 14:28:52
+Caesar, Legion's Emperor	oneoff	2026-12-23 14:28:52
+Gleaming Overseer	oneoff	2026-12-23 14:28:52
+Keen Duelist	oneoff	2026-12-23 14:28:52
+Sigarda's Splendor	oneoff	2026-12-23 14:28:52
+Tiller Engine	oneoff	2026-12-23 14:28:52
+Reverse the Sands	oneoff	2026-12-23 14:28:52
+Jace, Architect of Thought	oneoff	2026-12-23 14:28:52
+Armory Automaton	oneoff	2026-12-23 14:28:52
+Curse of Fool's Wisdom	oneoff	2026-12-23 14:28:52
+Joo Dee, One of Many	oneoff	2026-12-23 14:28:52
+Slicer, Hired Muscle // Slicer, High-Speed Antagonist	control	2026-12-23 14:28:52
+Vault 75: Middle School	oneoff	2026-12-23 14:31:18
+Kelsien, the Plague	oneoff	2026-12-23 14:31:18
+Biovisionary	oneoff	2026-12-23 14:31:18
+Necron Monolith	oneoff	2026-12-23 14:31:18
+Twilight Shepherd	oneoff	2026-12-23 14:31:18
+Sidequest: Card Collection // Magicked Card	oneoff	2026-12-23 14:31:18
+Ever-Watching Threshold	oneoff	2026-12-23 14:31:18
+Immobilizing Ink	oneoff	2026-12-23 14:31:18
+Chamber of Manipulation	oneoff	2026-12-23 14:31:18
+Learn from the Past	oneoff	2026-12-23 14:31:18
+Fire-Belly Changeling	oneoff	2026-12-23 14:31:18
