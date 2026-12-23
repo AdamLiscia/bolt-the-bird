@@ -309,6 +309,43 @@ fn chaotic_transformation_the_creature_first() {
     );
 }
 
+/// Seat 1 is asked which permanent is first and concedes, at the first question or the second: seat 2
+/// still gets a card for its own.
+#[test]
+fn chaotic_transformation_goes_on_when_the_player_asked_concedes() {
+    for answers in [0, 1] {
+        let mut g = game_n(4);
+        let ring = put(&mut g, 1, "Sol Ring");
+        let angel = put(&mut g, 1, "Serra Angel");
+        let growth = put(&mut g, 1, "Glorious Anthem");
+        let island = named(&g, 2, "Island")[0];
+        top(&mut g, 1, "Juggernaut");
+        let (plains, library) = (named(&g, 2, "Plains").len(), g.players[2].library.len());
+        let c = hand(&mut g, 0, "Chaotic Transformation");
+        act(&mut g, Action::Cast(c));
+        words(
+            &mut g,
+            &[Some(ring), Some(angel), Some(growth), None, Some(island)],
+        );
+        resolve(&mut g);
+        for _ in 0..answers {
+            act(&mut g, Action::Pick(ring));
+            resolve(&mut g);
+        }
+        assert_eq!(g.pending, Pending::Decide(1), "after {answers} answers");
+        g.concede(1);
+        resolve(&mut g);
+        assert!(g.items.is_empty() && g.decision.is_none());
+        assert_eq!((zone(&g, island), zone(&g, c)), (Zone::Exile, Zone::Graveyard));
+        assert_eq!(
+            named(&g, 2, "Plains").len(),
+            plains + 1,
+            "after {answers} answers"
+        );
+        assert_eq!(g.players[2].library.len(), library - 1);
+    }
+}
+
 #[test]
 fn chaotic_transformation_one_permanent_for_two_words_and_a_land() {
     let mut g = game_n(4);

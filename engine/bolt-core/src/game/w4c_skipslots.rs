@@ -183,9 +183,13 @@ impl Game {
             W4cSkipslotsEffect::Reveal => {
                 let card = Game::slot_object(item, legal, REVEAL_SLOT);
                 let at = self.w4cs.exiled.iter().position(|e| Some(e.card) == card);
-                if let Some(at) = at {
-                    let e = self.w4cs.exiled.remove(at);
-                    self.w4cs_reveal(e);
+                match at {
+                    Some(at) => {
+                        let e = self.w4cs.exiled.remove(at);
+                        self.w4cs_reveal(e);
+                    }
+                    // The player asked has left the game: on to the others (`apnap` skips them).
+                    None => self.w4cs_push(W4cSkipslotsEffect::NextReveal),
                 }
             }
             W4cSkipslotsEffect::Shuffle(q) => self.shuffle_library(q as PlayerId),
