@@ -601,6 +601,8 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Cards push 4, core lane oneoff: its activation limit (game/w4c_oneoff.rs).
+    pub w4c_oneoff: crate::game::w4c_oneoff::W4cOneoffActivated,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,

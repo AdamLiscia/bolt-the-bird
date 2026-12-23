@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Cards push 4, core lane oneoff: one-off pieces (game/w4c_oneoff.rs).
+pub mod w4c_oneoff;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2605,6 +2607,8 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Cards push 4, lane oneoff: see [`w4c_oneoff::W4cOneoffAsk`].
+    W4cOneoffPick(w4c_oneoff::W4cOneoffAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3546,6 +3550,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Cards push 4, core lane oneoff: game/w4c_oneoff.rs.
+    pub w4c_oneoff: w4c_oneoff::W4cOneoffState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4055,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_oneoff: w4c_oneoff::W4cOneoffState::default(),
         }
     }
 
@@ -4249,6 +4256,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_oneoff_note_def(def); // game/w4c_oneoff.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7200,6 +7208,7 @@ impl Game {
             if o.zone == Zone::Battlefield && o.zcc == zcc && !o.tapped {
                 self.fire_source(id, When::EntersUntapped);
             }
+            self.w4c_oneoff_entered_tapped(id, zcc); // Tiller Engine (game/w4c_oneoff.rs)
         }
         for p in self.seats() {
             if std::mem::take(&mut self.graveyard_leave_any_pending[p]) {
@@ -8949,6 +8958,7 @@ impl Game {
                 }
             }
         }
+        self.w4c_oneoff_entered(before, id); // Strict Proctor, Sigarda's Splendor (game/w4c_oneoff.rs)
     }
 
     /// Hushbringer, Doorkeeper Thrull, Elesh Norn: the triggers `id` moving from `from` to `to`
@@ -10343,6 +10353,7 @@ impl Game {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
                 }
                 self.fire(p, When::YouDraw, None);
+                self.w4c_oneoff_drew(p); // Curse of Fool's Wisdom (game/w4c_oneoff.rs)
                 let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
                 self.lppd_filter_draw_triggers(p, before); // Tataru Taru (game/lp_pd.rs)
@@ -11515,6 +11526,7 @@ impl Game {
         if self.lppc.chaos_game {
             self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
         }
+        self.w4c_oneoff_pushed(); // Strict Proctor (game/w4c_oneoff.rs)
     }
 
     /// Whether the entry's source is still the object it was as the entry went on the stack: a
@@ -15220,6 +15232,7 @@ impl Game {
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
+                    || self.w4c_oneoff_spent(id, n) // game/w4c_oneoff.rs
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || self.players[p].energy < a.lppa_energy as u32 // Demon of Dark Schemes
@@ -16323,6 +16336,7 @@ impl Game {
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
+        self.w4c_oneoff_count(id, n); // game/w4c_oneoff.rs
         self.obj_mut(id).kind_counters -= a.remove_kind_counters;
         if a.lpa_add_kind_counter {
             self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
@@ -18863,6 +18877,7 @@ impl Game {
                     if self.lppb.g13.attack_seen {
                         self.g13_attacks_declared(); // Dollmaker's Shop, Doran, Marshstalker (game/grow13.rs)
                     }
+                    self.w4c_oneoff_attacks_declared(); // Ever-Watching Threshold (game/w4c_oneoff.rs)
                     if self.lppd.seen2 & lp_pd::SEEN2_TRUCE != 0 {
                         self.lppd_truce_attacks(); // Tenuous Truce (game/lp_pd.rs)
                     }
@@ -24019,6 +24034,13 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w4c_oneoff_decide(p, &d, a) {
+            // Strict Proctor's {2} (game/w4c_oneoff.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -35089,6 +35111,7 @@ impl Game {
             Effect::TemptExpand => self.tempt_expand(),
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
+            Effect::LaneW4cOneoff(e) => self.w4c_oneoff_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -39007,6 +39030,7 @@ impl Game {
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
             }
+            Some(Condition::W4cOneoffIf(c)) => self.w4c_oneoff_condition(*c, controller),
             Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(n)) => {
                 self.players[controller]
                     .graveyard
@@ -39652,6 +39676,7 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        self.w4c_oneoff_mark_waiting(); // Strict Proctor (game/w4c_oneoff.rs)
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),
@@ -39670,6 +39695,7 @@ impl Game {
             }
         });
         while !self.triggered.is_empty() {
+            self.w4c_oneoff_unmark_next(); // Strict Proctor (game/w4c_oneoff.rs)
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
@@ -39720,6 +39746,9 @@ impl Game {
                 return false;
             }
             // CR 603.3d: with no legal targets, the ability is removed from the stack.
+        }
+        if self.w4c_oneoff_put_queued() {
+            return self.put_triggers_on_stack(then); // Strict Proctor's (CR 603.3b; game/w4c_oneoff.rs)
         }
         true
     }
