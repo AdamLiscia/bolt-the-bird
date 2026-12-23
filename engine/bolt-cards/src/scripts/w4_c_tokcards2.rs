@@ -1,10 +1,10 @@
-//! Cards push 4, lane tokcards2: cards that waited for a token or for one piece of another core lane. No
-//! engine code of its own. Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_tokcards2.rs.
+//! Cards push 4, lane tokcards2: cards that waited for a token or for one piece of another core lane, and
+//! one small effect of its own (bolt-core's game/w4c_tokcards2.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_tokcards2.rs.
 
 use super::*;
 use bolt_core::{
     LpBEffect, W4cActtrigEffect, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho, W4cP910When as P9When,
-    W4cSet2Effect, W4cSuspendEffect,
+    W4cPhasesEffect, W4cSet2Effect, W4cSuspendEffect, W4cTokcards2Effect,
 };
 
 /// Marks a card with suspend or time travel: its time counters use the stack (game/w4c_suspend.rs).
@@ -102,6 +102,25 @@ pub fn script(name: &str) -> Option<Script> {
                 let ox = W4cSet2Effect::DestroyItsControllerCreates { slot: 0, def: t.grown("ox_2_4_white") };
                 let n = activated(d, "{1}", true, vec![CREATURE], vec![Effect::LaneW4cSet2(ox)]);
                 d.activated[n].remove_kind_counters = 1;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "The Moment" => s(
+            &[
+                "At the beginning of your upkeep, put a time counter on The Moment.",
+                "{2}, {T}: Untap target creature you control. It phases out until The Moment leaves the battlefield.",
+                "{3}, {T}: Destroy each nonland permanent with mana value less than or equal to the number of time counters on The Moment. Then sacrifice The Moment. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                time_card(d);
+                d.mana_ext.w4c_phases.card = true;
+                let tick = Effect::LaneW4cSuspend(W4cSuspendEffect::PutOnSource(1));
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![tick]);
+                let hold = W4cPhasesEffect::PhaseOutUntilSourceLeaves { slot: 0, tapped: false };
+                let hold = vec![Effect::UntapTarget(0), Effect::LaneW4cPhases(hold)];
+                activated(d, "{2}", true, vec![YOUR_CREATURE], hold);
+                let destroy = Effect::LaneW4cTokcards2(W4cTokcards2Effect::DestroyByTimeCountersThenSacrifice);
+                let n = activated(d, "{3}", true, vec![], vec![destroy]);
                 d.activated[n].sorcery = true;
             },
         ),

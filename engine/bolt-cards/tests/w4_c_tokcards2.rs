@@ -1,7 +1,10 @@
-//! Cards push 4, lane tokcards2. Scripts in src/scripts/w4_c_tokcards2.rs, no engine code of its own.
+//! Cards push 4, lane tokcards2. Scripts in src/scripts/w4_c_tokcards2.rs, The Moment's engine piece in bolt-core's
+//! game/w4c_tokcards2.rs.
 //! Helpers copied from tests/w4_c_p910.rs. Rulings quoted: Scryfall, read 2026-12-23.
 //!
-//! Parked: see the lane's report.
+//! Parked:
+// The Girl in the Fireplace: [needs:token=2/2 white Horse with "Doctors you control have horsemanship."][needs:static]
+//   horsemanship is `W4cRestrictRule::Horsemanship` on core-w4-restrict; no branch has the Horse
 
 #![allow(
     dead_code,
@@ -800,4 +803,107 @@ fn transmogrifying_wand_only_as_a_sorcery_and_only_if_the_target_is_there() {
     advance(&mut g, |g| g.step == Step::Main1 && g.turn == 4);
     advance(&mut g, |g| g.pending == Pending::Priority(0));
     assert!(!can_activate(&g, w, 0), "not on another turn");
+}
+
+// ---- The Moment ----
+
+fn on_field(g: &Game, x: ObjId) -> bool {
+    g.battlefield.contains(&x)
+}
+
+#[test]
+fn the_moment_counts_its_controllers_upkeeps() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    upkeep(&mut g, 2);
+    assert!(g.items.is_empty());
+    upkeep(&mut g, 0);
+    assert_eq!((time(&g, moment), g.items.len()), (0, 1));
+    resolve_one(&mut g);
+    assert_eq!(time(&g, moment), 1);
+}
+
+/// Rulings (2023-10-13): the creature "doesn't phase in during its controller's untap step as normal.
+/// Rather, it phases in immediately after The Moment leaves the battlefield."
+#[test]
+fn the_moment_hides_your_creature_until_it_leaves() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(moment, 0));
+    assert_eq!(object_targets(&g), vec![bear], "a creature you control");
+    act(&mut g, Action::Target(o(bear)));
+    settle(&mut g);
+    assert!(g.phased_out_now(bear) && !on_field(&g, bear) && on_field(&g, theirs));
+    turn_of(&mut g, 7, 0);
+    assert!(!on_field(&g, bear), "not in its untap step");
+    play(&mut g, 0, "Disenchant", pick(vec![o(moment)]));
+    assert_eq!(zone(&g, moment), Zone::Graveyard);
+    assert!(on_field(&g, bear) && !g.obj(bear).tapped);
+}
+
+/// Ruling (2023-10-13): if it leaves "before its first activated ability resolves, the target creature
+/// will be untapped, but won't phase out."
+#[test]
+fn the_moment_gone_first_only_untaps() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(moment, 0));
+    act(&mut g, Action::Target(o(bear)));
+    play(&mut g, 0, "Disenchant", pick(vec![o(moment)]));
+    assert_eq!(zone(&g, moment), Zone::Graveyard);
+    assert!(on_field(&g, bear) && !g.obj(bear).tapped);
+}
+
+/// Ruling (2023-10-13): it destroys itself "before you can sacrifice it if there are two or more time
+/// counters on it", and then nothing triggers on a sacrifice.
+#[test]
+fn the_moment_destroys_by_its_counters_and_is_sacrificed_only_if_still_there() {
+    for n in [1, 2] {
+        let mut g = multi(4);
+        let moment = put(&mut g, 0, "The Moment");
+        let held = put(&mut g, 0, "Memnite");
+        act(&mut g, Action::Activate(moment, 0));
+        run(&mut g, pick(vec![o(held)]));
+        assert!(g.phased_out_now(held));
+        g.objects[moment.0 as usize].tapped = false;
+        g.objects[moment.0 as usize].time_counters = n;
+        put(&mut g, 0, "Mayhem Devil"); // mana value 3
+        let ring = put(&mut g, 1, "Sol Ring");
+        let zero = put(&mut g, 3, "Memnite");
+        let two = put(&mut g, 2, "Grizzly Bears");
+        let three = put(&mut g, 2, "Regal Imperiosaur");
+        let lands = g.permanents(2).filter(|&x| g.types_of(x).land).count();
+        act(&mut g, Action::Activate(moment, 1));
+        run(&mut g, pick(vec![Target::Player(3)]));
+        assert_eq!([ring, zero, moment].map(|x| zone(&g, x)), [Zone::Graveyard; 3]);
+        assert_eq!(on_field(&g, two), n == 1);
+        assert!(on_field(&g, three));
+        assert_eq!(g.permanents(2).filter(|&x| g.types_of(x).land).count(), lands);
+        assert!(
+            on_field(&g, held),
+            "back once The Moment is gone, and not destroyed"
+        );
+        // Mayhem Devil: "Whenever a player sacrifices a permanent".
+        assert_eq!(
+            life(&g),
+            [40, 40, 40, if n == 1 { 39 } else { 40 }],
+            "{n} counters"
+        );
+    }
+}
+
+#[test]
+fn the_moment_destroys_only_as_a_sorcery() {
+    let mut g = multi(4);
+    let moment = put(&mut g, 0, "The Moment");
+    put(&mut g, 0, "Grizzly Bears");
+    assert!(can_activate(&g, moment, 0) && can_activate(&g, moment, 1));
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert!(can_activate(&g, moment, 0) && !can_activate(&g, moment, 1));
 }

@@ -205,6 +205,8 @@ pub mod w4c_p4;
 pub mod w4c_set2;
 // Push 4 core, lane phases: phasing, additional phases, group untaps (game/w4c_phases.rs).
 pub mod w4c_phases;
+// Push 4 core, lane tokcards2: The Moment's last ability (game/w4c_tokcards2.rs).
+pub mod w4c_tokcards2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -36093,6 +36095,7 @@ impl Game {
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::LaneW4cSet2(e) => self.w4set2_effect(item, legal, e),
             Effect::LaneW4cPhases(e) => self.w4c_phases_effect(item, legal, e),
+            Effect::LaneW4cTokcards2(e) => self.w4tc2_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
