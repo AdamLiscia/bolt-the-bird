@@ -209,6 +209,25 @@ fn every_lane_w3_c_d_card_is_supported() {
     for name in bolt_cards::scripts::W3_C_D_SCRIPTED {
         supported(name);
     }
+    // Parked: the cost half can be scripted now (game/w3c_d.rs); this is what each still needs.
+    // Price of Fame: [needs:choice] needs surveil order choice (surveil 2)
+    // Ephara's Dispersal: [needs:choice] needs surveil order choice (surveil 2)
+    // Mizzix of the Izmagnus: [needs:other] trigger: you cast an instant or sorcery with mana value greater than your experience counters
+    // Zimone, Infinite Analyst: [needs:other][needs:counters] trigger: you cast your first {X} spell each turn, counters equal to X
+    // Pearl-Ear, Imperial Advisor: [needs:other] trigger: you cast an Aura that targets a modified permanent
+    // Rakdos, Lord of Riots: [needs:other] can't be cast unless an opponent lost life this turn
+    // Aven Interrupter: [needs:zone-cast] exile target spell, which becomes plotted
+    // Kadena, Slinking Sorcerer: [needs:other] trigger: a face-down creature you control enters
+    // Baru, Wurmspeaker: [needs:token=4/4 green Wurm creature] and a count of the greatest power among Wurms
+    // Visions of Glory: [needs:token=1/1 white Human creature] and a count of a commander's greatest mana value, for flashback only
+    // Cantankerous Keepers: [needs:other] mill, then put Elf cards from among the milled cards into your hand
+    // Raging Battle Mouse: [needs:other] celebration (two or more nonland permanents entered under your control this turn)
+    // Mutated Cultist: [needs:counters] remove all counters from up to one target permanent or opponent
+    // Cheering Fanatic: [needs:choice] choose a card name, for spells with that name
+    // Cemetery Prowler: [needs:other] a count of card types shared with cards exiled with it
+    // Seal of the Guildpact: [needs:choice] as it enters, choose two colors
+    // Rooftop Storm: [needs:choice] a granted {0} the player may decline, next to a card's own alternative costs
+    // As Foretold: [needs:choice] a granted {0} once each turn, combined with modes, kicker and targets
 }
 
 // ---- Helpers ----
@@ -1379,5 +1398,152 @@ fn kopala_taxes_spells_and_abilities_aimed_at_your_merfolk() {
         let mut want = vec![elves, own, masticore];
         want.sort();
         assert_eq!(offered, want, "five lands");
+    }
+}
+
+// ---- Alternative costs ----
+
+/// Player `p`'s basic lands named `name`.
+fn basics(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    named(g, p, name)
+}
+
+#[test]
+fn mine_collapse_sacrifices_a_mountain_on_your_turn_only() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mine Collapse");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let mountains = basics(&g, 0, "Mountain");
+    assert_eq!(paid(&g, 0, Action::Cast(c), &[angel]), 4, "for its mana cost");
+    leave(&mut g, 0, &[]);
+    assert!(!can(&g, Action::Cast(c)));
+    let mut offered: Vec<ObjId> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::CastWith(x, m) if x == c => Some(m),
+            _ => None,
+        })
+        .collect();
+    offered.sort();
+    assert_eq!(offered, mountains, "the player picks the Mountain");
+    assert!(!can(&g, Action::CastAlternative(c)));
+    act(&mut g, Action::CastWith(c, mountains[2]));
+    act(&mut g, Action::Target(obj(angel)));
+    assert_eq!(zone(&g, mountains[2]), Zone::Graveyard, "sacrificed as a cost");
+    assert_eq!(basics(&g, 0, "Mountain").len(), 4);
+    assert_eq!(life(&g), vec![40, 40], "no life paid");
+    settle(&mut g);
+    assert_eq!(zone(&g, angel), Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40]);
+
+    // Another player's turn: its mana cost only.
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mine Collapse");
+    put(&mut g, 1, "Serra Angel");
+    turn_of(&mut g, 1);
+    until_priority(&mut g, 0);
+    assert!(can(&g, Action::Cast(c)));
+    let alt = |g: &Game| {
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::CastWith(..) | Action::CastAlternative(_)))
+    };
+    assert!(!alt(&g));
+    // Your turn, but no Mountain.
+    let mut g = game2();
+    hand(&mut g, 0, "Mine Collapse");
+    put(&mut g, 1, "Serra Angel");
+    assert!(alt(&g));
+    for m in basics(&g, 0, "Mountain") {
+        g.battlefield.retain(|&x| x != m);
+        g.objects[m.0 as usize].zone = Zone::Graveyard;
+        g.players[0].graveyard.push(m);
+    }
+    assert!(!alt(&g));
+}
+
+/// The named basics of `p` go to the graveyard.
+fn lose_basics(g: &mut Game, p: usize, name: &str) {
+    for m in named(g, p, name) {
+        g.battlefield.retain(|&x| x != m);
+        g.objects[m.0 as usize].zone = Zone::Graveyard;
+        g.players[p].graveyard.push(m);
+    }
+}
+
+#[test]
+fn mogg_salvage_is_free_against_islands_with_a_mountain() {
+    for n in [2, 4] {
+        for (island, mountain) in [(true, true), (false, true), (true, false)] {
+            let q = far(n);
+            let mut g = multi(n);
+            let c = hand(&mut g, 0, "Mogg Salvage");
+            let ring = put(&mut g, q, "Sol Ring");
+            for p in 1..n {
+                if p != q || !island {
+                    lose_basics(&mut g, p, "Island");
+                }
+            }
+            if !mountain {
+                lose_basics(&mut g, 0, "Mountain");
+            }
+            let free = Action::CastAlternative(c);
+            assert_eq!(can(&g, free), island && mountain, "{n} {island} {mountain}");
+            assert_eq!(can(&g, Action::Cast(c)), mountain, "its mana cost needs {{R}}");
+            if island && mountain {
+                leave(&mut g, 0, &[]);
+                assert!(!can(&g, Action::Cast(c)));
+                act(&mut g, free);
+                act(&mut g, Action::Target(obj(ring)));
+                settle(&mut g);
+                assert_eq!(zone(&g, ring), Zone::Graveyard);
+                assert_eq!(life(&g), vec![40; n], "no life paid");
+            }
+        }
+    }
+}
+
+#[test]
+fn whiplash_trap_costs_one_after_two_creatures_entered() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Whiplash Trap");
+        let (a, b) = (put(&mut g, q, "Serra Angel"), put(&mut g, 0, "Serra Angel"));
+        // Your own creatures don't count.
+        for _ in 0..2 {
+            let e = hand(&mut g, 0, "Llanowar Elves");
+            cast_with(&mut g, e, first);
+        }
+        untap(&mut g, 0);
+        let trap = Action::CastAlternative(c);
+        assert!(!can(&g, trap));
+        assert_eq!(paid(&g, 0, Action::Cast(c), &[a, b]), 5);
+        turn_of(&mut g, q);
+        for k in 0..2 {
+            let e = hand(&mut g, q, "Llanowar Elves");
+            cast_with(&mut g, e, first);
+            let mut h = g.clone();
+            until_priority(&mut h, 0);
+            assert_eq!(can(&h, trap), k == 1, "{} entered", k + 1);
+        }
+        until_priority(&mut g, 0);
+        leave(&mut g, 0, &[("Island", 1)]);
+        assert!(!can(&g, Action::Cast(c)));
+        act(&mut g, trap);
+        act(&mut g, Action::Target(obj(a)));
+        assert!(!object_targets(&g).contains(&a), "two creatures");
+        act(&mut g, Action::Target(obj(b)));
+        assert_eq!(lands_untapped(&g, 0), 0);
+        settle(&mut g);
+        assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Hand, Zone::Hand));
+        assert!(g.players[q].hand.contains(&a) && g.players[0].hand.contains(&b));
+        assert_eq!(life(&g), vec![40; n], "no life paid");
+        // The next turn it's over.
+        turn_of(&mut g, 0);
+        untap(&mut g, 0);
+        let c = hand(&mut g, 0, "Whiplash Trap");
+        assert!(!can(&g, Action::CastAlternative(c)));
     }
 }

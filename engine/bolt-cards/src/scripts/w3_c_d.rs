@@ -400,6 +400,41 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::more(W3cDWhose::Opponents, theirs, 2));
             },
         ),
+        // ---- "... rather than pay this spell's mana cost." ----
+        "Mine Collapse" => s(
+            &[
+                "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.",
+                "Mine Collapse deals 5 damage to target creature or planeswalker.",
+            ],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::default(), 0));
+                d.mana_ext.w3c_d.alt_if = Some(W3cDCond::YourTurn);
+                d.mana_ext.w3c_d.alt_sacrifice = Some("Mountain");
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![damage(5, Recipient::Target(0))]);
+            },
+        ),
+        "Mogg Salvage" => s(
+            &[
+                "If an opponent controls an Island and you control a Mountain, you may cast this spell without paying its mana cost.",
+                "Destroy target artifact.",
+            ],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::default(), 0));
+                d.mana_ext.w3c_d.alt_if = Some(W3cDCond::OpponentAndYouControl("Island", "Mountain"));
+                spell(d, vec![ARTIFACT], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Whiplash Trap" => s(
+            &[
+                "If an opponent had two or more creatures enter the battlefield under their control this turn, you may pay {U} rather than pay this spell's mana cost.",
+                "Return two target creatures to their owners' hands.",
+            ],
+            |d, _| {
+                d.alt_cost = Some((ManaCost::parse("{U}").expect("cost"), 0));
+                d.mana_ext.w3c_d.alt_if = Some(W3cDCond::OpponentHadCreaturesEnter(2));
+                spell(d, vec![CREATURE, CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -439,4 +474,7 @@ pub const W3_C_D_SCRIPTED: &[&str] = &[
     "Convergence of Dominion",
     "Doc Aurlock, Grizzled Genius",
     "Kopala, Warden of Waves",
+    "Mine Collapse",
+    "Mogg Salvage",
+    "Whiplash Trap",
 ];

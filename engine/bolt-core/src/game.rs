@@ -12839,6 +12839,7 @@ impl Game {
                         ));
                     }
                 }
+                self.w3cd_alt_modes(p, c, &mut v); // game/w3c_d.rs
                 let buyback = def.buyback_sacrifice.is_some_and(|(sub, n)| {
                     self.permanents(p)
                         .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
@@ -18503,6 +18504,9 @@ impl Game {
                         need: 2,
                     },
                 );
+            }
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.w3cd_alt_sacrifices(c) => {
+                self.cast(p, c, Game::w3cd_alt_with(x)) // Mine Collapse (game/w3c_d.rs)
             }
             (Pending::Priority(p), Action::CastWith(c, x)) => {
                 // Nissa, Worldsoul Speaker: casting "with" her pays energy instead of mana.

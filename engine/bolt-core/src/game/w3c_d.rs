@@ -9,6 +9,9 @@
 //! - [`Activated::w3c_d_less`]: "This ability costs {N} less to activate ...".
 //! - [`W3cDExt::ability_costs`]: a permanent's "[Abilities] cost {N} less (or more) to activate".
 //!
+//! - [`W3cDExt::alt_if`] and [`W3cDExt::alt_sacrifice`]: when the card's `alt_cost` may be paid, and
+//!   what is sacrificed for it (CR 118.9).
+//!
 //! An amount is a [`W3cDAmount`], which reads a [`W3cDCond`] or a [`W3cDCount`]; the spells are a
 //! [`W3cDSpells`]. A reduction takes generic mana only (CR 118.7a, 118.7c), after every increase (CR
 //! 601.2f). Everything is behind [`W3cDState::on`], so a game without these cards computes its
@@ -46,6 +49,13 @@ pub enum W3cDCond {
     PlayerAttackedYouLastTurn,
     /// You control your commander (Convergence of Dominion).
     YouControlYourCommander,
+    /// It's your turn (Mine Collapse).
+    YourTurn,
+    /// An opponent had N or more creatures enter under their control this turn (Whiplash Trap).
+    OpponentHadCreaturesEnter(u8),
+    /// An opponent controls a permanent with the first subtype and you control one with the second
+    /// (Mogg Salvage).
+    OpponentAndYouControl(&'static str, &'static str),
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
 }
@@ -229,6 +239,11 @@ pub struct W3cDExt {
     pub spell_costs: Vec<W3cDSpellCost>,
     /// The permanent's static changes to what activated abilities cost.
     pub ability_costs: Vec<W3cDAbilityCost>,
+    /// With `CardDef::alt_cost`: "If ..., you may pay [it] rather than pay this spell's mana cost."
+    pub alt_if: Option<W3cDCond>,
+    /// With `CardDef::alt_cost` ({0}): "you may sacrifice a [subtype] rather than pay this spell's
+    /// mana cost": cast with `Action::CastWith` naming the permanent.
+    pub alt_sacrifice: Option<&'static str>,
 }
 
 /// Lane D's effects ([`Effect::LaneW3cD`]).
@@ -278,6 +293,8 @@ pub struct W3cDState {
     pub turn_changes: Vec<W3cDTurnChange>,
     /// The spells cast this turn (player, turn, spell), for "the first ... each turn".
     casts: Vec<(PlayerId, u32, W3cDSpell)>,
+    /// Some object in the game has a lane D alternative cost (never cleared).
+    pub alts: bool,
     /// Some object in the game changes what activated abilities cost (never cleared).
     pub abilities: bool,
     /// While an ability with targets is paid for (or priced): its source and those targets.
@@ -356,6 +373,7 @@ impl Game {
         let d = &self.defs[def];
         for f in std::iter::once(d).chain(d.back.as_deref()) {
             self.w3cd.on |= f.mana_ext.w3c_d.reduction.is_some() || !f.mana_ext.w3c_d.spell_costs.is_empty();
+            self.w3cd.alts |= f.mana_ext.w3c_d.alt_if.is_some() || f.mana_ext.w3c_d.alt_sacrifice.is_some();
             self.w3cd.abilities |= !f.mana_ext.w3c_d.ability_costs.is_empty()
                 || f.activated.iter().any(|a| a.w3c_d_less.is_some());
         }
@@ -449,6 +467,15 @@ impl Game {
                     }
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+            W3cDCond::YourTurn => p == self.active,
+            W3cDCond::OpponentHadCreaturesEnter(n) => self.opponents(p).any(|q| {
+                let (turn, entered) = self.creatures_entered[q];
+                turn == self.turn && entered >= n as u32
+            }),
+            W3cDCond::OpponentAndYouControl(theirs, yours) => {
+                self.opponents_permanents(p).any(|x| self.has_subtype(x, theirs))
+                    && self.permanents(p).any(|x| self.has_subtype(x, yours))
+            }
         }
     }
 
@@ -940,6 +967,46 @@ impl Game {
         self.w3cd.casts.retain(|c| c.1 == turn);
         self.w3cd.casts.push((p, turn, spell));
     }
+    // ---- Alternative costs ----
+
+    /// The ways to cast `c`, whose own alternative cost is a lane D one: only while its condition
+    /// holds, and one for each permanent that can be sacrificed for it (CR 118.9). The cost itself is
+    /// `CardDef::alt_cost`, so nothing else is paid for it.
+    pub(super) fn w3cd_alt_modes(&self, p: PlayerId, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
+        if !self.w3cd.alts {
+            return;
+        }
+        let ext = &self.def_of(c).mana_ext.w3c_d;
+        if ext.alt_if.is_none() && ext.alt_sacrifice.is_none() {
+            return;
+        }
+        let allowed = ext.alt_if.is_none_or(|cond| self.w3cd_condition(p, cond, &[]));
+        if allowed && ext.alt_sacrifice.is_none() {
+            return;
+        }
+        v.retain(|(a, _)| !matches!(a, Action::CastAlternative(_)));
+        let (true, Some(sub)) = (allowed, ext.alt_sacrifice) else {
+            return;
+        };
+        for x in self.permanents(p) {
+            if self.has_subtype(x, sub) && !self.cant_be_sacrificed(x) {
+                v.push((Action::CastWith(c, x), Game::w3cd_alt_with(x)));
+            }
+        }
+    }
+
+    /// Whether casting `c` "with" a permanent is sacrificing it for a lane D alternative cost.
+    pub(super) fn w3cd_alt_sacrifices(&self, c: ObjId) -> bool {
+        self.w3cd.alts && self.def_of(c).mana_ext.w3c_d.alt_sacrifice.is_some()
+    }
+
+    pub(super) fn w3cd_alt_with(x: ObjId) -> CastMode {
+        CastMode {
+            alt: true,
+            ..CastMode::with(x)
+        }
+    }
+
     // ---- Activated abilities ----
 
     /// Whether `a` of `source` is one of `abilities`, from the permanent `from`.

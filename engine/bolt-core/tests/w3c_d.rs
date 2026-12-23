@@ -965,3 +965,100 @@ fn existing_abilities_are_unchanged_at_the_ability_hooks() {
     }
     same(&a, &b);
 }
+
+// ---- Alternative costs ----
+
+#[test]
+fn an_alternative_cost_only_while_its_condition_holds() {
+    let mut d = defs();
+    d[CARD].alt_cost = Some((bolt_core::ManaCost::parse("{R}").expect("cost"), 0));
+    d[CARD].mana_ext.w3c_d.alt_if = Some(W3cDCond::CreatureWithPower(5));
+    let mut g = game(d, 2, 12);
+    let c = g.add_card(0, CARD, Zone::Hand);
+    let alt = Action::CastAlternative(c);
+    assert!(!g.legal_actions().contains(&alt));
+    assert_eq!(price_at(&g, 0, c, Action::Cast(c), &[]), 8);
+    put(&mut g, 1, OGRE); // not yours
+    assert!(!g.legal_actions().contains(&alt));
+    put(&mut g, 0, OGRE);
+    assert_eq!(price_at(&g, 0, c, alt, &[]), 1);
+    assert_eq!(
+        price_at(&g, 0, c, Action::Cast(c), &[]),
+        8,
+        "the player may still pay the mana cost"
+    );
+    act(&mut g, alt);
+    resolve(&mut g);
+    assert_eq!(
+        (g.players[0].life, g.players[1].life),
+        (40, 40),
+        "no life is paid"
+    );
+}
+
+#[test]
+fn an_alternative_cost_can_be_a_sacrifice() {
+    let mut d = defs();
+    d[OGRE].subtypes = vec!["Guard".into()];
+    d[CARD].alt_cost = Some((bolt_core::ManaCost::default(), 0));
+    d[CARD].mana_ext.w3c_d.alt_sacrifice = Some("Guard");
+    let mut g = game(d, 2, 12);
+    let c = g.add_card(0, CARD, Zone::Hand);
+    let (a, b) = (put(&mut g, 0, OGRE), put(&mut g, 0, OGRE));
+    let theirs = put(&mut g, 1, OGRE);
+    let bear = put(&mut g, 0, BEAR);
+    leave(&mut g, 0, 0);
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::CastWith(c, a)) && l.contains(&Action::CastWith(c, b)));
+    assert!(!l.contains(&Action::CastWith(c, theirs)) && !l.contains(&Action::CastWith(c, bear)));
+    assert!(!l.contains(&Action::CastAlternative(c)) && !l.contains(&Action::Cast(c)));
+    act(&mut g, Action::CastWith(c, b));
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+    resolve(&mut g);
+    assert_eq!(
+        (g.players[0].life, g.players[1].life),
+        (40, 40),
+        "no life is paid"
+    );
+}
+
+#[test]
+fn existing_alternative_costs_are_unchanged_at_the_hooks() {
+    let build = |lane_d: bool| {
+        let mut d = defs();
+        d[CARD].alt_cost = Some((bolt_core::ManaCost::parse("{R}").expect("cost"), 0));
+        d[PLAIN].extra_cost = Some(bolt_core::ExtraCost::SacrificeCreature);
+        let mut idle = CardDef::spell("Idle", "{2}", false, draw());
+        idle.alt_cost = Some((bolt_core::ManaCost::default(), 0));
+        idle.mana_ext.w3c_d.alt_if = Some(W3cDCond::YourTurn);
+        idle.mana_ext.w3c_d.alt_sacrifice = Some("Guard");
+        d.push(idle);
+        let mut g = game(d, 2, 7);
+        let own = g.add_card(0, CARD, Zone::Hand);
+        let with = g.add_card(0, PLAIN, Zone::Hand);
+        let bear = put(&mut g, 0, BEAR);
+        if lane_d {
+            g.add_card(1, DEFS, Zone::Library); // last, so every other number is the same
+        }
+        assert_eq!(g.w3cd.alts, lane_d, "set by a lane D card's definition only");
+        (g, own, with, bear)
+    };
+    let (a, own, with, bear) = build(false);
+    let (b, ..) = build(true);
+    assert_eq!(a.legal_actions(), b.legal_actions());
+    for (action, paid) in [
+        (Action::CastAlternative(own), 1),
+        (Action::CastWith(with, bear), 5),
+    ] {
+        for g in [&a, &b] {
+            let mut h = g.clone();
+            act(&mut h, action);
+            assert_eq!(7 - untapped(&h, 0), paid);
+            assert_eq!(h.obj(bear).zone == Zone::Graveyard, paid == 5);
+            assert_eq!(h.players[0].life, 40);
+        }
+    }
+}
