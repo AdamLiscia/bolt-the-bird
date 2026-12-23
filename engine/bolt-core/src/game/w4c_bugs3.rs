@@ -210,4 +210,23 @@ impl Game {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
         }
     }
+
+    // ---- Item 14: one search for two cards that go to different places ----
+
+    /// Whether the search that just ended is the first part of one search whose other part is next:
+    /// "Search your library for up to two basic land cards, ... put one onto the battlefield tapped
+    /// and the other into your hand, then shuffle" (Cultivate) is written as two `Effect::Search` in
+    /// a row, but the library is searched once and shuffled once (CR 701.23, 608.2c). Only within
+    /// one ability as written, so a mode with a search chosen twice stays two searches.
+    pub(super) fn w4bugs3_search_goes_on(&self) -> bool {
+        let Some(r) = self.resolving.as_ref() else {
+            return false;
+        };
+        matches!(r.remaining.front(), Some(Effect::Search { .. }))
+            && self
+                .ability_of(&r.item)
+                .effects
+                .windows(2)
+                .any(|w| matches!(w, [Effect::Search { .. }, Effect::Search { .. }]))
+    }
 }

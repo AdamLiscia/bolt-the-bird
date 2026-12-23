@@ -27892,6 +27892,9 @@ impl Game {
 
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
+        if self.w4bugs3_search_goes_on() {
+            return; // Cultivate's second land: the same search, one shuffle (game/w4c_bugs3.rs)
+        }
         // A forbidden search (Stranglehold, or Leonin Arbiter unpaid) isn't one: only the "then
         // shuffle" happens (CR 101.2, the cards' rulings). Aven Mindcensor's still is.
         if self.lppd.arbiter_refused != Some(self.lppd_search_key(p)) {

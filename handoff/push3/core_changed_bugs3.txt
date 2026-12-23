@@ -51,3 +51,12 @@ Hunted Bonebrute	bugs3 12: manifested, no ward
 # 16: a forbidden search triggers nothing
 Stranglehold	bugs3 16: a forbidden search triggers nothing
 Leonin Arbiter	bugs3 16: a forbidden search triggers nothing
+# 14: one search, one shuffle
+Cultivate	bugs3 14: one search, one shuffle
+Kodama's Reach	bugs3 14: one search, one shuffle
+Fork in the Road	bugs3 14: one search, one shuffle
+Aang's Journey	bugs3 14: one search, one shuffle
+Bloomvine Regent	bugs3 14: one search, one shuffle
+Troop of Ponies	bugs3 14: one search, one shuffle
+Axgard Armory	bugs3 14: one search, one shuffle
+Krosan Verge	bugs3 14: one search, one shuffle
