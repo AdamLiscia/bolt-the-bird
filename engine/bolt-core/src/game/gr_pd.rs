@@ -214,16 +214,17 @@ impl Game {
     }
 
     /// The round 3 discounts permanent `x` (abilities intact, checked by the caller) gives spell
-    /// `c`: Grand Arbiter's per color, Herald of War's per +1/+1 counter on it.
-    pub(super) fn grpd_discount_from(&self, x: ObjId, c: ObjId) -> usize {
+    /// `c`: Grand Arbiter's per color (`colors`, the spell's), Herald of War's per +1/+1 counter on it (not
+    /// for `half`, an Adventure or Omen, which doesn't have the card's subtypes).
+    pub(super) fn grpd_discount_from(&self, x: ObjId, c: ObjId, colors: [bool; 5], half: bool) -> usize {
         let e = &self.def_of(x).gr_pd;
         let d = self.def_of(c);
         let mut n: usize = (0..5)
-            .filter(|&i| d.colors[i])
+            .filter(|&i| colors[i])
             .map(|i| e.color_discounts[i] as usize)
             .sum();
         if let Some((a, b)) = e.subtypes_discount_per_counter {
-            if d.subtypes.iter().any(|s| s == a || s == b) {
+            if !half && d.subtypes.iter().any(|s| s == a || s == b) {
                 n += self.obj(x).counters.max(0) as usize;
             }
         }

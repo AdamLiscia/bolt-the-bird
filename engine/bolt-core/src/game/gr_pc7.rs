@@ -741,16 +741,19 @@ impl Game {
 
     // ---------------------------------------------------------------- costs
 
-    /// Locket of Yesterdays and Semblance Anvil: the generic mana `p` saves on spell `c`.
-    pub(super) fn grpc7_discount(&self, p: PlayerId, c: ObjId) -> u8 {
+    /// Locket of Yesterdays and Semblance Anvil: the generic mana `p` saves on spell `c`
+    /// cast in `mode`.
+    pub(super) fn grpc7_discount(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
         let mut n: usize = 0;
         let name = &self.def_of(c).name;
+        let split = self.def_of(c).subsystems.split_card;
         for x in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(x) {
                 continue;
             }
             let g = self.def_of(x).gr_pc;
-            if g.namesake_graveyard_discount {
+            // An Adventure or Omen has its own name, which no card in a graveyard has (CR 716.4, 721.4).
+            if g.namesake_graveyard_discount && (mode.mode != Some(OMEN_MODE) || split) {
                 n += self.players[p]
                     .graveyard
                     .iter()
@@ -760,7 +763,7 @@ impl Game {
             if g.imprint_type_discount > 0 {
                 if let Some(i) = self.obj(x).hideaway {
                     let a = self.def_of(i).types;
-                    let b = self.def_of(c).types;
+                    let b = self.w4b36_types(c, mode);
                     let share = (a.artifact && b.artifact)
                         || (a.creature && b.creature)
                         || (a.enchantment && b.enchantment)

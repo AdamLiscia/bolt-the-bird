@@ -1492,8 +1492,8 @@ impl Game {
     }
 
     /// Nightscape Familiar: the discount for a blue or red spell `p` casts.
-    pub(super) fn lppb_spell_discount(&self, p: PlayerId, def: &CardDef) -> u8 {
-        if !self.lppb.discount_seen || !(def.colors[1] || def.colors[3]) {
+    pub(super) fn lppb_spell_discount(&self, p: PlayerId, colors: [bool; 5]) -> u8 {
+        if !self.lppb.discount_seen || !(colors[1] || colors[3]) {
             return 0; // no Nightscape Familiar in this game, or not a blue or red spell
         }
         self.permanents(p)

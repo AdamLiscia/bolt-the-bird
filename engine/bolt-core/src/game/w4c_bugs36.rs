@@ -9,7 +9,9 @@
 //! - [`Game::w4b36_forbids`]: whether such a rule stops one way of casting a card. Every list of casts
 //!   offered goes through it ([`Game::w4b36_filter`]), so a new rule needs a field in [`W4b36Bans`], and
 //!   nothing else.
+//! - [`Game::w4b36_types`], [`Game::w4b36_colors`]: the types and colors of what's cast, for prices.
 
+use super::w3c_d::w3cd_cost_colors;
 use super::*;
 
 /// Where a spell's subtypes come from.
@@ -78,7 +80,7 @@ impl Game {
     }
 
     /// The card types of `c` cast in `mode`.
-    fn w4b36_types(&self, c: ObjId, mode: CastMode) -> Types {
+    pub(super) fn w4b36_types(&self, c: ObjId, mode: CastMode) -> Types {
         let d = self.def_of(c);
         match self.w4b36_half(c, mode) {
             None => d.types,
@@ -103,6 +105,22 @@ impl Game {
             None if mode.kicked && d.lp_pc.fuse => None,
             None => d.subsystems.left_cost,
         }
+    }
+
+    /// The colors of `c` cast in `mode` where they aren't the card's: one half of a card, a prototype or a
+    /// face-down spell; `None` for any other cast.
+    pub(super) fn w4b36_colors(&self, c: ObjId, mode: CastMode) -> Option<[bool; 5]> {
+        let d = self.def_of(c);
+        let own_alt = mode.alt && d.alt_cost.is_none();
+        let colors = match (self.w4b36_half_cost(c, mode), d.mana_ext.prototype) {
+            _ if own_alt && d.morph.is_some() => [false; 5],
+            (Some(half), _) => w3cd_cost_colors(&half),
+            (None, Some(p)) if own_alt => p.3,
+            _ => return None,
+        };
+        // Mycosynth Lattice (game/lp_pa.rs): every spell is colorless.
+        let lattice = !self.lppa.lattices.is_empty() && self.lppa_lattice_on();
+        Some(if lattice { [false; 5] } else { colors })
     }
 
     /// `c` as the spell it is cast in `mode`, from the face it shows now.

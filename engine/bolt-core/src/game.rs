@@ -13486,9 +13486,13 @@ impl Game {
             }
             None => 0,
         };
-        let discount: u8 = if def.types.instant || def.types.sorcery {
+        // The types and colors of the half that's cast (game/w4c_bugs36.rs).
+        let cast_types = self.w4b36_types(c, mode);
+        let half_colors = self.w4b36_colors(c, mode);
+        let colors = half_colors.unwrap_or(def.colors);
+        let discount: u8 = if cast_types.instant || cast_types.sorcery {
             self.permanents(p).map(|x| self.def_of(x).spell_discount).sum()
-        } else if def.types.creature && mode.mode != Some(OMEN_MODE) {
+        } else if cast_types.creature {
             let big = if def.power >= 4 {
                 self.permanents(p)
                     .map(|x| self.def_of(x).big_creature_spell_discount)
@@ -13518,24 +13522,24 @@ impl Game {
         };
         // Goblin Anarchomancer: "Each spell you cast that's red or green costs {1} less to cast."
         let second = second
-            + if def.colors[3] || def.colors[4] {
+            + if colors[3] || colors[4] {
                 self.permanents(p)
                     .map(|x| self.def_of(x).red_green_spell_discount)
                     .sum::<u8>()
             } else {
                 0
             }
-            + if def.colors[3] {
+            + if colors[3] {
                 self.permanents(p)
                     .map(|x| self.def_of(x).red_spell_discount)
                     .sum::<u8>()
             } else {
                 0
             }
-            + self.lppb_spell_discount(p, def); // Nightscape Familiar (game/lp_pb.rs)
-                                                // Emerald Medallion: "Green spells you cast cost {1} less to cast."
+            + self.lppb_spell_discount(p, colors); // Nightscape Familiar (game/lp_pb.rs)
+                                                   // Emerald Medallion: "Green spells you cast cost {1} less to cast."
         let second = second
-            + if def.colors[4] {
+            + if colors[4] {
                 self.permanents(p)
                     .map(|x| self.def_of(x).green_spell_discount)
                     .sum::<u8>()
@@ -13565,7 +13569,11 @@ impl Game {
         // The Ur-Dragon's eminence, Morophon (lane U, game/lp_u.rs).
         self.lpu_spell_discount(p, c, mode, &mut cost);
         // Ugin, the Ineffable: "Colorless spells you cast cost {2} less to cast."
-        if !self.colors_of(c).iter().any(|&k| k) {
+        let colorless = !half_colors
+            .unwrap_or_else(|| self.colors_of(c))
+            .iter()
+            .any(|&k| k);
+        if colorless {
             let ugin: u8 = self
                 .permanents(p)
                 .filter(|&x| !self.lost_abilities(x))
@@ -13591,7 +13599,7 @@ impl Game {
         cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
         if self.grpc.on {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
-            cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
+            cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c, mode));
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
@@ -13613,7 +13621,7 @@ impl Game {
             cost.hybrid = [0; 10];
             cost.twobrid = [0; 5];
         }
-        if def.types.creature
+        if cast_types.creature
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).mana_ext.creature_spells_any_type_mana && !self.lost_abilities(x))
@@ -13669,8 +13677,9 @@ impl Game {
     /// for casting `c`.
     fn mana_ext_discount(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
         let def = self.def_of(c);
-        let t = def.types;
-        let creature = t.creature && mode.mode != Some(OMEN_MODE);
+        let t = self.w4b36_types(c, mode); // of the half that's cast (game/w4c_bugs36.rs)
+        let colors = self.w4b36_colors(c, mode).unwrap_or(def.colors);
+        let creature = t.creature;
         let room = def.zones.room; // a Room's right door is an enchantment spell, not an Omen half
         let mut n = 0usize;
         for x in self.permanents(p) {
@@ -13694,8 +13703,9 @@ impl Game {
                     .map(|q| self.cards_drawn_this_turn_by(q))
                     .sum::<usize>();
             }
-            if self.grpd.on && mode.mode != Some(OMEN_MODE) {
-                n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
+            if self.grpd.on {
+                n += self.grpd_discount_from(x, c, colors, mode.mode == Some(OMEN_MODE));
+                // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
                 if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
@@ -13713,6 +13723,7 @@ impl Game {
                 n += e.chosen_type_creature_discount as usize; // Urza's Incubator
             }
             if e.chosen_type_spell_discount > 0
+                && mode.mode != Some(OMEN_MODE)
                 && self
                     .obj(x)
                     .chosen_type
@@ -13747,11 +13758,14 @@ impl Game {
             if creature && self.def_of(x).lp_pb.g13_doran_discount && def.toughness > def.power {
                 n += 1; // Doran, Besieged by Time (game/grow13.rs)
             }
-            if t.enchantment && mode.mode != Some(OMEN_MODE) {
+            if t.enchantment {
                 n += e.enchantment_spell_discount as usize;
             }
             n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
-            n += self.lpgu_spell_discount_from(p, x, c, creature); // Etherium Sculptor (game/lp_gu.rs)
+            if t.artifact {
+                n += self.lpgu_spell_discount_from(p, x, c, creature);
+            }
+            // Etherium Sculptor (game/lp_gu.rs)
             n += self.lppd_spell_discount_from(x, c, creature); // the Monuments (game/lp_pd.rs)
             if creature && def.colors[2] {
                 n += e.black_creature_spell_discount as usize;
@@ -13759,8 +13773,8 @@ impl Game {
             if creature && e.creature_discount_per_counter {
                 n += self.obj(x).counters.max(0) as usize;
             }
-            if let Some((colors, k)) = e.colored_spell_discount {
-                if (0..5).any(|i| colors[i] && def.colors[i]) {
+            if let Some((wanted, k)) = e.colored_spell_discount {
+                if (0..5).any(|i| wanted[i] && colors[i]) {
                     n += k as usize;
                 }
             }
@@ -13794,7 +13808,7 @@ impl Game {
             }
         }
         // Will, Scion of Peace: white and/or blue spells, {X} less, X the life gained this turn.
-        if self.wu_discount_turn[p] == self.turn && self.turn > 0 && (def.colors[0] || def.colors[1]) {
+        if self.wu_discount_turn[p] == self.turn && self.turn > 0 && (colors[0] || colors[1]) {
             n += self.life_gained_this_turn[p].max(0) as usize;
         }
         n.min(255) as u8

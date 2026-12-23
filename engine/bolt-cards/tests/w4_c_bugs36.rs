@@ -784,3 +784,200 @@ fn ethersworn_canonist_counts_the_half_that_was_cast() {
         assert!(can(&front, Action::Cast(elves)), "{n} seats");
     }
 }
+
+/// How many of seat 0's lands are tapped to cast `c` (the first answer to anything asked on the way).
+fn lands_to_cast(g: &Game, c: ObjId, way: Way) -> usize {
+    let mut g = g.clone();
+    act(&mut g, by(c, way));
+    while matches!(
+        g.pending,
+        Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+    ) {
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    assert!(g.items.iter().any(|i| i.source == c), "{:?}", g.pending);
+    g.permanents(0)
+        .filter(|&x| g.obj(x).tapped && g.def_of(x).types.land)
+        .count()
+}
+
+/// With `permanents` on seat 0's side, each card costs so much, and without them so much.
+fn price(n: usize, permanents: &[&str], cases: &[(&str, Way, usize, usize)]) {
+    let mut g = multi(n);
+    put(&mut g, foe(n), "Grizzly Bears"); // a target
+    for &(name, way, without, with) in cases {
+        let mut g = g.clone();
+        let c = hand(&mut g, 0, name);
+        assert_eq!(
+            lands_to_cast(&g, c, way),
+            without,
+            "{n} seats, {name} {way:?}: before"
+        );
+        for x in permanents {
+            put(&mut g, 0, x);
+        }
+        assert_eq!(
+            lands_to_cast(&g, c, way),
+            with,
+            "{n} seats, {name} {way:?}: {permanents:?}"
+        );
+    }
+}
+
+/// "Red spells", "green spells": a half has the colors of its own mana cost.
+#[test]
+fn a_half_is_priced_by_its_own_colors() {
+    for n in [2, 4] {
+        price(
+            n,
+            &["Ruby Medallion"],
+            &[
+                (TWINMAW, Front, 6, 6), // white
+                (TWINMAW, Half, 2, 1),  // red
+                (FIRE, Front, 2, 1),
+                (FIRE, Half, 2, 2),            // Ice is blue only
+                ("Wrath of God", Front, 4, 4), // unchanged
+                ("Goblin Warchief", Front, 3, 2),
+            ],
+        );
+        price(
+            n,
+            &["Sapphire Medallion"],
+            &[(FIRE, Front, 2, 2), (FIRE, Half, 2, 1), (TWINMAW, Half, 2, 2)],
+        );
+        price(
+            n,
+            &["Pearl Medallion"],
+            &[(TWINMAW, Front, 6, 5), (TWINMAW, Half, 2, 2)],
+        );
+        price(
+            n,
+            &["Goblin Anarchomancer"],
+            &[(TWINMAW, Front, 6, 6), (TWINMAW, Half, 2, 1)],
+        );
+        price(
+            n,
+            &["Nightscape Familiar"],
+            &[(TWINMAW, Front, 6, 6), (TWINMAW, Half, 2, 1)],
+        );
+        price(
+            n,
+            &["Grand Arbiter Augustin IV"],
+            &[
+                (TWINMAW, Front, 6, 5),
+                (TWINMAW, Half, 2, 2),
+                (FIRE, Front, 2, 2),
+                (FIRE, Half, 2, 1),
+            ],
+        );
+        // Colorless spells: The Arkenstone is one, Seek the Heart is white.
+        price(
+            n,
+            &["Ugin, the Ineffable"],
+            &[(ARKENSTONE, Front, 5, 3), (ARKENSTONE, Half, 3, 3)],
+        );
+    }
+}
+
+/// "Artifact spells", "instant and sorcery spells", "enchantment spells".
+#[test]
+fn a_half_is_priced_by_its_own_types() {
+    for n in [2, 4] {
+        price(
+            n,
+            &["Etherium Sculptor"],
+            &[
+                (ARKENSTONE, Front, 5, 4),
+                (ARKENSTONE, Half, 3, 3),
+                (MANUAL, Front, 4, 3),
+                (MANUAL, Half, 3, 3),
+                ("Mind Stone", Front, 2, 1), // unchanged
+            ],
+        );
+        price(
+            n,
+            &["Archmage of Runes"],
+            &[
+                (KNIGHT, Half, 3, 2),
+                (BEANSTALK, Half, 3, 2),
+                (BEANSTALK, Front, 7, 7),
+                (FIRE, Front, 2, 1),
+                (FIRE, Half, 2, 1),
+            ],
+        );
+        price(
+            n,
+            &["Herald of the Pantheon"],
+            &[(ARCADE, Front, 5, 4), (ARCADE, Half, 3, 2), (MANUAL, Half, 3, 3)],
+        );
+    }
+}
+
+/// "Spells you cast of the chosen type": an Adventure isn't a Giant.
+#[test]
+fn a_half_has_no_creature_type_for_gathering_stone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let stone = put(&mut g, 0, "Gathering Stone");
+        g.objects[stone.0 as usize].chosen_type = Some("Giant".into());
+        let giant = hand(&mut g, 0, BEANSTALK);
+        assert_eq!(lands_to_cast(&g, giant, Front), 6, "{n} seats");
+        assert_eq!(lands_to_cast(&g, giant, Half), 3, "{n} seats");
+    }
+}
+
+/// "Spells you cast that share a card type with the exiled card."
+#[test]
+fn semblance_anvil_compares_the_types_of_the_half() {
+    for n in [2, 4] {
+        for (imprinted, front, half) in [("Grizzly Bears", 5, 3), ("Divination", 7, 1)] {
+            let mut g = multi(n);
+            let anvil = put(&mut g, 0, "Semblance Anvil");
+            let exiled = g.add_card(0, cid(imprinted), Zone::Exile);
+            g.objects[anvil.0 as usize].hideaway = Some(exiled);
+            let giant = hand(&mut g, 0, BEANSTALK);
+            assert_eq!(lands_to_cast(&g, giant, Front), front, "{n} seats, {imprinted}");
+            assert_eq!(lands_to_cast(&g, giant, Half), half, "{n} seats, {imprinted}");
+        }
+    }
+}
+
+/// Vizier of the Menagerie: "mana of any type to cast creature spells", so not for the Adventure.
+#[test]
+fn vizier_of_the_menagerie_doesnt_help_an_adventure() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        for _ in 0..7 {
+            put(&mut g, 0, "Plains");
+        }
+        let giant = hand(&mut g, 0, BEANSTALK);
+        assert!(!can(&g, Action::Cast(giant)) && !can(&g, Action::CastOmen(giant)));
+        put(&mut g, 0, "Vizier of the Menagerie");
+        assert!(can(&g, Action::Cast(giant)), "{n} seats");
+        assert!(!can(&g, Action::CastOmen(giant)), "{n} seats");
+    }
+}
+
+/// CR 719.3a, 719.3b: prototyped, Cradle Clearcutter is a green spell; else it's colorless.
+#[test]
+fn a_prototyped_spell_is_priced_by_its_own_colors() {
+    for n in [2, 4] {
+        price(
+            n,
+            &["Emerald Medallion"],
+            &[
+                ("Cradle Clearcutter", Front, 6, 6),
+                ("Cradle Clearcutter", Alternative, 3, 2),
+            ],
+        );
+        price(
+            n,
+            &["Ugin, the Ineffable"],
+            &[
+                ("Cradle Clearcutter", Front, 6, 4),
+                ("Cradle Clearcutter", Alternative, 3, 3),
+            ],
+        );
+    }
+}

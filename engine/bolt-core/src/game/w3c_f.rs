@@ -1547,8 +1547,8 @@ impl Game {
     /// Spellbinding Soprano: {1} less for `p`'s instant and sorcery spells this turn.
     pub(super) fn w3cf_spell_discount(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
         let (turn, n) = self.w3cf.spells_cheaper[p];
-        let t = self.def_of(c).types;
-        if turn == self.turn && (t.instant || t.sorcery || mode.mode == Some(OMEN_MODE)) {
+        let t = self.w4b36_types(c, mode);
+        if turn == self.turn && (t.instant || t.sorcery) {
             n
         } else {
             0
