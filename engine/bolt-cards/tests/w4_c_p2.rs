@@ -1243,3 +1243,249 @@ fn fallen_ideal_gives_a_sacrifice_ability_to_the_creatures_controller() {
             .any(|&c| g.def_of(c).name == "Fallen Ideal"));
     }
 }
+
+// ---- Lane p2's own mana ability beside a given one (`plain_mana`) ----
+
+/// The colors each of `c`'s own mana makes, one entry for each mana.
+fn makes(g: &Game, p: usize, c: ObjId) -> Vec<([bool; 5], bool)> {
+    let v = g.mana_sources(p).into_iter();
+    v.filter(|s| s.0 == c)
+        .map(|s| (s.1.colors, s.1.colorless))
+        .collect()
+}
+
+/// Uses the last activated ability `c` can use, the one A Realm Reborn gives it.
+fn use_given_mana(g: &mut Game, c: ObjId) {
+    let n = *usable(g, c).last().expect("the given mana ability");
+    act(g, Action::Activate(c, n));
+    run(g, first);
+    assert!(g.obj(c).tapped);
+    assert_eq!(g.players[0].pool.len(), 1, "one mana of any color");
+}
+
+/// A mana ability with something of its own isn't joined with "{T}: Add one mana of any color": it
+/// stays as printed, and the given one is beside it.
+#[test]
+fn a_given_mana_ability_stays_apart_from_one_with_a_rider() {
+    const G: [bool; 5] = [false, false, false, false, true];
+    const R: [bool; 5] = [false, false, false, true, false];
+    for n in [2, 4] {
+        for (name, own) in [
+            ("Primal Beyond", ([false; 5], true)),
+            ("Overgrown Zealot", ([true; 5], false)),
+            ("Chocobo Camp", (G, false)),
+            ("Scaled Nurturer", (G, false)),
+            ("Gilanra, Caller of Wirewood", (G, false)),
+            ("Carnelian Orb of Dragonkind", (R, false)),
+        ] {
+            let mut g = multi(n);
+            let c = put(&mut g, 0, name);
+            let theirs = put(&mut g, far(n), name);
+            let before = usable(&g, c).len();
+            put(&mut g, 0, "A Realm Reborn");
+            assert_eq!(makes(&g, 0, c), [own], "{name}: its own");
+            assert_eq!(usable(&g, c).len(), before + 1, "{name}: and the given one");
+            assert_eq!(makes(&g, far(n), theirs), [own], "{name}: \"you control\"");
+            use_given_mana(&mut g, c);
+        }
+    }
+}
+
+/// Urza's Saga before chapter I has no mana ability of its own, and still has the given one.
+#[test]
+fn urzas_saga_before_its_first_chapter_taps_for_given_mana() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let saga = put(&mut g, 0, "Urza's Saga");
+        assert!(makes(&g, 0, saga).is_empty() && usable(&g, saga).is_empty());
+        put(&mut g, 0, "A Realm Reborn");
+        assert!(makes(&g, 0, saga).is_empty(), "no {{C}} before chapter I");
+        assert_eq!(usable(&g, saga).len(), 1);
+        use_given_mana(&mut g, saga);
+    }
+}
+
+/// Chocobo Camp's counter comes with its own {G}, not with the mana it was given.
+#[test]
+fn chocobo_camps_counter_is_only_for_its_own_mana() {
+    for n in [2, 4] {
+        for given in [true, false] {
+            let mut g = game_with(n, 0);
+            let camp = put(&mut g, 0, "Chocobo Camp");
+            put(&mut g, 0, "A Realm Reborn");
+            if given {
+                use_given_mana(&mut g, camp);
+                put(&mut g, 0, "Forest"); // pays for the Birds
+            }
+            let birds = hand(&mut g, 0, "Birds of Paradise");
+            cast_with(&mut g, birds, first);
+            assert_eq!(g.obj(birds).zone, Zone::Battlefield);
+            assert!(g.obj(camp).tapped);
+            assert_eq!(g.obj(birds).counters, !given as i32, "{n} seats, given: {given}");
+        }
+    }
+}
+
+/// "When you spend this mana", "if that mana is spent": the mana of that ability only.
+#[test]
+fn a_mana_riders_spell_isnt_paid_with_the_given_mana() {
+    for n in [2, 4] {
+        for name in ["Scaled Nurturer", "Carnelian Orb of Dragonkind"] {
+            for given in [true, false] {
+                let mut g = game_with(n, 0);
+                let source = put(&mut g, 0, name);
+                put(&mut g, 0, "A Realm Reborn");
+                put(&mut g, 0, "Forest");
+                if given {
+                    use_given_mana(&mut g, source);
+                }
+                // A Dragon creature spell for {1}{G}: the Forest and that mana.
+                let dragon = hand(&mut g, 0, "Scaled Nurturer");
+                cast_with(&mut g, dragon, first);
+                assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+                assert!(g.obj(source).tapped && g.players[0].pool.is_empty());
+                let rider = if name == "Scaled Nurturer" {
+                    life(&g)[0] == 42
+                } else {
+                    g.keywords(dragon).has(Keywords::HASTE)
+                };
+                assert_eq!(rider, !given, "{name}, {n} seats, given: {given}");
+            }
+        }
+    }
+}
+
+// ---- Cascade: the mana value of the spell, not of the card (CR 202.3d-e, 702.85a, 716.3b) ----
+
+/// Puts `names` on top of seat 0's library, the first one on top.
+fn on_top(g: &mut Game, names: &[&str]) -> Vec<ObjId> {
+    let mut v: Vec<ObjId> = names
+        .iter()
+        .rev()
+        .map(|n| g.add_card(0, cid(n), Zone::Library))
+        .collect();
+    v.reverse();
+    v
+}
+
+/// Passes until the cascade offers its card, and returns it.
+fn cascaded_into(g: &mut Game) -> Vec<ObjId> {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        guard += 1;
+        assert!(guard < 50, "no card offered: {:?}", g.pending);
+        assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::FreeCast(0));
+    g.free_casts.clone()
+}
+
+#[test]
+fn cascade_counts_only_the_half_or_adventure_that_was_cast() {
+    for n in [2, 4] {
+        // (card, its right half or Adventure, two cards on top: too much, then the hit)
+        for (name, second, top) in [
+            ("Dusk // Dawn", false, ["Fire Elemental", "Divination"]), // 4, the card 9
+            ("Boom // Bust", true, ["Annoyed Altisaur", "Fire Elemental"]), // 6, the card 8
+            // 3, the Giant 7
+            (
+                "Beanstalk Giant // Fertile Footsteps",
+                true,
+                ["Fire Elemental", "Rampant Growth"],
+            ),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Maelstrom Nexus");
+            let top = on_top(&mut g, &top);
+            let c = hand(&mut g, 0, name);
+            act(
+                &mut g,
+                if second {
+                    Action::CastOmen(c)
+                } else {
+                    Action::Cast(c)
+                },
+            );
+            assert_eq!(cascaded_into(&mut g), [top[1]], "{name}, {n} seats");
+            // The card passed over is back in the library.
+            assert_eq!(g.obj(top[0]).zone, Zone::Library);
+        }
+    }
+}
+
+/// The Giant itself is a spell of mana value 7.
+#[test]
+fn cascade_from_the_creature_half_counts_the_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Maelstrom Nexus");
+        let top = on_top(&mut g, &["Annoyed Altisaur", "Fire Elemental"]);
+        let c = hand(&mut g, 0, "Beanstalk Giant // Fertile Footsteps");
+        act(&mut g, Action::Cast(c));
+        assert_eq!(cascaded_into(&mut g), [top[1]], "{n} seats");
+    }
+}
+
+/// CR 202.3e: on the stack X is the number chosen.
+#[test]
+fn cascade_counts_the_chosen_x() {
+    for n in [2, 4] {
+        for (x, hit) in [(1, 1), (2, 0)] {
+            let mut g = multi(n);
+            let top = on_top(&mut g, &["Annoyed Altisaur", "Fire Elemental"]);
+            let c = hand(&mut g, 0, "Let the Galaxy Burn");
+            act(&mut g, Action::CastX(c, x));
+            assert_eq!(cascaded_into(&mut g), [top[hit]], "X = {x}, {n} seats");
+        }
+    }
+}
+
+/// Countered with the cascade on the stack: its mana value as it last was there (CR 608.2h).
+#[test]
+fn cascade_of_a_countered_half_uses_what_it_was() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Maelstrom Nexus");
+        let top = on_top(&mut g, &["Fire Elemental", "Divination"]);
+        let dusk = hand(&mut g, 0, "Dusk // Dawn");
+        let counter = hand(&mut g, far(n), "Counterspell");
+        act(&mut g, Action::Cast(dusk));
+        until_priority(&mut g, far(n));
+        act(&mut g, Action::Cast(counter));
+        act(&mut g, Action::Target(obj(dusk)));
+        assert_eq!(cascaded_into(&mut g), [top[1]], "{n} seats");
+        assert_eq!(g.obj(dusk).zone, Zone::Graveyard, "countered first");
+    }
+}
+
+/// Smoldering Stagecoach: an instant Adventure is the next instant spell, not the next sorcery.
+#[test]
+fn smoldering_stagecoach_goes_by_the_type_of_the_half() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let coach = put(&mut g, 0, "Smoldering Stagecoach");
+        let crew = put(&mut g, 0, "Fire Elemental");
+        act(&mut g, Action::ActivateWith(coach, 0, crew));
+        settle(&mut g);
+        attack(&mut g, &[(coach, far(n))]);
+        settle(&mut g);
+        finish_combat(&mut g);
+        let top = on_top(&mut g, &["Divination", "Lightning Bolt"]);
+        // Stomp, {1}{R}: 2, the Giant 3.
+        let stomp = hand(&mut g, 0, "Bonecrusher Giant // Stomp");
+        act(&mut g, Action::CastOmen(stomp));
+        act(&mut g, Action::Target(Target::Player(far(n))));
+        assert_eq!(cascaded_into(&mut g), [top[1]], "{n} seats");
+        act(&mut g, Action::PassPriority);
+        run(&mut g, first);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(far(n))));
+        assert_eq!(g.items.len() + g.triggered.len(), 1, "the instant's is used");
+        run(&mut g, first);
+        let wrath = hand(&mut g, 0, "Wrath of God");
+        act(&mut g, Action::Cast(wrath));
+        assert_eq!(g.items.len() + g.triggered.len(), 2, "the sorcery's isn't");
+    }
+}
