@@ -197,8 +197,6 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
     }
 }
 
-
-
 fn hand_len(g: &Game, p: usize) -> usize {
     g.players[p].hand.len()
 }
@@ -277,6 +275,16 @@ fn every_lane_w3_s12_card_is_supported() {
     // Ruinous Waterbending: needs waterbend costs — tapping artifacts and creatures to pay for a spell's additional cost.
     // Fire Nation Attacks: needs a new token — "2/2 red Soldier creature token with firebending 1".
     // Yip Yip!: needs keyword grant if the target has a subtype — only PumpIfSubtype exists.
+    // Sparring Dummy: needs mill then take a land card and check a milled Lesson — no such mill effect.
+    // Dragonfly Swarm: needs Lesson card in your graveyard condition — also power equal to the noncreature, nonland cards in your graveyard.
+    // Lost Days: needs owner chooses second from the top or bottom — SecondFromTop gives no choice.
+    // Walltop Sentries: needs Lesson card in your graveyard condition — only the Elf card one exists.
+    // Vindictive Warden: needs firebending mana that lasts until end of combat — attack-trigger mana empties at the end of the declare attackers step.
+    // Norman Osborn // Green Goblin: needs granted mayhem to graveyard cards — also a discount for spells cast from your graveyard.
+    // Cosmic Spider-Man: needs other creatures of a subtype gain keywords — GrantSubtypeYouControlEot includes the source.
+    // With Great Power . . .: needs enchant "you control" rechecked as a state-based action — an Aura stays on a creature its controller no longer controls.
+    // Black Cat, Cunning Thief: needs look at an opponent's top cards and exile some face down to play — no such look, pick and play effect.
+    // Shadow of the Goblin: needs trigger on a land played or a spell cast from anywhere but your hand — only the from-exile one covers both.
     for name in bolt_cards::scripts::W3_S12_SCRIPTED {
         supported(name);
     }
@@ -358,7 +366,10 @@ fn silvergill_peddler_loots_when_tapped() {
     declare(&mut g, &[p]);
     run(&mut g, |g| {
         let l = g.legal_actions();
-        l.iter().copied().find(|&a| a == Action::Discard(bolt)).unwrap_or(l[0])
+        l.iter()
+            .copied()
+            .find(|&a| a == Action::Discard(bolt))
+            .unwrap_or(l[0])
     });
     assert_eq!(hand_len(&g, 0), n, "drew one, discarded one");
     assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
@@ -371,7 +382,11 @@ fn boggart_prankster_pumps_an_attacking_goblin() {
     let goblin = put(&mut g, 0, "Skirk Prospector");
     let bears = put(&mut g, 0, "Grizzly Bears");
     declare(&mut g, &[goblin, bears]);
-    assert_eq!(object_targets(&g), vec![goblin], "attacking Goblins only: not {p:?}, {bears:?}");
+    assert_eq!(
+        object_targets(&g),
+        vec![goblin],
+        "attacking Goblins only: not {p:?}, {bears:?}"
+    );
     act(&mut g, Action::Target(Target::Object(goblin)));
     settle(&mut g);
     assert_eq!((g.power(goblin), g.toughness(goblin)), (2, 1));
@@ -414,11 +429,14 @@ fn chitinous_graspling_is_every_creature_type_with_reach() {
 fn mode_then(m: u8, t: Option<ObjId>) -> impl FnMut(&Game) -> Action {
     move |g: &Game| {
         let l = g.legal_actions();
-        [Some(Action::Mode(m)), t.map(|t| Action::Target(Target::Object(t)))]
-            .into_iter()
-            .flatten()
-            .find(|a| l.contains(a))
-            .unwrap_or(l[0])
+        [
+            Some(Action::Mode(m)),
+            t.map(|t| Action::Target(Target::Object(t))),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|a| l.contains(a))
+        .unwrap_or(l[0])
     }
 }
 
@@ -466,7 +484,11 @@ fn sokkas_haiku_counters_draws_mills_and_untaps_a_land() {
     assert_eq!(g.obj(bears).zone, Zone::Graveyard);
     assert_eq!(hand_len(&g, 0), n + 1);
     assert_eq!(g.players[0].library.len(), library - 4, "one drawn, three milled");
-    assert_eq!(g.players[0].graveyard.len(), 5, "the spell, the Haiku and three milled");
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        5,
+        "the spell, the Haiku and three milled"
+    );
     assert!(!g.obj(island).tapped);
 }
 
@@ -482,7 +504,10 @@ fn fire_nation_engineer_rewards_a_raid() {
     advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
     assert_eq!(g.step, Step::End);
     let l = object_targets(&g);
-    assert!(l.contains(&bears) && l.contains(&ship), "a creature or an uncrewed Vehicle");
+    assert!(
+        l.contains(&bears) && l.contains(&ship),
+        "a creature or an uncrewed Vehicle"
+    );
     assert!(!l.contains(&e) && !l.contains(&ring) && !l.contains(&theirs));
     cast_target(&mut g, ship);
     assert_eq!(g.obj(ship).counters, 1);
@@ -563,3 +588,139 @@ fn fire_nation_warship_is_crewed_and_leaves_a_clue() {
     assert_eq!(tokens(&g, 0, "Clue").len(), 1);
 }
 
+#[test]
+fn glider_kids_scries() {
+    let mut g = game2();
+    let bolt = on_top(&mut g, 0, "Lightning Bolt");
+    let k = hand(&mut g, 0, "Glider Kids");
+    let mut asked = false;
+    cast_with(&mut g, k, |g| {
+        asked |= g.decision
+            == Some(Decision::Scry {
+                cards: vec![bolt],
+                kept: vec![],
+            });
+        let l = g.legal_actions();
+        l.iter().copied().find(|&a| a == Action::No).unwrap_or(l[0])
+    });
+    assert!(asked, "scry 1");
+    assert!(g.keywords(k).has(Keywords::FLYING));
+}
+
+#[test]
+fn callous_inspector_hurts_you_and_leaves_a_clue() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Callous Inspector");
+    murder(&mut g, c, first);
+    assert_eq!(life(&g), vec![39, 40]);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+}
+
+#[test]
+fn pirate_peddlers_grow_when_you_sacrifice_another_permanent() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Pirate Peddlers");
+    let goblin = put(&mut g, 0, "Skirk Prospector");
+    let theirs = put(&mut g, 1, "Pirate Peddlers");
+    act(&mut g, Action::ActivateWith(goblin, 0, goblin));
+    settle(&mut g);
+    assert_eq!(g.obj(goblin).zone, Zone::Graveyard);
+    assert_eq!(
+        (g.obj(p).counters, g.obj(theirs).counters),
+        (1, 0),
+        "you sacrificed it"
+    );
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, bears, first);
+    assert_eq!(g.obj(p).counters, 1, "destroyed, not sacrificed");
+}
+
+#[test]
+fn fire_nation_raider_investigates_after_an_attack() {
+    for raid in [false, true] {
+        let mut g = game2();
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        if raid {
+            attack(&mut g, &[bears]);
+        }
+        let r = hand(&mut g, 0, "Fire Nation Raider");
+        cast_with(&mut g, r, first);
+        assert_eq!(tokens(&g, 0, "Clue").len(), usize::from(raid));
+    }
+}
+
+#[test]
+fn earth_rumble_makes_a_land_creature_that_can_fight() {
+    for fight in [true, false] {
+        let mut g = game2();
+        let plains = named(&g, 0, "Plains")[0];
+        let theirs = put(&mut g, 1, "Llanowar Elves");
+        let mine = put(&mut g, 0, "Elvish Warrior");
+        let r = hand(&mut g, 0, "Earth Rumble");
+        act(&mut g, Action::Cast(r));
+        assert!(
+            !object_targets(&g).contains(&named(&g, 1, "Plains")[0]),
+            "a land you control"
+        );
+        act(&mut g, Action::Target(Target::Object(plains)));
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!((g.power(plains), g.toughness(plains)), (2, 2));
+        assert_eq!(object_targets(&g), vec![theirs]);
+        act(&mut g, Action::Target(Target::Object(theirs)));
+        let l = object_targets(&g);
+        assert!(
+            l.contains(&mine) && l.contains(&plains),
+            "the land is a creature now: {l:?}"
+        );
+        if fight {
+            act(&mut g, Action::Target(Target::Object(mine)));
+        } else {
+            act(&mut g, Action::No);
+        }
+        settle(&mut g);
+        assert_eq!(g.obj(theirs).zone == Zone::Graveyard, fight);
+        assert_eq!(g.obj(mine).damage, i32::from(fight));
+    }
+}
+
+#[test]
+fn earthbending_lesson_animates_a_land_that_comes_back_tapped() {
+    let mut g = game2();
+    let plains = named(&g, 0, "Plains")[0];
+    let l = hand(&mut g, 0, "Earthbending Lesson");
+    act(&mut g, Action::Cast(l));
+    cast_target(&mut g, plains);
+    assert!(g.types_of(plains).creature && g.types_of(plains).land);
+    assert_eq!((g.power(plains), g.toughness(plains)), (4, 4));
+    assert!(g.keywords(plains).has(Keywords::HASTE));
+    murder(&mut g, plains, first);
+    assert_eq!(g.obj(plains).zone, Zone::Battlefield, "returned");
+    assert!(g.obj(plains).tapped);
+    assert!(!g.types_of(plains).creature);
+}
+
+#[test]
+fn misty_palms_oasis_enters_tapped_and_cycles_itself_away() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Misty Palms Oasis");
+    act(&mut g, Action::PlayLand(o));
+    settle(&mut g);
+    assert!(g.obj(o).tapped);
+    turn_of(&mut g, 5, 0);
+    g.objects[o.0 as usize].tapped = false;
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(o, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(o).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    let o = put(&mut g, 0, "Misty Palms Oasis");
+    g.manual_mana[0] = true;
+    let l = g.legal_actions();
+    let taps = |c: u8| l.contains(&Action::TapForMana(o, c));
+    assert_eq!(
+        [taps(0), taps(1), taps(2), taps(3), taps(4)],
+        [true, false, true, false, false]
+    );
+}

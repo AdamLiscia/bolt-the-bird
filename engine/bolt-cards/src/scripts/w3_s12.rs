@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpPbEffect};
+use bolt_core::{LpPaEffect, LpPbEffect};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -128,26 +128,89 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![make(t.clue)]);
             crew(d, 2);
         }),
+        "Glider Kids" => s(&["When this creature enters, scry 1."], |d, _| on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }])),
+        "Callous Inspector" => s(&["When this creature dies, it deals 1 damage to you. Create a Clue token."], |d, t| {
+            on(d, When::Dies, vec![], vec![damage(1, Recipient::You), make(t.clue)]);
+        }),
+        // Sacrificed itself, its trigger finds nothing to put the counter on.
+        "Pirate Peddlers" => s(&["Whenever you sacrifice another permanent, put a +1/+1 counter on this creature."], |d, _| {
+            on(d, When::YouSacrifice, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        "Fire Nation Raider" => s(
+            &["Raid — When this creature enters, if you attacked this turn, create a Clue token."],
+            |d, t| on_if(d, Condition::Attacked, vec![], vec![make(t.clue)]),
+        ),
+        "Earth Rumble" => s(
+            &["Earthbend 2. When you do, up to one target creature you control fights target creature an opponent controls."],
+            |d, _| {
+                earthbend_return(d);
+                let fight = d.triggers.len();
+                // The "up to one" target is the last slot, so it can be left out.
+                let mut ability = Ability::new(vec![OPP_CREATURE, YOUR_CREATURE], vec![Effect::FightBetween { a: 1, b: 0 }]);
+                ability.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::Never, ability });
+                let land = Filter { controller: Controller::You, ..LAND };
+                spell(d, vec![land], vec![pa(LpPaEffect::Earthbend { slot: 0, n: 2 }), Effect::Reflexive(fight)]);
+            },
+        ),
+        "Earthbending Lesson" => s(&["Earthbend 4."], |d, _| {
+            earthbend_return(d);
+            let land = Filter { controller: Controller::You, ..LAND };
+            spell(d, vec![land], vec![pa(LpPaEffect::Earthbend { slot: 0, n: 4 })]);
+        }),
+        "Misty Palms Oasis" => s(
+            &["This land enters tapped.", "{T}: Add {W} or {B}.", "{4}, {T}, Sacrifice this land: Draw a card."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+                let n = activated(d, "{4}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
+}
+
+fn pa(e: LpPaEffect) -> Effect {
+    Effect::LaneLpPa(e)
 }
 
 fn pb(e: LpPbEffect) -> Effect {
     Effect::LaneLpPb(e)
 }
 
-const LAND: Filter = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+const LAND: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    lands: true,
+    ..Filter::ANY
+};
 
 /// "Target creature or Vehicle" (as Agonasaur Rex).
-const CREATURE_OR_VEHICLE: Filter = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATURE };
+const CREATURE_OR_VEHICLE: Filter = Filter {
+    artifacts: true,
+    grpc_creature_or_vehicle: true,
+    ..CREATURE
+};
 
 fn make(def: usize) -> Effect {
-    Effect::CreateToken { who: Who::You, def, n: 1 }
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n: 1,
+    }
 }
 
 fn crew(d: &mut CardDef, n: u8) {
     let i = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
     d.activated[i].crew = n;
+}
+
+/// Earthbend's granted return trigger (as Ba Sing Se).
+fn earthbend_return(d: &mut CardDef) {
+    d.lp_pa.earthbend_return_trigger = Some(d.triggers.len());
+    on(d, When::Never, vec![], vec![pa(LpPaEffect::ReturnExtraTapped)]);
 }
 
 pub const W3_S12_SCRIPTED: &[&str] = &[
@@ -165,4 +228,11 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Twin Blades",
     "Professor Zei, Anthropologist",
     "Fire Nation Warship",
+    "Glider Kids",
+    "Callous Inspector",
+    "Pirate Peddlers",
+    "Fire Nation Raider",
+    "Earth Rumble",
+    "Earthbending Lesson",
+    "Misty Palms Oasis",
 ];
