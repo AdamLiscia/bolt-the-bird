@@ -1557,3 +1557,39 @@ fn vault_13_returns_an_aura_that_enchants_a_player() {
         }
     }
 }
+
+/// CR 800.4a: a player who leaves while they could cast the discovered card gets no Treasures, and the
+/// window closes: the next one is the next player's own.
+#[test]
+fn hit_the_mother_lode_makes_nothing_for_a_player_who_left() {
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let bears = library(&mut g, 0, "Grizzly Bears");
+        let lode = hand(&mut g, 0, "Hit the Mother Lode");
+        to_window(&mut g, Action::Cast(lode));
+        g.concede(0);
+        if n == 2 {
+            assert!(g.is_over());
+            continue;
+        }
+        assert_eq!(zone(&g, bears), Zone::Left);
+        assert!(g.free_casts.is_empty());
+        turn_of(&mut g, 4, 1);
+        // An ordinary spell opens no window.
+        let elves = hand(&mut g, 1, "Llanowar Elves");
+        act(&mut g, Action::Cast(elves));
+        settle(&mut g);
+        assert_eq!(zone(&g, elves), Zone::Battlefield);
+        let maw = library(&mut g, 1, "Colossal Dreadmaw");
+        let lode = hand(&mut g, 1, "Hit the Mother Lode");
+        to_window(&mut g, Action::Cast(lode));
+        assert_eq!(g.pending, Pending::FreeCast(1));
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(zone(&g, maw), Zone::Hand);
+        assert_eq!(tokens(&g, 1, "Treasure").len(), 4);
+        assert!((0..n)
+            .filter(|&p| p != 1)
+            .all(|p| tokens(&g, p, "Treasure").is_empty()));
+    }
+}
