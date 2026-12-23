@@ -476,6 +476,9 @@ impl Game {
         if put > 0 {
             self.counters_placed(p, put);
             self.counter_put_on(id);
+            if k == 11 {
+                self.w4c_suspend_put(id, put, p); // game/w4c_suspend.rs
+            }
         }
     }
 

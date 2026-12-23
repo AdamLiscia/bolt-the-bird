@@ -1532,3 +1532,57 @@ fn another_lanes_removal_takes_the_last_counter_too() {
         assert_eq!(zone(&g, foe), Zone::Graveyard, "{name}");
     }
 }
+
+#[test]
+fn kate_hears_rose_tylers_counters_once_and_only_her_own_controllers() {
+    let soldiers = |g: &Game| (0..4).map(|p| tokens(g, p, "Soldier").len()).collect::<Vec<_>>();
+    // Rose gets two counters at once: one Soldier, for the player who put them.
+    let mut g = multi(4);
+    put(&mut g, 0, "Kate Stewart");
+    put(&mut g, 2, "Kate Stewart");
+    let rose = put(&mut g, 0, "Rose Tyler");
+    for _ in 0..2 {
+        let wurm = put(&mut g, 0, "Waning Wurm");
+        set_time(&mut g, wurm, 2);
+    }
+    attack(&mut g, &[(rose, 1)]);
+    settle(&mut g);
+    assert_eq!(time(&g, rose), 2);
+    assert_eq!(soldiers(&g), vec![1, 0, 0, 0]);
+
+    // Nothing else has a time counter: none are put, so no Soldier.
+    let mut g = multi(4);
+    put(&mut g, 0, "Kate Stewart");
+    let rose = put(&mut g, 0, "Rose Tyler");
+    attack(&mut g, &[(rose, 1)]);
+    settle(&mut g);
+    assert_eq!((time(&g, rose), soldiers(&g)), (0, vec![0; 4]));
+
+    // On another player's permanent: neither who put it nor whose it is.
+    let mut g = multi(4);
+    put(&mut g, 0, "Kate Stewart");
+    put(&mut g, 1, "Kate Stewart");
+    let theirs = put(&mut g, 1, "Waning Wurm");
+    set_time(&mut g, theirs, 2);
+    let clock = hand(&mut g, 0, "Clockspinning");
+    act(&mut g, Action::Cast(clock));
+    answer(&mut g, Action::Target(Target::Object(theirs)));
+    resolve_one(&mut g);
+    answer(&mut g, ADD);
+    settle(&mut g);
+    assert_eq!((time(&g, theirs), soldiers(&g)), (3, vec![0; 4]));
+
+    // An older card with vanishing: once as it enters, never as it's suspended or counts down.
+    let mut g = multi(4);
+    put(&mut g, 0, "Kate Stewart");
+    let vision = hand(&mut g, 0, "Ancestral Vision");
+    let wurm = hand(&mut g, 0, "Waning Wurm");
+    suspend_old(&mut g, vision);
+    assert_eq!(soldiers(&g), vec![0; 4]);
+    cast_with(&mut g, wurm, first);
+    assert_eq!((time(&g, wurm), soldiers(&g)), (2, vec![1, 0, 0, 0]));
+    upkeep(&mut g, 0);
+    settle(&mut g);
+    assert_eq!((time(&g, wurm), time(&g, vision)), (1, 3));
+    assert_eq!(soldiers(&g), vec![1, 0, 0, 0]);
+}
