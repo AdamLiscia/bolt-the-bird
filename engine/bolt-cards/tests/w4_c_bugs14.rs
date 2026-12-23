@@ -601,3 +601,88 @@ fn put_into_your_graveyard_from_your_library_sees_surveil_and_explore() {
         assert!(g.obj(forest).tapped);
     }
 }
+
+// ---- 2. Saga chapters and "a permanent entering causes" ----
+//
+// CR 715.2b (714.2b in older editions): "{rN}-[Effect]" means "When one or more lore counters are
+// put onto this Saga, if the number of lore counters on it was less than N and became at least N,
+// [effect]." A lore counter causes the trigger, not the Saga entering.
+
+/// How many of `x`'s triggers are on the stack once they've all been put there.
+fn triggers_of(g: &mut Game, x: ObjId) -> usize {
+    advance(g, |g| {
+        zone(g, x) == Zone::Battlefield && !g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+    g.items.iter().filter(|i| i.source == x).count()
+}
+
+#[test]
+fn entering_doublers_dont_double_a_chapter() {
+    for n in [2, 4] {
+        for (doubler, saga) in [
+            ("Yarok, the Desecrated", "Binding the Old Gods"),
+            ("Elesh Norn, Mother of Machines", "Binding the Old Gods"),
+            ("Starfield Vocalist", "Binding the Old Gods"),
+            ("Panharmonicon", "Summon: G.F. Ifrit"),
+            ("Ancient Greenwarden", "Urza's Saga"),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, doubler);
+            let q = far(n);
+            let theirs = [put(&mut g, q, "Shivan Dragon"), put(&mut g, q, "Shivan Dragon")];
+            let card = hand(&mut g, 0, saga);
+            let play = if saga == "Urza's Saga" {
+                Action::PlayLand(card)
+            } else {
+                Action::Cast(card)
+            };
+            act(&mut g, play);
+            assert_eq!(triggers_of(&mut g, card), 1, "{doubler}, {saga}, {n} seats");
+            settle(&mut g);
+            assert_eq!(g.obj(card).lore, 1, "{saga}");
+            let left = theirs
+                .iter()
+                .filter(|&&x| zone(&g, x) == Zone::Battlefield)
+                .count();
+            let killed = usize::from(saga == "Binding the Old Gods");
+            assert_eq!(left, 2 - killed, "{doubler}, {saga}, {n} seats");
+        }
+    }
+}
+
+#[test]
+fn entering_doublers_still_double_an_enters_trigger() {
+    for n in [2, 4] {
+        for doubler in [
+            "Yarok, the Desecrated",
+            "Elesh Norn, Mother of Machines",
+            "Starfield Vocalist",
+            "Panharmonicon",
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, doubler);
+            let drifter = hand(&mut g, 0, "Mulldrifter");
+            act(&mut g, Action::Cast(drifter));
+            assert_eq!(triggers_of(&mut g, drifter), 2, "{doubler}, {n} seats");
+        }
+    }
+}
+
+#[test]
+fn a_doubler_of_every_trigger_doubles_a_chapter() {
+    // Wizard's Staff: "If a triggered ability of equipped creature triggers, that ability triggers
+    // an additional time." Any trigger, so a chapter of a Saga creature too.
+    for n in [2, 4] {
+        for staff in [false, true] {
+            let mut g = multi(n);
+            let ifrit = put(&mut g, 0, "Summon: G.F. Ifrit");
+            if staff {
+                let e = put(&mut g, 0, "Wizard's Staff");
+                g.objects[e.0 as usize].attached_to = Some((ifrit, g.obj(ifrit).zcc));
+            }
+            let lore = g.obj(ifrit).lore;
+            advance(&mut g, |g| g.obj(ifrit).lore > lore);
+            assert_eq!(triggers_of(&mut g, ifrit), 1 + usize::from(staff), "{n} seats");
+        }
+    }
+}
