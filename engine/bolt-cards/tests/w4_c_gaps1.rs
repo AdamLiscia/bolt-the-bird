@@ -545,24 +545,35 @@ fn worf_exiles_a_card_for_each_opponent_attacked() {
 #[test]
 fn jace_asks_each_opponent_to_pay_or_leave_him_alone() {
     for n in [2, 4] {
-        for pays in [true, false] {
-            let mut g = multi(n);
-            let jace = put(&mut g, 0, "Jace, Multiverse Architect");
-            g.objects[jace.0 as usize].loyalty = 4;
-            let bear = put(&mut g, 1, "Grizzly Bears");
-            advance(&mut g, |g| g.active == 1 && g.pending == Pending::Decide(1));
-            assert_eq!(g.step, Step::BeginCombat);
-            let before = tapped_lands(&g, 1);
-            act(&mut g, if pays { Action::Yes } else { Action::No });
-            assert_eq!(tapped_lands(&g, 1) - before, if pays { 2 } else { 0 });
-            advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-            assert_eq!(can(&g, Action::AttackPlaneswalker(bear, jace)), pays);
-            let him = if g.multi_combat {
-                Action::AttackPlayer(bear, 0)
-            } else {
-                Action::Attack(bear)
-            };
-            assert!(can(&g, him), "only Jaces");
+        for q in 1..n {
+            for (pays, able) in [(true, true), (false, true), (false, false)] {
+                let mut g = multi(n);
+                let jace = put(&mut g, 0, "Jace, Multiverse Architect");
+                g.objects[jace.0 as usize].loyalty = 4;
+                let bear = put(&mut g, q, "Grizzly Bears");
+                advance(&mut g, |g| g.active == q && g.step == Step::Upkeep);
+                if able {
+                    advance(&mut g, |g| g.pending == Pending::Decide(q));
+                    assert_eq!((g.active, g.step), (q, Step::BeginCombat));
+                    let before = tapped_lands(&g, q);
+                    act(&mut g, if pays { Action::Yes } else { Action::No });
+                    assert_eq!(tapped_lands(&g, q) - before, if pays { 2 } else { 0 });
+                } else {
+                    tap_lands(&mut g, q); // nothing to pay with: not asked
+                }
+                advance(&mut g, |g| {
+                    assert_ne!(g.pending, Pending::Decide(q));
+                    matches!(g.pending, Pending::DeclareAttackers(_))
+                });
+                let at_jace = Action::AttackPlaneswalker(bear, jace);
+                assert_eq!(can(&g, at_jace), pays, "seat {q}");
+                let him = if g.multi_combat {
+                    Action::AttackPlayer(bear, 0)
+                } else {
+                    Action::Attack(bear)
+                };
+                assert!(can(&g, him), "only Jaces");
+            }
         }
     }
 }
@@ -804,11 +815,15 @@ fn heroes_in_a_half_shell_grow_those_that_connected() {
         let mut g = multi(n);
         let heroes = put(&mut g, 0, "Heroes in a Half Shell");
         let bear = put(&mut g, 0, "Grizzly Bears");
-        attack(&mut g, &[heroes, bear], n - 1, first);
+        // A changeling is a Turtle too: each of the two that connected grows, for one card.
+        let turtle = put(&mut g, 0, "Changeling Outcast");
+        let home = put(&mut g, 0, "Changeling Outcast");
+        attack(&mut g, &[heroes, bear, turtle], n - 1, first);
         to_main2(&mut g, &[], first);
         assert_eq!((pt(&g, heroes), pt(&g, bear)), ((6, 6), (2, 2)));
+        assert_eq!((pt(&g, turtle), pt(&g, home)), ((2, 2), (1, 1)));
         assert_eq!(cards(&g, 0), 1);
-        assert_eq!(life(&g)[n - 1], 33);
+        assert_eq!(life(&g)[n - 1], 32);
     }
 }
 
@@ -1007,6 +1022,15 @@ fn sidar_jabari_loots_from_the_command_zone_and_returns_a_knight() {
             (0, 1),
             "one trigger"
         );
+        // An opponent's Sidar Jabari there says nothing about seat 0's attack.
+        let mut g = multi(n);
+        let q = n - 1;
+        g.add_card(q, cid("Sidar Jabari of Zhalfir"), Zone::Command);
+        let knight = put(&mut g, 0, "Knight Exemplar");
+        let before = (cards(&g, 0), cards(&g, q));
+        attack(&mut g, &[knight], q, first);
+        assert_eq!((cards(&g, 0), cards(&g, q)), before);
+        assert!(g.players[0].graveyard.is_empty() && g.players[q].graveyard.is_empty());
         // Without a Knight attacking.
         let mut g = multi(n);
         g.add_card(0, cid("Sidar Jabari of Zhalfir"), Zone::Command);
@@ -1130,10 +1154,8 @@ fn osgir_rebuilds_an_artifact_twice() {
         assert!(can(&g, with(stone, 2)) && !can(&g, with(stone, 1)) && !can(&g, with(bear, 2)));
         act(&mut g, with(stone, 2));
         assert_eq!((zone(&g, stone), g.obj(osgir).tapped), (Zone::Exile, true));
-        assert!(
-            tapped_lands(&g, 0) + usize::from(g.obj(ring).tapped) > 0,
-            "X is paid"
-        );
+        let paid = tapped_lands(&g, 0) + 2 * usize::from(g.obj(ring).tapped);
+        assert_eq!(paid, 2, "X is paid");
         settle(&mut g);
         assert_eq!(tokens(&g, 0, "Mind Stone").len(), 2);
         act(&mut g, Action::ActivateWith(osgir, 0, ring));
@@ -1368,7 +1390,8 @@ fn an_assimilated_changeling_is_a_borg_and_nothing_else() {
                 assert!(!g.has_subtype(c, t) && g.has_subtype(free, t), "{t}");
             }
             let held = cards(&g, 0);
-            murder(&mut g, c);
+            let m = hand(&mut g, 0, "Murder");
+            cast_with(&mut g, m, yes_and(target(c))); // "you may draw a card"
             assert_eq!(
                 (zone(&g, c), cards(&g, 0)),
                 (Zone::Graveyard, held + draws),

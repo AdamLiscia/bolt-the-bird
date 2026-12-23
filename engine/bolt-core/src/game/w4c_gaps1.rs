@@ -357,7 +357,8 @@ impl Game {
             .filter(|&x| {
                 let d = self.def_of(x);
                 (dressed_down && d.mana_ext.creatures_lose_all_abilities)
-                    || (self.obj(x).attached_to == Some((id, zcc)) && d.statics.iter().any(|s| s.lose_abilities))
+                    || (self.obj(x).attached_to == Some((id, zcc))
+                        && d.statics.iter().any(|s| s.lose_abilities))
             })
             .map(|x| (x, self.obj(x).zcc))
             .collect();
@@ -391,7 +392,7 @@ impl Game {
         let d = if has(here) {
             Some(here)
         } else {
-            self.defs.iter().find(|d| has(d))
+            self.defs.iter().find(|&d| has(d))
         };
         d?.triggers.get(n).map(|t| t.ability.clone())
     }
@@ -475,10 +476,8 @@ impl Game {
         // An Adventure or Omen is only what that half says (CR 716.3a).
         let t = self.w3ck_cast_types(card, item.mode);
         let d = self.def_of(card);
-        let half = item.mode == Some(OMEN_MODE)
-            && d.omen.is_some()
-            && !d.zones.room
-            && !d.subsystems.split_card;
+        let half =
+            item.mode == Some(OMEN_MODE) && d.omen.is_some() && !d.zones.room && !d.subsystems.split_card;
         if t.instant || t.sorcery {
             let cost = match (&d.omen, item.mode) {
                 (Some(o), Some(OMEN_MODE)) => o.cost,
