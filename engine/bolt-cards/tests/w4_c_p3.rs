@@ -2067,23 +2067,23 @@ fn a_search_copy_keeps_the_revealed_cards() {
     kept(&g, 0);
 }
 
-// What a view can show of an open choice (`W4cP3State::shown`).
+// What a view can show of an open choice (`Game::w4cp3_shown`).
 #[test]
 fn an_open_choice_shows_its_cards_choices_and_kind() {
     let mut g = multi(4);
-    assert!(g.w4cp3.shown().is_none());
+    assert!(g.w4cp3_shown().is_none());
     let t = ["Serra Angel", "Shock", "Lightning Bolt", "Memnite"].map(|n| top(&mut g, 0, n));
     let c = hand(&mut g, 0, "Manifold Insights");
     act(&mut g, Action::Cast(c));
     until_asked(&mut g);
     act(&mut g, Pick(t[1]));
-    let s = g.w4cp3.shown().unwrap();
+    let s = g.w4cp3_shown().unwrap();
     assert_eq!(s.cards.len(), 10, "the lands too");
     assert!(t.iter().all(|c| s.cards.contains(c)));
     assert_eq!((s.choices, s.seat), (vec![(1, t[1])], Some(2)));
     assert_eq!(s.kind.as_deref(), Some("nonland"));
     answer(&mut g, &[]);
-    assert!(g.w4cp3.shown().is_none() && g.w4cp3.cards().is_empty());
+    assert!(g.w4cp3_shown().is_none() && g.w4cp3.cards().is_empty());
     // Tragic Arrogance: the kind, and for whom.
     let mut g = multi(4);
     for name in ["Sol Ring", "Arcane Signet", "Grizzly Bears", "Serra Angel"] {
@@ -2093,7 +2093,7 @@ fn an_open_choice_shows_its_cards_choices_and_kind() {
     act(&mut g, Action::Cast(c));
     until_asked(&mut g);
     for kind in ["artifact", "creature"] {
-        let s = g.w4cp3.shown().unwrap();
+        let s = g.w4cp3_shown().unwrap();
         assert_eq!((s.kind.as_deref(), s.seat), (Some(kind), Some(3)));
         let a = first(&g);
         act(&mut g, a);
@@ -2104,8 +2104,125 @@ fn an_open_choice_shows_its_cards_choices_and_kind() {
     act(&mut g, Action::Cast(c));
     until_asked(&mut g);
     act(&mut g, Mode(1));
-    let s = g.w4cp3.shown().unwrap();
+    let s = g.w4cp3_shown().unwrap();
     assert_eq!((s.answers, s.seat, s.kind), (vec![(1, 1)], Some(2), None));
+}
+
+// Whatever is being chosen, a view gets no card that isn't public: only what the effect itself
+// revealed may still be in a library, and nothing in a hand.
+#[test]
+fn an_open_choice_never_shows_a_hidden_card() {
+    // The card, and how many cards it reveals from the top of seat 0's library.
+    for (name, revealed) in [
+        ("Manifold Insights", 10),
+        ("Fact or Fiction", 5),
+        ("Sphinx of Uthuun", 5),
+        ("Murmurs from Beyond", 3),
+        ("Boneyard Parley", 0),
+        ("Rejoin the Fight", 0),
+        ("Dredge the Mire", 0),
+        ("Skullwinder", 0),
+        ("Tempt with Immortality", 0),
+        ("Tempt with Glory", 0),
+        ("Seize the Spotlight", 0),
+        ("Snort", 0),
+        ("Terrapact Intimidator", 0),
+        ("Combustible Gearhulk", 0),
+        ("Druid of Purification", 0),
+        ("Fortunate Few", 0),
+        ("Sadistic Shell Game", 0),
+        ("Highcliff Felidar", 0),
+        ("Mire in Misery", 0),
+        ("Syphon Flesh", 0),
+        ("Tribute to Hunger", 0),
+        ("Tragic Arrogance", 0),
+        ("Divine Reckoning", 0),
+        ("Slaughter the Strong", 0),
+        ("Stick Together", 0),
+        ("Planetary Annihilation", 0),
+        ("Plargg and Nassari", 0),
+        ("Drana, the Last Bloodchief", 0),
+        ("Damocles Base, Sword of Kang", 0),
+    ] {
+        let mut g = multi(4);
+        for p in 0..4 {
+            for c in ["Grizzly Bears", "Grizzly Bears", "Sol Ring", "Sol Ring"] {
+                put(&mut g, p, c);
+            }
+            if name == "Stick Together" {
+                put(&mut g, p, "Elvish Warrior"); // Bears can't be in a party
+            }
+            if name == "Planetary Annihilation" {
+                for _ in 0..3 {
+                    put(&mut g, p, "Forest");
+                }
+            }
+            for _ in 0..5 {
+                graveyard(&mut g, p, "Savannah Lions");
+                top(&mut g, p, "Memnite");
+                hand(&mut g, p, "Shock");
+            }
+        }
+        let library = &g.players[0].library;
+        let known = library[library.len() - revealed..].to_vec();
+        match name {
+            "Plargg and Nassari" => {
+                put(&mut g, 0, name);
+                upkeep(&mut g, 7, 0);
+            }
+            "Drana, the Last Bloodchief" => {
+                let c = put(&mut g, 0, name);
+                attack(&mut g, c, 2);
+            }
+            "Damocles Base, Sword of Kang" => {
+                let c = put(&mut g, 0, name);
+                let crew = put(&mut g, 0, "Colossal Dreadmaw");
+                act(&mut g, Action::ActivateWith(c, 0, crew));
+                answer(&mut g, &[]);
+                attack(&mut g, c, 2);
+                to_damage(&mut g);
+            }
+            _ => {
+                let c = hand(&mut g, 0, name);
+                act(&mut g, Action::Cast(c));
+            }
+        }
+        let (mut open, mut most) = (0, 0);
+        run(&mut g, |g| {
+            if let Some(s) = g.w4cp3_shown() {
+                open += 1;
+                most = most.max(s.cards.len());
+                let cards = s.cards.iter().chain(s.choices.iter().map(|e| &e.1));
+                for &c in cards {
+                    let zone = g.obj(c).zone;
+                    let public = matches!(zone, Zone::Battlefield | Zone::Graveyard | Zone::Exile);
+                    assert!(public || known.contains(&c), "{name}: {c:?} in {zone:?}");
+                    assert!(!g.obj(c).face_down, "{name}");
+                }
+            }
+            first(g)
+        });
+        assert!(open > 0, "{name} asked nothing");
+        assert!(most >= revealed, "{name} shows all it revealed");
+        assert!(
+            g.w4cp3_shown().is_none(),
+            "{name}: nothing left once it has resolved"
+        );
+    }
+}
+
+// "Another Elf you control enters": a changeling is one, though it isn't printed.
+#[test]
+fn high_perfect_morcant_sees_a_changeling_enter() {
+    let mut g = multi(4);
+    put(&mut g, 0, "High Perfect Morcant");
+    let a = [put(&mut g, 1, "Fortress Crab"), put(&mut g, 1, "Serra Angel")];
+    let b = [put(&mut g, 2, "Fortress Crab"), put(&mut g, 2, "Serra Angel")];
+    cast(&mut g, "Universal Automaton", &[(1, Pick(a[0])), (2, Pick(b[1]))]);
+    let minus = [a[0], a[1], b[0], b[1]].map(|c| g.obj(c).counters);
+    assert_eq!(minus, [-1, 0, 0, -1]);
+    cast(&mut g, "Memnite", &[]);
+    assert_eq!(g.obj(a[0]).counters, -1, "a Construct is no Elf");
 }
 
 // CR 800.4a: an Elf already picked leaves with its owner, so another has to be tapped.

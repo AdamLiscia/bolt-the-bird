@@ -1276,6 +1276,20 @@ impl Game {
                     D::MaMyriadAttack { player, .. } => e.set_item("player", *player)?,
                     _ => {}
                 }
+                // Push 4 core, lane P3 (game/w4c_p3.rs), for a view only: the cards revealed for an open
+                // choice, what was chosen or answered so far, the kind being chosen and for which seat.
+                // Public cards only; the network doesn't read it. The key is absent otherwise.
+                if let Some(s) = g.w4cp3_shown() {
+                    let c = PyDict::new(py);
+                    c.set_item("revealed", objs(&s.cards))?;
+                    let chosen: Vec<(usize, (i64, i64))> =
+                        s.choices.iter().map(|&(q, x)| (q, one(x))).collect();
+                    c.set_item("chosen", chosen)?;
+                    c.set_item("answers", s.answers)?;
+                    c.set_item("kind", s.kind)?;
+                    c.set_item("seat", s.seat)?;
+                    e.set_item("revealed_choice", c)?;
+                }
                 d.set_item("decision", e)?;
             }
             _ => d.set_item("decision", py.None())?,

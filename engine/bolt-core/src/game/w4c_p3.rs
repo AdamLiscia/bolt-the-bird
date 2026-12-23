@@ -279,6 +279,8 @@ struct Run {
 #[derive(Clone, Debug, Default)]
 pub struct W4cP3State {
     run: Option<Box<Run>>,
+    /// What Drana is returning right now: it enters already a Vampire.
+    entering_vampires: Vec<ObjId>,
 }
 
 impl W4cP3State {
@@ -297,8 +299,8 @@ impl W4cP3State {
         self.run.as_ref().map_or(&[], |r| &r.cards[..])
     }
 
-    /// What every player knows about the choice being made, for a view; `None` with none open.
-    pub fn shown(&self) -> Option<W4cP3Shown> {
+    /// The open choice as it stands ([`Game::w4cp3_shown`] is what a view may read).
+    fn shown(&self) -> Option<W4cP3Shown> {
         let r = self.run.as_ref()?;
         let what = match r.task {
             W4cP3Effect::Keep(k) => k.keep.get(r.round).map(|e| e.0),
@@ -325,7 +327,7 @@ impl W4cP3State {
     }
 }
 
-/// The public state of an open choice ([`W4cP3State::shown`]). Nothing here is hidden from anyone.
+/// The public state of an open choice ([`Game::w4cp3_shown`]). Nothing here is hidden from anyone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct W4cP3Shown {
     /// The revealed (or exiled) cards the choice is about.
@@ -365,6 +367,58 @@ fn lane(e: W4cP3Effect) -> Effect {
 }
 
 impl Game {
+    /// What every player knows about the choice being made, for a view; `None` with none open. A
+    /// card in a library or hand is given only if this effect revealed it (CR 701.20a): everything
+    /// else here is on the battlefield, in a graveyard or exiled face up.
+    pub fn w4cp3_shown(&self) -> Option<W4cP3Shown> {
+        let r = self.w4cp3.run.as_ref()?;
+        let reveals = matches!(
+            r.task,
+            W4cP3Effect::RevealThenPick(..) | W4cP3Effect::PilesFromTop(_)
+        );
+        let public = |c: ObjId| {
+            !matches!(self.obj(c).zone, Zone::Library | Zone::Hand) || reveals && r.cards.contains(&c)
+        };
+        let mut s = self.w4cp3.shown()?;
+        s.cards.retain(|&c| public(c));
+        s.choices.retain(|e| public(e.1));
+        Some(s)
+    }
+
+    /// The subtypes the creature `id` enters with, for "whenever a [subtype] enters": `printed`, and
+    /// Vampire if Drana returns it (CR 603.6a: triggers see it as it is on the battlefield). This
+    /// lane's own such trigger (High Perfect Morcant) also sees one that isn't printed (a
+    /// changeling); other cards' triggers read `printed` as they always did.
+    pub(super) fn w4cp3_entering_subtypes(&mut self, id: ObjId, mut printed: Vec<String>) -> Vec<String> {
+        if self.w4cp3.entering_vampires.contains(&id) {
+            printed.push("Vampire".into());
+        }
+        let p = self.obj(id).controller;
+        let mut hits: Vec<(ObjId, usize)> = Vec::new();
+        for x in self.permanents(p).filter(|&x| x != id) {
+            for (n, t) in self.def_of(x).triggers.iter().enumerate() {
+                let When::AnotherYouControlEntersWithSubtype(sub) = t.when else {
+                    continue;
+                };
+                let mine = t
+                    .ability
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::LaneW4cP3(_)));
+                if mine && !printed.iter().any(|s| s == sub) && self.has_subtype(id, sub) {
+                    hits.push((x, n));
+                }
+            }
+        }
+        for (x, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(x, p)
+            });
+        }
+        printed
+    }
+
     /// More than two players: this lane's triggers of `a` waiting from `start` on (it attacked, or
     /// dealt combat damage to a player) are about its defending player (CR 508.5), whatever happens
     /// to either before they resolve. Other cards' triggers are left as they are.
@@ -908,7 +962,9 @@ impl Game {
                         entering.push((c, zcc));
                     }
                 }
+                self.w4cp3.entering_vampires = entering.iter().map(|e| e.0).collect();
                 self.w4cp3_return(&cards, you);
+                self.w4cp3.entering_vampires.clear();
                 for (c, zcc) in entering {
                     self.sacrifice_enter_counters.retain(|e| (e.0, e.1) != (c, zcc));
                     if self.obj(c).zone != Zone::Battlefield {

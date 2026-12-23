@@ -10262,6 +10262,7 @@ impl Game {
                     }
                 }
                 let subs = def.subtypes.clone();
+                let subs = self.w4cp3_entering_subtypes(id, subs); // Drana, Morcant (game/w4c_p3.rs)
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
