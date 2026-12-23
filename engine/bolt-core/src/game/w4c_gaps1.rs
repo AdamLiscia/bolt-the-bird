@@ -196,6 +196,9 @@ pub struct W4cGaps1State {
     jaces: Vec<(u32, PlayerId, PlayerId)>,
     /// The tokens an Equipment may be attached to.
     made: Vec<ObjId>,
+    /// "Whenever you sacrifice a creature" once each turn, of permanents that left: the permanent, its
+    /// zone-change count there, the trigger's number and ability.
+    left: Vec<(ObjId, u32, usize, Ability)>,
 }
 
 impl Game {
@@ -318,8 +321,26 @@ impl Game {
         }
     }
 
-    /// `p` sacrificed the creature `id`.
-    pub(super) fn w4c_gaps1_sacrificed_creature(&mut self, p: PlayerId) {
+    /// `id` is about to leave the battlefield.
+    pub(super) fn w4c_gaps1_leaving(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        self.w4c_gaps1.left.retain(|e| e.0 != id);
+        if !self.lost_abilities(id) {
+            let when = When::W4cGaps1(W4cGaps1When::YouSacrificeCreatureOnceEachTurn);
+            let own: Vec<_> = self
+                .def_of(id)
+                .triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.when == when)
+                .map(|(n, t)| (id, zcc, n, t.ability.clone()))
+                .collect();
+            self.w4c_gaps1.left.extend(own);
+        }
+    }
+
+    /// `p` sacrificed the creature `id`, which has left the battlefield.
+    pub(super) fn w4c_gaps1_sacrificed_creature(&mut self, id: ObjId, p: PlayerId) {
         let before = self.triggered.len();
         let when = When::W4cGaps1(W4cGaps1When::YouSacrificeCreatureOnceEachTurn);
         self.fire(p, when, None);
@@ -328,6 +349,15 @@ impl Game {
                 if self.first_trigger_this_turn(t.source, n) {
                     self.triggered.push(t);
                 }
+            }
+        }
+        // Its own, which look back (CR 603.10a): "once each turn" is for the permanent it was.
+        let turn = self.turn;
+        for (x, zcc, n, ability) in self.w4c_gaps1.left.clone() {
+            let mark = (x, zcc, n, turn);
+            if x == id && zcc + 1 == self.obj(id).zcc && !self.triggered_once_turn.contains(&mark) {
+                self.triggered_once_turn.push(mark);
+                self.w4c_gaps1_push_trigger(id, p, ability);
             }
         }
     }

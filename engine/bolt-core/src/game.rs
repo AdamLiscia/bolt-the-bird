@@ -8249,7 +8249,7 @@ impl Game {
         }
         if self.types_of(id).creature {
             if self.w4c_gaps1.on {
-                self.w4c_gaps1_sacrificed_creature(p); // Dina (game/w4c_gaps1.rs)
+                self.w4c_gaps1_sacrificed_creature(id, p); // Dina (game/w4c_gaps1.rs)
             }
             self.fire_opponents_of(p, When::OpponentSacrificesCreature, None); // Malik
                                                                                // Evin, Waterdeep Opportunist: once each turn, for any player's.
@@ -8812,6 +8812,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+        }
+        if self.w4c_gaps1.on && from == Zone::Battlefield {
+            self.w4c_gaps1_leaving(id); // game/w4c_gaps1.rs
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
