@@ -9329,6 +9329,8 @@ pub enum W3cOnly {
     WithACounter,
     /// "With the same name as this creature."
     SameName,
+    /// With two or more colors (CR 105.2b).
+    Multicolored,
 }
 
 /// What happens to a token later.

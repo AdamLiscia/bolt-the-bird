@@ -8,8 +8,9 @@
 //! The hooks outside this lane's own effects sit behind [`W4cCmdr4State::on`], set only by a card
 //! that needs one: games without such a card run as before.
 
+use super::w3c_d::W3cDAbilityCost;
 use super::*;
-use crate::card::CardDef;
+use crate::card::{Activated, CardDef};
 
 /// A card's pieces of this lane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub struct W4cCmdr4Ext {
     pub other_legends_tap_any_color: bool,
     /// Its nonland back face may be cast from the command zone too (CR 712.11b, 903.8).
     pub back_from_command_zone: bool,
+    /// Gavi: "You may pay {0} rather than pay the cycling cost of the first card you cycle each turn."
+    pub first_cycling_free: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +45,9 @@ pub enum W4cCmdr4Effect {
     /// The Prismatic Bridge: reveal cards from the top of your library until you reveal a creature or
     /// planeswalker card. Put it onto the battlefield and the rest on the bottom in a random order.
     RevealUntilCreatureOrPlaneswalker,
+    /// Jared: return the card in slot 0 to its owner's hand. If it was all colors, draw a card and
+    /// create two of this token.
+    ReturnThenRewardAllColors { treasure: usize },
 }
 
 /// What this lane asks. No kind names a card that the other players can't see.
@@ -65,6 +71,8 @@ pub enum W4cCmdr4Ask {
     EquipmentToBattlefield,
     /// `Pick` the card in your hand to discard.
     Discard,
+    /// `Yes` pays {0} rather than the cycling cost, `No` pays that cost.
+    FreeCycling,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -75,6 +83,11 @@ pub struct W4cCmdr4State {
     /// What was picked before the current question: a Blood token, the Vampire card, the Equipment.
     first: Option<ObjId>,
     land_discarded: bool,
+    /// The last turn each player cycled a card in.
+    cycled_turn: Seats<u32>,
+    /// The cycling ability `FreeCycling` asks about, or the one being activated for {0}.
+    cycling: Option<(ObjId, usize)>,
+    free: bool,
 }
 
 impl Game {
@@ -154,6 +167,7 @@ impl Game {
                 (cards.filter(fits).collect(), true)
             }
             W4cCmdr4Ask::Discard => (self.players[p].hand.clone(), false),
+            W4cCmdr4Ask::FreeCycling => return vec![Action::Yes, Action::No],
         };
         cards
             .into_iter()
@@ -222,6 +236,16 @@ impl Game {
             (W4cCmdr4Ask::Discard, Action::Pick(c)) => {
                 self.w4cm.land_discarded = self.def_of(c).types.land;
                 self.move_to(c, Zone::Graveyard);
+            }
+            (W4cCmdr4Ask::FreeCycling, a) => {
+                let Some((id, n)) = self.w4cm.cycling.take() else {
+                    return;
+                };
+                if a == Action::Yes {
+                    self.w4cm_cycle_for_zero(p, id, n);
+                } else {
+                    self.activate(p, id, n, None);
+                }
             }
             _ => {}
         }
@@ -331,6 +355,17 @@ impl Game {
                 }
             }
             W4cCmdr4Effect::RevealUntilCreatureOrPlaneswalker => self.w4cm_reveal_until(p),
+            W4cCmdr4Effect::ReturnThenRewardAllColors { treasure } => {
+                let Some(c) = Game::slot_object(item, legal, 0) else {
+                    return;
+                };
+                let all = self.colors_of(c).iter().all(|&k| k); // as it was in the graveyard
+                self.move_to(c, Zone::Hand);
+                if all {
+                    self.run_effect(item, legal, Effect::Draw { who: Who::You, n: 1 });
+                    self.w4cm_tokens(item, legal, treasure, 2);
+                }
+            }
         }
     }
 
@@ -411,5 +446,93 @@ impl Game {
         let mut g = self.clone();
         g.obj_mut(c).transformed = true;
         g.mode_affordable(p, c, CastMode::default())
+    }
+
+    /// Whether `p` may cycle the card `id` in hand with its ability `n` for {0}: Gavi, and no card
+    /// cycled yet this turn. {0} takes the place of the whole cycling cost (CR 702.29a), life and
+    /// sacrifices too; what other cards add to the cost is still paid (CR 118.9d).
+    pub(super) fn w4cm_free_cycling(&self, p: PlayerId, id: ObjId, n: usize) -> bool {
+        if !self.w4cm.on || self.obj(id).zone != Zone::Hand || self.w4cm.cycled_turn[p] == self.turn {
+            return false;
+        }
+        let Some(a) = self.def_of(id).activated.get(n) else {
+            return false;
+        };
+        if !W3cDAbilityCost::is_cycling(self.def_of(id), a)
+            || self.abolished(p, id)
+            || !self
+                .permanents(p)
+                .any(|x| self.def_of(x).mana_ext.w4c_cmdr4.first_cycling_free && !self.lost_abilities(x))
+        {
+            return false;
+        }
+        let (cost, exclude, source, _) = self.activation_bill(p, id, &for_zero(a), None, 0, None);
+        self.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
+    }
+
+    /// Offers those the plain listing doesn't: their own cost can't be paid, or isn't just mana.
+    /// Cycling with {X} is `Activate` here, for {0} with X = 0 (CR 107.3b).
+    pub(super) fn w4cm_free_cyclings(&self, p: PlayerId, v: &mut Vec<Action>) {
+        for &id in &self.players[p].hand {
+            for n in 0..self.def_of(id).activated.len() {
+                let a = Action::Activate(id, n);
+                if self.w4cm_free_cycling(p, id, n) && !v.contains(&a) {
+                    v.push(a);
+                }
+            }
+        }
+    }
+
+    /// `Action::Activate` for such a card: asks which cost to pay when both can be.
+    pub(super) fn w4cm_cycle(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        let mut g = self.clone();
+        g.w4cm.on = false;
+        if g.activations(p).contains(&Action::Activate(id, n)) {
+            self.w4cm.cycling = Some((id, n));
+            self.w4cm_ask(p, id, W4cCmdr4Ask::FreeCycling);
+        } else {
+            self.w4cm_cycle_for_zero(p, id, n);
+        }
+    }
+
+    fn w4cm_cycle_for_zero(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        self.w4cm.free = true;
+        self.w4cm.cycling = Some((id, n));
+        let item = StackItem {
+            kind: StackKind::Activated(n),
+            ..Game::casting(id, p)
+        };
+        self.passes = 0;
+        self.pay_activation(p, id, n, None, 0);
+        if self.pay_failed.is_some() {
+            return; // unpayable: `apply` rolls it back
+        }
+        self.push_item(item);
+        self.give_priority(p);
+    }
+
+    /// Ability `n` of `id` as it's paid for: {0} in place of its cost if that was chosen.
+    pub(super) fn w4cm_cycling_cost(&mut self, id: ObjId, n: usize, a: Activated) -> Activated {
+        if self.w4cm.free && self.w4cm.cycling == Some((id, n)) {
+            self.w4cm.free = false;
+            self.w4cm.cycling = None;
+            return for_zero(&a);
+        }
+        a
+    }
+
+    pub(super) fn w4cm_cycled(&mut self, p: PlayerId, id: ObjId, a: &Activated) {
+        if W3cDAbilityCost::is_cycling(self.def_of(id), a) {
+            self.w4cm.cycled_turn[p] = self.turn;
+        }
+    }
+}
+
+/// The cycling ability `a` with no cost but discarding the card.
+fn for_zero(a: &Activated) -> Activated {
+    Activated {
+        from_hand_discard: true,
+        ability: a.ability.clone(),
+        ..Activated::default()
     }
 }

@@ -2018,6 +2018,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 4, core lane cmdr4.
+    "kavu_3_3_all_colors_trample", // Jared Carthalion
+    "dinosaur_cat_2_2_red_white",  // Gavi, Nest Warden
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3860,6 +3863,17 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::FLYING,
             [false, false, true, false, false],
+        )),
+        // Jared Carthalion: "a 3/3 Kavu creature token with trample that's all colors".
+        "kavu_3_3_all_colors_trample" => Some(token("Kavu", "Kavu", 3, 3, Keywords::TRAMPLE, [true; 5])),
+        // Gavi, Nest Warden: "a 2/2 red and white Dinosaur Cat creature token".
+        "dinosaur_cat_2_2_red_white" => Some(token(
+            "Dinosaur Cat",
+            "Dinosaur Cat",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, true, false],
         )),
         _ => None,
     }

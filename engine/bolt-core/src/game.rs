@@ -16166,6 +16166,9 @@ impl Game {
                 }
             }
         }
+        if self.w4cm.on {
+            self.w4cm_free_cyclings(p, &mut v); // Gavi (game/w4c_cmdr4.rs)
+        }
         v
     }
 
@@ -16458,6 +16461,7 @@ impl Game {
             self.fire_you_activate(p, id);
         }
         let a = self.activated_of(id, n).clone();
+        let a = self.w4cm_cycling_cost(id, n, a); // Gavi's {0} (game/w4c_cmdr4.rs)
         if n >= self.def_of(id).activated.len() {
             self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
             self.activated_snapshots.push((id, n, a.clone()));
@@ -16744,6 +16748,9 @@ impl Game {
             self.move_to(id, Zone::Exile); // Elvish Spirit Guide: "Exile this card from your hand"
         }
         if a.from_hand_discard && self.obj(id).zone == Zone::Hand {
+            if self.w4cm.on {
+                self.w4cm_cycled(p, id, &a); // game/w4c_cmdr4.rs
+            }
             if self.w3ce.on {
                 self.w3ce_cycling(id); // Abandoned Sarcophagus (game/w3c_e.rs)
             }
@@ -19073,6 +19080,9 @@ impl Game {
                 if n >= ROOM_UNLOCK && self.def_of(id).zones.room =>
             {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
+            }
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w4cm_free_cycling(p, id, n) => {
+                self.w4cm_cycle(p, id, n) // Gavi (game/w4c_cmdr4.rs)
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
@@ -24807,6 +24817,15 @@ impl Game {
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cCmdr4Pick(w4c_cmdr4::W4cCmdr4Ask::FreeCycling),
+                ..
+            }
+        ) {
+            return self.w4cm_decide(a); // a cost of the ability being activated (game/w4c_cmdr4.rs)
         }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.

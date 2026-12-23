@@ -3,6 +3,7 @@
 
 use super::*;
 use bolt_core::effect::{W3cCEffect, W3cObjs, W3cOnly, W3cRider, W3cTokens};
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat};
 use bolt_core::game::w3c_c::{w3c_also, w3c_only_color, w3c_set_pt};
 use bolt_core::W4cCmdr4Effect;
 
@@ -126,13 +127,38 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 on(b, When::Upkeep { your_turn_only: true }, vec![], vec![lane(W4cCmdr4Effect::RevealUntilCreatureOrPlaneswalker)]);
             },
         ),
+        "Jared Carthalion" => s(
+            &[
+                "+1: Create a 3/3 Kavu creature token with trample that's all colors.",
+                "−3: Choose up to two target creatures. For each of them, put a number of +1/+1 counters on it equal to the number of colors it is.",
+                "−6: Return target multicolored card from your graveyard to your hand. If that card was all colors, draw a card and create two Treasure tokens.",
+                "Jared Carthalion can be your commander.",
+            ],
+            |d, t| {
+                loyalty(d, 1, Ability::new(vec![], vec![token(t.grown("kavu_3_3_all_colors_trample"), 1)]));
+                let first = Effect::LaneW3cA(&W3cAEffect::Run(W3cACount::Slot(0, W3cAStat::Colors), W3cADo::Counters(W3cAOn::Slot(0))));
+                let second = Effect::LaneW3cA(&W3cAEffect::Run(W3cACount::Slot(1, W3cAStat::Colors), W3cADo::Counters(W3cAOn::Slot(1))));
+                loyalty(d, -3, up_to(vec![CREATURE; 2], vec![first, second]));
+                let card = Filter { w3cc: W3cOnly::Multicolored, ..graveyard_cards(false, Controller::You) };
+                loyalty(d, -6, Ability::new(vec![card], vec![lane(W4cCmdr4Effect::ReturnThenRewardAllColors { treasure: t.treasure })]));
+                // "can be your commander": a deckbuilding permission; the engine takes any commander.
+            },
+        ),
+        "Gavi, Nest Warden" => s(
+            &[
+                "You may pay {0} rather than pay the cycling cost of the first card you cycle each turn.",
+                "Whenever you draw your second card each turn, create a 2/2 red and white Dinosaur Cat creature token.",
+            ],
+            |d, t| {
+                d.mana_ext.w4c_cmdr4.first_cycling_free = true;
+                on(d, When::YouDrawSecond, vec![], vec![token(t.grown("dinosaur_cat_2_2_red_white"), 1)]);
+            },
+        ),
         _ => None,
     }
 }
 
 // Not here yet:
-// Jared Carthalion: [needs:token=3/3 Kavu creature with trample that's all colors] the rest exists
-// Gavi, Nest Warden: [needs:token=2/2 red and white Dinosaur Cat creature] and {0} for the first cycling each turn
 // Anhelo, the Painter: [needs:casualty] on lane castcost's first-spell casualty (branch core-w4-castcost)
 // Ulalek, Fused Atrocity: [needs:copy_abilities] lane c2 (branch core-w4-c2) copies activated and triggered abilities
 
@@ -145,4 +171,6 @@ pub const W4_C_CMDR4_SCRIPTED: &[&str] = &[
     "Nahiri, the Lithomancer",
     "Lord Windgrace",
     "Esika, God of the Tree // The Prismatic Bridge",
+    "Jared Carthalion",
+    "Gavi, Nest Warden",
 ];
