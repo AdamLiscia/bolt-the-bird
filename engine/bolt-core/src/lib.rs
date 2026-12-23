@@ -111,6 +111,9 @@ pub use game::w4c_counters2::{
     w4c_counters2_own_kind, W4cCounters2Ask, W4cCounters2Effect, W4cCounters2Ext, W4cCounters2When,
     W4C_COUNTERS2_BRIBERY, W4C_COUNTERS2_CONTESTED, W4C_COUNTERS2_FEATHER, W4C_COUNTERS2_NAMED,
 };
+pub use game::w4c_targets::{
+    W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
