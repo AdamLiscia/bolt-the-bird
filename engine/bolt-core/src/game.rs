@@ -31702,8 +31702,9 @@ impl Game {
             }
             Effect::CumulativeUpkeep(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    let put = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).kind_counters += put; // age counters
+                    self.counters_placed(item.controller, put);
                     let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     let cost = ManaCost {
                         generic: n.saturating_mul(age),
@@ -38522,8 +38523,9 @@ impl Game {
             }
             Effect::CumulativeUpkeepAddMana(color) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    let put = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).kind_counters += put; // age counters
+                    self.counters_placed(item.controller, put);
                     let n = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,
@@ -38537,8 +38539,9 @@ impl Game {
             }
             Effect::CumulativeUpkeepGainLand => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    let put = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).kind_counters += put; // age counters
+                    self.counters_placed(item.controller, put);
                     let need = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,
