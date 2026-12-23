@@ -91,9 +91,8 @@ impl Game {
             }
             W4cWant4Effect::UntapFound => {
                 if let Some((c, zcc)) = self.w4c_want4.found.take() {
-                    let o = self.obj_mut(c);
-                    if o.zone == Zone::Battlefield && o.zcc == zcc {
-                        o.tapped = false;
+                    if self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc {
+                        self.untap_by_effect(c);
                     }
                 }
             }
