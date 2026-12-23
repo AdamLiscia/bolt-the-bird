@@ -40,6 +40,8 @@ pub enum W4cBugs47Step {
     CountPlayers,
     /// Struggle for Project Purity: `p` draws a card for each card they drew.
     DrawPerCard { p: PlayerId },
+    /// Mr. Foxglove: `p` may put a creature card from their hand onto the battlefield if they drew none.
+    CreatureIfNotDrawn { p: PlayerId },
     /// Trade Route Envoy: a +1/+1 counter on `src` if `p` drew no card.
     CounterIfNotDrawn { p: PlayerId, src: ObjId },
     /// Altar of the Wretched: `p` mills `n` cards.
@@ -189,6 +191,12 @@ impl Game {
             W4cBugs47Step::CounterIfNotDrawn { p, src } => {
                 if !self.w4c_bugs47_drew(p) && self.obj(src).zone == Zone::Battlefield {
                     self.add_counters(src, 1);
+                }
+            }
+            W4cBugs47Step::CreatureIfNotDrawn { p } => {
+                let creature = |&x: &ObjId| self.def_of(x).types.creature;
+                if !self.w4c_bugs47_drew(p) && self.players[p].hand.iter().any(creature) {
+                    self.ask(p, Decision::MayCreatureFromHand);
                 }
             }
             W4cBugs47Step::CountPlayers => {

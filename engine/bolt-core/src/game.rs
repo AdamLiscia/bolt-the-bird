@@ -32893,13 +32893,11 @@ impl Game {
                 let p = item.controller;
                 let d = self.defending_player(src); // Mr. Foxglove attacks
                 let n = self.players[d].hand.len() as i32 - self.players[p].hand.len() as i32;
-                if n > 0 {
-                    for _ in 0..n {
-                        self.draw(p);
-                    }
-                } else {
-                    self.run_effect(item, legal, Effect::MayPutCreatureFromHand);
+                self.w4c_bugs47_count_from_now(&[p]);
+                for _ in 0..n {
+                    self.draw(p);
                 }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::CreatureIfNotDrawn { p });
             }
             Effect::ClassLevelUp(n) => {
                 if self.obj(src).zone == Zone::Battlefield && self.class_level(src) < n {

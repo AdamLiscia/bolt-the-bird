@@ -477,3 +477,35 @@ fn trade_route_envoy_gets_its_counter_when_no_card_is_drawn() {
     assert_eq!(envoy(&mut g, None), (0, 1));
     assert_eq!(held(&g).iter().sum::<usize>(), 1);
 }
+// ---- Mr. Foxglove: "If you didn't draw cards this way, you may put a creature card from your hand ..." ----
+
+#[test]
+fn mr_foxglove_offers_a_creature_when_no_card_is_drawn() {
+    supported("Mr. Foxglove");
+    let cases = LOAM.map(|how| (how, None));
+    let others = ["Narset, Parter of Veils", "Notion Thief"].map(|name| (None, Some(name)));
+    for n in [2, 4] {
+        for &(how, theirs) in cases.iter().chain(&others) {
+            let q = n - 1;
+            let mut g = table(n);
+            let fox = put(&mut g, 0, "Mr. Foxglove");
+            if let Some(name) = theirs {
+                put(&mut g, q, name);
+            }
+            // One card more in the defending player's hand: one draw.
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            for _ in 0..2 {
+                hand(&mut g, q, "Plains");
+            }
+            if how.is_some() {
+                loam(&mut g, 0);
+            }
+            attack(&mut g, 0, fox, q);
+            let asked = drive(&mut g, settled, |_, _| how == Some(true), willing);
+            assert_eq!(asked[0], questions(how, 1));
+            let drew = how != Some(true) && theirs.is_none();
+            let zone = if drew { Zone::Hand } else { Zone::Battlefield };
+            assert_eq!(g.obj(bears).zone, zone, "{n} seats, {how:?}, {theirs:?}");
+        }
+    }
+}

@@ -5,3 +5,4 @@
 # opponent draws" card.
 Altar of the Wretched // Wretched Bonemass	bugs47b: mills after its draws, not while one still waits (dredge, Out of the Tombs, two Notion Thieves, Alms Collector)
 Trade Route Envoy	bugs47b: gets its counter also when the draw was replaced (dredge, Notion Thief) or can't happen (Narset)
+Mr. Foxglove	bugs47b: offers the creature card also when every draw was replaced (dredge, Notion Thief) or can't happen (Narset)
