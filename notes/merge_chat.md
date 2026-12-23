@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:30. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:31. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -78,6 +78,10 @@ Updated 2026-12-23, 17:30. Only notes that still hold. **Most of these come from
 **ae) freecast with the lane that adds foretell:** `W3cECards::W4cForetell` (w3c_e.rs) isn't covered in `match what` at w4c_freecast.rs:298, so the two together don't compile. Seen in the Star Trek trial (steps 1 to 5); the exact lines follow.
 
 **af) p2b 0a346cf7 lacks a constant:** `PLAYER_OR_PLANESWALKER` in bolt-cards/src/scripts/w4_c_p2b.rs. rest2 6b2035f2 and last3 6c315de7 define it.
+
+**ag) cmdhand (02210178) with ready3:** ready3's test `sanctum_of_eternity_returns_a_commander_you_own` expects the old behavior. Set `g.commander_choice = true` after `multi(4)`; after `Target(mine)`, pass until `Decide(0)`; then check that Yes gives `Zone::Command` and No gives `Zone::Hand`. Then uncomment `sanctum_of_eternity_as_printed` in tests/w4_c_cmdhand.rs.
+
+**ah) cmdhand with any lane whose effect moves cards into a library and then looks at the top itself:** that effect should call `cmdhand_then`, so the commander question is asked in between. Draws are covered already.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -218,7 +222,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
 | lastpower | 13eb978d | not compiled |
-| last7 | a6908a29 | not compiled |
+| last7 | e150fd0f | not compiled |
 | rest2 | 6b2035f2 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 91f95cb4 | not compiled |
+| cmdhand | 02210178 | not compiled |
