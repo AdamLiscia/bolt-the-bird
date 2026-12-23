@@ -1756,7 +1756,10 @@ impl Game {
             self.add_counters(card, 1);
         }
         if t.planeswalker {
-            self.obj_mut(card).loyalty += 1;
+            let by = self.obj(card).controller;
+            let had = self.def_of(card).loyalty.unwrap_or(0);
+            let n = self.w4c_doublers_one_more(by, card, had);
+            self.obj_mut(card).loyalty += n;
         }
     }
 

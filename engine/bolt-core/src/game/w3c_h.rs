@@ -445,6 +445,9 @@ impl Game {
             return;
         }
         let n = self.w4c_doublers_effect_puts(p, id, n);
+        if n <= 0 {
+            return; // an opponent's Vorinclex: half of one is none, for a keyword counter too
+        }
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;

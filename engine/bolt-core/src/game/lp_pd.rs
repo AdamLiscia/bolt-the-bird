@@ -189,7 +189,9 @@ impl Game {
                         // "When they do" (a reflexive trigger, CR 603.12): resolved at once.
                         self.draw(p);
                         self.draw(p);
-                        self.obj_mut(src).quest += 1;
+                        let put = self.w4c_doublers_effect_puts(p, src, 1);
+                        self.obj_mut(src).quest += put;
+                        self.counters_placed(p, put);
                         let n = self.obj(src).quest;
                         self.lppd.quest.retain(|e| e.0 != src);
                         self.lppd.quest.push((src, n));

@@ -330,13 +330,27 @@ const SEASON: &str = "Doubling Season";
 const RAIDER: &str = "Vorinclex, Monstrous Raider";
 
 /// What's in play: yours, an opponent's, and what `n` counters you'd put on your permanent become,
-/// by an effect and as a cost ("if an effect would put" doesn't see a cost).
+/// by an effect and as a cost ("if an effect would put" doesn't see a cost), and what
+/// they become on that opponent's permanent.
 struct Case {
     label: &'static str,
     mine: &'static [&'static str],
     theirs: &'static [&'static str],
     effect: fn(i32) -> i32,
     cost: fn(i32) -> i32,
+    on_theirs: fn(i32) -> i32,
+}
+
+/// Who puts the counters, and how.
+#[derive(Clone, Copy)]
+enum How {
+    /// An effect of yours, on your permanent.
+    Effect,
+    /// You, to pay a cost. The numbers are the same for counters on a player: Doubling Season sees
+    /// neither, Vorinclex sees both.
+    Cost,
+    /// An effect of yours, on the opponent's permanent.
+    OnTheirs,
 }
 
 const CASES: [Case; 7] = [
@@ -346,6 +360,7 @@ const CASES: [Case; 7] = [
         theirs: &[],
         effect: |n| n,
         cost: |n| n,
+        on_theirs: |n| n,
     },
     Case {
         label: "Doubling Season",
@@ -353,6 +368,7 @@ const CASES: [Case; 7] = [
         theirs: &[],
         effect: |n| 2 * n,
         cost: |n| n,
+        on_theirs: |n| n,
     },
     Case {
         label: "an opponent's Doubling Season",
@@ -360,6 +376,7 @@ const CASES: [Case; 7] = [
         theirs: &[SEASON],
         effect: |n| n,
         cost: |n| n,
+        on_theirs: |n| 2 * n,
     },
     Case {
         label: "Vorinclex",
@@ -367,6 +384,7 @@ const CASES: [Case; 7] = [
         theirs: &[],
         effect: |n| 2 * n,
         cost: |n| 2 * n,
+        on_theirs: |n| 2 * n,
     },
     Case {
         label: "an opponent's Vorinclex",
@@ -374,6 +392,7 @@ const CASES: [Case; 7] = [
         theirs: &[RAIDER],
         effect: |n| n / 2,
         cost: |n| n / 2,
+        on_theirs: |n| n / 2,
     },
     Case {
         label: "Doubling Season and an opponent's Vorinclex",
@@ -381,6 +400,7 @@ const CASES: [Case; 7] = [
         theirs: &[RAIDER],
         effect: |n| 2 * n / 2,
         cost: |n| n / 2,
+        on_theirs: |n| n / 2,
     },
     Case {
         label: "Doubling Season and Vorinclex",
@@ -388,6 +408,7 @@ const CASES: [Case; 7] = [
         theirs: &[],
         effect: |n| 4 * n,
         cost: |n| 2 * n,
+        on_theirs: |n| 2 * n,
     },
 ];
 
@@ -396,7 +417,7 @@ const CASES: [Case; 7] = [
 /// that puts the counters on its own permanent, with `seats` players.
 fn check_at(
     me: fn(usize) -> usize,
-    cost: bool,
+    how: How,
     want: impl Fn(fn(i32) -> i32) -> i32,
     place: impl Fn(&mut Game) -> i32,
 ) {
@@ -412,7 +433,11 @@ fn check_at(
             for name in c.theirs {
                 put(&mut g, foe, name);
             }
-            let want = want(if cost { c.cost } else { c.effect });
+            let want = want(match how {
+                How::Effect => c.effect,
+                How::Cost => c.cost,
+                How::OnTheirs => c.on_theirs,
+            });
             let got = place(&mut g);
             if got != want {
                 wrong.push(format!("{seats} seats, {}: {got}, not {want}", c.label));
@@ -424,7 +449,7 @@ fn check_at(
 
 /// `check_at` for seat 0 putting `n` counters at once by an effect.
 fn check(n: i32, place: impl Fn(&mut Game) -> i32) {
-    check_at(|_| 0, false, |f| f(n), place);
+    check_at(|_| 0, How::Effect, |f| f(n), place);
 }
 
 /// Answers `t` once if it's offered as a target, then stops choosing.
@@ -476,7 +501,7 @@ fn communal_brewing_puts_one_then_one_for_each_card() {
     let events = |f: fn(i32) -> i32| f(1) + f(1);
     check_at(
         |_| 0,
-        false,
+        How::Effect,
         events,
         |g| {
             let mut asked = false;
@@ -498,7 +523,7 @@ fn communal_brewing_puts_one_then_one_for_each_card() {
 fn jinxed_choker_is_charged_by_its_new_controller() {
     check_at(
         |seats| seats / 2,
-        false,
+        How::Effect,
         |f| f(1),
         |g| {
             let q = g.n_players() / 2;
@@ -527,7 +552,7 @@ fn nine_lives_counts_prevented_damage() {
 fn proliferate_puts_another_of_each_kind() {
     check_at(
         |_| 0,
-        false,
+        How::Effect,
         |f| 1000 * f(1) + 100 * f(1) + f(1),
         |g| {
             let clasp = put(g, 0, "Contagion Clasp");
@@ -671,7 +696,7 @@ fn a_counter_put_as_a_cost_is_not_doubled_by_doubling_season() {
     // Mazemind Tome's page counter; Vorinclex's "if you would put" does see a cost.
     check_at(
         |_| 0,
-        true,
+        How::Cost,
         |f| f(1),
         |g| {
             let tome = put(g, 0, "Mazemind Tome");
@@ -686,7 +711,7 @@ fn a_plus_loyalty_cost_is_not_doubled_by_doubling_season() {
     // The ruling is quoted in tests/tier4d.rs. "+1: Put a +1/+1 counter on up to one target creature."
     check_at(
         |_| 0,
-        true,
+        How::Cost,
         |f| f(1),
         |g| {
             let ajani = put(g, 0, "Ajani, Caller of the Pride");
@@ -711,6 +736,530 @@ fn treasure_map_puts_a_landmark_counter() {
         };
         kinds(g, map) + spent
     });
+}
+
+// ---- other counters an effect puts on a permanent ----
+
+/// The seat across the table: the one with the opponent's cards of `CASES` when seat 0 acts.
+fn across(g: &Game) -> usize {
+    g.n_players() / 2
+}
+
+/// A creature of `p`'s that a few -1/-1 counters don't kill: 20 +1/+1 counters, put there by hand.
+fn sturdy(g: &mut Game, p: usize) -> ObjId {
+    let id = put(g, p, "Grizzly Bears");
+    plus(g, id, 20);
+    id
+}
+
+/// How many -1/-1 counters `sturdy`'s creature got.
+fn minus(g: &Game, id: ObjId) -> i32 {
+    20 - g.obj(id).counters
+}
+
+/// How many -1/-1 counters `id` has, or had when it left the battlefield.
+fn minus_or_last(g: &Game, id: ObjId) -> i32 {
+    let o = g.obj(id);
+    if o.zone == Zone::Battlefield {
+        -o.counters
+    } else {
+        -o.last_counters.0
+    }
+}
+
+/// A planeswalker of seat 0's with four loyalty counters.
+fn ajani(g: &mut Game) -> ObjId {
+    let id = put(g, 0, "Ajani, Caller of the Pride");
+    g.objects[id.0 as usize].loyalty = 4;
+    id
+}
+
+/// Answers `want` whenever it's legal, else the first legal action.
+fn say(want: Action) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    }
+}
+
+/// Chooses "Bear" for a creature type.
+fn bear_type(g: &Game) -> Action {
+    let i = g.creature_type_options().iter().position(|t| t == "Bear");
+    say(Action::Mode(i.expect("Bear offered") as u8))(g)
+}
+
+#[test]
+fn vanishing_and_impending_enter_with_time_counters() {
+    check(4, |g| {
+        let knocks = cast(g, "Four Knocks", first);
+        g.obj(knocks).time_counters as i32
+    });
+    check(4, |g| {
+        let lord = hand(g, 0, "Overlord of the Boilerbilges");
+        act(g, Action::CastAlternative(lord));
+        run(g, pick(vec![Target::Player(1)]));
+        assert_eq!(g.obj(lord).zone, Zone::Battlefield);
+        g.obj(lord).time_counters as i32
+    });
+}
+
+#[test]
+fn a_battle_enters_with_defense_counters() {
+    check(7, |g| {
+        let siege = cast(
+            g,
+            "Invasion of Arcavios // Invocation of the Founders",
+            no_or_first,
+        );
+        g.obj(siege).defense
+    });
+}
+
+#[test]
+fn nine_lives_familiar_enters_and_returns_with_revival_counters() {
+    check(8, |g| {
+        let cat = cast(g, "Nine-Lives Familiar", first);
+        g.obj(cat).revival
+    });
+    check(3, |g| {
+        let cat = put(g, 0, "Nine-Lives Familiar");
+        g.objects[cat.0 as usize].revival = 4;
+        zap(g, "Murder", cat, first);
+        assert_eq!(g.obj(cat).zone, Zone::Graveyard);
+        drive(g, Step::End, first);
+        assert_eq!(g.obj(cat).zone, Zone::Battlefield);
+        g.obj(cat).revival
+    });
+}
+
+#[test]
+fn an_additional_loyalty_counter_is_one_event_with_the_others() {
+    check(5, |g| {
+        let a = ajani(g);
+        let spark = cast(g, "Spark Double", say(Action::Pick(a)));
+        g.obj(spark).loyalty
+    });
+    check(5, |g| {
+        let a = ajani(g);
+        cast(g, "Semester's End", only(obj(a)));
+        assert_eq!(g.obj(a).zone, Zone::Exile);
+        drive(g, Step::End, first);
+        assert_eq!(g.obj(a).zone, Zone::Battlefield);
+        g.obj(a).loyalty
+    });
+}
+
+#[test]
+fn banner_of_kinship_enters_with_fellowship_counters() {
+    check(2, |g| {
+        put(g, 0, "Grizzly Bears");
+        put(g, 0, "Grizzly Bears");
+        let banner = cast(g, "Banner of Kinship", bear_type);
+        g.obj(banner).fellowship
+    });
+}
+
+#[test]
+fn stun_counters_on_your_own_creature() {
+    check(3, |g| {
+        let shell = put(g, 0, "Ambling Stormshell");
+        attack(g, &[(shell, 1)], first);
+        g.obj(shell).stun
+    });
+    check(3, |g| {
+        let trudge = hand(g, 0, "Slumbering Trudge");
+        act(g, Action::CastX(trudge, 0));
+        settle(g);
+        g.obj(trudge).stun
+    });
+    check(2, |g| {
+        let slasher = put(g, 0, "Unstoppable Slasher");
+        zap(g, "Murder", slasher, first);
+        assert_eq!(g.obj(slasher).zone, Zone::Battlefield);
+        g.obj(slasher).stun
+    });
+}
+
+#[test]
+fn vorel_doubles_each_kind_by_putting_as_many_again() {
+    check_at(
+        |_| 0,
+        How::Effect,
+        |f| 1_010_101 * f(3),
+        |g| {
+            let vorel = put(g, 0, "Vorel of the Hull Clade");
+            let bear = put(g, 0, "Grizzly Bears");
+            let o = &mut g.objects[bear.0 as usize];
+            o.stun = 3;
+            o.kind_counters = 3;
+            o.quest = 3;
+            o.time_counters = 3;
+            activate(g, vorel, 0, pick(vec![obj(bear)]));
+            let o = g.obj(bear);
+            1_000_000 * (o.stun - 3)
+                + 10_000 * (o.kind_counters - 3)
+                + 100 * (o.quest - 3)
+                + (o.time_counters as i32 - 3)
+        },
+    );
+    check(2, |g| {
+        let vorel = put(g, 0, "Vorel of the Hull Clade");
+        let big = put(g, 0, "Ghalta, Primal Hunger");
+        plus(g, big, -2);
+        activate(g, vorel, 0, pick(vec![obj(big)]));
+        -g.obj(big).counters - 2
+    });
+}
+
+#[test]
+fn counters_with_a_field_of_their_own() {
+    check(1, |g| {
+        let quest = put(g, 0, "Beastmaster Ascension");
+        let bear = put(g, 0, "Grizzly Bears");
+        attack(g, &[(bear, 1)], yes_or_first);
+        g.obj(quest).quest
+    });
+    check(1, |g| {
+        let hatcher = put(g, 0, "Drake Hatcher");
+        combat(g, &[(hatcher, 1)], first);
+        g.obj(hatcher).incubation
+    });
+    check(1, |g| {
+        let amulet = put(g, 0, "Ravenous Amulet");
+        let bear = put(g, 0, "Grizzly Bears");
+        act(g, Action::ActivateWith(amulet, 0, bear));
+        settle(g);
+        g.obj(amulet).soul
+    });
+    check(1, |g| {
+        let pole = put(g, 0, "Fishing Pole");
+        let bear = put(g, 0, "Grizzly Bears");
+        activate(g, pole, 1, pick(vec![obj(bear)]));
+        activate(g, pole, 0, first);
+        g.obj(pole).bait
+    });
+    check(1, |g| {
+        let bear = put(g, 0, "Grizzly Bears");
+        let boon = cast(g, "Kindred Boon", bear_type);
+        untap_basics(g);
+        activate(g, boon, 0, pick(vec![obj(bear)]));
+        g.lpa.divinity.iter().filter(|e| e.0 == bear).map(|e| e.2).sum()
+    });
+}
+
+#[test]
+fn shield_counters() {
+    check(1, |g| {
+        let bear = put(g, 0, "Grizzly Bears");
+        cast(g, "Protection Magic", only(obj(bear)));
+        g.obj(bear).shield_counters as i32
+    });
+    check(1, |g| {
+        let elspeth = put(g, 0, "Elspeth Resplendent");
+        g.objects[elspeth.0 as usize].loyalty = 5;
+        let bear = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+        let l = g.legal_actions();
+        let three = l
+            .into_iter()
+            .find(|a| matches!(*a, Action::Loyalty(x, 4) if x == elspeth));
+        act(g, three.expect("the -3"));
+        run(g, say(Action::Pick(bear)));
+        assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+        g.obj(bear).shield_counters as i32
+    });
+}
+
+#[test]
+fn loyalty_counters_an_effect_puts() {
+    check(1, |g| {
+        let nissa = put(g, 0, "Nissa of Shadowed Boughs");
+        g.objects[nissa.0 as usize].loyalty = 4;
+        let land = hand(g, 0, "Forest");
+        act(g, Action::PlayLand(land));
+        settle(g);
+        g.obj(nissa).loyalty - 4
+    });
+    check(2, |g| {
+        let spark = put(g, 0, "The Aetherspark");
+        let bear = put(g, 0, "Grizzly Bears");
+        let zcc = g.obj(bear).zcc;
+        g.objects[spark.0 as usize].loyalty = 4;
+        g.objects[spark.0 as usize].attached_to = Some((bear, zcc));
+        combat(g, &[(bear, 1)], first);
+        g.obj(spark).loyalty - 4
+    });
+    check(1, |g| {
+        let a = ajani(g);
+        put(g, 0, "Brokers Ascendancy");
+        drive(g, Step::End, first);
+        g.obj(a).loyalty - 4
+    });
+    check(1, |g| {
+        let a = ajani(g);
+        let great = put(g, 0, "Ajani, the Greathearted");
+        g.objects[great.0 as usize].loyalty = 5;
+        act(g, Action::Loyalty(great, 1));
+        settle(g);
+        g.obj(a).loyalty - 4
+    });
+    // Doubling Season makes two tokens; each of them gets the counters.
+    check(2, |g| {
+        let charm = hand(g, 0, "Fatehold Charm");
+        act(g, Action::CastModal(charm, 0));
+        settle(g);
+        g.obj(tokens(g, 0, "Jace")[0]).loyalty
+    });
+}
+
+#[test]
+fn a_counter_of_a_chosen_kind() {
+    // One kind (no choice), and one of two.
+    for two in [false, true] {
+        check(1, |g| {
+            put(g, 0, "Ichormoon Gauntlet");
+            let bear = put(g, 0, "Grizzly Bears");
+            g.objects[bear.0 as usize].stun = 1;
+            plus(g, bear, two as i32);
+            cast(g, "Sol Ring", |g| {
+                let l = g.legal_actions();
+                [Action::Target(obj(bear)), Action::Mode(2)]
+                    .into_iter()
+                    .find(|a| l.contains(a))
+                    .unwrap_or(l[0])
+            });
+            assert_eq!(g.obj(bear).counters, two as i32);
+            g.obj(bear).stun - 1
+        });
+    }
+    // CR 122.5: a moved counter is removed from one permanent and put on the other.
+    check(1, |g| {
+        let grounds = put(g, 0, "Nesting Grounds");
+        let from = put(g, 0, "Grizzly Bears");
+        let to = put(g, 0, "Serra Angel");
+        g.objects[from.0 as usize].stun = 1;
+        act(g, Action::Activate(grounds, 0));
+        act(g, Action::Target(obj(from)));
+        act(g, Action::Target(obj(to)));
+        settle(g);
+        assert_eq!(g.obj(from).stun, 0);
+        g.obj(to).stun
+    });
+}
+
+// ---- counters you put on an opponent's permanent ----
+
+#[test]
+fn counters_put_on_an_opponents_permanent() {
+    // Doubling Season asks who controls the permanent, Vorinclex who puts the counters.
+    let places: [(&str, fn(&mut Game) -> i32); 4] = [
+        ("Shield Broker", |g| {
+            let q = across(g);
+            let bear = put(g, q, "Grizzly Bears");
+            cast(g, "Shield Broker", pick(vec![obj(bear)]));
+            g.obj(bear).shield_counters as i32
+        }),
+        ("Ice Flan", |g| {
+            let q = across(g);
+            let bear = put(g, q, "Grizzly Bears");
+            cast(g, "Ice Flan", pick(vec![obj(bear)]));
+            g.obj(bear).stun
+        }),
+        ("Toxrill, the Corrosive", |g| {
+            let q = across(g);
+            let bear = sturdy(g, q);
+            put(g, 0, "Toxrill, the Corrosive");
+            drive(g, Step::End, first);
+            g.obj(bear).slime
+        }),
+        ("Yes Man, Personal Securitron", |g| {
+            let q = across(g);
+            let man = put(g, 0, "Yes Man, Personal Securitron");
+            activate(g, man, 0, pick(vec![Target::Player(q)]));
+            assert_eq!(g.obj(man).controller, q);
+            g.obj(man).quest
+        }),
+    ];
+    for (name, place) in places {
+        println!("{name}");
+        check_at(|_| 0, How::OnTheirs, |f| f(1), place);
+    }
+}
+
+// ---- -1/-1 counters ----
+
+#[test]
+fn minus_counters_an_effect_puts() {
+    let places: [(&str, i32, fn(&mut Game) -> i32); 11] = [
+        ("Skinrender", 3, |g| {
+            let bear = sturdy(g, 0);
+            cast(g, "Skinrender", pick(vec![obj(bear)]));
+            minus(g, bear)
+        }),
+        ("Soul Snuffers", 1, |g| {
+            let bear = sturdy(g, 0);
+            cast(g, "Soul Snuffers", first);
+            minus(g, bear)
+        }),
+        ("Black Sun's Zenith", 3, |g| {
+            let bear = sturdy(g, 0);
+            let sun = hand(g, 0, "Black Sun's Zenith");
+            act(g, Action::CastX(sun, 3));
+            settle(g);
+            minus(g, bear)
+        }),
+        ("Midnight Banshee", 1, |g| {
+            let bear = sturdy(g, 0);
+            put(g, 0, "Midnight Banshee");
+            let turn = 3 + g.n_players() as u32;
+            turn_of(g, turn, 0);
+            minus(g, bear)
+        }),
+        ("Persist", 1, |g| {
+            let shell = graveyard(g, 0, "Ambling Stormshell");
+            cast(g, "Persist", pick(vec![obj(shell)]));
+            assert_eq!(g.obj(shell).zone, Zone::Battlefield);
+            minus_or_last(g, shell)
+        }),
+        ("Kitchen Finks", 1, |g| {
+            let finks = put(g, 0, "Kitchen Finks");
+            zap(g, "Murder", finks, first);
+            minus_or_last(g, finks)
+        }),
+        ("Grim Poppet", 3, |g| {
+            let poppet = cast(g, "Grim Poppet", first);
+            minus_or_last(g, poppet)
+        }),
+        ("Phyrexian Hydra", 3, |g| {
+            let hydra = put(g, 0, "Phyrexian Hydra");
+            plus(g, hydra, 20);
+            zap(g, "Lightning Bolt", hydra, first);
+            minus(g, hydra)
+        }),
+        ("Dusk Urchins", 1, |g| {
+            let urchins = put(g, 0, "Dusk Urchins");
+            plus(g, urchins, 20);
+            attack(g, &[(urchins, 1)], first);
+            minus(g, urchins)
+        }),
+        ("Scuzzback Scrounger", 1, |g| {
+            let bear = sturdy(g, 0);
+            put(g, 0, "Scuzzback Scrounger");
+            let turn = 3 + g.n_players() as u32;
+            turn_with(g, turn, 0, say(Action::Pick(bear)));
+            // The blight happens as the main phase begins.
+            run(g, say(Action::Pick(bear)));
+            minus(g, bear)
+        }),
+        ("Contagion Clasp", 1, |g| {
+            let bear = sturdy(g, 0);
+            cast(g, "Contagion Clasp", pick(vec![obj(bear)]));
+            minus(g, bear)
+        }),
+    ];
+    for (name, n, place) in places {
+        println!("{name}");
+        check(n, place);
+    }
+}
+
+#[test]
+fn minus_counters_put_as_a_cost() {
+    let places: [(&str, fn(&mut Game) -> i32); 3] = [
+        ("Devoted Druid", |g| {
+            let druid = put(g, 0, "Devoted Druid");
+            plus(g, druid, 20);
+            g.objects[druid.0 as usize].tapped = true;
+            activate(g, druid, 0, first);
+            assert!(!g.obj(druid).tapped);
+            minus(g, druid)
+        }),
+        ("Gristle Glutton", |g| {
+            let bear = sturdy(g, 0);
+            let glutton = put(g, 0, "Gristle Glutton");
+            hand(g, 0, "Island");
+            act(g, Action::ActivateWith(glutton, 0, bear));
+            settle(g);
+            minus(g, bear)
+        }),
+        ("Cinder Strike", |g| {
+            let bear = sturdy(g, 0);
+            let q = across(g);
+            let angel = put(g, q, "Serra Angel");
+            let strike = hand(g, 0, "Cinder Strike");
+            act(g, Action::CastWith(strike, bear));
+            run(g, pick(vec![obj(angel)]));
+            minus(g, bear)
+        }),
+    ];
+    for (name, place) in places {
+        println!("{name}");
+        check_at(|_| 0, How::Cost, |f| f(1), place);
+    }
+}
+
+// ---- counters on players ----
+
+#[test]
+fn counters_on_a_player_are_not_doubled_by_doubling_season() {
+    // Doubling Season: "on a permanent you control"; Vorinclex: "on a permanent or player".
+    let places: [(&str, i32, fn(&mut Game) -> i32); 5] = [
+        ("Aethertide Whale", 6, |g| {
+            cast(g, "Aethertide Whale", first);
+            g.players[0].energy as i32
+        }),
+        ("Volatile Stormdrake", 4, |g| {
+            // Two of the four pay for the Bears.
+            let q = across(g);
+            let bear = put(g, q, "Grizzly Bears");
+            cast(g, "Volatile Stormdrake", |g| {
+                let l = g.legal_actions();
+                [Action::Target(obj(bear)), Action::Yes]
+                    .into_iter()
+                    .find(|a| l.contains(a))
+                    .unwrap_or(l[0])
+            });
+            assert_eq!(g.obj(bear).controller, 0);
+            g.players[0].energy as i32 + 2
+        }),
+        ("Meren of Clan Nel Toth", 1, |g| {
+            put(g, 0, "Meren of Clan Nel Toth");
+            let bear = put(g, 0, "Grizzly Bears");
+            zap(g, "Murder", bear, first);
+            g.grpd.experience[0] as i32
+        }),
+        ("Nuclear Fallout", 2, |g| {
+            let fallout = hand(g, 0, "Nuclear Fallout");
+            act(g, Action::CastX(fallout, 2));
+            settle(g);
+            let all = rad(g);
+            assert!(all.iter().all(|&n| n == all[0]), "each player: {all:?}");
+            all[1]
+        }),
+        ("Fynn, the Fangbearer", 2, |g| {
+            put(g, 0, "Fynn, the Fangbearer");
+            let bat = put(g, 0, "Vampire Nighthawk");
+            combat(g, &[(bat, 1)], first);
+            g.players[1].poison
+        }),
+    ];
+    for (name, n, place) in places {
+        println!("{name}");
+        check_at(|_| 0, How::Cost, move |f| f(n), place);
+    }
+}
+
+#[test]
+fn laezel_adds_one_to_stormdrakes_energy() {
+    // "... on a creature or planeswalker you control or on yourself, put that many plus one."
+    let mut g = game2();
+    put(&mut g, 0, "Lae'zel, Vlaakith's Champion");
+    put(&mut g, 1, "Grizzly Bears");
+    cast(&mut g, "Volatile Stormdrake", yes_or_first);
+    assert_eq!(g.players[0].energy, 3, "four plus one, less two for the Bears");
 }
 
 // ---- the places that didn't report what they put ----
@@ -773,7 +1322,7 @@ fn blast_zone_puts_x_on_itself() {
 /// much damage to target opponent, ...") sees counters put by every one of these.
 #[test]
 fn counters_put_are_reported() {
-    let places: [(&str, i32, fn(&mut Game)); 6] = [
+    let places: [(&str, i32, fn(&mut Game)); 9] = [
         ("Coretapper", 2, |g| {
             let relic = put(g, 0, "Coalition Relic");
             let tapper = put(g, 0, "Coretapper");
@@ -807,6 +1356,20 @@ fn counters_put_are_reported() {
         ("Treasure Map", 1, |g| {
             let map = put(g, 0, "Treasure Map // Treasure Cove");
             activate(g, map, 0, pick(vec![Target::Player(1)]));
+        }),
+        ("Slumbering Trudge", 3, |g| {
+            let trudge = hand(g, 0, "Slumbering Trudge");
+            act(g, Action::CastX(trudge, 0));
+            run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Nine-Lives Familiar", 8, |g| {
+            cast(g, "Nine-Lives Familiar", pick(vec![Target::Player(1)]));
+        }),
+        ("Ravenous Amulet", 1, |g| {
+            let amulet = put(g, 0, "Ravenous Amulet");
+            let bear = put(g, 0, "Grizzly Bears");
+            act(g, Action::ActivateWith(amulet, 0, bear));
+            run(g, pick(vec![Target::Player(1)]));
         }),
     ];
     let mut wrong = Vec::new();

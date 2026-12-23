@@ -23,4 +23,40 @@ impl Game {
     pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, n: i32) -> i32 {
         self.vorinclex_scale(by, n)
     }
+
+    /// "Enters with an additional counter": how many more than the `had` it enters with anyway. All of
+    /// them are one event, so a halving rounds down once.
+    pub(super) fn w4c_doublers_one_more(&self, by: PlayerId, x: ObjId, had: i32) -> i32 {
+        self.w4c_doublers_effect_puts(by, x, had + 1) - self.w4c_doublers_effect_puts(by, x, had)
+    }
+
+    /// How many -1/-1 counters an effect of `by`'s puts on `x`, Vizier of Remedies last as in the
+    /// other places that put them. (Counters damage puts there aren't an effect's: CR 120.3d.)
+    pub(super) fn w4c_doublers_minus_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
+        self.minus_counters_for(x, self.w4c_doublers_effect_puts(by, x, n))
+    }
+
+    /// `Game::add_counter_kind` for one more counter `by` puts on `x`: how many the caller is still to
+    /// report (none for +1/+1 and lore counters, which do that themselves).
+    pub(super) fn w4c_doublers_add_kind(&mut self, by: PlayerId, x: ObjId, k: u8) -> i32 {
+        if k == 0 || k == 14 {
+            return self.add_counter_kind(x, k);
+        }
+        let n = self.w4c_doublers_effect_puts(by, x, 1);
+        (0..n).map(|_| self.add_counter_kind(x, k)).sum()
+    }
+
+    /// `by` puts `n` loyalty counters on the planeswalker `x` by an effect.
+    pub(super) fn w4c_doublers_put_loyalty(&mut self, by: PlayerId, x: ObjId, n: u8) {
+        let n = self.w4c_doublers_effect_puts(by, x, n as i32);
+        self.obj_mut(x).loyalty += n;
+        self.counters_placed(by, n);
+    }
+
+    /// Energy `p` gets: counters on a player, so Vorinclex sees them and Doubling Season doesn't.
+    pub(super) fn w4c_doublers_get_energy(&mut self, p: PlayerId, n: i32) {
+        let n = self.vorinclex_scale(p, n);
+        self.players[p].energy += n.max(0) as u32;
+        self.counters_placed(p, n);
+    }
 }

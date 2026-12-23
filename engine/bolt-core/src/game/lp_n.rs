@@ -227,6 +227,7 @@ impl Game {
                 } else {
                     self.players_for(item, legal, who)
                 };
+                let n = self.vorinclex_scale(p, n);
                 for q in players {
                     let r = &mut self.t8.rad[q];
                     r.0 += n;

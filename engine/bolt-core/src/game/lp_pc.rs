@@ -516,8 +516,9 @@ impl Game {
             LpPcEffect::AttackerGetsTwiceRad { rad } => {
                 let a = self.active;
                 if a != p && item.amount > 0 {
+                    let n = self.vorinclex_scale(p, 2 * item.amount);
                     let r = &mut self.t8.rad[a];
-                    r.0 += 2 * item.amount;
+                    r.0 += n;
                     r.1 = Some((src, rad as usize));
                 }
             }

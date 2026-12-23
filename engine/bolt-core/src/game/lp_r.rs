@@ -56,10 +56,10 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.colors_of(c)[2])
                     .collect();
-                let n = ids.len() as i32;
-                let one = self.vorinclex_scale(p, 1); // lane T: Vorinclex
+                let mut n = 0;
                 for id in ids {
-                    let m = self.minus_counters_for(id, one); // Vizier of Remedies
+                    n += self.w4c_doublers_effect_puts(p, id, 1);
+                    let m = self.w4c_doublers_minus_puts(p, id, 1);
                     self.obj_mut(id).counters -= m;
                 }
                 if n > 0 {

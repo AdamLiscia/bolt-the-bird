@@ -379,7 +379,7 @@ impl Game {
                         .filter(|&c| self.types_of(c).creature)
                         .collect();
                     for c in all {
-                        let n = self.minus_counters_for(c, x); // Vizier of Remedies, Melira
+                        let n = self.w4c_doublers_minus_puts(p, c, x);
                         self.obj_mut(c).counters -= n;
                     }
                 }
@@ -712,8 +712,9 @@ impl Game {
                 self.move_to(src, Zone::Battlefield);
                 self.grpd.enter_tapped.clear();
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).stun += 2;
-                    self.counters_placed(p, 2);
+                    let n = self.w4c_doublers_effect_puts(p, src, 2);
+                    self.obj_mut(src).stun += n;
+                    self.counters_placed(p, n);
                 }
             }
             GrowPdEffect::LosesFirstStrikeEot(slot) => {

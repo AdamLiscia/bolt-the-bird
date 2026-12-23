@@ -7112,9 +7112,12 @@ impl Game {
 
     /// Moves one counter of kind `k` from `a` onto `b` (Nesting Grounds), `p` putting it there.
     fn move_counter_kind(&mut self, p: PlayerId, a: ObjId, b: ObjId, k: u8) {
-        if self.remove_counter_kind(a, k) && self.add_counter_kind(b, k) > 0 {
-            self.counters_placed(p, 1);
-            self.counter_put_on(b);
+        if self.remove_counter_kind(a, k) {
+            let n = self.w4c_doublers_add_kind(p, b, k); // moved: removed, then put (CR 122.5)
+            if n > 0 {
+                self.counters_placed(p, n);
+                self.counter_put_on(b);
+            }
         }
     }
 
@@ -9909,7 +9912,7 @@ impl Game {
             if def.types.battle {
                 // CR 310: a battle enters with its printed defense in defense counters.
                 let controller = self.obj(id).controller;
-                let n = def.defense.unwrap_or(0).max(0) * self.doubling(controller);
+                let n = self.w4c_doublers_effect_puts(controller, id, def.defense.unwrap_or(0).max(0));
                 self.obj_mut(id).defense = n;
                 self.counters_placed(controller, n);
                 // CR 310.11a [CR?]: as a Siege enters, its controller chooses an opponent to protect
@@ -9937,7 +9940,8 @@ impl Game {
             }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
-                let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
+                let by = self.obj(id).controller;
+                let n = self.w4c_doublers_minus_puts(by, id, def.mana_ext.enters_with_minus_counters as i32);
                 self.obj_mut(id).counters -= n; // Vizier of Remedies, Melira
             }
             if def.enters_with_x_counters {
@@ -10110,8 +10114,8 @@ impl Game {
             if def.vanishing > 0 {
                 let controller = self.obj(id).controller;
                 let n = self
-                    .vorinclex_scale(controller, def.vanishing as i32)
-                    .clamp(0, 255) as u8; // lane T
+                    .w4c_doublers_effect_puts(controller, id, def.vanishing as i32)
+                    .clamp(0, 255) as u8;
                 self.obj_mut(id).time_counters = n; // CR 702.63a
                 self.counters_placed(controller, n as i32);
             }
@@ -16558,7 +16562,8 @@ impl Game {
                 }
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
-                    let n = self.minus_counters_for(v, a.blight as i32); // Vizier, Melira
+                    let n = self.w4c_doublers_cost_puts(p, a.blight as i32);
+                    let n = self.minus_counters_for(v, n); // Vizier, Melira
                     self.obj_mut(v).counters -= n; // -1/-1 counters
                 }
             } else if a.lpq_remove_plus_counter_from_yours {
@@ -16617,10 +16622,11 @@ impl Game {
             }
         }
         if a.minus_counter_cost && self.obj(id).zone == Zone::Battlefield {
-            let n = self.minus_counters_for(id, 1);
-            self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
             let controller = self.obj(id).controller;
-            self.counters_placed(controller, 1);
+            let put = self.w4c_doublers_cost_puts(controller, 1);
+            let n = self.minus_counters_for(id, put);
+            self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
+            self.counters_placed(controller, put);
         }
         if let Some((v, w)) = a
             .sacrifice_two_subtypes
@@ -20500,7 +20506,8 @@ impl Game {
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
-                let n = self.minus_counters_for(x, n as i32); // Vizier of Remedies, Melira
+                let n = self.w4c_doublers_cost_puts(p, n as i32);
+                let n = self.minus_counters_for(x, n); // Vizier of Remedies, Melira
                 self.obj_mut(x).counters -= n;
             }
         }
@@ -22092,8 +22099,9 @@ impl Game {
                     self.counter_put_on(source);
                 }
                 if self.def_of(source).revival_on_cast {
-                    let n = 8 * self.doubling(r.item.controller);
+                    let n = self.w4c_doublers_effect_puts(r.item.controller, source, 8);
                     self.obj_mut(source).revival = n;
+                    self.counters_placed(r.item.controller, n);
                 }
                 // CR 303.4f: an Aura spell enters attached to its target.
                 if self.def_of(source).aura {
@@ -24728,6 +24736,7 @@ impl Game {
                     });
                 }
                 if let Some(l) = self.defs[def].loyalty {
+                    let l = self.w4c_doublers_effect_puts(self.obj(card).controller, card, l);
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
@@ -25289,10 +25298,11 @@ impl Game {
                 .creatures(owner)
                 .filter(|&x| self.has_base_subtype(x, &t))
                 .count() as i32;
-            let n = n * self.doubling(owner);
+            let n = self.w4c_doublers_effect_puts(owner, card, n);
             let o = self.obj_mut(card);
             o.chosen_type = Some(t);
             o.fellowship = n;
+            self.counters_placed(owner, n);
             if self.end_turn {
                 self.end_the_turn();
             } else {
@@ -26005,7 +26015,7 @@ impl Game {
             }
             (Decision::PutCreatureAttacking, Action::No) => {}
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
-                let n = self.minus_counters_for(c, n as i32); // Vizier of Remedies, Melira
+                let n = self.w4c_doublers_minus_puts(p, c, n as i32);
                 self.obj_mut(c).counters -= n; // -1/-1 counters
             }
             (Decision::BlightCreature { .. }, Action::No) => {
@@ -26260,7 +26270,7 @@ impl Game {
                     SearchTo::Graveyard => self.move_to(c, Zone::Graveyard),
                     SearchTo::BattlefieldTappedStunned => {
                         self.move_to(c, Zone::Battlefield);
-                        let n = self.doubling(p);
+                        let n = self.w4c_doublers_effect_puts(p, c, 1);
                         let o = self.obj_mut(c);
                         o.tapped = true;
                         o.stun += n;
@@ -27627,9 +27637,12 @@ impl Game {
                 }
             }
             (Decision::ChooseCounterKind { target, .. }, Action::Mode(k)) => {
-                if self.obj(target).zone == Zone::Battlefield && self.add_counter_kind(target, k) > 0 {
-                    self.counters_placed(p, 1);
-                    self.counter_put_on(target);
+                if self.obj(target).zone == Zone::Battlefield {
+                    let n = self.w4c_doublers_add_kind(p, target, k);
+                    if n > 0 {
+                        self.counters_placed(p, n);
+                        self.counter_put_on(target);
+                    }
                 }
             }
             (Decision::Proliferate { picked, .. }, _) if self.lppa.phase_out_choosing => {
@@ -29791,7 +29804,7 @@ impl Game {
             }
             Effect::StunSelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n as i32 * self.doubling(self.obj(src).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, n as i32);
                     self.obj_mut(src).stun += n;
                     let controller = self.obj(src).controller;
                     self.counters_placed(controller, n);
@@ -30646,8 +30659,7 @@ impl Game {
             Effect::Energy(n) => {
                 let p = item.controller;
                 let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
-                self.players[p].energy += n as u32;
-                self.counters_placed(p, n);
+                self.w4c_doublers_get_energy(p, n);
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -31769,7 +31781,7 @@ impl Game {
             Effect::MinusCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
-                        let n = self.minus_counters_for(id, 1); // Vizier of Remedies
+                        let n = self.w4c_doublers_minus_puts(item.controller, id, 1);
                         self.obj_mut(id).counters -= n;
                         self.counters_placed(item.controller, n);
                     }
@@ -31958,20 +31970,23 @@ impl Game {
                         if c > 0 {
                             self.add_counters(id, c);
                         } else {
-                            let n = self.minus_counters_for(id, -c); // Vizier of Remedies, Melira
+                            let n = self.w4c_doublers_minus_puts(item.controller, id, -c);
                             self.obj_mut(id).counters -= n; // -1/-1 counters
                         }
                         if self.types_of(id).planeswalker {
                             let l = self.obj(id).loyalty;
-                            self.obj_mut(id).loyalty = 2 * l;
+                            let more = self.w4c_doublers_effect_puts(item.controller, id, l);
+                            self.obj_mut(id).loyalty = l + more;
                         }
+                        let o = self.obj(id);
+                        let had = [o.stun, o.kind_counters, o.quest, o.time_counters as i32];
+                        let more = had.map(|n| self.w4c_doublers_effect_puts(item.controller, id, n.max(0)));
+                        let added: i32 = more.iter().sum();
                         let o = self.obj_mut(id);
-                        let added =
-                            o.stun.max(0) + o.kind_counters.max(0) + o.quest.max(0) + o.time_counters as i32;
-                        o.stun *= 2;
-                        o.kind_counters *= 2;
-                        o.quest *= 2;
-                        o.time_counters = o.time_counters.saturating_mul(2);
+                        o.stun += more[0];
+                        o.kind_counters += more[1];
+                        o.quest += more[2];
+                        o.time_counters = o.time_counters.saturating_add(more[3].clamp(0, 255) as u8);
                         self.counters_placed(item.controller, added);
                     }
                 }
@@ -32259,8 +32274,9 @@ impl Game {
             }
             Effect::QuestCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).quest += 1;
-                    self.counters_placed(item.controller, 1);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).quest += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             Effect::OpponentsAttackThisTurn => {
@@ -32658,7 +32674,10 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if !self.is_commander(id) {
                         let (p, before) = (item.controller, self.obj(id).controller);
-                        self.obj_mut(id).shield_counters += 1;
+                        let n = self.w4c_doublers_effect_puts(p, id, 1).clamp(0, 255);
+                        let o = self.obj_mut(id);
+                        o.shield_counters = o.shield_counters.saturating_add(n as u8);
+                        self.counters_placed(p, n);
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));
@@ -33259,7 +33278,7 @@ impl Game {
                 }
                 let extra = stun > 0 || kw != Keywords::NONE;
                 if stun > 0 {
-                    let n = stun * self.doubling(self.obj(id).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, id, stun);
                     self.obj_mut(id).stun += n;
                     let controller = self.obj(id).controller;
                     self.counters_placed(controller, n);
@@ -34101,7 +34120,7 @@ impl Game {
             Effect::TapAndStun(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     self.become_tapped(id);
-                    let n = self.doubling(self.obj(id).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, id, 1);
                     self.obj_mut(id).stun += n;
                     let controller = self.obj(id).controller;
                     self.counters_placed(controller, n);
@@ -34215,8 +34234,9 @@ impl Game {
             }
             Effect::IncubationAmount => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = item.amount * self.doubling(self.obj(src).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, item.amount);
                     self.obj_mut(src).incubation += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             Effect::OpponentsMillUntilLand => {
@@ -34291,7 +34311,9 @@ impl Game {
             }
             Effect::SoulCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).soul += 1;
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).soul += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             Effect::OpponentsLoseSoul => {
@@ -34536,7 +34558,9 @@ impl Game {
             }
             Effect::BaitCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).bait += 1;
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 1);
+                    self.obj_mut(src).bait += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             Effect::RemoveBaitForToken { def } => {
@@ -34773,7 +34797,7 @@ impl Game {
             Effect::LoyaltySelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
                     let n = if n > 0 {
-                        n * self.doubling(self.obj(src).controller)
+                        self.w4c_doublers_effect_puts(item.controller, src, n)
                     } else {
                         n
                     };
@@ -35054,8 +35078,8 @@ impl Game {
                 let p = item.controller;
                 for w in self.permanents(p).collect::<Vec<_>>() {
                     if self.types_of(w).planeswalker && self.has_subtype(w, sub) {
-                        self.obj_mut(w).loyalty += self.doubling(p);
-                        let n = self.doubling(p);
+                        let n = self.w4c_doublers_effect_puts(p, w, 1);
+                        self.obj_mut(w).loyalty += n;
                         self.counters_placed(p, n);
                     }
                 }
@@ -35933,10 +35957,10 @@ impl Game {
                         if undying {
                             self.add_counters(src, 1);
                         } else {
-                            let n = self.minus_counters_for(src, 1); // Vizier of Remedies
+                            let n = self.w4c_doublers_minus_puts(owner, src, 1);
                             self.obj_mut(src).counters -= n;
-                            let owner = self.obj(src).owner;
-                            self.counters_placed(owner, 1);
+                            let put = self.w4c_doublers_effect_puts(owner, src, 1);
+                            self.counters_placed(owner, put);
                         }
                     }
                 }
@@ -37056,7 +37080,7 @@ impl Game {
                     .filter(|&c| self.obj(c).controller != p && self.types_of(c).creature)
                     .collect();
                 for c in theirs {
-                    let n = self.doubling(self.obj(c).controller);
+                    let n = self.w4c_doublers_effect_puts(p, c, 1);
                     self.obj_mut(c).slime += n;
                     self.counters_placed(p, n);
                     self.counter_put_on(c);
@@ -37455,8 +37479,9 @@ impl Game {
                     let kinds = self.counter_kinds_on(id);
                     if self.obj(id).zone == Zone::Battlefield && !kinds.is_empty() {
                         if kinds.len() == 1 {
-                            if self.add_counter_kind(id, kinds[0]) > 0 {
-                                self.counters_placed(item.controller, 1);
+                            let n = self.w4c_doublers_add_kind(item.controller, id, kinds[0]);
+                            if n > 0 {
+                                self.counters_placed(item.controller, n);
                                 self.counter_put_on(id);
                             }
                         } else {
@@ -37480,7 +37505,7 @@ impl Game {
             }
             Effect::TargetPlayerPoisonUpTo { slot, n } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let more = n - self.players[q].poison;
+                    let more = self.vorinclex_scale(item.controller, n - self.players[q].poison);
                     self.gain_poison(q, more, Some(item.source));
                 }
             }
@@ -37617,10 +37642,10 @@ impl Game {
             Effect::MinusCounterEach(who) => {
                 for p in self.players_for(item, legal, who) {
                     let ids: Vec<ObjId> = self.creatures(p).collect();
-                    let n = ids.len() as i32;
-                    let one = self.vorinclex_scale(item.controller, 1); // lane T: Vorinclex
+                    let mut n = 0;
                     for id in ids {
-                        let m = self.minus_counters_for(id, one); // Vizier of Remedies
+                        n += self.w4c_doublers_effect_puts(item.controller, id, 1);
+                        let m = self.w4c_doublers_minus_puts(item.controller, id, 1);
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {
@@ -41102,7 +41127,7 @@ impl Game {
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
                         let owner = self.obj(c).owner;
                         self.move_to_under(c, owner);
-                        let n = revival * self.doubling(owner);
+                        let n = self.w4c_doublers_effect_puts(owner, c, revival);
                         self.obj_mut(c).revival = n;
                         self.counters_placed(owner, n);
                     }

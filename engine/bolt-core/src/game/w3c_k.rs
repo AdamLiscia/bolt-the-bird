@@ -93,9 +93,12 @@ impl Game {
             }
             W3cKEffect::ShieldCounterOnSlot(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(id).zone == Zone::Battlefield && self.add_counter_kind(id, 12) > 0 {
-                        self.counters_placed(p, 1);
-                        self.counter_put_on(id);
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let n = self.w4c_doublers_add_kind(p, id, 12);
+                        if n > 0 {
+                            self.counters_placed(p, n);
+                            self.counter_put_on(id);
+                        }
                     }
                 }
             }

@@ -141,7 +141,7 @@ impl Game {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {
                         let zcc = self.obj(x).zcc;
-                        let n = self.doubling(self.obj(x).controller);
+                        let n = self.w4c_doublers_effect_puts(p, x, 1);
                         match self.lpa.divinity.iter_mut().find(|e| e.0 == x && e.1 == zcc) {
                             Some(e) => e.2 += n,
                             None => self.lpa.divinity.push((x, zcc, n)),
@@ -154,7 +154,7 @@ impl Game {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {
                         let zcc = self.obj(x).zcc;
-                        self.counters_placed(p, self.doubling(self.obj(x).controller));
+                        self.counters_placed(p, self.w4c_doublers_effect_puts(p, x, 1));
                         if !self.lpa.enlightened.contains(&(x, zcc)) {
                             self.lpa.enlightened.push((x, zcc));
                         }

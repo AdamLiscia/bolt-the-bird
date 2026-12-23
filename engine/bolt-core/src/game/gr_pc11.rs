@@ -201,7 +201,7 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield || !self.lppd_exchange_control(src, c) {
                     return;
                 }
-                self.players[p].energy += 4;
+                self.w4c_doublers_get_energy(p, 4 + self.s16_laezels(p));
                 let mv = self.def_of(c).cost.mana_value();
                 if self.players[p].energy >= mv {
                     self.grpc.ask = Some(Ask11::StormdrakeEnergy(c, mv));
