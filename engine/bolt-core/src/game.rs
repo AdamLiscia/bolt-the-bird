@@ -8863,8 +8863,8 @@ impl Game {
         {
             to = Zone::Exile;
         }
-        if self.w4c_nfill1.power_changed && (from, to) == (Zone::Battlefield, Zone::Graveyard) {
-            self.w4c_nfill1_dying(id); // Jason Bright (game/w4c_nfill1.rs)
+        if self.w4c_nfill1.power_changed && from == Zone::Battlefield {
+            self.w4c_nfill1_leaving(id, to); // Jason Bright (game/w4c_nfill1.rs)
         }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
@@ -10534,9 +10534,6 @@ impl Game {
             // Deep-Cavern Bat: cards exiled from a hand until this leaves go back to their owner's hand.
             self.return_hand_links(id);
         }
-        if dies && self.w4c_nfill1.power_changed {
-            self.w4c_nfill1_died(id, last_controller); // Jason Bright (game/w4c_nfill1.rs)
-        }
         if dies {
             // Granted "when this creature dies" triggers, from before it changed zones.
             let was = self.obj(id).zcc - 1;
@@ -10633,6 +10630,9 @@ impl Game {
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
             self.w3cc_left_triggers();
+            if self.w4c_nfill1.power_changed {
+                self.w4c_nfill1_left(id, dies, last_controller); // Jason Bright (game/w4c_nfill1.rs)
+            }
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -18812,6 +18812,9 @@ impl Game {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
             (pending, _) => pending,
         };
+        if matches!(pending, Pending::Priority(_)) {
+            self.w4c_nfill1_new_event(); // game/w4c_nfill1.rs
+        }
         match (pending, action) {
             (Pending::FreeCast(_), Action::PassPriority) => self.close_free_casts(),
             (Pending::Mulligan(p), Action::Keep) => {
@@ -22228,6 +22231,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4c_nfill1.power_changed {
+                self.w4c_nfill1_next_effect(e); // game/w4c_nfill1.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -43068,6 +43074,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4c_nfill1_new_event(); // what died before this did so apart (game/w4c_nfill1.rs)
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
@@ -43367,9 +43374,11 @@ impl Game {
             if dies.is_empty() {
                 return;
             }
+            self.w4c_nfill1_new_event(); // they all die at once (game/w4c_nfill1.rs)
             for id in dies {
                 self.move_to(id, Zone::Graveyard);
             }
+            self.w4c_nfill1_new_event();
         }
     }
 
