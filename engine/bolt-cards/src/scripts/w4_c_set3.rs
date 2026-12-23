@@ -187,6 +187,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![mercenary]);
                 on(d, When::AnotherNontokenCreatureYouControlEnters, vec![], vec![mercenary]);
                 on_when(d, When::Attacks, &SIX_POWER, vec![draw(1)]);
+                d.mana_ext.w4c_cond.card = true; // its last known power
             },
         ),
         "March of the Canonized" => s(
