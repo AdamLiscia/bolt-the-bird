@@ -55,6 +55,13 @@ fn prepared(d: &mut CardDef, name: &str, cost: &str, instant: bool, spell: Abili
     });
 }
 
+/// Recruit, as Patient Instructor's: the white Human Soldier.
+fn recruit(t: &Tokens) -> Effect {
+    Effect::GrowPd(bolt_core::GrowPdEffect::Recruit {
+        def: t.grown("human_soldier_1_1_white"),
+    })
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -568,6 +575,102 @@ pub fn script(name: &str) -> Option<Script> {
             let other = Filter { other: true, ..CREATURE };
             d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Bounce(0)]) });
         }),
+        // ---- Token sweep Y3 ----
+        "Artificial Anomaly" => s(
+            &[
+                "{T}: Add {C}.",
+                "{3}{B}, {T}, Sacrifice this land: Each opponent loses 2 life and you gain 2 life. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\"",
+            ],
+            |d, t| {
+                colorless(d);
+                let effects = vec![
+                    Effect::LoseLife { who: Who::EachOpponent, n: 2 },
+                    Effect::GainLife { who: Who::You, n: 2 },
+                    Effect::CreateTokensTapped { def: t.grown("new_planet"), n: 1 },
+                ];
+                let n = activated(d, "{3}{B}", true, vec![], effects);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Saurian Explorer" => s(
+            &[
+                "Landfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.",
+                "{6}: Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\" Activate only as a sorcery.",
+            ],
+            |d, t| {
+                on(d, When::LandYouControlEnters, vec![], vec![Effect::PumpSelf { power: 2, toughness: 2 }]);
+                let planet = Effect::CreateTokensTapped { def: t.grown("new_planet"), n: 1 };
+                let n = activated(d, "{6}", false, vec![], vec![planet]);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Hexhaven Battalion" => s(
+            &[
+                "Create three 2/2 colorless Wizard Soldier creature tokens named Cadet. Empower Jace 2.",
+                "Basic landcycling {2}",
+            ],
+            |d, t| {
+                spell(d, vec![], vec![token(t.grown("cadet"), 3), empower_jace(2, t)]);
+                let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Bestial Incursion" => s(
+            &["Create a 4/4 green Beast creature token with trample.", "Flashback {5}{G}"],
+            |d, t| {
+                d.flashback = ManaCost::parse("{5}{G}");
+                spell(d, vec![], vec![token(t.grown("beast_4_4_green_trample"), 1)]);
+            },
+        ),
+        "Lake-town Lookout" => s(&["When this creature dies, recruit."], |d, t| {
+            on(d, When::Dies, vec![], vec![recruit(t)]);
+        }),
+        // Its replacement as Hardened Scales'.
+        "Michelangelo, Weirdness to 11" => s(
+            &[
+                "When Michelangelo enters, create a Mutagen token.",
+                "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.grown("mutagen"), 1)]);
+                d.counters_plus_one = true;
+            },
+        ),
+        // Its ability as Sage of Fables'.
+        "Ray Fillet, Man Ray" => s(
+            &[
+                "When Ray Fillet enters, create a Mutagen token.",
+                "{2}, Remove a +1/+1 counter from a creature you control: Draw a card.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.grown("mutagen"), 1)]);
+                let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+                d.activated[n].lpq_remove_plus_counter_from_yours = true;
+            },
+        ),
+        "Mouser Attack!" => s(
+            &[
+                "Choose one —",
+                "• Create a 1/1 colorless Robot artifact creature token.",
+                "• Target creature gets +3/+0 and gains first strike until end of turn.",
+            ],
+            |d, t| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 3, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE },
+                ];
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![token(t.grown("robot_1_1_artifact"), 1)]),
+                        Ability::new(vec![CREATURE], effects),
+                    ],
+                );
+            },
+        ),
+        "Zoo Escapees" => s(&["When this creature leaves the battlefield, create a Mutagen token."], |d, t| {
+            on(d, When::LeavesBattlefield, vec![], vec![token(t.grown("mutagen"), 1)]);
+        }),
         _ => None,
     }
 }
@@ -632,4 +735,13 @@ pub const W3_S4_SCRIPTED: &[&str] = &[
     "High-Flying Ace",
     "Punk Frogs",
     "Rimekin Recluse",
+    "Artificial Anomaly",
+    "Saurian Explorer",
+    "Hexhaven Battalion",
+    "Bestial Incursion",
+    "Lake-town Lookout",
+    "Michelangelo, Weirdness to 11",
+    "Ray Fillet, Man Ray",
+    "Mouser Attack!",
+    "Zoo Escapees",
 ];

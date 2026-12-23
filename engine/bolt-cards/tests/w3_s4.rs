@@ -213,38 +213,33 @@ fn every_lane_w3_s4_card_is_supported() {
     // La'An Noonien-Singh, Security: needs total-power attack condition — no "while creatures you control have total power 8 or greater".
     // Transporter Malfunction: needs beam me up — graveyard cast that also returns a creature you control.
     // Cleveland Booker, Empath: needs token — Worm, 2/2 red and green creature, "This token can't block."
-    // Artificial Anomaly: needs token — New Planet, colorless Planet land, "{T}: Add one mana of any color." (created tapped).
     // Guidance Failure: needs cost reduction — no {1} less if it targets an attacking creature.
     // Boarding Action: needs beam me up — graveyard cast that also returns a creature you control.
     // Dathon and Picard at El-Adrel: needs edict filter — no "each opponent sacrifices a nontoken artifact or enchantment of their choice".
-    // Saurian Explorer: needs token — New Planet, colorless Planet land, "{T}: Add one mana of any color." (created tapped).
     // Hexhaven Invigorator: needs search-that-many — "up to that many land cards" by the damage dealt.
     // Uldaros Theorix: needs card copies — exiling a nonland card of each card type and casting copies within a total mana value.
-    // Germinate Recruits: needs token — Cadet, 2/2 colorless Wizard Soldier creature, no abilities (X by life gained this turn).
+    // Germinate Recruits: [needs:count] tokens equal to the life you gained this turn (the Cadet token now exists)
     // Sphinx of False Conclusions: needs token copy — no plain copy of the source when it dies and isn't a token (only Vaultborn Tyrant's artifact copy).
     // Carnivorous Cultivator // Enroot: needs prepare spell text — the pool has no cost or text for Enroot.
     // Null Summoner: needs cast-from-exile condition — casting the exiled card only with threshold, with mana of any type.
     // Roiling Canopy: needs land-subtype enters trigger — no "whenever a Forest you control enters, if you control five other Forests".
     // Liliana the Repentant: needs planeswalker enters trigger — no "another creature or planeswalker you control enters".
-    // Command the Stage: needs token — Cadet, 2/2 colorless Wizard Soldier creature, no abilities.
+    // Command the Stage: [needs:branch] "if an opponent was dealt noncombat damage last turn", and a counter on each other Wizard token (the Cadet token now exists)
     // Vigorbloom Vanguard // Seed Suture: needs prepare spell text — the pool has no cost or text for Seed Suture.
     // Koth of the Homestead: needs land-subtype enters trigger — the "[subtype] you control enters" triggers see creatures only, not a Plains.
     // Way of the Cryomancer: needs granted copy ability — the "next instant or sorcery" copy reads the source's own trigger, and a planeswalker with the granted ability has none.
     // Marwyn, the Preserver: needs land keyword static — no "lands you control have hexproof" scope.
     // Hapatra, the Desert Fang: needs scaled -1/-1 counters — X by the greatest mana value among cards in your graveyard, one target for each opponent.
-    // Hexhaven Battalion: needs token — Cadet, 2/2 colorless Wizard Soldier creature, no abilities.
     // Icy Reception: needs spell filter — no "creature or legendary spell".
     // Silence the Echo: needs additional cost — no "sacrifice a creature or planeswalker or pay {3}".
-    // Bestial Incursion: needs token — Beast, 4/4 green creature, trample.
     // Theorix Metamage // Omit Variables: needs prepare spell text — the pool has no cost or text for Omit Variables.
     // Fíli the Pathfinder: needs storied — the enduring story designation.
     // Along the Crooked Way: needs amass Army choice (engine picks first Army)
-    // Dáin Ironfoot: needs token — Axe, colorless Equipment artifact, "Equipped creature gets +1/+0", equip {2}.
+    // Dáin Ironfoot: [needs:other] attach the token just created to a reflexive target, and double strike for each equipped attacking creature (the Axe token now exists)
     // Part in Friendship: needs reveal-until — creature card onto the battlefield or into hand by your land count.
     // Bilbo, Luckwearer // Burglar's Plot: needs exchange filter — the pair check is "share a permanent type"; the card says "share a card type" (kindred counts) and nonland.
     // Dreaded Bat-Cloud: needs cost reduction — no {3} less if a creature died this turn.
     // Thorin Oakenshield: needs storied — the enduring story designation.
-    // Lake-town Lookout: needs token — Human Soldier, 1/1 white creature, no abilities (recruit).
     // Gandalf, Wandering Wizard: needs shuffle-self — its owner shuffles it from the battlefield into their library and draws three.
     // Rage into the Valley: needs amass Army choice (engine picks first Army)
     // Multiversal Incursion: needs token copy — a nonlegendary copy of each nontoken creature you control.
@@ -292,18 +287,14 @@ fn every_lane_w3_s4_card_is_supported() {
     // Michelangelo, Improviser: needs sneak permanents — the engine's sneak is for instants and sorceries only.
     // Prehistoric Pet: needs evasion by power — "can't be blocked by creatures with greater power".
     // South Wind Avatar: needs last-known toughness — life equal to the dead creature's toughness.
-    // Michelangelo, Weirdness to 11: needs token — Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Krang & Shredder: needs linked exile casting — exile until a nonland card, then cast one of the exiled cards free.
     // Quintessential Katana: needs granted damage trigger — equipped creature's "deals combat damage" to anything.
-    // Ray Fillet, Man Ray: needs token — Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Splinter, Hamato Yoshi: needs sneak permanents — the engine's sneak is for instants and sorceries only.
     // Wingnut, Bat on the Belfry: needs keyword choice — flying, menace, or haste chosen on resolution.
     // Brilliance Unleashed: needs reanimate-as-creature — a noncreature artifact returning as a 3/3 Robot with flying.
     // Retro-Mutation: needs aura restriction — "can't attack" alone (the engine's flag also stops blocking).
     // Oroku Saki, Shredder Rising: needs sneak permanents — the engine's sneak is for instants and sorceries only.
-    // Mouser Attack!: needs token — Robot, 1/1 colorless artifact creature, no abilities.
     // Cowabunga!: needs look filter — a Mutant, Ninja, Turtle, or land card.
-    // Zoo Escapees: needs token — Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Loch Mare: needs counter-kind choice — "remove a counter" picks the kind for you when there's more than one.
     // Deceit: needs colors-spent choice — the engine offers these casts only from a one-color mana pool.
     // Sygg, Wanderwine Wisdom // Sygg, Wanderbrine Shield: needs granted damage trigger — "deals combat damage to a player or planeswalker".
@@ -1592,4 +1583,197 @@ fn four_players_kobayashi_maru_hails_seat_two_and_loses_alone() {
     }
     assert!(g.players[0].lost, "Abandon Ship");
     assert!(!g.is_over(), "the other three play on");
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+/// The tapped New Planet of player 0.
+fn new_planet(g: &Game) -> ObjId {
+    let p = token_of(g, 0, "New Planet");
+    assert!(g.obj(p).tapped && g.types_of(p).land && g.has_subtype(p, "Planet"));
+    p
+}
+
+#[test]
+fn artificial_anomaly_four_players_drains_each_opponent() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Artificial Anomaly");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![42, 38, 38, 38]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    new_planet(&g);
+}
+
+#[test]
+fn saurian_explorer_finds_a_planet_and_grows_for_the_turn() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Saurian Explorer");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    new_planet(&g);
+    assert_eq!((g.power(c), g.toughness(c)), (6, 5), "landfall for the token");
+    play_to(&mut g, 4, 1);
+    assert_eq!((g.power(c), g.toughness(c)), (4, 3));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(!can(&g, Action::Activate(c, 0)), "as a sorcery");
+}
+
+#[test]
+fn hexhaven_battalion_makes_cadets_and_a_jace_or_landcycles() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Hexhaven Battalion");
+    cast_with(&mut g, c, first);
+    let t = tokens(&g, 0, "Cadet");
+    assert_eq!(t.len(), 3);
+    assert_eq!(looks(&g, t[0]), (2, 2, [false; 5]));
+    let j = token_of(&g, 0, "Jace");
+    assert_eq!(g.obj(j).loyalty, 2);
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Hexhaven Battalion");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert!(g.players[0].hand.iter().any(|&x| g.def_of(x).name == "Plains"));
+}
+
+#[test]
+fn bestial_incursion_makes_a_beast_twice() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Bestial Incursion");
+    cast_with(&mut g, c, first);
+    let b = token_of(&g, 0, "Beast");
+    assert_eq!(looks(&g, b), (4, 4, [false, false, false, false, true]));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+    act(&mut g, Action::CastFlashback(c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Beast").len(), 2);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn lake_town_lookout_recruits_as_it_dies() {
+    for (card, soldiers) in [("Llanowar Elves", 1), ("Island", 0)] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Lake-town Lookout");
+        let x = hand(&mut g, 0, card);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let h = hand_len(&g, 0);
+        cast_with(&mut g, bolt, |g| {
+            for a in [Action::Target(Target::Object(c)), Action::Pick(x)] {
+                if can(g, a) {
+                    return a;
+                }
+            }
+            first(g)
+        });
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        assert_eq!(hand_len(&g, 0), h - 1, "the Bolt; drew one, discarded one");
+        let t = tokens(&g, 0, "Human Soldier");
+        assert_eq!(t.len(), soldiers);
+        if let Some(&t) = t.first() {
+            assert_eq!(looks(&g, t), (1, 1, [true, false, false, false, false]));
+        }
+    }
+}
+
+#[test]
+fn michelangelo_adds_one_more_counter_to_your_creatures() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Michelangelo, Weirdness to 11");
+    cast_with(&mut g, c, first);
+    let use_mutagen = |g: &mut Game, x: ObjId| {
+        let m = tokens(g, 0, "Mutagen")[0];
+        act(g, Action::Activate(m, 0));
+        run(g, pick(vec![Target::Object(x)]));
+        g.obj(x).counters
+    };
+    let b = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(use_mutagen(&mut g, b), 2);
+    assert!(tokens(&g, 0, "Mutagen").is_empty());
+    let c = hand(&mut g, 0, "Ray Fillet, Man Ray");
+    cast_with(&mut g, c, first);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert_eq!(use_mutagen(&mut g, theirs), 1, "not yours");
+}
+
+#[test]
+fn ray_fillet_trades_any_of_your_counters_for_cards() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Ray Fillet, Man Ray");
+    cast_with(&mut g, r, first);
+    assert!(g.keywords(r).has(Keywords::FLYING));
+    token_of(&g, 0, "Mutagen");
+    let [a, b, plain] = [0; 3].map(|_| put(&mut g, 0, "Grizzly Bears"));
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    for x in [a, b, theirs] {
+        g.objects[x.0 as usize].counters = 1;
+    }
+    for x in [r, plain, theirs] {
+        assert!(!can(&g, Action::ActivateWith(r, 0, x)));
+    }
+    assert!(can(&g, Action::ActivateWith(r, 0, a)));
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::ActivateWith(r, 0, b));
+    settle(&mut g);
+    assert_eq!((g.obj(a).counters, g.obj(b).counters), (1, 0));
+    assert_eq!(hand_len(&g, 0), h + 1);
+}
+
+#[test]
+fn mouser_attack_makes_a_robot_or_pumps() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Mouser Attack!");
+    cast_mode(&mut g, c, 0, first);
+    let r = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, r), (1, 1, [false; 5]));
+    assert!(g.types_of(r).artifact);
+    assert_eq!(g.power(b), 2);
+    let c = hand(&mut g, 0, "Mouser Attack!");
+    cast_mode(&mut g, c, 1, pick(vec![Target::Object(b)]));
+    assert_eq!(tokens(&g, 0, "Robot").len(), 1);
+    assert_eq!((g.power(b), g.toughness(b)), (5, 2));
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE));
+    play_to(&mut g, 4, 1);
+    assert_eq!(g.power(b), 2);
+    assert!(!g.keywords(b).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn zoo_escapees_leave_a_mutagen_however_they_go() {
+    for with in ["Murder", "Unsummon"] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Zoo Escapees");
+        assert!(tokens(&g, 0, "Mutagen").is_empty());
+        let s = hand(&mut g, 0, with);
+        cast_with(&mut g, s, pick(vec![Target::Object(c)]));
+        assert_ne!(g.obj(c).zone, Zone::Battlefield);
+        token_of(&g, 0, "Mutagen");
+    }
 }
