@@ -99,6 +99,9 @@ pub enum W4cRestrictWhom {
     Anyone,
     /// You and planeswalkers you control; for blocks, creatures you control.
     You,
+    /// Lane fill5: you, not your planeswalkers ("creatures can't attack you", Chronomantic Escape).
+    /// Only for [`W4cRestrictRule::CantAttack`].
+    W4cFill5YouOnly,
 }
 
 /// What a [`W4cRestrictRule::MustAttack`] requires.
@@ -833,8 +836,30 @@ impl Game {
                 W4cRestrictRule::CantAttack(who, W4cRestrictWhom::You) => {
                     q == r.p && !battle && self.w4rs_in(r, who, id)
                 }
+                W4cRestrictRule::CantAttack(who, W4cRestrictWhom::W4cFill5YouOnly) => {
+                    q == r.p && !battle && !self.w4c_fill5_walker_to_attack(q) && self.w4rs_in(r, who, id)
+                }
                 _ => false,
             })
+    }
+
+    /// `q` controls a planeswalker that can be attacked: "can't attack you" leaves it open.
+    fn w4c_fill5_walker_to_attack(&self, q: PlayerId) -> bool {
+        self.permanents(q)
+            .any(|w| self.types_of(w).planeswalker && !self.lpcl_cant_be_attacked(w))
+    }
+
+    /// `id` can't attack the player `q`, but can attack planeswalkers `q` controls.
+    fn w4c_fill5_cant_attack_only_you(&self, id: ObjId, q: PlayerId) -> bool {
+        let only_you = |r: W4cRestrictRule| {
+            matches!(
+                r,
+                W4cRestrictRule::CantAttack(_, W4cRestrictWhom::W4cFill5YouOnly)
+            )
+        };
+        self.w4rs_rules(only_you).iter().any(|r| {
+            q == r.p && matches!(r.rule, W4cRestrictRule::CantAttack(who, _) if self.w4rs_in(r, who, id))
+        })
     }
 
     fn w4rs_battle_in_play(&self) -> bool {
@@ -897,6 +922,7 @@ impl Game {
                 | W4cRestrictRule::CantAttackAlone(_)
                 | W4cRestrictRule::AttacksPastDefenderWhoAttackedYou => true,
                 W4cRestrictRule::CantAttack(_, W4cRestrictWhom::You) => battle,
+                W4cRestrictRule::CantAttack(_, W4cRestrictWhom::W4cFill5YouOnly) => true,
                 _ => false,
             })
             .is_empty()
@@ -944,7 +970,8 @@ impl Game {
                 for c in g.attack_candidates(p) {
                     let not_you = g.w4rs_cant_attack_you(c, q);
                     let score = |obj: Option<ObjId>| g.w4rs_attack_score(p, c, q, obj, &must);
-                    if payable[0] && !full && !not_you {
+                    let not_player = not_you || g.w4c_fill5_cant_attack_only_you(c, q);
+                    if payable[0] && !full && !not_player {
                         v.push(W4cRestrictAttack {
                             c,
                             action: if multi {
