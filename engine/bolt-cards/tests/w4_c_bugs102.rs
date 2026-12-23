@@ -1,0 +1,362 @@
+//! Push 4 core, lane bugs102: "you win the game" at three and four seats, afflict after the attacker
+//! has left combat, and what a player who has left the game did this turn (CR 800.4i).
+//! Helpers copied from tests/w4_c_bugs64.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::{Chosen, StackItem, MAX_SEATS};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
+};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with twelve of each basic land: enough for every spell a test casts in one
+/// turn, however the generic mana is paid. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 12)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+// ---- this lane's helpers ----
+
+/// Seat 0 attacks: each creature the player given.
+fn attack(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &(c, q) in attacks {
+        let a = if g.n_players() == 2 {
+            Action::Attack(c)
+        } else {
+            Action::AttackPlayer(c, q)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// Seat `q` casts `name` in seat 0's main phase, at `to` if it asks for a target, and it resolves.
+fn cast_by(g: &mut Game, q: usize, name: &str, to: Vec<Target>) -> ObjId {
+    let step = g.step;
+    while g.pending != Pending::Priority(q) {
+        act(g, Action::PassPriority);
+        assert_eq!(g.step, step, "seat {q} never got priority");
+    }
+    let card = hand(g, q, name);
+    cast_with(g, card, pick(to));
+    assert_eq!(g.pending, Pending::Priority(0));
+    card
+}
+
+// ---- "you win the game" (CR 104.1, 104.2b) ----
+
+/// Seat 0 draws from an empty library with Laboratory Maniac: "you win the game instead".
+fn draw_from_nothing(g: &mut Game) {
+    put(g, 0, "Laboratory Maniac");
+    g.players[0].library.clear();
+    let opt = hand(g, 0, "Opt");
+    act(g, Action::Cast(opt));
+    let mut guard = 0;
+    while !g.is_over() && !(g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+fn nobody_won(g: &Game, why: &str) {
+    assert_eq!(g.result, None, "{why}");
+    for p in 0..g.n_players() {
+        assert!(!g.players[p].lost && !g.has_left(p), "{why}: seat {p} lost");
+    }
+}
+
+fn seat_0_won(g: &Game, why: &str) {
+    assert_eq!(g.result, Some(Outcome::Winner(0)), "{why}");
+    for p in 1..g.n_players() {
+        assert!(g.players[p].lost, "{why}: seat {p}");
+    }
+}
+
+#[test]
+fn a_player_who_wins_ends_the_game_for_everybody() {
+    supported("Laboratory Maniac");
+    for n in [2, 3, 4] {
+        let mut g = multi(n);
+        draw_from_nothing(&mut g);
+        seat_0_won(&g, &format!("{n} seats"));
+        if n > 2 {
+            let mut places = vec![2; n];
+            places[0] = 1;
+            assert_eq!(g.placements(), places);
+        }
+    }
+}
+
+/// "Your opponents can't win the game": the effect does nothing at all (CR 101.2), so the opponents
+/// without the Angel don't lose either.
+#[test]
+fn nobody_loses_when_one_opponent_says_you_cant_win() {
+    for name in ["Platinum Angel", "Herald of Eternal Dawn"] {
+        supported(name);
+        for n in [2, 3, 4] {
+            for q in 1..n {
+                let mut g = multi(n);
+                put(&mut g, q, name);
+                draw_from_nothing(&mut g);
+                let why = format!("{n} seats, seat {q}'s {name}");
+                nobody_won(&g, &why);
+                assert_eq!(life(&g), vec![40; n], "{why}");
+            }
+        }
+    }
+}
+
+#[test]
+fn nobody_loses_when_an_opponent_cast_angels_grace() {
+    supported("Angel's Grace");
+    for n in [2, 3, 4] {
+        for q in 1..n {
+            let mut g = multi(n);
+            cast_by(&mut g, q, "Angel's Grace", vec![]);
+            draw_from_nothing(&mut g);
+            nobody_won(&g, &format!("{n} seats, seat {q}'s Grace"));
+        }
+    }
+}
+
+/// Your own Angel says nothing about you winning, and one that left the game with its controller
+/// says nothing at all.
+#[test]
+fn your_own_angel_and_one_that_has_left_dont_stop_you() {
+    for n in [2, 3, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Platinum Angel");
+        draw_from_nothing(&mut g);
+        seat_0_won(&g, &format!("{n} seats, your own Angel"));
+    }
+    for n in [3, 4] {
+        for q in 1..n {
+            let mut g = multi(n);
+            put(&mut g, q, "Platinum Angel");
+            g.concede(q);
+            assert!(!g.is_over());
+            draw_from_nothing(&mut g);
+            seat_0_won(&g, &format!("{n} seats, seat {q} left"));
+        }
+    }
+}
+
+/// The same for a triggered ability: Felidar Sovereign at 40 life.
+#[test]
+fn felidar_sovereign_wins_only_without_an_opponents_angel() {
+    supported("Felidar Sovereign");
+    for n in [2, 3, 4] {
+        for angel in [None, Some(1), Some(n - 1)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Felidar Sovereign");
+            if let Some(q) = angel {
+                put(&mut g, q, "Platinum Angel");
+            }
+            let next = 3 + n as u32;
+            advance(&mut g, |g| {
+                g.is_over() || (g.turn == next && g.step == Step::Main1 && g.items.is_empty())
+            });
+            let why = format!("{n} seats, Angel at {angel:?}");
+            if angel.is_some() {
+                nobody_won(&g, &why);
+            } else {
+                seat_0_won(&g, &why);
+            }
+        }
+    }
+}

@@ -435,14 +435,23 @@ impl Game {
         }
     }
 
-    /// `p` wins the game (an effect: Laboratory Maniac, CR 104.2b). Each opponent who can lose
-    /// loses ("you can't lose the game": Herald of Eternal Dawn); with none left the game is over.
-    /// Two players: the opponent loses and `p` wins, unless they can't lose.
+    /// Whether an opponent of `p` has "your opponents can't win the game": every "you can't lose the
+    /// game" of these cards says that too (Platinum Angel, The Book of Exalted Deeds, Angel's Grace).
+    fn cant_win(&self, p: PlayerId) -> bool {
+        let turn = self.turn;
+        self.opponents(p).any(|q| {
+            self.permanents(q).any(|c| self.cant_lose_from(c))
+                || self.lppb.g5.grace.iter().any(|&(x, t)| x == q && t == turn)
+        })
+    }
+
+    /// `p` wins the game (an effect: Laboratory Maniac, CR 104.2b): the game ends at once (CR 104.1),
+    /// each opponent having lost. If `p` can't win, nothing happens and nobody loses (CR 101.2).
     pub(crate) fn win_game(&mut self, p: PlayerId) {
-        let losers: Vec<PlayerId> = self
-            .opponents(p)
-            .filter(|&q| !self.g5_cant_lose(q) && !self.players[q].lost)
-            .collect();
+        if self.has_left(p) || self.cant_win(p) {
+            return;
+        }
+        let losers: Vec<PlayerId> = self.opponents(p).filter(|&q| !self.players[q].lost).collect();
         if losers.is_empty() {
             return;
         }
