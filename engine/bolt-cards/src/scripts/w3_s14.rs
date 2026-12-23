@@ -878,6 +878,44 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{7}", true, vec![PERMANENT], vec![Effect::Destroy(0)]);
             d.activated[n].sacrifice_self = true;
         }),
+        "Hakoda, Selfless Commander" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "You may cast Ally spells from the top of your library.",
+                "Sacrifice Hakoda: Creatures you control get +0/+5 and gain indestructible until end of turn.",
+            ],
+            |d, _| {
+                d.top_spells_subtype = Some("Ally");
+                let effects = vec![
+                    Effect::PumpAll { who: Who::You, power: 0, toughness: 5 },
+                    Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE },
+                ];
+                let n = activated(d, "", false, vec![], effects);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // A mana ability; the delayed copy as Galvanic Iteration's.
+        "Ether" => s(
+            &["{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."],
+            |d, _| {
+                on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+                let blue = Effect::AddMana { color: Color::Blue, n: 1 };
+                let n = activated(d, "", true, vec![], vec![blue, Effect::CopyNextInstantOrSorceryThisTurn(0)]);
+                d.activated[n].exile_self = true;
+            },
+        ),
+        // Melding is Vanille's ability.
+        "Fang, Fearless l'Cie" => s(
+            &["Whenever one or more cards leave your graveyard, you draw a card and you lose 1 life. This ability triggers only once each turn."],
+            |d, _| {
+                let effects = vec![Effect::OnlyOnceEachTurn, draw(1), Effect::LoseLife { who: Who::You, n: 1 }];
+                on(d, When::CardsLeaveYourGraveyard, vec![], effects);
+            },
+        ),
+        "Feldon's Cane" => s(&["{T}, Exile this artifact: Shuffle your graveyard into your library."], |d, _| {
+            let n = activated(d, "", true, vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
+            d.activated[n].exile_self = true;
+        }),
         _ => None,
     }
 }
@@ -968,4 +1006,8 @@ pub const W3_S14_SCRIPTED: &[&str] = &[
     "Pacifism",
     "Suspicious Shambler",
     "Goblin Firebomb",
+    "Hakoda, Selfless Commander",
+    "Ether",
+    "Fang, Fearless l'Cie",
+    "Feldon's Cane",
 ];
