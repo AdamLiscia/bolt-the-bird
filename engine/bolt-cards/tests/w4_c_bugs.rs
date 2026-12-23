@@ -1969,3 +1969,74 @@ fn a_creature_sacrificed_while_it_was_food_counts_as_food() {
         }
     }
 }
+
+// ---------------------------------------------------------------- mana for a spell cast face down
+//
+// CR 702.37c: cast face down, the card is put onto the stack as "a 2/2 creature spell with no text, no
+// name, no subtypes, and no mana cost", and that's before its cost is paid (CR 601.2a, 601.2h). So mana
+// that may be spent only on some spells looks at that, not at the card.
+
+/// Seat 0 has `helper` and `lands` untapped lands. Whether it may cast `card` face down for {3}; if
+/// so, it does, and it's a face-down 2/2 with nothing but `helper` and those lands to pay for it.
+fn cast_face_down(n: usize, helper: &str, lands: usize, card: &str) -> bool {
+    supported(helper);
+    supported(card);
+    let mut g = multi(n);
+    let helper = put(&mut g, 0, helper);
+    for x in untapped_lands(&g, 0).into_iter().skip(lands) {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    let c = hand(&mut g, 0, card);
+    if !can(&g, Action::CastAlternative(c)) {
+        return false;
+    }
+    act(&mut g, Action::CastAlternative(c));
+    assert!(g.obj(c).face_down);
+    assert_eq!(untapped_lands(&g, 0).len(), 0);
+    assert_eq!(g.obj(helper).tapped, lands < 3);
+    settle(&mut g);
+    assert!(g.obj(c).face_down && g.battlefield.contains(&c));
+    assert_eq!((g.power(c), g.toughness(c)), (2, 2));
+    true
+}
+
+#[test]
+fn mana_for_elemental_spells_does_not_pay_for_a_face_down_elemental() {
+    // Smokebraider: "Add two mana in any combination of colors. Spend this mana only to cast
+    // Elemental spells or activate abilities of Elementals."
+    for n in [2, 4] {
+        assert!(!cast_face_down(n, "Smokebraider", 1, "Root Elemental"));
+        assert!(cast_face_down(n, "Smokebraider", 3, "Root Elemental"));
+    }
+}
+
+#[test]
+fn mana_for_big_creature_spells_does_not_pay_for_a_face_down_card() {
+    // Helga: "Add X mana of any one color, where X is Helga's power. Spend this mana only to cast
+    // creature spells with mana value 4 or greater or creature spells with {X} in their mana costs."
+    // CR 202.3b: with no mana cost, its mana value is 0.
+    for n in [2, 4] {
+        supported("Helga, Skittish Seer");
+        supported("Krosan Colossus");
+        let mut g = multi(n);
+        let helga = put(&mut g, 0, "Helga, Skittish Seer");
+        let colossus = hand(&mut g, 0, "Krosan Colossus");
+        assert!(can(&g, Action::CastAlternative(colossus)));
+        for x in untapped_lands(&g, 0).into_iter().skip(2) {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        assert!(!can(&g, Action::CastAlternative(colossus)));
+        act(&mut g, Action::Activate(helga, 4)); // {G}
+        assert!(g.obj(helga).tapped && g.power(helga) == 1);
+        assert!(!can(&g, Action::CastAlternative(colossus)));
+    }
+}
+
+#[test]
+fn mana_for_creature_spells_pays_for_a_land_card_cast_face_down() {
+    // Gwenna: "Add two mana in any combination of colors. Spend this mana only to cast creature
+    // spells or activate abilities of creature sources."
+    for n in [2, 4] {
+        assert!(cast_face_down(n, "Gwenna, Eyes of Gaea", 1, "Zoetic Cavern"));
+    }
+}
