@@ -439,9 +439,7 @@ impl Game {
             return self.add_counters(id, n);
         }
         if k == 14 {
-            for _ in 0..n {
-                self.add_lore(id); // each may trigger a chapter (CR 714.2c)
-            }
+            self.w4b93_put(p, id, k, n); // game/w4c_bugs93.rs
             return;
         }
         let controller = self.obj(id).controller;

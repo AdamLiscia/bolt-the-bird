@@ -364,3 +364,50 @@ fn stun_counters_a_creature_enters_with() {
         assert!(g.obj(trudge).tapped);
     });
 }
+
+// ---------------------------------------------------------------- lore counters
+
+fn made(g: &Game, sub: &str) -> usize {
+    g.permanents(0)
+        .filter(|&x| g.is_token(x) && g.has_subtype(x, sub))
+        .count()
+}
+
+/// Two lore counters at once trigger two chapters; none trigger nothing, and the Saga waits.
+#[test]
+fn lore_counters_as_it_enters_and_each_turn() {
+    tables(|g, _, times| {
+        let oath = cast(g, "Oath of Eorl");
+        settle(g);
+        assert_eq!(g.obj(oath).lore as i32, times(1));
+        assert_eq!(made(g, "Soldier"), if times(1) >= 1 { 2 } else { 0 }, "chapter I");
+        assert_eq!(made(g, "Knight"), if times(1) >= 2 { 2 } else { 0 }, "chapter II");
+        let next = 3 + g.n_players() as u32;
+        turn_of(g, next, 0);
+        if times(1) == 2 {
+            assert_eq!(zone(g, oath), Zone::Graveyard, "after chapter III");
+            assert_eq!(g.monarch.map(|m| m.0), Some(0));
+        } else {
+            assert_eq!(g.obj(oath).lore as i32, 2 * times(1));
+            assert_eq!(made(g, "Knight") as i32, 2 * times(1));
+            assert_eq!(g.monarch, None);
+        }
+    });
+}
+
+/// It "enters with a lore counter", which Doubling Season sees (CR 715.3a, 614.16); the one it gets each turn
+/// is a turn-based action (CR 715.3c).
+#[test]
+fn lore_counters_with_doubling_season() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, SEASON);
+        let oath = cast(&mut g, "Oath of Eorl");
+        settle(&mut g);
+        assert_eq!(g.obj(oath).lore, 2);
+        assert_eq!((made(&g, "Soldier"), made(&g, "Knight")), (4, 4));
+        let next = 3 + n as u32;
+        advance(&mut g, |g| (g.turn, g.step) == (next, Step::Main1));
+        assert_eq!(g.obj(oath).lore, 3);
+    }
+}

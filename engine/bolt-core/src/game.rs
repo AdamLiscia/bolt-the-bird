@@ -7164,12 +7164,14 @@ impl Game {
     /// Saga's next chapter triggers (CR 701.27a, 714.2c).
     fn proliferate_one(&mut self, p: PlayerId, id: ObjId) {
         let mut n = 0;
-        // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
-        // scaled in `add_counters` itself.
-        let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
+        // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind (game/w4c_bugs93.rs); +1/+1
+        // counters are scaled in `add_counters` itself.
+        let m = self.w4b93_scaled(p, id, 1, true);
         for k in self.counter_kinds_on(id) {
-            for _ in 0..if k == 0 { 1 } else { m } {
-                n += self.add_counter_kind(id, k);
+            if k == 0 {
+                self.add_counters(id, 1);
+            } else {
+                n += self.w4b93_add(id, k, m);
             }
         }
         if n > 0 {
@@ -9024,25 +9026,9 @@ impl Game {
     }
 
     /// A lore counter on a Saga: its chapter ability for that number triggers (CR 714.2b).
+    /// With Vorinclex it can be two or none (game/w4c_bugs93.rs).
     fn add_lore(&mut self, id: ObjId) {
-        let n = self.obj(id).lore.saturating_add(1);
-        self.obj_mut(id).lore = n;
-        let p = self.obj(id).controller;
-        self.counters_placed(p, 1);
-        let chapters: Vec<usize> = self
-            .def_of(id)
-            .triggers
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.when == When::Chapter(n))
-            .map(|(i, _)| i)
-            .collect();
-        for i in chapters {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(i),
-                ..Game::casting(id, p)
-            });
-        }
+        self.w4b93_put(self.obj(id).controller, id, w4c_bugs93::LORE, 1);
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
@@ -41226,7 +41212,8 @@ impl Game {
                 // CR 714.3b: as your precombat main phase begins, a lore counter on each Saga you control.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
-                        self.add_lore(id);
+                        // A turn-based action, not an effect (CR 715.3c).
+                        self.w4b93_put_by(a, id, w4c_bugs93::LORE, 1, false);
                     }
                 }
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)

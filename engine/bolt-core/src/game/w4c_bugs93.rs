@@ -19,7 +19,7 @@ use super::*;
 pub(super) const MINUS: u8 = 1;
 pub(super) const STUN: u8 = 2;
 pub(super) const KIND: u8 = 9;
-const LORE: u8 = 14;
+pub(super) const LORE: u8 = 14;
 
 impl Game {
     /// How many counters of one kind land on the permanent `id` when `p` would put `n` there. `effect`: a
