@@ -1024,3 +1024,127 @@ fn united_front_makes_x_allies_then_counters_on_each_of_yours() {
     }
     assert_eq!((g.power(bear), g.power(theirs)), (3, 2));
 }
+
+#[test]
+fn fancy_footwork_untaps_and_pumps_one_or_two_creatures() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    for c in [a, b] {
+        g.objects[c.0 as usize].tapped = true;
+    }
+    let f = hand(&mut g, 0, "Fancy Footwork");
+    act(&mut g, Action::Cast(f));
+    assert!(!can(&g, Action::No), "at least one");
+    act(&mut g, Action::Target(Target::Object(a)));
+    assert!(can(&g, Action::No));
+    assert_eq!(object_targets(&g), vec![b], "two different creatures");
+    act(&mut g, Action::Target(Target::Object(b)));
+    settle(&mut g);
+    for c in [a, b] {
+        assert!(!g.obj(c).tapped);
+        assert_eq!((g.power(c), g.toughness(c)), (4, 4));
+    }
+    let f = hand(&mut g, 0, "Fancy Footwork");
+    act(&mut g, Action::Cast(f));
+    act(&mut g, Action::Target(Target::Object(a)));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!((g.power(a), g.power(b)), (6, 4));
+}
+
+#[test]
+fn vengeful_villagers_stun_only_for_a_sacrifice() {
+    for sac in [true, false] {
+        let mut g = game2();
+        let v = put(&mut g, 0, "Vengeful Villagers");
+        let stone = put(&mut g, 0, "Mind Stone");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        declare(&mut g, &[v]);
+        assert_eq!(object_targets(&g), vec![bear]);
+        act(&mut g, Action::Target(Target::Object(bear)));
+        let mut asked = false;
+        run(&mut g, |g| {
+            asked = true;
+            assert!(g.obj(bear).tapped, "tapped first");
+            assert!(can(g, Action::Pick(v)) && can(g, Action::Pick(stone)) && can(g, Action::No));
+            if sac {
+                Action::Pick(stone)
+            } else {
+                Action::No
+            }
+        });
+        assert!(asked);
+        assert_eq!(
+            g.obj(stone).zone,
+            if sac { Zone::Graveyard } else { Zone::Battlefield }
+        );
+        assert!(g.obj(bear).tapped);
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.obj(bear).tapped, sac, "a stun counter keeps it tapped");
+    }
+}
+
+#[test]
+fn waterbending_scroll_costs_less_for_each_island() {
+    for (islands, spent) in [(0, 6), (2, 4)] {
+        let mut g = game_with(2, 0);
+        for _ in 0..8 {
+            put(&mut g, 0, "Swamp");
+        }
+        for _ in 0..islands {
+            put(&mut g, 0, "Island");
+        }
+        for _ in 0..3 {
+            put(&mut g, 1, "Island");
+        }
+        let s = put(&mut g, 0, "Waterbending Scroll");
+        let n = hand_len(&g, 0);
+        act(&mut g, Action::Activate(s, 0));
+        settle(&mut g);
+        assert_eq!(hand_len(&g, 0), n + 1);
+        assert!(g.obj(s).tapped);
+        let tapped = g.permanents(0).filter(|&l| g.obj(l).tapped && l != s).count();
+        assert_eq!(tapped, spent);
+    }
+}
+
+#[test]
+fn zukos_conviction_returns_to_hand_or_when_kicked_to_the_battlefield_tapped() {
+    for kicked in [false, true] {
+        let mut g = game2();
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        graveyard(&mut g, 0, "Shock");
+        graveyard(&mut g, 1, "Grizzly Bears");
+        let z = hand(&mut g, 0, "Zuko's Conviction");
+        act(
+            &mut g,
+            if kicked {
+                Action::CastKicked(z)
+            } else {
+                Action::Cast(z)
+            },
+        );
+        assert_eq!(object_targets(&g), vec![bear]);
+        run(&mut g, pick(vec![Target::Object(bear)]));
+        assert_eq!(
+            g.obj(bear).zone,
+            if kicked { Zone::Battlefield } else { Zone::Hand }
+        );
+        assert_eq!(g.obj(bear).tapped, kicked);
+    }
+}
+
+#[test]
+fn zukos_exile_gives_the_controller_a_clue() {
+    for name in ["Grizzly Bears", "Mind Stone", "Glorious Anthem"] {
+        let mut g = game2();
+        let x = put(&mut g, 1, name);
+        let z = hand(&mut g, 0, "Zuko's Exile");
+        act(&mut g, Action::Cast(z));
+        assert_eq!(object_targets(&g), vec![x], "no lands");
+        run(&mut g, pick(vec![Target::Object(x)]));
+        assert_eq!(g.obj(x).zone, Zone::Exile);
+        assert_eq!((tokens(&g, 0, "Clue").len(), tokens(&g, 1, "Clue").len()), (0, 1));
+    }
+}

@@ -343,6 +343,55 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![ally, Effect::CountersAll { who: Who::You, n: 1 }]);
             },
         ),
+        // ---- batch 6 ----
+        "Fancy Footwork" => s(
+            &["Untap one or two target creatures. They each get +2/+2 until end of turn."],
+            |d, _| {
+                let mut effects = vec![Effect::UntapTarget(0), Effect::UntapTarget(1)];
+                effects.extend((0..2).map(|slot| Effect::Pump { slot, power: 2, toughness: 2 }));
+                let mut a = Ability::new(vec![CREATURE; 2], effects);
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        // Already tapped by then, so TapAndStun only adds the counter.
+        "Vengeful Villagers" => s(
+            &["Whenever this creature attacks, choose target creature an opponent controls. Tap it, then you may sacrifice an artifact or creature. If you do, put a stun counter on the chosen creature."],
+            |d, _| {
+                on(
+                    d,
+                    When::Attacks,
+                    vec![OPP_CREATURE],
+                    vec![Effect::Tap(0), Effect::MaySacrificeArtifactOrCreature, Effect::TapAndStun(0)],
+                );
+            },
+        ),
+        "Waterbending Scroll" => s(
+            &["{6}, {T}: Draw a card. This ability costs {1} less to activate for each Island you control."],
+            |d, _| {
+                let n = activated(d, "{6}", true, vec![], vec![draw(1)]);
+                d.activated[n].lppb_less_per_subtype = Some("Island");
+            },
+        ),
+        "Zuko's Conviction" => s(
+            &[
+                "Kicker {4}",
+                "Return target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped.",
+            ],
+            |d, _| {
+                d.kicker = ManaCost::parse("{4}");
+                let card = graveyard_cards(true, Controller::You);
+                spell(d, vec![card], vec![Effect::Bounce(0)]);
+                d.kicked_spell = Some(Ability::new(vec![card], vec![Effect::ReanimateTapped(0)]));
+            },
+        ),
+        "Zuko's Exile" => s(
+            &["Exile target artifact, creature, or enchantment. Its controller creates a Clue token."],
+            |d, t| {
+                let clue = Effect::CreateToken { who: Who::ControllerOf(0), def: t.clue, n: 1 };
+                spell(d, vec![ART_ENCH], vec![Effect::Exile(0), clue]);
+            },
+        ),
         _ => None,
     }
 }
@@ -383,4 +432,9 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Mistmeadow Council",
     "Gangly Stompling",
     "United Front",
+    "Fancy Footwork",
+    "Vengeful Villagers",
+    "Waterbending Scroll",
+    "Zuko's Conviction",
+    "Zuko's Exile",
 ];
