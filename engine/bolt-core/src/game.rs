@@ -638,7 +638,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 28] = [
     "Plains",
     "Island",
     "Swamp",
@@ -666,17 +666,18 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Power-Plant",
     "Tower",
     "Urza's",
+    "Planet",
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
 const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
     "Locus",
     "Mine",
+    "Planet",
     "Power-Plant",
     "Sphere",
     "Tower",

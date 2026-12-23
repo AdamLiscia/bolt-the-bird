@@ -15,3 +15,7 @@ Lolth, Spider Queen	bugs21: the emblem's trigger is from the emblem
 Liliana, Heretical Healer	bugs21: the emblem's trigger is from the emblem
 Sephiroth, Fabled SOLDIER	bugs21: the emblem's trigger is from the emblem, not doubled as a permanent's
 Kaito, Cunning Infiltrator	bugs21: the emblem's trigger is from the emblem
+
+# 3. The nonbasic land types are those of CR 205.3i: Planet is one, Cloud is not
+Planar Nexus	bugs21: is a Planet, not a Cloud
+@text	Changeling	bugs21: is no Planet (a land type)
