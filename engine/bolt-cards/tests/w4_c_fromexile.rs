@@ -1524,3 +1524,36 @@ fn vault_13_leaves_what_calix_exiled_to_calix() {
         assert_eq!((zone(&g, maw), o(&g, maw).controller), (Zone::Battlefield, q));
     }
 }
+
+/// CR 303.4f: an Aura that enchants a player returns too, attached to the player its owner chooses. It
+/// doesn't target, so hexproof doesn't matter.
+#[test]
+fn vault_13_returns_an_aura_that_enchants_a_player() {
+    for (n, q) in TABLES {
+        for (name, everyone) in [("Paradox Haze", true), ("Tenuous Truce", false)] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Leyline of Sanctity");
+            let haze = put(&mut g, q, name);
+            g.objects[haze.0 as usize].enchanted_player = Some(0);
+            let angel = put(&mut g, 0, "Serra Angel");
+            cast(
+                &mut g,
+                "Vault 13: Dweller's Journey",
+                pick(vec![obj(angel), obj(haze)]),
+            );
+            assert_eq!([angel, haze].map(|c| zone(&g, c)), [Zone::Exile; 2]);
+            let who = to_ask(&mut g, W4cFromexileAsk::AuraHost, first);
+            assert_eq!(who, q);
+            let players = (0..n).filter(|&p| everyone || p != q);
+            assert_eq!(
+                g.legal_actions(),
+                players.map(Action::ChoosePlayer).collect::<Vec<_>>()
+            );
+            act(&mut g, Action::ChoosePlayer(0));
+            assert_eq!([angel, haze].map(|c| zone(&g, c)), [Zone::Battlefield; 2]);
+            settle(&mut g);
+            assert_eq!((zone(&g, haze), o(&g, haze).controller), (Zone::Battlefield, q));
+            assert_eq!(o(&g, haze).enchanted_player, Some(0));
+        }
+    }
+}
