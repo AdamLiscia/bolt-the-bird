@@ -1,0 +1,16 @@
+Push 4 core, lane fill3: what changes for cards that already work
+
+1. A sacrifice an effect makes is now one for "whenever you sacrifice" and "whenever a player sacrifices"
+   (own commit, "18 effects that sacrifice something ..."). In 18 places game.rs moved the permanent to the
+   graveyard without calling Game::sacrificed, so Mayhem Devil, Korvold and their like missed it:
+   evoke; Effect::SacrificeSource, SacrificeSourceUnlessEscaped, SacrificeLandOrSource,
+   SacrificeAllCreaturesYouControl; "sacrifice it unless you pay" (Decision::PayUpkeep, No); "sacrifice it at
+   the beginning of the next end step" and "at end of combat"; vanishing; an Aura that brought a creature back
+   (Animate Dead) leaving; "sacrifice the rest" (next_keep_nonland, next_keep_nonland_for, vow_after,
+   sacrifice_of_type_next, the artifacts, enchantments and nonbasic lands effect); Braids; and two costs
+   (sacrifice_two_others, and the one of an artifact or creature with a second).
+   Test: mayhem_devil_sees_an_evoked_creature_and_ball_lightning_go.
+2. CardDef::top_spells_subtype ("cast [subtype] spells from the top of your library") counts changelings:
+   Traveling Chocobo and the Dragon and Ally cards, besides Conspicuous Snoop.
+3. Action::CastOmen and CastModal(card, 1) are offered from a graveyard only for a card Havengul Lich's
+   ability named. Nothing else is offered that wasn't.
