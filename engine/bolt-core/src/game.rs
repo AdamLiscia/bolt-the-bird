@@ -42928,8 +42928,12 @@ impl Game {
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
             }
-            if self.w4ctrek.on {
-                self.w4c_trek_auras_on_protected_players(&mut dies); // Teferi's Reproach (game/w4c_trek.rs)
+            if self
+                .player_protected_until
+                .iter()
+                .any(|u| u.is_some_and(|until| self.turn < until))
+            {
+                self.w4c_trek_auras_on_protected_players(&mut dies); // The One Ring (game/w4c_trek.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self

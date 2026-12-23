@@ -2310,8 +2310,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Protection from everything for a player (lane B's piece) prevents damage and
-                // targeting; "can't be enchanted" (a Curse) isn't modelled. Burden counters are
-                // the Ring's `kind_counters`.
+                // targeting, and Auras on you fall off (game/w4c_trek.rs). Burden counters are the
+                // Ring's `kind_counters`.
                 conditional(d, When::Enters, Condition::CastIt, vec![], vec![Effect::YouGainProtectionUntilYourNextTurn]);
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::YouLoseLifePerKindCounter]);
                 activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1), Effect::YouDrawPerKindCounter]);

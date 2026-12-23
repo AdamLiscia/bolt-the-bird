@@ -1059,7 +1059,8 @@ impl Game {
     }
 
     /// An Aura attached to a player with protection from everything goes to its owner's graveyard
-    /// (CR 702.16c, 704.5m; hook in `state_based_actions`): Teferi's Reproach on an enchanted player.
+    /// (CR 702.16c, 704.5m; hook in `state_based_actions`, in every game with such a player): The One
+    /// Ring, Teferi's Reproach. Whoever controls the Aura: "everything" includes the player's own.
     pub(super) fn w4c_trek_auras_on_protected_players(&self, dies: &mut Vec<ObjId>) {
         for &id in &self.battlefield {
             let on = self.obj(id).enchanted_player;

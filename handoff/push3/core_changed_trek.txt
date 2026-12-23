@@ -1,0 +1,6 @@
+# Push 4 core, lane trek (core-w4-trek): live behaviour that changes on purpose (bug fixes, always on).
+# Format: ~/bolt-w3-tools/pieces/CORE_CHANGED.md. Names only (public repo).
+
+# Auras on a player with protection from everything go to the graveyard (CR 702.16c, 704.5m)
+The One Ring	trek: Auras on its protected player go to the graveyard
+@text	[Ee]nchant (player|opponent)	trek: an Aura on a player with protection from everything goes to the graveyard

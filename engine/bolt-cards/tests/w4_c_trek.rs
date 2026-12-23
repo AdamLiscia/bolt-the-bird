@@ -1401,6 +1401,47 @@ fn teferis_reproach_and_auras_on_the_player_and_on_their_permanents() {
     assert_eq!(g.obj(sword).attached_to, Some((bear, g.obj(bear).zcc)));
 }
 
+// ---- fixes to existing cards, on in every game ----
+
+/// `aura` on the player `q`.
+fn enchant(g: &mut Game, aura: ObjId, q: usize) {
+    g.objects[aura.0 as usize].enchanted_player = Some(q);
+}
+
+/// CR 702.16c: a player with protection from everything can't be enchanted, so an Aura already there
+/// goes to the graveyard (CR 704.5m), the player's own too. Without a lane trek card in the game.
+#[test]
+fn the_one_rings_protection_takes_auras_off_you() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let curse = put(&mut g, 1, "Curse of Opulence");
+        let own = put(&mut g, 0, "Paradox Haze");
+        let elsewhere = put(&mut g, 0, "Curse of Opulence");
+        enchant(&mut g, curse, 0);
+        enchant(&mut g, own, 0);
+        enchant(&mut g, elsewhere, 1);
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(zone(&g, curse), Zone::Battlefield, "not protected yet");
+        assert_eq!(zone(&g, own), Zone::Battlefield);
+        cast(&mut g, "The One Ring", first);
+        assert!(!g.w4ctrek.on, "no lane trek card");
+        assert_eq!(zone(&g, curse), Zone::Graveyard, "seats {n}");
+        assert_eq!(zone(&g, own), Zone::Graveyard, "your own too");
+        assert_eq!(zone(&g, elsewhere), Zone::Battlefield);
+        // Still protected in the last turn before yours, not from your turn on.
+        turn_of(&mut g, 2 + 2 * n as u32, n - 1);
+        let late = put(&mut g, n - 1, "Curse of Opulence");
+        enchant(&mut g, late, 0);
+        drive(&mut g, Step::Main2, first);
+        assert_eq!(zone(&g, late), Zone::Graveyard);
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        let after = put(&mut g, 1, "Curse of Opulence");
+        enchant(&mut g, after, 0);
+        turn_of(&mut g, 4 + 2 * n as u32, 1);
+        assert_eq!(zone(&g, after), Zone::Battlefield, "the protection has ended");
+    }
+}
+
 // ---- games without a lane trek card ----
 
 #[test]
