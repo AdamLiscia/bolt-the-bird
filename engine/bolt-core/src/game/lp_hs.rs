@@ -22,6 +22,9 @@ pub struct LpHsState {
     /// The permanents entering now and the +1/+1 counters they were given so far
     /// (game/w4c_scales.rs). Empty whenever a player has priority.
     pub entries: Vec<w4c_scales::EnterCounters>,
+    /// While a permanent is given the counters it enters with: its controller, who puts them (CR
+    /// 122.6a, game/w4c_bugs27.rs). `None` at any other time.
+    pub enter_putter: Option<PlayerId>,
 }
 
 impl Game {

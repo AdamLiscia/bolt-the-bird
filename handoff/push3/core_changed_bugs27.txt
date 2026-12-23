@@ -8,3 +8,7 @@ Hulkling, Burgeoning Bruiser	bugs27 a: evolve triggers only for a bigger creatur
 Gyre Sage	bugs27 a: evolve triggers only for a bigger creature
 Scurry Oak	bugs27 a: evolve triggers only for a bigger creature
 Dinosaur Egg	bugs27 a: evolve triggers only for a bigger creature
+
+# b. The controller of a permanent puts the counters it enters with (CR 122.6a), not the player whose spell or
+# ability put it onto the battlefield. Seen when those are two players.
+@needs	All Will Be One;Generous Patron;The Great Goblin;Mikey & Leo, Chaos & Order;Terrasymbiosis	bugs27 b: the permanent's controller puts the counters it enters with	Planar Incision;Undying Malice;Feign Death;Infernal Vessel;Valkyrie's Call;Evernight Shade;Geralf's Mindcrusher;Mikaeus, the Unhallowed;Nardole, Resourceful Cyborg;Vorapede;Daydream

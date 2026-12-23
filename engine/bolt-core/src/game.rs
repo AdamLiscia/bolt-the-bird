@@ -9881,6 +9881,8 @@ impl Game {
                 self.fire_opponents_of(controller_now, When::CreatureOpponentControlsEnters, None);
                 self.fill_triggering(before, id); // "that creature" (Faerie Artisans, lane S16)
             }
+            // The counters it enters with, to the end of `enters_counters`: its controller puts them.
+            let putter = self.lphs.enter_putter.replace(self.obj(id).controller);
             if let Some(l) = def.loyalty {
                 // Compleated: two fewer for each Phyrexian pip paid with life.
                 let zcc = self.obj(id).zcc;
@@ -10168,6 +10170,7 @@ impl Game {
                     self.w4c_one_counters_trigger(id);
                 }
             }
+            self.lphs.enter_putter = putter;
             if def.types.land {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
@@ -22298,14 +22301,14 @@ impl Game {
 
     /// Puts +1/+1 counters on a permanent, with "whenever you put counters on this" triggers.
     /// "Whenever you put one or more counters on a permanent or player" (All Will Be One): `n`
-    /// counters were just put on one permanent or player. The controller of the resolving spell or
-    /// ability puts them; outside a resolution, `fallback` (the permanent's controller, or for
+    /// counters were just put on one permanent or player. The controller of a permanent entering
+    /// with them, or of the resolving spell or ability, puts them; outside a resolution, `fallback` (the permanent's controller, or for
     /// combat damage the source's).
     fn counters_placed(&mut self, fallback: PlayerId, n: i32) {
         if n <= 0 {
             return;
         }
-        let p = self.resolving.as_ref().map_or(fallback, |r| r.item.controller);
+        let p = self.counter_putter(fallback);
         let before = self.triggered.len();
         self.fire(p, When::YouPutCounters, None);
         for t in &mut self.triggered[before..] {
@@ -22338,6 +22341,10 @@ impl Game {
         }
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
+        let putter = self.lphs.enter_putter;
+        if entering {
+            self.lphs.enter_putter = Some(controller);
+        }
         self.counters_placed(controller, n);
         self.counter_put_on(id);
         self.plus_counters_on_your_creature(id, n);
@@ -22353,6 +22360,7 @@ impl Game {
             }
         }
         self.fire_source(id, When::PlusCountersPutOnThis);
+        self.lphs.enter_putter = putter;
         if entering {
             self.w4c_one_counters_trigger(id); // game/w4c_scales.rs
         }

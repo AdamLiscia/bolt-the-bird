@@ -98,10 +98,12 @@ impl Game {
         self.not_blocked_by_color_eot.push((target, zcc, turn, c));
     }
 
-    /// The player putting counters now: the controller of what's resolving, else `fallback` (the
-    /// permanent's controller, or a damage source's).
+    /// The player putting counters now: the controller of the permanent entering with them (CR
+    /// 122.6a), else of what's resolving, else `fallback` (the permanent's controller, or a damage
+    /// source's).
     pub(super) fn counter_putter(&self, fallback: PlayerId) -> PlayerId {
-        self.resolving.as_ref().map_or(fallback, |r| r.item.controller)
+        let resolving = self.resolving.as_ref().map(|r| r.item.controller);
+        self.lphs.enter_putter.or(resolving).unwrap_or(fallback)
     }
 
     /// Vorinclex, Monstrous Raider: `n` counters `putter` would put, doubled once for each Vorinclex
