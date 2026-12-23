@@ -44,6 +44,9 @@ use crate::effect::W3cKEffect;
 pub struct W3cKState {
     /// The cards kept on top so far in the surveil being answered (`Decision::Surveil`).
     pub surveil_kept: Vec<ObjId>,
+    /// How many lands each player who left the game controlled as they left (CR 800.4: last known
+    /// information about them). More than two players only.
+    lands_as_left: Seats<u32>,
 }
 
 impl Game {
@@ -65,9 +68,28 @@ impl Game {
     /// `Condition::W3cKDefendingPlayerControlsMoreLands`: the defending player of `source`
     /// controls more lands than `controller`.
     pub(super) fn w3ck_defending_player_more_lands(&self, controller: PlayerId, source: ObjId) -> bool {
-        let lands = |q: PlayerId| self.permanents(q).filter(|&x| self.types_of(x).land).count();
-        let q = self.defending_player(source);
-        q != controller && lands(q) > lands(controller)
+        self.w3ck_player_more_lands(controller, self.defending_player(source))
+    }
+
+    /// Whether `q` controls more lands than `controller`, or did as they left the game.
+    pub(super) fn w3ck_player_more_lands(&self, controller: PlayerId, q: PlayerId) -> bool {
+        let theirs = if self.n_players() > 2 && self.has_left(q) {
+            self.w3ck.lands_as_left[q]
+        } else {
+            self.w3ck_lands(q)
+        };
+        q != controller && theirs > self.w3ck_lands(controller)
+    }
+
+    fn w3ck_lands(&self, q: PlayerId) -> u32 {
+        self.permanents(q).filter(|&x| self.types_of(x).land).count() as u32
+    }
+
+    /// `who` are about to leave the game.
+    pub(super) fn w3ck_note_lands(&mut self, who: &[PlayerId]) {
+        for &q in who {
+            self.w3ck.lands_as_left[q] = self.w3ck_lands(q);
+        }
     }
 
     /// Whether every player target of `item` must be a different player, so a word of N player

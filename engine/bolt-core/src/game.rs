@@ -21919,9 +21919,7 @@ impl Game {
         }
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
-        let condition_failed = is_trigger
-            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
-                && self.mppa_condition_ok(self.ability_of(&item), &item));
+        let condition_failed = is_trigger && !self.trigger_condition_holds(self.ability_of(&item), &item);
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -28947,7 +28945,7 @@ impl Game {
                     vec![self.active]
                 }
             }
-            Who::Seat(q) => vec![q as PlayerId],
+            Who::Seat(q) => self.seat_still_in(q).into_iter().collect(),
             Who::OpponentThatPlayer => self.mppd_that_players(item), // game/mp_pd.rs
             Who::ThatPlayer | Who::DefendingPlayer | Who::ChosenPlayer => self.mppa_players(item, who),
             Who::NonActivePlayers => self.opponents(self.active).collect(),
@@ -28994,7 +28992,7 @@ impl Game {
                         .into_iter()
                         .map(Target::Player)
                         .collect(),
-                    Recipient::Seat(q) => vec![Target::Player(q as PlayerId)],
+                    Recipient::Seat(q) => self.seat_still_in(q).map(Target::Player).into_iter().collect(),
                     Recipient::You => vec![Target::Player(item.controller)],
                     Recipient::EachPlayer => std::iter::once(item.controller)
                         .chain(self.opponents(item.controller))
@@ -40303,9 +40301,7 @@ impl Game {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
-            if !self.condition_holds(&ability, item.controller, item.source)
-                || !self.mppa_condition_ok(&ability, &item)
-            {
+            if !self.trigger_condition_holds(&ability, &item) {
                 continue;
             }
             if item.mode.is_none() && !ability.modes.is_empty() {

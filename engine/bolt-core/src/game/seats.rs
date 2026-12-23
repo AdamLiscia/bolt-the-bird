@@ -195,6 +195,24 @@ impl Game {
         }
     }
 
+    /// The player of `Who::Seat` / `Recipient::Seat`, unless they left the game since the effect was
+    /// made for them (CR 800.4a). Two players: always them.
+    pub(super) fn seat_still_in(&self, seat: u8) -> Option<PlayerId> {
+        let q = seat as PlayerId;
+        (self.n_players() == 2 || !self.has_left(q)).then_some(q)
+    }
+
+    /// Whether `item`'s intervening "if" holds (CR 603.4), as it goes on the stack or resolves.
+    pub(super) fn trigger_condition_holds(&self, ability: &Ability, item: &StackItem) -> bool {
+        if let (Some(Condition::W3cKDefendingPlayerControlsMoreLands), Some(q)) =
+            (&ability.condition, item.about)
+        {
+            // The player it attacked, also once it's out of combat (game/w3c_k.rs).
+            return self.w3ck_player_more_lands(item.controller, q);
+        }
+        self.condition_holds(ability, item.controller, item.source) && self.mppa_condition_ok(ability, item)
+    }
+
     /// Whether this game's combat is per attacker (phase 1c): more than two players and
     /// `multi_combat` on.
     pub fn multi_combat_now(&self) -> bool {
@@ -290,6 +308,7 @@ impl Game {
         if who.is_empty() {
             return;
         }
+        self.w3ck_note_lands(&who);
         let place = (self.live_players() + 1 - who.len()) as u8;
         for &p in &who {
             self.placements[p] = place;
