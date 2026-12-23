@@ -17,3 +17,16 @@ Horizon Stone	trek: restricted mana is kept as colorless mana with its restricti
 # "You gain protection from everything" is now built: no targeting, no damage, no Auras
 Teferi's Protection	trek: gives its caster protection from everything until their next turn
 Perch Protection	trek: with the gift, gives its caster protection from everything until their next turn
+
+# A copy whose power and toughness are set by an exception (w3c_set_pt, game/w3c_c.rs): exactly the characteristic-defining
+# ability that counts a printed "*" is dropped (CR 604.3, 707.9d); "gets +1/+1 for each ..." is copied
+@text	[Cc]op(y|ies)[^.]*except [^.]*\b\d+/\d+	trek: the copy drops what counts a "*", also beside a printed number, and keeps "gets +N/+N for each"
+
+# "You may have this enter as a copy", put onto the battlefield without being cast (game/w3c_c.rs): the player it entered
+# under chooses, also if another player gained control of it as the same ability resolved (CR 614.12a, 603.3a)
+@text	may have (this|[A-Z][^.]*) enter (tapped )?as a copy	trek: the player it entered under chooses, not a player who gained control of it since
+
+# Opposition Agent answers a search of "your library and/or graveyard" too, when no Leonin Arbiter, Aven Mindcensor or such
+# is in the game (lppd_searching, game/lp_pd.rs; CR 722.2)
+Opposition Agent	trek: its controller answers searches of library and graveyard at once
+@needs	Opposition Agent	trek: an opponent's Agent answers this card's search	Finale of Devastation;Invasion of Ikoria // Zilortha, Apex of Ikoria

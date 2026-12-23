@@ -163,6 +163,16 @@ struct Entered {
     is: [bool; WATCHED.len()],
 }
 
+/// "It gains 'When this creature dies, ...'", with no duration.
+#[derive(Clone, Debug)]
+struct GainedDies {
+    creature: ObjId,
+    zcc: u32,
+    ability: Ability,
+    /// What made it lose its abilities already then ([`Game::w4c_gaps1_losses`]).
+    losses: Vec<(ObjId, u32)>,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps1State {
@@ -172,6 +182,8 @@ pub struct W4cGaps1State {
     borgs: Vec<(ObjId, u32)>,
     /// The card entering assimilated right now.
     assimilating: Option<ObjId>,
+    /// The card entering right now with a finality counter and this base power and toughness.
+    returning: Option<(ObjId, i32, i32)>,
     /// Commander Spock's revealed card, with its zone-change count.
     revealed: Option<(ObjId, u32)>,
     /// The ability whose cast window is open, and the greatest mana value it allows.
@@ -183,11 +195,10 @@ pub struct W4cGaps1State {
     playable: Vec<(ObjId, u32, PlayerId)>,
     /// The last turn each player attacked with a token.
     token_attack: Seats<u32>,
-    /// (source, trigger, controller, token, its zone-change count) at the next end step.
-    at_end: Vec<(ObjId, usize, PlayerId, ObjId, u32)>,
-    /// Creatures with a dies trigger for good: (creature, its zone-change count, the card whose
-    /// trigger it is, the trigger).
-    dies: Vec<(ObjId, u32, ObjId, usize)>,
+    /// (source, ability, controller, token, its zone-change count) at the next end step.
+    at_end: Vec<(ObjId, Ability, PlayerId, ObjId, u32)>,
+    /// Creatures with a dies trigger for good.
+    dies: Vec<GainedDies>,
     /// Votes for dominion and for guidance.
     votes: (u8, u8),
     /// `Game::draws_this_turn` before the draw.
@@ -196,6 +207,9 @@ pub struct W4cGaps1State {
     jaces: Vec<(u32, PlayerId, PlayerId)>,
     /// The tokens an Equipment may be attached to.
     made: Vec<ObjId>,
+    /// "Whenever you sacrifice a creature" once each turn, of permanents that left: the permanent, its
+    /// zone-change count there, the trigger's number and ability.
+    left: Vec<(ObjId, u32, usize, Ability)>,
 }
 
 impl Game {
@@ -225,6 +239,11 @@ impl Game {
     /// `id` enters, before anything looks at it: an assimilated card is a Borg artifact creature
     /// from the start, with its counter.
     pub(super) fn w4c_gaps1_entering(&mut self, id: ObjId, to: Zone) {
+        if let Some((_, power, toughness)) = self.w4c_gaps1.returning.take_if(|e| e.0 == id) {
+            if to == Zone::Battlefield {
+                self.w4c_gaps1_enters_returned(id, (power, toughness));
+            }
+        }
         if self.w4c_gaps1.assimilating != Some(id) {
             return;
         }
@@ -244,6 +263,24 @@ impl Game {
             },
         );
         self.enter_add_counters(id, 1);
+    }
+
+    /// Admiral Brass's card enters: "with a finality counter on it", and "it has base power and toughness
+    /// 4/4" from the start (CR 611.2e).
+    fn w4c_gaps1_enters_returned(&mut self, id: ObjId, base_pt: (i32, i32)) {
+        self.add_type_change(
+            id,
+            TypeChange {
+                turn: u32::MAX,
+                base_pt: Some(base_pt),
+                ..TypeChange::default()
+            },
+        );
+        if !self.cant_have_counters(id) {
+            self.obj_mut(id).finality = true;
+            self.counters_placed(self.obj(id).controller, 1);
+            self.counter_put_on(id);
+        }
     }
 
     /// `id` entered the battlefield.
@@ -297,20 +334,67 @@ impl Game {
     /// `id`, controlled by `last`, died.
     pub(super) fn w4c_gaps1_died(&mut self, id: ObjId, last: PlayerId) {
         let was = self.obj(id).zcc.wrapping_sub(1);
-        let gained: Vec<(ObjId, usize)> = self
-            .w4c_gaps1
-            .dies
-            .iter()
-            .filter(|e| e.0 == id && e.1 == was)
-            .map(|e| (e.2, e.3))
-            .collect();
-        for (source, n) in gained {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(n),
-                extra: Some(id),
-                ..Game::casting(source, last)
-            });
+        let mut gained: Vec<Ability> = Vec::new();
+        self.w4c_gaps1.dies.retain(|e| {
+            let its = e.creature == id && e.zcc == was;
+            if its {
+                gained.push(e.ability.clone());
+            }
+            !its
+        });
+        for ability in gained {
+            self.w4c_gaps1_push_trigger(id, last, ability);
         }
+    }
+
+    /// The permanents whose effects make `id` lose all abilities now, with their zone-change counts:
+    /// an Aura on it, Dress Down, Tishana's Tidebinder.
+    fn w4c_gaps1_losses(&self, id: ObjId) -> Vec<(ObjId, u32)> {
+        let zcc = self.obj(id).zcc;
+        let dressed_down = self.lpc_dressed_down(id);
+        let sources = self.static_sources.iter().copied();
+        let mut v: Vec<(ObjId, u32)> = sources
+            .filter(|&x| {
+                let d = self.def_of(x);
+                (dressed_down && d.mana_ext.creatures_lose_all_abilities)
+                    || (self.obj(x).attached_to == Some((id, zcc))
+                        && d.statics.iter().any(|s| s.lose_abilities))
+            })
+            .map(|x| (x, self.obj(x).zcc))
+            .collect();
+        if self.grpc.on && self.grpc11_tidebound(id) {
+            let bound = self.grpc.tidebound.iter();
+            v.extend(bound.filter(|e| (e.0, e.1) == (id, zcc)).map(|e| (e.2, e.3)));
+        }
+        v
+    }
+
+    /// Whether its creature lost all abilities after it gained this one (CR 613.7: in layer 6 the later
+    /// effect wins). It became a Demon as it gained it, which dates it among the resolved effects.
+    fn w4c_gaps1_lost_since(&self, e: &GainedDies) -> bool {
+        let now = self.w4c_gaps1_losses(e.creature);
+        let mut lost = now.iter().any(|x| !e.losses.contains(x));
+        for c in self.type_changes(e.creature) {
+            if c.turn == u32::MAX && c.subtypes == ["Demon"] {
+                lost = now.iter().any(|x| !e.losses.contains(x)); // what came before doesn't count
+            }
+            lost |= c.lose_abilities;
+        }
+        lost
+    }
+
+    /// Trigger number `n` of the card the resolving `item` is an ability of: that text's, also if its
+    /// source was a copy and has left (its own card doesn't have it).
+    fn w4c_gaps1_sibling(&self, item: &StackItem, n: usize) -> Option<Ability> {
+        let now = self.ability_of(item);
+        let has = |d: &CardDef| d.triggers.iter().any(|t| t.ability.effects == now.effects);
+        let here = self.def_of(item.source);
+        let d = if has(here) {
+            Some(here)
+        } else {
+            self.defs.iter().find(|&d| has(d))
+        };
+        d?.triggers.get(n).map(|t| t.ability.clone())
     }
 
     /// `n` -1/-1 counters were just put on `id`.
@@ -339,8 +423,32 @@ impl Game {
         }
     }
 
-    /// `p` sacrificed the creature `id`.
-    pub(super) fn w4c_gaps1_sacrificed_creature(&mut self, p: PlayerId) {
+    /// `id` is about to leave the battlefield.
+    pub(super) fn w4c_gaps1_leaving(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        if self.w4c_gaps1.dies.iter().any(|e| e.creature == id) {
+            // An older object's entry goes too.
+            let mut dies = std::mem::take(&mut self.w4c_gaps1.dies);
+            dies.retain(|e| e.creature != id || (e.zcc == zcc && !self.w4c_gaps1_lost_since(e)));
+            self.w4c_gaps1.dies = dies;
+        }
+        self.w4c_gaps1.left.retain(|e| e.0 != id);
+        if !self.lost_abilities(id) {
+            let when = When::W4cGaps1(W4cGaps1When::YouSacrificeCreatureOnceEachTurn);
+            let own: Vec<_> = self
+                .def_of(id)
+                .triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.when == when)
+                .map(|(n, t)| (id, zcc, n, t.ability.clone()))
+                .collect();
+            self.w4c_gaps1.left.extend(own);
+        }
+    }
+
+    /// `p` sacrificed the creature `id`, which has left the battlefield.
+    pub(super) fn w4c_gaps1_sacrificed_creature(&mut self, id: ObjId, p: PlayerId) {
         let before = self.triggered.len();
         let when = When::W4cGaps1(W4cGaps1When::YouSacrificeCreatureOnceEachTurn);
         self.fire(p, when, None);
@@ -351,14 +459,26 @@ impl Game {
                 }
             }
         }
+        // Its own, which look back (CR 603.10a): "once each turn" is for the permanent it was.
+        let turn = self.turn;
+        for (x, zcc, n, ability) in self.w4c_gaps1.left.clone() {
+            let mark = (x, zcc, n, turn);
+            if x == id && zcc + 1 == self.obj(id).zcc && !self.triggered_once_turn.contains(&mark) {
+                self.triggered_once_turn.push(mark);
+                self.w4c_gaps1_push_trigger(id, p, ability);
+            }
+        }
     }
 
     /// `item` was cast.
     pub(super) fn w4c_gaps1_cast(&mut self, item: &StackItem) {
         let (card, p, turn) = (item.source, item.controller, self.turn);
-        let t = self.types_of(card);
+        // An Adventure or Omen is only what that half says (CR 716.3a).
+        let t = self.w3ck_cast_types(card, item.mode);
+        let d = self.def_of(card);
+        let half =
+            item.mode == Some(OMEN_MODE) && d.omen.is_some() && !d.zones.room && !d.subsystems.split_card;
         if t.instant || t.sorcery {
-            let d = self.def_of(card);
             let cost = match (&d.omen, item.mode) {
                 (Some(o), Some(OMEN_MODE)) => o.cost,
                 _ => d.cost,
@@ -374,7 +494,7 @@ impl Game {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 if let When::W4cGaps1(W4cGaps1When::YouCastSubtypeOrArtifact(s)) = w {
-                    if t.artifact || self.has_subtype(card, s) {
+                    if t.artifact || (!half && self.has_subtype(card, s)) {
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             extra: Some(card),
@@ -437,13 +557,11 @@ impl Game {
 
     /// The end step begins: this lane's delayed triggers (CR 603.7).
     pub(super) fn w4c_gaps1_end_step(&mut self) {
-        for (source, n, p, token, zcc) in std::mem::take(&mut self.w4c_gaps1.at_end) {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(n),
-                extra: Some(token),
-                amount: zcc as i32,
-                ..Game::casting(source, p)
-            });
+        for (source, ability, p, token, zcc) in std::mem::take(&mut self.w4c_gaps1.at_end) {
+            self.w4c_gaps1_push_trigger(source, p, ability);
+            if let Some(t) = self.triggered.last_mut() {
+                (t.extra, t.amount) = (Some(token), zcc as i32);
+            }
         }
     }
 
@@ -557,9 +675,12 @@ impl Game {
                 }
             }
             W4cGaps1Effect::CreatedAtNextEndStep(n) => {
+                let Some(ability) = self.w4c_gaps1_sibling(item, n) else {
+                    return;
+                };
                 for t in self.last_created.clone() {
                     let zcc = self.obj(t).zcc;
-                    self.w4c_gaps1.at_end.push((src, n, p, t, zcc));
+                    self.w4c_gaps1.at_end.push((src, ability.clone(), p, t, zcc));
                 }
             }
             W4cGaps1Effect::SacrificeUnlessPayEnergyManaValue => {
@@ -594,8 +715,15 @@ impl Game {
                         ..TypeChange::default()
                     },
                 );
-                let zcc = self.obj(c).zcc;
-                self.w4c_gaps1.dies.push((c, zcc, src, trigger));
+                if let Some(ability) = self.w4c_gaps1_sibling(item, trigger) {
+                    let zcc = self.obj(c).zcc;
+                    self.w4c_gaps1.dies.push(GainedDies {
+                        creature: c,
+                        zcc,
+                        ability,
+                        losses: self.w4c_gaps1_losses(c),
+                    });
+                }
             }
             W4cGaps1Effect::ReturnWithFinality {
                 slot,
@@ -608,22 +736,12 @@ impl Game {
                 if self.obj(c).zone != Zone::Graveyard {
                     return;
                 }
+                self.w4c_gaps1.returning = Some((c, power, toughness));
                 self.move_to_under(c, p);
+                self.w4c_gaps1.returning = None;
                 if self.obj(c).zone != Zone::Battlefield {
                     return;
                 }
-                if !self.cant_have_counters(c) {
-                    self.obj_mut(c).finality = true;
-                    self.counters_placed(p, 1);
-                }
-                self.add_type_change(
-                    c,
-                    TypeChange {
-                        turn: u32::MAX,
-                        base_pt: Some((power, toughness)),
-                        ..TypeChange::default()
-                    },
-                );
                 let zcc = self.obj(c).zcc;
                 self.until_eot.push(Modifier {
                     obj: c,
@@ -972,11 +1090,8 @@ impl Game {
         for (q, x) in doomed {
             self.sacrificed(x, q);
         }
-        for (q, c) in exiled {
-            if self.obj(c).zone == Zone::Exile {
-                self.move_to_under(c, q);
-            }
-        }
+        exiled.retain(|&(_, c)| self.obj(c).zone == Zone::Exile);
+        self.w4cmass_enter_each(exiled.into_iter().map(|(q, c)| (c, q)).collect(), false);
     }
 
     fn w4c_gaps1_attach(&mut self, x: ObjId, to: ObjId) {

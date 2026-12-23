@@ -545,24 +545,35 @@ fn worf_exiles_a_card_for_each_opponent_attacked() {
 #[test]
 fn jace_asks_each_opponent_to_pay_or_leave_him_alone() {
     for n in [2, 4] {
-        for pays in [true, false] {
-            let mut g = multi(n);
-            let jace = put(&mut g, 0, "Jace, Multiverse Architect");
-            g.objects[jace.0 as usize].loyalty = 4;
-            let bear = put(&mut g, 1, "Grizzly Bears");
-            advance(&mut g, |g| g.active == 1 && g.pending == Pending::Decide(1));
-            assert_eq!(g.step, Step::BeginCombat);
-            let before = tapped_lands(&g, 1);
-            act(&mut g, if pays { Action::Yes } else { Action::No });
-            assert_eq!(tapped_lands(&g, 1) - before, if pays { 2 } else { 0 });
-            advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
-            assert_eq!(can(&g, Action::AttackPlaneswalker(bear, jace)), pays);
-            let him = if g.multi_combat {
-                Action::AttackPlayer(bear, 0)
-            } else {
-                Action::Attack(bear)
-            };
-            assert!(can(&g, him), "only Jaces");
+        for q in 1..n {
+            for (pays, able) in [(true, true), (false, true), (false, false)] {
+                let mut g = multi(n);
+                let jace = put(&mut g, 0, "Jace, Multiverse Architect");
+                g.objects[jace.0 as usize].loyalty = 4;
+                let bear = put(&mut g, q, "Grizzly Bears");
+                advance(&mut g, |g| g.active == q && g.step == Step::Upkeep);
+                if able {
+                    advance(&mut g, |g| g.pending == Pending::Decide(q));
+                    assert_eq!((g.active, g.step), (q, Step::BeginCombat));
+                    let before = tapped_lands(&g, q);
+                    act(&mut g, if pays { Action::Yes } else { Action::No });
+                    assert_eq!(tapped_lands(&g, q) - before, if pays { 2 } else { 0 });
+                } else {
+                    tap_lands(&mut g, q); // nothing to pay with: not asked
+                }
+                advance(&mut g, |g| {
+                    assert_ne!(g.pending, Pending::Decide(q));
+                    matches!(g.pending, Pending::DeclareAttackers(_))
+                });
+                let at_jace = Action::AttackPlaneswalker(bear, jace);
+                assert_eq!(can(&g, at_jace), pays, "seat {q}");
+                let him = if g.multi_combat {
+                    Action::AttackPlayer(bear, 0)
+                } else {
+                    Action::Attack(bear)
+                };
+                assert!(can(&g, him), "only Jaces");
+            }
         }
     }
 }
@@ -804,11 +815,15 @@ fn heroes_in_a_half_shell_grow_those_that_connected() {
         let mut g = multi(n);
         let heroes = put(&mut g, 0, "Heroes in a Half Shell");
         let bear = put(&mut g, 0, "Grizzly Bears");
-        attack(&mut g, &[heroes, bear], n - 1, first);
+        // A changeling is a Turtle too: each of the two that connected grows, for one card.
+        let turtle = put(&mut g, 0, "Changeling Outcast");
+        let home = put(&mut g, 0, "Changeling Outcast");
+        attack(&mut g, &[heroes, bear, turtle], n - 1, first);
         to_main2(&mut g, &[], first);
         assert_eq!((pt(&g, heroes), pt(&g, bear)), ((6, 6), (2, 2)));
+        assert_eq!((pt(&g, turtle), pt(&g, home)), ((2, 2), (1, 1)));
         assert_eq!(cards(&g, 0), 1);
-        assert_eq!(life(&g)[n - 1], 33);
+        assert_eq!(life(&g)[n - 1], 32);
     }
 }
 
@@ -1007,6 +1022,15 @@ fn sidar_jabari_loots_from_the_command_zone_and_returns_a_knight() {
             (0, 1),
             "one trigger"
         );
+        // An opponent's Sidar Jabari there says nothing about seat 0's attack.
+        let mut g = multi(n);
+        let q = n - 1;
+        g.add_card(q, cid("Sidar Jabari of Zhalfir"), Zone::Command);
+        let knight = put(&mut g, 0, "Knight Exemplar");
+        let before = (cards(&g, 0), cards(&g, q));
+        attack(&mut g, &[knight], q, first);
+        assert_eq!((cards(&g, 0), cards(&g, q)), before);
+        assert!(g.players[0].graveyard.is_empty() && g.players[q].graveyard.is_empty());
         // Without a Knight attacking.
         let mut g = multi(n);
         g.add_card(0, cid("Sidar Jabari of Zhalfir"), Zone::Command);
@@ -1130,10 +1154,8 @@ fn osgir_rebuilds_an_artifact_twice() {
         assert!(can(&g, with(stone, 2)) && !can(&g, with(stone, 1)) && !can(&g, with(bear, 2)));
         act(&mut g, with(stone, 2));
         assert_eq!((zone(&g, stone), g.obj(osgir).tapped), (Zone::Exile, true));
-        assert!(
-            tapped_lands(&g, 0) + usize::from(g.obj(ring).tapped) > 0,
-            "X is paid"
-        );
+        let paid = tapped_lands(&g, 0) + 2 * usize::from(g.obj(ring).tapped);
+        assert_eq!(paid, 2, "X is paid");
         settle(&mut g);
         assert_eq!(tokens(&g, 0, "Mind Stone").len(), 2);
         act(&mut g, Action::ActivateWith(osgir, 0, ring));
@@ -1274,6 +1296,221 @@ fn ancient_excavation_draws_and_discards_the_same_number() {
         act(&mut g, Action::Activate(c, 0));
         settle(&mut g);
         assert_eq!((zone(&g, c), cards(&g, 0)), (Zone::Graveyard, 4));
+    }
+}
+
+// ---------------------------------------------------------------- found in the review
+
+/// Seat 0's Progenitor Mimic enters as a copy of `of`.
+fn mimic(g: &mut Game, of: ObjId) -> ObjId {
+    let c = hand(g, 0, "Progenitor Mimic");
+    cast_with(g, c, |g| {
+        let l = g.legal_actions();
+        let want = [Action::Pick(of), Action::Target(Target::Object(of)), Action::Yes];
+        *want.iter().find(|a| l.contains(a)).unwrap_or(&l[0])
+    });
+    assert_eq!(g.def_of(c).name, g.def_of(of).name);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+/// CR 716.3a: an Adventure is cast with its own characteristics only.
+#[test]
+fn an_adventure_half_counts_for_what_it_is() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Rootha, Mastering the Moment");
+        let ring = put(&mut g, n - 1, "Sol Ring");
+        let knight = hand(&mut g, 0, "Embereth Shieldbreaker // Battle Display");
+        act(&mut g, Action::CastOmen(knight)); // {R}, a sorcery
+        run(&mut g, target(ring));
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+        begin_combat(&mut g);
+        settle(&mut g);
+        assert_eq!(pt(&g, tokens(&g, 0, "Elemental")[0]), (1, 1));
+
+        let mut g = multi(n);
+        put(&mut g, 0, "Saheeli, Radiant Creator");
+        let manual = hand(&mut g, 0, "Monster Manual // Zoological Study");
+        act(&mut g, Action::CastOmen(manual)); // a sorcery, no artifact
+        settle(&mut g);
+        assert_eq!(g.players[0].energy, 0);
+        let manual = hand(&mut g, 0, "Monster Manual // Zoological Study");
+        cast_with(&mut g, manual, first);
+        assert_eq!(g.players[0].energy, 1);
+    }
+}
+
+/// CR 603.10a: Dina looks back at her own sacrifice.
+#[test]
+fn dina_draws_for_her_own_sacrifice() {
+    for n in [2, 4] {
+        for before in [false, true] {
+            let mut g = multi(n);
+            let dina = put(&mut g, 0, "Dina, Essence Brewer");
+            let fodder = put(&mut g, 0, "Memnite");
+            let seer = put(&mut g, 0, "Viscera Seer");
+            if before {
+                act(&mut g, Action::ActivateWith(seer, 0, fodder));
+                settle(&mut g);
+                assert_eq!(cards(&g, 0), 1);
+            }
+            act(&mut g, Action::ActivateWith(seer, 0, dina));
+            settle(&mut g);
+            assert_eq!(
+                (zone(&g, dina), cards(&g, 0)),
+                (Zone::Graveyard, 1),
+                "once each turn"
+            );
+            if !before {
+                act(&mut g, Action::ActivateWith(seer, 0, fodder));
+                settle(&mut g);
+                assert_eq!(cards(&g, 0), 1, "she's gone");
+            }
+        }
+    }
+}
+
+/// Assimilation takes the creature types changeling gives too (CR 613.3); as it dies it's looked at as
+/// it was (CR 603.10a).
+#[test]
+fn an_assimilated_changeling_is_a_borg_and_nothing_else() {
+    for n in [2, 4] {
+        for (kind, draws) in [("Zombie", 0), ("Borg", 1)] {
+            let mut g = multi(n);
+            let free = put(&mut g, 0, "Changeling Outcast");
+            let watcher = put(&mut g, 0, "Species Specialist");
+            g.objects[watcher.0 as usize].chosen_type = Some(kind.to_string());
+            let c = library(&mut g, n - 1, "Changeling Outcast");
+            let queen = hand(&mut g, 0, "The Borg Queen");
+            cast_with(&mut g, queen, pick(vec![Target::Player(n - 1)]));
+            assert_eq!((zone(&g, c), g.obj(c).controller), (Zone::Battlefield, 0));
+            assert!(g.has_subtype(c, "Borg"));
+            for t in ["Shapeshifter", "Elf", "Zombie"] {
+                assert!(!g.has_subtype(c, t) && g.has_subtype(free, t), "{t}");
+            }
+            let held = cards(&g, 0);
+            let m = hand(&mut g, 0, "Murder");
+            cast_with(&mut g, m, yes_and(target(c))); // "you may draw a card"
+            assert_eq!(
+                (zone(&g, c), cards(&g, 0)),
+                (Zone::Graveyard, held + draws),
+                "{kind}"
+            );
+        }
+    }
+}
+
+/// "With a finality counter on it" and "it has base power and toughness 4/4" are so as it enters
+/// (CR 611.2e): Elemental Bond sees a creature with power 4.
+#[test]
+fn admiral_brasss_pirate_enters_as_a_4_4() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Admiral Brass, Unsinkable");
+        put(&mut g, 0, "Elemental Bond");
+        let pirate = graveyard(&mut g, 0, "Siren Stormtamer"); // 1/1
+        begin_combat(&mut g);
+        run(&mut g, yes_or_first);
+        assert_eq!((zone(&g, pirate), pt(&g, pirate)), (Zone::Battlefield, (4, 4)));
+        assert_eq!(cards(&g, 0), 1);
+        assert!(g.obj(pirate).finality);
+    }
+}
+
+/// CR 603.6a: what enters at the same time is seen, whichever card was moved first.
+#[test]
+fn scrap_masterys_artifacts_see_each_other_enter() {
+    for n in [2, 4] {
+        for watcher_first in [true, false] {
+            let q = n - 1;
+            let mut g = multi(n);
+            let mut watchers = Vec::new();
+            for (p, others) in [(0, vec!["Sol Ring", "Mind Stone"]), (q, vec!["Memnite"])] {
+                if watcher_first {
+                    watchers.push(graveyard(&mut g, p, "Machinesmith Automaton"));
+                }
+                for other in others {
+                    graveyard(&mut g, p, other);
+                }
+                if !watcher_first {
+                    watchers.push(graveyard(&mut g, p, "Machinesmith Automaton"));
+                }
+            }
+            let c = hand(&mut g, 0, "Scrap Mastery");
+            cast_with(&mut g, c, first);
+            assert_eq!(
+                (zone(&g, watchers[0]), zone(&g, watchers[1])),
+                (Zone::Battlefield, Zone::Battlefield)
+            );
+            assert_eq!(g.obj(watchers[1]).controller, q);
+            let grew = (g.obj(watchers[0]).counters, g.obj(watchers[1]).counters);
+            assert_eq!(grew, (2, 1), "another artifact you control");
+        }
+    }
+}
+
+/// The later trigger is the copied card's, also once the copy has left.
+#[test]
+fn a_copy_of_clavileno_or_satya_leaves_its_later_trigger() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let theirs = put(&mut g, n - 1, "Clavileño, First of the Blessed");
+        let copy = mimic(&mut g, theirs);
+        let hawk = put(&mut g, 0, "Vampire Nighthawk");
+        attack(&mut g, &[hawk], n - 1, target(hawk));
+        assert!(g.has_subtype(hawk, "Demon"));
+        to_main2(&mut g, &[], first);
+        murder(&mut g, copy);
+        let before = cards(&g, 0);
+        murder(&mut g, hawk);
+        assert_eq!(cards(&g, 0), before + 1);
+        assert_eq!(tokens(&g, 0, "Vampire Demon").len(), 1);
+
+        let mut g = multi(n);
+        let theirs = put(&mut g, n - 1, "Satya, Aetherflux Genius");
+        let copy = mimic(&mut g, theirs);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        attack(&mut g, &[copy], n - 1, target(bear));
+        assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+        to_main2(&mut g, &[], first);
+        murder(&mut g, copy);
+        advance(&mut g, |g| {
+            assert_eq!(g.turn, 3, "asked at this turn's end step");
+            g.step == Step::End && matches!(g.pending, Pending::Decide(0))
+        });
+        act(&mut g, Action::No);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Grizzly Bears").is_empty());
+    }
+}
+
+/// Layer 6 in timestamp order (CR 613.7): a later "loses all abilities" takes what Clavileño gave, an
+/// earlier one doesn't.
+#[test]
+fn clavilenos_gift_goes_with_a_later_loss_of_abilities() {
+    for n in [2, 4] {
+        for loss_first in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Clavileño, First of the Blessed");
+            let hawk = put(&mut g, 0, "Vampire Nighthawk");
+            let aura = hand(&mut g, 0, "Fresh Start"); // -5/-0 and loses all abilities
+            if loss_first {
+                cast_with(&mut g, aura, target(hawk));
+            }
+            attack(&mut g, &[hawk], n - 1, target(hawk));
+            assert!(g.has_subtype(hawk, "Demon"));
+            to_main2(&mut g, &[], first);
+            if !loss_first {
+                cast_with(&mut g, aura, target(hawk));
+            }
+            assert!(!g.keywords(hawk).has(Keywords::FLYING));
+            let before = cards(&g, 0);
+            murder(&mut g, hawk);
+            assert_eq!(zone(&g, hawk), Zone::Graveyard);
+            assert_eq!(cards(&g, 0) - before, usize::from(loss_first));
+            assert_eq!(tokens(&g, 0, "Vampire Demon").len(), usize::from(loss_first));
+        }
     }
 }
 

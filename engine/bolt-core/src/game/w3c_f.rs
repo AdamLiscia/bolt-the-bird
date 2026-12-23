@@ -1730,6 +1730,11 @@ impl Game {
         }
     }
 
+    /// [`Game::w3cf_push_trigger`] for lane gaps1 (game/w4c_gaps1.rs).
+    pub(super) fn w4c_gaps1_push_trigger(&mut self, source: ObjId, controller: PlayerId, ability: Ability) {
+        self.w3cf_push_trigger(source, controller, ability);
+    }
+
     /// Pushes a trigger no definition lists: `ability` from `source`, controlled by `controller`,
     /// resolving as written whatever `source` is by then.
     fn w3cf_push_trigger(&mut self, source: ObjId, controller: PlayerId, ability: Ability) {

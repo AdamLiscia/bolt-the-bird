@@ -108,10 +108,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.gr_pc.w3c_c.enter = Some(W3cEnter::creature(|c| {
                     w3c_nonlegendary(c);
                     w3c_set_pt(c, 0, 0);
-                    c.lp_q.pt_controller_life = false;
-                    c.mana_ext.pt_per_land_controlled_not_owned = false;
-                    c.gr_pd.pt_card_types_in_graveyards = false;
-                    c.gr_pc.pt_per_opponents_poison = false;
                     c.subsystems.w3c_a.cda = Some((Some(LAND_NAMES), Some(LAND_NAMES)));
                 }));
             },
