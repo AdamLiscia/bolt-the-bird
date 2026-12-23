@@ -10,7 +10,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{Chosen, StackItem, MAX_SEATS};
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -790,6 +790,214 @@ fn a_spell_alone_is_targeted_as_before() {
             assert!(g.items.last().unwrap().division.is_empty());
             run(&mut g, no_or_first);
             assert_eq!(life(&g)[q], 40, "{name}"); // countered, or turned on another player
+        }
+    }
+}
+
+// ---- ward: each of its triggers is about one entry on the stack (CR 702.21a) ----
+
+/// Seat 0's Grapeshot, aimed at the far opponent, with a storm copy aimed at each of `at` (the first is
+/// the lowest). The copies are on the stack, below the ward triggers they caused.
+fn storm_at(g: &mut Game, at: &[ObjId]) -> ObjId {
+    let q = far(g);
+    for _ in at {
+        cast(g, "Lightning Bolt", vec![seat(q)]); // for storm
+    }
+    let shot = hand(g, 0, "Grapeshot");
+    announce(g, Action::Cast(shot), prefer(vec![seat(q)]));
+    let mut left = at.iter().copied();
+    let mut guard = 0;
+    let copies = |g: &Game| {
+        let copy = |i: &&StackItem| i.kind == bolt_core::StackKind::SpellCopy;
+        g.items.iter().filter(copy).count()
+    };
+    while copies(g) < at.len() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => aim(left.next().expect("a target for each copy")),
+        };
+        act(g, a);
+    }
+    assert!(left.next().is_none());
+    shot
+}
+
+const WITCH: &str = "Sedgemoor Witch"; // ward: pay 3 life
+const FROGS: &str = "Punk Frogs"; // ward {3}
+const MAHA: &str = "Maha, Its Feathers Night"; // ward: discard a card
+const ULAMOG: &str = "Ulamog, the Defiler"; // ward: sacrifice two permanents
+
+/// Whose ward seat 0 is asked to pay for.
+fn ward_asked(g: &Game) -> &'static str {
+    assert_eq!(g.pending, Pending::Decide(0));
+    match g.decision {
+        Some(Decision::PayWardLife { .. }) => WITCH,
+        Some(Decision::PayWard { .. }) => FROGS,
+        Some(Decision::PayWardDiscard { .. }) => MAHA,
+        Some(Decision::PayWardSacrifice { .. }) => ULAMOG,
+        _ => panic!("{:?}", g.decision),
+    }
+}
+
+/// Everything resolves; seat 0 pays for the ward of `paid` only. The wards it was asked about.
+fn pay_wards(g: &mut Game, paid: &[&str]) -> Vec<&'static str> {
+    let mut asked = Vec::new();
+    run(g, |g| {
+        let who = ward_asked(g);
+        if !asked.contains(&who) {
+            asked.push(who);
+        }
+        if !paid.contains(&who) {
+            return Action::No;
+        }
+        let pay = |a: &Action| *a != Action::No;
+        g.legal_actions().into_iter().find(pay).expect("it can be paid")
+    });
+    asked
+}
+
+#[test]
+fn the_ward_cards_used_here_are_supported() {
+    for name in [WITCH, FROGS, MAHA, ULAMOG, "Grapeshot"] {
+        supported(name);
+    }
+}
+
+#[test]
+fn each_ward_is_paid_for_its_own_copy() {
+    for n in [2, 4] {
+        for (a, b) in [
+            (WITCH, FROGS),
+            (FROGS, WITCH),
+            (MAHA, ULAMOG),
+            (ULAMOG, MAHA),
+            (FROGS, MAHA),
+            (ULAMOG, WITCH),
+        ] {
+            for paid in [vec![], vec![a], vec![b], vec![a, b]] {
+                let mut g = multi(n);
+                let q = far(&g);
+                let (x, y) = (put(&mut g, q, a), put(&mut g, q, b));
+                hand(&mut g, 0, "Plains");
+                let shot = storm_at(&mut g, &[x, y]);
+                let asked = pay_wards(&mut g, &paid);
+                assert_eq!(asked.len(), 2, "{a}, {b}: {asked:?}");
+                let hit = [x, y].map(|c| g.obj(c).damage == 1);
+                let want = [a, b].map(|c| paid.contains(&c));
+                assert_eq!(hit, want, "{n} seats, {a}, {b}, paid: {paid:?}");
+                // The original isn't what either is about.
+                assert_eq!(life(&g)[q], 40 - 6 - 1);
+                assert_eq!(zone(&g, shot), Zone::Graveyard);
+            }
+        }
+    }
+}
+
+#[test]
+fn two_copies_at_one_warded_creature() {
+    for n in [2, 4] {
+        for first_paid in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let frogs = put(&mut g, q, FROGS);
+            storm_at(&mut g, &[frogs, frogs]);
+            let mut asked = 0;
+            run(&mut g, |g| {
+                assert_eq!(ward_asked(g), FROGS);
+                asked += 1;
+                if (asked == 1) == first_paid {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!((asked, g.obj(frogs).damage), (2, 1), "{n} seats");
+            assert_eq!(life(&g)[q], 40 - 6 - 1);
+        }
+    }
+}
+
+/// One of the copies is countered in response: its ward has nothing left to ask for.
+#[test]
+fn ward_for_a_copy_thats_gone_leaves_the_other_alone() {
+    for n in [2, 4] {
+        for lower_gone in [false, true] {
+            for pays in [false, true] {
+                let mut g = multi(n);
+                let q = far(&g);
+                let (x, y) = (put(&mut g, q, WITCH), put(&mut g, q, FROGS));
+                let shot = storm_at(&mut g, &[x, y]);
+                let (gone, left, name) = if lower_gone { (x, y, FROGS) } else { (y, x, WITCH) };
+                pass_to(&mut g, q);
+                let counter = hand(&mut g, q, "Counterspell");
+                announce(&mut g, Action::Cast(counter), |g| {
+                    let Some(Decision::W3cPStackAbility { options, .. }) = &g.decision else {
+                        return aim(shot);
+                    };
+                    let at = |c: ObjId| Chosen::Object(c, g.obj(c).zcc);
+                    let k = options.iter().position(|&n| g.items[n].targets == [at(gone)]);
+                    Action::Mode(k.expect("offered") as u8)
+                });
+                let paid = if pays { vec![name] } else { vec![] };
+                assert_eq!(pay_wards(&mut g, &paid), [name], "asked about the other one only");
+                assert_eq!((g.obj(gone).damage, g.obj(left).damage), (0, pays as i32));
+                assert_eq!(life(&g)[q], 40 - 6 - 1);
+            }
+        }
+    }
+}
+
+/// The original is countered in response: the copies move down, and each ward still finds its own.
+#[test]
+fn ward_finds_its_copy_after_the_original_is_gone() {
+    for n in [2, 4] {
+        for name in ["Counterspell", "Mindbreak Trap"] {
+            for paid in [WITCH, FROGS] {
+                let mut g = multi(n);
+                let q = far(&g);
+                let (x, y) = (put(&mut g, q, WITCH), put(&mut g, q, FROGS));
+                let shot = storm_at(&mut g, &[x, y]);
+                cast_at_one(&mut g, q, name, shot, false);
+                assert_eq!(pay_wards(&mut g, &[paid]).len(), 2);
+                let hit = (g.obj(x).damage, g.obj(y).damage);
+                assert_eq!(hit, if paid == WITCH { (1, 0) } else { (0, 1) }, "{name}");
+                assert_eq!(life(&g)[q], 40 - 6, "{name}: the original was stopped");
+            }
+        }
+    }
+}
+
+/// Grapeshot itself is aimed at the warded creature: ward is about the spell, not about its storm
+/// trigger, which waits above it.
+#[test]
+fn ward_counters_the_spell_not_its_storm_trigger() {
+    for n in [2, 4] {
+        for pays in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let frogs = put(&mut g, q, FROGS);
+            cast(&mut g, "Lightning Bolt", vec![seat(q)]);
+            let shot = hand(&mut g, 0, "Grapeshot");
+            announce(&mut g, Action::Cast(shot), prefer(vec![aim(frogs)]));
+            let mut asked = 0;
+            run(&mut g, |g| {
+                if g.decision.is_none() {
+                    return seat(q); // the storm copy
+                }
+                assert_eq!(ward_asked(g), FROGS);
+                asked += 1;
+                if pays {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!(asked, 1);
+            assert_eq!(g.obj(frogs).damage, pays as i32, "{n} seats");
+            assert_eq!(life(&g)[q], 40 - 3 - 1, "the storm copy was made");
+            assert_eq!(zone(&g, shot), Zone::Graveyard);
         }
     }
 }
