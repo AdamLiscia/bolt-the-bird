@@ -162,7 +162,10 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
         guard += 1;
         assert!(guard < 2000, "stuck at {:?}", g.pending);
         let a = match g.pending {
-            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            // A goaded creature has to attack: then its first legal attack.
+            Pending::DeclareAttackers(_) if g.legal_actions().contains(&Action::FinishAttacks) => {
+                Action::FinishAttacks
+            }
             Pending::DeclareBlockers(_) => Action::FinishBlocks,
             Pending::Priority(_) => Action::PassPriority,
             _ => first(g),
@@ -224,18 +227,9 @@ fn every_lane_w4_pc3_card_is_supported() {
     // Ready once an engine lane is merged:
     // Order of Sacred Dusk: [needs:other] ready once merged: lane p2 ("Other Vampires you control have exalted")
     // Dusk Legion Sergeant: [needs:other] ready once merged: lane p2 ("Each nontoken Vampire creature you control gains persist until end of turn")
-    // Giant Inheritance: [needs:other][needs:token=monster_role] ready once merged: lanes p2 (the granted attack trigger) and m (the Monster Role)
-    // Duggan, Private Detective: [needs:count] ready once merged: lane A ("damage equal to twice its power")
-    // Broadside Bombardiers: [needs:count][needs:cost] ready once merged: lanes A ("2 plus the sacrificed permanent's mana value") and actcost ("Sacrifice another creature or artifact")
-    // Deathgorge Scavenger: [needs:branch] ready once merged: lane B ("If a creature card is exiled this way ... If a noncreature card is exiled this way")
-    // Ramirez DePietro, Pillager: [needs:zone-cast][needs:multiplayer] ready once merged: lanes E ("You may cast that card for as long as it remains exiled") and K (once for each player hit)
-    // Confession Dial: [needs:zone-cast][needs:choice] ready once merged: lanes E ("gains escape until end of turn") and K (surveil 3's order)
-    // Start the TARDIS: [needs:zone-cast][needs:choice] ready once merged: lanes E (jump-start) and K (surveil 2's order)
-    // The Fugitive Doctor: [needs:zone-cast][needs:choice] ready once merged: lanes E ("gains flashback {2}{R}{G}") and asl ("you may sacrifice a Clue. When you do")
-    // Bellowing Aegisaur: [needs:counters] ready once merged: lane H ("put a +1/+1 counter on each other creature you control")
-    // Alela, Cunning Conqueror: [needs:multiplayer] ready once merged: lane K ("one or more Faeries you control deal combat damage to a player" happens once in all, not once for each player hit)
-    // Coralhelm Commander: [needs:counters] ready once merged: lane mass (level counters stay on a card that leaves the battlefield and comes back)
+    // Giant Inheritance: [needs:other] ready once merged: lane p2 (enchanted creature has "Whenever this creature attacks, create a Monster Role token attached to up to one target attacking creature")
     // Parked:
+    // Broadside Bombardiers: [needs:other] boast, "Activate only if this creature attacked this turn": no such condition on an activated ability (the cost and the damage are there); Birgi's "can boast twice" would need it too
     // Veiled Ascension: [needs:counters][needs:other] "Face-down creatures you control enter with a flying counter on them" and "put a flying counter on each face-down creature you control": no flying counter for face-down creatures, as they enter or as a group
     // Whispering Snitch: [needs:keyword-trigger] "Whenever you surveil for the first time each turn": the surveil triggers there are fire every time or count scry too
     // Arm-Mounted Anchor: [needs:choice][needs:cost] "discard two cards unless you discard a Pirate card" (only the unless-a-creature version exists), and an equip that "costs {2} less to activate if you have one or fewer cards in hand"
@@ -246,7 +240,7 @@ fn every_lane_w4_pc3_card_is_supported() {
     // Redemption Choir: [needs:branch] coven, "if you control three or more creatures with different powers", as a trigger's condition; also returning an Aura card, which would enter attached to nothing
     // Adipose Offspring: [needs:cost][needs:count][needs:token=2/2 W Alien] emerge, and X tokens "where X is the sacrificed creature's toughness"
     // Bigger on the Inside: [needs:zone-cast][needs:other] "Target player adds two mana of any one color. The next spell they cast this turn has cascade", granted to the enchanted permanent
-    // Clockwork Droid: [needs:keyword-trigger] "You may exert this creature as it attacks. When you do, ..."
+    // Clockwork Droid: [needs:other] "You may exert this creature as it attacks": the effects that exert the source also untap your other creatures or add mana
     // Coward // Killer: [needs:counters][needs:choice] "Time travel"
     // Cybermat: [needs:keyword-trigger][needs:count] skulk, +X/+0 for "the number of attacking artifact creatures", and `When::AttacksAndIsntBlocked` doesn't happen when it attacks a planeswalker
     // Don't Blink: [needs:other] "if one or more creatures would enter from exile or after being cast from exile, their owners shuffle them into their libraries instead"
@@ -400,4 +394,336 @@ fn nymris_cast_with_flash_is_itself_the_first_spell() {
     priority_to(&mut g, 0);
     assert_eq!(shock(&mut g, 1, None), 0, "the second spell this turn");
     assert_eq!(lib(&g, 0), l);
+}
+
+/// Opening hands go to the bottom of the library: each test deals its own.
+fn bare(mut g: Game) -> Game {
+    for p in 0..g.n_players() {
+        for c in std::mem::take(&mut g.players[p].hand) {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[p].library.insert(0, c);
+        }
+    }
+    g
+}
+
+/// A card on top of `p`'s library.
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+/// Declares these attacks (attacker, seat attacked); attack triggers are left on the stack.
+fn declare(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    g.multi_combat = g.n_players() > 2;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    for &(a, q) in attacks {
+        let l = g.legal_actions();
+        let to = [Action::AttackPlayer(a, q), Action::Attack(a)];
+        let to = to.into_iter().find(|x| l.contains(x));
+        act(g, to.unwrap_or_else(|| panic!("{l:?}")));
+    }
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+}
+
+/// On to the second main phase with no blocks, answering targets and decisions with `f`.
+fn to_main2(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.step != Step::Main2 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Lane E's way to cast `c` offered now (granted escape or flashback, jump-start), if any.
+fn way(g: &Game, c: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+}
+
+fn use_way(g: &mut Game, c: ObjId) {
+    let a = way(g, c).unwrap_or_else(|| panic!("no way to cast {c:?}: {:?}", g.legal_actions()));
+    act(g, a);
+}
+
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.obj(x).tapped && g.def_of(x).types.land)
+        .count()
+}
+
+/// Yes to a "you may", and the first of `want` offered as a target.
+fn yes_and_pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut target = pick(want);
+    move |g: &Game| {
+        if g.legal_actions().contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            target(g)
+        }
+    }
+}
+
+#[test]
+fn bellowing_aegisaur_grows_your_other_creatures_when_damaged() {
+    let mut g = game2();
+    let dino = put(&mut g, 0, "Bellowing Aegisaur");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, c, pick(vec![obj(dino)]));
+    assert_eq!((pt(&g, bears), pt(&g, elves)), ((3, 3), (2, 2)));
+    assert_eq!((pt(&g, dino), g.obj(dino).damage), ((3, 5), 2), "not itself");
+    assert_eq!(pt(&g, theirs), (2, 2), "you control");
+    // The damage that kills it counts too.
+    let c = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, c, pick(vec![obj(dino)]));
+    assert_eq!(g.obj(dino).zone, Zone::Graveyard);
+    assert_eq!((pt(&g, bears), pt(&g, elves)), ((4, 4), (3, 3)));
+}
+
+#[test]
+fn coralhelm_commander_levels_up_and_loses_its_levels_when_bounced() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Coralhelm Commander");
+    let other = put(&mut g, 0, "Maritime Guard");
+    let flies = |g: &Game| g.keywords(c).has(Keywords::FLYING);
+    // (its P/T, flying, the other Merfolk's P/T) at each level.
+    let at = [
+        ((2, 2), false, (1, 3)),
+        ((3, 3), true, (1, 3)),
+        ((3, 3), true, (1, 3)),
+        ((4, 4), true, (2, 4)),
+    ];
+    assert_eq!((pt(&g, c), flies(&g)), ((2, 2), false));
+    for (level, want) in at.into_iter().enumerate() {
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!((pt(&g, c), flies(&g), pt(&g, other)), want, "level {}", level + 1);
+    }
+    assert_eq!(tapped_lands(&g, 0), 4);
+    let u = hand(&mut g, 0, "Unsummon");
+    cast_with(&mut g, u, pick(vec![obj(c)]));
+    assert_eq!((g.obj(c).zone, pt(&g, other)), (Zone::Hand, (1, 3)));
+    turn_of(&mut g, 5, 0);
+    cast_with(&mut g, c, first);
+    assert_eq!((pt(&g, c), flies(&g)), ((2, 2), false), "a new object, no level counters");
+}
+
+#[test]
+fn deathgorge_scavenger_gains_life_or_grows_by_the_card_exiled() {
+    let mut g = game2();
+    let bears = graveyard(&mut g, 1, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let c = hand(&mut g, 0, "Deathgorge Scavenger");
+    let mut no = g.clone();
+    cast_with(&mut no, c, no_or_first);
+    assert_eq!((no.obj(bears).zone, no.obj(bolt).zone), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!((no.players[0].life, pt(&no, c)), (40, (3, 2)));
+    cast_with(&mut g, c, yes_and_pick(vec![obj(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+    assert_eq!((g.players[0].life, pt(&g, c)), (42, (3, 2)));
+    turn_of(&mut g, 5, 0);
+    declare(&mut g, &[(c, 1)]);
+    run(&mut g, yes_and_pick(vec![obj(bolt)]));
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert_eq!((g.players[0].life, pt(&g, c)), (42, (4, 3)));
+    turn_of(&mut g, 6, 1);
+    assert_eq!(pt(&g, c), (3, 2), "until end of turn");
+}
+
+#[test]
+fn ramirez_exiles_one_card_of_each_player_the_pirates_hit() {
+    let mut g = bare(game_n(4));
+    let ram = hand(&mut g, 0, "Ramirez DePietro, Pillager");
+    cast_with(&mut g, ram, first);
+    assert_eq!(life(&g), vec![38, 40, 40, 40]);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+    turn_of(&mut g, 7, 0);
+    let a = put(&mut g, 0, "Swab Goblin");
+    let b = put(&mut g, 0, "Swab Goblin");
+    let under = library(&mut g, 2, "Serra Angel");
+    let elves = library(&mut g, 2, "Llanowar Elves");
+    let bears = library(&mut g, 3, "Grizzly Bears");
+    let safe = library(&mut g, 1, "Grizzly Bears");
+    // Two Pirates hit seat 2, one seat 3.
+    declare(&mut g, &[(ram, 2), (a, 2), (b, 3)]);
+    to_main2(&mut g, first);
+    let zones = |g: &Game| [elves, bears, under, safe].map(|c| g.obj(c).zone);
+    assert_eq!(zones(&g), [Zone::Exile, Zone::Exile, Zone::Library, Zone::Library]);
+    act(&mut g, Action::Cast(elves));
+    settle(&mut g);
+    assert_eq!((g.obj(elves).zone, g.obj(elves).controller), (Zone::Battlefield, 0));
+    // The other one stays castable while it's exiled.
+    turn_of(&mut g, 11, 0);
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!((g.obj(bears).zone, g.obj(bears).controller), (Zone::Battlefield, 0));
+}
+
+#[test]
+fn confession_dial_surveils_and_gives_a_legend_escape_this_turn() {
+    let mut g = bare(game2());
+    let legend = graveyard(&mut g, 0, "Kalakscion, Hunger Tyrant");
+    let theirs = graveyard(&mut g, 1, "Kalakscion, Hunger Tyrant");
+    let three = ["Grizzly Bears", "Serra Angel", "Shock"].map(|n| library(&mut g, 0, n));
+    let dial = hand(&mut g, 0, "Confession Dial");
+    cast_with(&mut g, dial, yes_or_first);
+    assert!(three.iter().all(|&c| g.obj(c).zone == Zone::Graveyard), "surveil 3");
+    assert!(way(&g, legend).is_none());
+    act(&mut g, Action::Activate(dial, 0));
+    run(&mut g, |g| {
+        assert_eq!(object_targets(g), vec![legend], "not {theirs:?}, not a nonlegendary card");
+        first(g)
+    });
+    let mut late = g.clone();
+    turn_of(&mut late, 5, 0);
+    assert!(way(&late, legend).is_none(), "until end of turn");
+    let before = tapped_lands(&g, 0);
+    use_way(&mut g, legend);
+    act(&mut g, Action::Cast(legend));
+    settle(&mut g);
+    assert_eq!(g.obj(legend).zone, Zone::Battlefield);
+    assert_eq!(tapped_lands(&g, 0), before + 3, "its mana cost");
+    assert!(three.iter().all(|&c| g.obj(c).zone == Zone::Exile));
+}
+
+#[test]
+fn duggan_counts_your_hand_investigates_and_punches_once() {
+    let mut g = bare(game2());
+    let d = hand(&mut g, 0, "Duggan, Private Detective");
+    hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, d, first);
+    assert_eq!((pt(&g, d), tokens(&g, 0, "Clue").len()), ((1, 1), 1));
+    turn_of(&mut g, 5, 0);
+    assert_eq!(pt(&g, d), (2, 2), "a card drawn");
+    let mut hit = g.clone();
+    declare(&mut hit, &[(d, 1)]);
+    settle(&mut hit);
+    assert_eq!(tokens(&hit, 0, "Clue").len(), 2);
+    let wall = put(&mut g, 1, "Caelorna, Coral Tyrant");
+    act(&mut g, Action::Activate(d, 0));
+    assert!(!object_targets(&g).contains(&d), "another");
+    run(&mut g, pick(vec![obj(wall)]));
+    assert_eq!(g.obj(wall).damage, 4, "twice its power");
+    turn_of(&mut g, 7, 0);
+    assert!(!g.obj(d).tapped);
+    assert!(!g.legal_actions().contains(&Action::Activate(d, 0)), "only once");
+}
+
+#[test]
+fn start_the_tardis_surveils_draws_and_jump_starts() {
+    let mut g = bare(game2());
+    let c = hand(&mut g, 0, "Start the TARDIS");
+    let drawn = library(&mut g, 0, "Shock");
+    let two = ["Serra Angel", "Grizzly Bears"].map(|n| library(&mut g, 0, n));
+    cast_with(&mut g, c, yes_or_first);
+    assert!(two.iter().all(|&c| g.obj(c).zone == Zone::Graveyard));
+    assert_eq!((g.obj(drawn).zone, g.obj(c).zone), (Zone::Hand, Zone::Graveyard));
+    // From the graveyard by discarding a card, then exiled. Both cards kept on top this time.
+    let two = ["Serra Angel", "Grizzly Bears"].map(|n| library(&mut g, 0, n));
+    use_way(&mut g, c);
+    act(&mut g, Action::Cast(c));
+    assert_eq!(g.obj(drawn).zone, Zone::Graveyard, "discarded");
+    run(&mut g, no_or_first);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+    let zones = two.map(|c| g.obj(c).zone);
+    assert!(zones.contains(&Zone::Hand) && zones.contains(&Zone::Library), "{zones:?}");
+}
+
+#[test]
+fn the_fugitive_doctor_trades_a_clue_for_flashback() {
+    let mut g = bare(game2());
+    let doc = hand(&mut g, 0, "The Fugitive Doctor");
+    let spell = graveyard(&mut g, 0, "Lightning Bolt");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, doc, first);
+    let clue = tokens(&g, 0, "Clue");
+    assert_eq!(clue.len(), 1);
+    turn_of(&mut g, 5, 0);
+    declare(&mut g, &[(doc, 1)]);
+    // Declined: the Clue stays and nothing gains flashback.
+    let mut no = g.clone();
+    run(&mut no, no_or_first);
+    assert_eq!(tokens(&no, 0, "Clue").len(), 1);
+    assert!(way(&no, spell).is_none());
+    run(&mut g, |g| {
+        assert!(!object_targets(g).contains(&bears), "an instant or sorcery card");
+        yes_or_first(g)
+    });
+    assert!(tokens(&g, 0, "Clue").is_empty());
+    let mut late = g.clone();
+    turn_of(&mut late, 7, 0);
+    assert!(way(&late, spell).is_none(), "until end of turn");
+    let before = tapped_lands(&g, 0);
+    use_way(&mut g, spell);
+    act(&mut g, Action::Cast(spell));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!((tapped_lands(&g, 0), g.obj(spell).zone), (before + 4, Zone::Exile));
+}
+
+#[test]
+fn the_fugitive_doctor_asks_nothing_without_a_clue() {
+    let mut g = bare(game2());
+    let doc = put(&mut g, 0, "The Fugitive Doctor");
+    graveyard(&mut g, 0, "Lightning Bolt");
+    declare(&mut g, &[(doc, 1)]);
+    run(&mut g, |g| panic!("asked {:?}", g.decision));
+}
+
+#[test]
+fn alela_makes_rogues_on_opponents_turns_and_goads_for_each_player_hit() {
+    let mut g = bare(game_n(4));
+    let alela = put(&mut g, 0, "Alela, Cunning Conqueror");
+    let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let also = put(&mut g, 2, "Llanowar Elves");
+    let shock = |g: &mut Game| {
+        let c = hand(g, 0, "Shock");
+        cast_with(g, c, pick(vec![Target::Player(1)]));
+        tokens(g, 0, "Faerie Rogue").len()
+    };
+    assert_eq!(shock(&mut g), 0, "your own turn");
+    turn_of(&mut g, 5, 2);
+    priority_to(&mut g, 0);
+    assert_eq!(shock(&mut g), 1);
+    priority_to(&mut g, 0);
+    assert_eq!(shock(&mut g), 1, "the second spell this turn");
+    turn_of(&mut g, 6, 3);
+    priority_to(&mut g, 0);
+    assert_eq!(shock(&mut g), 2);
+    turn_of(&mut g, 7, 0);
+    let rogues = tokens(&g, 0, "Faerie Rogue");
+    assert_eq!(pt(&g, rogues[0]), (1, 1));
+    assert!(g.keywords(rogues[0]).has(Keywords::FLYING));
+    // Two Faeries hit seat 2, one seat 3: one trigger for each of those players.
+    declare(&mut g, &[(alela, 2), (rogues[0], 2), (rogues[1], 3)]);
+    let mut offered = Vec::new();
+    to_main2(&mut g, |g| {
+        let mut t = object_targets(g);
+        if !t.is_empty() {
+            t.sort_by_key(|c| c.0);
+            offered.push(t);
+        }
+        first(g)
+    });
+    offered.sort_by_key(|t| t.len());
+    assert_eq!(offered, vec![vec![theirs[2]], vec![theirs[1], also]]);
+    assert!(g.is_goaded(theirs[2]) && !g.is_goaded(theirs[0]));
+    assert!(g.is_goaded(theirs[1]) != g.is_goaded(also), "one of seat 2's");
+    turn_of(&mut g, 10, 3);
+    assert!(g.is_goaded(theirs[2]), "until your next turn");
+    turn_of(&mut g, 11, 0);
+    assert!(!g.is_goaded(theirs[2]));
 }
