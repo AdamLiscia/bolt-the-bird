@@ -210,7 +210,9 @@ pub struct W4cSuspendState {
     pub zero_answered: Option<(ObjId, u32)>,
     /// Set on a scratch copy, to price a spell without As Foretold.
     pub zero_off: bool,
-    /// The number of the instruction being followed: what one does is one event (CR 603.2c, 608.2c).
+    /// The number of the event under way, for "one or more" triggers (CR 603.2c): what one instruction
+    /// does is one event, but "exile cards until ..." exiles them one at a time, each its own event
+    /// (Laelia, the Blade Reforged's ruling of 2024-06-07, on cascade and discover too).
     pub event: u32,
     /// The War Doctor: (who, which trigger, the last event it triggered for).
     pub heard: Vec<(ObjId, usize, u32)>,
@@ -611,7 +613,8 @@ impl Game {
             })
     }
 
-    /// The next instruction, a separate event for "one or more" triggers.
+    /// The next instruction, or the next card of an "exile cards until ...": a separate event for "one
+    /// or more" triggers.
     pub(super) fn w4c_suspend_next_event(&mut self) {
         if self.w4csuspend.on {
             self.w4csuspend.event = self.w4csuspend.event.wrapping_add(1);
@@ -1108,6 +1111,7 @@ impl Game {
             }
             W4cSuspendEffect::ExileUntilNonland { n } => {
                 for c in self.w4c_suspend_top(p, usize::MAX) {
+                    self.w4c_suspend_next_event(); // one card at a time
                     self.move_to(c, Zone::Exile);
                     if !self.def_of(c).types.land {
                         self.w4c_suspend_give(c, i32::from(n));
@@ -1150,6 +1154,7 @@ impl Game {
             W4cSuspendEffect::LandFromTop => {
                 let mut rest = Vec::new();
                 for c in self.w4c_suspend_top(p, usize::MAX) {
+                    self.w4c_suspend_next_event(); // one card at a time
                     self.move_to(c, Zone::Exile);
                     if self.def_of(c).types.land {
                         self.move_to_under(c, p);

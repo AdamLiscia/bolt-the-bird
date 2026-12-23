@@ -226,6 +226,7 @@ impl Game {
                 let mut rest = Vec::new();
                 let mut found = None;
                 while let Some(&c) = self.players[p].library.last() {
+                    self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                     self.move_to(c, Zone::Exile);
                     let d = self.def_of(c);
                     if (d.types.instant || d.types.sorcery) && d.cost.mana_value() < mv {

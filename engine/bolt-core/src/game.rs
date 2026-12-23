@@ -7709,6 +7709,7 @@ impl Game {
         let mut rest = Vec::new();
         let mut hit = None;
         while let Some(&c) = self.players[p].library.last() {
+            self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
             self.move_to(c, Zone::Exile);
             if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() <= x {
                 hit = Some(c);
@@ -29018,6 +29019,7 @@ impl Game {
         let Some(&c) = self.players[p].library.last() else {
             return;
         };
+        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
         self.move_to(c, Zone::Exile);
         let name = &self.def_of(c).name;
         let repeated = exiled.iter().any(|&x| &self.def_of(x).name == name);
@@ -30268,6 +30270,7 @@ impl Game {
             Effect::ExileUntilNonlandCastFree { max_mv } => {
                 let p = item.controller;
                 while let Some(&c) = self.players[p].library.last() {
+                    self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                     self.move_to(c, Zone::Exile);
                     if self.def_of(c).types.land {
                         continue;
@@ -31044,6 +31047,7 @@ impl Game {
                 let p = item.controller;
                 for q in std::iter::once(p).chain(self.opponents(p)) {
                     while let Some(&c) = self.players[q].library.last() {
+                        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;
@@ -31322,6 +31326,7 @@ impl Game {
                 for q in self.opponents(p) {
                     let mut rest = Vec::new();
                     while let Some(&c) = self.players[q].library.last() {
+                        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                         self.move_to(c, Zone::Exile);
                         let t = self.def_of(c).types;
                         if t.instant || t.sorcery {
@@ -35821,6 +35826,7 @@ impl Game {
                 let mut exiled = Vec::new();
                 let mut hit = None;
                 while let Some(&c) = self.players[p].library.last() {
+                    self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                     self.move_to(c, Zone::Exile);
                     if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() < mv {
                         hit = Some(c);
@@ -36858,6 +36864,7 @@ impl Game {
                     let Some(&c) = self.players[p].library.last() else {
                         break;
                     };
+                    self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                     self.move_to(c, Zone::Exile);
                     total += self.def_of(c).cost.mana_value();
                     if !self.def_of(c).types.land {
@@ -37231,6 +37238,7 @@ impl Game {
                     let Some(&c) = self.players[p].library.last() else {
                         break;
                     };
+                    self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                     self.move_to(c, Zone::Exile);
                     if self.def_of(c).types.land {
                         continue;

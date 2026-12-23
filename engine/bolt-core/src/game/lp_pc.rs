@@ -812,6 +812,7 @@ impl Game {
         stop: impl Fn(&Game, ObjId) -> bool,
     ) -> Option<ObjId> {
         while let Some(&c) = self.players[q].library.last() {
+            self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
             self.move_to(c, Zone::Exile);
             if stop(self, c) {
                 return Some(c);

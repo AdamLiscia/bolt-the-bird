@@ -116,6 +116,7 @@ impl Game {
             LpDEffect::OpponentsExileUntilNonlandYouCastFree => {
                 for q in self.opponents(p) {
                     while let Some(&c) = self.players[q].library.last() {
+                        self.w4c_suspend_next_event(); // one card at a time (game/w4c_suspend.rs)
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;

@@ -1935,14 +1935,23 @@ fn the_war_doctor_counts_each_event_once() {
         });
         assert_eq!((zone(&g, concierge), zone(&g, bear)), (Zone::Exile, Zone::Exile));
         assert_eq!(time(&g, doctor), 2);
-        // Exiled from the top until a land, then the sorcery itself: two instructions.
+        // "Exile cards ... until" is one at a time (Laelia's ruling): Divination, Forest, and then the
+        // sorcery itself.
         let mut g = multi(n);
         let doctor = put(&mut g, 0, "The War Doctor");
         let venture = hand(&mut g, 0, "Venture Forth");
         library_top(&mut g, 0, "Forest");
         library_top(&mut g, 0, "Divination");
         cast_with(&mut g, venture, first);
-        assert_eq!((zone(&g, venture), time(&g, doctor)), (Zone::Exile, 2));
+        assert_eq!((zone(&g, venture), time(&g, doctor)), (Zone::Exile, 3));
+        // Cascade too: Forest, then Divination.
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let elf = hand(&mut g, 0, "Bloodbraid Elf");
+        library_top(&mut g, 0, "Divination");
+        library_top(&mut g, 0, "Forest");
+        cast_with(&mut g, elf, first);
+        assert_eq!((zone(&g, elf), time(&g, doctor)), (Zone::Battlefield, 2));
     }
 }
 
