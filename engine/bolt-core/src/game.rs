@@ -25910,6 +25910,7 @@ impl Game {
                     let turn = self.turn;
                     for l in chosen {
                         if self.obj(l).zone == Zone::Battlefield {
+                            self.w4c_control_out_of_combat(l, p); // CR 506.4
                             let o = self.obj_mut(l);
                             o.controller = p; // for good
                             o.since_turn = turn; // CR 302.6
@@ -26404,6 +26405,7 @@ impl Game {
             (Decision::ExpropriatePick { money, .. }, Action::Pick(c)) => {
                 if self.obj(c).controller != p {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(c, p); // CR 506.4
                     let o = self.obj_mut(c);
                     o.controller = p;
                     o.since_turn = turn;
@@ -30197,6 +30199,7 @@ impl Game {
                         let entry = (id, self.obj(id).zcc, src, self.obj(src).zcc, p, before);
                         self.control_while.push(entry);
                         let turn = self.turn;
+                        self.w4c_control_out_of_combat(id, p); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = p;
                         o.since_turn = turn; // CR 302.6
@@ -30342,6 +30345,7 @@ impl Game {
                 for c in self.battlefield.clone() {
                     let o = self.obj(c);
                     if self.types_of(c).creature && o.controller != o.owner {
+                        self.w4c_control_out_of_combat(c, self.obj(c).owner); // CR 506.4
                         let o = self.obj_mut(c);
                         o.controller = o.owner;
                         o.since_turn = turn;
@@ -31799,6 +31803,7 @@ impl Game {
                 }
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(src, a); // CR 506.4
                     let o = self.obj_mut(src);
                     o.controller = a;
                     o.since_turn = turn; // CR 302.6
@@ -32132,6 +32137,7 @@ impl Game {
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));
+                            self.w4c_control_out_of_combat(id, p); // CR 506.4
                             let o = self.obj_mut(id);
                             o.controller = p;
                             o.since_turn = turn;
@@ -33836,6 +33842,7 @@ impl Game {
                     if before != item.controller {
                         self.control_until_eot.push((id, zcc, before));
                         let turn = self.turn;
+                        self.w4c_control_out_of_combat(id, item.controller); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = item.controller;
                         o.since_turn = turn; // CR 302.6
@@ -34866,6 +34873,7 @@ impl Game {
                         let turn = self.turn;
                         self.control_until_your_next_turn
                             .push((id, zcc, before, item.controller, turn));
+                        self.w4c_control_out_of_combat(id, item.controller); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = item.controller;
                         o.since_turn = turn; // CR 302.6
@@ -35020,6 +35028,7 @@ impl Game {
                 let turn = self.turn;
                 for a in self.opponents_permanents(me).collect::<Vec<_>>() {
                     if self.types_of(a).artifact {
+                        self.w4c_control_out_of_combat(a, me); // CR 506.4
                         let o = self.obj_mut(a);
                         o.controller = me;
                         o.since_turn = turn; // CR 302.6
@@ -35477,6 +35486,7 @@ impl Game {
                     let all: Vec<ObjId> = self.creatures(q).collect();
                     for x in all {
                         if self.obj(x).controller != me {
+                            self.w4c_control_out_of_combat(x, me); // CR 506.4
                             let o = self.obj_mut(x);
                             o.controller = me;
                             o.since_turn = turn; // CR 302.6
@@ -38015,6 +38025,7 @@ impl Game {
                 for l in self.permanents(me).collect::<Vec<_>>() {
                     let owner = self.obj(l).owner;
                     if self.types_of(l).land && owner != me {
+                        self.w4c_control_out_of_combat(l, owner); // CR 506.4
                         let o = self.obj_mut(l);
                         o.controller = owner;
                         o.since_turn = turn;
@@ -38411,6 +38422,7 @@ impl Game {
                     .collect();
                 for &x in &all {
                     if self.obj(x).controller != me {
+                        self.w4c_control_out_of_combat(x, me); // CR 506.4
                         let o = self.obj_mut(x);
                         o.controller = me;
                         o.since_turn = turn; // CR 302.6
@@ -42110,6 +42122,7 @@ impl Game {
                     keep.push(e);
                 } else {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(id, before); // CR 506.4
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;
@@ -42133,6 +42146,7 @@ impl Game {
                     keep.push(e);
                 } else {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(id, before); // CR 506.4
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;

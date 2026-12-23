@@ -312,6 +312,7 @@ impl Game {
             let o = self.obj(x);
             if gone(o.controller) && !gone(o.owner) {
                 let owner = o.owner;
+                self.w4c_control_out_of_combat(x, owner); // CR 506.4
                 let o = self.obj_mut(x);
                 o.controller = owner;
                 o.since_turn = turn; // CR 302.6
@@ -877,6 +878,7 @@ impl Game {
             AfterChoice::Token(def) => self.create_token(q, def),
             AfterChoice::GiveControl(src) => {
                 let turn = self.turn;
+                self.w4c_control_out_of_combat(src, q); // CR 506.4
                 let o = self.obj_mut(src);
                 o.controller = q;
                 o.since_turn = turn; // CR 302.6

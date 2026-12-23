@@ -309,6 +309,24 @@ impl Game {
         self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc
     }
 
+    /// The step every control change outside [`Game::lppd_give_control`] goes through (the older
+    /// effects that set `controller` themselves, and their ends), just before it: if `q` isn't the
+    /// permanent's controller already, it's removed from combat (CR 506.4). For every game, not only
+    /// those with a card of this lane; outside combat it does nothing. The same removal as
+    /// `lppd_give_control`'s: what one does about creatures it blocked (CR 509.1h), so must the other.
+    pub(super) fn w4c_control_out_of_combat(&mut self, x: ObjId, q: PlayerId) {
+        if self.obj(x).controller == q {
+            return;
+        }
+        if let Some(c) = self.combat.as_mut() {
+            c.attackers.retain(|&a| a != x);
+            c.blocks.retain(|b| b.0 != x && b.1 != x);
+            c.at_planeswalker.retain(|e| e.0 != x);
+            c.attacked.retain(|e| e.0 != x);
+            c.unblocked_damage.retain(|&a| a != x);
+        }
+    }
+
     // ---- control effects ----
 
     /// The player `x`'s recorded effects give it to: the newest's, else who had it before them.

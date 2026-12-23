@@ -141,6 +141,7 @@ impl Game {
                     let (before, zcc) = (self.obj(c).controller, self.obj(c).zcc);
                     if before != p {
                         self.control_until_eot.push((c, zcc, before));
+                        self.w4c_control_out_of_combat(c, p); // CR 506.4
                         let o = self.obj_mut(c);
                         o.controller = p;
                         o.since_turn = turn; // CR 302.6 (haste below)
