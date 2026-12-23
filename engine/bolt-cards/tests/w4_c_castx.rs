@@ -831,6 +831,52 @@ fn a_copy_of_a_warped_spell_leaves_at_the_end_step() {
     assert_eq!([zone(&g, card), zone(&g, copy)], [Zone::Battlefield; 2]);
 }
 
+#[test]
+fn a_copy_doesnt_have_a_warp_that_was_granted() {
+    // Tannuk grants the card in seat 0's hand warp; Weftstalker Ardent's own is copied (above).
+    supported("Tannuk, Steadfast Second");
+    let mut g = game_with(4, 6);
+    put(&mut g, 0, "Tannuk, Steadfast Second");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    copied_by_seat_2(&mut g, ring, Action::CastAlternative(ring));
+    assert!(g.obj(ring).warped);
+    let copy = tokens(&g, 2, "Sol Ring");
+    assert_eq!(copy.len(), 1);
+    assert!(!g.obj(copy[0]).warped);
+    to_end_step(&mut g);
+    assert_eq!(
+        [zone(&g, ring), zone(&g, copy[0])],
+        [Zone::Exile, Zone::Battlefield]
+    );
+}
+
+#[test]
+fn a_copy_has_an_evoke_of_its_own_but_not_one_that_was_granted() {
+    // No card here grants evoke: the Bears' cast is noted as evoked, as such a card would.
+    for (name, own) in [("Mulldrifter", true), ("Grizzly Bears", false)] {
+        let mut g = game_with(4, 6);
+        let card = hand(&mut g, 0, name);
+        let see = hand(&mut g, 2, "See Double");
+        if own {
+            act(&mut g, Action::CastAlternative(card));
+        } else {
+            act(&mut g, Action::Cast(card));
+            let zcc = g.obj(card).zcc + 1;
+            g.evoked.push((card, zcc));
+        }
+        while g.pending != Pending::Priority(2) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::CastModal(see, 0));
+        act(&mut g, Action::Target(obj(card)));
+        settle(&mut g);
+        let others = g.evoked.iter().filter(|e| e.0 != card).count();
+        assert_eq!(others, usize::from(own), "{name}");
+        assert!(g.evoked.iter().any(|e| e.0 == card), "{name}");
+        assert_eq!(tokens(&g, 2, name).len(), usize::from(!own), "{name}");
+    }
+}
+
 /// Seat 0 casts Nighthowler bestowed on seat 3's Grizzly Bears, and seat 2's See Double has made its
 /// copy, which waits on the stack.
 fn nighthowlers() -> (Game, ObjId, ObjId) {

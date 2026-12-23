@@ -127,8 +127,8 @@ impl Game {
     }
 
     /// `to`, on its way onto the battlefield, is or becomes a copy of the spell `from`: the costs paid
-    /// for that spell which a permanent's enters abilities ask about. (Offspring only if it's the
-    /// card's own: a copy isn't cast, so nothing grants it offspring.)
+    /// for that spell which a permanent's enters abilities ask about. (Only the
+    /// card's own: an evoke, warp or offspring that something granted the spell isn't copied.)
     pub(super) fn castx_copy_choices(&mut self, from: ObjId, to: ObjId) {
         // Both lists have the number the object has once on the battlefield, one more than on the stack;
         // a spell that was countered meanwhile has that number too.
@@ -137,14 +137,11 @@ impl Game {
             list.iter()
                 .any(|&(c, z)| c == from && (z == left || z == left + 1))
         };
-        if paid(&self.evoked) {
+        if paid(&self.evoked) && self.def_of(from).mana_ext.evoke {
             self.evoked.push((to, enters));
         }
         if paid(&self.lp_d.prowled) {
             self.lp_d.prowled.push((to, enters));
-        }
-        if self.lppb.g5.warp_casts.contains(&from) {
-            self.lppb.g5.warp_casts.push(to); // a granted warp (Tannuk, Leyline of Mutation)
         }
         // The same face up, and an Aura as the spell is one (CR 712.10, 702.103c).
         let (transformed, bestowed) = (self.obj(from).transformed, self.obj(from).bestowed);
