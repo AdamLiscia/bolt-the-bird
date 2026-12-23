@@ -17218,6 +17218,9 @@ impl Game {
         for x in auras {
             self.fire_source(x, When::EnchantedAttacks);
         }
+        if self.w4p1.on {
+            self.w4cp1_enchanted_attacks(c); // game/w4c_p1.rs
+        }
         self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
         self.myriad_triggers(c); // multi_combat only (game/seats.rs)
                                  // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.

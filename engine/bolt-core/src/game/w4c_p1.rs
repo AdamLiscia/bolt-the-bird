@@ -210,8 +210,11 @@ pub enum W4cP1Effect {
     ReturnIt(W4cP1Return),
     /// "Put it on the bottom of its owner's library": the source, still in that graveyard.
     SourceToLibraryBottom,
-    /// "Then if [the attached permanent] has N or more +1/+1 counters on it, sacrifice this."
-    SacrificeSourceIfAttachedHasPlus(i32),
+    /// "Put N +1/+1 counters on it", the enchanted creature that attacked (`When::EnchantedAttacks`), also
+    /// if the Aura has left or moved since (CR 608.2k).
+    CountersOnAttacker(i32),
+    /// "Then if it has N or more +1/+1 counters on it, sacrifice this": that creature.
+    SacrificeSourceIfAttackerHasPlus(i32),
     /// "You may sacrifice a [subtype]. If you do, [effects]."
     MaySacrificeSubtype(&'static str, &'static [Effect]),
     /// "Search your library for up to X [what]", X the trigger's amount.
@@ -346,6 +349,12 @@ fn whose_sacrifice(e: Effect) -> Option<(Who, Effect)> {
         Effect::SacrificeLandsBy(who, n) => (who, Effect::SacrificeLandsBy(you, n)),
         _ => return None,
     })
+}
+
+/// The creature a `When::EnchantedAttacks` trigger of this lane is about, with its zone-change count on
+/// the battlefield, kept as the trigger's `extra` and amount (`Game::w4cp1_enchanted_attacks`).
+fn w4cp1_attacker(item: &StackItem) -> Option<(ObjId, u32)> {
+    Some((item.extra?, item.amount as u32))
 }
 
 fn uses_lane(a: &Ability) -> bool {
@@ -896,14 +905,22 @@ impl Game {
                     self.put_on_bottom(src);
                 }
             }
-            W4cP1Effect::SacrificeSourceIfAttachedHasPlus(n) => {
+            W4cP1Effect::CountersOnAttacker(n) => {
+                if let Some((c, zcc)) = w4cp1_attacker(item) {
+                    if self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc {
+                        self.add_counters(c, n);
+                    }
+                }
+            }
+            W4cP1Effect::SacrificeSourceIfAttackerHasPlus(n) => {
                 if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
                     return;
                 }
-                let has = self
-                    .obj(src)
-                    .attached_to
-                    .is_some_and(|(c, z)| self.obj(c).zcc == z && self.obj(c).counters >= n);
+                // As it last was if it has left the battlefield (CR 608.2h).
+                let has = w4cp1_attacker(item).is_some_and(|(c, zcc)| {
+                    let o = self.obj(c);
+                    (o.zcc == zcc && o.counters >= n) || (o.zcc == zcc + 1 && o.last_counters.0 >= n)
+                });
                 // Only its controller sacrifices it (CR 701.21a).
                 if has && self.obj(src).controller == p && !self.cant_be_sacrificed(src) {
                     self.move_to(src, Zone::Graveyard);
@@ -1025,6 +1042,23 @@ impl Game {
                 source_zcc: Some(zcc),
                 ..Game::casting(src, p)
             });
+        }
+    }
+
+    /// `c` was just declared as an attacker, and what it's enchanted by triggered: this lane's triggers
+    /// remember it. It's no target, so it isn't in a target slot, where protection would matter.
+    pub(super) fn w4cp1_enchanted_attacks(&mut self, c: ObjId) {
+        let zcc = self.obj(c).zcc;
+        for t in 0..self.triggered.len() {
+            let item = &self.triggered[t];
+            let effects = &self.ability_of(item).effects;
+            let about = |e: &Effect| matches!(e, Effect::LaneW4cP1(W4cP1Effect::CountersOnAttacker(_)));
+            let ours = item.extra.is_none() && effects.iter().any(about);
+            if ours && self.obj(item.source).attached_to == Some((c, zcc)) {
+                let item = &mut self.triggered[t];
+                item.extra = Some(c);
+                item.amount = zcc as i32;
+            }
         }
     }
 
