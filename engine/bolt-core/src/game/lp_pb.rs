@@ -1224,6 +1224,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
                 LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
+                LpPbWhy::W4cCondPick(_) => {}
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1369,6 +1370,7 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
                 LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
+                LpPbWhy::W4cCondPick(_) => self.w4c_cond_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

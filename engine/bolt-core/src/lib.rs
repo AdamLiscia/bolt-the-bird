@@ -115,6 +115,9 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
+pub use game::w4c_cond::{
+    W4cCond, W4cCondAsk, W4cCondCard, W4cCondCount, W4cCondEffect, W4cCondExt, W4cCondWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
