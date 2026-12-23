@@ -94,7 +94,7 @@ impl Game {
             let was = |zone: Zone, zcc: u32| {
                 zone == Zone::Exile && known.iter().any(|k| (k.card, k.zcc) == (card, zcc))
             };
-            if unseen && (was(to, after) || was(from, before)) {
+            if unseen && (was(to, after) || was(from, before) || to == Zone::Left) {
                 out.push(i);
             }
         }

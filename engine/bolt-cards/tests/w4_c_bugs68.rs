@@ -508,13 +508,12 @@ fn a_card_back_in_hand_stays_secret_as_its_owner_leaves() {
     t.play(Action::Activate(apple, 0), &[at_player(2)]);
     assert_eq!(zone(&t.g, ring), Zone::Exile);
     t.until(&[], |g| zone(g, ring) == Zone::Hand);
-    // It's back at the end of a turn: the next main phase of seat 0 without a discard of it.
     t.until(&[], |g| g.pending == Pending::Priority(0));
     assert_eq!(zone(&t.g, ring), Zone::Hand);
     t.seat_leaves(2);
     let moves = t.moves(ring);
-    assert_eq!(moves.last(), Some(&(Zone::Hand, Zone::Left, true)));
-    assert!(moves[..2].iter().all(|m| !m.2), "{moves:?}");
+    assert_eq!(moves.last(), Some(&(Zone::Hand, Zone::Left, false)));
+    assert!(moves.iter().all(|m| !m.2), "{moves:?}");
 }
 
 #[test]
