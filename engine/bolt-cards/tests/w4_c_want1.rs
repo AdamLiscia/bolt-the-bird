@@ -890,3 +890,37 @@ fn no_loyalty_counters_are_no_counters_put() {
         }
     }
 }
+
+#[test]
+fn chandras_blue_mana_pays_for_a_bestowed_card() {
+    // CR 702.103b: cast bestowed it's an Aura spell, not a creature spell.
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        let chandra = walker(&mut g, 0, "Chandra, Chill of Compliance", 3);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let card = hand(&mut g, 0, "Nighthowler"); // {1}{B}{B}, bestow {2}{B}{B}
+        tap_lands(&mut g, 0);
+        let swamps = named(&g, 0, "Swamp");
+        for &s in &swamps[..2] {
+            g.objects[s.0 as usize].tapped = false;
+        }
+        activate(&mut g, chandra, 1);
+        assert!(
+            !can(&g, Action::Cast(card)),
+            "{seats}: not for the creature spell"
+        );
+        assert!(!can(&g, Action::CastAlternative(card)), "{seats}: one short");
+        g.objects[swamps[2].0 as usize].tapped = false;
+        assert!(can(&g, Action::CastAlternative(card)), "{seats}");
+        act(&mut g, Action::CastAlternative(card));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(
+            g.obj(card).attached_to.map(|a| a.0),
+            Some(bears),
+            "{seats}: paid and bestowed"
+        );
+        assert_eq!(untapped_lands(&g, 0), 0, "{seats}");
+        let opt = hand(&mut g, 0, "Opt");
+        assert!(!can(&g, Action::Cast(opt)), "{seats}: the {{U}} is spent");
+    }
+}
