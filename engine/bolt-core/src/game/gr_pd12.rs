@@ -381,6 +381,7 @@ impl Game {
                     for c in all {
                         let n = self.w4c_doublers_minus_puts(p, c, x);
                         self.obj_mut(c).counters -= n;
+                        self.counters_placed(p, n);
                     }
                 }
             }

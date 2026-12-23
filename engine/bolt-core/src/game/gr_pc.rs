@@ -361,7 +361,9 @@ impl Game {
             }
             GrowPcEffect::FynnPoison => {
                 if let Some(q) = item.about {
-                    self.gain_poison(q, self.vorinclex_scale(p, 2), Some(src));
+                    let n = self.vorinclex_scale(p, 2);
+                    self.gain_poison(q, n, Some(src));
+                    self.counters_placed(p, n);
                 }
             }
             GrowPcEffect::ChooseTypeThen { kind, def } => {

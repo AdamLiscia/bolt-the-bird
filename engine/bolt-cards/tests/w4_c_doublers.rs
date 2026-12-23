@@ -1550,7 +1550,7 @@ fn blast_zone_puts_x_on_itself() {
 /// much damage to target opponent, ...") sees counters put by every one of these.
 #[test]
 fn counters_put_are_reported() {
-    let places: [(&str, i32, fn(&mut Game)); 9] = [
+    let places: [(&str, i32, fn(&mut Game)); 24] = [
         ("Coretapper", 2, |g| {
             let relic = put(g, 0, "Coalition Relic");
             let tapper = put(g, 0, "Coretapper");
@@ -1598,6 +1598,96 @@ fn counters_put_are_reported() {
             let bear = put(g, 0, "Grizzly Bears");
             act(g, Action::ActivateWith(amulet, 0, bear));
             run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Meren of Clan Nel Toth: experience", 1, |g| {
+            put(g, 0, "Meren of Clan Nel Toth");
+            let bear = put(g, 0, "Grizzly Bears");
+            zap(g, "Murder", bear, pick(vec![Target::Player(1)]));
+        }),
+        ("Fynn, the Fangbearer: 2 damage, 2 poison", 4, |g| {
+            put(g, 0, "Fynn, the Fangbearer");
+            let bat = put(g, 0, "Vampire Nighthawk");
+            combat(g, &[(bat, 1)], pick(vec![Target::Player(1)]));
+        }),
+        ("Necrogen Rotpriest: 1 damage, toxic 1, 1 more", 3, |g| {
+            put(g, 0, "Necrogen Rotpriest");
+            let toxic = put(g, 0, "Bilious Skulldweller");
+            combat(g, &[(toxic, 1)], pick(vec![Target::Player(1)]));
+        }),
+        ("Vraska, Betrayal's Sting", 7, |g| {
+            let vraska = put(g, 0, "Vraska, Betrayal's Sting");
+            g.objects[vraska.0 as usize].loyalty = 10;
+            g.players[1].poison = 2;
+            act(g, Action::Loyalty(vraska, 2));
+            run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Nuclear Fallout: 2 rad for each player", 4, |g| {
+            let fallout = hand(g, 0, "Nuclear Fallout");
+            act(g, Action::CastX(fallout, 2));
+            run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Persist", 1, |g| {
+            let shell = graveyard(g, 0, "Ambling Stormshell");
+            cast(g, "Persist", pick(vec![obj(shell), Target::Player(1)]));
+        }),
+        ("Black Sun's Zenith", 3, |g| {
+            sturdy(g, 0);
+            let sun = hand(g, 0, "Black Sun's Zenith");
+            act(g, Action::CastX(sun, 3));
+            run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Grim Poppet", 3, |g| {
+            cast(g, "Grim Poppet", pick(vec![Target::Player(1)]));
+        }),
+        ("Gristle Glutton: blight in an activation cost", 1, |g| {
+            let bear = sturdy(g, 0);
+            let glutton = put(g, 0, "Gristle Glutton");
+            hand(g, 0, "Island");
+            act(g, Action::ActivateWith(glutton, 0, bear));
+            run(g, pick(vec![Target::Player(1)]));
+        }),
+        ("Cinder Strike: blight in a spell's cost", 1, |g| {
+            let bear = sturdy(g, 0);
+            let angel = put(g, 1, "Serra Angel");
+            let strike = hand(g, 0, "Cinder Strike");
+            act(g, Action::CastWith(strike, bear));
+            run(g, pick(vec![Target::Player(1), obj(angel)]));
+        }),
+        ("Scuzzback Scrounger: blight on resolution", 1, |g| {
+            let bear = sturdy(g, 0);
+            put(g, 0, "Scuzzback Scrounger");
+            turn_with(g, 5, 0, |g| {
+                let l = g.legal_actions();
+                [Action::Pick(bear), Action::Target(Target::Player(1))]
+                    .into_iter()
+                    .find(|a| l.contains(a))
+                    .unwrap_or(l[0])
+            });
+        }),
+        ("Vorel of the Hull Clade", 5, |g| {
+            let vorel = put(g, 0, "Vorel of the Hull Clade");
+            let big = put(g, 0, "Ghalta, Primal Hunger");
+            plus(g, big, -2);
+            g.objects[big.0 as usize].stun = 3;
+            activate(g, vorel, 0, pick(vec![obj(big), Target::Player(1)]));
+        }),
+        ("Spark Double", 5, |g| {
+            let a = ajani(g);
+            cast(g, "Spark Double", |g| {
+                let l = g.legal_actions();
+                [Action::Pick(a), Action::Target(Target::Player(1))]
+                    .into_iter()
+                    .find(|x| l.contains(x))
+                    .unwrap_or(l[0])
+            });
+        }),
+        ("Semester's End: 4 and 1 more", 5, |g| {
+            let a = ajani(g);
+            cast(g, "Semester's End", only(obj(a)));
+            drive(g, Step::End, pick(vec![Target::Player(1)]));
+        }),
+        ("Oath of Eorl", 1, |g| {
+            cast(g, SAGA, pick(vec![Target::Player(1)]));
         }),
     ];
     let mut wrong = Vec::new();

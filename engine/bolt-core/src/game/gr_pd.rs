@@ -466,7 +466,9 @@ impl Game {
             }
             GrowPdEffect::PoisonAboutPlayer => {
                 if let Some(q) = item.about {
-                    self.gain_poison(q, self.vorinclex_scale(p, 1), Some(src));
+                    let n = self.vorinclex_scale(p, 1);
+                    self.gain_poison(q, n, Some(src));
+                    self.counters_placed(p, n);
                 }
             }
             GrowPdEffect::Gluntch { treasure } => {
@@ -1614,6 +1616,7 @@ impl Game {
             GrowPdEffect::ExperienceCounter => {
                 let n = self.vorinclex_scale(p, 1);
                 self.grpd.experience[p] = self.grpd.experience[p].saturating_add(n.max(0) as u32);
+                self.counters_placed(p, n);
             }
             GrowPdEffect::ReanimateIfExperienceElseHand(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {

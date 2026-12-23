@@ -9934,6 +9934,7 @@ impl Game {
                 let by = self.obj(id).controller;
                 let n = self.w4c_doublers_minus_puts(by, id, def.mana_ext.enters_with_minus_counters as i32);
                 self.obj_mut(id).counters -= n; // Vizier of Remedies, Melira
+                self.counters_placed(by, n);
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
@@ -16556,6 +16557,7 @@ impl Game {
                     let n = self.w4c_doublers_cost_puts(p, a.blight as i32);
                     let n = self.minus_counters_for(v, n); // Vizier, Melira
                     self.obj_mut(v).counters -= n; // -1/-1 counters
+                    self.w4c_doublers_report(p, n);
                 }
             } else if a.lpq_remove_plus_counter_from_yours {
                 if self.obj(v).zone == Zone::Battlefield && self.obj(v).counters > 0 {
@@ -20500,6 +20502,7 @@ impl Game {
                 let n = self.w4c_doublers_cost_puts(p, n as i32);
                 let n = self.minus_counters_for(x, n); // Vizier of Remedies, Melira
                 self.obj_mut(x).counters -= n;
+                self.w4c_doublers_report(p, n);
             }
         }
         // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
@@ -24731,6 +24734,10 @@ impl Game {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
+                if self.defs[def].loyalty.is_some() {
+                    let (by, l) = (self.obj(card).controller, self.obj(card).loyalty);
+                    self.counters_placed(by, l); // with Spark Double's one more: one event
+                }
                 if extra > 0 {
                     self.add_counters(card, extra); // The Mimeoplasm: the other card's power
                 }
@@ -26008,6 +26015,7 @@ impl Game {
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
                 let n = self.w4c_doublers_minus_puts(p, c, n as i32);
                 self.obj_mut(c).counters -= n; // -1/-1 counters
+                self.w4c_doublers_report(p, n);
             }
             (Decision::BlightCreature { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -31958,21 +31966,24 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let c = self.obj(id).counters;
+                        let mut also = 0; // -1/-1 and loyalty counters
                         if c > 0 {
                             self.add_counters(id, c);
                         } else {
                             let n = self.w4c_doublers_minus_puts(item.controller, id, -c);
                             self.obj_mut(id).counters -= n; // -1/-1 counters
+                            also += n;
                         }
                         if self.types_of(id).planeswalker {
                             let l = self.obj(id).loyalty;
                             let more = self.w4c_doublers_effect_puts(item.controller, id, l);
                             self.obj_mut(id).loyalty = l + more;
+                            also += more;
                         }
                         let o = self.obj(id);
                         let had = [o.stun, o.kind_counters, o.quest, o.time_counters as i32];
                         let more = had.map(|n| self.w4c_doublers_effect_puts(item.controller, id, n.max(0)));
-                        let added: i32 = more.iter().sum();
+                        let added = also + more.iter().sum::<i32>();
                         let o = self.obj_mut(id);
                         o.stun += more[0];
                         o.kind_counters += more[1];
@@ -37498,6 +37509,7 @@ impl Game {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let more = self.vorinclex_scale(item.controller, n - self.players[q].poison);
                     self.gain_poison(q, more, Some(item.source));
+                    self.counters_placed(item.controller, more);
                 }
             }
             Effect::LoseAllAbilities(slot) => {

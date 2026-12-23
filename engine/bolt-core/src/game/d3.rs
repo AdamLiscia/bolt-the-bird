@@ -920,6 +920,7 @@ impl Game {
                 let had = self.def_of(c).loyalty.unwrap_or(0);
                 let n = self.w4c_doublers_one_more(owner, c, had);
                 self.obj_mut(c).loyalty += n;
+                self.counters_placed(owner, n);
             }
             if self.types_of(c).creature {
                 self.add_counters(c, 1);

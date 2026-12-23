@@ -204,6 +204,7 @@ impl Game {
                         let r = &mut self.t8.rad[q];
                         r.0 += x;
                         r.1 = Some((src, trigger));
+                        self.counters_placed(p, x);
                     }
                 }
             }

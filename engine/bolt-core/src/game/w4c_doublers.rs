@@ -50,6 +50,19 @@ impl Game {
         (0..n).map(|_| self.add_counter_kind(x, k)).sum()
     }
 
+    /// `Game::counters_placed` for a player who may not be the resolving ability's controller, as for a
+    /// cost paid or a blight done by someone else: "whenever you put" is `by`'s.
+    pub(super) fn w4c_doublers_report(&mut self, by: PlayerId, n: i32) {
+        if n <= 0 {
+            return;
+        }
+        let before = self.triggered.len();
+        self.fire(by, When::YouPutCounters, None);
+        for t in &mut self.triggered[before..] {
+            t.amount = n;
+        }
+    }
+
     /// `by` puts `n` lore counters on the Saga `x` at once, `n` as already doubled or halved. Each
     /// chapter whose number they reach or pass triggers (CR 715.2b).
     pub(super) fn w4c_doublers_put_lore(&mut self, by: PlayerId, x: ObjId, n: i32) {

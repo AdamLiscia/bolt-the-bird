@@ -464,6 +464,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Battlefield && !self.cant_have_counters(c) {
                         let n = self.w4c_doublers_minus_puts(p, c, 1);
                         self.obj_mut(c).counters -= n; // a -1/-1 counter (CR 122.1)
+                        self.counters_placed(p, n);
                     }
                 }
             }

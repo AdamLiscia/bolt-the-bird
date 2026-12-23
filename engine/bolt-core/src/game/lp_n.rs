@@ -232,6 +232,7 @@ impl Game {
                     let r = &mut self.t8.rad[q];
                     r.0 += n;
                     r.1 = Some((src, trigger));
+                    self.counters_placed(p, n);
                 }
             }
             LpNEffect::CreateAmountTokensOnceEachTurn { def } => {

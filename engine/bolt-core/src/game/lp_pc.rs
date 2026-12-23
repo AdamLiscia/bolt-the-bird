@@ -520,6 +520,7 @@ impl Game {
                     let r = &mut self.t8.rad[a];
                     r.0 += n;
                     r.1 = Some((src, rad as usize));
+                    self.counters_placed(p, n);
                 }
             }
             LpPcEffect::RemoveKindCounterSelf => {
