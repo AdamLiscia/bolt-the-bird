@@ -497,7 +497,7 @@ impl Game {
             LpPaEffect::MinusCounters { slot, n } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
-                        let n = self.minus_counters_for(id, n as i32); // Vizier of Remedies
+                        let n = self.w4c_doublers_minus_puts(p, id, n as i32);
                         self.obj_mut(id).counters -= n;
                         self.counters_placed(p, n);
                     }
@@ -1777,7 +1777,9 @@ impl Game {
             }
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    self.obj_mut(c).kind_counters += 1;
+                    let n = self.w4c_doublers_effect_puts(item.controller, c, 1);
+                    self.obj_mut(c).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpPaEffect::TransformYourIncubators => {
@@ -2120,7 +2122,7 @@ impl Game {
         };
         self.lppa.impending_cast.remove(i);
         let n = self.def_of(id).lp_pa.impending as i32;
-        let n = self.vorinclex_scale(controller, n).clamp(0, 255) as u8;
+        let n = self.w4c_doublers_effect_puts(controller, id, n).clamp(0, 255) as u8;
         self.obj_mut(id).time_counters = n;
         self.counters_placed(controller, n as i32);
         let zcc = self.obj(id).zcc;
