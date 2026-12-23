@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane group: each player's or opponent's own choice (game/w4c_group.rs).
+pub mod w4c_group;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,28 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane group (game/w4c_group.rs), asked of the seat the resolving card names: `Pick`
+    /// one of `from` (`No`: none, or no more), what for in `why`.
+    W4cGroupPick {
+        from: Vec<ObjId>,
+        may: bool,
+        why: w4c_group::W4cGroupWhy,
+    },
+    /// Lane group: `Mode(i)` chooses creature type `options[i]`, `No` one that no card there has.
+    W4cGroupType { options: Vec<String> },
+    /// Lane group: `Discard` a card, or `No`. All discard together, once everyone has chosen: the
+    /// other players know that this seat will discard, not what.
+    W4cGroupDiscard,
+    /// Lane group: a card name: `Pick(c)` names what `c`, a card this seat owns, is called; `No` names
+    /// a card they don't own.
+    W4cGroupName,
+    /// Lane group: is `player` a friend, `Mode(0)`, or a foe, `Mode(1)`? Asked of the controller.
+    W4cGroupFriendOrFoe { player: PlayerId },
+    /// Lane group: `Yes` or `No` to what `why` says this seat may do.
+    W4cGroupMay { why: w4c_group::W4cGroupMay },
+    /// Lane group: `ChoosePlayer` which opponent chooses the next target, asked of the controller of
+    /// the spell while its targets are chosen.
+    W4cGroupOpponent,
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3666,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane group: the choices of the resolving effect (game/w4c_group.rs).
+    pub w4cgroup: w4c_group::W4cGroupState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4181,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cgroup: w4c_group::W4cGroupState::default(),
         }
     }
 
@@ -4362,6 +4389,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cg_note_def(def); // game/w4c_group.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -11096,6 +11124,8 @@ impl Game {
                     && !(self.lppc.chaos_game && self.lpl_player_protected(p, controller))
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
+                    // Oath of Druids, The Beamtown Bullies (game/w4c_group.rs).
+                    && (f.w4c_group == w4c_group::W4cGroupSlot::None || self.w4cg_player_ok(f, p))
             }
             // A source with several abilities on the stack: any of them (game/w3c_p.rs).
             Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
@@ -11618,6 +11648,9 @@ impl Game {
         }
         if f.other && x == item.source {
             return false;
+        }
+        if f.w4c_group != w4c_group::W4cGroupSlot::None && !self.w4cg_slot_ok(item, f, x) {
+            return false; // Nihiloor (game/w4c_group.rs)
         }
         // Dragonfire Blade: "hexproof from monocolored" (CR 702.11d).
         let o = self.obj(x);
@@ -19368,6 +19401,9 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                if self.w4cgroup.on {
+                    self.w4cg_attacks_declared(); // Nihiloor (game/w4c_group.rs)
+                }
                 self.attack_triggers_again(before);
                 self.passes = 0;
                 self.give_priority(self.active);
@@ -21336,6 +21372,8 @@ impl Game {
         let done = self.lppd_target_chosen() || done;
         if done {
             self.finish_choosing();
+        } else if self.w4cgroup.on {
+            self.w4cg_next_chooser(); // "of an opponent's choice" (game/w4c_group.rs)
         }
     }
 
@@ -24517,6 +24555,13 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            d @ (Decision::W4cGroupPick { .. }
+            | Decision::W4cGroupType { .. }
+            | Decision::W4cGroupDiscard
+            | Decision::W4cGroupName
+            | Decision::W4cGroupFriendOrFoe { .. }
+            | Decision::W4cGroupMay { .. }
+            | Decision::W4cGroupOpponent) => self.w4cg_legal(p, d), // game/w4c_group.rs
         }
     }
 
@@ -24538,6 +24583,9 @@ impl Game {
         let Some(d) = self.w3cp_decide(p, d, a) else {
             return; // game/w3c_p.rs
         };
+        if self.w4cg_opponent_named(&d, a) {
+            return; // who chooses the next target (game/w4c_group.rs)
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -27809,6 +27857,15 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (
+                d @ (Decision::W4cGroupPick { .. }
+                | Decision::W4cGroupType { .. }
+                | Decision::W4cGroupDiscard
+                | Decision::W4cGroupName
+                | Decision::W4cGroupFriendOrFoe { .. }
+                | Decision::W4cGroupMay { .. }),
+                a,
+            ) => self.w4cg_decide(d, a), // game/w4c_group.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -35656,6 +35713,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cGroup(e) => self.w4cg_effect(item, legal, e), // game/w4c_group.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40296,6 +40354,11 @@ impl Game {
                 self.push_item(item);
             } else if self.trigger_can_target(&item, &ability) {
                 let who = self.lppd_target_chooser(&item); // Confusion in the Ranks (game/lp_pd.rs)
+                let who = if self.w4cgroup.on && self.w4cg_active_chooses(&item) {
+                    self.active // Oath of Druids (game/w4c_group.rs)
+                } else {
+                    who
+                };
                 self.choosing = Some(Choosing {
                     item,
                     then,

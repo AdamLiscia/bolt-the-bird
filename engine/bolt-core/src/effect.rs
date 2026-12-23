@@ -313,6 +313,9 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core, lane group: who chooses this target, or whose turn, lands or creatures it depends
+    /// on (game/w4c_group.rs).
+    pub w4c_group: crate::game::w4c_group::W4cGroupSlot,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -499,6 +502,7 @@ impl Filter {
         w3ch_counter: None,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_group: crate::game::w4c_group::W4cGroupSlot::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4182,6 +4186,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane group: each player's or opponent's own choice (game/w4c_group.rs).
+    LaneW4cGroup(crate::game::w4c_group::W4cGroupEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6628,6 +6634,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane group's trigger (game/w4c_group.rs).
+    W4cGroup(crate::game::w4c_group::W4cGroupWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

@@ -1,0 +1,249 @@
+//! Cards push 4 core, lane group: each player, or each opponent, makes their own choice (bolt-core
+//! game/w4c_group.rs). Card text: assets/CMD_oracle*.json. Tests: tests/w4_c_group.rs.
+
+use super::*;
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
+use bolt_core::game::w4c_group::{
+    W4cGroupEffect as Op, W4cGroupFrom as From, W4cGroupPick, W4cGroupSlot as Slot, W4cGroupThen as Then,
+    W4cGroupWhen, W4cGroupWho as Each,
+};
+
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+const OPP_NONBASIC: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    lands: true,
+    nonbasic: true,
+    controller: Controller::Opponent,
+    ..Filter::ANY
+};
+const YOUR_NONLEGENDARY_CREATURE_CARD: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    graveyard: Some(true),
+    nonlegendary: true,
+    controller: Controller::You,
+    ..Filter::ANY
+};
+
+const fn g(e: Op) -> Effect {
+    Effect::LaneW4cGroup(e)
+}
+
+const fn pick(who: Each, from: From, may: bool, then: Then) -> Effect {
+    g(Op::Pick(W4cGroupPick { who, from, may, then }))
+}
+
+/// `f` with something of this lane's about it.
+const fn slot(f: Filter, w4c_group: Slot) -> Filter {
+    Filter { w4c_group, ..f }
+}
+
+/// Turns the lane's hooks on: every card here does.
+fn lane(d: &mut CardDef) {
+    d.lp_pb.w4c_group = true;
+}
+
+/// Station (CR 702.184), as the Spacecraft in w3_s4.
+fn station(d: &mut CardDef, at: u8) {
+    let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+    d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+    d.activated[n].sorcery = true;
+    d.activated[n].amount_from_victim_power = true;
+    d.station_creature_at = at;
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        "Summon: Valefor" => s(
+            &[
+                "I — Sonic Wings — Each opponent chooses a creature with the greatest mana value among creatures they control. Return those creatures to their owners' hands.",
+                "II, III, IV — Tap up to one target creature and put a stun counter on it.",
+            ],
+            |d, _| {
+                lane(d);
+                let wings = pick(Each::Opponents, From::GreatestManaValue, false, Then::ToHand);
+                chapter(d, 1, Ability::new(vec![], vec![wings]));
+                for n in [2, 3, 4] {
+                    chapter(d, n, up_to(vec![CREATURE], vec![Effect::TapAndStun(0)]));
+                }
+            },
+        ),
+        "Grave Sifter" => s(
+            &[
+                "When this creature enters, each player chooses a creature type and returns any number of cards of that type from their graveyard to their hand.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Enters, vec![], vec![g(Op::TypeToHand)]);
+            },
+        ),
+        "Borderland Explorer" => s(
+            &[
+                "When this creature enters, each player may discard a card. Each player who discarded a card this way may search their library for a basic land card, reveal it, put it into their hand, then shuffle.",
+            ],
+            |d, _| {
+                lane(d);
+                let e = Op::MaySearch { discard: true, what: SearchFor::BasicLand };
+                on(d, When::Enters, vec![], vec![g(e)]);
+            },
+        ),
+        "Noble Benefactor" => s(
+            &[
+                "When this creature dies, each player may search their library for a card and put that card into their hand. Then each player who searched their library this way shuffles.",
+            ],
+            |d, _| {
+                lane(d);
+                let e = Op::MaySearch { discard: false, what: SearchFor::Any };
+                on(d, When::Dies, vec![], vec![g(e)]);
+            },
+        ),
+        "Conundrum Sphinx" => s(
+            &[
+                "Whenever this creature attacks, each player chooses a card name. Then each player reveals the top card of their library. If the card a player revealed has the name they chose, that player puts it into their hand. If it doesn't, that player puts it on the bottom of their library.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Attacks, vec![], vec![g(Op::NameTopCard)]);
+            },
+        ),
+        "Zndrsplt's Judgment" => s(
+            &[
+                "For each player, choose friend or foe. Each friend creates a token that's a copy of a creature they control. Each foe returns a creature they control to its owner's hand.",
+            ],
+            |d, _| {
+                lane(d);
+                let e = Op::FriendOrFoe { friend: Then::CopyToken, foe: Then::ToHand };
+                spell(d, vec![], vec![g(e)]);
+            },
+        ),
+        "The Horus Heresy" => s(
+            &[
+                "I — For each opponent, gain control of up to one target nonlegendary creature that player controls for as long as this Saga remains on the battlefield.",
+                "II — Draw a card for each creature you control but don't own.",
+                "III — Starting with you, each player chooses a creature. Destroy each creature chosen this way.",
+            ],
+            |d, _| {
+                lane(d);
+                let nonlegendary = Filter { nonlegendary: true, ..OPP_CREATURE };
+                let theirs = per_player(nonlegendary, bolt_core::LpPdSlot::EachUpTo);
+                chapter(d, 1, up_to(theirs, vec![g(Op::TakeWhileSourceRemains)]));
+                let borrowed = W3cAWhat { not_owned: true, ..W3cAWhat::CREATURE };
+                let count = W3cACount::Permanents(W3cAWho::You, borrowed);
+                let cards = W3cAEffect::Run(count, W3cADo::Draw(W3cAWho::You)).effect();
+                chapter(d, 2, Ability::new(vec![], vec![cards]));
+                let doom = pick(Each::EachFromYou, From::AnyCreature, false, Then::Destroy);
+                chapter(d, 3, Ability::new(vec![], vec![doom]));
+            },
+        ),
+        // The active player chooses the target ("that player chooses target player ...").
+        "Oath of Druids" => s(
+            &[
+                "At the beginning of each player's upkeep, that player chooses target player who controls more creatures than they do and is their opponent. The first player may reveal cards from the top of their library until they reveal a creature card. If the first player does, that player puts that card onto the battlefield and all other cards revealed this way into their graveyard.",
+            ],
+            |d, _| {
+                lane(d);
+                let more = slot(Filter::PLAYER, Slot::MoreCreaturesThanActive);
+                on(d, When::Upkeep { your_turn_only: false }, vec![more], vec![g(Op::ActiveMayRevealCreature)]);
+            },
+        ),
+        "Oath of Lieges" => s(
+            &[
+                "At the beginning of each player's upkeep, that player chooses target player who controls more lands than they do and is their opponent. The first player may search their library for a basic land card, put that card onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                lane(d);
+                let more = slot(Filter::PLAYER, Slot::MoreLandsThanActive);
+                on(d, When::Upkeep { your_turn_only: false }, vec![more], vec![g(Op::ActiveMaySearchBasic)]);
+            },
+        ),
+        "The Beamtown Bullies" => s(
+            &[
+                "{T}: Target opponent whose turn it is puts target nonlegendary creature card from your graveyard onto the battlefield under their control. It gains haste. Goad it. At the beginning of the next end step, exile it.",
+            ],
+            |d, _| {
+                lane(d);
+                let targets = vec![slot(OPPONENT, Slot::WhoseTurnItIs), YOUR_NONLEGENDARY_CREATURE_CARD];
+                activated(d, "", true, targets, vec![g(Op::GiveGoaded { player: 0, card: 1 })]);
+            },
+        ),
+        "S.S. Botany Bay" => s(
+            &[
+                "{T}: Each opponent exiles a card from their graveyard. You may exile a card from your graveyard.",
+                "Station",
+                "8+ | Flying",
+                "Whenever S.S. Botany Bay deals combat damage to a player, return each creature card you own exiled with it to the battlefield.",
+            ],
+            |d, _| {
+                lane(d);
+                let effects = vec![
+                    pick(Each::Opponents, From::TheirGraveyard, false, Then::ExileWithSource),
+                    pick(Each::You, From::TheirGraveyard, true, Then::ExileWithSource),
+                ];
+                activated(d, "", true, vec![], effects);
+                station(d, 8);
+                d.keywords = d.keywords.with(Keywords::FLYING); // matters only as a creature
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![g(Op::ReturnExiledCreatures)]);
+            },
+        ),
+        "Nihiloor" => s(
+            &[
+                "When Nihiloor enters, for each opponent, tap up to one untapped creature you control. When you do, gain control of target creature that player controls with power less than or equal to the tapped creature's power for as long as you control Nihiloor.",
+                "Whenever you attack with a creature an opponent owns, you gain 2 life and that player loses 2 life.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Enters, vec![], vec![g(Op::TapForEachOpponent { trigger: 1 })]);
+                let theirs = Filter { lppa_about_controls: true, ..slot(CREATURE, Slot::PowerAtMostTapped) };
+                on(d, When::Never, vec![theirs], vec![g(Op::TakeWhileYouControlSource(0))]); // 1: "when you do"
+                on(
+                    d,
+                    When::W4cGroup(W4cGroupWhen::YouAttackWithOpponentsCreature),
+                    vec![],
+                    vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::LoseLife { who: Who::ThatPlayer, n: 2 }],
+                );
+            },
+        ),
+        "Volcanic Offering" => s(
+            &[
+                "Destroy target nonbasic land you don't control and target nonbasic land of an opponent's choice you don't control.",
+                "Volcanic Offering deals 7 damage to target creature you don't control and 7 damage to target creature of an opponent's choice you don't control.",
+            ],
+            |d, _| {
+                lane(d);
+                let targets = vec![
+                    OPP_NONBASIC,
+                    slot(OPP_NONBASIC, Slot::OpponentsChoice),
+                    OPP_CREATURE,
+                    slot(OPP_CREATURE, Slot::OpponentsChoice),
+                ];
+                let effects = vec![
+                    g(Op::DestroyFirst(2)),
+                    damage(7, Recipient::Target(2)),
+                    damage(7, Recipient::Target(3)),
+                ];
+                spell(d, targets, effects);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W4_C_GROUP_SCRIPTED: &[&str] = &[
+    "Summon: Valefor",
+    "Grave Sifter",
+    "Borderland Explorer",
+    "Noble Benefactor",
+    "Conundrum Sphinx",
+    "Zndrsplt's Judgment",
+    "The Horus Heresy",
+    "Oath of Druids",
+    "Oath of Lieges",
+    "The Beamtown Bullies",
+    "S.S. Botany Bay",
+    "Nihiloor",
+    "Volcanic Offering",
+];

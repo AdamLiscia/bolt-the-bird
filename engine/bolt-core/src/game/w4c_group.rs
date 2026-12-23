@@ -1,0 +1,997 @@
+//! Push 4 core, lane group: effects in which each player, or each opponent, makes their own choice.
+//!
+//! - One effect starts a [`Run`] (kept in [`W4cGroupState`]). Before each question
+//!   [`W4cGroupEffect::Continue`] is queued in front of the resolving entry's other effects, so the
+//!   answer is always in before anything else happens, and a player who leaves while they choose
+//!   (CR 800.4a) is passed over.
+//! - The seats choose in turn order from the active player (CR 101.4), or from the player the card
+//!   names. What they chose is public ([`W4cGroupState::choices`]) except a card to discard, of which
+//!   the others only know that there is one ([`W4cGroupState::discarding`]). With exactly one legal
+//!   choice, and no "may" or "up to", nobody is asked.
+//! - What was chosen then happens together. Permanents with triggered abilities are moved last, so
+//!   that they see the others leave (CR 603.10a).
+//! - Targets chosen by someone other than the controller are targets, chosen as the spell or ability
+//!   goes on the stack ([`W4cGroupSlot`]); everything about their legality stays with the controller.
+//!
+//! Accepted limits:
+//! - Two permanents with "leaves" triggers that leave together may not see each other leave: they
+//!   move one after another (lane mass has the exact version, game/w4c_mass.rs).
+//! - A card name that isn't one of the namer's own cards is `No`: it could never match.
+//!
+//! Every hook outside this file reads [`W4cGroupState::on`], set once a card with
+//! `LpPbExt::w4c_group` exists, or a [`Filter::w4c_group`] or effect that only this lane's cards have.
+
+use super::*;
+
+/// Who chooses, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupWho {
+    You,
+    /// "Starting with you, each player."
+    EachFromYou,
+    /// Each opponent, in turn order from the active player.
+    Opponents,
+    /// These seats (a bit each), in turn order from the active player.
+    Seats(u8),
+}
+
+/// What each of them chooses one of. "They" is the seat that chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupFrom {
+    /// A creature with the greatest mana value among creatures they control.
+    GreatestManaValue,
+    /// A creature they control.
+    TheirCreature,
+    /// A creature, anyone's.
+    AnyCreature,
+    /// A card in their graveyard.
+    TheirGraveyard,
+}
+
+/// What happens to everything chosen, together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupThen {
+    /// To its owner's hand.
+    ToHand,
+    Destroy,
+    /// The one who chose it creates a token that's a copy of it.
+    CopyToken,
+    /// Exiled with the source (`Game::exiled_with`).
+    ExileWithSource,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cGroupPick {
+    pub who: W4cGroupWho,
+    pub from: W4cGroupFrom,
+    pub may: bool,
+    pub then: W4cGroupThen,
+}
+
+/// What a [`Decision::W4cGroupPick`] is for, for its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupWhy {
+    /// To its owner's hand.
+    ToHand,
+    Destroy,
+    CopyToken,
+    Exile,
+    /// Tap it, to take a creature this player controls (Nihiloor).
+    TapAgainst(PlayerId),
+}
+
+/// What a [`Decision::W4cGroupMay`] is for, for its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupMay {
+    /// "May search their library."
+    Search,
+    /// "May reveal cards from the top of their library until they reveal a creature card."
+    RevealUntilCreature,
+}
+
+/// A target slot with something of this lane's about it (`Filter::w4c_group`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum W4cGroupSlot {
+    #[default]
+    None,
+    /// "Target ... of an opponent's choice": the controller names an opponent, who chooses it. It's
+    /// a "target" word of its own, so it may be what another slot already has.
+    OpponentsChoice,
+    /// "Target opponent whose turn it is."
+    WhoseTurnItIs,
+    /// Chosen by the active player: "target player who controls more creatures than they do and is
+    /// their opponent".
+    MoreCreaturesThanActive,
+    /// The same with lands.
+    MoreLandsThanActive,
+    /// "With power less than or equal to the tapped creature's power": the trigger's `extra`, whose
+    /// zone-change count is the trigger's `amount` (as it last existed, once it's gone).
+    PowerAtMostTapped,
+}
+
+/// This lane's triggers ([`When::W4cGroup`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupWhen {
+    /// "Whenever you attack with a creature an opponent owns": once for each; `about` is its owner.
+    YouAttackWithOpponentsCreature,
+}
+
+/// Lane group's effects ([`Effect::LaneW4cGroup`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupEffect {
+    Pick(W4cGroupPick),
+    /// "For each player, choose friend or foe. Each friend [chooses a creature they control for
+    /// `friend`]. Each foe [the same for `foe`]."
+    FriendOrFoe {
+        friend: W4cGroupThen,
+        foe: W4cGroupThen,
+    },
+    /// "Each player chooses a creature type and returns any number of cards of that type from their
+    /// graveyard to their hand."
+    TypeToHand,
+    /// "Each player may search their library for [`what`], put it into their hand, then shuffle."
+    /// With `discard`, first "each player may discard a card", and only those who did may search.
+    MaySearch {
+        discard: bool,
+        what: SearchFor,
+    },
+    /// "Each player chooses a card name. Then each player reveals the top card of their library": to
+    /// their hand if it has that name, else to the bottom of their library.
+    NameTopCard,
+    /// The active player may reveal cards until a creature card: onto the battlefield, the others
+    /// into their graveyard (Oath of Druids).
+    ActiveMayRevealCreature,
+    /// The active player may put a basic land card from their library onto the battlefield, then
+    /// shuffles (Oath of Lieges).
+    ActiveMaySearchBasic,
+    /// You gain control of every target for as long as the source remains on the battlefield.
+    TakeWhileSourceRemains,
+    /// You gain control of the target in this slot for as long as you control the source.
+    TakeWhileYouControlSource(u8),
+    /// "For each opponent, tap up to one untapped creature you control. When you do, [trigger]", a
+    /// trigger of its own for each, with that opponent as `about` ([`W4cGroupSlot::PowerAtMostTapped`]).
+    TapForEachOpponent {
+        trigger: usize,
+    },
+    /// The player in slot `player` puts the card in slot `card` onto the battlefield under their
+    /// control. It gains haste, you goad it, and it's exiled at the beginning of the next end step.
+    GiveGoaded {
+        player: u8,
+        card: u8,
+    },
+    /// Destroys the first `n` targets, together.
+    DestroyFirst(u8),
+    /// Each creature card you own exiled with the source returns to the battlefield.
+    ReturnExiledCreatures,
+    /// Goes on with the run (the engine's own).
+    Continue,
+}
+
+/// One resolving effect's run of questions.
+#[derive(Clone, Debug)]
+struct Run {
+    task: W4cGroupEffect,
+    /// The seats still to answer (or be answered for), the current one first.
+    left: Vec<PlayerId>,
+    /// Everyone who was to answer the first question.
+    seats: Vec<PlayerId>,
+    /// The discards are done (`MaySearch`).
+    searching: bool,
+    /// Who said yes and searches now.
+    searcher: Option<PlayerId>,
+    /// The creature type the current seat chose.
+    kind: Option<(PlayerId, String)>,
+    /// Friends, or those who set a card aside to discard.
+    said: Vec<PlayerId>,
+    /// The names chosen (`None`: another card's).
+    names: Vec<(PlayerId, Option<String>)>,
+    /// What was chosen, by or for whom, with its zone-change count.
+    picks: Vec<(PlayerId, ObjId, u32)>,
+}
+
+/// Lane group's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct W4cGroupState {
+    pub on: bool,
+    run: Option<Box<Run>>,
+}
+
+impl W4cGroupState {
+    /// What has been chosen openly so far in the resolving effect, and by or for which seat.
+    pub fn choices(&self) -> Vec<(PlayerId, ObjId)> {
+        self.run
+            .as_ref()
+            .filter(|r| !matches!(r.task, W4cGroupEffect::MaySearch { .. }))
+            .map_or(Vec::new(), |r| r.picks.iter().map(|e| (e.0, e.1)).collect())
+    }
+
+    /// Who has said they'll discard a card (public; which card isn't).
+    pub fn discarding(&self) -> Vec<PlayerId> {
+        self.run
+            .as_ref()
+            .filter(|r| matches!(r.task, W4cGroupEffect::MaySearch { .. }))
+            .map_or(Vec::new(), |r| r.said.clone())
+    }
+
+    /// The card names chosen so far (`None`: a card the namer doesn't own).
+    pub fn names(&self) -> Vec<(PlayerId, Option<String>)> {
+        self.run.as_ref().map_or(Vec::new(), |r| r.names.clone())
+    }
+}
+
+impl W4cGroupThen {
+    fn why(self) -> W4cGroupWhy {
+        match self {
+            W4cGroupThen::ToHand => W4cGroupWhy::ToHand,
+            W4cGroupThen::Destroy => W4cGroupWhy::Destroy,
+            W4cGroupThen::CopyToken => W4cGroupWhy::CopyToken,
+            W4cGroupThen::ExileWithSource => W4cGroupWhy::Exile,
+        }
+    }
+}
+
+impl Game {
+    /// An object is now card `def` (`Game::note_def_gates`).
+    pub(super) fn w4cg_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.w4cgroup.on |= d.lp_pb.w4c_group || d.back.as_deref().is_some_and(|b| b.lp_pb.w4c_group);
+    }
+
+    // ---- targets ----
+
+    /// Whether player `q` is what this lane's slot asks for.
+    pub(super) fn w4cg_player_ok(&self, f: &Filter, q: PlayerId) -> bool {
+        let a = self.active;
+        let more = |of: fn(&Types) -> bool| {
+            let count = |p: PlayerId| self.permanents(p).filter(|&x| of(&self.types_of(x))).count();
+            q != a && !self.has_left(a) && count(q) > count(a)
+        };
+        match f.w4c_group {
+            W4cGroupSlot::WhoseTurnItIs => q == a,
+            W4cGroupSlot::MoreCreaturesThanActive => more(|t| t.creature),
+            W4cGroupSlot::MoreLandsThanActive => more(|t| t.land),
+            _ => true,
+        }
+    }
+
+    /// Whether permanent `x` is what this lane's slot of `item` asks for.
+    pub(super) fn w4cg_slot_ok(&self, item: &StackItem, f: &Filter, x: ObjId) -> bool {
+        if f.w4c_group != W4cGroupSlot::PowerAtMostTapped {
+            return true;
+        }
+        let Some(c) = item.extra else { return false };
+        let o = self.obj(c);
+        let there = o.zone == Zone::Battlefield && o.zcc as i32 == item.amount;
+        self.power(x) <= if there { self.power(c) } else { o.last_power }
+    }
+
+    /// Whether the active player, not its controller, chooses the targets of the trigger `item`.
+    pub(super) fn w4cg_active_chooses(&self, item: &StackItem) -> bool {
+        self.ability_of(item).targets.iter().any(|f| {
+            matches!(
+                f.w4c_group,
+                W4cGroupSlot::MoreCreaturesThanActive | W4cGroupSlot::MoreLandsThanActive
+            )
+        })
+    }
+
+    fn w4cg_opponent_chooses(&self, item: &StackItem) -> bool {
+        let slots = &self.ability_of(item).targets;
+        slots.iter().any(|f| f.w4c_group == W4cGroupSlot::OpponentsChoice)
+    }
+
+    /// A target was chosen and there are more to choose: by the controller, or by the opponent they
+    /// name now.
+    pub(super) fn w4cg_next_chooser(&mut self) {
+        let Some(c) = self.choosing.as_ref() else {
+            return;
+        };
+        if !self.w4cg_opponent_chooses(&c.item) {
+            return;
+        }
+        let you = c.item.controller;
+        let slot = self.ability_of(&c.item).targets.get(c.item.targets.len());
+        if slot.is_none_or(|f| f.w4c_group != W4cGroupSlot::OpponentsChoice) {
+            self.pending = Pending::ChooseTarget(you);
+            return;
+        }
+        let opponents: Vec<PlayerId> = self.opponents(you).collect();
+        match opponents.as_slice() {
+            [] => self.pending = Pending::ChooseTarget(you),
+            &[q] => self.pending = Pending::ChooseTarget(q),
+            _ => {
+                self.decision = Some(Decision::W4cGroupOpponent);
+                self.pending = Pending::Decide(you);
+            }
+        }
+    }
+
+    // ---- triggers ----
+
+    pub(super) fn w4cg_attacks_declared(&mut self) {
+        let p = self.active;
+        let theirs: Vec<(ObjId, PlayerId)> = self.combat.as_ref().map_or(Vec::new(), |c| {
+            let all = c.attackers.iter().map(|&a| (a, self.obj(a).owner));
+            all.filter(|e| e.1 != p).collect()
+        });
+        if theirs.is_empty() {
+            return;
+        }
+        let when = When::W4cGroup(W4cGroupWhen::YouAttackWithOpponentsCreature);
+        for id in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(id).triggers.iter().map(|t| t.when).collect();
+            for (n, _) in whens.into_iter().enumerate().filter(|e| e.1 == when) {
+                for &(a, owner) in &theirs {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(a),
+                        about: Some(owner),
+                        ..Game::casting(id, p)
+                    });
+                }
+            }
+        }
+    }
+
+    // ---- effects ----
+
+    fn w4cg_seats(&self, you: PlayerId, who: W4cGroupWho) -> Vec<PlayerId> {
+        let mut v: Vec<PlayerId> = match who {
+            W4cGroupWho::You => vec![you],
+            W4cGroupWho::EachFromYou => std::iter::once(you).chain(self.opponents(you)).collect(),
+            W4cGroupWho::Opponents => self.apnap().filter(|&q| q != you).collect(),
+            W4cGroupWho::Seats(m) => self.apnap().filter(|&q| m & (1 << q) != 0).collect(),
+        };
+        v.retain(|&q| !self.has_left(q));
+        v
+    }
+
+    /// Puts `v` in front of the resolving entry's remaining effects.
+    fn w4cg_queue(&mut self, v: Vec<W4cGroupEffect>) {
+        if let Some(r) = self.resolving.as_mut() {
+            for e in v.into_iter().rev() {
+                r.remaining.push_front(Effect::LaneW4cGroup(e));
+            }
+        }
+    }
+
+    /// Asks `p`, with the run kept and `Continue` queued behind the answer.
+    fn w4cg_ask(&mut self, r: Box<Run>, p: PlayerId, d: Decision) {
+        self.w4cgroup.run = Some(r);
+        self.w4cg_queue(vec![W4cGroupEffect::Continue]);
+        self.ask(p, d);
+    }
+
+    /// The source's zone-change count, if it's still the permanent the ability came from.
+    fn w4cg_source_here(&self, item: &StackItem) -> Option<u32> {
+        let o = self.obj(item.source);
+        (o.zone == Zone::Battlefield && self.still_same_source(item)).then_some(o.zcc)
+    }
+
+    pub(super) fn w4cg_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cGroupEffect) {
+        let (you, src) = (item.controller, item.source);
+        if self.has_left(you) {
+            return self.w4cg_drop_run(); // CR 800.4a: it left the game with its controller
+        }
+        let seats = match e {
+            W4cGroupEffect::Continue => {
+                if let Some(r) = self.w4cgroup.run.take() {
+                    self.w4cg_step(item, r);
+                }
+                return;
+            }
+            W4cGroupEffect::Pick(k) => self.w4cg_seats(you, k.who),
+            W4cGroupEffect::FriendOrFoe { .. } => self.w4cg_seats(you, W4cGroupWho::EachFromYou),
+            W4cGroupEffect::TypeToHand | W4cGroupEffect::NameTopCard => self.apnap().collect(),
+            W4cGroupEffect::MaySearch { .. } => {
+                self.lppd.held.clear();
+                self.apnap().collect()
+            }
+            W4cGroupEffect::ActiveMayRevealCreature | W4cGroupEffect::ActiveMaySearchBasic => {
+                self.w4cg_seats(you, W4cGroupWho::Seats(1 << self.active))
+            }
+            W4cGroupEffect::TapForEachOpponent { .. } => self.w4cg_seats(you, W4cGroupWho::Opponents),
+            W4cGroupEffect::TakeWhileSourceRemains => {
+                // CR 611.2b: if the source has already left, the effect does nothing.
+                if let Some(zcc) = self.w4cg_source_here(item) {
+                    for n in 0..item.targets.len() {
+                        if let Some((c, before)) = self.w4cg_take(item, legal, n as u8) {
+                            let entry = (c, self.obj(c).zcc, src, zcc, you, before);
+                            self.lppa.control_while_on_battlefield.push(entry);
+                        }
+                    }
+                }
+                return;
+            }
+            W4cGroupEffect::TakeWhileYouControlSource(n) => {
+                let here = self.w4cg_source_here(item);
+                if let Some(zcc) = here.filter(|_| self.obj(src).controller == you) {
+                    if let Some((c, before)) = self.w4cg_take(item, legal, n) {
+                        let entry = (c, self.obj(c).zcc, src, zcc, you, before);
+                        self.control_while.push(entry);
+                    }
+                }
+                return;
+            }
+            W4cGroupEffect::GiveGoaded { player, card } => {
+                return self.w4cg_give_goaded(item, legal, player, card);
+            }
+            W4cGroupEffect::DestroyFirst(k) => {
+                let all = (0..k).filter_map(|n| Game::slot_object(item, legal, n));
+                let all: Vec<ObjId> = all.collect();
+                return self.w4cg_leave(all, W4cGroupThen::Destroy);
+            }
+            W4cGroupEffect::ReturnExiledCreatures => return self.w4cg_return_exiled(item),
+        };
+        self.w4cg_step(
+            item,
+            Box::new(Run {
+                task: e,
+                left: seats.clone(),
+                seats,
+                searching: matches!(e, W4cGroupEffect::MaySearch { discard: false, .. }),
+                searcher: None,
+                kind: None,
+                said: Vec::new(),
+                names: Vec::new(),
+                picks: Vec::new(),
+            }),
+        );
+    }
+
+    /// Goes on with `r`: the next question, or the results.
+    fn w4cg_step(&mut self, item: &StackItem, mut r: Box<Run>) {
+        let you = item.controller;
+        r.left.retain(|&q| !self.has_left(q));
+        r.seats.retain(|&q| !self.has_left(q));
+        r.said.retain(|&q| !self.has_left(q));
+        // What a player who left owned went with them (CR 800.4a), chosen or not.
+        r.picks.retain(|&(_, c, zcc)| self.obj(c).zcc == zcc);
+        match r.task {
+            W4cGroupEffect::Pick(k) => {
+                while let Some(&q) = r.left.first() {
+                    let from = self.w4cg_options(k.from, q);
+                    if from.is_empty() || from.len() == 1 && !k.may {
+                        r.picks.extend(from.first().map(|&c| (q, c, self.obj(c).zcc)));
+                        r.left.remove(0);
+                        continue;
+                    }
+                    let (may, why) = (k.may, k.then.why());
+                    return self.w4cg_ask(r, q, Decision::W4cGroupPick { from, may, why });
+                }
+                self.w4cg_picked(item, &r, k.then);
+            }
+            W4cGroupEffect::FriendOrFoe { friend, foe } => {
+                if let Some(&player) = r.left.first() {
+                    return self.w4cg_ask(r, you, Decision::W4cGroupFriendOrFoe { player });
+                }
+                let seats = |friends: bool| {
+                    let v = r.seats.iter().filter(|&q| r.said.contains(q) == friends);
+                    v.fold(0u8, |m, &q| m | (1 << q))
+                };
+                let pick = |mask: u8, then: W4cGroupThen| {
+                    W4cGroupEffect::Pick(W4cGroupPick {
+                        who: W4cGroupWho::Seats(mask),
+                        from: W4cGroupFrom::TheirCreature,
+                        may: false,
+                        then,
+                    })
+                };
+                let next = vec![pick(seats(true), friend), pick(seats(false), foe)];
+                self.w4cg_queue(next);
+            }
+            W4cGroupEffect::TypeToHand => self.w4cg_types(r),
+            W4cGroupEffect::MaySearch { what, .. } => self.w4cg_searches(r, what),
+            W4cGroupEffect::NameTopCard => {
+                while let Some(&q) = r.left.first() {
+                    if self.players[q].library.is_empty() {
+                        r.left.remove(0); // nothing to reveal, whatever they name
+                        continue;
+                    }
+                    return self.w4cg_ask(r, q, Decision::W4cGroupName);
+                }
+                self.w4cg_reveal_tops(&r);
+            }
+            W4cGroupEffect::ActiveMayRevealCreature => {
+                let Some(&q) = r.seats.first() else { return };
+                if r.left.is_empty() {
+                    if r.said.contains(&q) {
+                        self.w4cg_reveal_until_creature(q);
+                    }
+                } else if !self.players[q].library.is_empty() {
+                    let why = W4cGroupMay::RevealUntilCreature;
+                    self.w4cg_ask(r, q, Decision::W4cGroupMay { why });
+                }
+            }
+            W4cGroupEffect::ActiveMaySearchBasic => {
+                if let Some(q) = r.searcher.take() {
+                    let search = Decision::Search {
+                        what: SearchFor::BasicLand,
+                        to: SearchTo::Battlefield { tapped: false },
+                        left: 1,
+                    };
+                    if !self.has_left(q) {
+                        self.ask(q, search); // the last question
+                    }
+                } else if let Some(&q) = r.left.first() {
+                    let why = W4cGroupMay::Search;
+                    self.w4cg_ask(r, q, Decision::W4cGroupMay { why });
+                }
+            }
+            W4cGroupEffect::TapForEachOpponent { trigger } => {
+                while let Some(&q) = r.left.first() {
+                    let from: Vec<ObjId> = self
+                        .creatures(you)
+                        .filter(|&c| !self.obj(c).tapped && !r.picks.iter().any(|e| e.1 == c))
+                        .collect();
+                    if from.is_empty() {
+                        r.left.remove(0);
+                        continue;
+                    }
+                    let why = W4cGroupWhy::TapAgainst(q);
+                    return self.w4cg_ask(r, you, Decision::W4cGroupPick { from, may: true, why });
+                }
+                self.w4cg_tapped(item, &r, trigger);
+            }
+            _ => {}
+        }
+    }
+
+    fn w4cg_options(&self, from: W4cGroupFrom, q: PlayerId) -> Vec<ObjId> {
+        match from {
+            W4cGroupFrom::TheirCreature => self.creatures(q).collect(),
+            W4cGroupFrom::GreatestManaValue => {
+                let most = self.creatures(q).map(|c| self.w4cg_mana_value(c)).max();
+                self.creatures(q)
+                    .filter(|&c| Some(self.w4cg_mana_value(c)) == most)
+                    .collect()
+            }
+            W4cGroupFrom::AnyCreature => {
+                let all = self.battlefield.iter().copied();
+                all.filter(|&c| self.types_of(c).creature).collect()
+            }
+            W4cGroupFrom::TheirGraveyard => self.players[q].graveyard.clone(),
+        }
+    }
+
+    /// The mana value of permanent `x`: X is 0, and a permanent with its back face up has its front
+    /// face's (CR 202.3b, 202.3d) unless it's a modal double-faced card.
+    fn w4cg_mana_value(&self, x: ObjId) -> u32 {
+        let o = self.obj(x);
+        let front = &self.defs[o.def];
+        let d = if o.transformed && !front.modal_back {
+            front
+        } else {
+            self.def_of(x)
+        };
+        d.cost.mana_value()
+    }
+
+    /// Permanents leave the battlefield together, the ones with triggered abilities last.
+    fn w4cg_leave(&mut self, all: Vec<ObjId>, how: W4cGroupThen) {
+        let mut set: Vec<ObjId> = Vec::new();
+        for c in all {
+            if self.obj(c).zone == Zone::Battlefield && !set.contains(&c) {
+                set.push(c);
+            }
+        }
+        set.sort_by_key(|&c| !self.def_of(c).triggers.is_empty());
+        for c in set {
+            if self.obj(c).zone != Zone::Battlefield {
+                continue;
+            }
+            if how == W4cGroupThen::Destroy {
+                self.destroy(c);
+            } else {
+                self.move_to(c, Zone::Hand);
+            }
+        }
+    }
+
+    /// Everyone has picked: the results, together.
+    fn w4cg_picked(&mut self, item: &StackItem, r: &Run, then: W4cGroupThen) {
+        let cards: Vec<ObjId> = r.picks.iter().map(|e| e.1).collect();
+        match then {
+            W4cGroupThen::ToHand | W4cGroupThen::Destroy => self.w4cg_leave(cards, then),
+            W4cGroupThen::CopyToken => {
+                let mut made = Vec::new();
+                for &(q, c, _) in &r.picks {
+                    self.token_copy_of_slot(q, c, None, false);
+                    made.extend(self.last_created.iter().copied());
+                }
+                self.last_created.clone_from(&made);
+                self.entered_together(&made);
+            }
+            W4cGroupThen::ExileWithSource => {
+                let szcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+                for c in cards {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile {
+                        let zcc = self.obj(c).zcc;
+                        self.exiled_with.push((item.source, szcc, c, zcc));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Grave Sifter: the type, then the cards, one seat after the other.
+    fn w4cg_types(&mut self, mut r: Box<Run>) {
+        while let Some(&q) = r.left.first() {
+            let graveyard = &self.players[q].graveyard;
+            let kind = r.kind.clone().filter(|e| e.0 == q);
+            let Some((_, kind)) = kind else {
+                // Every creature type a card there has; another one would return nothing.
+                let mut options: Vec<String> = graveyard
+                    .iter()
+                    .flat_map(|&c| self.def_of(c).subtypes.iter().cloned())
+                    .filter(|s| !NONCREATURE_SUBTYPES.contains(&s.as_str()))
+                    .collect();
+                options.sort();
+                options.dedup();
+                options.truncate(255); // `Action::Mode` numbers
+                if options.is_empty() {
+                    r.left.remove(0);
+                    continue;
+                }
+                return self.w4cg_ask(r, q, Decision::W4cGroupType { options });
+            };
+            let from: Vec<ObjId> = graveyard
+                .iter()
+                .copied()
+                .filter(|&c| self.has_subtype(c, &kind) && !r.picks.iter().any(|e| e.1 == c))
+                .collect();
+            if from.is_empty() {
+                r.kind = None;
+                r.left.remove(0);
+                continue;
+            }
+            let why = W4cGroupWhy::ToHand;
+            return self.w4cg_ask(r, q, Decision::W4cGroupPick { from, may: true, why });
+        }
+        for &(_, c, _) in &r.picks {
+            self.move_to(c, Zone::Hand);
+        }
+    }
+
+    /// Borderland Explorer, Noble Benefactor: the discards, then the searches. A found card stays in
+    /// its library (`SearchTo::LpPdHold`) until everyone has searched.
+    fn w4cg_searches(&mut self, mut r: Box<Run>, what: SearchFor) {
+        if !r.searching {
+            while let Some(&q) = r.left.first() {
+                if self.players[q].hand.is_empty() {
+                    r.left.remove(0);
+                    continue;
+                }
+                return self.w4cg_ask(r, q, Decision::W4cGroupDiscard);
+            }
+            for (_, c, _) in std::mem::take(&mut r.picks) {
+                self.move_to(c, Zone::Graveyard);
+            }
+            r.searching = true;
+            r.left = self.apnap().filter(|q| r.said.contains(q)).collect();
+        }
+        if let Some(q) = r.searcher.take().filter(|&q| !self.has_left(q)) {
+            let to = SearchTo::LpPdHold;
+            return self.w4cg_ask(r, q, Decision::Search { what, to, left: 1 });
+        }
+        if let Some(&q) = r.left.first() {
+            let why = W4cGroupMay::Search;
+            return self.w4cg_ask(r, q, Decision::W4cGroupMay { why });
+        }
+        for c in std::mem::take(&mut self.lppd.held) {
+            if self.obj(c).zone == Zone::Library {
+                self.move_to(c, Zone::Hand);
+            }
+        }
+    }
+
+    /// The cards `p` could sensibly name: one for each name among the cards they own, wherever those
+    /// are, in alphabetical order. (Not the names left in the library, nor its order: that would tell
+    /// them what's there.)
+    fn w4cg_nameable(&self, p: PlayerId) -> Vec<ObjId> {
+        let mut v: std::collections::BTreeMap<&str, ObjId> = std::collections::BTreeMap::new();
+        for (i, o) in self.objects.iter().enumerate() {
+            let id = ObjId(i as u32);
+            if o.owner == p && !self.is_token(id) && o.zone != Zone::Gone {
+                v.entry(self.defs[o.def].name.as_str()).or_insert(id);
+            }
+        }
+        v.into_values().collect()
+    }
+
+    fn w4cg_reveal_tops(&mut self, r: &Run) {
+        let tops: Vec<(PlayerId, ObjId)> = self
+            .apnap()
+            .filter_map(|q| self.players[q].library.last().map(|&c| (q, c)))
+            .collect();
+        for (q, c) in tops {
+            let named = r.names.iter().find(|e| e.0 == q).and_then(|e| e.1.as_ref());
+            if named.is_some_and(|n| *n == self.def_of(c).name) {
+                self.move_to(c, Zone::Hand);
+            } else {
+                self.put_on_bottom(c);
+            }
+        }
+    }
+
+    fn w4cg_reveal_until_creature(&mut self, q: PlayerId) {
+        let mut others: Vec<ObjId> = Vec::new();
+        let mut found = None;
+        for &c in self.players[q].library.iter().rev() {
+            if self.def_of(c).types.creature {
+                found = Some(c);
+                break;
+            }
+            others.push(c);
+        }
+        if let Some(c) = found {
+            self.move_to(c, Zone::Battlefield);
+        }
+        for c in others {
+            self.move_to(c, Zone::Graveyard);
+        }
+    }
+
+    /// Nihiloor: the chosen creatures are tapped together, then one trigger for each.
+    fn w4cg_tapped(&mut self, item: &StackItem, r: &Run, trigger: usize) {
+        let mut done = Vec::new();
+        for &(q, c, zcc) in &r.picks {
+            if self.obj(c).zone == Zone::Battlefield && !self.obj(c).tapped {
+                self.become_tapped(c);
+                done.push((q, c, zcc));
+            }
+        }
+        for (q, c, zcc) in done {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(trigger),
+                extra: Some(c),
+                amount: zcc as i32, // which object it was (`W4cGroupSlot::PowerAtMostTapped`)
+                about: Some(q),
+                source_zcc: item.source_zcc,
+                ..Game::casting(item.source, item.controller)
+            });
+        }
+    }
+
+    /// You gain control of the target in slot `n`: it, and who controlled it before.
+    fn w4cg_take(&mut self, item: &StackItem, legal: &[bool], n: u8) -> Option<(ObjId, PlayerId)> {
+        let c = Game::slot_object(item, legal, n)?;
+        let before = self.obj(c).controller;
+        if self.obj(c).zone != Zone::Battlefield || before == item.controller {
+            return None;
+        }
+        let turn = self.turn;
+        let o = self.obj_mut(c);
+        o.controller = item.controller;
+        o.since_turn = turn; // CR 302.6
+        Some((c, before))
+    }
+
+    fn w4cg_give_goaded(&mut self, item: &StackItem, legal: &[bool], player: u8, card: u8) {
+        let them = self.players_for(item, legal, Who::TargetPlayer(player));
+        let (Some(&q), Some(c)) = (them.first(), Game::slot_object(item, legal, card)) else {
+            return;
+        };
+        if self.has_left(q) || self.obj(c).zone != Zone::Graveyard {
+            return;
+        }
+        self.move_to_under(c, q);
+        if self.obj(c).zone != Zone::Battlefield {
+            return;
+        }
+        let until = self.next_turn_of(item.controller);
+        let o = self.obj_mut(c);
+        o.granted = o.granted.with(Keywords::HASTE);
+        o.exile_at_end = true;
+        let zcc = o.zcc;
+        self.goaded.push((c, zcc, until, item.controller));
+    }
+
+    fn w4cg_return_exiled(&mut self, item: &StackItem) {
+        let you = item.controller;
+        let szcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+        let cards: Vec<ObjId> = self
+            .exiled_with
+            .iter()
+            .filter(|&&(s, sz, c, z)| {
+                let o = self.obj(c);
+                (s, sz) == (item.source, szcc)
+                    && (o.zone, o.zcc, o.owner) == (Zone::Exile, z, you)
+                    && self.def_of(c).types.creature
+            })
+            .map(|e| e.2)
+            .collect();
+        for &c in &cards {
+            self.move_to_under(c, you);
+        }
+        self.entered_together(&cards);
+    }
+
+    // ---- decisions ----
+
+    /// The answers to this lane's decisions.
+    pub(super) fn w4cg_legal(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        match d {
+            Decision::W4cGroupPick { from, may, .. } => {
+                let v = from.iter().copied().map(Action::Pick);
+                v.chain(may.then_some(Action::No)).collect()
+            }
+            Decision::W4cGroupType { options } => {
+                let v = (0..options.len() as u8).map(Action::Mode);
+                v.chain([Action::No]).collect()
+            }
+            Decision::W4cGroupDiscard => {
+                let v = self.players[p].hand.iter().copied().map(Action::Discard);
+                v.chain([Action::No]).collect()
+            }
+            Decision::W4cGroupName => {
+                let v = self.w4cg_nameable(p).into_iter().map(Action::Pick);
+                v.chain([Action::No]).collect()
+            }
+            Decision::W4cGroupFriendOrFoe { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::W4cGroupMay { .. } => vec![Action::Yes, Action::No],
+            Decision::W4cGroupOpponent => self.opponents(p).map(Action::ChoosePlayer).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// An answer during a resolution; the queued `Continue` goes on.
+    pub(super) fn w4cg_decide(&mut self, d: Decision, a: Action) {
+        let picked = match a {
+            Action::Pick(c) | Action::Discard(c) => Some((c, self.obj(c).zcc)),
+            _ => None,
+        };
+        let name = match (&d, a) {
+            (Decision::W4cGroupName, Action::Pick(c)) => Some(self.defs[self.obj(c).def].name.clone()),
+            _ => None,
+        };
+        let Some(r) = self.w4cgroup.run.as_mut() else {
+            return;
+        };
+        let Some(&q) = r.left.first() else { return };
+        match (d, a) {
+            (Decision::W4cGroupType { options }, Action::Mode(i)) => {
+                r.kind = options.get(i as usize).map(|t| (q, t.clone()));
+                return; // the same seat's cards are next
+            }
+            (Decision::W4cGroupPick { .. }, Action::Pick(_)) if r.task == W4cGroupEffect::TypeToHand => {
+                r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc)));
+                return; // any number: again
+            }
+            (Decision::W4cGroupPick { .. }, _) => {
+                r.kind = None;
+                r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc)));
+            }
+            (Decision::W4cGroupDiscard, _) => {
+                if let Some((c, zcc)) = picked {
+                    r.picks.push((q, c, zcc));
+                    r.said.push(q);
+                }
+            }
+            (Decision::W4cGroupName, _) => r.names.push((q, name)),
+            (Decision::W4cGroupFriendOrFoe { .. }, Action::Mode(0)) => r.said.push(q),
+            (Decision::W4cGroupMay { why }, Action::Yes) => match why {
+                W4cGroupMay::Search => r.searcher = Some(q),
+                W4cGroupMay::RevealUntilCreature => r.said.push(q),
+            },
+            _ => {}
+        }
+        r.left.remove(0);
+    }
+
+    /// `d` is the controller naming who chooses the next target; false if it's another question.
+    pub(super) fn w4cg_opponent_named(&mut self, d: &Decision, a: Action) -> bool {
+        let (Decision::W4cGroupOpponent, Action::ChoosePlayer(q)) = (d, a) else {
+            return false;
+        };
+        self.pending = Pending::ChooseTarget(q);
+        true
+    }
+
+    // ---- players who leave (CR 800.4a) ----
+
+    fn w4cg_drop_run(&mut self) {
+        if self.w4cgroup.run.take().is_some() {
+            self.lppd.held.clear();
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.clear();
+        }
+    }
+
+    /// A player conceded while this lane's targets were being chosen or its question was open. True
+    /// if that was dealt with here.
+    pub(super) fn w4cg_after_concede(&mut self) -> bool {
+        if self.is_over() {
+            return false;
+        }
+        if let Some(c) = self.choosing.as_ref() {
+            let active_chooses = self.w4cg_active_chooses(&c.item);
+            if active_chooses || self.w4cg_opponent_chooses(&c.item) {
+                self.w4cg_left_while_choosing(active_chooses);
+                return true;
+            }
+        }
+        if self.w4cgroup.run.is_none() || !matches!(self.pending, Pending::Decide(_)) {
+            return false;
+        }
+        let Some(you) = self.resolving.as_ref().map(|r| r.item.controller) else {
+            return false;
+        };
+        let asked_left = self.pending.player().is_some_and(|q| self.has_left(q));
+        if self.has_left(you) {
+            self.w4cg_drop_run();
+        } else if !asked_left && !self.w4cg_is_question() {
+            return false; // a search goes on
+        }
+        // The question goes. `Continue` is next: it asks again, without what left.
+        self.decision = None;
+        self.continue_resolving();
+        if self.pending.player().is_some_and(|q| self.has_left(q)) {
+            self.give_priority(self.active);
+        }
+        true
+    }
+
+    /// Whether the open decision is one of this lane's.
+    fn w4cg_is_question(&self) -> bool {
+        matches!(
+            self.decision,
+            Some(
+                Decision::W4cGroupPick { .. }
+                    | Decision::W4cGroupType { .. }
+                    | Decision::W4cGroupDiscard
+                    | Decision::W4cGroupName
+                    | Decision::W4cGroupFriendOrFoe { .. }
+                    | Decision::W4cGroupMay { .. }
+            )
+        )
+    }
+
+    fn w4cg_left_while_choosing(&mut self, active_chooses: bool) {
+        let Some((you, then, card)) = self
+            .choosing
+            .as_ref()
+            .map(|c| (c.item.controller, c.then, c.cast.then_some(c.item.source)))
+        else {
+            return;
+        };
+        if self.has_left(you) || active_chooses && self.has_left(self.active) {
+            // The spell or ability left with its controller, or nobody is left to choose for it.
+            if let Some(c) = card.filter(|&c| self.obj(c).zone == Zone::Stack) {
+                self.move_to(c, Zone::Exile); // somebody else's card
+            }
+            self.choosing = None;
+            self.decision = None;
+            self.cast_snapshot = None;
+            return self.give_priority(then);
+        }
+        if self.pending.player().is_some_and(|q| self.has_left(q)) {
+            self.w4cg_next_chooser(); // another opponent chooses
+        }
+        if !self.at_dead_end() {
+            return;
+        }
+        // What was left to choose went with the player who left. A spell can't be cast after all
+        // (CR 601.2c, 727.1); a trigger is removed from the stack (CR 603.3d).
+        let gone: Vec<PlayerId> = (0..self.n_players()).filter(|&q| self.has_left(q)).collect();
+        if let (Some(_), Some((before, _))) = (card, self.cast_snapshot.take()) {
+            *self = *before;
+            self.cast_snapshot = None;
+            for q in gone {
+                self.concede(q); // nothing for those who had left by then
+            }
+            return;
+        }
+        self.choosing = None;
+        self.decision = None;
+        if let Some(c) = card.filter(|&c| self.obj(c).zone == Zone::Stack) {
+            self.move_to(c, Zone::Hand);
+        }
+        self.give_priority(then);
+    }
+}
