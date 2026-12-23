@@ -362,6 +362,8 @@ fn every_lane_w3_d9_card_is_supported() {
     // Firebird, Blazing Ranger: other attacking creatures getting +X/+0 by its power
     // Animal Friend: a token with a counter per other Aura and Equipment attached to the creature
     // Elbrus, the Binding Blade: unattaching and then transforming on the equipped creature's combat damage
+    // Frost Titan: needs a counter-unless-pays trigger when it becomes the target (ward {2} isn't the printed card)
+    // Notion Rain: needs surveil order choice
     for name in bolt_cards::scripts::W3_D9_SCRIPTED {
         supported(name);
     }
@@ -409,47 +411,6 @@ fn carnage_altar_sacrifices_a_creature_to_draw() {
 }
 
 #[test]
-fn frost_titan_freezes_a_permanent_entering_and_attacking() {
-    let mut g = game2();
-    let a = put(&mut g, 1, "Sol Ring");
-    let b = put(&mut g, 1, "Grizzly Bears");
-    let free = put(&mut g, 1, "Llanowar Elves");
-    g.objects[free.0 as usize].tapped = true;
-    let c = hand(&mut g, 0, "Frost Titan");
-    cast_with(&mut g, c, pick(vec![Target::Object(a)]));
-    assert!(g.obj(a).tapped);
-    g.objects[c.0 as usize].since_turn = 0;
-    attack_with(&mut g, &[c]);
-    run(&mut g, pick(vec![Target::Object(b)]));
-    assert!(g.obj(b).tapped);
-    turn_of(&mut g, 4, 1);
-    assert!(g.obj(a).tapped && g.obj(b).tapped, "neither untaps this time");
-    assert!(!g.obj(free).tapped, "the others do");
-    turn_of(&mut g, 6, 1);
-    assert!(!g.obj(a).tapped && !g.obj(b).tapped, "only the next untap step");
-}
-
-#[test]
-fn frost_titan_counters_an_opponents_spell_unless_they_pay_two() {
-    for (lands, pay, dies) in [(5, true, true), (5, false, false), (4, true, false)] {
-        let mut g = game2();
-        let t = put(&mut g, 0, "Frost Titan");
-        let m = hand(&mut g, 1, "Murder");
-        turn_of(&mut g, 4, 1);
-        // Leave the opponent `lands` untapped lands, three of them Swamps for Murder.
-        let swamps: Vec<ObjId> = named(&g, 1, "Swamp").into_iter().take(lands).collect();
-        for l in g.permanents(1).collect::<Vec<_>>() {
-            g.objects[l.0 as usize].tapped = !swamps.contains(&l);
-        }
-        act(&mut g, Action::Cast(m));
-        act(&mut g, Action::Target(Target::Object(t)));
-        run(&mut g, if pay { yes_or_first } else { no_or_first });
-        assert_eq!(g.obj(t).zone == Zone::Graveyard, dies, "{lands} lands, pay {pay}");
-        assert_eq!(g.obj(m).zone, Zone::Graveyard);
-    }
-}
-
-#[test]
 fn april_oneil_investigates_for_mutants_ninjas_and_turtles() {
     let mut g = game2();
     put(&mut g, 0, "April O'Neil, Live on the Scene");
@@ -494,32 +455,6 @@ fn mirror_of_galadriel_costs_less_for_your_legendary_creatures() {
     assert_eq!(hand_len(&g, 0), h + 1);
     assert!(g.obj(m).tapped);
     let _ = bolt;
-}
-
-#[test]
-fn notion_rain_surveils_draws_two_and_burns_you() {
-    let mut g = game2();
-    let deep = on_top(&mut g, 0, "Grizzly Bears");
-    let next = on_top(&mut g, 0, "Llanowar Elves");
-    let a = on_top(&mut g, 0, "Lightning Bolt");
-    let b = on_top(&mut g, 0, "Sol Ring");
-    let c = hand(&mut g, 0, "Notion Rain");
-    let h = hand_len(&g, 0);
-    act(&mut g, Action::Cast(c));
-    // Bin both cards looked at.
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        [Action::Pick(a), Action::Pick(b), Action::Yes]
-            .into_iter()
-            .find(|x| l.contains(x))
-            .unwrap_or(l[0])
-    });
-    assert_eq!(g.obj(a).zone, Zone::Graveyard);
-    assert_eq!(g.obj(b).zone, Zone::Graveyard);
-    assert_eq!(g.obj(next).zone, Zone::Hand);
-    assert_eq!(g.obj(deep).zone, Zone::Hand);
-    assert_eq!(hand_len(&g, 0), h - 1 + 2);
-    assert_eq!(life(&g), [38, 40]);
 }
 
 #[test]
@@ -760,7 +695,7 @@ fn maestros_charm_takes_one_of_five_or_drains_or_burns() {
     settle(&mut g);
     assert_eq!(life(&g), [43, 37, 37]);
     let w = put(&mut g, 1, "Vivien on the Hunt");
-    let t = put(&mut g, 1, "Frost Titan");
+    let t = put(&mut g, 1, "Captain Lannery Storm");
     let c = hand(&mut g, 0, "Maestros Charm");
     act(&mut g, Action::CastModal(c, 2));
     let offered = object_targets(&g);
@@ -1198,7 +1133,7 @@ fn redcap_gutter_dweller_makes_rats_and_eats_one_each_upkeep() {
 fn channeled_force_discards_x_draws_x_and_burns_x() {
     for aim in [true, false] {
         let mut g = game2();
-        let t = put(&mut g, 1, "Frost Titan");
+        let t = put(&mut g, 1, "Kogla, the Titan Ape");
         put(&mut g, 1, "Grizzly Bears");
         let bear = put(&mut g, 1, "Grizzly Bears");
         let c = hand(&mut g, 0, "Channeled Force");
@@ -1236,7 +1171,7 @@ fn surgehacker_mech_hits_for_twice_your_vehicles_and_is_crewed() {
     put(&mut g, 0, "Rolling Hamsphere");
     put(&mut g, 1, "Rolling Hamsphere"); // not yours
     let titan = put(&mut g, 1, "Kogla, the Titan Ape");
-    let mine = put(&mut g, 0, "Frost Titan");
+    let mine = put(&mut g, 0, "Kogla, the Titan Ape");
     let c = hand(&mut g, 0, "Surgehacker Mech");
     let mut offered = Vec::new();
     cast_with(&mut g, c, |g| {
