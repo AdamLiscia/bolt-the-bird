@@ -434,3 +434,92 @@ fn ending_the_turn_with_a_copy_on_the_stack_gives_no_priority_in_cleanup() {
         assert_eq!((zone(&g, bolt), zone(&g, stop)), (Zone::Exile, Zone::Exile));
     }
 }
+
+/// Seat `q`'s turn, seat 0 with a Karmic Justice and a Sol Ring.
+fn justice(n: usize, early: bool) -> (Game, ObjId, ObjId) {
+    supported("Karmic Justice");
+    let mut g = multi(n);
+    let mut ring = ObjId(0);
+    if !early {
+        ring = put(&mut g, 0, "Sol Ring");
+    }
+    let karmic = put(&mut g, 0, "Karmic Justice");
+    if early {
+        ring = put(&mut g, 0, "Sol Ring");
+    }
+    let q = seat(n);
+    turn_of(&mut g, 3 + q as u32, q);
+    (g, karmic, ring)
+}
+
+/// Seat `q` casts `spell` at `x` (if it has a target); each time Karmic Justice asks seat 0, it takes
+/// a land of seat `q`. Returns how often.
+fn destroyed_back(g: &mut Game, q: usize, spell: &str, x: ObjId) -> usize {
+    supported(spell);
+    let lands = |g: &Game| g.permanents(q).filter(|&x| g.types_of(x).land).count();
+    let before = lands(g);
+    let c = hand(g, q, spell);
+    act(g, Action::Cast(c));
+    let mut times = 0;
+    run(g, |g| match g.pending {
+        Pending::ChooseTarget(0) => {
+            times += 1;
+            let l = object_targets(g);
+            assert!(l.iter().all(|&t| g.obj(t).controller == q), "that opponent's");
+            let land = l.into_iter().find(|&t| g.types_of(t).land).unwrap();
+            Action::Target(Target::Object(land))
+        }
+        Pending::ChooseTarget(_) => Action::Target(Target::Object(x)),
+        _ => yes_or_first(g),
+    });
+    assert_eq!(lands(g), before - times);
+    times
+}
+
+/// The ruling of 2023-09-01: "If a spell or ability an opponent controls destroys Karmic Justice,
+/// Karmic Justice's ability will trigger." (CR 603.10a)
+#[test]
+fn karmic_justice_sees_its_own_destruction() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let (mut g, karmic, _) = justice(n, true);
+        assert_eq!(destroyed_back(&mut g, q, "Disenchant", karmic), 1);
+        assert_eq!(zone(&g, karmic), Zone::Graveyard);
+        // Something else of yours: once, as ever.
+        let (mut g, karmic, ring) = justice(n, true);
+        assert_eq!(destroyed_back(&mut g, q, "Disenchant", ring), 1);
+        assert!(on(&g, &[karmic]));
+        // With the Ring, whichever goes first.
+        for early in [true, false] {
+            let (mut g, karmic, ring) = justice(n, early);
+            assert_eq!(
+                destroyed_back(&mut g, q, "Akroma's Vengeance", karmic),
+                2,
+                "{early}"
+            );
+            assert_eq!(
+                (zone(&g, karmic), zone(&g, ring)),
+                (Zone::Graveyard, Zone::Graveyard)
+            );
+        }
+    }
+}
+
+#[test]
+fn karmic_justice_doesnt_trigger_for_your_own_spell_or_without_abilities() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let karmic = put(&mut g, 0, "Karmic Justice");
+        at(&mut g, "Disenchant", karmic);
+        run(&mut g, |g| panic!("asked: {:?}", g.pending));
+        assert_eq!(zone(&g, karmic), Zone::Graveyard);
+        // As a Forest it has lost its ability.
+        let (mut g, karmic, _) = justice(n, true);
+        let song = hand(&mut g, q, "Song of the Dryads");
+        cast_with(&mut g, song, pick(vec![Target::Object(karmic)]));
+        assert!(g.types_of(karmic).land);
+        assert_eq!(destroyed_back(&mut g, q, "Vindicate", karmic), 0);
+        assert_eq!(zone(&g, karmic), Zone::Graveyard);
+    }
+}
