@@ -505,11 +505,11 @@ impl Game {
             }
             LpPcEffect::OpponentsDrawYouDrawThatMany => {
                 let opps: Vec<PlayerId> = self.opponents(p).collect();
-                let before: u32 = opps.iter().map(|&q| self.draws_this_turn[q]).sum();
-                self.draws_with_dredge(opps.iter().map(|&q| (q, 1)).collect(), false);
-                let drawn: u32 = opps.iter().map(|&q| self.draws_this_turn[q]).sum::<u32>() - before;
-                if drawn > 0 {
-                    self.draws_with_dredge(vec![(p, drawn)], false);
+                self.w4c_bugs47_count_from_now(&opps);
+                let asks = self.draws_with_dredge(opps.iter().map(|&q| (q, 1)).collect(), false);
+                let step = W4cBugs47Step::DrawPerCard { p };
+                if !(asks && self.w4c_bugs47_next(step)) {
+                    self.w4c_bugs47_after_draws(step);
                 }
             }
             LpPcEffect::AttackerGetsTwiceRad { rad } => {

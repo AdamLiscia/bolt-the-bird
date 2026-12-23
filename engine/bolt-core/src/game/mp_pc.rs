@@ -192,7 +192,9 @@ impl Game {
                     n,
                 } => {
                     let mut drew = 0u8;
-                    for q in self.opponents(p).collect::<Vec<_>>() {
+                    let opponents: Vec<PlayerId> = self.opponents(p).collect();
+                    self.w4c_bugs47_count_from_now(&opponents);
+                    for q in opponents {
                         let before = self.players[q].hand.len();
                         for _ in 0..n {
                             self.draw(q);
@@ -201,7 +203,9 @@ impl Game {
                             drew += 1;
                         }
                     }
-                    self.mppc.drew = drew;
+                    if !self.w4c_bugs47_waits(W4cBugs47Step::CountPlayers) {
+                        self.mppc.drew = drew;
+                    }
                     true
                 }
                 Effect::Draw { who: Who::You, n } => {

@@ -29022,7 +29022,9 @@ impl Game {
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
-        if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
+        if (self.n_players() > 2 || self.w4c_bugs47_counts_drawers(item, e))
+            && self.mppc_effect(item, legal, e)
+        {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }
         if self.n_players() > 2 && self.split_each_opponent(item.controller, e) {

@@ -7,6 +7,7 @@
 //! (`W4Bugs2AfterDraws::W4cBugs47`), which runs once none does. With no draw waiting it happens at
 //! once, as ever.
 use super::*;
+use crate::card::MpPcRole;
 
 /// What goes on after the draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +36,10 @@ pub enum W4cBugs47Step {
     FeveredDamage { src: ObjId, q: PlayerId },
     /// Khorvath's Fury: damage to each foe (`lppb.fury`) equal to the cards in their hand.
     FuryDamage { src: ObjId },
+    /// Cut a Deal: how many of `T9State::w4c_bugs47_before` drew a card.
+    CountPlayers,
+    /// Struggle for Project Purity: `p` draws a card for each card they drew.
+    DrawPerCard { p: PlayerId },
 }
 
 impl Game {
@@ -47,15 +52,30 @@ impl Game {
 
     /// Whether a draw of the running effect waits: `step` is then the resolution's next effect.
     pub(super) fn w4c_bugs47_waits(&mut self, step: W4cBugs47Step) -> bool {
-        if self.t9.deferred.is_empty() {
-            return false;
-        }
+        !self.t9.deferred.is_empty() && self.w4c_bugs47_next(step)
+    }
+
+    /// `step` is the resolution's next effect (false: nothing resolves).
+    pub(super) fn w4c_bugs47_next(&mut self, step: W4cBugs47Step) -> bool {
         let Some(r) = self.resolving.as_mut() else {
             return false;
         };
         let what = W4Bugs2AfterDraws::W4cBugs47(step);
         r.remaining.push_front(Effect::W4Bugs2AfterDraws(what));
         true
+    }
+
+    /// `players` are told to draw, and their cards will be counted.
+    pub(super) fn w4c_bugs47_count_from_now(&mut self, players: &[PlayerId]) {
+        let now = players.iter().map(|&q| (q, self.draws_this_turn[q]));
+        self.t9.w4c_bugs47_before = now.collect();
+    }
+
+    /// Whether `e` belongs to Cut a Deal, with two players too: "for each opponent who drew a card
+    /// this way" (game/mp_pc.rs).
+    pub(super) fn w4c_bugs47_counts_drawers(&self, item: &StackItem, e: Effect) -> bool {
+        matches!(e, Effect::Draw { .. })
+            && self.def_of(item.source).mp_pc.role == MpPcRole::DrawPerOpponentWhoDrew
     }
 
     pub(super) fn w4c_bugs47_step(&mut self, step: W4cBugs47Step) {
@@ -123,6 +143,18 @@ impl Game {
                     if n > 0 && !self.players[q].lost {
                         self.deal_damage(src, Target::Player(q), n);
                     }
+                }
+            }
+            W4cBugs47Step::CountPlayers => {
+                let before = std::mem::take(&mut self.t9.w4c_bugs47_before);
+                let drew = before.iter().filter(|e| self.draws_this_turn[e.0] > e.1);
+                self.mppc.drew = drew.count() as u8;
+            }
+            W4cBugs47Step::DrawPerCard { p } => {
+                let before = std::mem::take(&mut self.t9.w4c_bugs47_before);
+                let drawn: u32 = before.iter().map(|e| self.draws_this_turn[e.0] - e.1).sum();
+                if drawn > 0 {
+                    self.draws_with_dredge(vec![(p, drawn)], false);
                 }
             }
         }
