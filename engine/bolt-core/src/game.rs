@@ -24810,7 +24810,7 @@ impl Game {
             return;
         }
         if let (Decision::FlashbackSacrifice { left }, Action::Pick(c)) = (&d, a) {
-            self.move_to(c, Zone::Graveyard);
+            self.w4cb10_sacrifice(c);
             let more = self.creatures(p).any(|x| !self.cant_be_sacrificed(x));
             if *left > 1 && more {
                 self.ask(p, Decision::FlashbackSacrifice { left: left - 1 });
