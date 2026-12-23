@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane bugs9: storm, exiled-with, conspire (game/w4c_bugs9.rs).
+pub mod w4c_bugs9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -636,7 +638,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 28] = [
     "Plains",
     "Island",
     "Swamp",
@@ -660,6 +662,7 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Curse",
     "Class",
     "Cloud",
+    "Planet",
     "Mine",
     "Power-Plant",
     "Tower",
@@ -707,12 +710,12 @@ const MORE_NONCREATURE_SUBTYPES: [&str; 34] = [
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
 const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
     "Locus",
     "Mine",
+    "Planet",
     "Power-Plant",
     "Sphere",
     "Tower",
@@ -3612,6 +3615,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane bugs9's state: game/w4c_bugs9.rs.
+    pub w4c_bugs9: w4c_bugs9::W4cBugs9State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4161,6 +4166,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_bugs9: w4c_bugs9::W4cBugs9State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4388,6 +4394,7 @@ impl Game {
     /// means no object has that card's abilities. Gates are never cleared.
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
+        self.w4c_bugs9_note(def); // game/w4c_bugs9.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
@@ -5232,10 +5239,9 @@ impl Game {
         if self.eot_creature(id).is_some_and(|e| e.3 == s) {
             return true;
         }
-        if self
-            .type_changes(id)
-            .any(|c| c.subtypes.contains(&s) || (c.all_creature_types && !NONCREATURE_SUBTYPES.contains(&s)))
-        {
+        if self.type_changes(id).any(|c| {
+            c.subtypes.contains(&s) || (c.all_creature_types && w4c_bugs9::w4c_bugs9_creature_type(s))
+        }) {
             return true; // a manland's types, Mirror Entity's "all creature types"
         }
         if s == "Elemental" && self.bello_animates(id) {
@@ -5261,7 +5267,11 @@ impl Game {
         if let Some(only) = o.subtype_override {
             return only == s;
         }
-        if o.animated.is_some() && o.zone == Zone::Battlefield && !LAND_TYPES.contains(&s) {
+        if o.animated.is_some()
+            && o.zone == Zone::Battlefield
+            && w4c_bugs9::w4c_bugs9_creature_type(s)
+            && !self.w4c_bugs9_only_elemental(id)
+        {
             return true; // "all creature types"
         }
         if o.stage > 0 {
@@ -5284,16 +5294,6 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
-        const NOT_CREATURE_TYPES: [&str; 8] = [
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Saga",
-            "Equipment",
-            "Aura",
-        ];
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
@@ -5314,12 +5314,12 @@ impl Game {
             if self.lpb_equipped_subtype(id, s) {
                 return true; // Black Mage's Rod (lane B)
             }
-            if self.maskwood_every_type(id) {
+            if self.maskwood_every_type(id) && w4c_bugs9::w4c_bugs9_creature_type(s) {
                 return true; // Maskwood Nexus
             }
         }
         if (self.def_of(id).changeling || self.obj(id).copy_changeling)
-            && !NOT_CREATURE_TYPES.contains(&s)
+            && w4c_bugs9::w4c_bugs9_creature_type(s)
             && !self.lost_abilities(id)
         {
             return true; // changeling: every creature type
@@ -5433,7 +5433,7 @@ impl Game {
                             // Kodama of the West Tree (lane H, game/lp_h.rs)
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
-                            Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            Scope::LpJSubtypeCreatures(sub) => creature && self.w4c_bugs9_static(id, sub),
                             // Firion, Halvar (lane F, game/lp_f.rs)
                             Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
                             // Kindred Boon (lane A, game/lp_a.rs)
@@ -5455,7 +5455,7 @@ impl Game {
                                     && so
                                         .chosen_type
                                         .as_deref()
-                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                                        .is_some_and(|t| self.w4c_bugs9_static(id, t))
                             }
                             Scope::YourCreaturesOfChosenColor => {
                                 mine && creature
@@ -5509,7 +5509,7 @@ impl Game {
                             Scope::YourTappedCreatures => mine && creature && o.tapped,
                             Scope::YourUntappedCreatures => mine && creature && !o.tapped,
                             Scope::OtherYourNonHumanCreatures => {
-                                mine && creature && src != id && !self.has_base_subtype(id, "Human")
+                                mine && creature && src != id && !self.w4c_bugs9_static(id, "Human")
                             }
                             Scope::OtherYourColorlessCreatures => {
                                 mine && creature && src != id && self.colors_of(id) == [false; 5]
@@ -5537,7 +5537,7 @@ impl Game {
                                     && so
                                         .chosen_type
                                         .as_deref()
-                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                                        .is_some_and(|t| self.w4c_bugs9_static(id, t))
                             }
                         };
                         if !applies {
@@ -5627,10 +5627,10 @@ impl Game {
                             // Printed subtypes: reading the layered ones here would recurse (CR 613.8).
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
-                                .any(|x| self.has_base_subtype(x, sub)),
+                                .any(|x| self.w4c_bugs9_static(x, sub)),
                             Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
                                 self.permanents(so.controller)
-                                    .filter(|&x| self.has_base_subtype(x, sub))
+                                    .filter(|&x| self.w4c_bugs9_static(x, sub))
                                     .count()
                                     >= n as usize
                             }
@@ -5713,7 +5713,7 @@ impl Game {
                         if let Some(Scale::PerYouControlSubtype(sub)) = s.scale {
                             let n = self
                                 .permanents(so.controller)
-                                .filter(|&x| self.has_base_subtype(x, sub))
+                                .filter(|&x| self.w4c_bugs9_static(x, sub))
                                 .count() as i32;
                             s.power *= n;
                             s.toughness *= n;
@@ -8795,6 +8795,7 @@ impl Game {
         // 603.10a): the subtypes it had on the battlefield, statics included (Ygra's "other creatures
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
         if from == Zone::Battlefield && to == Zone::Graveyard {
+            self.w4c_bugs9_dying(id); // game/w4c_bugs9.rs
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
         }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
@@ -9533,7 +9534,6 @@ impl Game {
                 });
             }
             // "Whenever a creature of the chosen type dies", as it last existed.
-            let last = self.obj(id).last_subtypes.clone();
             for q in self.seats() {
                 for any in self.permanents(q).collect::<Vec<_>>() {
                     if self.lost_abilities(any) {
@@ -9542,10 +9542,7 @@ impl Game {
                     let Some(chosen) = self.obj(any).chosen_type.clone() else {
                         continue;
                     };
-                    let had = self.def_of(id).subtypes.contains(&chosen)
-                        || last.iter().any(|s| *s == chosen)
-                        || self.def_of(id).changeling;
-                    if !had {
+                    if !self.w4c_bugs9_was(id, &chosen) {
                         continue;
                     }
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
@@ -9561,6 +9558,7 @@ impl Game {
             }
             self.creature_died_this_turn = true;
             self.creature_died_under[last_controller] = true;
+            let last = self.obj(id).last_subtypes.clone();
             self.lppa_creature_died(id, last_controller, &last); // Brimaz (game/lp_pa.rs)
                                                                  // Toxrill: "a creature you don't control with a slime counter on it", as it last existed.
             if self.obj(id).last_slime > 0 {
@@ -9627,9 +9625,6 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
-            let last_subs = self.obj(id).last_subtypes.clone();
-            let had =
-                |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
             for any in self.permanents(last_controller).collect::<Vec<_>>() {
                 if self.lost_abilities(any) {
                     continue;
@@ -9637,7 +9632,7 @@ impl Game {
                 let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if let When::ThisOrAnotherYouControlDiesWithSubtype(sub) = w {
-                        if had(self, sub) {
+                        if self.w4c_bugs9_was(id, sub) {
                             self.triggered.push(StackItem {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(any, last_controller)
@@ -9690,15 +9685,12 @@ impl Game {
                 }
             }
             if !self.is_token(id) {
-                let was = |g: &Game, s: &str| {
-                    g.def_of(id).subtypes.iter().any(|x| x == s) || g.obj(id).last_subtypes.contains(&s)
-                };
                 let now = self.obj(id).zcc;
                 for any in self.permanents(last_controller).collect::<Vec<_>>() {
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::YourNontokenCreatureDiesWithout(sub) = w {
-                            if !was(self, sub) {
+                            if !self.w4c_bugs9_was(id, sub) {
                                 self.triggered.push(StackItem {
                                     source: any,
                                     controller: last_controller,
@@ -10112,10 +10104,10 @@ impl Game {
                 .permanents(controller)
                 .filter(|&x| x != id)
                 .filter_map(|x| self.def_of(x).other_subtype_enter_bonus)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .map(|sub| {
                     self.permanents(controller)
-                        .filter(|&x| x != id && self.has_base_subtype(x, sub))
+                        .filter(|&x| x != id && self.w4c_bugs9_card(x, sub))
                         .count() as i32
                 })
                 .sum();
@@ -10124,7 +10116,7 @@ impl Game {
                 .permanents(controller)
                 .filter(|&x| x != id)
                 .filter_map(|x| self.def_of(x).subtype_enters_with_counter)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .count() as i32;
             // Grumgully: "Each other non-Human creature you control enters with an additional +1/+1
             // counter on it."
@@ -10132,7 +10124,7 @@ impl Game {
                 self.permanents(controller)
                     .filter(|&x| x != id)
                     .filter_map(|x| self.def_of(x).other_non_subtype_enters_with_counter)
-                    .filter(|&sub| !self.has_base_subtype(id, sub))
+                    .filter(|&sub| !self.w4c_bugs9_card(id, sub))
                     .count() as i32
             } else {
                 0
@@ -10268,7 +10260,6 @@ impl Game {
                         i += 1;
                     }
                 }
-                let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
@@ -10276,7 +10267,7 @@ impl Game {
                     for (n, w) in whens.into_iter().enumerate() {
                         let hit = match w {
                             When::NontokenYouControlEntersWithSubtype(sub) => {
-                                !entering_token && subs.iter().any(|s| s == sub)
+                                !entering_token && self.w4c_bugs9_card(id, sub)
                             }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
                             // Core lane H: Ezuri, Overseer of Vault 76.
@@ -10345,7 +10336,7 @@ impl Game {
                     let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::AnotherYouControlEntersWithSubtype(sub) = w {
-                            if subs.iter().any(|s| s == sub) {
+                            if self.w4c_bugs9_card(id, sub) {
                                 // "that creature": a first `triggering` slot (Be'lakor; lane K).
                                 let targets = self.w3ck_triggering_slot(other, n, id);
                                 self.triggered.push(StackItem {
@@ -11988,7 +11979,7 @@ impl Game {
                     s.top_spells_min_mana_value
                         .is_some_and(|m| d.cost.mana_value() >= m)
                         || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
+                            .is_some_and(|sub| self.w4c_bugs9_spell(p, c, sub))
                         || (s.top_spells_creatures && d.types.creature)
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
@@ -12100,7 +12091,7 @@ impl Game {
                 || colorless_flash
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
-                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || (flash_sd && (def.types.sorcery || self.w4c_bugs9_spell(p, c, "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
@@ -13181,7 +13172,7 @@ impl Game {
             || self.players[p]
                 .hand
                 .iter()
-                .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == sub))
+                .any(|&x| x != c && self.w4c_bugs9_card(x, sub))
     }
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
@@ -13196,7 +13187,7 @@ impl Game {
             && self.permanents(p).any(|x| {
                 self.def_of(x)
                     .free_subtype_spells
-                    .is_some_and(|sub| def.subtypes.iter().any(|s| s == sub))
+                    .is_some_and(|sub| self.w4c_bugs9_spell(p, c, sub))
             });
         let citadel = self.citadel_top(p, c) || (o.zone == Zone::Stack && o.citadel_cast);
         let free = (o.cast_free
@@ -13757,7 +13748,7 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                if mode.mode != Some(OMEN_MODE) && self.w4c_bugs9_spell(p, c, sub) {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -13767,7 +13758,7 @@ impl Game {
                     .obj(x)
                     .chosen_type
                     .as_deref()
-                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+                    .is_some_and(|ty| self.w4c_bugs9_spell(p, c, ty))
             {
                 n += e.chosen_type_creature_discount as usize; // Urza's Incubator
             }
@@ -13776,12 +13767,12 @@ impl Game {
                     .obj(x)
                     .chosen_type
                     .as_deref()
-                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+                    .is_some_and(|ty| self.w4c_bugs9_spell(p, c, ty))
             {
                 n += e.chosen_type_spell_discount as usize; // Gathering Stone
             }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
-                if def.subtypes.iter().any(|s| s == "Eldrazi") {
+                if self.w4c_bugs9_spell(p, c, "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
                 }
                 if let Some((mv, less)) = e.colorless_big_spell_discount {
@@ -13795,7 +13786,7 @@ impl Game {
                                                                 // Momo: the first non-Lemur creature spell with flying during each of your turns.
                 if p == self.active
                     && self.flier_cast_turn[p] != self.turn
-                    && !def.subtypes.iter().any(|s| s == "Lemur")
+                    && !self.w4c_bugs9_spell(p, c, "Lemur")
                 {
                     n += e.first_flier_discount_your_turn as usize;
                 }
@@ -14461,7 +14452,7 @@ impl Game {
             let chosen = self.obj(source).chosen_type.clone();
             if self.def_of(source).chosen_type_mana_uncounterable
                 && self.def_of(c).types.creature
-                && chosen.is_some_and(|t| self.has_base_subtype(c, &t))
+                && chosen.is_some_and(|t| self.w4c_bugs9_spell(self.obj(source).controller, c, &t))
             {
                 self.obj_mut(c).cast_uncounterable = true;
             }
@@ -14772,7 +14763,7 @@ impl Game {
             .filter(|s| match self.def_of(s.0).mana_only_for_subtype {
                 None => true,
                 // Giada: "Spend this mana only to cast an Angel spell."
-                Some(sub) => matches!(spell, PayFor::Spell(c) if self.has_base_subtype(c, sub)),
+                Some(sub) => matches!(spell, PayFor::Spell(c) if self.w4c_bugs9_spell(p, c, sub)),
             })
             .map(|(id, m)| {
                 // Plaza of Heroes: any color for a legendary spell.
@@ -14795,7 +14786,7 @@ impl Game {
                 // Maelstrom of the Spirit Dragon: any color, only for a Dragon spell or an Omen spell.
                 if self.def_of(id).any_color_for_dragon_or_omen {
                     let allowed = match spell {
-                        PayFor::Spell(c) => self.has_base_subtype(c, "Dragon"),
+                        PayFor::Spell(c) => self.w4c_bugs9_spell(p, c, "Dragon"),
                         PayFor::OmenSpell(_) => true,
                         _ => false,
                     };
@@ -14808,7 +14799,7 @@ impl Game {
                 }
                 // Haven of the Spirit Dragon: any color, only for a Dragon creature spell.
                 if let Some(sub) = self.def_of(id).mana_ext.any_color_for_subtype_creature {
-                    if matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature && self.has_base_subtype(c, sub))
+                    if matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature && self.w4c_bugs9_spell(p, c, sub))
                     {
                         let mut any = ManaSource::of(&crate::Color::ALL);
                         any.colorless = true;
@@ -14828,7 +14819,7 @@ impl Game {
                     _ if self.def_of(id).lp_pa.chosen_type_any_spell_or_source => {
                         self.lppa_chosen_type_mana_ok(spell, t)
                     }
-                    PayFor::Spell(c) => self.def_of(c).types.creature && self.has_base_subtype(c, t),
+                    PayFor::Spell(c) => self.def_of(c).types.creature && self.w4c_bugs9_spell(p, c, t),
                     PayFor::Ability(src) => {
                         !self.def_of(id).chosen_type_mana_uncounterable
                             && self.types_of(src).creature
@@ -14901,7 +14892,7 @@ impl Game {
     ) -> Vec<(ObjId, ManaSource)> {
         let colorless = |x: ObjId| !self.colors_of(x).iter().any(|&b| b);
         let eldrazi = match spell {
-            PayFor::Spell(c) => colorless(c) && self.has_base_subtype(c, "Eldrazi"),
+            PayFor::Spell(c) => colorless(c) && self.w4c_bugs9_spell(p, c, "Eldrazi"),
             PayFor::Ability(src) => colorless(src) && self.has_subtype(src, "Eldrazi"),
             PayFor::Other | PayFor::OmenSpell(_) => false,
         };
@@ -17372,7 +17363,7 @@ impl Game {
                     !self.players[p]
                         .graveyard
                         .iter()
-                        .any(|&x| self.def_of(x).subtypes.iter().any(|s| s == sub))
+                        .any(|&x| self.w4c_bugs9_card(x, sub))
                 }) {
                     return None; // Lys Alana Dignitary: "only if there is an Elf card in your graveyard"
                 }
@@ -18299,7 +18290,7 @@ impl Game {
         let shares = [self.commanders[p], self.partners[p]]
             .into_iter()
             .flatten()
-            .any(|cmdr| self.def_of(cmdr).subtypes.iter().any(|s| self.has_subtype(c, s)));
+            .any(|cmdr| self.w4c_bugs9_shares_with_commander(p, c, cmdr));
         if shares {
             self.fire_source(source, When::ManaSpentOnCommanderTypeCreature);
         }
@@ -18823,6 +18814,13 @@ impl Game {
                         why,
                     },
                 );
+            }
+            (Pending::Priority(p), Action::Cast(c))
+                if self.s16_conspires(c) && !matches!(self.pending, Pending::FreeCast(_)) =>
+            {
+                // Conspire was the other offer, `Action::CastWith` (game/w4c_bugs9.rs).
+                self.w4c_bugs9.conspire_settled = true;
+                self.cast(p, c, CastMode::default());
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
@@ -20015,6 +20013,9 @@ impl Game {
         if self.w3cp_asks_escape(p, card, mode) {
             return; // which cards its escape exiles (game/w3c_p.rs)
         }
+        if self.w4c_bugs9_asks_conspire(p, card, mode) {
+            return; // conspire (game/w4c_bugs9.rs)
+        }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
@@ -20777,7 +20778,7 @@ impl Game {
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
         let flier =
-            d.types.creature && d.keywords.has(Keywords::FLYING) && !d.subtypes.iter().any(|s| s == "Lemur");
+            d.types.creature && d.keywords.has(Keywords::FLYING) && !self.w4c_bugs9_spell(p, card, "Lemur");
         if flier {
             self.flier_cast_turn[p] = self.turn; // Momo's "first ... each of your turns"
         }
@@ -21036,7 +21037,7 @@ impl Game {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();
             self.fire_source(card, When::YouCastThis);
-            let earlier = (self.spells_cast[0] + self.spells_cast[1]).saturating_sub(1) as i32;
+            let earlier = self.w4c_bugs9_earlier_spells(); // game/w4c_bugs9.rs
             for t in &mut self.triggered[before..] {
                 t.amount = earlier;
             }
@@ -21124,16 +21125,19 @@ impl Game {
             }
         }
         // "Whenever you cast a noncreature or [subtype] spell".
-        let (creature, subs) = (
-            self.w3ck_cast_types(card, cast_mode).creature,
-            self.def_of(card).subtypes.clone(),
-        );
+        let creature = self.w3ck_cast_types(card, cast_mode).creature;
+        let cast_as = w4c_bugs9::W4cBugs9As::Spell {
+            by: p,
+            mode: cast_mode,
+        };
         for id in self.permanents(p).collect::<Vec<_>>() {
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
-                    When::YouCastNoncreatureOrSubtype(sub) => !creature || subs.iter().any(|s| s == sub),
-                    When::YouCastSubtype(sub) => subs.iter().any(|s| s == sub),
+                    When::YouCastNoncreatureOrSubtype(sub) => {
+                        !creature || self.w4c_bugs9_is(card, cast_as, sub)
+                    }
+                    When::YouCastSubtype(sub) => self.w4c_bugs9_is(card, cast_as, sub),
                     _ => false,
                 };
                 if hit {
@@ -22512,7 +22516,7 @@ impl Game {
             Pick::Land => d.types.land,
             Pick::Enchantment => d.types.enchantment,
             Pick::InstantSorceryOrSubtype(sub) => {
-                d.types.instant || d.types.sorcery || d.subtypes.iter().any(|s| s == sub)
+                d.types.instant || d.types.sorcery || self.w4c_bugs9_card(c, sub)
             }
             Pick::CreatureMvAtMostLands => {
                 let owner = self.obj(c).owner;
@@ -22520,22 +22524,15 @@ impl Game {
                 d.types.creature && d.cost.mana_value() <= lands
             }
             // A changeling card is every creature type, Human included (CR 702.73a).
-            Pick::NonHumanCreature => {
-                d.types.creature && !d.changeling && !d.subtypes.iter().any(|s| s == "Human")
-            }
+            Pick::NonHumanCreature => d.types.creature && !self.w4c_bugs9_card(c, "Human"),
             Pick::PermanentOddManaValue => d.types.is_permanent() && !d.cost.mana_value().is_multiple_of(2),
             Pick::CreatureManaValueAtMost(n) => d.types.creature && d.cost.mana_value() <= n,
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
             Pick::NonHumanCreatureManaValueAtMost(n) => {
-                d.types.creature
-                    && d.cost.mana_value() <= n
-                    && !d.changeling
-                    && !d.subtypes.iter().any(|s| s == "Human")
+                d.types.creature && d.cost.mana_value() <= n && !self.w4c_bugs9_card(c, "Human")
             }
-            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
-                d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
-            }),
+            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| self.w4c_bugs9_card(c, sub)),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
             Pick::LpPaAuraCreatureOrPlaneswalker => {
@@ -22544,7 +22541,7 @@ impl Game {
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
-            Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::LpPaSubtypeCreature(sub) => d.types.creature && self.w4c_bugs9_card(c, sub), // Ureni
         }
     }
 
@@ -22793,6 +22790,7 @@ impl Game {
     }
 
     fn library_matches(&self, p: PlayerId, what: SearchFor) -> Vec<ObjId> {
+        let is = |c: ObjId, sub: &str| self.w4c_bugs9_is(c, w4c_bugs9::W4cBugs9As::Card, sub);
         self.players[p]
             .library
             .iter()
@@ -22816,7 +22814,7 @@ impl Game {
                     SearchFor::CreatureMvAtMostX => false, // resolved to CreatureMvAtMost first
                     SearchFor::Named(names) => names.contains(&d.name.as_str()),
                     SearchFor::Colored(c) => d.colors[c as usize],
-                    SearchFor::Subtype(sub) => d.subtypes.iter().any(|s| s == sub),
+                    SearchFor::Subtype(sub) => is(c, sub),
                     SearchFor::ColorlessNonland => !d.types.land && !d.colors.iter().any(|&c| c),
                     SearchFor::Land => d.types.land,
                     SearchFor::CreatureMvAtLeast(mv) => d.types.creature && d.cost.mana_value() >= mv,
@@ -22858,7 +22856,7 @@ impl Game {
                     }
                     SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
                     SearchFor::ManaValueAtMostLands => false, // resolved first
-                    SearchFor::AnySubtype(subs) => d.subtypes.iter().any(|s| subs.contains(&s.as_str())),
+                    SearchFor::AnySubtype(subs) => subs.iter().any(|s| is(c, s)),
                     SearchFor::AuraOrEquipment => {
                         (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
                             || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
@@ -22867,12 +22865,8 @@ impl Game {
                     SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
                     SearchFor::Permanent => d.types.is_permanent(),
                     SearchFor::GrPcCreatureToughnessAtMost(n) => d.types.creature && d.toughness <= n,
-                    SearchFor::GrPcPermanentSubtype(sub) => {
-                        d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
-                    }
-                    SearchFor::GrPcCreatureSubtype(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::GrPcPermanentSubtype(sub) => d.types.is_permanent() && is(c, sub),
+                    SearchFor::GrPcCreatureSubtype(sub) => d.types.creature && is(c, sub),
                     SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
                         d.types.creature
                             && !d.types.legendary
@@ -22896,9 +22890,7 @@ impl Game {
                     SearchFor::LpPaInstantMv(mv) => d.types.instant && d.cost.mana_value() == mv,
                     SearchFor::LpPaArtifactMvAtMost(mv) => d.types.artifact && d.cost.mana_value() <= mv,
                     SearchFor::LpPaColors(cs) => (0..5).any(|i| cs[i] && d.colors[i]),
-                    SearchFor::LpPaBasicLandOr(sub) => {
-                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::LpPaBasicLandOr(sub) => (d.types.basic && d.types.land) || is(c, sub),
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
@@ -22913,12 +22905,8 @@ impl Game {
                         ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
                             && name != Some(self.obj(c).def)
                     }
-                    SearchFor::LpPaArtifactOrSubtype(sub) => {
-                        d.types.artifact || d.subtypes.iter().any(|s| s == sub)
-                    }
-                    SearchFor::LpPaSubtypeCreature(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::LpPaArtifactOrSubtype(sub) => d.types.artifact || is(c, sub),
+                    SearchFor::LpPaSubtypeCreature(sub) => d.types.creature && is(c, sub),
                     SearchFor::GrowLegendary => d.types.legendary,
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
@@ -25408,7 +25396,7 @@ impl Game {
             let (card, owner) = (*card, self.obj(*card).controller);
             let n = self
                 .creatures(owner)
-                .filter(|&x| self.has_base_subtype(x, &t))
+                .filter(|&x| self.w4c_bugs9_card(x, &t))
                 .count() as i32;
             let n = n * self.doubling(owner);
             let o = self.obj_mut(card);
@@ -26894,7 +26882,7 @@ impl Game {
                 let squirrel_card = match a {
                     Action::Pick(c) => {
                         self.move_to(c, Zone::Hand);
-                        self.def_of(c).subtypes.iter().any(|s| s == "Squirrel")
+                        self.w4c_bugs9_card(c, "Squirrel")
                     }
                     _ => false,
                 };
@@ -31864,6 +31852,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.add_counters(id, 3);
                         self.untap_by_effect(id);
+                        self.w4c_bugs9_animated(id, true);
                         let o = self.obj_mut(id);
                         o.animated = Some((0, 0));
                         o.granted = o.granted.with(Keywords::VIGILANCE).with(Keywords::HASTE);
@@ -34510,13 +34499,14 @@ impl Game {
                 }
             }
             Effect::AdvanceStage { if_subtype, to } => {
-                if self.obj(src).zone == Zone::Battlefield && self.has_base_subtype(src, if_subtype) {
+                if self.obj(src).zone == Zone::Battlefield && self.w4c_bugs9_card(src, if_subtype) {
                     self.obj_mut(src).stage = to;
                 }
             }
             Effect::BecomeCreatureSelf { power, toughness } => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.obj_mut(src).animated = Some((power, toughness));
+                    self.w4c_bugs9_animated(src, false);
                 }
             }
             Effect::ExileTopOfEachCastFree => {
@@ -39670,10 +39660,7 @@ impl Game {
                 self.opponents(controller).any(|q| self.life_lost_this_turn[q])
             }
             Some(Condition::HadRevival) => self.obj(source).last_revival > 0,
-            Some(Condition::SourceWasNot(sub)) => {
-                let o = self.obj(source);
-                !self.def_of(source).subtypes.iter().any(|x| x == sub) && !o.last_subtypes.contains(sub)
-            }
+            Some(Condition::SourceWasNot(sub)) => !self.w4c_bugs9_was(source, sub),
             Some(Condition::Threshold) => self.players[controller].graveyard.len() >= 7,
             Some(Condition::ClassLevelAtLeast(n)) => self.class_level(source) >= *n,
             Some(Condition::ControlAnother(sub)) => self

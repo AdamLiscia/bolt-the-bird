@@ -212,23 +212,10 @@ impl Game {
     }
 
     /// A lord's subtype test: `has_base_subtype` (no statics, so no loop through other lords),
-    /// plus changeling's every creature type. Changeling is read as printed (or copied), not
+    /// plus every creature type (changeling, Maskwood Nexus). Changeling is read as printed (or copied), not
     /// through `lost_abilities`, which would read statics again.
     pub(super) fn w3ck_lord_subtype(&self, id: ObjId, sub: &str) -> bool {
-        const NOT_CREATURE_TYPES: [&str; 8] = [
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Saga",
-            "Equipment",
-            "Aura",
-        ];
-        self.has_base_subtype(id, sub)
-            || ((self.def_of(id).changeling || self.obj(id).copy_changeling)
-                && !NOT_CREATURE_TYPES.contains(&sub)
-                && !NONCREATURE_SUBTYPES.contains(&sub))
+        self.w4c_bugs9_static(id, sub)
     }
 
     /// The last surveil card was answered: two or more kept are ordered as scry's are.

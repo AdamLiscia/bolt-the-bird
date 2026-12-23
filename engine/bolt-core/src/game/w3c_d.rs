@@ -612,7 +612,7 @@ impl Game {
             W3cDSpells::ArtifactOrEnchantment => t.artifact || t.enchantment,
             W3cDSpells::ArtifactCreature => t.artifact && t.creature,
             W3cDSpells::Planeswalker => t.planeswalker,
-            W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.has_base_subtype(s.card, sub),
+            W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.w4c_bugs9_spell(p, s.card, sub),
             W3cDSpells::FaceDownCreature => s.face_down,
             W3cDSpells::WithX => s.x,
             W3cDSpells::NotOwned => o.owner != p,

@@ -663,7 +663,7 @@ impl Game {
 
     fn w3ca_subtype(&self, id: ObjId, s: &str, at: &At) -> bool {
         if at.continuous {
-            self.has_base_subtype(id, s)
+            self.w4c_bugs9_static(id, s)
         } else {
             self.has_subtype(id, s)
         }

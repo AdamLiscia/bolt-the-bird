@@ -1,0 +1,258 @@
+# Lane bugs9: live behaviour that changes on purpose. Format: CORE_CHANGED.md.
+
+# 1. Storm counts the spells of every seat, and of players who left (3+ players only)
+@text	\b[Ss]torm \(When you cast	bugs9: printed storm counts every seat
+@text	have storm|has storm|gain storm|"Instant and sorcery spells you cast have storm	bugs9: granted storm counts players who left
+
+# 2. Cards exiled "with" it stay exiled when it leaves (they went to the battlefield)
+Arcane Bombardment	bugs9: cards exiled with it stay exiled
+Eye of the Storm	bugs9: cards exiled with it stay exiled
+
+# 3. Planar Nexus is a Planet too
+Planar Nexus	bugs9: it is a Planet (CR 205.3i)
+
+# 4. Conspire on any cast, not only the plain one from hand
+Rally the Galadhrim	bugs9: conspire offered for every way to cast, and No casts it without conspire
+
+# 5. Planet is not offered as a creature type
+@text	[Cc]hoose a creature type	bugs9: Planet is not a creature type
+
+# 6. "Every creature type" gives no other subtype (CR 702.73a): changelings were Gates, Treasures, Foods ...
+# Cards with changeling, and cards that make tokens or copies with it
+@text	[Cc]hangeling	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+# Cards that give every creature type
+@text	(every|all) creature types?	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+# The makers of the changeling tokens (Shapeshifter), by name
+Belonging	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Black Market Connections	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Crib Swap	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Irregular Cohort	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Maskwood Nexus	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Personify	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Springleaf Parade	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Stalactite Dagger	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+Dominion Infiltration	bugs9: every creature type is creature types only, not Gate, Treasure, Food ...
+# The lands they animate are Elementals only (they had every subtype but the basic land types)
+Nissa, Who Shakes the World	bugs9: the lands it animates are Elementals only
+Titania, Gaea Incarnate	bugs9: the lands it animates are Elementals only
+
+# 7. A changeling spell is an Elf, Merfolk ... spell, and a search for a Goblin, Dragon ... card finds changelings
+# (cards with changeling and Maskwood Nexus: see 6)
+Lys Alana Huntmaster	bugs9: changeling spells and library cards have every creature type
+Merrow Reejerey	bugs9: changeling spells and library cards have every creature type
+Deeproot Waters	bugs9: changeling spells and library cards have every creature type
+Diregraf Colossus	bugs9: changeling spells and library cards have every creature type
+Worthy Knight	bugs9: changeling spells and library cards have every creature type
+Jarvis, Earth's Mightiest Butler	bugs9: changeling spells and library cards have every creature type
+Madame Hydra	bugs9: changeling spells and library cards have every creature type
+Ambling Stormshell	bugs9: changeling spells and library cards have every creature type
+Sire of the Storm	bugs9: changeling spells and library cards have every creature type
+Kiri-Onna	bugs9: changeling spells and library cards have every creature type
+Rin and Seri, Inseparable	bugs9: changeling spells and library cards have every creature type
+Firespitter Whelp	bugs9: changeling spells and library cards have every creature type
+Runescale Stormbrood	bugs9: changeling spells and library cards have every creature type
+Tiamat	bugs9: changeling spells and library cards have every creature type
+Maelstrom of the Spirit Dragon	bugs9: changeling spells and library cards have every creature type
+Magda, Brazen Outlaw	bugs9: changeling spells and library cards have every creature type
+Sivitri, Dragon Master	bugs9: changeling spells and library cards have every creature type
+Sarkhan's Triumph	bugs9: changeling spells and library cards have every creature type
+Imperial Hellkite	bugs9: changeling spells and library cards have every creature type
+Dragon's Approach	bugs9: changeling spells and library cards have every creature type
+Sarkhan, Dragonsoul	bugs9: changeling spells and library cards have every creature type
+Sarkhan Unbroken	bugs9: changeling spells and library cards have every creature type
+Goblin Matron	bugs9: changeling spells and library cards have every creature type
+Ratcatcher	bugs9: changeling spells and library cards have every creature type
+Thornvault Forager	bugs9: changeling spells and library cards have every creature type
+Skyshroud Poacher	bugs9: changeling spells and library cards have every creature type
+Sazh Katzroy	bugs9: changeling spells and library cards have every creature type
+Demonic Counsel	bugs9: changeling spells and library cards have every creature type
+The World Tree	bugs9: changeling spells and library cards have every creature type
+Invasion of Theros // Ephara, Ever-Sheltering	bugs9: changeling spells and library cards have every creature type
+Step Through	bugs9: changeling spells and library cards have every creature type
+Vedalken Aethermage	bugs9: changeling spells and library cards have every creature type
+Hobbit Hole	bugs9: changeling spells and library cards have every creature type
+
+# 9A. A changeling (or any creature under your Maskwood Nexus) entering has every creature type
+Avatar Enthusiasts	bugs9: a changeling entering has every creature type
+Earth King's Lieutenant	bugs9: a changeling entering has every creature type
+Haru, Hidden Talent	bugs9: a changeling entering has every creature type
+Ondu Cleric	bugs9: a changeling entering has every creature type
+South Pole Voyager	bugs9: a changeling entering has every creature type
+Youthful Valkyrie	bugs9: a changeling entering has every creature type
+Ayula, Queen Among Bears	bugs9: a changeling entering has every creature type
+Qasali Slingers	bugs9: a changeling entering has every creature type
+Arahbo, the First Fang	bugs9: a changeling entering has every creature type
+Bloomvine Regent	bugs9: a changeling entering has every creature type
+Sarkhan, Dragon Ascendant	bugs9: a changeling entering has every creature type
+Breaching Dragonstorm	bugs9: a changeling entering has every creature type
+Corroding Dragonstorm	bugs9: a changeling entering has every creature type
+Encroaching Dragonstorm	bugs9: a changeling entering has every creature type
+Roiling Dragonstorm	bugs9: a changeling entering has every creature type
+Teeming Dragonstorm	bugs9: a changeling entering has every creature type
+Elvish Warmaster	bugs9: a changeling entering has every creature type
+Marwyn, the Nurturer	bugs9: a changeling entering has every creature type
+Obyra, Dreaming Duelist	bugs9: a changeling entering has every creature type
+Beregond of the Guard	bugs9: a changeling entering has every creature type
+Erkenbrand, Lord of Westfold	bugs9: a changeling entering has every creature type
+Heronblade Elite	bugs9: a changeling entering has every creature type
+Kyler, Sigardian Emissary	bugs9: a changeling entering has every creature type
+Thalia's Lieutenant	bugs9: a changeling entering has every creature type
+Deeproot Elite	bugs9: a changeling entering has every creature type
+Lord Skitter, Sewer King	bugs9: a changeling entering has every creature type
+Mausoleum Wanderer	bugs9: a changeling entering has every creature type
+Nebelgast Herald	bugs9: a changeling entering has every creature type
+Markov Enforcer	bugs9: a changeling entering has every creature type
+Crossbones, Malicious Mercenary	bugs9: a changeling entering has every creature type
+Flying Octobot	bugs9: a changeling entering has every creature type
+Prowler, Clawed Thief	bugs9: a changeling entering has every creature type
+Swordsman, Sharp Scoundrel	bugs9: a changeling entering has every creature type
+Yellowjacket, Heartless Marauder	bugs9: a changeling entering has every creature type
+Binding Mummy	bugs9: a changeling entering has every creature type
+Champion of the Perished	bugs9: a changeling entering has every creature type
+Wayward Servant	bugs9: a changeling entering has every creature type
+Darksteel Splicer	bugs9: a changeling entering has every creature type
+Giada, Font of Hope	bugs9: a changeling entering has every creature type
+Dragonstorm Globe	bugs9: a changeling entering has every creature type
+Sage of Fables	bugs9: a changeling entering has every creature type
+Banner of Kinship	bugs9: a changeling entering has every creature type
+Grumgully, the Generous	bugs9: a changeling entering has every creature type
+Kellan, Planar Trailblazer	bugs9: a changeling entering has every creature type
+
+# 9B. What died was every creature type, if it was a changeling or under Maskwood Nexus
+Archghoul of Thraben	bugs9: a changeling that died had every creature type
+Atla Palani, Nest Tender	bugs9: a changeling that died had every creature type
+Bishop of Wings	bugs9: a changeling that died had every creature type
+Boggart Mischief	bugs9: a changeling that died had every creature type
+Kalastria Highborn	bugs9: a changeling that died had every creature type
+Minn, Wily Illusionist	bugs9: a changeling that died had every creature type
+Omnath, Locus of Rage	bugs9: a changeling that died had every creature type
+Pashalik Mons	bugs9: a changeling that died had every creature type
+Rundvelt Hordemaster	bugs9: a changeling that died had every creature type
+Titania, Nature's Force	bugs9: a changeling that died had every creature type
+Undead Augur	bugs9: a changeling that died had every creature type
+Xathrid Necromancer	bugs9: a changeling that died had every creature type
+Valkyrie's Call	bugs9: a changeling that died had every creature type
+Species Specialist	bugs9: a changeling that died had every creature type
+Polukranos Reborn // Polukranos, Engine of Ruin	bugs9: a changeling that died had every creature type
+Otherworldly Escort	bugs9: a changeling that died had every creature type
+Infernal Vessel	bugs9: a changeling that died had every creature type
+
+# 9C. A changeling spell has every creature type for costs, free casts, flash and restricted mana
+Gargos, Vicious Watcher	bugs9: a changeling spell has every creature type
+Starnheim Aspirant	bugs9: a changeling spell has every creature type
+Undead Warchief	bugs9: a changeling spell has every creature type
+Dragonspeaker Shaman	bugs9: a changeling spell has every creature type
+Nogi, Draco-Zealot	bugs9: a changeling spell has every creature type
+Krosan Warchief	bugs9: a changeling spell has every creature type
+Herald of Slaanesh	bugs9: a changeling spell has every creature type
+Dragonlord's Servant	bugs9: a changeling spell has every creature type
+Sarkhan, Soul Aflame	bugs9: a changeling spell has every creature type
+Stinkdrinker Daredevil	bugs9: a changeling spell has every creature type
+Goblin Warchief	bugs9: a changeling spell has every creature type
+Herald of War	bugs9: a changeling spell has every creature type
+Eye of Ugin	bugs9: a changeling spell has every creature type
+Herald's Horn	bugs9: a changeling spell has every creature type
+Urza's Incubator	bugs9: a changeling spell has every creature type
+Gathering Stone	bugs9: a changeling spell has every creature type
+Morophon, the Boundless	bugs9: a changeling spell has every creature type
+Ballyrush Banneret	bugs9: a changeling spell has every creature type
+Frogtosser Banneret	bugs9: a changeling spell has every creature type
+Stonybrook Banneret	bugs9: a changeling spell has every creature type
+Baron Strucker, HYDRA Overlord	bugs9: a changeling spell has every creature type
+Chancellor Gorkon	bugs9: a changeling spell has every creature type
+Gagh Slinger	bugs9: a changeling spell has every creature type
+Tombstone, Career Criminal	bugs9: a changeling spell has every creature type
+Momo, Friendly Flier	bugs9: a changeling spell has every creature type
+Dracogenesis	bugs9: a changeling spell has every creature type
+Renari, Merchant of Marvels	bugs9: a changeling spell has every creature type
+Whirlwing Stormbrood	bugs9: a changeling spell has every creature type
+Rivaz of the Claw	bugs9: a changeling spell has every creature type
+Cavern of Souls	bugs9: a changeling spell has every creature type
+Secluded Courtyard	bugs9: a changeling spell has every creature type
+Unclaimed Territory	bugs9: a changeling spell has every creature type
+Haven of the Spirit Dragon	bugs9: a changeling spell has every creature type
+The Seedcore	bugs9: a changeling spell has every creature type
+Eldrazi Temple	bugs9: a changeling spell has every creature type
+Path of Ancestry	bugs9: a changeling spell has every creature type
+
+# 9D. Cards looked at or cast from the top of the library: changelings, and creature cards under your Maskwood Nexus
+Hakoda, Selfless Commander	bugs9: changeling cards in the library have every creature type
+Traveling Chocobo	bugs9: changeling cards in the library have every creature type
+Korlessa, Scale Singer	bugs9: changeling cards in the library have every creature type
+Dragonologist	bugs9: changeling cards in the library have every creature type
+Ureni of the Unwritten	bugs9: changeling cards in the library have every creature type
+Cache Grab	bugs9: changeling cards in the library have every creature type
+Eclipsed Boggart	bugs9: changeling cards in the library have every creature type
+Eclipsed Elf	bugs9: changeling cards in the library have every creature type
+Eclipsed Flamekin	bugs9: changeling cards in the library have every creature type
+Eclipsed Kithkin	bugs9: changeling cards in the library have every creature type
+Eclipsed Merrow	bugs9: changeling cards in the library have every creature type
+Harald, King of Skemfar	bugs9: changeling cards in the library have every creature type
+Dáin's Company	bugs9: changeling cards in the library have every creature type
+Avengers Tower	bugs9: changeling cards in the library have every creature type
+Director Nick Fury	bugs9: changeling cards in the library have every creature type
+Master Piandao	bugs9: changeling cards in the library have every creature type
+Kinnan, Bonder Prodigy	bugs9: changeling cards in the library have every creature type
+Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs9: changeling cards in the library have every creature type
+Descendants' Path	bugs9: changeling cards in the library have every creature type
+Heirloom Blade	bugs9: changeling cards in the library have every creature type
+
+# 9E. Beheld, revealed, in hand or in the graveyard
+Temple of the Dragon Queen	bugs9: changeling cards in every zone have every creature type
+Lys Alana Dignitary	bugs9: changeling cards in every zone have every creature type
+Kinsbaile Aspirant	bugs9: changeling cards in every zone have every creature type
+Thunderherd Migration	bugs9: changeling cards in every zone have every creature type
+Caustic Exhale	bugs9: changeling cards in every zone have every creature type
+Dispelling Exhale	bugs9: changeling cards in every zone have every creature type
+Molten Exhale	bugs9: changeling cards in every zone have every creature type
+Osseous Exhale	bugs9: changeling cards in every zone have every creature type
+Piercing Exhale	bugs9: changeling cards in every zone have every creature type
+Kaalia of the Vast	bugs9: changeling cards in every zone have every creature type
+Scion of the Ur-Dragon	bugs9: changeling cards in every zone have every creature type
+
+# 10. GROUP F, the last commit on its own: static abilities (lords and counts) see every creature type of a changeling
+Vanquisher's Banner	bugs9 group F: a static ability counts a changeling as its type
+Door of Destinies	bugs9 group F: a static ability counts a changeling as its type
+Obelisk of Urd	bugs9 group F: a static ability counts a changeling as its type
+Patchwork Banner	bugs9 group F: a static ability counts a changeling as its type
+Radiant Destiny	bugs9 group F: a static ability counts a changeling as its type
+Renewed Solidarity	bugs9 group F: a static ability counts a changeling as its type
+Chronicle of Victory	bugs9 group F: a static ability counts a changeling as its type
+Etchings of the Chosen	bugs9 group F: a static ability counts a changeling as its type
+Rally the Ranks	bugs9 group F: a static ability counts a changeling as its type
+Banner of Kinship	bugs9 group F: a static ability counts a changeling as its type
+Cover of Darkness	bugs9 group F: a static ability counts a changeling as its type
+Steely Resolve	bugs9 group F: a static ability counts a changeling as its type
+Blade Sliver	bugs9 group F: a static ability counts a changeling as its type
+Bonesplitter Sliver	bugs9 group F: a static ability counts a changeling as its type
+Crystalline Sliver	bugs9 group F: a static ability counts a changeling as its type
+Might Sliver	bugs9 group F: a static ability counts a changeling as its type
+Sinew Sliver	bugs9 group F: a static ability counts a changeling as its type
+Two-Headed Sliver	bugs9 group F: a static ability counts a changeling as its type
+Winged Sliver	bugs9 group F: a static ability counts a changeling as its type
+Marrow-Gnawer	bugs9 group F: a static ability counts a changeling as its type
+Mobilization	bugs9 group F: a static ability counts a changeling as its type
+Deranged Hermit	bugs9 group F: a static ability counts a changeling as its type
+Mikaeus, the Unhallowed	bugs9 group F: a static ability counts a changeling as its type
+Crown of Skemfar	bugs9 group F: a static ability counts a changeling as its type
+Jagged-Scar Archers	bugs9 group F: a static ability counts a changeling as its type
+Boneclub Berserker	bugs9 group F: a static ability counts a changeling as its type
+Rolling Hamsphere	bugs9 group F: a static ability counts a changeling as its type
+Wintermoor Commander	bugs9 group F: a static ability counts a changeling as its type
+Pack Rat	bugs9 group F: a static ability counts a changeling as its type
+Minn, Wily Illusionist	bugs9 group F: a static ability counts a changeling as its type
+Drover of the Mighty	bugs9 group F: a static ability counts a changeling as its type
+Kargan Dragonrider	bugs9 group F: a static ability counts a changeling as its type
+Dáin's Company	bugs9 group F: a static ability counts a changeling as its type
+Bolg's Company	bugs9 group F: a static ability counts a changeling as its type
+Svyelun of Sea and Sky	bugs9 group F: a static ability counts a changeling as its type
+Kindred Discovery	bugs9 group F: a static ability counts a changeling as its type
+Morophon, the Boundless	bugs9 group F: a static ability counts a changeling as its type
+Katilda, Dawnhart Martyr // Katilda's Rising Dawn	bugs9 group F: a static ability counts a changeling as its type
+Borderland Behemoth	bugs9 group F: a static ability counts a changeling as its type
+Academy Instructor	bugs9 group F: a static ability counts a changeling as its type
+Abomination of Llanowar	bugs9 group F: a static ability counts a changeling as its type
+Soulless One	bugs9 group F: a static ability counts a changeling as its type
+Coat of Arms	bugs9 group F: creatures under your Maskwood Nexus share every creature type
+Shared Animosity	bugs9 group F: creatures under your Maskwood Nexus share every creature type
+# Every other lord of a printed type: only with Maskwood Nexus or Stalactite Dagger (both listed in 6)

@@ -474,6 +474,7 @@ impl Game {
                     .iter()
                     .filter(|&&(s, z, c)| s == item.source && z == zcc && self.obj(c).zone == Zone::Exile)
                     .map(|&(_, _, c)| c)
+                    .chain(self.w4c_bugs9_cards_exiled_with(item.source, zcc)) // game/w4c_bugs9.rs
                     .collect()
             }
             W3cObjs::CreaturesOf(n) => self
@@ -1624,8 +1625,7 @@ impl Game {
                 let card = cards[self.rng.below(cards.len())];
                 self.move_to(card, Zone::Exile);
                 if self.obj(card).zone == Zone::Exile {
-                    let zcc = self.w3cc_source_zcc(item);
-                    self.links.push((item.source, zcc, card));
+                    self.w4c_bugs9_exiled_with(item, card); // game/w4c_bugs9.rs
                 }
             }
             W3cCEffect::CastCopies { of, caster } => {
@@ -1651,8 +1651,7 @@ impl Game {
                 self.items.remove(n);
                 self.move_to(card, Zone::Exile);
                 if self.obj(card).zone == Zone::Exile {
-                    let zcc = self.w3cc_source_zcc(item);
-                    self.links.push((item.source, zcc, card));
+                    self.w4c_bugs9_exiled_with(item, card); // game/w4c_bugs9.rs
                 }
             }
             W3cCEffect::OthersMayCopy => {
