@@ -60,6 +60,9 @@ impl Game {
                 for id in ids {
                     n += self.w4c_doublers_effect_puts(p, id, 1);
                     let m = self.w4c_doublers_minus_puts(p, id, 1);
+                    if self.w4cc2.on {
+                        self.w4c_counters2_minus(p, id, m); // Hapatra (game/w4c_counters2.rs)
+                    }
                     self.obj_mut(id).counters -= m;
                 }
                 if n > 0 {
