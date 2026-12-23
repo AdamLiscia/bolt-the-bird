@@ -88,7 +88,8 @@ impl Game {
                     let ok = self.obj(host).zone == Zone::Battlefield
                         && self.obj(host).zcc == zcc
                         && self.types_of(host).creature
-                        && !self.protected_from(host, c);
+                        && !self.protected_from(host, c)
+                        && !self.w4c_bugs20_cant_equip(c);
                     if ok {
                         self.obj_mut(c).attached_to = Some((host, zcc));
                     }

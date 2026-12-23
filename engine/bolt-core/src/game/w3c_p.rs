@@ -1022,6 +1022,7 @@ impl Game {
         if self.obj(src).zone == Zone::Battlefield
             && self.obj(c).zcc == zcc
             && self.w3cp_commanders(item.controller, src).contains(&c)
+            && !self.w4c_bugs20_cant_equip(src)
         {
             self.obj_mut(src).attached_to = Some((c, zcc));
         }

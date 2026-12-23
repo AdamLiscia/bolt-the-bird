@@ -29500,7 +29500,7 @@ impl Game {
             Effect::Attach { slot } => {
                 // CR 701.3: attach the source if it's still on the battlefield.
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.obj(src).zone == Zone::Battlefield && !self.w4c_bugs20_cant_equip(src) {
                         let zcc = self.obj(id).zcc;
                         self.obj_mut(src).attached_to = Some((id, zcc));
                     }
@@ -29865,7 +29865,8 @@ impl Game {
             Effect::AttachToCreated => {
                 let made = self.last_created.last().copied();
                 if let Some(c) = made {
-                    if self.obj(src).zone == Zone::Battlefield && self.obj(c).zone == Zone::Battlefield {
+                    let here = self.obj(src).zone == Zone::Battlefield && !self.w4c_bugs20_cant_equip(src);
+                    if here && self.obj(c).zone == Zone::Battlefield {
                         let zcc = self.obj(c).zcc;
                         self.obj_mut(src).attached_to = Some((c, zcc));
                     }
@@ -42870,6 +42871,8 @@ impl Game {
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
                     let ok = ok && !self.protected_from_but(t, id, true);
+                    // CR 704.5p: a creature isn't attached to anything (game/w4c_bugs20.rs).
+                    let ok = ok && !self.w4c_bugs20_attached_creature(id);
                     if !ok {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);

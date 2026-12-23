@@ -1,6 +1,8 @@
 //! Push 4 core, lane bugs20: which players were attacked this combat, as attackers were declared (CR
 //! 508.6), for melee (CR 702.121a). `Combat::attackers` isn't that: an attacker may have left combat
 //! since, and a creature that entered attacking was never declared.
+//!
+//! And Equipment that are creatures (CR 301.5c).
 
 use super::*;
 
@@ -30,6 +32,19 @@ impl Game {
     /// The players attacked this combat, in seat order, even those who have left the game since.
     pub(super) fn w4c_bugs20_attacked(&self) -> &[PlayerId] {
         &self.w4c_bugs20.attacked
+    }
+
+    /// CR 301.5c: `x` is an Equipment that's also a creature, without reconfigure, so it can't be
+    /// attached to anything; an effect that would attach it doesn't move it (CR 701.3b).
+    pub(super) fn w4c_bugs20_cant_equip(&self, x: ObjId) -> bool {
+        !self.def_of(x).lp_pa.reconfigure && self.types_of(x).creature && self.has_subtype(x, "Equipment")
+    }
+
+    /// CR 704.5p: `x`, attached to something, is a creature. Not an Aura, which would go to the
+    /// graveyard instead; with reconfigure it isn't one while it's attached (CR 702.151b).
+    pub(super) fn w4c_bugs20_attached_creature(&self, x: ObjId) -> bool {
+        let d = self.def_of(x);
+        !d.aura && !d.reanimating_aura && !self.obj(x).bestowed && self.types_of(x).creature
     }
 
     /// Melee of `c`, controlled by `p`: +1/+1 until end of turn for each opponent `p` attacked this

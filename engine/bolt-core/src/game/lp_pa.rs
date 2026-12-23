@@ -3591,7 +3591,10 @@ impl Game {
                 self.move_to_under(a, p);
                 if let (Some(h), Zone::Battlefield) = (host, self.obj(a).zone) {
                     // An Equipment that can't be attached enters unattached (CR 301.5c).
-                    if self.types_of(h).creature && !self.protected_from(h, a) {
+                    if self.types_of(h).creature
+                        && !self.protected_from(h, a)
+                        && !self.w4c_bugs20_cant_equip(a)
+                    {
                         let zcc = self.obj(h).zcc;
                         self.obj_mut(a).attached_to = Some((h, zcc));
                     }

@@ -573,3 +573,22 @@ fn an_equipment_with_reconfigure_still_attaches() {
         assert!(!g.types_of(armor).creature && g.obj(armor).attached_to.is_some());
     }
 }
+
+#[test]
+fn an_attached_equipment_that_becomes_a_copy_of_a_creature_unattaches() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let gear = put_on(&mut g, 0, "Bonesplitter", bears);
+        let saheeli = put(&mut g, 0, "Saheeli, Sublime Artificer");
+        g.objects[saheeli.0 as usize].loyalty = 5;
+        act(&mut g, Action::Loyalty(saheeli, 0));
+        run(&mut g, pick(vec![obj(gear), obj(angel)]));
+        assert!(g.types_of(gear).creature && !g.has_subtype(gear, "Equipment"));
+        assert_eq!(
+            (g.obj(gear).attached_to, g.power(gear), g.power(bears)),
+            (None, 4, 2)
+        );
+    }
+}

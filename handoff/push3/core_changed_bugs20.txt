@@ -4,3 +4,23 @@ Ferocious Colonist	bugs20 1: melee counts the opponents attacked as attackers we
 Tifa, Martial Artist	bugs20 1: melee counts the opponents attacked as attackers were declared
 # 2: opponents attacked this turn who have left the game still count (ruling on melee; W3cDCount::OpponentsYouAttackedThisTurn)
 Fast Forward	bugs20 2: attacked opponents who have left the game still count
+# 3: an Equipment that's a creature unattaches and can't be attached (CR 301.5c, 701.3b, 704.5p): the live cards that can make one
+Absorbing Man	bugs20 3: an Equipment that is a creature is not attached
+Applied Geometry	bugs20 3: an Equipment that is a creature is not attached
+Cyberdrive Awakener	bugs20 3: an Equipment that is a creature is not attached
+Dance of the Manse	bugs20 3: an Equipment that is a creature is not attached
+Displaced Dinosaurs	bugs20 3: an Equipment that is a creature is not attached
+Does Machines	bugs20 3: an Equipment that is a creature is not attached
+Karn, the Great Creator	bugs20 3: an Equipment that is a creature is not attached
+Masterful Replication	bugs20 3: an Equipment that is a creature is not attached
+Mirage Mirror	bugs20 3: an Equipment that is a creature is not attached
+Mirrorform	bugs20 3: an Equipment that is a creature is not attached
+Mishra, Eminent One	bugs20 3: an Equipment that is a creature is not attached
+Oko, Thief of Crowns	bugs20 3: an Equipment that is a creature is not attached
+Rise and Shine	bugs20 3: an Equipment that is a creature is not attached
+Saheeli, Sublime Artificer	bugs20 3: an Equipment that is a creature is not attached
+Shuri, Wakandan Inventor	bugs20 3: an Equipment that is a creature is not attached
+Synthesizer Labship	bugs20 3: an Equipment that is a creature is not attached
+The Mechanist, Aerial Artisan	bugs20 3: an Equipment that is a creature is not attached
+Ultron, Artificial Malevolence	bugs20 3: an Equipment that is a creature is not attached
+Tezzeret, Cruel Captain	bugs20 3: an Equipment that is a creature is not attached

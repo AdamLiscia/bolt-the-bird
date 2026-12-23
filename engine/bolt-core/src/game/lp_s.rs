@@ -52,7 +52,12 @@ impl Game {
                     Game::slot_object(item, legal, to),
                 ) {
                     let on = |g: &Game, id: ObjId| g.obj(id).zone == Zone::Battlefield;
-                    if on(self, x) && on(self, c) && self.types_of(c).creature && x != c {
+                    if on(self, x)
+                        && on(self, c)
+                        && self.types_of(c).creature
+                        && x != c
+                        && !self.w4c_bugs20_cant_equip(x)
+                    {
                         let zcc = self.obj(c).zcc;
                         self.obj_mut(x).attached_to = Some((c, zcc));
                     }
