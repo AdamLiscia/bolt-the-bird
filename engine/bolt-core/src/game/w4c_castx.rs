@@ -6,7 +6,8 @@
 //! ability's own X work in it as they do in a spell, also once the permanent has left.
 //!
 //! A copy of a permanent spell has the choices made as the spell was cast (CR 707.10), so the token
-//! it becomes has its X, and was kicked, evoked, or cast for its prowl or offspring cost, as it was.
+//! it becomes has its X, and was kicked or cast for any other cost (evoke, prowl, offspring, impending,
+//! bestow, prototype, dash, blitz, warp) as it was. It has the same face up (CR 712.10).
 use super::*;
 
 impl Game {
@@ -29,6 +30,100 @@ impl Game {
     pub(super) fn castx_copy_resolves(&mut self, id: ObjId, copy: &StackItem) {
         self.castx_copy = Some((id, copy.x, copy.kicked));
         self.castx_copy_choices(copy.source, id);
+        if self.castx_backs.contains(&copy.source) {
+            self.obj_mut(id).transformed = true;
+        }
+        if copy.alt {
+            self.lppa_impending_cast(id);
+        }
+        // Without a legal target it's a creature (CR 702.103e: `resolve` took the target away).
+        self.obj_mut(id).bestowed = self.castx_bestowed(copy) && !copy.targets.is_empty();
+    }
+
+    /// The spell `id`, its back face up, leaves the stack without resolving, and is its front again. A
+    /// copy of it still there has no face of its own to look at, so it's noted.
+    pub(super) fn castx_back_leaves(&mut self, id: ObjId) {
+        let copied = |x: ObjId| {
+            let mut items = self.items.iter();
+            items.any(|i| i.kind == StackKind::SpellCopy && i.source == x)
+        };
+        let mut backs = self.castx_backs.clone();
+        backs.push(id);
+        backs.retain(|&x| copied(x));
+        self.castx_backs = backs;
+    }
+
+    /// Whether `item`, a permanent spell or a copy of one, was cast bestowed (CR 702.103b, 702.103c).
+    pub(super) fn castx_bestowed(&self, item: &StackItem) -> bool {
+        item.alt && self.def_of(item.source).mana_ext.bestow
+    }
+
+    /// Whether `id` is the token a copy of a permanent spell is becoming.
+    pub(super) fn castx_copy_is(&self, id: ObjId) -> bool {
+        self.obj(id).copy_token && self.obj(id).bestowed
+    }
+
+    /// `id` is what the spell `item` became, or its copy: what the alternative cost it was cast for does
+    /// to a permanent (CR 707.10). (Evoke and prowl: `castx_copy_choices`; impending is for the way in.)
+    pub(super) fn castx_paid_costs_entered(&mut self, id: ObjId, item: &StackItem) {
+        if item.alt && self.defs[self.obj(id).def].mana_ext.prototype.is_some() {
+            self.obj_mut(id).prototyped = true; // prototype: its smaller size and color
+        }
+        if item.alt && self.defs[self.obj(id).def].warp.is_some() {
+            self.obj_mut(id).warped = true;
+        }
+        if item.alt && self.lppb.g5.warp_casts.contains(&id) {
+            self.lppb.g5.warp_casts.retain(|&x| x != id);
+            self.obj_mut(id).warped = true; // Tannuk's granted warp (game/grow5.rs)
+        }
+        // Bestow (CR 702.103b): it enters attached to its target.
+        if self.obj(id).bestowed {
+            if let Some(&Chosen::Object(t, z)) = item.targets.first() {
+                self.obj_mut(id).attached_to = Some((t, z));
+            }
+        }
+        // Dash: haste, and back to its owner's hand at the beginning of the next end step.
+        if item.alt && self.def_of(id).mana_ext.dash && self.obj(id).zone == Zone::Battlefield {
+            let zcc = self.obj(id).zcc;
+            self.until_eot.push(Modifier {
+                obj: id,
+                zcc,
+                power: 0,
+                toughness: 0,
+                keywords: Keywords::HASTE,
+                dies: None,
+            });
+            self.return_to_hand_at_end.push((id, zcc));
+        }
+        // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
+        if let (true, Some(n)) = (item.alt, self.def_of(id).blitz) {
+            if self.obj(id).zone == Zone::Battlefield {
+                let zcc = self.obj(id).zcc;
+                self.until_eot.push(Modifier {
+                    obj: id,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: Some((id, n, item.controller)),
+                });
+                self.obj_mut(id).sacrifice_at_end = true;
+            }
+        }
+    }
+
+    /// The Aura `id`, which the spell `item` or its copy became, enters attached (CR 303.4f).
+    pub(super) fn castx_aura_entered(&mut self, id: ObjId, item: &StackItem) {
+        // "Enchant player": attached to the chosen player (Paradox Haze).
+        if let Some(&Chosen::Player(q)) = item.targets.first() {
+            self.obj_mut(id).enchanted_player = Some(q);
+        }
+        if let Some(&Chosen::Object(t, z)) = item.targets.first() {
+            self.obj_mut(id).attached_to = Some((t, z));
+            if self.def_of(id).reanimating_aura {
+                self.reanimate_attach(id, t, item.controller);
+            }
+        }
     }
 
     /// `to`, on its way onto the battlefield, is or becomes a copy of the spell `from`: the costs paid
@@ -48,6 +143,13 @@ impl Game {
         if paid(&self.lp_d.prowled) {
             self.lp_d.prowled.push((to, enters));
         }
+        if self.lppb.g5.warp_casts.contains(&from) {
+            self.lppb.g5.warp_casts.push(to); // a granted warp (Tannuk, Leyline of Mutation)
+        }
+        // The same face up, and an Aura as the spell is one (CR 712.10, 702.103c).
+        let (transformed, bestowed) = (self.obj(from).transformed, self.obj(from).bestowed);
+        let o = self.obj_mut(to);
+        (o.transformed, o.bestowed) = (transformed, bestowed);
         if self.obj(from).offspring_paid && self.def_of(from).offspring.is_some() {
             self.obj_mut(to).offspring_paid = true;
         }

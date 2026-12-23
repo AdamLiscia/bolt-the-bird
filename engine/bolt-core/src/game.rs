@@ -3643,6 +3643,9 @@ pub struct Game {
     /// The token a copy of a permanent spell is becoming, the copy's X, and whether it was kicked
     /// (game/w4c_castx.rs).
     castx_copy: Option<(ObjId, u8, bool)>,
+    /// Double-faced spells cast as their back face that left the stack before their copies did
+    /// (game/w4c_castx.rs).
+    castx_backs: Vec<ObjId>,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4159,6 +4162,7 @@ impl Game {
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             castx_copy: None,
+            castx_backs: Vec::new(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -8871,6 +8875,9 @@ impl Game {
         // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
             from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
+        if mdfc_spell_leaves && self.obj(id).transformed {
+            self.castx_back_leaves(id); // its copies keep that face
+        }
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -8998,7 +9005,9 @@ impl Game {
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
-        if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
+        // (The token a copy of the spell becomes comes from elsewhere: game/w4c_castx.rs.)
+        let from_stack = from == Zone::Stack || self.castx_copy_is(id);
+        if !(from_stack && self.obj(id).zone == Zone::Battlefield) {
             self.obj_mut(id).bestowed = false;
         }
         // Meld (lane X): a melded permanent that left is two cards again, both put where it went
@@ -21881,14 +21890,21 @@ impl Game {
         let mut legal: Vec<bool> = (0..item.targets.len())
             .map(|i| self.still_legal(&item, i))
             .collect();
-        if item.kind == StackKind::Spell
-            && self.obj(source).bestowed
+        // (A copy has no mark of its own: its card's says what the original is now.)
+        let bestowed = match item.kind {
+            StackKind::Spell => self.obj(source).bestowed,
+            StackKind::SpellCopy => self.castx_bestowed(&item),
+            _ => false,
+        };
+        if bestowed
             && !legal.is_empty()
             && !legal.iter().any(|&b| b)
         {
             // CR 702.103e: a bestowed Aura spell with an illegal target isn't countered; it
             // resolves as an enchantment creature spell.
-            self.obj_mut(source).bestowed = false;
+            if item.kind == StackKind::Spell {
+                self.obj_mut(source).bestowed = false;
+            }
             item.targets.clear();
             legal.clear();
         }
@@ -21964,11 +21980,10 @@ impl Game {
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
             self.lpjn.not_created = false;
+            self.castx_paid_costs_entered(id, &r.item);
             self.castx_copy_entered(id, r.item.controller);
             if self.def_of(id).aura {
-                if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
-                    self.obj_mut(id).attached_to = Some((t, z));
-                }
+                self.castx_aura_entered(id, &r.item);
             }
         }
         if r.item.kind == StackKind::Spell {
@@ -22026,54 +22041,8 @@ impl Game {
                 }
                 self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
-                if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
-                    self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
-                }
-                if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
-                    self.obj_mut(source).warped = true;
-                }
-                if r.item.alt && self.lppb.g5.warp_casts.contains(&source) {
-                    self.lppb.g5.warp_casts.retain(|&x| x != source);
-                    self.obj_mut(source).warped = true; // Tannuk's granted warp (game/grow5.rs)
-                }
-                // Bestow (CR 702.103b): it enters attached to its target.
-                if self.obj(source).bestowed {
-                    if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
-                        self.obj_mut(source).attached_to = Some((t, z));
-                    }
-                }
+                self.castx_paid_costs_entered(source, &r.item); // game/w4c_castx.rs
                 self.obj_mut(source).was_cast = true;
-                // Dash: haste, and back to its owner's hand at the beginning of the next end step.
-                if r.item.alt
-                    && self.def_of(source).mana_ext.dash
-                    && self.obj(source).zone == Zone::Battlefield
-                {
-                    let zcc = self.obj(source).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: source,
-                        zcc,
-                        power: 0,
-                        toughness: 0,
-                        keywords: Keywords::HASTE,
-                        dies: None,
-                    });
-                    self.return_to_hand_at_end.push((source, zcc));
-                }
-                // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
-                if let (true, Some(n)) = (r.item.alt, self.def_of(source).blitz) {
-                    if self.obj(source).zone == Zone::Battlefield {
-                        let zcc = self.obj(source).zcc;
-                        self.until_eot.push(Modifier {
-                            obj: source,
-                            zcc,
-                            power: 0,
-                            toughness: 0,
-                            keywords: Keywords::HASTE,
-                            dies: Some((source, n, r.item.controller)),
-                        });
-                        self.obj_mut(source).sacrifice_at_end = true;
-                    }
-                }
                 if self.obj(source).card_copy {
                     self.obj_mut(source).copy_token = true; // CR 707.10f: a copy becomes a token
                 }
@@ -22103,16 +22072,7 @@ impl Game {
                 }
                 // CR 303.4f: an Aura spell enters attached to its target.
                 if self.def_of(source).aura {
-                    // "Enchant player": attached to the chosen player (Paradox Haze).
-                    if let Some(&Chosen::Player(q)) = r.item.targets.first() {
-                        self.obj_mut(source).enchanted_player = Some(q);
-                    }
-                    if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
-                        self.obj_mut(source).attached_to = Some((t, z));
-                        if self.def_of(source).reanimating_aura {
-                            self.reanimate_attach(source, t, r.item.controller);
-                        }
-                    }
+                    self.castx_aura_entered(source, &r.item); // game/w4c_castx.rs
                     self.cast_aura_entered(source); // Light-Paws (game/zones.rs)
                 }
                 // Necromancy cast at instant speed: sacrificed at the next end step.
