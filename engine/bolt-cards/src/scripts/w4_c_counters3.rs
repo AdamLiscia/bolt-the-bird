@@ -8,8 +8,9 @@ use bolt_core::game::w3c_a::{
     W3cAWhat as What, W3cAWho as W,
 };
 use bolt_core::{
-    LpNEffect, LpOEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W3cHWhen,
-    W4cCounters2Effect as Do2, W4cCounters3Effect as Do, W4cCounters3When as State, W4cCounters3Whom as Whom,
+    LpNEffect, LpOEffect, LpPaEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds,
+    W3cHWhen, W4cCounters2Effect as Do2, W4cCounters3Effect as Do, W4cCounters3When as State,
+    W4cCounters3Whom as Whom,
 };
 
 const DRAW: Effect = Effect::Draw { who: Who::You, n: 1 };
@@ -344,6 +345,21 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BecomesTargetOfSpell, vec![], vec![shatter]);
             },
         ),
+        "Omarthis, Ghostfire Initiate" => s(
+            &[
+                "Omarthis enters with X +1/+1 counters on it.",
+                "Whenever you put one or more +1/+1 counters on another colorless creature, you may put a +1/+1 counter on Omarthis.",
+                "When Omarthis dies, manifest a number of cards from the top of your library equal to the number of counters on it.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w3c_h.on = true; // keeps how many counters it had
+                d.enters_with_x_counters = true;
+                let grow = h(Op::Put { on: At::Source, kind: Kinds::PLUS, n: 1 });
+                may(d, When::W4cCounters3(State::YouPutPlusOnOtherColorless), vec![], vec![grow]);
+                on(d, When::Dies, vec![], vec![c3(Do::ManifestPerCounter)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -370,4 +386,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Moira Brown, Guide Author",
     "Garruk Relentless",
     "Myriad Construct",
+    "Omarthis, Ghostfire Initiate",
 ];

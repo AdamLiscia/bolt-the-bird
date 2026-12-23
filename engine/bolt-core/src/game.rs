@@ -21575,6 +21575,9 @@ impl Game {
         if self.w3ch.on {
             self.w3ch_plus_put(id, n); // game/w3c_h.rs
         }
+        if self.w4cc3.on {
+            self.w4c_counters3_plus_put(id); // Omarthis (game/w4c_counters3.rs)
+        }
         let controller = self.obj(id).controller;
         let before = self.triggered.len();
         self.fire(controller, When::PlusCountersOnYourCreature, None);

@@ -1920,3 +1920,51 @@ fn myriad_construct_breaks_into_constructs() {
         }
     }
 }
+
+// ---- Omarthis, Ghostfire Initiate ----
+
+#[test]
+fn omarthis_grows_with_other_colorless_creatures() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        untap_basics(&mut g);
+        let omarthis = hand(&mut g, 0, "Omarthis, Ghostfire Initiate");
+        act(&mut g, Action::CastX(omarthis, 3));
+        settle(&mut g);
+        assert_eq!(g.obj(omarthis).counters, 3, "{n} seats: its own don't trigger it");
+        // Another colorless creature, yours or not; "you may".
+        let memnite = put(&mut g, 0, "Memnite");
+        zap(&mut g, "Fleeting Flight", memnite, yes_or_first);
+        assert_eq!(
+            (g.obj(memnite).counters, g.obj(omarthis).counters),
+            (1, 4),
+            "{n} seats"
+        );
+        let theirs = put(&mut g, q, "Memnite");
+        zap(&mut g, "Fleeting Flight", theirs, yes_or_first);
+        assert_eq!(g.obj(omarthis).counters, 5, "{n} seats");
+        zap(&mut g, "Fleeting Flight", memnite, no_or_first);
+        assert_eq!(g.obj(omarthis).counters, 5, "{n} seats");
+        // Not a green one.
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, "Fleeting Flight", bear, yes_or_first);
+        assert_eq!(g.obj(omarthis).counters, 5, "{n} seats");
+    }
+}
+
+#[test]
+fn omarthis_manifests_a_card_for_each_counter_as_it_dies() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let omarthis = put(&mut g, 0, "Omarthis, Ghostfire Initiate");
+        plus(&mut g, omarthis, 2);
+        g.objects[omarthis.0 as usize].quest = 1; // every kind counts
+        let before = g.players[0].library.len();
+        zap(&mut g, "Murder", omarthis, first);
+        assert_eq!(g.obj(omarthis).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(before - g.players[0].library.len(), 3, "{n} seats");
+        let down: Vec<ObjId> = g.creatures(0).filter(|&x| g.obj(x).face_down).collect();
+        assert_eq!(down.len(), 3, "{n} seats");
+        assert!(down.iter().all(|&x| (g.power(x), g.toughness(x)) == (2, 2)));
+    }
+}

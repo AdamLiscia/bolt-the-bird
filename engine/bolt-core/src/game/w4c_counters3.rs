@@ -82,6 +82,8 @@ pub enum W4cCounters3When {
     NontokenCreatureEntersWhileCountered,
     /// "When this has N or fewer loyalty counters on it": a state trigger (CR 603.8).
     LoyaltyAtMost(i32),
+    /// "Whenever you put one or more +1/+1 counters on another colorless creature", whoever controls it.
+    YouPutPlusOnOtherColorless,
 }
 
 /// This lane's effects (`Effect::LaneW4cCounters3`).
@@ -126,6 +128,9 @@ pub enum W4cCounters3Effect {
     TransformSource,
     /// "Sacrifice it and create a number of `def` tokens equal to its power."
     SacrificeSourceThenPowerTokens { def: usize },
+    /// "Manifest a number of cards from the top of your library equal to the number of counters on" the
+    /// source, as it last was on the battlefield.
+    ManifestPerCounter,
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -385,6 +390,21 @@ impl Game {
             .collect();
         self.w4cc3.equipment.retain(|e| e.0 != id);
         self.w4cc3.equipment.push((id, worn));
+    }
+
+    /// One or more +1/+1 counters were just put on the creature `id`, by an effect or as it entered (its
+    /// controller puts those: CR 122.6a).
+    pub(super) fn w4c_counters3_plus_put(&mut self, id: ObjId) {
+        if self.colors_of(id) != [false; 5] {
+            return;
+        }
+        let putter = self.counter_putter(self.obj(id).controller);
+        let when = When::W4cCounters3(W4cCounters3When::YouPutPlusOnOtherColorless);
+        for w in self.permanents(putter).collect::<Vec<_>>() {
+            if w != id && !self.lost_abilities(w) && self.def_of(w).triggers.iter().any(|t| t.when == when) {
+                self.fire_source(w, when);
+            }
+        }
     }
 
     // ---- state triggers ----
@@ -697,6 +717,19 @@ impl Game {
                     let n = power.min(i32::from(u8::MAX)) as u8;
                     let who = Who::You;
                     self.run_effect(item, legal, Effect::CreateToken { who, def, n });
+                }
+            }
+            W4cCounters3Effect::ManifestPerCounter => {
+                let n: i32 = self.w3ch_last_counters(src).iter().map(|k| k.1).sum();
+                for _ in 0..n {
+                    // One at a time (CR 701.40e).
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.manifest(p, c);
+                    if self.obj(c).zone == Zone::Library {
+                        break; // it can't enter: the next one is the same card
+                    }
                 }
             }
         }
