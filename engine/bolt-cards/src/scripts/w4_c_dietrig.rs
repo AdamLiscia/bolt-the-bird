@@ -9,7 +9,7 @@ use bolt_core::{
     W4cDrEffect, W4cP1Amount, W4cP1Effect, W4cP1Event, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
     W4cP1Whose, W4CDR_BOUNTY, W4CDR_COIN,
 };
-use W4cP1Who::{Another, Any, Attached, NotAttached, This};
+use W4cP1Who::{Another, Any, Attached, NotAttached, This, ThisOrAnother};
 use W4cP1Whose::{Anyone, EnchantedPlayer, Opponent, You};
 
 const YOUR_PERMANENT: Filter = Filter {
@@ -251,6 +251,53 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{G}", false, vec![], vec![Effect::Mill { who: Who::You, n: 1 }]);
             },
         ),
+        // "Partner—Character select" is deck building only (CR 702.124), as Michelangelo's.
+        "Splinter, the Mentor" => s(
+            &[
+                "Whenever Splinter or another nontoken creature you control leaves the battlefield, create a Mutagen token.",
+                "Partner—Character select",
+            ],
+            |d, t| {
+                let w = leaves(ThisOrAnother, You, &[Creature, Nontoken]);
+                when(d, w, vec![], vec![create(t.grown("mutagen"))]);
+            },
+        ),
+        "Tokka & Rahzar, Unsupervised" => s(
+            &[
+                "Whenever another nontoken creature you control leaves the battlefield, put a +1/+1 counter on Tokka & Rahzar and create a Treasure token. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                let w = leaves(Another, You, &[Creature, Nontoken]).once_each_turn();
+                when(d, w, vec![], vec![Effect::CountersSelf { n: 1 }, create(t.treasure)]);
+            },
+        ),
+        "Screams from Within" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets -1/-1.",
+                "When enchanted creature dies, return this card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                d.aura = true;
+                spell(d, vec![CREATURE], vec![]);
+                attached(d, false, -1, -1, Keywords::NONE);
+                when(d, dies(Attached, Anyone, &[Creature]), vec![], vec![dr(W4cDrEffect::ReturnSourceAuraFromYours)]);
+            },
+        ),
+        // The first ability is a mana ability (CR 605.1a) you activate yourself, as Springleaf Drum's.
+        // Its "when you next cast" is this card's trigger 0.
+        "Yuna, Grand Summoner" => s(
+            &[
+                "Grand Summon — {T}: Add one mana of any color. When you next cast a creature spell this turn, that creature enters with two additional +1/+1 counters on it.",
+                "Whenever another permanent you control is put into a graveyard from the battlefield, if it had one or more counters on it, you may put that number of +1/+1 counters on target creature.",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![dr(W4cDrEffect::ThatSpellEntersWithPlus(2))]);
+                activated(d, "", true, vec![], vec![Effect::AddManaAnyColor, Effect::NextCreatureSpellThisTurn(0)]);
+                let w = dies(Another, You, &[HadCounters(W3cHKinds::Any)]).amount(W4cP1Amount::CountersOnIt);
+                may(d, When::LaneW4cP1(w), vec![CREATURE], vec![Effect::CountersAmount(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -271,4 +318,8 @@ pub const W4_C_DIETRIG_SCRIPTED: &[&str] = &[
     "Nikara, Lair Scavenger",
     "Requiem Angel",
     "Skola Grovedancer",
+    "Splinter, the Mentor",
+    "Tokka & Rahzar, Unsupervised",
+    "Screams from Within",
+    "Yuna, Grand Summoner",
 ];

@@ -842,3 +842,153 @@ fn skola_grovedancer_doesnt_look_back() {
     murder(&mut g, arbor, vec![]);
     assert_eq!(life(&g)[0], 41);
 }
+
+#[test]
+fn splinter_makes_a_mutagen_for_himself_and_your_other_nontokens() {
+    let mut g = game2();
+    let splinter = put(&mut g, 0, "Splinter, the Mentor");
+    assert!(g.keywords(splinter).has(Keywords::MENACE));
+    let bears = [0; 3].map(|_| put(&mut g, 0, "Grizzly Bears"));
+    let token = put_token(&mut g, 0, "Zombie");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let stone = put(&mut g, 0, "Mind Stone");
+    murder(&mut g, token, vec![]);
+    murder(&mut g, theirs, vec![]);
+    cast(&mut g, "Disenchant", vec![aim(stone)]);
+    assert!(tokens(&g, 0, "Mutagen").is_empty());
+    murder(&mut g, bears[0], vec![]);
+    cast(&mut g, "Unsummon", vec![aim(bears[1])]);
+    assert_eq!(tokens(&g, 0, "Mutagen").len(), 2, "dying and leaving");
+    // At once (CR 603.10a): the last Bears and Splinter.
+    wrath(&mut g, vec![]);
+    assert_eq!(tokens(&g, 0, "Mutagen").len(), 4);
+    assert!(tokens(&g, 1, "Mutagen").is_empty());
+}
+
+#[test]
+fn tokka_and_rahzar_trigger_once_each_turn() {
+    let mut g = game2();
+    let pair = put(&mut g, 0, "Tokka & Rahzar, Unsupervised");
+    assert!(g.keywords(pair).has(Keywords::FIRST_STRIKE));
+    let bears = [0; 4].map(|_| put(&mut g, 0, "Grizzly Bears"));
+    let token = put_token(&mut g, 0, "Zombie");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let seen = |g: &Game| (g.obj(pair).counters, tokens(g, 0, "Treasure").len());
+    murder(&mut g, token, vec![]);
+    murder(&mut g, theirs, vec![]);
+    assert_eq!(seen(&g), (0, 0));
+    cast(&mut g, "Unsummon", vec![aim(bears[0])]);
+    assert_eq!(seen(&g), (1, 1));
+    murder(&mut g, bears[1], vec![]);
+    assert_eq!(seen(&g), (1, 1), "once each turn");
+    turn_of(&mut g, 5, 0);
+    // With two others, at once: one trigger, and no counter for the pair that's gone.
+    wrath(&mut g, vec![]);
+    assert_eq!(zone(&g, pair), Zone::Graveyard);
+    assert_eq!(seen(&g), (0, 2));
+}
+
+#[test]
+fn tokka_and_rahzar_dont_see_themselves_leave() {
+    let mut g = game2();
+    let pair = put(&mut g, 0, "Tokka & Rahzar, Unsupervised");
+    murder(&mut g, pair, vec![]);
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+}
+
+#[test]
+fn screams_from_within_goes_from_creature_to_creature() {
+    let mut g = game2();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let (mine, theirs) = (put(&mut g, 0, "Serra Angel"), put(&mut g, 1, "Serra Angel"));
+    // On a 1/1: it dies, and the Aura comes back on the creature its owner picks (CR 303.4f).
+    let screams = cast(
+        &mut g,
+        "Screams from Within",
+        vec![aim(elves), Action::Pick(theirs)],
+    );
+    assert_eq!(zone(&g, elves), Zone::Graveyard);
+    assert_eq!(zone(&g, screams), Zone::Battlefield);
+    assert_eq!(g.obj(screams).attached_to.map(|a| a.0), Some(theirs));
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (3, 3));
+    // One creature left: onto that one.
+    murder(&mut g, theirs, vec![]);
+    assert_eq!(g.obj(screams).attached_to.map(|a| a.0), Some(mine));
+    // None left: it stays in the graveyard (CR 303.4g).
+    murder(&mut g, mine, vec![]);
+    assert_eq!(zone(&g, screams), Zone::Graveyard);
+}
+
+#[test]
+fn screams_from_within_needs_the_creature_to_die() {
+    let mut g = game2();
+    let (angel, other) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Serra Angel"));
+    let screams = cast(&mut g, "Screams from Within", vec![aim(angel)]);
+    cast(&mut g, "Unsummon", vec![aim(angel)]);
+    assert_eq!(zone(&g, screams), Zone::Graveyard);
+    assert_eq!(zone(&g, other), Zone::Battlefield);
+}
+
+#[test]
+fn screams_from_within_returns_only_from_your_own_graveyard() {
+    let mut g = game2();
+    let (first, other) = (put(&mut g, 1, "Serra Angel"), put(&mut g, 1, "Serra Angel"));
+    let screams = put(&mut g, 1, "Screams from Within");
+    attach(&mut g, screams, first);
+    g.objects[screams.0 as usize].controller = 0;
+    murder(&mut g, first, vec![]);
+    assert_eq!(zone(&g, screams), Zone::Graveyard, "its owner's, not yours");
+    assert_eq!(zone(&g, other), Zone::Battlefield);
+    assert_eq!(g.power(other), 4);
+}
+
+#[test]
+fn yunas_grand_summon_helps_the_next_creature_spell_this_turn() {
+    let mut g = game2();
+    let yuna = put(&mut g, 0, "Yuna, Grand Summoner");
+    act(&mut g, Action::Activate(yuna, 0));
+    assert!(g.items.is_empty() && g.obj(yuna).tapped, "a mana ability");
+    assert_eq!(g.players[0].pool.len(), 1);
+    let stone = cast(&mut g, "Mind Stone", vec![]);
+    assert_eq!(g.obj(stone).counters, 0, "not a creature spell");
+    let first = cast(&mut g, "Grizzly Bears", vec![]);
+    let second = cast(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!((g.obj(first).counters, g.obj(second).counters), (2, 0));
+    // Unused, it's gone with the turn.
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(yuna, 0));
+    turn_of(&mut g, 7, 0);
+    let third = cast(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!(g.obj(third).counters, 0);
+}
+
+#[test]
+fn yuna_passes_on_as_many_counters_as_the_dead_had() {
+    let mut g = game2();
+    let yuna = put(&mut g, 0, "Yuna, Grand Summoner");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let bears = [0; 4].map(|_| put(&mut g, 0, "Grizzly Bears"));
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let stone = put(&mut g, 0, "Mind Stone");
+    for x in [yuna, bears[0], bears[1], bears[2], theirs, stone] {
+        hurt(&mut g, x, 2);
+    }
+    g.objects[bears[0].0 as usize].stun = 1;
+    let yes = || vec![aim(angel), Action::Yes];
+    murder(&mut g, bears[3], yes()); // no counters
+    murder(&mut g, theirs, yes()); // not yours
+    cast(&mut g, "Unsummon", vec![aim(bears[1]), aim(angel), Action::Yes]); // not into a graveyard
+    assert_eq!(g.obj(angel).counters, 0);
+    // Every kind counts, as +1/+1 counters.
+    murder(&mut g, bears[0], yes());
+    assert_eq!(g.obj(angel).counters, 3);
+    // "Another permanent": a Mind Stone too.
+    cast(&mut g, "Disenchant", vec![aim(stone), aim(angel), Action::Yes]);
+    assert_eq!(g.obj(angel).counters, 5);
+    // "You may".
+    murder(&mut g, bears[2], vec![aim(angel), Action::No]);
+    assert_eq!(g.obj(angel).counters, 5);
+    // Not herself.
+    murder(&mut g, yuna, yes());
+    assert_eq!(g.obj(angel).counters, 5);
+}

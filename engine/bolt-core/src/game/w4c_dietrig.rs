@@ -8,7 +8,7 @@
 //! uses this lane is added to the game (it also turns lane p1's on).
 
 use super::w4c_p1::{
-    W4cP1Amount, W4cP1Event, W4cP1Return, W4cP1Seen, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
+    W4cP1Amount, W4cP1Effect, W4cP1Event, W4cP1Return, W4cP1Seen, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
 };
 use super::*;
 use crate::effect::W3cHKinds;
@@ -36,6 +36,13 @@ pub enum W4cDrEffect {
     /// "Return each card put into a graveyard this way to the battlefield", all at once: this way is
     /// `W4cP1Effect::DestroyTargets`' or `DestroyEach`'s.
     ReturnEachThisWay(W4cP1Return),
+    /// "That creature enters with N additional +1/+1 counters on it": the spell in the trigger's
+    /// `extra`, still on the stack (`Effect::NextCreatureSpellThisTurn`).
+    ThatSpellEntersWithPlus(i32),
+    /// "Return this card from your graveyard to the battlefield", for an Aura:
+    /// `W4cP1Effect::ReturnSourceAura`, unless it went to another player's graveyard (its owner's,
+    /// CR 404.2; "your" is the ability's controller, CR 109.5).
+    ReturnSourceAuraFromYours,
 }
 
 /// Lane dietrig's state on [`Game`].
@@ -236,6 +243,20 @@ impl Game {
             W4cDrEffect::ItsControllersOpponentsGain(n) => {
                 for q in self.w4cdr_its_opponents(item) {
                     self.gain_life(q, n);
+                }
+            }
+            W4cDrEffect::ThatSpellEntersWithPlus(n) => {
+                if let Some(c) = item.extra.filter(|&c| self.obj(c).zone == Zone::Stack) {
+                    let zcc = self.obj(c).zcc + 1;
+                    self.spell_enters_with_counters.push((c, zcc, n));
+                }
+            }
+            W4cDrEffect::ReturnSourceAuraFromYours => {
+                if self.obj(item.source).owner == p {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining
+                            .push_front(Effect::LaneW4cP1(W4cP1Effect::ReturnSourceAura));
+                    }
                 }
             }
             W4cDrEffect::ReturnEachThisWay(how) => {
