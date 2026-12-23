@@ -1532,7 +1532,7 @@ fn vault_13_returns_an_aura_that_enchants_a_player() {
     for (n, q) in TABLES {
         for (name, everyone) in [("Paradox Haze", true), ("Tenuous Truce", false)] {
             let mut g = game_n(n);
-            put(&mut g, 0, "Leyline of Sanctity");
+            put(&mut g, 0, "Crystal Barricade"); // you have hexproof
             let haze = put(&mut g, q, name);
             g.objects[haze.0 as usize].enchanted_player = Some(0);
             let angel = put(&mut g, 0, "Serra Angel");

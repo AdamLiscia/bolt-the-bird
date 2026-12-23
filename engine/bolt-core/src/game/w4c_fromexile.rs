@@ -163,7 +163,7 @@ pub enum W4cFromexileAsk {
     AmassOnto,
     /// `Pick` the next card to return to the battlefield.
     ReturnToBattlefield,
-    /// `Pick` what the returning Aura `source` enters attached to.
+    /// `Pick` what the returning Aura `source` enters attached to; `ChoosePlayer`: the player.
     AuraHost,
     /// `Pick` the card of yours that goes to the bottom of your library next, under those before it.
     BottomOrder,
@@ -189,13 +189,15 @@ pub struct W4cFromexilePick {
     pub source: ObjId,
     pub zcc: u32,
     pub options: Vec<ObjId>,
+    /// The players that can be chosen too.
+    pub players: Vec<PlayerId>,
     pub chosen: Vec<ObjId>,
     /// What's left to ask about: Auras to return, opponents whose hands are open.
     pub cards: Vec<ObjId>,
     pub seats: Vec<PlayerId>,
     /// Auras with what they enter attached to, the other cards that enter, and those that go to the
     /// bottom of a library.
-    pub hosts: Vec<(ObjId, ObjId, u32)>,
+    pub hosts: Vec<(ObjId, Chosen)>,
     pub enter: Vec<ObjId>,
     pub bottom: Vec<ObjId>,
     /// How many to pick, or a number of counters.
@@ -658,6 +660,7 @@ impl Game {
             .iter()
             .filter(|x| !k.chosen.contains(x))
             .map(|&x| Action::Pick(x))
+            .chain(k.players.iter().map(|&q| Action::ChoosePlayer(q)))
             .chain(may_stop.then_some(Action::No))
             .collect()
     }
@@ -681,7 +684,11 @@ impl Game {
             }
             (W4cFromexileAsk::AuraHost, Action::Pick(host)) => {
                 let zcc = self.obj(host).zcc;
-                k.hosts.push((source, host, zcc));
+                k.hosts.push((source, Chosen::Object(host, zcc)));
+                self.w4fe_next_aura(k);
+            }
+            (W4cFromexileAsk::AuraHost, Action::ChoosePlayer(q)) => {
+                k.hosts.push((source, Chosen::Player(q)));
                 self.w4fe_next_aura(k);
             }
             (W4cFromexileAsk::BottomOrder, Action::Pick(c)) => {
@@ -762,6 +769,7 @@ impl Game {
         }
         k.hosts.retain(|h| self.obj(h.0).zone == Zone::Exile);
         k.seats.retain(|&q| !self.has_left(q));
+        k.players.retain(|&q| !self.has_left(q));
         self.w4fe.pick = Some(k);
     }
 
@@ -784,7 +792,7 @@ impl Game {
             W4cFromexileAsk::ReturnToBattlefield => k.chosen.len() >= k.n.min(k.options.len()),
             W4cFromexileAsk::Process => self.w4fe_processable_count(k.you) < k.n,
             W4cFromexileAsk::ExileYours | W4cFromexileAsk::VoyageCounter => false,
-            _ => k.options.is_empty(),
+            _ => k.options.is_empty() && k.players.is_empty(),
         };
         if !gone && !over {
             return false;
@@ -863,13 +871,15 @@ impl Game {
         while !k.cards.is_empty() {
             let aura = k.cards.remove(0);
             k.options = self.lpt_aura_hosts(aura, false);
-            if !k.options.is_empty() {
+            k.players = self.w4fe_aura_players(aura);
+            if !k.options.is_empty() || !k.players.is_empty() {
                 k.ask = W4cFromexileAsk::AuraHost;
                 let owner = self.obj(aura).owner;
                 return self.w4fe_ask(aura, owner, k);
             }
             // It could enchant nothing: it stays in exile (CR 303.4g).
         }
+        k.players.clear();
         let mut entered = Vec::new();
         for c in std::mem::take(&mut k.enter) {
             self.move_to(c, Zone::Battlefield);
@@ -877,14 +887,50 @@ impl Game {
                 entered.push(c);
             }
         }
-        for (aura, host, zcc) in std::mem::take(&mut k.hosts) {
+        for (aura, host) in std::mem::take(&mut k.hosts) {
             let owner = self.obj(aura).owner;
-            if self.put_aura_attached(aura, host, zcc, owner) {
+            let there = match host {
+                Chosen::Object(x, zcc) => self.put_aura_attached(aura, x, zcc, owner),
+                Chosen::Player(q) => self.w4fe_aura_onto_player(aura, q),
+            };
+            if there {
                 entered.push(aura);
             }
         }
         self.entered_together(&entered);
         self.w4fe_next_bottom(k);
+    }
+
+    /// The players the Aura card `aura` could enter attached to under its owner's control (CR 303.4f):
+    /// as `Game::target_ok`, but it doesn't target, so hexproof doesn't matter.
+    fn w4fe_aura_players(&self, aura: ObjId) -> Vec<PlayerId> {
+        let (d, p) = (self.def_of(aura), self.obj(aura).owner);
+        let Some(f) = d.spell.as_ref().and_then(|s| s.targets.first()).copied() else {
+            return Vec::new();
+        };
+        if !d.aura || d.reanimating_aura || !f.players {
+            return Vec::new();
+        }
+        self.seats()
+            .filter(|&q| Game::controller_ok(f.controller, p, q))
+            .filter(|&q| self.player_protected_until[q].is_none_or(|until| self.turn >= until))
+            .filter(|&q| !(self.lppc.chaos_game && self.lpl_player_protected(q, p)))
+            .filter(|&q| !(self.grpd.on && self.grpd_player_protected(q, p)))
+            .collect()
+    }
+
+    /// `Game::put_aura_attached`, for a player.
+    fn w4fe_aura_onto_player(&mut self, aura: ObjId, q: PlayerId) -> bool {
+        if !self.w4fe_aura_players(aura).contains(&q) {
+            return false;
+        }
+        let owner = self.obj(aura).owner;
+        self.move_to_under(aura, owner);
+        let there = self.obj(aura).zone == Zone::Battlefield;
+        if there {
+            self.obj_mut(aura).enchanted_player = Some(q);
+        }
+        there
     }
 
     /// Each owner orders their own cards (CR 401.4), in turn order.
@@ -1014,6 +1060,7 @@ impl Game {
             source: src,
             zcc: source.1,
             options,
+            players: Vec::new(),
             chosen: Vec::new(),
             cards: Vec::new(),
             seats: Vec::new(),
