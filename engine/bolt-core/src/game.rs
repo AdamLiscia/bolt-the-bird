@@ -20848,6 +20848,7 @@ impl Game {
         }
         let spell_cost = self.cast_mana_cost(&item);
         let spell_mv = spell_cost.mana_value() + spell_cost.x as u32 * item.x as u32;
+        self.w4cp2_note_spell_value(&item); // for its cascade (game/w4c_p2.rs)
         let colors = self.colors_of(card);
         if colors.iter().filter(|&&c| c).count() >= 2 {
             self.fire(p, When::YouCastMulticolored, None);
@@ -20911,7 +20912,7 @@ impl Game {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
         if self.w4cp2.on {
-            self.w4cp2_spell_cast(p, card); // Folk Hero (game/w4c_p2.rs)
+            self.w4cp2_spell_cast(p, card, item.mode); // Folk Hero (game/w4c_p2.rs)
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
@@ -35764,7 +35765,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let mv = self.def_of(spell).cost.mana_value();
+                let mv = self.w4cp2_spell_value(spell); // the half cast, its X (game/w4c_p2.rs)
                 let p = item.controller;
                 let mut exiled = Vec::new();
                 let mut hit = None;

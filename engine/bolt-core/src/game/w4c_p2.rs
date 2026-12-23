@@ -327,6 +327,8 @@ pub struct W4cP2State {
     clock: u32,
     /// Smoldering Stagecoach: (player, turn, whether it's the next sorcery, else the next instant).
     cascades: Vec<(PlayerId, u32, bool)>,
+    /// (spell, turn, mana value) of the spells cast this turn whose mana value isn't their card's.
+    spell_values: Vec<(ObjId, u32, u32)>,
     /// Some object has "instant and sorcery spells you control have deathtouch".
     deathtouch_seen: bool,
     /// "This ability triggers only once each turn": (source, its zone-change count, trigger, turn).
@@ -367,7 +369,8 @@ fn stripped(d: &CardDef) -> CardDef {
 /// Whether the card's own mana ability, if it has one, is just "{T}: Add one of these" (or an amount
 /// of one color): it can be joined with another like it, as one tap makes one or the other. Every
 /// field `Game::untapped_sources`, `Game::tap_for_mana` and `Game::payment_sources` read from the
-/// source's own definition is here.
+/// source's own definition is here, and what follows from tapping it or spending its mana
+/// (`Game::lppb_tapped_for_mana`, `Game::note_haste_mana`): that belongs to its own ability only.
 fn plain_mana(d: &CardDef) -> bool {
     let m = &d.mana_ext;
     !(d.sac_for_mana
@@ -417,6 +420,7 @@ fn plain_mana(d: &CardDef) -> bool {
             || m.counter_mana_no_tap
             || m.any_color_with_kind_counter
             || m.any_color_for_subtype_creature.is_some()
+            || m.creature_spell_haste
             || m.mana_min_kind_counters > 0
             || m.choose_basic_land_type
             || m.mana_only_if_graveyard_subtype.is_some())
@@ -433,6 +437,12 @@ fn plain_mana(d: &CardDef) -> bool {
             || d.lp_pb.mana_only_for.is_some()
             || d.lp_pb.mana_gate_types.is_some()
             || d.lp_pb.mana_per_counter
+            || d.lp_pb.any_color_for_subtype.is_some()
+            || d.lp_pb.face_up_extra_any
+            || d.lp_pb.next_bird_counter
+            || d.lp_pb.spend_trigger.is_some()
+            || d.lp_u.dragon_spell_haste
+            || d.subsystems.chapter_mana.is_some()
             || d.lp_gu.black_instead_if_land_played
             || d.gr_pd.commander_identity_mana
             || d.gr_pd.charge_free_color.is_some()
@@ -1209,9 +1219,9 @@ impl Game {
 
     /// `p` cast the spell `card`: "Whenever you cast a spell that shares a creature type with this
     /// creature" ([`When::W4cP2YouCastSharingTypeOnceEachTurn`]).
-    pub(super) fn w4cp2_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+    pub(super) fn w4cp2_spell_cast(&mut self, p: PlayerId, card: ObjId, mode: Option<u8>) {
         let turn = self.turn;
-        self.w4cp2_cascades(p, card);
+        self.w4cp2_cascades(p, card, mode);
         self.w4cp2.triggered.retain(|t| t.3 == turn);
         for x in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(x) || !self.lpv_shares_creature_type(card, x) {
@@ -1242,16 +1252,50 @@ impl Game {
 }
 
 impl Game {
-    /// Smoldering Stagecoach: `card` may be the next instant or sorcery spell `p` casts this turn: it has
-    /// cascade, once for each effect that said so (CR 702.85c).
-    fn w4cp2_cascades(&mut self, p: PlayerId, card: ObjId) {
-        let turn = self.turn;
-        let t = self.def_of(card).types;
-        let omen = self
-            .items
+    /// `item` is being cast: its mana value is noted if it isn't its card's, which is so for one half of
+    /// a split card (CR 202.3d), an Adventure or Omen (CR 716.3b) and a chosen X (CR 202.3e).
+    pub(super) fn w4cp2_note_spell_value(&mut self, item: &StackItem) {
+        let d = self.def_of(item.source);
+        let cost = match &d.omen {
+            Some(o) if item.mode == Some(OMEN_MODE) => o.cost,
+            _ => self.cast_mana_cost(item),
+        };
+        let value = cost.mana_value() + cost.x as u32 * item.x as u32;
+        let (turn, plain) = (self.turn, d.cost.mana_value());
+        if value != plain || !self.w4cp2.spell_values.is_empty() {
+            self.w4cp2
+                .spell_values
+                .retain(|v| v.1 == turn && v.0 != item.source);
+        }
+        if value != plain {
+            self.w4cp2.spell_values.push((item.source, turn, value));
+        }
+    }
+
+    /// The mana value of `spell`, cast this turn, for its cascade (CR 702.85a), also once it has left
+    /// the stack (CR 608.2h).
+    pub(super) fn w4cp2_spell_value(&self, spell: ObjId) -> u32 {
+        let noted = self
+            .w4cp2
+            .spell_values
             .iter()
-            .any(|i| i.source == card && i.mode == Some(OMEN_MODE));
-        let is = |sorcery: bool| if sorcery { t.sorcery || omen } else { t.instant };
+            .find(|v| v.0 == spell && v.1 == self.turn);
+        noted.map_or_else(|| self.def_of(spell).cost.mana_value(), |v| v.2)
+    }
+
+    /// Smoldering Stagecoach: `card` may be the next instant or sorcery spell `p` casts this turn: it has
+    /// cascade, once for each effect that said so (CR 702.85c). `mode` is how it was cast.
+    fn w4cp2_cascades(&mut self, p: PlayerId, card: ObjId, mode: Option<u8>) {
+        let turn = self.turn;
+        let d = self.def_of(card);
+        let second = mode == Some(OMEN_MODE);
+        // A right half, an Adventure or an Omen has only its own types on the stack (CR 709.3b, 716.3b).
+        let (instant, sorcery) = match &d.omen {
+            Some(_) if second && d.zones.room => (false, false),
+            Some(o) if second => (o.instant, !o.instant),
+            _ => (d.types.instant, d.types.sorcery),
+        };
+        let is = |next_sorcery: bool| if next_sorcery { sorcery } else { instant };
         let before = self.w4cp2.cascades.len();
         self.w4cp2
             .cascades
