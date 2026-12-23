@@ -465,8 +465,7 @@ impl Game {
                         && o.controller == p
                         && !self.cant_be_sacrificed(e.token)
                     {
-                        self.move_to(e.token, Zone::Graveyard);
-                        self.sacrificed(e.token, p);
+                        self.w4cb6_pick(e.token, p);
                     }
                 }
             }
@@ -1529,15 +1528,17 @@ impl Game {
             }
         }
         let mut lands = 0;
+        let mut gone = Vec::new();
         for c in chosen {
             let (from, q) = (self.obj(c).zone, self.obj(c).controller);
             let land = self.def_of(c).types.land && !self.is_token(c);
             self.move_to(c, Zone::Graveyard);
             if from == Zone::Battlefield {
-                self.sacrificed(c, q);
+                gone.push((c, q));
             }
             lands += (land && self.obj(c).zone == Zone::Graveyard) as usize;
         }
+        self.w4cb10_announce(gone);
         for _ in 0..lands {
             self.draw(you);
         }
@@ -1632,6 +1633,7 @@ impl Game {
     pub(super) fn w3cf_sacrificed(&mut self, id: ObjId, p: PlayerId) {
         if self.has_subtype(id, "Clue") || self.has_subtype(id, "Food") {
             self.fire(p, When::W3cFYouSacrificeClueOrFood, None);
+            self.w4cb6_fire(id, p, |w, q, _| q == p && w == When::W3cFYouSacrificeClueOrFood);
         }
     }
 

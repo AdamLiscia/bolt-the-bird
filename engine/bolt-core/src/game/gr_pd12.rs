@@ -876,18 +876,9 @@ impl Game {
             if g.cards.is_empty() {
                 let Some(q) = (!g.left.is_empty()).then(|| g.left.remove(0)) else {
                     self.grpd.ask = None;
-                    let doomed: Vec<(ObjId, PlayerId)> = std::mem::take(&mut self.grpd.r12.doomed)
-                        .into_iter()
-                        .filter(|&x| self.obj(x).zone == Zone::Battlefield && !self.cant_be_sacrificed(x))
-                        .map(|x| (x, self.obj(x).controller))
-                        .collect();
-                    for &(x, _) in &doomed {
-                        self.move_to(x, Zone::Graveyard);
-                    }
-                    for (x, q) in doomed {
-                        self.sacrificed(x, q);
-                    }
-                    return;
+                    let mut doomed = std::mem::take(&mut self.grpd.r12.doomed);
+                    doomed.retain(|&x| !self.cant_be_sacrificed(x));
+                    return self.w4cb6_sacrifice_there(doomed);
                 };
                 let mine: Vec<ObjId> = self.creatures(q).collect();
                 let g = self.grpd.ask.as_mut().expect("asking");

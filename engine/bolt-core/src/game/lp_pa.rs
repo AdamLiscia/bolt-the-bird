@@ -2927,14 +2927,9 @@ impl Game {
     }
 
     /// Pays Baba Lysaga's "Sacrifice up to three permanents": `victim` and the others picked.
-    pub(super) fn lppa_pay_sacrifices(&mut self, p: PlayerId, victim: Option<ObjId>) {
+    pub(super) fn lppa_pay_sacrifices(&mut self, victim: Option<ObjId>) {
         let extra = std::mem::take(&mut self.s16.cost_extra);
-        for c in victim.into_iter().chain(extra) {
-            if self.obj(c).zone == Zone::Battlefield {
-                self.move_to(c, Zone::Graveyard); // CR 701.21a
-                self.sacrificed(c, p);
-            }
-        }
+        self.w4cb6_sacrifice_there(victim.into_iter().chain(extra));
     }
 }
 
@@ -3353,12 +3348,7 @@ impl Game {
             .permanents(p)
             .filter(|&x| self.types_of(x).land && !self.cant_be_sacrificed(x))
             .collect();
-        for c in lands {
-            if self.obj(c).zone == Zone::Battlefield {
-                self.move_to(c, Zone::Graveyard); // CR 701.21a
-                self.sacrificed(c, p);
-            }
-        }
+        self.w4cb10_sacrifice_all(&lands);
     }
 
     /// Tomb of Urami: its tap damage is dealt only if its controller doesn't control an Ogre.

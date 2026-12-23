@@ -974,17 +974,15 @@ impl Game {
             return;
         }
         let w = self.grpc.winnow.take().expect("winnow");
+        let mut doomed: Vec<ObjId> = Vec::new();
         for (q, keep) in w.chosen {
-            let doomed: Vec<ObjId> = self
-                .creatures(q)
-                .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
-                .filter(|&x| !self.cant_be_sacrificed(x))
-                .collect();
-            for x in doomed {
-                self.move_to(x, Zone::Graveyard);
-                self.sacrificed(x, q);
-            }
+            doomed.extend(
+                self.creatures(q)
+                    .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
+                    .filter(|&x| !self.cant_be_sacrificed(x)),
+            );
         }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Winnowing: the chooser picked `c` for the next player.

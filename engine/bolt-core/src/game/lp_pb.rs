@@ -1259,12 +1259,8 @@ impl Game {
                                 },
                             );
                         } else {
-                            for c in std::mem::take(&mut self.lppb.talent) {
-                                if self.obj(c).zone == Zone::Battlefield {
-                                    self.move_to(c, Zone::Graveyard);
-                                    self.sacrificed(c, player);
-                                }
-                            }
+                            let picked = std::mem::take(&mut self.lppb.talent);
+                            self.w4cb6_sacrifice_there(picked);
                             let cards = self.grow_talent_creature_cards(player);
                             match cards.len() {
                                 0 => {}

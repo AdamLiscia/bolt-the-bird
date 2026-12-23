@@ -250,15 +250,11 @@ impl Game {
                 }
             }
         }
+        let mut doomed: Vec<ObjId> = Vec::new();
         for p in std::iter::once(me).chain(self.opponents(me)) {
-            let mine: Vec<ObjId> = self.creatures(p).collect();
-            for c in mine {
-                if !self.cant_be_sacrificed(c) {
-                    self.move_to(c, Zone::Graveyard);
-                    self.sacrificed(c, p);
-                }
-            }
+            doomed.extend(self.creatures(p).filter(|&c| !self.cant_be_sacrificed(c)));
         }
+        self.w4cb10_sacrifice_all(&doomed);
         // All of them enter at the same time (CR 603.6a: each sees the others enter).
         let mut entered = Vec::new();
         for c in exiled {
@@ -489,16 +485,12 @@ impl Game {
                 }
             })
             .collect();
+        if !bounce {
+            return self.w4cb10_sacrifice_all(&rest);
+        }
         for x in rest {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue; // an Aura that went with its creature
-            }
-            if bounce {
-                self.move_to(x, Zone::Hand);
-            } else {
-                let q = self.obj(x).controller;
-                self.move_to(x, Zone::Graveyard);
-                self.sacrificed(x, q);
+            if self.obj(x).zone == Zone::Battlefield {
+                self.move_to(x, Zone::Hand); // else an Aura that went with its creature
             }
         }
     }

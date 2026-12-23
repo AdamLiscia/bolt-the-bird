@@ -1741,18 +1741,7 @@ impl Game {
             if g.left.is_empty() {
                 let chosen = std::mem::take(&mut g.cards);
                 self.grpd.ask = None;
-                let owners: Vec<(ObjId, PlayerId)> = chosen
-                    .into_iter()
-                    .filter(|&x| self.obj(x).zone == Zone::Battlefield)
-                    .map(|x| (x, self.obj(x).controller))
-                    .collect();
-                for &(x, _) in &owners {
-                    self.move_to(x, Zone::Graveyard);
-                }
-                for (x, q) in owners {
-                    self.sacrificed(x, q);
-                }
-                return;
+                return self.w4cb6_sacrifice_there(chosen);
             }
             let q = g.left.remove(0);
             let mine: Vec<ObjId> = self

@@ -608,6 +608,29 @@ fn skittering_precursor_sees_the_bears_sacrificed_with_it_in_either_order() {
 }
 
 #[test]
+fn mayhem_devil_sees_what_is_sacrificed_with_it_in_either_order() {
+    // "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target."
+    supported("Mayhem Devil");
+    for order in 0..2 {
+        let mut g = game2();
+        let devil = put(&mut g, 0, "Mayhem Devil");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let (a, b) = both_orders(devil, bears)[order];
+        let before = life(&g)[1];
+        zopandrel(&mut g, a, b, |g| {
+            let l = g.legal_actions();
+            let seat1 = Action::Target(Target::Player(1));
+            if l.contains(&seat1) {
+                seat1
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(life(&g)[1], before - 2, "order {order}: itself and the Bears");
+    }
+}
+
+#[test]
 fn korvold_sees_what_is_picked_with_it_for_an_effect() {
     // Liliana's -4: "Each player sacrifices two creatures of their choice." They are picked one by one
     // and go at once.
@@ -615,13 +638,14 @@ fn korvold_sees_what_is_picked_with_it_for_an_effect() {
     supported(name);
     for order in 0..2 {
         let mut g = game2();
+        let lili = hand(&mut g, 0, name);
+        cast_with(&mut g, lili, first); // enters with its loyalty
         let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
         let bears = put(&mut g, 0, "Grizzly Bears");
         put(&mut g, 0, "Grizzly Bears"); // stays: there is something to choose
-        let lili = put(&mut g, 0, name);
         let (a, b) = both_orders(korvold, bears)[order];
         let before = g.players[0].hand.len();
-        act(&mut g, Action::Activate(lili, 1));
+        act(&mut g, Action::Loyalty(lili, 1));
         run(&mut g, |g| {
             let l = g.legal_actions();
             [Action::Pick(a), Action::Pick(b)]

@@ -166,22 +166,16 @@ impl Game {
     }
 
     /// Casts `card` with the first of `chosen` as its additional cost's creature (sacrificed as
-    /// casualty's is) and X the number chosen; the others are sacrificed as the cost is paid.
+    /// casualty's is) and X the number chosen; the others are sacrificed with it
+    /// (`W4cB6State::with_extra`).
     fn lpw_cast_sacrificing(&mut self, p: PlayerId, card: ObjId, chosen: Vec<ObjId>) {
         let mode = CastMode {
             x: chosen.len().min(u8::MAX as usize) as u8,
             ..CastMode::with(chosen[0])
         };
-        self.cast(p, card, mode);
-        if self.pay_failed.is_some() {
-            return; // `apply` rolls the cast back
-        }
-        for &c in &chosen[1..] {
-            if self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == p {
-                self.move_to(c, Zone::Graveyard);
-                self.sacrificed(c, p);
-            }
-        }
+        self.w4cb6.with_extra = chosen[1..].to_vec();
+        self.cast(p, card, mode); // (unpayable: `apply` rolls the cast back)
+        self.w4cb6.with_extra.clear();
     }
 
     /// Hagra Mauling: whether `p`'s opponent controls no basic lands.

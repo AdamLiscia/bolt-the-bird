@@ -532,7 +532,7 @@ impl Game {
     /// Pays ability `n` of `id`'s named cost with `victim` (and, for a sacrifice, the others picked:
     /// `S16State::cost_extra`). Nothing for any other ability. The victim is moved here, so the
     /// shared victim handling after it finds it gone.
-    pub(super) fn lpgu_pay_cost(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
+    pub(super) fn lpgu_pay_cost(&mut self, id: ObjId, n: usize, victim: Option<ObjId>) {
         let Some(cost) = self.lpgu_cost(id, n) else {
             return;
         };
@@ -542,12 +542,7 @@ impl Game {
         match cost {
             crate::card::LpGuCost::SacrificeArtifacts(_) => {
                 let extra = std::mem::take(&mut self.s16.cost_extra);
-                for c in std::iter::once(v).chain(extra) {
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.move_to(c, Zone::Graveyard); // CR 701.21a
-                        self.sacrificed(c, p);
-                    }
-                }
+                self.w4cb6_sacrifice_there(std::iter::once(v).chain(extra));
             }
             crate::card::LpGuCost::ReturnArtifact => {
                 if self.obj(v).zone == Zone::Battlefield {

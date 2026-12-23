@@ -1277,8 +1277,7 @@ impl Game {
                 for (at, &q) in players.iter().enumerate() {
                     let at = at as u8;
                     if let Some(x) = Game::slot_object(item, legal, at) {
-                        self.move_to(x, Zone::Graveyard);
-                        self.sacrificed(x, q);
+                        self.w4cb6_pick(x, q);
                         let there = self.obj(x).zone == Zone::Graveyard;
                         self.w3cg_set_slot(at, there.then_some(Chosen::Object(x, self.obj(x).zcc)));
                     }

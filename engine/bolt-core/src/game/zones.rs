@@ -736,12 +736,7 @@ impl Game {
             );
             return;
         };
-        for x in [other, land] {
-            if self.obj(x).zone == Zone::Battlefield && !self.cant_be_sacrificed(x) {
-                self.move_to(x, Zone::Graveyard);
-                self.sacrificed(x, p);
-            }
-        }
+        self.sacrifice_chosen(p, &[other, land]);
         if matches!(
             self.obj(card).zone,
             Zone::Hand | Zone::Graveyard | Zone::Exile | Zone::Library
@@ -1173,12 +1168,7 @@ impl Game {
                 );
             }
             (Some(f), Action::Pick(c)) => {
-                for x in [f, c] {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.move_to(x, Zone::Graveyard);
-                        self.sacrificed(x, q);
-                    }
-                }
+                self.w4cb6_sacrifice_there([f, c]);
             }
             _ => {
                 for _ in self.seats() {

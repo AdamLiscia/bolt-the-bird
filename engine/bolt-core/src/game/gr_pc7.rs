@@ -1096,7 +1096,7 @@ impl Game {
     }
 
     /// Creature `id` was sacrificed: Zodiark's "Whenever a player sacrifices another creature".
-    pub(super) fn grpc7_sacrificed(&mut self, id: ObjId) {
+    pub(super) fn grpc7_sacrificed(&mut self, id: ObjId, p: PlayerId) {
         if !self.types_of(id).creature && !self.def_of(id).types.creature {
             return;
         }
@@ -1117,6 +1117,9 @@ impl Game {
                 });
             }
         }
+        self.w4cb6_fire(id, p, |w, _, own| {
+            w == When::GrPcPlayerSacrificesAnotherCreature && !own
+        });
     }
 
     /// Endrek Sahr's state trigger (CR 603.8): seven or more Thrulls, unless it's waiting or on the
