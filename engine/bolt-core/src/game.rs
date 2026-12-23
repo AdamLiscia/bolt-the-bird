@@ -22186,10 +22186,11 @@ impl Game {
                     }
                     self.cast_aura_entered(source); // Light-Paws (game/zones.rs)
                 }
-                // Necromancy cast at instant speed: sacrificed at the next end step.
+                // Necromancy cast at instant speed: sacrificed at the next cleanup step.
                 if let Some(pos) = self.flash_casts.iter().position(|&(c, _)| c == source) {
                     self.flash_casts.remove(pos);
                     self.obj_mut(source).sacrifice_at_end = true;
+                    self.w4cb10_at_cleanup(source); // Necromancy (game/w4c_bugs10.rs)
                 }
             } else if self.obj(source).zone == Zone::Stack {
                 if r.acts
@@ -22441,7 +22442,10 @@ impl Game {
             }
             ty += 1;
         }
-        let doomed: Vec<ObjId> = self.permanents(p).filter(|x| !kept.contains(x)).collect();
+        let doomed: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|x| !kept.contains(x) && !self.cant_be_sacrificed(*x))
+            .collect();
         self.w4cb10_sacrifice_all(&doomed);
     }
 
@@ -26739,6 +26743,13 @@ impl Game {
                         dies: None,
                     });
                     self.obj_mut(c).sacrifice_at_end = true;
+                    if self
+                        .resolving
+                        .as_ref()
+                        .is_some_and(|r| matches!(r.item.kind, StackKind::Spell))
+                    {
+                        self.w4cb10_by_its_controller(c); // Cauldron Dance (game/w4c_bugs10.rs)
+                    }
                 }
             }
             (Decision::SneakAttack, Action::No) => {}
@@ -32160,7 +32171,7 @@ impl Game {
                 {
                     self.ask(p, Decision::SacrificeLandOrThis { source: src });
                 } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::MilledCreatureToBattlefield => {
@@ -34793,6 +34804,7 @@ impl Game {
                         if haste_and_sacrifice {
                             ob.granted = ob.granted.with(Keywords::HASTE);
                             ob.sacrifice_at_end = true;
+                            self.w4cb10_token_ability(id, src); // game/w4c_bugs10.rs
                         }
                     }
                 }
@@ -36073,7 +36085,7 @@ impl Game {
                     && !self.entered_escaped.contains(&(src, zcc))
                     && !self.cant_be_sacrificed(src)
                 {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
@@ -36256,7 +36268,7 @@ impl Game {
                 let o = self.obj(src);
                 let evoked = self.evoked.contains(&(src, o.zcc));
                 if evoked && o.zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::DrawPerCreatureYouControlOfColor(color) => {
@@ -36632,7 +36644,7 @@ impl Game {
             }
             Effect::SacrificeSource => {
                 if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    self.w4cb10_sacrifice(src);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::StopUnlessCondition => {
@@ -37923,9 +37935,7 @@ impl Game {
                 let same =
                     matches!(item.kind, StackKind::SacrificeWhenTargeted { zcc } if zcc == self.obj(src).zcc);
                 if same && self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
-                    let p = self.obj(src).controller;
-                    self.move_to(src, Zone::Graveyard);
-                    self.sacrificed(src, p);
+                    self.w4cb10_sacrifice_this(item);
                 }
             }
             Effect::TokenCopyOfSourceArtifactIfNontoken => {
@@ -40943,6 +40953,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
                     .collect();
+                let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
                 // "At end of combat, exile this token." (Delina, Mirage Phalanx)
                 let gone: Vec<ObjId> = self
@@ -41077,6 +41088,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
                     .collect();
+                let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
                 // "Exile them at the beginning of the next end step."
                 let exiled: Vec<ObjId> = self
@@ -41413,8 +41425,9 @@ impl Game {
         }
         // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
         // triggering "whenever you discard"), players get priority, then another cleanup step.
+        let sacrificed = self.w4cb10_cleanup(); // Necromancy (game/w4c_bugs10.rs)
         self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (sacrificed || !self.triggered.is_empty()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;
@@ -42716,6 +42729,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4cb10_note_delayed(); // game/w4c_bugs10.rs
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
