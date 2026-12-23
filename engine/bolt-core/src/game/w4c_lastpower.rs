@@ -88,7 +88,11 @@ fn asks_controller(e: &Effect) -> bool {
 }
 
 /// Which object `StackItem::extra` was as `item` triggered, if [`Game::w4c_lastpower_about`] noted it.
+/// (Lane lastknown doesn't note it again as the entry goes on the stack: `Game::w4lk_note_extra`.)
 pub(super) fn extra_zcc(item: &StackItem) -> Option<u32> {
+    if !item.targets.is_empty() {
+        return None; // a real division
+    }
     let bytes = <[u8; 4]>::try_from(item.division.as_slice());
     bytes.ok().map(u32::from_le_bytes)
 }
@@ -102,7 +106,10 @@ impl Game {
             return;
         }
         let o = self.obj(id);
-        let zcc = if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+        let zcc = if let Some(e) = self.w4lk_from(id) {
+            // It deals damage after it left, whatever its card is now (game/w4c_lastknown.rs).
+            e.zcc.checked_sub(1)
+        } else if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
             Some(o.zcc)
         } else {
             // It left already: it died, or was gone before it dealt damage.
@@ -222,8 +229,13 @@ impl Game {
             return o.controller;
         }
         let mut left = self.w4c_lastpower.left.iter().rev();
-        left.find(|l| l.id == id && that(l.zcc))
-            .map_or(o.controller, |l| l.controller)
+        if let Some(l) = left.find(|l| l.id == id && that(l.zcc)) {
+            return l.controller;
+        }
+        // It left in an earlier turn: lane lastknown remembers it while something that waits names it.
+        let mut last = self.w4c_dmgmod.last.iter().rev();
+        last.find(|e| e.id == id && zcc.is_some_and(|z| e.zcc == z + 1))
+            .map_or(o.controller, |e| e.controller)
     }
 
     /// "That creature's controller" for `slot`, once it has left (CR 608.2h). `None` for a target.
