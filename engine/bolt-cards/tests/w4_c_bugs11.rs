@@ -1204,3 +1204,126 @@ fn the_mind_stone_returns_a_permanent_to_its_owner() {
         assert_eq!(g.players[owner].hand.len(), cards + 1, "{n} seats");
     }
 }
+
+// ---- Lane bugs11c: a cost nobody is left to pay (CR 800.4f), an open secret choice ----
+
+/// Answers with `prefer` until `asked` is the open question; it isn't answered.
+fn up_to_question(g: &mut Game, prefer: &[Action], asked: impl Fn(usize, &Decision) -> bool) {
+    for _ in 0..100 {
+        if let (Pending::Decide(p), Some(d)) = (&g.pending, &g.decision) {
+            if asked(*p, d) {
+                return;
+            }
+        }
+        let a = one_answer(g, prefer, &mut Vec::new());
+        act(g, a);
+    }
+    panic!("never asked: {:?} {:?}", g.pending, g.decision);
+}
+
+/// Rakdos, Patron of Chaos at your end step, aimed at the last opponent but one (seat 2 of four),
+/// who has two Sol Rings: up to their question.
+fn patron_asks(n: usize) -> (Game, usize) {
+    let q = n / 2;
+    let mut g = game_n(n);
+    put(&mut g, 0, "Rakdos, Patron of Chaos");
+    put(&mut g, q, "Sol Ring");
+    put(&mut g, q, "Sol Ring");
+    advance(&mut g, |g| {
+        g.step == Step::End && matches!(g.pending, Pending::ChooseTarget(0))
+    });
+    up_to_question(&mut g, &[Action::Target(Target::Player(q))], |p, d| {
+        p == q && matches!(d, Decision::PatronOfChaosSacrifice { .. })
+    });
+    (g, q)
+}
+
+/// "If they don't, you draw two cards": two, however many players there are.
+#[test]
+fn rakdos_patron_of_chaos_draws_two_when_they_say_no() {
+    for n in [2, 4] {
+        let (mut g, q) = patron_asks(n);
+        let cards = g.players[0].hand.len();
+        act(&mut g, Action::No);
+        settle(&mut g, &[]);
+        assert_eq!(g.players[0].hand.len(), cards + 2, "{n} seats");
+        assert_eq!(named(&g, q, "Sol Ring"), 2, "{n} seats");
+    }
+}
+
+/// CR 118.12, 800.4f: a player who leaves instead of answering doesn't pay, so you draw the two.
+#[test]
+fn rakdos_patron_of_chaos_draws_two_when_they_leave() {
+    for picked_one in [false, true] {
+        let (mut g, q) = patron_asks(4);
+        let cards = g.players[0].hand.len();
+        if picked_one {
+            let a = first(&g);
+            assert!(matches!(a, Action::Pick(_)));
+            act(&mut g, a);
+            assert_eq!(g.pending, Pending::Decide(q), "the second one");
+        }
+        g.concede(q);
+        settle(&mut g, &[]);
+        assert_eq!(
+            g.players[0].hand.len(),
+            cards + 2,
+            "one picked before: {picked_one}"
+        );
+    }
+}
+
+/// The same: Charismatic Conqueror's controller gets the Vampire.
+#[test]
+fn charismatic_conqueror_makes_a_token_when_they_leave() {
+    for leaves in [false, true] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Charismatic Conqueror");
+        let bear = hand(&mut g, 2, "Grizzly Bears");
+        g.move_card(bear, Zone::Battlefield);
+        up_to_question(&mut g, &[], |p, d| {
+            p == 2 && matches!(d, Decision::MayTapElseOpponentToken { .. })
+        });
+        if leaves {
+            g.concede(2);
+        } else {
+            act(&mut g, Action::No);
+        }
+        settle(&mut g, &[]);
+        let vampires = |p: usize| {
+            g.permanents(p)
+                .filter(|&x| g.is_token(x) && g.def_of(x).name.contains("Vampire"))
+                .count()
+        };
+        assert_eq!(vampires(0), 1, "left: {leaves}");
+        assert_eq!(vampires(1) + vampires(3), 0, "left: {leaves}");
+    }
+}
+
+/// Malik, Grim Manipulator: either chooser leaves. The secret choice is over (while one is open,
+/// every move is shown as secret), nothing of it is revealed, and nobody else is asked.
+#[test]
+fn maliks_secret_choice_is_over_when_a_chooser_leaves() {
+    for leaver in [2, 0] {
+        let mut g = stocked();
+        cast_untargeted(&mut g, "Malik, Grim Manipulator");
+        up_to_question(&mut g, &[Action::Target(Target::Player(2))], |p, d| {
+            p == leaver && matches!(d, Decision::SecretlyChooseCreature { .. })
+        });
+        assert!(g.mpmd.vote.is_some(), "open");
+        let before = g.events.len();
+        g.concede(leaver);
+        assert!(g.mpmd.vote.is_none(), "player {leaver} left");
+        let revealed = |e: &bolt_core::Event| matches!(e, bolt_core::Event::SecretChoiceRevealed { .. });
+        assert!(!g.events[before.min(g.events.len())..].iter().any(revealed));
+        assert!(!matches!(
+            g.decision,
+            Some(Decision::SecretlyChooseCreature { .. })
+        ));
+        assert!(!g.is_over());
+        settle(&mut g, &[]);
+        if leaver == 0 {
+            assert_eq!(named(&g, 2, "Grizzly Bears"), 3);
+        }
+    }
+}
