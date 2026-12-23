@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:00. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:03. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -43,9 +43,13 @@ Updated 2026-12-23, 17:00. Only notes that still hold. **Most of these come from
 
 **o) A new "can't gain life" rule** in `gain_life` must also go into `w4c_count3_can_gain` (count3).
 
-**p) eachpick (1590f377) doesn't compile as pushed.** `LaneW4cMass` and `LaneW4cBatch` ended up inside `W3cKEffect` in effect.rs. They belong in `Effect`. It happened in the merge with mass and batch, where both sides add a line at what looks like the same place. The same fault is in ready4 (94470d27, only Batch), parked (ebda0066) and parked2 (0da25abd, both only Mass; being fixed). last5 (7d5308c0) has it right. **After every merge that touches effect.rs, check that all `LaneW4c...` entries are still in `enum Effect`.**
+**p) Effect entries in the wrong enum, on many branches.** When both sides add a line at the end of an enum, git often puts one of them at the end of `W3cKEffect` instead of `Effect` in effect.rs. Nothing conflicts there, but it can't compile. On GitHub at 17:03 these still had it: delay2 ed707bb7 (P1), dmgchange ed757e2d (P3, Targets), eachpick 1590f377 (Mass, Batch), grants3 ee7452de (P2, P1, Restrict), mana 2ccb7474 (Mana), p2b 0152e9fe (P2, P1), p3 e2b3ff08 (P3), ready4 94470d27 (Addcost, Batch, P2). **After every merge that touches effect.rs, run one of the two scripts beside this file:**
+- `python3 -I enumfix.py engine/bolt-core/src/effect.rs` lists misplaced `Lane...Effect` entries. With `--write` it moves them to the end of `Effect`.
+- `python3 -I enumcheck.py <lane or commit> ...`, run inside a clone with the core-w4 branches fetched, compares each entry with the lane it comes from, in all enums. It changes nothing.
 
 **q) untilnext must not go in without untilnext2 (449dedba) or bugs11's guard.** On its own, `next_turn_of` can loop forever for a player who has left. The comment near line 373 of w4_c_bugs11.rs ("known gap") is out of date once untilnext is in: the stored turn number is put right as each turn begins, so an extra turn or a player leaving later also moves the end of the effect.
+
+**s) modified with counters2, without last4:** `modified` doesn't know counters2's named counters (feather, contested, bribery, cell), so a creature with only one of those wouldn't count as modified. last4 (dc6bc71a) has the one line in lp_h.rs that fixes it. last4's cell counter has number 99; counters3 uses 93 and 94.
 
 **r) last1 with prevent2:** both add a step in `deal_damage` just before damage is doubled. Keep both.
 
@@ -71,6 +75,7 @@ Updated 2026-12-23, 17:00. Only notes that still hold. **Most of these come from
   - ready3: scope, p11, casttrig, count2, small, type
   - parked: p4, restrict, mass, cond. parked2: parked, count2, actcost2, casttrig, p910
   - pc13b: cond, restrict, p4, targets
+  - last4: becomes2, restrict2, modified, counters2, actcost2. last3: p2b, become. costs3: costs2, actcost2, addcost
   - last1: attack2, restrict2 (contains tokens3). last5: eachpick, phases
   - singles2: tokens3, singles, types2, p3, convoke, tok5-w3, doublers, type
 - sunburst adds a new question kind (`LaneW4cSunburst`) and needs Adam's OK for it.
@@ -146,7 +151,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | become | b1c17e91 | not compiled |
 | becomes2 | 142a3d91 | not compiled |
 | singles | df4e7052 | not compiled |
-| singles2 | a1bbad73 | not compiled |
+| singles2 | 30e0ad2a | not compiled |
 | types2 | 164e1384 | not compiled |
 | gypick | 785ad3a9 | not compiled |
 | gyback | 01b73bfc | not compiled |
@@ -161,19 +166,22 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | blockedby | 48e62e2b | not compiled |
 | blockedby2 | 064da9bd | not compiled |
 | flip | 4a4dd995 | not compiled |
-| untilnext | 5117e765 | not compiled |
-| untilnext2 | 449dedba | not compiled |
-| parked | ebda0066 | not compiled |
-| parked2 | 0da25abd | not compiled |
-| pc13b | 2cf24bcc | not compiled |
+| untilnext | 4656b033 | not compiled |
+| untilnext2 | 2226423c | not compiled |
+| parked | 1d57bbff | not compiled |
+| parked2 | 968e047a | not compiled |
+| pc13b | a1a4ca8b | not compiled |
 | fenric | 9f510300 | not compiled |
 | names | 497f79e9 | not compiled |
 | grist | d6ede949 | not compiled |
-| ready1 | 8494fb2d | not compiled |
-| ready2 | dcfb28ed | not compiled |
-| ready3 | 577bd161 | not compiled |
+| ready1 | 78391413 | not compiled |
+| ready2 | a5a7f200 | not compiled |
+| ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | not compiled |
 | sunburst | 3c156fcb | not compiled |
 | picks | 1838e370 | not compiled |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
+| last3 | 4ecd34bd | not compiled |
+| last4 | dc6bc71a | not compiled |
+| costs3 | 06cc3357 | not compiled |
