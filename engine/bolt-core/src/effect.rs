@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
+    LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4768,6 +4770,12 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 4, lane actcost: an instant card of any of these colors (WUBRG) with mana value at
+    /// most `mv` (Sunforger).
+    W4cActcostInstant {
+        colors: [bool; 5],
+        mv: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

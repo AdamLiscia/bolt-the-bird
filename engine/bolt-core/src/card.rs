@@ -601,6 +601,8 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Cards push 4, lane actcost: the unusual parts of its cost (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostCost,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4313,6 +4315,8 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Cards push 4, lane actcost: its ward costs (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
