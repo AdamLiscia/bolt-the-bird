@@ -1,0 +1,113 @@
+core_changed_bugs10: live cards whose games can change. By reading; nothing measured yet.
+First difference: at the sacrifice, unless another place is named. Without a listener in the game, the announcement alone changes nothing visible.
+
+[A cost] Decision::FlashbackSacrifice
+    Dread Return
+
+[B the source itself] Effect::SacrificeSource
+    Angelic Renewal; Azorius Herald; Ball Lightning; Brokers Hideout; Cabaretti Courtyard; City of Traitors; Claim the Kingdom; Death to Our Enemies; Defense of the Heart; Dress Down; Endrek Sahr, Master Breeder; Energy Field; Face Yourself; Frostbite Pyromental; Glimmervoid; Goblin Archaeologist; Journey to the Lost City; Maestros Theater; Negative Zone Portal; Obscura Storefront; Planar Chaos; Plaxmanta; Political Triumph; Pyrohemia; RMS Titanic; Rite of the Raging Storm; Riveteers Overlook; Sacred Mesa; Sanctum of Ugin; Tenuous Truce; Thran Quarry; Underworld Breach
+
+[B the source itself] Effect::SacrificeIfEvoked
+    Aethersnipe; Cloudthresher; Endurance; Faultgrinder; Foundation Breaker; Ingot Chewer; Mulldrifter; Night Incarnate; Reveillark; Shriekmaw; Slithermuse; Solitude; Spitebellows; Subtlety; Walker of the Grove; Wavesifter; Wistfulness
+
+[B the source itself] Effect::SacrificeSourceUnlessEscaped
+    Uro, Titan of Nature's Wrath
+
+[B the source itself] Effect::VanishingTick
+    Crack in Time; Deep Forest Hermit; Dreamtide Whale; Four Knocks; Waning Wurm
+
+[B the source itself] Effect::SacrificeLandOrSource, no land
+    The Gitrog Monster
+
+[C upkeep not paid] Decision::PayUpkeep answered No (cumulative upkeep, echo, "unless you pay", Kataki)
+    Bone Shredder; Braid of Fire; Deranged Hermit; Gateway Plaza; Glacial Chasm; Herald of Leshrac; Illusions of Grandeur; Infernal Darkness; Karmic Guide; Kataki, War's Wage; Krosan Cloudscraper; Mogg War Marshal; Mystic Remora; Phyrexian Soulgorger; Raven Familiar; Rupture Spire; Stasis; Transguild Promenade
+
+[D a player's choice] Decision::SacrificeAnyNumber
+    God-Eternal Bontu
+
+[D a player's choice] Decision::BraidsSacrifice, BraidsOpponent
+    Braids, Arisen Nightmare
+
+[D a player's choice] Effect::SacrificeGreatestPower, only one candidate (the choice between several IS heard)
+    Consumed by Greed; Crackling Doom; Gix's Command; Papalymo Totolymo; Professor Onyx; Szat's Will; Will of the Abzan
+
+[D a player's choice] Effect::SacrificeCreatureOrPlaneswalkerElseDiscard, only one candidate (same)
+    Plaguecrafter
+
+[E several at once] next_keep (each type kept, the rest sacrificed)
+    Liliana, Dreadhorde General
+
+[E several at once] next_keep_nonland_for
+    Mythos of Snapdax
+
+[E several at once] next_keep_nonland
+    Cataclysmic Gearhulk; Mythos of Snapdax
+
+[E several at once] brew_chosen
+    Deadly Brew
+
+[E several at once] vow_after
+    Promise of Loyalty
+
+[E several at once] Effect::SacrificeAllCreaturesYouControl
+    Emrakul, the World Anew
+
+[E several at once] Effect::WaveOfVitriol
+    Wave of Vitriol
+
+[F delayed] Step::EndCombat, sacrifice_end_combat (decayed, copies, the Ring's third ability)
+    Boromir, Warden of the Tower; Call of the Ring; Crowded Crypt; Fiery Inscription; Ghoulish Procession; Gisa, Glorious Resurrector; Gollum, Patient Plotter; In the Darkness Bind Them; Jadar, Ghoulcaller of Nephalia; Nazgûl; Phantom Steed; Ringsight; Rot-Curse Rakshasa; Samwise the Stouthearted; Shredder, Shadow Master; There and Back Again; War of the Last Alliance
+
+[F delayed] Step::End, sacrifice_at_end (mobilize, encore, blitz, copies with haste, Sneak Attack, Necromancy)
+    Angel of Indemnity; Apprentice Necromancer; Avenger of the Fallen; Belonging; Blastoneuron; Bone-Cairn Butcher; Broodmate Tyrant; Cauldron Dance; Chandra, Flameshaper; Chrome Dome; Coastline Marauders; D-7 Battle Cruiser; Dalkovan Encampment; Dalkovan Packbeasts; Devastating Onslaught; Dragonback Lancer; Echoing Assault; Electroduplicate; Emperor of Bones; Eumidian Wastewaker; Feldon of the Third Path; Firion, Wild Rose Warrior; Gray and Adira, Forever Joined; Impulsive Pilferer; Impulsivity; Jaxis, the Troublemaker; Jubilation; Kangee's Lieutenant; Kiki-Jiki, Mirror Breaker; L'Rell, Fierce Visionary; Lamentation; Loki, the Deceiver; Mardu Siegebreaker; Mishra, Eminent One; Mist Dancer; Necromancy; Nightblade Brigade; Phyrexian Triniform; Rakshasa Debaser; Redoubled Stormsinger; Reigning Victor; Salt Road Skirmish; Shock Brigade; Sliver Gravemother; Sneak Attack; Soul of Eternity; Spellbinding Soprano; Stadium Headliner; Subterfuge; Tasha Yar, Out of Time; Tempestra, Dame of Games; The Fire Crystal; Venerated Stormsinger; Voice of Victory; War Effort; Zurgo's Vanguard; Zurgo, Thunder's Decree
+
+[G as another leaves] move_to: "when this Aura leaves, that creature's controller sacrifices it"
+    Animate Dead; Dance of the Dead; Necromancy
+
+[H state-based] state_based_actions: a finished Saga (CR 714.4), moved along with the dying
+    Amok Time; Avengers: Under Siege; Awaken the Honored Dead; Balance of Terror; Binding the Old Gods; Burn, Burn, Tree and Fern; City of Death; In the Darkness Bind Them; Oath of Eorl; Of Herbs and Stewed Rabbit; Phyrexian Scriptures; Rediscover the Way; Revival of the Ancestors; Roar of Endless Song; Roll-Roll-Roll-Roll; Summon: Anima; Summon: Bahamut; Summon: Choco/Mog; Summon: Fat Chocobo; Summon: G.F. Cerberus; Summon: G.F. Ifrit; Summon: Ixion; Summon: Primal Garuda; The Cave of Two Lovers; The Death of Gwen Stacy; The Flux; The Mountain-king's Return; The Naked Time; There and Back Again; Three Blind Mice; Thunder of Unity; Urza's Saga; Vault 12: The Necropolis; War of the Last Alliance; Year of Hell
+
+[if you do] the rest happens only if it was sacrificed. First difference: the trigger resolving with the source gone or taken (it isn't asked any more, and nothing else happens)
+    Sanctum of Ugin; Angelic Renewal; Brokers Hideout; Cabaretti Courtyard; Riveteers Overlook; Obscura Storefront; Maestros Theater; Claim the Kingdom; Death to Our Enemies
+
+[if you do] same check, now also not the same permanent if it left and came back (lane B's act)
+    Promise of Bunrei
+
+[taken] every card under F: a permanent somebody else controls by then stays. First difference: that end step or end of combat. Exceptions, sacrificed by whoever controls it: Cauldron Dance, Necromancy, the Ring's third ability; Electroduplicate and Chandra, Flameshaper (their token's own trigger).
+
+[own trigger on the stack] the token's sacrifice is now a trigger the players can respond to. First difference: priority in the end step
+    Electroduplicate; Chandra, Flameshaper
+
+[own trigger, taken or blinked meanwhile] every SacrificeSource, evoke, escape and Gitrog card above stays. First difference: that trigger resolving.
+
+    and
+    Phantasmal Image
+
+[can't be sacrificed] -9 respects Sigarda, Host of Herons. First difference: the -9 resolving
+    Liliana, Dreadhorde General; Sigarda, Host of Herons
+
+[cleanup step] cast when a sorcery couldn't be: sacrificed at the next cleanup step, then priority. First difference: that end step
+    Necromancy
+
+LISTENERS (now hear all of the above)
+  YouSacrifice: Juri, Master of the Revue; Korvold, Fae-Cursed King; Pirate Peddlers; Sandbender Scavengers; Scavenger's Talent; Tolls of War; Zhao, Ruthless Admiral
+  PlayerSacrificesAnother: Mazirek, Kraul Death Priest
+  YouSacrificeToken: Eloise, Nephalia Sleuth; Mirkwood Bats
+  YouSacrificeSubtype: Captain Lannery Storm; Daring Sleuth // Bearer of Overwhelming Truths; Experimental Confectioner; Fleeting Memories; Graf Mole; Martha Jones; Nuka-Cola Vending Machine; Rapacious Guest; Thorough Investigation; Tireless Tracker; Ulvenwald Mysteries
+  YouSacrificeCreatureOfColor: Savra, Queen of the Golgari
+  YouSacrificeOneOrMoreSubtype: Camellia, the Seedmiser
+  YouSacrificeNontoken: Skittering Precursor
+  OpponentSacrificesNontoken: It That Betrays; Tergrid, God of Fright // Tergrid's Lantern
+  OpponentSacrificesNoncreatureToken: Bloodroot Apothecary
+  YouSacrificeArtifact: Biotech Specialist; Crime Novelist; Moonstone Eulogist
+  YouSacrificeArtifactOrCreature: Lightless Evangel; Ravenous Squirrel
+  OpponentSacrificesCreature: Malik, Grim Manipulator
+  PlayersSacrificeCreaturesOnceEachTurn: Evin, Waterdeep Opportunist
+  YouSacrificeLand: Hearthhull, the Worldseed; Scouring Swarm
+  GrPcPlayerSacrificesAnotherCreature: Thraximundar; Zodiark, Umbral God
+  W3cKPlayerSacrificesAPermanent: Mayhem Devil
+  W3cFYouSacrificeClueOrFood: Jenny Flint
+  SacrificedCluesThisTurnAtLeast: Briarbridge Patrol
+41 listeners
+
+UNCHANGED, though near: Zopandrel, Mondrak (already announced); Breath of Fury; RMS Titanic, Political Triumph, Defense of the Heart keep the rest of their effect (no 'if you do').
