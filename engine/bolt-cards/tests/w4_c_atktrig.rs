@@ -33,6 +33,11 @@ fn game_n(n: usize) -> Game {
 
 /// `game_n` with `k` of each basic land per player.
 fn game_with(n: usize, k: usize) -> Game {
+    game_of(set("CMD").unwrap().defs.clone(), n, k)
+}
+
+/// `game_with` on these definitions: the pool's, then made-up ones.
+fn game_of(defs: std::sync::Arc<Vec<bolt_core::CardDef>>, n: usize, k: usize) -> Game {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
     let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
@@ -42,7 +47,7 @@ fn game_with(n: usize, k: usize) -> Game {
         starting_life: 40,
         auto_command_zone: [false; MAX_SEATS],
     };
-    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
     g.auto_pass = false;
     for p in 0..n {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
@@ -2369,4 +2374,239 @@ fn indulge_brings_citizens_and_excess_counts_who_dealt_damage() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
     assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+// ---- For cards that wait for a token (Vrestin, Scriv), on made-up cards ----
+
+/// The numbers of the made-up cards, after the pool's.
+struct MadeUp {
+    /// Scriv's token.
+    contract: usize,
+    /// A colorless 2/2: "Whenever this creature attacks, create a Contract attached to target creature
+    /// an opponent controls."
+    scribe: usize,
+    /// A 1/1 Insect: "Whenever you attack with one or more Insects, put a +1/+1 counter on each of
+    /// them."
+    queen: usize,
+}
+
+fn made_up() -> (Game, MadeUp) {
+    use bolt_core::{Ability, CardDef, Controller, Effect, Filter, Trigger, Types, When};
+    use bolt_core::{W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho};
+    let mut defs = (*set("CMD").unwrap().defs).clone();
+    let at = MadeUp {
+        contract: defs.len(),
+        scribe: defs.len() + 1,
+        queen: defs.len() + 2,
+    };
+    let trigger = |when, targets, e| Trigger {
+        when,
+        ability: Ability::new(targets, vec![Effect::LaneW4cAtktrig(e)]),
+    };
+    let mut contract = CardDef {
+        name: "Contract".to_string(),
+        types: Types {
+            enchantment: true,
+            ..Types::default()
+        },
+        subtypes: vec!["Aura".to_string()],
+        colors: [true, false, false, false, false],
+        token: true,
+        aura: true,
+        spell: Some(Ability::new(vec![Filter::CREATURE], vec![])),
+        ..CardDef::default()
+    };
+    contract.triggers.push(trigger(
+        When::W4cAtktrig(W4cAtktrigWhen::AttachedAttacks {
+            granted: false,
+            alone: false,
+        }),
+        vec![],
+        W4cAtktrigEffect::ItGetsOrItsControllerLoses {
+            power: 2,
+            toughness: 0,
+            life: 2,
+        },
+    ));
+    let mut scribe = CardDef::creature("Scribe", "{2}", 2, 2, Keywords::NONE);
+    scribe.triggers.push(trigger(
+        When::Attacks,
+        vec![Filter::CREATURE.controlled_by(Controller::Opponent)],
+        W4cAtktrigEffect::AuraTokenAttached {
+            def: at.contract,
+            slot: 0,
+        },
+    ));
+    let mut queen = CardDef::creature("Queen", "{G}", 1, 1, Keywords::NONE);
+    queen.subtypes = vec!["Insect".to_string()];
+    queen.triggers.push(trigger(
+        When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(W4cAtktrigWho {
+            subtype: Some("Insect"),
+            ..W4cAtktrigWho::YOURS
+        })),
+        vec![],
+        W4cAtktrigEffect::TheyGetCounters(1),
+    ));
+    defs.extend([contract, scribe, queen]);
+    let mut g = game_of(std::sync::Arc::new(defs), 4, 5);
+    g.multi_combat = true;
+    (g, at)
+}
+
+fn put_def(g: &mut Game, p: usize, def: usize) -> ObjId {
+    let id = g.add_card(p, def, Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn on_creature(g: &mut Game, p: usize, aura: usize, c: ObjId) -> ObjId {
+    let x = put_def(g, p, aura);
+    let zcc = g.obj(c).zcc;
+    g.objects[x.0 as usize].attached_to = Some((c, zcc));
+    x
+}
+
+#[test]
+fn a_counter_for_each_attacking_insect_still_on_the_battlefield() {
+    let (mut g, at) = made_up();
+    let queen = put_def(&mut g, 0, at.queen);
+    let at_walker = put(&mut g, 0, "Time Beetle");
+    let withdrawn = put(&mut g, 0, "Virus Beetle");
+    let dies = put(&mut g, 0, "Buzz Bots");
+    let home = put(&mut g, 0, "Virus Beetle");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put_def(&mut g, 1, at.queen);
+    let recon = put(&mut g, 0, "Reconnaissance");
+    let murder = hand(&mut g, 0, "Murder");
+    let w = walker(&mut g, 2);
+    declare(
+        &mut g,
+        &[
+            (queen, At::P(1)),
+            (at_walker, At::W(w)),
+            (withdrawn, At::P(3)),
+            (dies, At::P(3)),
+            (bears, At::P(1)),
+        ],
+    );
+    assert_eq!(waiting(&g, queen), 1, "once for all of them");
+    assert_eq!(waiting(&g, theirs), 0, "you don't attack");
+    // In response, one leaves combat and one dies.
+    act(&mut g, Action::Activate(recon, 0));
+    act(&mut g, Action::Target(Target::Object(withdrawn)));
+    act(&mut g, Action::Cast(murder));
+    run(&mut g, pick(vec![Target::Object(dies)]));
+    assert!(!g
+        .combat
+        .as_ref()
+        .expect("in combat")
+        .attackers
+        .contains(&withdrawn));
+    assert_eq!(g.obj(dies).zone, Zone::Graveyard);
+    let counters = [queen, at_walker, withdrawn, dies, home, bears, theirs].map(|x| g.obj(x).counters);
+    assert_eq!(counters, [1, 1, 1, 0, 0, 0, 0]);
+
+    // No Insect attacks.
+    let (mut g, at) = made_up();
+    let queen = put_def(&mut g, 0, at.queen);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[(bears, At::P(1))]);
+    assert_eq!(waiting(&g, queen), 0);
+}
+
+#[test]
+fn a_contract_wants_its_creature_to_attack_your_opponents() {
+    // Seat 1's Contract on seat 0's creature: (what it attacks, what happens in response, its power
+    // after, the life seat 0 loses).
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Then {
+        Nothing,
+        LeavesCombat,
+        Dies,
+    }
+    for (q, at_walker, then, power, lost) in [
+        (2, false, Then::Nothing, 4, 0),
+        (1, false, Then::Nothing, 2, 2),
+        (2, true, Then::Nothing, 2, 2),
+        (2, false, Then::LeavesCombat, 2, 2),
+        // As it last was on the battlefield (CR 608.2h).
+        (2, false, Then::Dies, 2, 0),
+        (1, false, Then::Dies, 2, 2),
+        (2, true, Then::Dies, 2, 2),
+    ] {
+        let (mut g, at) = made_up();
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let contract = on_creature(&mut g, 1, at.contract, a);
+        let recon = put(&mut g, 0, "Reconnaissance");
+        let murder = hand(&mut g, 0, "Murder");
+        let w = walker(&mut g, 2);
+        declare(&mut g, &[(a, if at_walker { At::W(w) } else { At::P(q) })]);
+        assert_eq!(waiting(&g, contract), 1);
+        match then {
+            Then::Nothing => {}
+            Then::LeavesCombat => {
+                act(&mut g, Action::Activate(recon, 0));
+            }
+            Then::Dies => {
+                act(&mut g, Action::Cast(murder));
+            }
+        }
+        run(&mut g, pick(vec![Target::Object(a)]));
+        let case = format!("seat {q}, planeswalker {at_walker}, {then:?}");
+        assert_eq!(g.obj(a).zone == Zone::Battlefield, then != Then::Dies, "{case}");
+        if then != Then::Dies {
+            assert_eq!(pt(&g, a), (power, 2), "{case}");
+        }
+        assert_eq!(life(&g), vec![40 - lost, 40, 40, 40], "{case}");
+    }
+
+    // The creature's controller loses the life, whoever that is, on their turn.
+    let (mut g, at) = made_up();
+    let a = put(&mut g, 3, "Grizzly Bears");
+    on_creature(&mut g, 0, at.contract, a);
+    turn_of(&mut g, 3);
+    declare(&mut g, &[(a, At::P(0))]);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 40, 38]);
+}
+
+#[test]
+fn a_contract_is_created_attached_only_where_it_can_be() {
+    for doubled in [false, true] {
+        let (mut g, at) = made_up();
+        let scribe = put_def(&mut g, 0, at.scribe);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 2, "Grizzly Bears");
+        let witch = put(&mut g, 1, "Malakir Bloodwitch"); // protection from white
+        if doubled {
+            put(&mut g, 0, "Anointed Procession");
+        }
+        to_attacks(&mut g);
+        declare(&mut g, &[(scribe, At::P(3))]);
+        let mut offered = Vec::new();
+        // The target is chosen as the trigger goes on the stack.
+        run(&mut g, |g| {
+            let l = object_targets(g);
+            if !l.is_empty() {
+                offered = l;
+                return Action::Target(Target::Object(theirs));
+            }
+            first(g)
+        });
+        assert!(offered.contains(&theirs) && offered.contains(&witch) && !offered.contains(&mine));
+        let t = tokens(&g, 0, "Contract");
+        assert_eq!(t.len(), if doubled { 2 } else { 1 });
+        let zcc = g.obj(theirs).zcc;
+        assert!(t.iter().all(|&x| g.obj(x).attached_to == Some((theirs, zcc))));
+        assert_eq!(pt(&g, theirs), (2, 2));
+    }
+
+    // The colorless Scribe may target the Bloodwitch, but the white Contract can't enchant it.
+    let (mut g, at) = made_up();
+    let scribe = put_def(&mut g, 0, at.scribe);
+    let witch = put(&mut g, 1, "Malakir Bloodwitch");
+    declare(&mut g, &[(scribe, At::P(3))]);
+    run(&mut g, pick(vec![Target::Object(witch)]));
+    assert!(tokens(&g, 0, "Contract").is_empty());
+    assert!(g.players[0].graveyard.is_empty(), "never created");
 }

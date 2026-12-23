@@ -10039,4 +10039,19 @@ pub enum W4cAtktrigEffect {
     TokenPerCombatDamager {
         def: usize,
     },
+    /// Of [`W4cAtktrigWhen::OneOrMoreAttack`]: put N +1/+1 counters on each of them.
+    TheyGetCounters(u8),
+    /// Create a `def` Aura token attached to the creature in the slot. If it can't enchant that
+    /// creature, it isn't created.
+    AuraTokenAttached {
+        def: usize,
+        slot: u8,
+    },
+    /// "It gets +P/+T until end of turn if it's attacking one of your opponents. Otherwise, its
+    /// controller loses `life` life."
+    ItGetsOrItsControllerLoses {
+        power: i32,
+        toughness: i32,
+        life: i32,
+    },
 }
