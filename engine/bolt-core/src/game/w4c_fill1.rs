@@ -245,7 +245,7 @@ impl Game {
                         self.obj_mut(c).face_down = false;
                     }
                 }
-                self.rng.shuffle(&mut pile); // CR 701.24a
+                self.w4c_bugs57_shuffle_pile(&mut pile); // CR 701.24a (game/w4c_bugs57.rs)
                 for c in pile {
                     self.w4cfd_manifest(p, c); // one at a time (CR 701.40e)
                 }
