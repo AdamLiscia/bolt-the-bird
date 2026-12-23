@@ -82,6 +82,20 @@ impl Game {
         }
         t
     }
+
+    /// The last turn of "until the end of your next turn" for `p` (CR 611.2c), and the turn "until
+    /// your next turn" ends as. Worked out now: an extra turn or a player leaving later on isn't
+    /// seen (a known gap). Two players: this turn's number plus two, or plus one on the other
+    /// player's turn, as before.
+    pub(super) fn w4c_bugs11_your_next_turn(&self, p: PlayerId) -> u32 {
+        if self.n_players() > 2 {
+            self.next_turn_of(p)
+        } else if self.active == p {
+            self.turn + 2
+        } else {
+            self.turn + 1
+        }
+    }
 }
 
 #[cfg(test)]

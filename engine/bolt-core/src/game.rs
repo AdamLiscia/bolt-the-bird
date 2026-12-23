@@ -25555,11 +25555,7 @@ impl Game {
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
-                let until = if self.active == p {
-                    self.turn + 2
-                } else {
-                    self.turn + 1
-                };
+                let until = self.w4c_bugs11_your_next_turn(p);
                 self.obj_mut(c).playable = Some((p, until));
             }
             (Decision::NameCardInLibrary { .. }, a) => {
@@ -25764,11 +25760,7 @@ impl Game {
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
-                            let until = if self.active == p {
-                                self.turn + 2
-                            } else {
-                                self.turn + 1
-                            };
+                            let until = self.w4c_bugs11_your_next_turn(p);
                             self.obj_mut(c).playable = Some((p, until));
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
@@ -29434,11 +29426,7 @@ impl Game {
                         let p = item.controller;
                         self.move_to(c, Zone::Exile);
                         // Until the end of your next turn (CR 611.2c).
-                        let until = if self.active == p {
-                            self.turn + 2
-                        } else {
-                            self.turn + 1
-                        };
+                        let until = self.w4c_bugs11_your_next_turn(p);
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -33993,9 +33981,8 @@ impl Game {
                 self.keep_one_choose(p, p, Vec::new(), false, true);
             }
             Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
-                // "Until the end of your next turn": two turns on, or the next one if it's yours.
-                let ahead = if self.active == item.controller { 2 } else { 1 };
-                self.creature_walker_spells_locked_until = self.turn + ahead;
+                // "Until the end of your next turn" (CR 611.2c).
+                self.creature_walker_spells_locked_until = self.w4c_bugs11_your_next_turn(item.controller);
             }
             Effect::DrawPerOpponentWithMoreCardsInHand => {
                 let p = item.controller;
@@ -37559,8 +37546,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
-                        // Your next turn: the next one in alternating turns.
-                        let ends = self.turn + if self.active == item.controller { 2 } else { 1 };
+                        let ends = self.w4c_bugs11_your_next_turn(item.controller);
                         let turn = self.turn;
                         self.next_turn_pt.retain(|e| turn < e.4);
                         self.next_turn_pt.push((id, zcc, power, toughness, ends));
