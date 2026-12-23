@@ -156,6 +156,8 @@ pub enum W4cTypeWho {
     CreaturesOfPlayer(u8),
     /// Each other permanent you control with this subtype.
     OtherYours(&'static str),
+    /// Each permanent you control with this subtype, the source too (Vihaan, Goldwaker).
+    Yours(&'static str),
     /// Each creature your opponents control.
     OpponentsCreatures,
     /// Each unblocked creature, anyone's.
@@ -1381,6 +1383,10 @@ impl Game {
             W4cTypeWho::OtherYours(sub) => self
                 .permanents(item.controller)
                 .filter(|&x| x != item.source && self.has_subtype(x, sub))
+                .collect(),
+            W4cTypeWho::Yours(sub) => self
+                .permanents(item.controller)
+                .filter(|&x| self.has_subtype(x, sub))
                 .collect(),
             W4cTypeWho::OpponentsCreatures => self
                 .opponents(item.controller)

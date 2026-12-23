@@ -199,7 +199,7 @@ impl Game {
         }
     }
 
-    fn w3cc_form_def(&self, form: u32) -> &CardDef {
+    pub(super) fn w3cc_form_def(&self, form: u32) -> &CardDef {
         &self.w3cc.forms[form as usize - 1]
     }
 

@@ -107,9 +107,8 @@ pub fn script(name: &str) -> Option<Script> {
                     base_pt: Some(W4cPt::Fixed(3, 3)),
                     ..W4cBecome::default()
                 };
-                // Vihaan as a Treasure (Minimus Containment) has lost this ability.
                 let become_ = Effect::LaneW4cType(W4cTypeEffect::Become {
-                    who: W4cTypeWho::OtherYours("Treasure"),
+                    who: W4cTypeWho::Yours("Treasure"),
                     how,
                     for_good: false,
                 });
