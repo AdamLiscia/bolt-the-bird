@@ -3209,3 +3209,34 @@ fn your_own_commander_deals_you_commander_damage() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "that many" of doubled damage
+
+#[test]
+fn that_many_is_the_damage_really_dealt() {
+    // Captain N'ghathrod: "Whenever a Horror you control deals combat damage to a player, that player
+    // mills that many cards." City on Fire: "it deals triple that damage instead." CR 120.4: the
+    // damage is dealt as replaced.
+    supported("Captain N'ghathrod");
+    supported("City on Fire");
+    for n in [2, 4] {
+        for fire in [false, true] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let captain = put(&mut g, 0, "Captain N'ghathrod");
+            if fire {
+                put(&mut g, 0, "City on Fire");
+            }
+            let dealt = g.power(captain) * if fire { 3 } else { 1 };
+            let library = g.players[q].library.len();
+            to_blocked(&mut g, &[captain], &[]);
+            finish_combat(&mut g);
+            assert_eq!(g.players[q].life, 40 - dealt);
+            assert_eq!(
+                library - g.players[q].library.len(),
+                dealt as usize,
+                "fire: {fire}"
+            );
+        }
+    }
+}
