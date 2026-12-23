@@ -194,6 +194,8 @@ pub mod w3c_d;
 pub mod w4c_targets;
 // Push 4 core, lane later2: cards on lane delay's delayed triggers (game/w4c_later2.rs).
 pub mod w4c_later2;
+// Cards push 4, core lane atktrig: attack triggers that know attacker and defender.
+pub mod w4c_atktrig;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2694,6 +2696,9 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Push 4 core, lane later2 (game/w4c_later2.rs): `W4cL2State::pick`.
     W4cL2Pick(w4c_later2::W4cL2Kind),
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs): `Pick`, `Yes` or `No`, the question named by
+    /// `W4cAtktrigPick`.
+    W4cAtktrig(w4c_atktrig::W4cAtktrigPick),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3663,6 +3668,8 @@ pub struct Game {
     pub w4ct: w4c_targets::W4cTargetsState,
     /// Push 4 core lane later2: the choice waiting for a player's answer (game/w4c_later2.rs).
     pub w4cl2: w4c_later2::W4cL2State,
+    /// Push 4 core, lane atktrig: game/w4c_atktrig.rs.
+    pub w4cat: w4c_atktrig::W4cAtktrigState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4180,6 +4187,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4ct: w4c_targets::W4cTargetsState::default(),
             w4cl2: w4c_later2::W4cL2State::default(),
+            w4cat: w4c_atktrig::W4cAtktrigState::default(),
         }
     }
 
@@ -4236,6 +4244,9 @@ impl Game {
             }
         } else if !unblocked.is_empty() {
             self.fire(self.defender(), When::OpponentCreaturesAttackYouUnblocked, None);
+        }
+        if self.w4cat.on {
+            self.w4cat_unblocked(); // Cybermat, Stinkdrinker Bandit (game/w4c_atktrig.rs)
         }
     }
 
@@ -4389,6 +4400,7 @@ impl Game {
         self.w4c_delay_note_def(def); // game/w4c_delay.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4ct_note_def(def); // game/w4c_targets.rs
+        self.w4cat_note_def(def); // game/w4c_atktrig.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5895,6 +5907,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.w4cat.menace_against.is_empty() {
+            k
+        } else {
+            self.w4cat_keywords(id, k)
+        }; // Triarch Stalker (game/w4c_atktrig.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -8777,6 +8794,9 @@ impl Game {
             if self.w4c_delay.on {
                 self.w4c_delay_leaving(id); // game/w4c_delay.rs
             }
+            if self.w4cat.on && to != Zone::Battlefield {
+                self.w4cat_leaving(id); // game/w4c_atktrig.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9841,6 +9861,9 @@ impl Game {
                                           // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
+            if self.w4cat.on {
+                self.w4cat_entered(id); // Janice Rand (game/w4c_atktrig.rs)
+            }
         }
         if to == Zone::Battlefield {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
@@ -10598,6 +10621,9 @@ impl Game {
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
+                }
+                if self.w4cat.on && self.draws_this_turn[p] == 1 && p != self.active {
+                    self.w4cat_first_draw(p); // Zurzoth (game/w4c_atktrig.rs)
                 }
                 self.fire(p, When::YouDraw, None);
                 let before = self.triggered.len();
@@ -17814,6 +17840,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.w4cat.on && self.w4cat_cant_block(blocker, attacker) {
+            return false; // skulk (game/w4c_atktrig.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -19367,6 +19396,9 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
+                    if self.w4cat.on {
+                        self.w4cat_attacks_declared(); // game/w4c_atktrig.rs
+                    }
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
                     }
@@ -35740,6 +35772,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
             Effect::LaneW4cL2(e) => self.w4cl2_effect(item, legal, e), // game/w4c_later2.rs
+            Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39674,6 +39707,8 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cAtktrigNoMonarch) => self.monarch.is_none(), // lane atktrig
+            Some(Condition::W4cAtktrigYouOwnIt) => self.obj(source).owner == controller,
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
