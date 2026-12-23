@@ -2217,3 +2217,21 @@ fn drakuseths_other_targets_are_different_players() {
         assert_eq!((before[q] - after[q], before[0] - after[0]), (4, 3));
     }
 }
+
+#[test]
+fn boulder_dashes_other_target_is_another_player() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let c = hand(&mut g, 0, "Boulder Dash");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(q)));
+        assert!(!can(&g, Action::Target(Target::Player(q))), "any other target");
+        act(&mut g, Action::Target(Target::Player(0)));
+        settle(&mut g);
+        let mut want = vec![40; n];
+        want[q] = 38;
+        want[0] = 39;
+        assert_eq!(life(&g), want);
+    }
+}

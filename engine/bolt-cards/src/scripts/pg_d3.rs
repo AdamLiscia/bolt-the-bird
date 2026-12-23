@@ -2013,6 +2013,7 @@ pub fn script(name: &str) -> Option<Script> {
                 // Two slots of one filter take two different targets (CR 115.3).
                 let effects = vec![damage(2, Recipient::Target(0)), damage(1, Recipient::Target(1))];
                 spell(d, vec![Filter::ANY, Filter::ANY], effects);
+                d.lp_pb.distinct_player_targets = true; // "any other target"
             },
         ),
         "Goatnap" => s(
