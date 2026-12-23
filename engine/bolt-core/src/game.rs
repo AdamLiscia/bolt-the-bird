@@ -19478,6 +19478,7 @@ impl Game {
             {
                 self.w4cc_exile_next(p, id, n, x, Vec::new()); // which cards (game/w4c_castcost.rs)
             }
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.w4ca.on && self.w4ca_asks(id, n) =>
             {
                 self.w4ca_begin(p, id, n, None, x) // game/w4c_actcost.rs
