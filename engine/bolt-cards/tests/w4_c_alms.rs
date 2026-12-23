@@ -405,6 +405,31 @@ fn two_single_draws_are_not_two_cards() {
     }
 }
 
+/// Invoke Despair: "... they lose 2 life and you draw a card. Then repeat this process": one card each time.
+#[test]
+fn invoke_despair_draws_one_card_at_a_time() {
+    for n in [2, 4] {
+        let mut g = table(n, &[n - 1]);
+        let collector = named(&g, n - 1, ALMS)[0];
+        put(&mut g, n - 1, "Memnite"); // sacrificed in the Collector's place
+        supported("Invoke Despair");
+        let c = hand(&mut g, 0, "Invoke Despair");
+        act(&mut g, Action::Cast(c));
+        let before = life(&g)[n - 1];
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let target = Action::Target(Target::Player(n - 1));
+            if l.contains(&target) {
+                return target;
+            }
+            *l.iter().find(|&&a| a != Action::Pick(collector)).unwrap()
+        });
+        assert_eq!(g.obj(collector).zone, Zone::Battlefield);
+        assert_eq!(life(&g)[n - 1], before - 4, "no enchantment, no planeswalker");
+        assert_eq!(held(&g), only(n, &[(0, 2)]));
+    }
+}
+
 /// Plays Braids's end step: seat 0 sacrifices its first permanent, and each opponent in `pays` one too.
 fn braids(g: &mut Game, pays: &[usize]) {
     supported("Braids, Arisen Nightmare");

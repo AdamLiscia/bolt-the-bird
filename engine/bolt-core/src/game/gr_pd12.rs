@@ -850,6 +850,7 @@ impl Game {
             match opts.as_slice() {
                 [] => {
                     self.lose_life(q, 2);
+                    self.w4calms_new_instruction(); // "repeat this process" (game/w4c_alms.rs)
                     self.draw(p);
                 }
                 [x] => self.sacrifice_chosen(q, &[*x]),
