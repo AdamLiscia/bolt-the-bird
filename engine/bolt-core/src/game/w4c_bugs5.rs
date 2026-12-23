@@ -1,6 +1,14 @@
 //! Push 4, core lane bugs5: rules faults in live cards. Tests: bolt-cards/tests/w4_c_bugs5.rs.
 use super::*;
 
+/// The lane's state (`Game::w4b5`).
+#[derive(Clone, Debug, Default)]
+pub struct W4cB5State {
+    /// Creatures that died in the event going on: cleared as each effect, state-based action check
+    /// and player action begins.
+    pub died_now: Vec<ObjId>,
+}
+
 impl Game {
     /// The opponents of `p` in APNAP order (CR 101.4): "each opponent faces a villainous choice" (CR
     /// 701.55d), whoever's turn it is.

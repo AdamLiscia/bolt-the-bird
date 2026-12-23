@@ -121,3 +121,4 @@ Woodfall Primus	its ability can't find the card once it left the graveyard and c
 World Breaker	its ability can't find the card once it left the graveyard and came back
 Worldspine Wurm	its ability can't find the card once it left the graveyard and came back
 @text	(?i)\b(undying|persist|unearth)\b	its ability can't find the card once it left the graveyard and came back
+Furious Forebear	doesn't trigger for creatures that die at the same time as it

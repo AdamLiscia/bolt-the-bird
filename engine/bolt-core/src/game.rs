@@ -3636,6 +3636,8 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Push 4, core lane bugs5 (game/w4c_bugs5.rs).
+    pub w4b5: w4c_bugs5::W4cB5State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4154,6 +4156,7 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4b5: w4c_bugs5::W4cB5State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -9548,6 +9551,9 @@ impl Game {
                 if g == id || self.obj(g).owner != last_controller {
                     continue;
                 }
+                if self.w4b5.died_now.contains(&g) {
+                    continue; // it died at the same time (CR 603.10a)
+                }
                 let whens: Vec<When> = self.def_of(g).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if w == When::CreatureYouControlDiesFromGraveyard {
@@ -9570,6 +9576,7 @@ impl Game {
                     }
                 }
             }
+            self.w4b5.died_now.push(id);
             let before = self.triggered.len();
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
             if self.lppb.talent_seen {
@@ -18534,6 +18541,7 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        self.w4b5.died_now.clear();
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -21927,6 +21935,7 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            self.w4b5.died_now.clear();
             if self.decision.is_some() || self.is_over() {
                 return;
             }
@@ -42751,6 +42760,7 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            self.w4b5.died_now.clear();
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
