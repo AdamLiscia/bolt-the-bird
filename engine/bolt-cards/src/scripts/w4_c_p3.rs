@@ -99,7 +99,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 const DRAW: &[Effect] = &[Effect::Draw { who: Who::You, n: 3 }];
-                const MILL: &[Effect] = &[Effect::LaneW4cP3(W4cP3Effect::MillThenHit { n: Some(3), slot: 0, lose: false })];
+                const MILL: &[Effect] = &[Effect::LaneW4cP3(W4cP3Effect::MillThenHit { n: 3, slot: 0 })];
                 on(d, When::Enters, vec![OPPONENT], vec![p3(W4cP3Effect::Offer { slot: 0, yes: DRAW, no: MILL })]);
             },
         ),
@@ -281,18 +281,6 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![p3(W4cP3Effect::RevealThenPick(3, choose))]);
             },
         ),
-        "Palantír of Orthanc" => s(
-            &[
-                "At the beginning of your end step, put an influence counter on Palantír of Orthanc and scry 2. Then target opponent may have you draw a card. If that player doesn't, you mill X cards, where X is the number of influence counters on Palantír of Orthanc, and that player loses life equal to the total mana value of those cards.",
-            ],
-            |d, _| {
-                const DRAW: &[Effect] = &[Effect::Draw { who: Who::You, n: 1 }];
-                const MILL: &[Effect] = &[Effect::LaneW4cP3(W4cP3Effect::MillThenHit { n: None, slot: 0, lose: true })];
-                let counter = p3(W4cP3Effect::InfluenceCounter);
-                let offer = p3(W4cP3Effect::Offer { slot: 0, yes: DRAW, no: MILL });
-                on(d, When::EndStep { your_turn_only: true }, vec![OPPONENT], vec![counter, Effect::Scry { n: 2 }, offer]);
-            },
-        ),
         "Planetary Annihilation" => s(
             &[
                 "Each player chooses six lands they control, then sacrifices the rest. Planetary Annihilation deals 6 damage to each creature.",
@@ -388,7 +376,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Target player puts a +1/+1 counter on each creature they control.",
             ],
             |d, t| {
-                // Every pair of the three modes, as one mode each; the two player slots can't be the same player.
+                // Every pair of the three modes, as one mode each.
+                d.lp_pb.distinct_player_targets = true;
                 let one = |m: usize, k: u8| match m {
                     0 => vec![Effect::CreateToken { who: Who::TargetPlayer(k), def: t.inkling, n: 1 }],
                     1 => vec![
@@ -603,7 +592,6 @@ pub const W4_C_P3_SCRIPTED: &[&str] = &[
     "Midnight Crusader Shuttle",
     "Mire in Misery",
     "Murmurs from Beyond",
-    "Palantír of Orthanc",
     "Planetary Annihilation",
     "Plargg and Nassari",
     "Rejoin the Fight",

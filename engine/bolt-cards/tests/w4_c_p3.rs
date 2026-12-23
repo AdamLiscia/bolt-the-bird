@@ -223,7 +223,9 @@ fn kind_now(g: &Game) -> String {
 }
 
 /// Resolves everything, each seat's `answers` being used in order where legal (else the first legal
-/// action); all of them but targets must get used. Stops at a free-cast window. Returns what was asked.
+/// action). All of them must get used, targets too: the engine asks even for a lone legal target, so
+/// an answer never asked for means it chose for a player. A target choice with more than one answer
+/// ("none" of an "up to" included) must be listed. Stops at a free-cast window. Returns what was asked.
 fn answer(g: &mut Game, answers: &[(usize, Action)]) -> Vec<Ask> {
     let mut left = answers.to_vec();
     let mut log = Vec::new();
@@ -242,6 +244,10 @@ fn answer(g: &mut Game, answers: &[(usize, Action)]) -> Vec<Ask> {
         };
         let legal = g.legal_actions();
         let i = left.iter().position(|(p, a)| *p == seat && legal.contains(a));
+        assert!(
+            i.is_some() || legal.len() == 1 || !matches!(g.pending, Pending::ChooseTarget(_)),
+            "seat {seat} chooses a target the test doesn't name: {legal:?}"
+        );
         let a = i.map_or(legal[0], |i| left.remove(i).1);
         if matches!(g.pending, Pending::Decide(_)) {
             let kind = kind_now(g);
@@ -249,7 +255,6 @@ fn answer(g: &mut Game, answers: &[(usize, Action)]) -> Vec<Ask> {
         }
         act(g, a);
     }
-    left.retain(|(_, a)| !matches!(a, Action::Target(_)));
     assert!(left.is_empty(), "answers never asked for: {left:?}");
     log
 }
@@ -334,7 +339,7 @@ fn every_lane_w4_c_p3_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_P3_SCRIPTED {
         supported(name);
     }
-    assert_eq!(bolt_cards::scripts::W4_C_P3_SCRIPTED.len(), 44);
+    assert_eq!(bolt_cards::scripts::W4_C_P3_SCRIPTED.len(), 43);
 }
 
 // ---- "May have ...; if they don't, ..." ----
@@ -379,40 +384,6 @@ fn terrapact_intimidator_landers_or_counters() {
     assert_eq!(seats_asked(&log, "W4cP3Offer"), [1]);
     let t = named(&g, 0, "Terrapact Intimidator")[0];
     assert_eq!((g.obj(t).counters, tokens(&g, 0, "Lander").len()), (2, 0));
-}
-
-// Only one seat chooses each time it resolves (printed so): different seats, one after another.
-#[test]
-fn palantir_counts_its_influence_and_the_target_chooses() {
-    let mut g = game2();
-    let p = put(&mut g, 0, "Palantír of Orthanc");
-    for _ in 0..12 {
-        top(&mut g, 0, "Serra Angel");
-    }
-    end_step(&mut g, 3);
-    answer(&mut g, &[(1, No)]);
-    assert_eq!((g.obj(p).kind_counters, life(&g)[1]), (1, 35));
-    end_step(&mut g, 5);
-    answer(&mut g, &[(1, No)]);
-    assert_eq!((g.obj(p).kind_counters, life(&g)[1]), (2, 25));
-    // A new object (it left and came back) has no counters.
-    g.objects[p.0 as usize].zcc += 2;
-    end_step(&mut g, 7);
-    answer(&mut g, &[(1, No)]);
-    assert_eq!((g.obj(p).kind_counters, life(&g)[1]), (1, 20));
-    // Four seats: a different opponent each time, choosing for themselves.
-    let mut g = multi(4);
-    put(&mut g, 0, "Palantír of Orthanc");
-    for _ in 0..12 {
-        top(&mut g, 0, "Serra Angel");
-    }
-    end_step(&mut g, 3);
-    let n = hands(&g)[0];
-    answer(&mut g, &[(0, at(3)), (3, Yes)]);
-    assert_eq!((hands(&g)[0], life(&g)), (n + 1, vec![40; 4]));
-    end_step(&mut g, 7);
-    answer(&mut g, &[(0, at(2)), (2, No)]);
-    assert_eq!(life(&g), [40, 40, 30, 40]);
 }
 
 // Only one seat chooses each time it resolves (printed so): different seats, one after another.
@@ -471,6 +442,7 @@ fn tragic_arrogance_the_caster_chooses_for_every_player() {
         let lions = put(&mut g, 2, "Savannah Lions");
         let angel = put(&mut g, 2, "Serra Angel");
         let garruk = put(&mut g, 3, "Garruk Wildspeaker");
+        g.objects[garruk.0 as usize].loyalty = 3; // put straight in, it has none (CR 306.5b)
         let memnite = put(&mut g, 3, "Memnite");
         let c = hand(&mut g, 0, "Tragic Arrogance");
         g.objects[c.0 as usize].cast_free = free; // cast without paying: still the caster's choice
@@ -1067,7 +1039,8 @@ fn boneyard_parley_piles_from_any_graveyard() {
         graveyard(&mut g, 2, "Savannah Lions"),
     ];
     let mut answers: Vec<(usize, Action)> = t.iter().map(|&c| (0, on_card(c))).collect();
-    answers.extend([(0, ChoosePlayer(2)), (2, Yes), (2, No), (2, No), (0, No)]);
+    answers.extend([(0, No), (0, ChoosePlayer(2)), (2, Yes), (2, No), (2, No), (0, No)]);
+    // The first `No`: no fourth target (asked with nothing left to add).
     let log = cast(&mut g, "Boneyard Parley", &answers);
     assert_eq!(seats_asked(&log, "SplitPiles"), [2; 3]);
     assert!(dead(&g, t[0]));
@@ -1082,12 +1055,28 @@ fn boneyard_parley_piles_from_any_graveyard() {
     let answers = [
         (0, on_card(t[0])),
         (0, on_card(t[1])),
+        (0, No),
         (1, Yes),
         (1, No),
         (0, Yes),
     ];
     cast(&mut g, "Boneyard Parley", &answers);
     assert!(here(&g, t[0]) && g.players[1].graveyard.contains(&t[1]));
+    // "Up to": a lone legal target is still asked for, and none is a choice.
+    for take in [true, false] {
+        let mut g = game2();
+        let angel = graveyard(&mut g, 1, "Serra Angel");
+        let c = hand(&mut g, 0, "Boneyard Parley");
+        act(&mut g, Action::Cast(c));
+        assert_eq!(g.pending, Pending::ChooseTarget(0));
+        assert_eq!(g.legal_actions(), [on_card(angel), No]);
+        if take {
+            answer(&mut g, &[(0, on_card(angel)), (1, Yes), (0, Yes)]);
+        } else {
+            assert!(answer(&mut g, &[(0, No)]).is_empty(), "no cards, no piles");
+        }
+        assert_eq!(here(&g, angel), take);
+    }
 }
 
 // One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
@@ -1433,9 +1422,13 @@ fn shadrix_silverquill_two_modes_two_players_or_none() {
     let n = hands(&g);
     act(&mut g, Mode(0));
     act(&mut g, at(1));
-    if g.pending == Pending::ChooseTarget(0) {
-        act(&mut g, at(0));
-    }
+    assert_eq!(
+        g.pending,
+        Pending::ChooseTarget(0),
+        "asked even with one player left"
+    );
+    assert_eq!(g.legal_actions(), [at(0)]);
+    act(&mut g, at(0));
     answer(&mut g, &[]);
     assert_eq!(tokens(&g, 1, "Inkling").len(), 1);
     assert_eq!((hands(&g)[0], life(&g)), (n[0] + 1, vec![39, 40]));
@@ -1493,6 +1486,47 @@ fn the_named_opponent_or_the_caster_concedes() {
     h.concede(0);
     assert!(h.decision.is_none() && !h.legal_actions().is_empty());
     assert!(h.pending.player().is_some_and(|p| p != 0));
+    advance(&mut h, |g| g.turn == 4 && g.step == Step::Main1); // and the game goes on
+    assert_eq!(h.active, 1);
+}
+
+#[test]
+fn a_concession_takes_its_cards_out_of_an_open_choice() {
+    let open = |g: &mut Game, name: &str| {
+        let c = hand(g, 0, name);
+        act(g, Action::Cast(c));
+        while g.decision.is_none() {
+            act(g, Action::PassPriority);
+        }
+    };
+    // Seat 1 is choosing when seat 2 leaves: asked again, without seat 2's creature.
+    let mut g = multi(4);
+    let gone = put(&mut g, 2, "Serra Angel");
+    let c = [put(&mut g, 3, "Grizzly Bears"), put(&mut g, 3, "Memnite")];
+    open(&mut g, "Sadistic Shell Game");
+    assert!(can(&g, Pick(gone)));
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(1));
+    assert_eq!(g.legal_actions(), [Pick(c[0]), Pick(c[1])]);
+    let log = answer(&mut g, &[(1, Pick(c[0])), (3, Pick(c[0])), (0, Pick(c[0]))]);
+    assert_eq!(seats_asked(&log, "W4cP3Pick"), [1, 3, 0]);
+    assert!(dead(&g, c[0]) && here(&g, c[1]));
+    // Seat 1 has chosen and leaves while seat 2 chooses: their card goes with them.
+    let mut g = multi(4);
+    let a = [
+        graveyard(&mut g, 1, "Grizzly Bears"),
+        graveyard(&mut g, 1, "Serra Angel"),
+    ];
+    let b = [
+        graveyard(&mut g, 2, "Grizzly Bears"),
+        graveyard(&mut g, 2, "Serra Angel"),
+    ];
+    open(&mut g, "Dredge the Mire");
+    act(&mut g, Pick(a[1]));
+    g.concede(1);
+    assert_eq!(g.pending, Pending::Decide(2));
+    answer(&mut g, &[(2, Pick(b[0]))]);
+    assert!(!here(&g, a[1]) && here(&g, b[0]));
 }
 
 /// The two decisions this lane answers beside its own are as before for every other card.

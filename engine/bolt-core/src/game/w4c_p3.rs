@@ -180,12 +180,11 @@ pub enum W4cP3Effect {
     },
     /// Tempt with Glory, whole.
     TemptWithGlory,
-    /// You mill `n` cards (`None`: as many as the source's kind counters); the player in `slot` is
-    /// dealt damage by the source (`lose`: loses life) equal to their total mana value.
+    /// You mill `n` cards; the source deals damage equal to their total mana value to the player in
+    /// `slot`.
     MillThenHit {
-        n: Option<u8>,
+        n: u8,
         slot: u8,
-        lose: bool,
     },
     /// "Reveal the top `n` cards of your library", then the pick from [`W4cP3From::Cards`].
     RevealThenPick(u8, W4cP3Pick),
@@ -197,8 +196,6 @@ pub enum W4cP3Effect {
     /// Boneyard Parley: the targets, exiled; one pile onto the battlefield under your control, the
     /// other to their owners' graveyards.
     PilesFromTargets,
-    /// Palantír of Orthanc: put an influence counter (its kind counter) on the source.
-    InfluenceCounter,
     /// The player in the slot puts a +1/+1 counter on each creature they control.
     SlotPlayerCountersEach(u8),
     /// Goes on with the run (the engine's own).
@@ -235,9 +232,6 @@ struct Run {
 #[derive(Clone, Debug, Default)]
 pub struct W4cP3State {
     run: Option<Box<Run>>,
-    /// Palantírs of Orthanc with influence counters, by object and zone-change count: kind counters
-    /// outlive a zone change (they're what it had when it left), so a new object starts over here.
-    influence: Vec<(ObjId, u32)>,
 }
 
 impl W4cP3State {
@@ -332,30 +326,11 @@ impl Game {
                 }
                 return;
             }
-            W4cP3Effect::InfluenceCounter => {
-                let src = item.source;
-                let now = (src, self.obj(src).zcc);
-                if self.obj(src).zone == Zone::Battlefield {
-                    if !self.w4cp3.influence.contains(&now) {
-                        self.w4cp3.influence.retain(|e| e.0 != src);
-                        self.w4cp3.influence.push(now);
-                        self.obj_mut(src).kind_counters = 0;
-                    }
-                    self.run_effect(item, legal, Effect::KindCounterSelf(1));
-                }
-                return;
-            }
-            W4cP3Effect::MillThenHit { n, slot, lose } => {
-                let n = n.map_or(self.obj(item.source).kind_counters.max(0) as usize, usize::from);
-                let cards = self.mill(you, n);
+            W4cP3Effect::MillThenHit { n, slot } => {
+                let cards = self.mill(you, n as usize);
                 let total: u32 = cards.iter().map(|&c| self.def_of(c).cost.mana_value()).sum();
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    if total == 0 || self.has_left(q) {
-                        continue;
-                    }
-                    if lose {
-                        self.lose_life(q, total as i32);
-                    } else {
+                    if total > 0 && !self.has_left(q) {
                         self.deal_damage(item.source, Target::Player(q), total as i32);
                     }
                 }
@@ -449,6 +424,15 @@ impl Game {
     fn w4cp3_step(&mut self, item: &StackItem, mut r: Box<Run>) {
         r.left.retain(|&q| !self.has_left(q));
         r.seats.retain(|&q| !self.has_left(q));
+        // What a player who left owned went with them (CR 800.4a), chosen or not.
+        let here = |c: &ObjId| !self.has_left(self.obj(*c).owner);
+        r.cards.retain(here);
+        r.current.retain(here);
+        r.count = r.count.min(r.current.len() as u8);
+        r.picks.retain(|e| here(&e.1));
+        for pile in &mut r.piles {
+            pile.retain(here);
+        }
         if r.name_opponent && r.seats.is_empty() {
             // None named yet, or the one named left before choosing: another opponent chooses.
             let split = r.piles[0].len() + r.piles[1].len();
@@ -597,6 +581,9 @@ impl Game {
 
     fn w4cp3_piles(&mut self, item: &StackItem, mut r: Box<Run>) {
         let you = item.controller;
+        if r.cards.is_empty() {
+            return;
+        }
         let [a, b] = r.piles.clone();
         let done = a.len() + b.len();
         if done < r.cards.len() {
@@ -955,6 +942,21 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// A player conceded while this lane's question was open: it's asked again (of the same seat, if
+    /// it's still there) without what left with them, or dropped with its spell or ability if its
+    /// controller is the one who left (CR 800.4a). False if no such question is open.
+    pub(super) fn w4cp3_reask(&mut self) -> bool {
+        if self.w4cp3.run.is_none() || !matches!(self.pending, Pending::Decide(_)) {
+            return false;
+        }
+        self.decision = None;
+        self.continue_resolving(); // `Continue` is next
+        if self.pending.player().is_some_and(|x| self.has_left(x)) {
+            self.give_priority(self.active);
+        }
+        true
     }
 
     /// Whether `d` is a pile question of this lane's (else it's an older card's).
